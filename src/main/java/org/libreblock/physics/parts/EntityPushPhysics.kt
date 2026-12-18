@@ -146,19 +146,15 @@ object EntityPushPhysics {
         push(cart, entity)
     }
 
-    /** Pushes nearby pushable entities as a boat ticks. */
+    /** Pushes the local player as a boat ticks. */
     fun Boat.pushEntities() {
         val aabb = physics.aabb ?: return
         val box = AABB(aabb.min.x - BOAT_GROWTH, aabb.min.y + BOAT_SHRINK, aabb.min.z - BOAT_GROWTH, aabb.max.x + BOAT_GROWTH, aabb.max.y - BOAT_SHRINK, aabb.max.z + BOAT_GROWTH)
-        for (other in session.world.entities.snapshot()) {
-            if (other === this || !other.isPushable()) continue
-            val otherBox = other.physics.aabb ?: continue
-            if (!box.intersects(otherBox)) continue
-            if (other is Boat) {
-                if (otherBox.min.y >= aabb.max.y) continue
-            } else if (otherBox.min.y > aabb.min.y) continue
-            if (!canPush(this, other)) continue
-            push(this, other)
-        }
+        val player = session.player.physics()
+        if (!player.foundBy(this, box)) return
+        val playerBox = player.aabb ?: return
+        if (playerBox.min.y > aabb.min.y) return
+        if (player.entity.attachment.passengers.any { it === this }) return
+        push(this, player.entity)
     }
 }

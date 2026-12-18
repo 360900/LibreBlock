@@ -25,6 +25,7 @@ import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Factory
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Textured
+import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.rad
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
@@ -106,7 +107,12 @@ class WitherRenderer(renderer: EntitiesRenderer, entity: WitherBoss) : LivingMod
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
         pose.reset()
-        WitherModel.animate(pose, state.age, state.headYaw, state.headPitch)
+        val partial = state.partial
+        val rightYaw = EntityRenderLogic.rotLerpDegrees(partial, entity.oldSideYaw[0], entity.sideYaw[0]) - state.bodyRotation
+        val rightPitch = EntityRenderLogic.lerp(partial, entity.oldSidePitch[0], entity.sidePitch[0])
+        val leftYaw = EntityRenderLogic.rotLerpDegrees(partial, entity.oldSideYaw[1], entity.sideYaw[1]) - state.bodyRotation
+        val leftPitch = EntityRenderLogic.lerp(partial, entity.oldSidePitch[1], entity.sidePitch[1])
+        WitherModel.animate(pose, state.age, state.headYaw, state.headPitch, rightYaw, rightPitch, leftYaw, leftPitch)
         val invuln = WitherModel.invulnerableTicks(entity.invulnerableTime, state.partial)
         val model = if (WitherModel.isInvulnerableTexture(invuln)) INVULNERABLE else BASE
         submitBase(model.name, model.mesh, pose, base)

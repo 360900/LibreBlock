@@ -18,14 +18,12 @@ import org.libreblock.data.entities.entities.animal.water.AbstractNautilus
 import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
-import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.physics.VanillaMath
 import org.libreblock.physics.entities.living.LivingEntityPhysics
 import org.libreblock.physics.input.MovementInput
 
 class NautilusPhysics(entity: AbstractNautilus) : LivingEntityPhysics<AbstractNautilus>(entity) {
     override val fluidPushable: Boolean get() = false
-    override val inWater: Boolean get() = submersion[WaterFluid] > 0.0
 
     var dashPending = 0.0f
         private set

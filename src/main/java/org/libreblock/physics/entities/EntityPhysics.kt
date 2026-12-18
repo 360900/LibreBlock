@@ -77,7 +77,7 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
     open val fluidPushable get() = true
     open val isSwimming: Boolean get() = entity.isSwimming
     open val canJumpOrSwim: Boolean get() = true
-    open val inWater: Boolean get() = submersion.waterSubmersionState && submersion[WaterFluid] > 0.0
+    open val inWater: Boolean get() = submersion[WaterFluid] > 0.0
 
     override val stepHeight get() = 0.0f
 

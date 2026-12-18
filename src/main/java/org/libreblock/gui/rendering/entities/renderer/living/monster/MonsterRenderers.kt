@@ -53,6 +53,7 @@ import org.libreblock.gui.rendering.entities.model.code.EntityMesh.scaled
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Factory
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Textured
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
+import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.lerp
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.rad
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
@@ -429,7 +430,7 @@ open class GuardianRenderer<E : Guardian>(renderer: EntitiesRenderer, entity: E,
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
         pose.reset()
-        MonsterAnimation.guardian(pose, state.headYaw, state.headPitch, state.age, if (entity.isMoving) 0.0f else 1.0f, state.age * 0.125f)
+        MonsterAnimation.guardian(pose, state.headYaw, state.headPitch, state.age, entity.spikes(state.partial), entity.tail(state.partial))
         val target = entity.target ?: renderer.context.requireSession().camera.entity
         if (target != entity) {
             val gPos = entity.renderInfo.position
@@ -683,7 +684,8 @@ class ShulkerRenderer(renderer: EntitiesRenderer, entity: Shulker) : LivingModel
     override fun submit(state: LivingRenderState, base: MMat4f) {
         pose.reset()
         val headYaw = entity.physics.headYaw - 180.0f - entity.bodyYaw
-        MonsterAnimation.shulker(pose, entity.peekAmount, state.age, headYaw, state.headPitch)
+        val peek = lerp(state.partial, entity.oldPeekAmount, entity.peekAmount)
+        MonsterAnimation.shulker(pose, peek, state.age, headYaw, state.headPitch)
         val model = colorModel(entity)
         submitBase(model.name, model.mesh, pose, base)
     }

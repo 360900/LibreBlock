@@ -47,10 +47,6 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
         private set
     val heights: Object2DoubleOpenHashMap<Fluid> = Object2DoubleOpenHashMap(0, 0.1f)
 
-    @Deprecated("eye is WaterFluid")
-    var waterSubmersionState: Boolean = false
-        private set
-
     var primaryFluid: Fluid? = null
         private set
 
@@ -148,7 +144,6 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
     private fun update(type: Identified, aabb: AABB, pushable: Boolean, previous: Double) = update(type.identifier, aabb, pushable, previous)
 
     private fun updateWaterSubmersion() {
-        waterSubmersionState = eye is WaterFluid
         eye = null
         val eyeHeight = physics.eyeY
         val position = physics.position
@@ -231,7 +226,6 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
     }
 
     private fun updateLocal() {
-        waterSubmersionState = eye is WaterFluid
         val previousWater = heights.getDouble(WaterFluid)
         val previousLava = heights.getDouble(LavaFluid)
         val hadWater = waterSurface != null || eye is WaterFluid

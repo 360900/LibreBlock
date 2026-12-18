@@ -52,7 +52,6 @@ object HumanoidAnimation {
         /** The arm of the using hand while using an item, otherwise null. */
         var using: Arms? = null,
         var swimAmount: Float = 0.0f,
-        var speedDivisor: Float = 1.0f,
         /** Fraction of the crossbow charge, clamped use ticks over the maximum charge duration. */
         var crossbowCharge: Float = 0.0f,
     )
@@ -68,7 +67,7 @@ object HumanoidAnimation {
         val head = pose["head"]
         head.yaw = rad(state.headYaw)
         head.pitch = if (state.fallFlying) -PI_F / 4.0f else rad(state.headPitch)
-        walk(pose, state.walkPosition, state.walkSpeed, input.speedDivisor)
+        walk(pose, state.walkPosition, state.walkSpeed, state.speedDivisor)
         if (state.passenger) passenger(pose)
         if (state.crouching) crouch(pose)
         armPoses(pose, state, input)

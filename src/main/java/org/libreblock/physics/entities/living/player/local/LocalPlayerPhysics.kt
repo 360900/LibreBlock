@@ -63,7 +63,6 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
 
     override val fluidPushable: Boolean get() = !entity.abilities.flying
     override val canJumpOrSwim: Boolean get() = !entity.abilities.flying
-    override val inWater: Boolean get() = submersion[WaterFluid] > 0.0
     override val deferInsideBlocks get() = true
     override val localFluids get() = true
 

@@ -36,6 +36,8 @@ class LivingRenderState {
     var age = 0.0f
     var walkPosition = 0.0f
     var walkSpeed = 0.0f
+    /** Walk speed divisor: the fall-flying divisor from the entity velocity while gliding, otherwise 1. */
+    var speedDivisor = 1.0f
     var bodyRotation = 0.0f
     var headYaw = 0.0f
     var headPitch = 0.0f
@@ -103,6 +105,7 @@ class LivingRenderState {
         swimming = pose == Poses.SWIMMING
         swimAmount = entity.oldSwimAmount + partial * (entity.swimAmount - entity.oldSwimAmount)
         fallFlying = pose == Poses.ELYTRA_FLYING
+        speedDivisor = if (fallFlying) HumanoidAnimation.fallFlyingDivisor(entity.physics.velocity.length2().toFloat()) else 1.0f
         spinAttack = pose == Poses.SPIN_ATTACK
         mainArm = when (entity) {
             is Avatar -> entity.mainArm

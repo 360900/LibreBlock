@@ -513,6 +513,17 @@ class PushableSpecIT {
         assertTrue(player.physics.velocity.x > 0.0)
     }
 
+    fun `boats push only the local player`() {
+        val session = world()
+        val player = session.spawn(x = 1.0)
+        val zombie = session.entity("zombie", 1.0, FLOOR, 0.5) as LivingEntity
+        val boat = session.entity("oak_boat", 0.5, FLOOR, 0.5) as Boat
+        boat.forceTick()
+        player.velocity(impulse(0.5), 0.0, 0.0, 1.0E-12)
+        zombie.assertVelocity(0.0)
+        boat.assertVelocity(-impulse(0.5))
+    }
+
     fun `living pushers do not push other entities`() {
         val session = world()
         val player: LocalPlayerEntity = session.spawn(x = 30.5)

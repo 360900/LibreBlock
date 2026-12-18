@@ -27,6 +27,7 @@ import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Textured
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
+import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.lerp
 import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HumanoidArmor
@@ -72,10 +73,11 @@ class EquineRenderer<E : AbstractHorse>(renderer: EntitiesRenderer, entity: E, p
         input.age = state.age
         input.headYaw = state.headYaw
         input.headPitch = state.headPitch
-        input.eating = if (entity.isEating) 1.0f else 0.0f
-        input.standing = if (entity.isRearing) 1.0f else 0.0f
-        input.feeding = if (entity.isMouthOpen) 1.0f else 0.0f
+        input.eating = lerp(state.partial, entity.oldEat, entity.eat)
+        input.standing = lerp(state.partial, entity.oldStand, entity.stand)
+        input.feeding = lerp(state.partial, entity.oldMouth, entity.mouth)
         input.inWater = entity.physics.inWater
+        input.tailAnimating = entity.tailCounter > 0
         input.ageScale = state.ageScale
         EquineAnimation.animate(pose, form, input)
     }

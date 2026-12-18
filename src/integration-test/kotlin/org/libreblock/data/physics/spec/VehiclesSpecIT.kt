@@ -1056,15 +1056,16 @@ class VehiclesSpecIT {
         assertEquals(horse.physics().velocity.y, 0.6566, 1.0E-6)
     }
 
-    fun `16 boat pushes nearby boats and other entities`() {
+    fun `16 boat pushes only the local player`() {
         val session = world()
-        session.spawn(x = 30.5)
+        val player = session.spawn(x = 1.0, z = 0.5)
         val boat = session.spawnEntity("oak_boat", Vec3d(0.5, FLOOR, 0.5), id = 70) as Boat
         val other = session.spawnEntity("oak_boat", Vec3d(1.2, FLOOR, 0.5), id = 71) as Boat
         val zombie = session.spawnEntity("zombie", Vec3d(0.2, FLOOR, 0.5), id = 72) as LivingEntity
         boat.forceTick()
-        assertTrue(other.physics().velocity.x > 0.0)
-        assertTrue(zombie.physics().velocity.x < 0.0)
+        assertTrue(player.physics().velocity.x > 0.0)
+        assertEquals(other.physics().velocity.x, 0.0)
+        assertEquals(zombie.physics().velocity.x, 0.0)
     }
 
     fun `21 experimental minecart context and piston collision push`() {

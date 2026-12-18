@@ -31,11 +31,11 @@ import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import kotlin.math.PI
 import kotlin.math.sin
 
-/** Behavior 57: armor stand pose and wiggle animation. */
+/** Armor stand pose and wiggle animation. */
 object ArmorStandAnimation {
 
-    /** Behavior 57: wiggle Y offset in degrees when [wiggle] < 5. */
-    fun wiggleDegrees(wiggle: Float) = if (wiggle in 0.0f..5.0f && wiggle < 5.0f) sin((wiggle / 1.5f) * PI.toFloat()) * 3.0f else 0.0f
+    /** Wiggle Y offset in degrees when [wiggle] is between 0 (inclusive) and 5 (exclusive). */
+    fun wiggleDegrees(wiggle: Float) = if (wiggle >= 0.0f && wiggle < 5.0f) sin((wiggle / 1.5f) * PI.toFloat()) * 3.0f else 0.0f
 
     fun animate(
         pose: ModelPose,
@@ -66,7 +66,7 @@ object ArmorStandAnimation {
     }
 }
 
-/** Behavior 57: armor stand renderer (adult and small). */
+/** Armor stand renderer (adult and small). */
 class ArmorStandRenderer(renderer: EntitiesRenderer, entity: ArmorStand) : LivingModelRenderer<ArmorStand>(renderer, entity) {
     private val adult = ModelPose(ADULT.mesh)
     private val small = ModelPose(SMALL.mesh)
@@ -77,6 +77,8 @@ class ArmorStandRenderer(renderer: EntitiesRenderer, entity: ArmorStand) : Livin
 
     override fun rotations(matrix: MMat4f, placement: EntityRenderLogic.Placement) {
         matrix.rotateYAssign(rad(180.0f - placement.bodyRotation))
+        val wiggle = (entity.session.world.time.age - entity.lastHit).toFloat() + state.partial
+        matrix.rotateYAssign(rad(ArmorStandAnimation.wiggleDegrees(wiggle)))
     }
 
     override fun submit(state: LivingRenderState, base: MMat4f) {

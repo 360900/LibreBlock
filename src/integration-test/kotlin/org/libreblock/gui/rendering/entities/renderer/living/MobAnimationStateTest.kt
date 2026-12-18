@@ -13,17 +13,22 @@
 
 package org.libreblock.gui.rendering.entities.renderer.living
 
+import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.entities.Breeze
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.ambient.Bat
@@ -39,24 +44,37 @@ import org.libreblock.data.entities.entities.animal.Rabbit
 import org.libreblock.data.entities.entities.animal.Sheep
 import org.libreblock.data.entities.entities.animal.Sniffer
 import org.libreblock.data.entities.entities.animal.Wolf
+import org.libreblock.data.entities.entities.animal.horse.AbstractHorse
 import org.libreblock.data.entities.entities.animal.horse.Camel
+import org.libreblock.data.entities.entities.animal.horse.Horse
+import org.libreblock.data.entities.entities.animal.water.Cod
+import org.libreblock.data.entities.entities.boss.wither.WitherBoss
+import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
 import org.libreblock.data.entities.entities.monster.Creaking
 import org.libreblock.data.entities.entities.monster.Creeper
+import org.libreblock.data.entities.entities.monster.Guardian
+import org.libreblock.data.entities.entities.monster.Shulker
+import org.libreblock.data.entities.entities.monster.piglin.Piglin
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
+import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
 import org.libreblock.data.registries.entities.variants.CatVariant
 import org.libreblock.data.registries.entities.variants.FrogVariant
 import org.libreblock.data.registries.entities.variants.MobVariant
 import org.libreblock.data.registries.entities.variants.WolfVariant
+import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.libreblock.gui.rendering.chunk.entities.model.CodeModelRenderer.PartPose
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.createEntity
+import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
 import org.libreblock.gui.rendering.entities.model.code.EntityShadows
+import org.libreblock.gui.rendering.entities.model.code.HumanoidAnimation
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.ModelDrawFeature
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
@@ -72,9 +90,13 @@ import org.libreblock.gui.rendering.entities.renderer.living.creature.CreatureMe
 import org.libreblock.gui.rendering.entities.renderer.living.monster.BreezeRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.monster.CreakingRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.monster.CreeperRenderer
+import org.libreblock.gui.rendering.entities.renderer.living.monster.GuardianRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.monster.MonsterAnimation
 import org.libreblock.gui.rendering.entities.renderer.living.monster.MonsterKeyframes
 import org.libreblock.gui.rendering.entities.renderer.living.monster.RavagerRenderer
+import org.libreblock.gui.rendering.entities.renderer.living.monster.ShulkerRenderer
+import org.libreblock.gui.rendering.entities.renderer.living.mount.EquineAnimation
+import org.libreblock.gui.rendering.entities.renderer.living.mount.EquineRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.PetAnimations
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.PetKeyframes
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.PetMeshes
@@ -82,6 +104,7 @@ import org.libreblock.gui.rendering.entities.renderer.living.quadruped.WolfRende
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotEquals
+import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
@@ -418,5 +441,231 @@ class MobAnimationStateTest {
         assertEquals(roaring.entity.roarTicks, 10)
         val roarExpected = ModelPose(RavagerRenderer.MODEL.mesh).also { MonsterAnimation.ravager(it, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.525f) }
         assertEquals(roaring.draw(0.5f).part("mouth").rotation!!.x, roarExpected["mouth"].pitch, 1.0E-4f)
+    }
+
+    fun `equine renderer interpolates the eating and feeding amounts`() {
+        val horse = EntityRendererTestUtil.create().create(Horse) as LivingModelRenderer<Horse>
+        val entity = horse.entity
+        entity.data[AbstractHorse.FLAGS_DATA] = (0x10 or 0x40).toByte()
+        entity.tick()
+        assertEquals(entity.oldEat, 0.0f, 1.0E-6f)
+        assertEquals(entity.eat, 0.45f, 1.0E-6f)
+        assertEquals(entity.oldMouth, 0.0f, 1.0E-6f)
+        assertEquals(entity.mouth, 0.75f, 1.0E-6f)
+        val draw = horse.draw(0.5f)
+        val state = horse.state
+        val expected = ModelPose(EquineRenderer.HORSE_TYPE.adult).also {
+            EquineAnimation.animate(it, EquineAnimation.Form.ADULT, EquineAnimation.Input(
+                walkPosition = state.walkPosition,
+                walkSpeed = state.walkSpeed,
+                age = state.age,
+                headYaw = state.headYaw,
+                headPitch = state.headPitch,
+                eating = entity.oldEat + 0.5f * (entity.eat - entity.oldEat),
+                feeding = entity.oldMouth + 0.5f * (entity.mouth - entity.oldMouth),
+                ageScale = state.ageScale,
+            ))
+        }
+        assertEquals(draw.part("head_parts").rotation!!.x, expected["head_parts"].pitch, 1.0E-4f)
+    }
+
+    fun `equine renderer interpolates the standing amount`() {
+        val horse = EntityRendererTestUtil.create().create(Horse) as LivingModelRenderer<Horse>
+        val entity = horse.entity
+        entity.data[AbstractHorse.FLAGS_DATA] = 0x20.toByte()
+        entity.tick()
+        assertEquals(entity.oldStand, 0.0f, 1.0E-6f)
+        assertEquals(entity.stand, 0.45f, 1.0E-6f)
+        val draw = horse.draw(0.5f)
+        val state = horse.state
+        val expected = ModelPose(EquineRenderer.HORSE_TYPE.adult).also {
+            EquineAnimation.animate(it, EquineAnimation.Form.ADULT, EquineAnimation.Input(
+                walkPosition = state.walkPosition,
+                walkSpeed = state.walkSpeed,
+                age = state.age,
+                headYaw = state.headYaw,
+                headPitch = state.headPitch,
+                standing = entity.oldStand + 0.5f * (entity.stand - entity.oldStand),
+                ageScale = state.ageScale,
+            ))
+        }
+        assertEquals(draw.part("body").rotation!!.x, expected["body"].pitch, 1.0E-4f)
+    }
+
+    fun `equine renderer animates the tail while the tail counter is active`() {
+        val horse = EntityRendererTestUtil.create().create(Horse) as LivingModelRenderer<Horse>
+        val entity = horse.entity
+        entity.random = object : java.util.Random() {
+            override fun nextInt(bound: Int) = 0
+        }
+        entity.tick()
+        assertTrue(entity.tailCounter > 0)
+        entity.age = 2
+        val active = horse.draw(0.0f)
+        assertEquals(active.part("tail").rotation!!.y, cos(0.7f * horse.state.age), 1.0E-4f)
+        entity.random = object : java.util.Random() {
+            override fun nextInt(bound: Int) = bound - 1
+        }
+        while (entity.tailCounter > 0) entity.tick()
+        val inactive = horse.draw(0.0f)
+        assertEquals(inactive.part("tail").rotation!!.y, 0.0f, 1.0E-5f)
+    }
+
+    fun `equine renderer uses body water contact`() {
+        val renderer = EntityRendererTestUtil.create(SessionTestUtil.createSession(1))
+        val session = renderer.session
+        session.world[BlockPosition(4, 1, 4)] = session.registries.block[WaterFluid]!!.unsafeCast<FluidBlock>().states.withProperties(FluidBlock.LEVEL to 0)
+        val horse = renderer.create(Horse) as LivingModelRenderer<Horse>
+        val entity = horse.entity
+        entity.physics.forceTeleport(Vec3d(4.5, 1.84, 4.5))
+        repeat(3) { entity.walk.update(0.4f, 0.4f, 1.0f) }
+        entity.physics.submersion.tick()
+        assertTrue(entity.physics.submersion[WaterFluid] > 0.0)
+        assertNull(entity.physics.submersion.eye)
+        val draw = horse.draw(0.0f)
+        val state = horse.state
+        val expected = ModelPose(EquineRenderer.HORSE_TYPE.adult).also {
+            EquineAnimation.animate(it, EquineAnimation.Form.ADULT, EquineAnimation.Input(
+                walkPosition = state.walkPosition,
+                walkSpeed = state.walkSpeed,
+                age = state.age,
+                headYaw = state.headYaw,
+                headPitch = state.headPitch,
+                inWater = true,
+                ageScale = state.ageScale,
+            ))
+        }
+        assertEquals(draw.part("left_front_leg").rotation!!.x, expected["left_front_leg"].pitch, 1.0E-4f)
+    }
+
+    fun `cod renderer uses body water contact`() {
+        val renderer = EntityRendererTestUtil.create(SessionTestUtil.createSession(1))
+        val session = renderer.session
+        session.world[BlockPosition(4, 1, 4)] = session.registries.block[WaterFluid]!!.unsafeCast<FluidBlock>().states.withProperties(FluidBlock.LEVEL to 0)
+        val cod = renderer.create(Cod) as LivingModelRenderer<Cod>
+        val entity = cod.entity
+        entity.physics.forceTeleport(Vec3d(4.5, 1.84, 4.5))
+        entity.physics.submersion.tick()
+        assertTrue(entity.physics.submersion[WaterFluid] > 0.0)
+        assertNull(entity.physics.submersion.eye)
+        entity.age = 2
+        val draw = cod.draw(0.0f)
+        assertEquals(draw.part("tail_fin").rotation!!.y, -0.45f * sin(0.6f * cod.state.age), 1.0E-5f)
+    }
+
+    fun `guardian renderer uses interpolated spikes and tail`() {
+        val guardian = EntityRendererTestUtil.create().create(Guardian) as LivingModelRenderer<Guardian>
+        val entity = guardian.entity
+        entity.spikes = 0.2f
+        entity.tail = 2.0f
+        entity.tick()
+        entity.spikes = 0.8f
+        entity.tail = 1.0f
+        val draw = guardian.draw(0.5f)
+        val state = guardian.state
+        val expected = ModelPose(GuardianRenderer.GUARDIAN_MODEL.mesh).also {
+            MonsterAnimation.guardian(it, state.headYaw, state.headPitch, state.age, 0.5f, 1.5f)
+        }
+        val spike = expected["spike0"]
+        assertEquals(draw.part("spike0").translation!!.y, spike.y - spike.rest.pivot.y, 1.0E-4f)
+        assertEquals(draw.part("tail0").rotation!!.y, expected["tail0"].yaw, 1.0E-5f)
+    }
+
+    fun `shulker renderer interpolates the peek amount`() {
+        val shulker = EntityRendererTestUtil.create().create(Shulker) as LivingModelRenderer<Shulker>
+        val entity = shulker.entity
+        entity.data[17] = 40.toByte()
+        repeat(5) { entity.tick() }
+        assertEquals(entity.oldPeekAmount, 0.2f, 1.0E-6f)
+        assertEquals(entity.peekAmount, 0.25f, 1.0E-6f)
+        val draw = shulker.draw(0.25f)
+        val expectedPeek = entity.oldPeekAmount + 0.25f * (entity.peekAmount - entity.oldPeekAmount)
+        val expected = ModelPose(ShulkerRenderer.MESH).also {
+            MonsterAnimation.shulker(it, expectedPeek, shulker.state.age, 0.0f, 0.0f)
+        }
+        val lid = expected["lid"]
+        assertEquals(draw.part("lid").translation!!.y, lid.y - lid.rest.pivot.y, 1.0E-4f)
+        assertEquals(draw.part("lid").rotation!!.y, lid.yaw, 1.0E-5f)
+        assertEquals(lid.yaw, 0.0f, 1.0E-6f)
+    }
+
+    fun `wither renderer uses interpolated side head rotations`() {
+        val wither = EntityRendererTestUtil.create().create(WitherBoss) as LivingModelRenderer<WitherBoss>
+        val entity = wither.entity
+        entity.oldBodyYaw = 10.0f
+        entity.bodyYaw = 30.0f
+        entity.oldSideYaw[0] = 40.0f
+        entity.sideYaw[0] = 80.0f
+        entity.oldSidePitch[0] = -10.0f
+        entity.sidePitch[0] = -30.0f
+        entity.oldSideYaw[1] = -10.0f
+        entity.sideYaw[1] = 30.0f
+        entity.oldSidePitch[1] = 5.0f
+        entity.sidePitch[1] = 15.0f
+        val draw = wither.draw(0.5f)
+        val body = wither.state.bodyRotation
+        val right = draw.part("right_head")
+        val left = draw.part("left_head")
+        assertEquals(right.rotation!!.y, EntityRenderLogic.rad((40.0f + 80.0f) / 2.0f - body), 1.0E-4f)
+        assertEquals(right.rotation!!.x, EntityRenderLogic.rad((-10.0f - 30.0f) / 2.0f), 1.0E-4f)
+        assertEquals(left.rotation!!.y, EntityRenderLogic.rad((-10.0f + 30.0f) / 2.0f - body), 1.0E-4f)
+        assertEquals(left.rotation!!.x, EntityRenderLogic.rad((5.0f + 15.0f) / 2.0f), 1.0E-4f)
+    }
+
+    fun `armor stand renderer adds the hit wiggle yaw`() {
+        val stand = EntityRendererTestUtil.create().create(ArmorStand) as LivingModelRenderer<ArmorStand>
+        val session = stand.entity.session
+        session.world.updateTime(100)
+        stand.entity.handleEvent(32)
+        val partial = 0.5f
+        val draw = stand.draw(partial)
+        val body = stand.state.bodyRotation
+        val wiggle = session.world.time.age - stand.entity.lastHit + partial
+        val wiggleRadians = EntityRenderLogic.rad(sin((wiggle / 1.5f) * PI.toFloat()) * 3.0f)
+        val expected = MMat4f().apply {
+            rotateYAssign(EntityRenderLogic.rad(180.0f - body))
+            rotateYAssign(wiggleRadians)
+            scaleAssign(Vec3f(-1.0f, -1.0f, 1.0f))
+        } * Vec3f(1.0f, 0.0f, 0.0f)
+        val actual = draw.matrix * Vec3f(1.0f, 0.0f, 0.0f) - draw.matrix * Vec3f.EMPTY
+        assertEquals(actual.x, expected.x, 1.0E-4f)
+        assertEquals(actual.y, expected.y, 1.0E-4f)
+        assertEquals(actual.z, expected.z, 1.0E-4f)
+        assertNotEquals(wiggleRadians, 0.0f)
+
+        session.world.updateTime(105)
+        val expiredDraw = stand.draw(0.0f)
+        val expired = expiredDraw.matrix * Vec3f(1.0f, 0.0f, 0.0f) - expiredDraw.matrix * Vec3f.EMPTY
+        val plain = MMat4f().apply {
+            rotateYAssign(EntityRenderLogic.rad(180.0f - body))
+            scaleAssign(Vec3f(-1.0f, -1.0f, 1.0f))
+        } * Vec3f(1.0f, 0.0f, 0.0f)
+        assertEquals(expired.x, plain.x, 1.0E-4f)
+        assertEquals(expired.y, plain.y, 1.0E-4f)
+        assertEquals(expired.z, plain.z, 1.0E-4f)
+
+        session.world.updateTime(99)
+        val backwardsDraw = stand.draw(0.5f)
+        val backwards = backwardsDraw.matrix * Vec3f(1.0f, 0.0f, 0.0f) - backwardsDraw.matrix * Vec3f.EMPTY
+        assertEquals(backwards.x, plain.x, 1.0E-4f)
+        assertEquals(backwards.y, plain.y, 1.0E-4f)
+        assertEquals(backwards.z, plain.z, 1.0E-4f)
+    }
+
+    fun `humanoid renderer uses the fall flying speed divisor`() {
+        val piglin = EntityRendererTestUtil.create().create(Piglin) as LivingModelRenderer<Piglin>
+        val entity = piglin.entity
+        entity.data[Entity.POSE_DATA] = Poses.ELYTRA_FLYING
+        entity.physics.velocity.put(Vec3d(0.0, 0.0, sqrt(0.8)))
+        repeat(3) { entity.walk.update(0.4f, 0.4f, 1.0f) }
+        val flying = piglin.draw(0.0f)
+        val state = piglin.state
+        val divisor = HumanoidAnimation.fallFlyingDivisor(0.8f)
+        assertEquals(divisor, 64.0f, 1.0E-4f)
+        assertEquals(flying.part("right_leg").rotation!!.x, cos(state.walkPosition * 0.6662f) * 1.4f * state.walkSpeed / divisor, 1.0E-5f)
+
+        entity.data[Entity.POSE_DATA] = Poses.STANDING
+        val standing = piglin.draw(0.0f)
+        assertEquals(standing.part("right_leg").rotation!!.x, cos(state.walkPosition * 0.6662f) * 1.4f * state.walkSpeed, 1.0E-5f)
     }
 }

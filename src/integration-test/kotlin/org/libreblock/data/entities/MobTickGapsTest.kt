@@ -24,6 +24,7 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.animal.IronGolem
 import org.libreblock.data.entities.entities.animal.Panda
 import org.libreblock.data.entities.entities.animal.Rabbit
@@ -357,6 +358,17 @@ class MobTickGapsTest {
         section.blocks.overrideCounts(section.blocks.count, 0)
         player.physics.submersion.tick()
         assertNull(player.physics.submersion.eye)
+    }
+
+    fun `B body in water counts even when the eye is above the surface`() {
+        val setup = setup()
+        val session = setup.session
+        session.world[BlockPosition(4, 62, 4)] = session.water()
+        val zombie = session.spawn<LivingEntity>("zombie", Vec3d(4.5, 62.0, 4.5))
+        zombie.physics.submersion.tick()
+        assertTrue(zombie.physics.submersion[WaterFluid] > 0.0)
+        assertNull(zombie.physics.submersion.eye)
+        assertTrue(zombie.physics.inWater)
     }
 
     fun `B controlled horse uses the rider velocity`() {
