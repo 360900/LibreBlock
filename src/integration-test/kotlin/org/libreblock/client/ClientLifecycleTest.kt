@@ -27,6 +27,7 @@ import org.libreblock.data.container.ContainerTestUtil
 import org.libreblock.data.container.menu.ItemRules
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.container.types.SmithingMenu
 import org.libreblock.data.entities.data.EntityDataLayout
 import org.libreblock.data.entities.entities.player.local.ExperienceCondition
 import org.libreblock.data.entities.entities.player.local.HealthCondition
@@ -43,6 +44,8 @@ import org.libreblock.gui.rendering.ClientAssets
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
+import org.libreblock.gui.rendering.entities.EntitiesRenderer
+import org.libreblock.gui.rendering.entities.portrait.EntityPortrait
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.font.renderer.component.DummyComponentConsumer
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -52,9 +55,11 @@ import org.libreblock.gui.rendering.gui.gui.popper.Popper
 import org.libreblock.gui.rendering.gui.gui.popper.item.ItemInfoPopper
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerScreen
+import org.libreblock.gui.rendering.gui.gui.screen.container.SmithingScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.RespawnMenu
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.GuiMeshCache
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.models.item.ItemRender
 import org.libreblock.gui.rendering.shader.types.TextureShader
@@ -86,6 +91,8 @@ import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.lang.ref.WeakReference
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit.SECONDS
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -261,6 +268,60 @@ class ClientLifecycleTest {
             } finally {
                 stack.item.model = previousModel
             }
+        } finally {
+            client.stop()
+        }
+    }
+
+    @Test(timeOut = 30_000)
+    fun `smithing screen left open draws a frame after leaving play`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            val guiRenderer = context.renderer[GUIRenderer]!!
+            val gui = guiRenderer.gui
+            val session = createPlaySession()
+            client.enterPlay(session)
+            val menu = SmithingMenu(session, ContainerTestUtil.menuType("smithing"), null, 7)
+            menu.setItem(3, ItemStack(session.registries.item[minecraft("diamond_chestplate")]!!))
+            context.rendering.runOnRenderThread {
+                ContainerGUIManager.setContainer(guiRenderer, menu)
+            }
+            awaitFrames(context, 2)
+            var screen: SmithingScreen? = null
+            var previewQuads = 0
+            context.rendering.runOnRenderThread {
+                val active = gui.screens.filterIsInstance<SmithingScreen>().single()
+                screen = active
+                val portrait = ContainerScreen::class.java.getDeclaredField("portrait").apply { isAccessible = true }.get(active) as? EntityPortrait
+                assertNotNull(portrait, "no smithing preview before leaving play")
+                previewQuads = portrait!!.quads(EntityPortrait.Pose(210.0f, 0.0f, 25.0f)).size
+            }
+            assertTrue(previewQuads > 0, "the smithing preview drew no quads before leaving play")
+
+            client.leavePlay(title = false)
+            awaitFrames(context, 2)
+            assertNull(context.session)
+            assertNull(context.cameraOrNull)
+            context.rendering.runOnRenderThread { assertTrue(gui.screens.any { it is SmithingScreen }, "no smithing screen after leaving play") }
+
+            val next = createPlaySession()
+            val attaching = CompletableFuture.runAsync { client.enterPlay(next) }
+            val timeout = TimeSource.Monotonic.markNow() + 30.seconds
+            while (context.preparing !== next || context.renderer[EntitiesRenderer] == null) {
+                check(!timeout.hasPassedNow()) { "Timed out waiting for the next session to prepare" }
+                Thread.sleep(5)
+            }
+            context.rendering.runOnRenderThread {
+                val active = screen!!
+                val cache = GuiMeshCache(context, guiRenderer.halfSize)
+                active.forceRender(Vec2f.EMPTY, cache, null)
+            }
+            attaching.get(30, SECONDS)
+            awaitFrames(context, 2)
         } finally {
             client.stop()
         }

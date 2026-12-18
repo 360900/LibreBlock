@@ -327,6 +327,7 @@ abstract class ContainerScreen<C : Container>(
 
     /** The portrait of [entity], kept while the screen shows the same entity. */
     protected fun portrait(entity: Entity): EntityPortrait? {
+        if (context.session !== container.session) return null
         this.portrait?.let { if (it.entity === entity) return it else it.unload() }
         val entities = context.renderer[EntitiesRenderer] ?: return null
         return EntityPortrait(entities, entity).also { this.portrait = it }
