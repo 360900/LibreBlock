@@ -102,7 +102,7 @@ object AmbientDisplay {
                 if (random.nextInt(200) == 0) sound(LAVA_AMBIENT, x, y, z, 0.2f + random.nextFloat() * 0.2f, 0.9f + random.nextFloat() * 0.15f, SoundCategories.AMBIENT)
             }
 
-            FluidKind.NONE -> Unit
+            FluidKind.NONE, FluidKind.OTHER -> Unit
         }
     }
 

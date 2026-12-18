@@ -338,12 +338,13 @@ object BlockSurvival {
     internal fun Level.fluid(position: BlockPosition): FluidContent = this[position]?.stateFlags?.fluid ?: FluidContent.EMPTY
 
     internal fun Level.fluidIn(tag: String, fluid: FluidContent): Boolean {
-        val name = when (fluid.kind) {
+        val id = when (fluid.kind) {
             FluidKind.NONE -> return false
-            FluidKind.WATER -> "water"
-            FluidKind.LAVA -> "lava"
+            FluidKind.WATER -> minecraft("water")
+            FluidKind.LAVA -> minecraft("lava")
+            FluidKind.OTHER -> fluid.fluid ?: return false
         }
-        return tags?.isIn(MinecraftTagTypes.FLUID, minecraft(tag), registries.fluid[minecraft(name)]) == true
+        return tags?.isIn(MinecraftTagTypes.FLUID, minecraft(tag), registries.fluid[id]) == true
     }
 
     internal fun Level.flammable(state: BlockState?): Boolean {

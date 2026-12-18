@@ -55,7 +55,7 @@ class TerrainFluidTest {
         return quads
     }
 
-    private fun corners(blocks: Map<BlockPosition, BlockState>) = FloatArray(4).apply { FluidCornerHeightUtil.updateCornerHeights(blocks.lookup(), WATER.fluidContent.kind, this) }
+    private fun corners(blocks: Map<BlockPosition, BlockState>) = FloatArray(4).apply { FluidCornerHeightUtil.updateCornerHeights(blocks.lookup(), WATER.fluidContent, this) }
 
     private fun assertCorners(blocks: Map<BlockPosition, BlockState>, vararg expected: Float) {
         val corners = corners(blocks)

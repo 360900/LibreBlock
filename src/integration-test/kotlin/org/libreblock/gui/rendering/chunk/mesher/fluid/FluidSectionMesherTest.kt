@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.chunk.mesher.fluid
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.exception.Broken
+import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.block.BlockEntity
@@ -24,6 +25,10 @@ import org.libreblock.data.registries.blocks.settings.BlockSettings
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.Block
+import org.libreblock.data.registries.blocks.types.fluid.FluidHolder
+import org.libreblock.data.registries.fluid.Fluid
+import org.libreblock.data.registries.fluid.FluidStates.fluidContent
+import org.libreblock.data.registries.fluid.fluids.PixLyzerFluid
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -42,6 +47,7 @@ import org.libreblock.gui.rendering.chunk.mesher.SolidSectionMesher
 import org.libreblock.gui.rendering.chunk.mesher.fluid.FluidCornerHeightUtilTest.Companion.STONE
 import org.libreblock.gui.rendering.chunk.mesher.fluid.FluidCornerHeightUtilTest.Companion.WATER
 import org.libreblock.gui.rendering.chunk.mesher.fluid.FluidCornerHeightUtilTest.Companion.water
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
@@ -49,11 +55,14 @@ import org.libreblock.gui.rendering.models.baked.BakedModelTestUtil
 import org.libreblock.gui.rendering.models.block.state.render.BlockRender
 import org.libreblock.gui.rendering.models.block.state.render.WorldRenderProps
 import org.libreblock.gui.rendering.models.fluid.FluidModel
+import org.libreblock.gui.rendering.models.fluid.fluids.MissingFluidModel
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureLoader
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureRenderData
+import org.libreblock.gui.rendering.textures.TextureTestUtil.prepare
+import org.libreblock.gui.rendering.textures.TextureTestUtil.upload
 import org.libreblock.gui.rendering.tint.TintManager
 import org.libreblock.gui.rendering.tint.TintProvider
 import org.libreblock.gui.rendering.tint.tints.fluid.WaterTintProvider
@@ -74,10 +83,9 @@ import java.util.concurrent.Executors
 @Test(groups = ["mesher"], dependsOnGroups = ["block", "fluid"])
 class FluidSectionMesherTest {
 
-    private class Model(texture: Texture, override val tint: TintProvider? = null) : FluidModel {
+    private class Model(texture: Texture, override val tint: TintProvider? = null, override val overlay: Texture? = texture) : FluidModel {
         override val still = texture
         override val flowing = texture
-        override val overlay = texture
         override fun load(context: RenderContext) = Unit
     }
 
@@ -208,6 +216,26 @@ class FluidSectionMesherTest {
         } finally {
             fluid.model = previous
         }
+    }
+
+    fun `fluid other than water or lava is meshed through the missing fluid model`() {
+        val session = SessionTestUtil.createSession(worldSize = 1)
+        val fluid = PixLyzerFluid(libreblock("test_fluid"))
+        session.registries.fluid[fluid.identifier] = fluid
+        val block = object : Block(libreblock("test_fluid"), BlockSettings(TestVersions.TEST, null)), FluidHolder {
+            override val fluid: Fluid = fluid
+        }
+        val state = BlockState(block, emptyMap(), BlockStateFlags.of(block))
+        assertFalse(state.fluidContent.empty)
+        session.world[BlockPosition(5, 5, 5)] = state
+        val context = EntityRendererTestUtil.createContext(session)
+        context::tints.forceSet(TintManager(context))
+        context.prepare(mapOf(), mutableMapOf())
+        context.models.fluids.load(SimpleLatch(0))
+        context.upload()
+        assertTrue(fluid.model is MissingFluidModel)
+        val section = session.world.chunks[0, 0]!!.sections[0]!!
+        assertTrue(SolidSectionMesher(context).faces(context, section).isNotEmpty())
     }
 
     fun `fluid without any eligible face samples no tint`() {

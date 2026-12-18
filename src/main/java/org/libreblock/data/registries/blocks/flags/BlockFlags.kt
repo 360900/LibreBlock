@@ -69,7 +69,7 @@ class BlockFlagData(
     enum class MapBy { AXIS, BED, AGE, WET }
 }
 
-enum class FluidKind { NONE, WATER, LAVA }
+enum class FluidKind { NONE, WATER, LAVA, OTHER }
 
 enum class PushResult { MOVE, DESTROY, BLOCK }
 
@@ -78,8 +78,11 @@ data class FluidContent(
     val source: Boolean,
     val level: Int,
     val falling: Boolean,
+    val fluid: ResourceLocation? = null,
 ) {
     val empty get() = kind == FluidKind.NONE
+
+    fun sameFluid(other: FluidContent): Boolean = kind == other.kind && (kind != FluidKind.OTHER || fluid == other.fluid)
 
     companion object {
         val EMPTY = FluidContent(FluidKind.NONE, false, 0, false)

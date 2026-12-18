@@ -16,6 +16,7 @@ import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.latch.SimpleLatch
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.fluid.fluids.PixLyzerFluid
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.particle.data.BlockParticleData
@@ -397,6 +398,25 @@ class AtlasOwnershipTest {
             assertSame(texture.sprite, blocks.sprites.getValue(id))
             assertNotNull(texture.animation)
         }
+    }
+
+    fun `fluid other than water or lava uses the missing fluid model`() {
+        val context = EntityRendererTestUtil.createContext()
+        context.prepare(mapOf(), mutableMapOf())
+        val fluid = PixLyzerFluid(minecraft("test_fluid"))
+        context.requireSession().registries.fluid[fluid.identifier] = fluid
+        context.models.fluids.load(SimpleLatch(0))
+        context.upload()
+        val model = fluid.model
+        assertNotNull(model)
+        model!!
+        val missing = context.textures.atlases!![BLOCKS]!!.missingSprite
+        assertSame(model.still.sprite, missing)
+        assertSame(model.flowing.sprite, missing)
+        assertNull(model.overlay)
+        assertNull(model.tint)
+        assertEquals(model.still.transparency, TextureTransparencies.OPAQUE)
+        assertEquals(model.flowing.transparency, TextureTransparencies.OPAQUE)
     }
 
     fun `fluid models use animated blocks atlas sprites`() {

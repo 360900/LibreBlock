@@ -16,12 +16,11 @@ package org.libreblock.gui.rendering.chunk.mesher.fluid
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.blocks.flags.FluidContent
-import org.libreblock.data.registries.blocks.flags.FluidKind
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.dimension.CardinalLight
 import org.libreblock.data.registries.fluid.FluidFlow
-import org.libreblock.data.registries.fluid.FluidStates.fluidKind
+import org.libreblock.data.registries.fluid.FluidStates.fluidContent
 import org.libreblock.gui.rendering.chunk.mesher.fluid.FluidCornerHeightUtil.NE
 import org.libreblock.gui.rendering.chunk.mesher.fluid.FluidCornerHeightUtil.NW
 import org.libreblock.gui.rendering.chunk.mesher.fluid.FluidCornerHeightUtil.SE
@@ -45,7 +44,6 @@ class FluidGeometry {
 
     /** Meshes the fluid [content] of [state] at the section-relative block column ([x], [z]); returns false when no face is drawn. */
     fun mesh(state: BlockState, content: FluidContent, overlay: Boolean, blocks: FluidFlow.Blocks, x: Int, z: Int, flow: () -> Vec3d, quads: Quads): Boolean {
-        val kind = content.kind
         val above = blocks[0, 1, 0]
         val below = blocks[0, -1, 0]
         val north = blocks[0, 0, -1]
@@ -53,13 +51,13 @@ class FluidGeometry {
         val south = blocks[0, 0, 1]
         val west = blocks[-1, 0, 0]
 
-        val up = above.fluidKind != kind
-        val down = below.fluidKind != kind && !FluidCulling.selfOccludes(state, Directions.DOWN) && !FluidCulling.occludes(Directions.DOWN, FluidFlow.MAX_HEIGHT, below)
-        val sides = booleanArrayOf(eligible(state, north, Directions.NORTH, kind), eligible(state, east, Directions.EAST, kind), eligible(state, south, Directions.SOUTH, kind), eligible(state, west, Directions.WEST, kind))
+        val up = !content.sameFluid(above.fluidContent)
+        val down = !content.sameFluid(below.fluidContent) && !FluidCulling.selfOccludes(state, Directions.DOWN) && !FluidCulling.occludes(Directions.DOWN, FluidFlow.MAX_HEIGHT, below)
+        val sides = booleanArrayOf(eligible(state, north, Directions.NORTH, content), eligible(state, east, Directions.EAST, content), eligible(state, south, Directions.SOUTH, content), eligible(state, west, Directions.WEST, content))
         if (!up && !down && !sides[0] && !sides[1] && !sides[2] && !sides[3]) return false
 
         val corners = this.corners
-        FluidCornerHeightUtil.updateCornerHeights(blocks, kind, corners)
+        FluidCornerHeightUtil.updateCornerHeights(blocks, content, corners)
         var drawn = false
         val emit = Quads { direction, sprite, positions, uv, back ->
             drawn = true
@@ -68,7 +66,7 @@ class FluidGeometry {
 
         if (up && !FluidCulling.occludes(Directions.UP, minOf(corners[NW], corners[SW], corners[SE], corners[NE]), above)) {
             for (index in corners.indices) corners[index] -= INSET
-            top(flow(), blocks, kind, emit)
+            top(flow(), blocks, content, emit)
         }
 
         val bottom = if (down) INSET else 0.0f
@@ -90,7 +88,7 @@ class FluidGeometry {
         return drawn
     }
 
-    private fun eligible(state: BlockState, neighbour: BlockState?, direction: Directions, kind: FluidKind) = neighbour.fluidKind != kind && !FluidCulling.selfOccludes(state, direction)
+    private fun eligible(state: BlockState, neighbour: BlockState?, direction: Directions, content: FluidContent) = !content.sameFluid(neighbour.fluidContent) && !FluidCulling.selfOccludes(state, direction)
 
     private inline fun side(direction: Directions, neighbour: BlockState?, overlay: Boolean, a: Float, b: Float, quads: Quads, positions: (Float, Float) -> Unit) {
         if (FluidCulling.occludes(direction, maxOf(a, b), neighbour)) return
@@ -100,7 +98,7 @@ class FluidGeometry {
         quads.quad(direction, sprite, this.positions, uv, sprite != Sprite.OVERLAY)
     }
 
-    private fun top(flow: Vec3d, blocks: FluidFlow.Blocks, kind: FluidKind, quads: Quads) {
+    private fun top(flow: Vec3d, blocks: FluidFlow.Blocks, content: FluidContent, quads: Quads) {
         set(0.0f, corners[NW], 0.0f, 0.0f, corners[SW], 1.0f, 1.0f, corners[SE], 1.0f, 1.0f, corners[NE], 0.0f)
         val sprite = if (flow.x == 0.0 && flow.z == 0.0) {
             setUV(0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f)
@@ -112,7 +110,7 @@ class FluidGeometry {
         var back = false
         for (dx in -1..1) for (dz in -1..1) {
             val state = blocks[dx, 1, dz]
-            if (state.fluidKind != kind && (state == null || BlockStateFlags.FULL_OPAQUE !in state.flags)) back = true
+            if (!content.sameFluid(state.fluidContent) && (state == null || BlockStateFlags.FULL_OPAQUE !in state.flags)) back = true
         }
         quads.quad(Directions.UP, sprite, positions, uv, back)
     }

@@ -19,6 +19,7 @@ import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
 import org.libreblock.data.registries.blocks.types.fluid.FluidHolder
+import org.libreblock.data.registries.fluid.fluids.EmptyFluid
 import org.libreblock.data.registries.fluid.fluids.LavaFluid
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 
@@ -31,17 +32,16 @@ object FluidStates {
             stateFlags?.let { return it.fluid }
             if (BlockStateFlags.WATERLOGGED in flags) return FluidContent.WATER_SOURCE
             val block = block as? FluidHolder ?: return FluidContent.EMPTY
-            val kind = when (block.fluid) {
-                is WaterFluid -> FluidKind.WATER
-                is LavaFluid -> FluidKind.LAVA
-                else -> return FluidContent.EMPTY
-            }
-            if (block !is FluidBlock) return FluidContent(kind, true, 8, false)
+            val fluid = block.fluid
+            val kind = fluid.kind
+            if (kind == FluidKind.NONE) return FluidContent.EMPTY
+            val id = if (kind == FluidKind.OTHER) fluid.identifier else null
+            if (block !is FluidBlock) return FluidContent(kind, true, 8, false, id)
             val level = this[FluidBlock.LEVEL]
             return when {
-                level == 0 -> FluidContent(kind, true, 8, false)
-                level < 8 -> FluidContent(kind, false, 8 - level, false)
-                else -> FluidContent(kind, false, 8, true)
+                level == 0 -> FluidContent(kind, true, 8, false, id)
+                level < 8 -> FluidContent(kind, false, 8 - level, false, id)
+                else -> FluidContent(kind, false, 8, true, id)
             }
         }
 
@@ -53,6 +53,7 @@ object FluidStates {
         get() = when (this) {
             is WaterFluid -> FluidKind.WATER
             is LavaFluid -> FluidKind.LAVA
-            else -> FluidKind.NONE
+            is EmptyFluid -> FluidKind.NONE
+            else -> FluidKind.OTHER
         }
 }

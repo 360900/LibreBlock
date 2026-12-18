@@ -19,7 +19,6 @@ import org.libreblock.data.registries.blocks.flags.FluidContent
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.fluid.FluidStates.fluidContent
-import org.libreblock.data.registries.fluid.FluidStates.fluidKind
 import org.libreblock.data.registries.fluid.FluidStates.height
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import kotlin.math.sqrt
@@ -47,13 +46,13 @@ object FluidFlow {
             val dz = direction.vector.z
             val neighbour = blocks[dx, 0, dz]
             val fluid = neighbour.fluidContent
-            if (!fluid.empty && fluid.kind != content.kind) continue
+            if (!fluid.empty && !content.sameFluid(fluid)) continue
             val own = fluid.height
             var delta = 0.0f
             if (own == 0.0f) {
                 if (neighbour == null || !blocksFlow(neighbour)) {
                     val below = blocks[dx, -1, dz].fluidContent
-                    if ((below.empty || below.kind == content.kind) && below.height > 0.0f) delta = height - (below.height - MAX_HEIGHT)
+                    if ((below.empty || content.sameFluid(below)) && below.height > 0.0f) delta = height - (below.height - MAX_HEIGHT)
                 }
             } else if (own > 0.0f) {
                 delta = height - own
@@ -78,7 +77,7 @@ object FluidFlow {
     }
 
     private fun isWall(content: FluidContent, state: BlockState?, direction: Directions): Boolean {
-        if (state == null || state.fluidKind == content.kind) return false
+        if (state == null || content.sameFluid(state.fluidContent)) return false
         if (state.block.identifier in ICE) return false
         return state.stateFlags?.isFaceSturdy(direction) ?: (BlockStateFlags.FULL_COLLISION in state.flags)
     }

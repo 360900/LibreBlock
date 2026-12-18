@@ -153,7 +153,7 @@ class StateFlags(
             return when (skip) {
                 Skip.NONE -> false
                 Skip.SAME -> block == neighbour.block
-                Skip.FLUID -> fluid.kind != FluidKind.NONE && fluid.kind == neighbour.fluid.kind
+                Skip.FLUID -> !fluid.empty && fluid.sameFluid(neighbour.fluid)
                 Skip.LEAVES -> !cutoutLeaves && neighbour.rule == Rule.LEAVES
                 Skip.ICE -> block == neighbour.block || neighbour.block.path in ICE_TAG
                 Skip.ROOTS -> neighbour.block == MANGROVE_ROOTS && (direction == Directions.UP || direction == Directions.DOWN)

@@ -164,14 +164,15 @@ object BlockPredicates {
     /** The contained fluid of [state]: its id and its fluid state properties as value names in value order. */
     fun fluid(state: BlockState?): Pair<ResourceLocation, Map<String, Pair<String, List<String>>>> {
         val content = state?.stateFlags?.fluid ?: return minecraft("empty") to emptyMap()
-        val name = when (content.kind) {
+        val id = when (content.kind) {
             FluidKind.NONE -> return minecraft("empty") to emptyMap()
-            FluidKind.WATER -> "water"
-            FluidKind.LAVA -> "lava"
+            FluidKind.WATER -> minecraft("water")
+            FluidKind.LAVA -> minecraft("lava")
+            FluidKind.OTHER -> content.fluid ?: return minecraft("empty") to emptyMap()
         }
         val source = "source" to (content.source.toString() to listOf("false", "true"))
         val level = "level" to (content.level.toString() to (1..8).map { it.toString() })
-        return minecraft(name) to mapOf(source, level)
+        return id to mapOf(source, level)
     }
 
     private fun Level.fluidMatches(predicate: Map<*, *>, state: BlockState?): Boolean {

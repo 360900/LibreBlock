@@ -34,7 +34,7 @@ class FluidModelLoader(private val loader: ModelLoader) {
 
     private fun load(fluid: Fluid) {
         if (fluid.model != null) return
-        val model = fluid.createModel() ?: return
+        val model = fluid.createModel()
         fluid.model = model
         model.load(context)
     }

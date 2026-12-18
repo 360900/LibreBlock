@@ -19,6 +19,7 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.blocks.flags.FluidKind
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.types.fluid.FluidHolder
 import org.libreblock.data.registries.fluid.FluidFlow
 import org.libreblock.data.registries.fluid.FluidStates.fluidContent
 import org.libreblock.data.registries.fluid.fluids.LavaFluid
@@ -100,6 +101,7 @@ class FluidSectionMesher(
             val fluid = when (content.kind) {
                 FluidKind.WATER -> water
                 FluidKind.LAVA -> lava
+                FluidKind.OTHER -> (state.block as? FluidHolder)?.fluid
                 FluidKind.NONE -> null
             } ?: return false
             val model = fluid.model ?: return false

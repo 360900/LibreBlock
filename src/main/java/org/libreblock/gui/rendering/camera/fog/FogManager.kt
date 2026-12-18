@@ -66,7 +66,7 @@ class FogManager(
         val fluid = when (session.world[position].fluidKind) {
             FluidKind.WATER -> fluids.water
             FluidKind.LAVA -> fluids.lava
-            FluidKind.NONE -> null
+            FluidKind.NONE, FluidKind.OTHER -> null
         } ?: return null
         return fluid(fluid, position)
     }

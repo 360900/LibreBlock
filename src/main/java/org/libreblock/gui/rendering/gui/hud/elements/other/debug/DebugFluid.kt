@@ -32,6 +32,7 @@ object DebugFluid {
         FluidKind.NONE -> minecraft("empty")
         FluidKind.WATER -> minecraft("water")
         FluidKind.LAVA -> minecraft("lava")
+        FluidKind.OTHER -> fluid.fluid ?: minecraft("empty")
     }
 
     private fun highlight(value: Any) = TextComponent(value.toString()).color(HIGHLIGHT)

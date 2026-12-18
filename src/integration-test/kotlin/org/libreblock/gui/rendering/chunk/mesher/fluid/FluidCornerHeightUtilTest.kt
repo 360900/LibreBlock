@@ -14,7 +14,7 @@
 package org.libreblock.gui.rendering.chunk.mesher.fluid
 
 import de.bixilon.kutil.enums.AliasableEnum
-import org.libreblock.data.registries.blocks.flags.FluidKind
+import org.libreblock.data.registries.blocks.flags.FluidContent
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.fluid.FluidFlow
 import org.libreblock.data.world.positions.BlockPosition
@@ -27,7 +27,7 @@ class FluidCornerHeightUtilTest {
 
     private fun corners(blocks: Map<BlockPosition, BlockState>): FloatArray {
         val corners = FloatArray(4)
-        FluidCornerHeightUtil.updateCornerHeights(blocks.lookup(), FluidKind.WATER, corners)
+        FluidCornerHeightUtil.updateCornerHeights(blocks.lookup(), FluidContent.WATER_SOURCE, corners)
         return corners
     }
 

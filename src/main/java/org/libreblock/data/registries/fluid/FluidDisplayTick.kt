@@ -89,7 +89,7 @@ object FluidDisplayTick {
                 if (random.nextInt(200) == 0) effects.sound(LAVA_AMBIENT, Vec3d(x, y, z), SoundCategories.AMBIENT, 0.2f + 0.2f * random.nextFloat(), 0.9f + 0.15f * random.nextFloat())
             }
 
-            FluidKind.NONE -> Unit
+            FluidKind.NONE, FluidKind.OTHER -> Unit
         }
     }
 
@@ -99,7 +99,7 @@ object FluidDisplayTick {
         val particle = when (content.kind) {
             FluidKind.WATER -> DRIPPING_WATER
             FluidKind.LAVA -> DRIPPING_LAVA
-            FluidKind.NONE -> return
+            FluidKind.NONE, FluidKind.OTHER -> return
         }
         val below = blocks[0, -1, 0]
         if (!below.fluidContent.empty) return

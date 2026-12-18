@@ -13,13 +13,12 @@
 
 package org.libreblock.gui.rendering.chunk.mesher.fluid
 
-import org.libreblock.data.registries.blocks.flags.FluidKind
+import org.libreblock.data.registries.blocks.flags.FluidContent
 import org.libreblock.data.registries.blocks.flags.LegacySolid
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.fluid.FluidFlow
 import org.libreblock.data.registries.fluid.FluidStates.fluidContent
-import org.libreblock.data.registries.fluid.FluidStates.fluidKind
 import org.libreblock.data.registries.fluid.FluidStates.height
 
 /** Fluid corner heights, see spec `fluid/client-rendering` rules 13 and 14. Corners are ordered north-west, south-west, south-east, north-east. */
@@ -35,35 +34,35 @@ object FluidCornerHeightUtil {
         return LegacySolid.forced(block.identifier) ?: (BlockStateFlags.FULL_COLLISION in flags)
     }
 
-    /** The height input of the block at the offset ([x], 0, [z]) for fluids of [kind] (rule 13). */
-    fun height(blocks: FluidFlow.Blocks, x: Int, z: Int, kind: FluidKind): Float {
+    /** The height input of the block at the offset ([x], 0, [z]) for [content]. */
+    fun height(blocks: FluidFlow.Blocks, x: Int, z: Int, content: FluidContent): Float {
         val state = blocks[x, 0, z]
-        val content = state.fluidContent
-        if (content.kind == kind) return if (blocks[x, 1, z].fluidKind == kind) 1.0f else content.height
+        val neighbour = state.fluidContent
+        if (content.sameFluid(neighbour)) return if (content.sameFluid(blocks[x, 1, z].fluidContent)) 1.0f else neighbour.height
         return if (state.isLegacySolid()) -1.0f else 0.0f
     }
 
-    fun updateCornerHeights(blocks: FluidFlow.Blocks, kind: FluidKind, corners: FloatArray) {
-        val self = height(blocks, 0, 0, kind)
+    fun updateCornerHeights(blocks: FluidFlow.Blocks, content: FluidContent, corners: FloatArray) {
+        val self = height(blocks, 0, 0, content)
         if (self >= 1.0f) {
             corners.fill(1.0f)
             return
         }
-        val north = height(blocks, 0, -1, kind)
-        val south = height(blocks, 0, 1, kind)
-        val west = height(blocks, -1, 0, kind)
-        val east = height(blocks, 1, 0, kind)
-        corners[NW] = corner(blocks, kind, self, north, west, -1, -1)
-        corners[SW] = corner(blocks, kind, self, south, west, -1, 1)
-        corners[SE] = corner(blocks, kind, self, south, east, 1, 1)
-        corners[NE] = corner(blocks, kind, self, north, east, 1, -1)
+        val north = height(blocks, 0, -1, content)
+        val south = height(blocks, 0, 1, content)
+        val west = height(blocks, -1, 0, content)
+        val east = height(blocks, 1, 0, content)
+        corners[NW] = corner(blocks, content, self, north, west, -1, -1)
+        corners[SW] = corner(blocks, content, self, south, west, -1, 1)
+        corners[SE] = corner(blocks, content, self, south, east, 1, 1)
+        corners[NE] = corner(blocks, content, self, north, east, 1, -1)
     }
 
-    private fun corner(blocks: FluidFlow.Blocks, kind: FluidKind, self: Float, z: Float, x: Float, dx: Int, dz: Int): Float {
+    private fun corner(blocks: FluidFlow.Blocks, content: FluidContent, self: Float, z: Float, x: Float, dx: Int, dz: Int): Float {
         if (x >= 1.0f || z >= 1.0f) return 1.0f
         val average = Average()
         if (x > 0.0f || z > 0.0f) {
-            val diagonal = height(blocks, dx, dz, kind)
+            val diagonal = height(blocks, dx, dz, content)
             if (diagonal >= 1.0f) return 1.0f
             average += diagonal
         }

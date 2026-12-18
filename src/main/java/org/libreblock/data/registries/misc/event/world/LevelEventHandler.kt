@@ -416,7 +416,7 @@ object LevelEventHandler {
         val particle = when (fluid) {
             FluidKind.LAVA -> minecraft("dripping_dripstone_lava")
             FluidKind.WATER -> minecraft("dripping_dripstone_water")
-            FluidKind.NONE -> defaultDripstoneParticle(session, above)
+            FluidKind.NONE, FluidKind.OTHER -> defaultDripstoneParticle(session, above)
         }
         return particle to source
     }

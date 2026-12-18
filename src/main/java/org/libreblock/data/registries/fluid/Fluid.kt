@@ -29,6 +29,7 @@ import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.models.fluid.FluidModel
+import org.libreblock.gui.rendering.models.fluid.fluids.MissingFluidModel
 import org.libreblock.physics.entities.living.LivingEntityPhysics
 import org.libreblock.physics.entities.living.player.local.LocalPlayerPhysics
 import org.libreblock.physics.input.MovementInput
@@ -132,8 +133,8 @@ abstract class Fluid(override val identifier: ResourceLocation) : RegistryItem()
         return cellHeight(state, above)
     }
 
-    open fun createModel(): FluidModel? {
-        return null
+    open fun createModel(): FluidModel {
+        return MissingFluidModel()
     }
 
     companion object {
