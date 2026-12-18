@@ -47,6 +47,7 @@ import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.title.TitleSpec
 import org.libreblock.properties.LibreBlockPropertiesLoader
+import org.libreblock.gui.rendering.gui.gui.screen.title.SplashTexts
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
@@ -207,6 +208,21 @@ class TitleScreenTest {
         assertEquals(screen.singleplayer.textElement.chatComponent.message, "Alone")
         assertEquals(screen.quit.textElement.chatComponent.message, "Quit Game")
         ScreenText.invalidate()
+    }
+
+    fun `a splash reload replaces the open title splash`() {
+        LibreBlockSIT.setup()
+        IntegratedLanguage.load("en_us")
+        val renderer = GuiRenderTestUtil.create()
+        val files = mutableMapOf("libreblock:texts/splashes/en_us.txt" to "First splash")
+        val assets = SessionAssetsManager(AssetsManagerProperties(PackProperties(0))).apply { this += MemoryAssets(files) }
+        renderer.context.environment = RenderEnvironment(createProfiles(), assets, null)
+        val screen = TitleScreen(renderer, "Player", "26.4")
+        screen.forceSilentApply()
+        assertEquals(screen.splash, "First splash")
+        SplashTexts.apply(assets, "en_us", listOf("Second splash"))
+        screen.tick()
+        assertEquals(screen.splash, "Second splash")
     }
 
     fun `title screen layout follows minecraft`() {

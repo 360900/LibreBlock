@@ -342,6 +342,27 @@ class ModelPackReloadTest {
         }
     }
 
+    fun `a failed atlas preparation recovers cleanly and leaves no half-applied pack`() = run { client, folder, toasts ->
+        client.play(base) { scene ->
+            val bad = folder / "bad_atlas"
+            pack(bad, false)
+            val atlas = bad / "assets/minecraft/atlases/blocks.json"
+            Files.createDirectories(atlas.parent)
+            Files.writeString(atlas, """{"sources":[{"type":"directory","source":"block/","prefix":"block/"}]}""")
+            PackService.refresh()
+            PackService.repository.select(base + "file/bad_atlas")
+            PackService.reloads.reload()
+            assertEquals(listOf("vanilla"), PackService.repository.selectedIds)
+            assertEquals(listOf("resourcePack.load_fail"), toasts)
+            assertNull(scene.context.models.item.models.definition(minecraft("apple")))
+            assertNull(scene.stick.model)
+
+            PackService.repository.select(changed)
+            PackService.reloads.reload()
+            scene.assertStack(true)
+        }
+    }
+
     fun `a failed video reload recovers to the remaining stack`() = run { client, _, toasts ->
         client.play(changed) { scene ->
             val tinted = scene.sample()

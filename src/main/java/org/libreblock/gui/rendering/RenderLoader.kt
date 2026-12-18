@@ -26,7 +26,6 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.unit.UnitFormatter.format
 import org.libreblock.gui.rendering.RenderUtil.runAsync
 import org.libreblock.gui.rendering.camera.Camera
-import org.libreblock.gui.rendering.chunk.ChunkRenderer
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -34,9 +33,7 @@ import org.libreblock.gui.rendering.input.key.DebugKeyBindings
 import org.libreblock.gui.rendering.input.key.DefaultKeyBindings
 import org.libreblock.gui.rendering.map.GpuMapTextureBackend
 import org.libreblock.gui.rendering.map.WorldMapDrawer
-import org.libreblock.gui.rendering.particle.ParticleRenderer
 import org.libreblock.gui.rendering.skeletal.SkeletalManager
-import org.libreblock.gui.rendering.sky.clouds.CloudRenderer
 import org.libreblock.gui.rendering.textures.atlas.AtlasStitcher
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
 import org.libreblock.modding.event.events.LanguageChangeEvent
@@ -122,6 +119,17 @@ object RenderLoader {
         return TextureAtlasRegistry.build(environment.assets, config.mipmaps, config.filtering, config.anisotropy, AtlasStitcher.computeMaxAtlasSide(system.maxTextureSize, system.maxSingleAllocationBytes))
     }
 
+    fun RenderContext.applyAtlases(atlases: TextureAtlasRegistry) {
+        textures.atlases = atlases
+    }
+
+    /** Reloads every registered texture; [atlases] are the ones built for this reload, without publishing them yet. */
+    fun RenderContext.reloadRegisteredTextures(atlases: TextureAtlasRegistry? = null) {
+        textures.static.rebuild(profile.textures.mipmaps, atlases ?: textures.atlases)
+        textures.reload()
+        fontRevision++
+    }
+
     /** The texture step of a resource reload: the atlases and the static texture arrays are built again with the current mipmap levels, texture filtering and anisotropy (rendering/textures rules 2 and 21). */
     fun RenderContext.reloadTextures() {
         if (textures.atlases != null) textures.atlases = buildAtlases()
@@ -133,16 +141,10 @@ object RenderLoader {
 
     /** The render thread part of a pack or video reload; models and terrain belong to an attached session. */
     fun RenderContext.reloadResources(fonts: RenderContext.PreparedFonts? = null) {
-        reloadTextures()
-        system.shader.reload()
-        framebuffer.post.reload()
-        fonts?.let { reloadFonts(it) } ?: reloadFonts()
-        if (session == null) return
-        tints.loadColorMaps(environment.assets)
-        models.reload()
-        renderer[ParticleRenderer]?.removeAll()
-        renderer[CloudRenderer]?.reload()
-        renderer[ChunkRenderer]?.sections?.requestReset()
+        prepareReload(fonts).use { reload ->
+            reload.prepare()
+            reload.apply()
+        }
     }
 
     /**

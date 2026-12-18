@@ -136,6 +136,10 @@ class PostEffects(
         return chain
     }
 
+    fun retryFailed() {
+        failed.clear()
+    }
+
     fun reload() {
         for (chain in chains.values) chain?.close()
         for (chain in special.values) chain?.close()

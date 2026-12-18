@@ -26,8 +26,10 @@ abstract class ColorMapTint(
 ) : TintProvider {
     var pixels: IntArray? = null
 
+    fun read(assets: AssetsManager): IntArray? = ignoreAll { assets[file].readTexture() }?.toColorMap()
+
     fun init(assets: AssetsManager) {
-        this.pixels = ignoreAll { assets[file].readTexture() }?.toColorMap()
+        this.pixels = read(assets)
     }
 
     fun lookup(temperature: Double, downfall: Double): Int = lookup(pixels, temperature, downfall, fallbackArgb)

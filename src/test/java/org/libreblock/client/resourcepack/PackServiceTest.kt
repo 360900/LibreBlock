@@ -13,12 +13,31 @@
 
 package org.libreblock.client.resourcepack
 
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.libreblock.assets.pack.PackSource
+import org.libreblock.assets.pack.PackSources
 import org.libreblock.assets.pack.TestPacks
+import org.libreblock.config.options.GameOptions
+import org.libreblock.config.options.GameOptionsManager
+import org.libreblock.config.profile.SelectedProfiles
+import org.libreblock.config.profile.profiles.account.AccountProfile
+import org.libreblock.config.profile.profiles.audio.AudioProfile
+import org.libreblock.config.profile.profiles.block.BlockProfile
+import org.libreblock.config.profile.profiles.controls.ControlsProfile
+import org.libreblock.config.profile.profiles.entity.EntityProfile
+import org.libreblock.config.profile.profiles.eros.ErosProfile
+import org.libreblock.config.profile.profiles.gui.GUIProfile
+import org.libreblock.config.profile.profiles.other.OtherProfile
+import org.libreblock.config.profile.profiles.particle.ParticleProfile
+import org.libreblock.config.profile.profiles.rendering.RenderingProfile
+import org.libreblock.config.profile.profiles.resources.ResourcesProfile
+import org.libreblock.config.profile.profiles.session.SessionProfile
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CountDownLatch
@@ -57,6 +76,52 @@ class PackServiceTest {
         assertEquals("First.zip", PackService.repository["file/First.zip"]!!.title)
         assertEquals(PackSource.FOLDER, PackService.repository["file/Second"]!!.source)
         assertEquals(listOf("vanilla"), PackService.repository.selectedIds)
+    }
+
+    private fun profiles() = SelectedProfiles(
+        eros = ErosProfile(), account = AccountProfile(), particle = ParticleProfile(), audio = AudioProfile(), entity = EntityProfile(), resources = ResourcesProfile(),
+        rendering = RenderingProfile(), block = BlockProfile(), session = SessionProfile(), gui = GUIProfile(), controls = ControlsProfile(), other = OtherProfile(),
+    )
+
+    @Test
+    fun `high contrast toggle saves options immediately`() {
+        val root = Files.createTempDirectory("libreblock-high-contrast")
+        val profileField = PackService::class.java.getDeclaredField("profile").apply { isAccessible = true }
+        val storeField = PackService::class.java.getDeclaredField("storeProfile").apply { isAccessible = true }
+        val previousProfile = profileField.get(PackService)
+        val previousStore = storeField.get(PackService)
+        val previousRoots = PackService.builtInRoots
+        val previousAvailable = PackService.repository.available
+        val previousSelected = PackService.repository.selected
+        val previousOptions = GameOptionsManager.options
+        val previousEnabled = GameOptionsManager.enabled
+        try {
+            val profiles = profiles()
+            val file = root.resolve("options.txt")
+            val options = GameOptions(file)
+            GameOptionsManager.enabled = true
+            GameOptionsManager.attach(profiles, options)
+            profileField.set(PackService, profiles.resources)
+            storeField.set(PackService, profiles.resources)
+            PackService.builtInRoots = listOfNotNull(PackSources.ownRoot())
+            PackService.refresh()
+            profiles.resources.assets.selectedPacks.clear()
+            profiles.resources.assets.selectedPacks += "vanilla"
+            PackService.repository.select(listOf("vanilla"))
+            PackService.highContrast = true
+            assertTrue("high_contrast" in Files.readAllLines(file).single { it.startsWith("resourcePacks:") })
+            PackService.highContrast = false
+            assertFalse("high_contrast" in Files.readAllLines(file).single { it.startsWith("resourcePacks:") })
+        } finally {
+            GameOptionsManager.enabled = previousEnabled
+            GameOptionsManager.attach(profiles(), previousOptions)
+            profileField.set(PackService, previousProfile)
+            storeField.set(PackService, previousStore)
+            PackService.builtInRoots = previousRoots
+            PackService.repository::available.forceSet(previousAvailable)
+            PackService.repository::selected.forceSet(previousSelected)
+            root.toFile().deleteRecursively()
+        }
     }
 
     @Test

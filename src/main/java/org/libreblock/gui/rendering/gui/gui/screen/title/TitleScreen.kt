@@ -103,6 +103,7 @@ class TitleScreen(
     var splash: String? = null
         private set
     private var splashChosen = false
+    private var splashRevision = -1
     private var fadeStart = -1L
     private var fading = false
     private var logoOpaque = false
@@ -191,14 +192,20 @@ class TitleScreen(
         move(copyright, corner.x, corner.y)
         if (!splashChosen) {
             splashChosen = true
-            splash = Title.splash(LocalDate.now(), loadSplashes(), context.environmentOrNull?.profiles?.account?.selected?.username, SPLASH_RANDOM)
+            chooseSplash()
         }
+    }
+
+    private fun chooseSplash() {
+        splashRevision = SplashTexts.revision
+        splash = Title.splash(LocalDate.now(), loadSplashes(), context.environmentOrNull?.profiles?.account?.selected?.username, SPLASH_RANDOM)
+        cacheUpToDate = false
     }
 
     private fun loadSplashes(): List<String> {
         val env = context.environmentOrNull
         val locale = env?.profiles?.session?.language ?: env?.profiles?.eros?.general?.language ?: LanguageUtil.FALLBACK_LANGUAGE
-        return Companion.loadSplashes(env?.assets ?: IntegratedAssets.DEFAULT, locale)
+        return SplashTexts.lines(env?.assets ?: IntegratedAssets.DEFAULT, locale)
     }
 
     /** Widget alpha of the fade-in of the first title screen after startup loading on the monotonic [clock], held while the loading overlay hides it. */
@@ -215,6 +222,7 @@ class TitleScreen(
     override fun tick() {
         super.tick()
         if (labels != ScreenText.revision) relabel()
+        if (splashChosen && splashRevision != SplashTexts.revision) chooseSplash()
         val name = context.environmentOrNull?.profiles?.account?.selected?.username ?: "menu.no_account".i18n()
         if (accountLabel.text != name) {
             accountLabel.text = name

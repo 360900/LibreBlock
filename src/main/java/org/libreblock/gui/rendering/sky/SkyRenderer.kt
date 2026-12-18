@@ -108,9 +108,7 @@ class SkyRenderer(
 
     private fun celestial(name: String) = context.textures.static.sprite(TextureAtlasType.CELESTIALS, minecraft(name))
 
-    override fun init(latch: AbstractLatch) {
-        environment.camera = { context.cameraOrNull?.view?.view?.eyePosition }
-        environment.winScreen = { context.renderer[GUIRenderer]?.gui?.winScreen == true }
+    private fun loadTextures() {
         white = context.textures.whiteTexture.texture
         val celestials = minecraft("environment/celestial/sun").texture() in context.environment.assets
         sun = if (celestials) celestial("sun") else texture(minecraft("environment/sun"))
@@ -121,6 +119,18 @@ class SkyRenderer(
             val sheet = texture(minecraft("environment/moon_phases"))
             LEGACY_MOON.map { (column, row) -> sheet to SkyGeometry.MOON_UV.map { Vec2f((column + it.x) / 4.0f, (row + it.y) / 2.0f) }.toTypedArray() }
         }
+    }
+
+    override fun init(latch: AbstractLatch) {
+        environment.camera = { context.cameraOrNull?.view?.view?.eyePosition }
+        environment.winScreen = { context.renderer[GUIRenderer]?.gui?.winScreen == true }
+        loadTextures()
+    }
+
+    /** A resource reload: reads its textures again and rebuilds the meshes. */
+    fun reload() {
+        loadTextures()
+        if (::dome.isInitialized) buildMeshes()
     }
 
     private fun builder(vertices: Int) = SkyMeshBuilder(context, vertices)

@@ -87,15 +87,31 @@ object ScreenText {
         return loaded?.language?.translate(minecraft(key), parent, false, *data) ?: IntegratedLanguage.LANGUAGE.translate(libreblock(key), parent, false, *data) ?: IntegratedLanguage.LANGUAGE.forceTranslate(minecraft(key), parent, false, key, *data)
     }
 
+    class ClientLoad(val assets: AssetsManager, val code: String, val language: Translator?, val missing: String?)
+
+    /** The language of the last client load, a snapshot that a reload preparation can carry off the render thread. */
+    fun loadedLanguage(): Translator? = loaded?.language
+
     /** The game language [code] of the client's [assets], used while no world is loaded; loaded again when the assets or the code change, a failed load keeping the previous language (data/resource-packs rule 44). */
     fun client(assets: AssetsManager, code: String): Translator? {
         val loaded = loaded
         if (loaded != null && loaded.assets === assets && loaded.code == code) return loaded.language
-        val previous = loaded?.language
-        val language = LanguageUtil.reload(code, assets) { missing ->
-            Client.active?.openScreen { LanguageErrorMenu.open(it, previous ?: LanguageUtil.loadBuiltin(assets), missing) }
-        } ?: previous
-        return Loaded(assets, code, language).also { this.loaded = it }.language
+        val load = prepareClient(assets, code, loaded?.language)
+        applyClient(load)
+        return load.language
+    }
+
+    fun prepareClient(assets: AssetsManager, code: String, previous: Translator? = loaded?.language): ClientLoad {
+        var missing: String? = null
+        val language = LanguageUtil.reload(code, assets) { missing = it } ?: previous
+        return ClientLoad(assets, code, language, missing)
+    }
+
+    fun applyClient(load: ClientLoad) {
+        loaded = Loaded(load.assets, load.code, load.language)
+        load.missing?.let { missing ->
+            Client.active?.openScreen { LanguageErrorMenu.open(it, load.language ?: LanguageUtil.loadBuiltin(load.assets), missing) }
+        }
     }
 
     /** A resource reload finished: the next lookup loads the language again. */

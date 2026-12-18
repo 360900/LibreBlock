@@ -23,15 +23,12 @@ import org.libreblock.client.Client
 import org.libreblock.client.server.ServerData
 import org.libreblock.client.server.ServerData.ResourcePackPolicy
 import org.libreblock.client.server.ServerList
-import org.libreblock.data.language.LanguageUtil
 import org.libreblock.data.text.ChatComponent
-import org.libreblock.gui.rendering.RenderLoader.reloadResources
 import org.libreblock.gui.rendering.gui.GUIRenderer
-import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageErrorMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.session.ResourcePackScreen
-import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.title.mods.PackTexts
 import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
+import org.libreblock.gui.rendering.prepareReload
 import org.libreblock.gui.rendering.title.ReloadOverlay
 import org.libreblock.modding.event.events.KickEvent
 import java.util.concurrent.atomic.AtomicBoolean
@@ -100,22 +97,15 @@ class ClientPacks(private val client: Client) : ServerPackUi {
 
     private fun onReload() {
         if (!active) return
-        ScreenText.invalidate()
-        client.reloadNotifications()
-        // data/resource-packs 53-54: the previous connection may still be unloading while the next one starts.
-        val session = PackService.session
-        if (session?.languageOrNull != null) {
-            LanguageUtil.reload(session.profiles.session.language ?: session.profiles.eros.general.language, session.assets) { code -> client.openScreen { LanguageErrorMenu.open(it, session.language, code) } }?.let { session.language = it }
-        }
-        val fonts = client.context.prepareFonts(client.context.environment.assets)
-        // closed unless the reload uploaded it: an inactive owner, a stopped render loop or a reload that throws first drop it
-        fonts.use {
-            client.rendering.runOnRenderThread {
+        val reload = client.context.prepareReload()
+        try {
+            reload.prepare()
+            if (!client.rendering.runOnRenderThread {
                 if (!active) return@runOnRenderThread
-                val context = client.context
-                context.renderer[GUIRenderer]?.reloadAtlas()
-                context.reloadResources(fonts)
-            }
+                reload.apply()
+            }) return
+        } finally {
+            reload.close()
         }
     }
 

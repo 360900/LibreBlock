@@ -20,7 +20,6 @@ import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
 import org.libreblock.assets.AssetsManager
-import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.options.OptionsSpec
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.builtin.BuiltinRegistries
@@ -74,7 +73,6 @@ class AudioPlayer(
     private var running = true
     @Volatile
     private var loading = false
-    private val reloadListener = ::reload
 
     init {
         music.levelLoading = { rendering.context.renderer[GUIRenderer]?.levelLoading == true }
@@ -138,7 +136,6 @@ class AudioPlayer(
         loaded = assets
         backend.preload(definitions.preload())
         engine.reload()
-        PackService.reloadListeners += reloadListener
         initialized = true
         session?.world?.audio = this
         refresh()
@@ -246,7 +243,6 @@ class AudioPlayer(
     }
 
     fun exit() {
-        PackService.reloadListeners -= reloadListener
         Log.log(LogMessageType.AUDIO, LogLevels.INFO) { "Unloading OpenAL..." }
         queue.clear()
         backend.shutdown()

@@ -38,6 +38,7 @@ import org.libreblock.gui.rendering.textures.atlas.MipmapStrategy
 import org.libreblock.gui.rendering.textures.atlas.MissingTexture
 import org.libreblock.gui.rendering.textures.atlas.SpriteLevels
 import org.libreblock.gui.rendering.textures.atlas.SpriteTransparency
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 import org.libreblock.util.logging.Log
@@ -109,14 +110,25 @@ class Texture(
     /** Loads the texture again, from the current atlases and with the array's current mipmap levels; registering the animation is up to the caller. */
     @Synchronized
     fun prepare(context: RenderContext, strict: Boolean = false) {
+        prepare(context, strict, null, current = true)
+    }
+
+    /** Loads the texture again from [atlases] instead of the current ones; registering the animation is up to the caller. */
+    @Synchronized
+    fun prepare(context: RenderContext, strict: Boolean, atlases: TextureAtlasRegistry?) {
+        prepare(context, strict, atlases, current = false)
+    }
+
+    private fun prepare(context: RenderContext, strict: Boolean, explicit: TextureAtlasRegistry?, current: Boolean) {
         val previous = snapshot()
         try {
             state = TextureStates.DECLARED
             animation = null
             val (sprite, atlas) = when (val loader = loader) {
                 is SpriteTextureLoader -> {
-                    val resolved = loader.sprite(context)
-                    resolved to (loader.atlas ?: context.textures.atlases?.spriteAtlas(resolved.id))
+                    val atlases = if (current) context.textures.atlases else explicit
+                    val resolved = loader.sprite(context, atlases)
+                    resolved to (loader.atlas ?: atlases?.spriteAtlas(resolved.id))
                 }
                 else -> null to null
             }

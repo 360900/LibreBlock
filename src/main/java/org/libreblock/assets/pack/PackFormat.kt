@@ -83,7 +83,7 @@ data class FormatRange(val min: PackFormat, val max: PackFormat) {
     override fun toString() = "$min to $max"
 
     companion object {
-        val UNKNOWN = FormatRange(PackFormat(PackFormat.OPEN, PackFormat.OPEN), PackFormat(PackFormat.OPEN, PackFormat.OPEN))
+        val UNKNOWN = FormatRange(PackFormat(PackFormat.OPEN, 0), PackFormat(PackFormat.OPEN, 0))
 
         fun ofMajors(first: Int, last: Int) = FormatRange(PackFormat(first, 0), PackFormat(last, 0))
 

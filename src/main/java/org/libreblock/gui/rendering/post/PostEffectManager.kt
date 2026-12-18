@@ -63,6 +63,8 @@ class PostEffectManager(private val context: RenderContext) {
         if (assets !== context.environment.assets.packRevision) reload()
     }
 
+    fun retryFailed() = effects?.retryFailed()
+
     /** Drops every definition, cached effect, failure and persistent target, for a resource reload; without an environment the next draw loads them. */
     fun reload() {
         assets = context.environmentOrNull?.assets?.packRevision

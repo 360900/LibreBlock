@@ -45,6 +45,15 @@ class PackMetadataTest {
     fun `pack_format above 64 alone is an error`() = assertUnknown(""""pack_format": 104""")
 
     @Test
+    fun `invalid pack fallback range is open major with minor zero`() {
+        val metadata = read(""""pack_format": 104""")!!
+        assertEquals(FormatRange(PackFormat(open, 0), PackFormat(open, 0)), metadata.range)
+        assertEquals("2147483647.0 to 2147483647.0", metadata.range.toString())
+        assertEquals(PackCompatibility.UNKNOWN, metadata.compatibility)
+        assertTrue(PackFormat(open, 0) in metadata.range)
+    }
+
+    @Test
     fun `min and max format`() {
         assertRange(""""min_format": 104, "max_format": 104""", PackFormat(104, 0), PackFormat(104, open), PackCompatibility.COMPATIBLE)
         assertRange(""""min_format": [104, 1], "max_format": 105""", PackFormat(104, 1), PackFormat(105, open), PackCompatibility.TOO_NEW)

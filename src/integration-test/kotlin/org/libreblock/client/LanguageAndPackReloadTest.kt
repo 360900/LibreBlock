@@ -161,6 +161,13 @@ class LanguageAndPackReloadTest {
         }
     }
 
+    fun `a prepared client language keeps the previous language snapshot`() = runWithClient { _, _, _ ->
+        val previous = IntegratedLanguage.LANGUAGE
+        val load = ScreenText.prepareClient(missingLanguageAssets(), "zz_zz", previous)
+        assertSame(load.language, previous)
+        assertEquals(load.missing, "zz_zz")
+    }
+
     fun `missing translations without a previous language show the pre-reload english fallback`() = runWithClient { context, _, _ ->
         val loaded = ScreenText::class.java.getDeclaredField("loaded").apply { isAccessible = true }
         val saved = loaded.get(ScreenText)

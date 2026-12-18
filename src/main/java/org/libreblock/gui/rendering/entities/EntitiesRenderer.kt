@@ -53,6 +53,10 @@ class EntitiesRenderer(
 
     private var invalid = false
 
+    fun reload() {
+        invalid = true
+    }
+
     /** Entities drawn this frame. */
     var rendered = 0
         private set

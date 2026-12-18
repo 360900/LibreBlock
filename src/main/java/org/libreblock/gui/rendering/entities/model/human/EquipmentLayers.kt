@@ -29,6 +29,8 @@ object EquipmentLayers {
     private val EQUIPPABLE = minecraft("equippable")
     private val cache = ConcurrentHashMap<ResourceLocation, Set<String>>()
 
+    fun reload() = cache.clear()
+
     fun of(stack: ItemStack?, assets: AssetsManager): Set<String> {
         if (stack == null) return emptySet()
         val asset = ((stack.components[EQUIPPABLE] as? Map<*, *>)?.get("asset_id") as? ResourceLocation)

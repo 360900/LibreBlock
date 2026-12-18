@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.entities.renderer.living.mount
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
+import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.Entity
@@ -68,6 +69,30 @@ object MountEquipment {
     private val loaded: MutableMap<ResourceLocation, Map<String, List<Layer>>> = ConcurrentHashMap()
     private val overrides: MutableMap<ResourceLocation, List<EquipmentLayers.TrimOverride>> = ConcurrentHashMap()
 
+    /** The equipment assets of the loaded asset ids, read off the render thread. */
+    class Reloaded(
+        val layers: Map<ResourceLocation, Map<String, List<Layer>>>,
+        val overrides: Map<ResourceLocation, List<EquipmentLayers.TrimOverride>>,
+    )
+
+    fun prepareReload(assets: AssetsManager): Reloaded {
+        val layers = HashMap<ResourceLocation, Map<String, List<Layer>>>()
+        val trims = HashMap<ResourceLocation, List<EquipmentLayers.TrimOverride>>()
+        for (asset in loaded.keys.toList()) {
+            val (parsed, trimOverrides) = read(assets, asset)
+            layers[asset] = parsed
+            if (trimOverrides != null) trims[asset] = trimOverrides
+        }
+        return Reloaded(layers, trims)
+    }
+
+    fun applyReload(reloaded: Reloaded) {
+        loaded.clear()
+        loaded.putAll(reloaded.layers)
+        overrides.clear()
+        overrides.putAll(reloaded.overrides)
+    }
+
     fun parse(json: Map<*, *>): Map<String, List<Layer>> {
         val layers = json["layers"] as? Map<*, *> ?: return emptyMap()
         return layers.entries.associate { (type, list) -> type.toString() to (list as? List<*>).orEmpty().mapNotNull { (it as? Map<*, *>)?.let(::layer) } }
@@ -98,13 +123,16 @@ object MountEquipment {
     }
 
     private fun load(loader: ModelLoader, asset: ResourceLocation) = loaded.getOrPut(asset) {
-        try {
-            val json = loader.context.environment.assets.getOrNull(ResourceLocation(asset.namespace, "equipment/${asset.path}.json"))?.readJsonObject() ?: return@getOrPut emptyMap()
-            overrides[asset] = EquipmentLayers.parseAsset(json).trimOverrides
-            parse(json)
-        } catch (error: Exception) {
-            emptyMap()
-        }
+        val (parsed, trimOverrides) = read(loader.context.environment.assets, asset)
+        if (trimOverrides != null) overrides[asset] = trimOverrides
+        parsed
+    }
+
+    private fun read(assets: AssetsManager, asset: ResourceLocation): Pair<Map<String, List<Layer>>, List<EquipmentLayers.TrimOverride>?> = try {
+        val json = assets.getOrNull(ResourceLocation(asset.namespace, "equipment/${asset.path}.json"))?.readJsonObject()
+        if (json == null) emptyMap<String, List<Layer>>() to null else parse(json) to EquipmentLayers.parseAsset(json).trimOverrides
+    } catch (error: Exception) {
+        emptyMap<String, List<Layer>>() to null
     }
 
     /** The equippable asset id of [stack]; an item without an equippable patch uses its own id. */

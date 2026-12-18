@@ -360,6 +360,7 @@ object PackService {
                 if (current.assets.highContrast == value) return@synchronized false
                 val changed = options!!.setHighContrast(repository, value)
                 current.assets.highContrast = value
+                GameOptionsManager.save()
                 changed
             }
             if (changed) reload()

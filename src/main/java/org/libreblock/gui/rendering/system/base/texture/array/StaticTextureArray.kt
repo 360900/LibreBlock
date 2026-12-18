@@ -32,6 +32,7 @@ import org.libreblock.gui.rendering.system.base.texture.loader.SpriteTextureLoad
 import org.libreblock.gui.rendering.system.base.texture.loader.TextureLoader
 import org.libreblock.gui.rendering.system.base.texture.loader.file.PNGTextureLoader
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -304,8 +305,8 @@ abstract class StaticTextureArray(
     /** Uploads [slots] again, the arrays rebuilt with the current [mipmaps] */
     protected abstract fun reupload(slots: List<TextureArrayLayout.Slot>)
 
-    /** A resource reload: every uploaded or waiting texture is loaded again, from the current atlases and with [mipmaps] levels, and placed into a layer of the resolution it now needs; one too large for any array is dropped. */
-    fun rebuild(mipmaps: Int) {
+    /** A resource reload: every uploaded or waiting texture is loaded again, from [atlases] (the current ones by default) and with [mipmaps] levels, and placed into a layer of the resolution it now needs; one too large for any array is dropped. */
+    fun rebuild(mipmaps: Int, atlases: TextureAtlasRegistry? = context.textures.atlases) {
         if (state != TextureArrayStates.UPLOADED) return
         val previousMipmaps = this.mipmaps
         this.mipmaps = mipmaps
@@ -322,7 +323,7 @@ abstract class StaticTextureArray(
             latch.inc()
             DefaultThreadPool += ThreadPoolRunnable(ThreadPool.Priorities.HIGH) {
                 try {
-                    texture.prepare(context, strict)
+                    texture.prepare(context, strict, atlases)
                 } catch (error: Throwable) {
                     synchronized(textures) { if (failure == null) failure = error }
                 } finally {

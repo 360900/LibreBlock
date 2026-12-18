@@ -33,6 +33,8 @@ import org.libreblock.gui.rendering.textures.atlas.TextureMetadataParser
 class TrimTextures(private val context: RenderContext) {
     private val textures = HashMap<Pair<ResourceLocation, ResourceLocation?>, Texture>()
 
+    fun reload() = synchronized(textures) { textures.clear() }
+
     operator fun get(base: ResourceLocation, palette: ResourceLocation?): Texture = synchronized(textures) {
         textures.getOrPut(Pair(base, palette)) {
             val name = ResourceLocation(base.namespace, "paletted/${base.path}" + if (palette == null) "" else "/${palette.namespace}/${palette.path}")

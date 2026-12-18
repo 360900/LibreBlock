@@ -123,9 +123,7 @@ class RenderContext(
             val gui = renderer[GUIRenderer]
             val work = {
                 try {
-                    if (reason == ResourceReloadManager.ReloadReason.MANUAL) gui?.reloadAtlas()
                     reloadResources()
-                    rendering.client?.reloadNotifications() ?: Unit
                 } catch (error: Throwable) {
                     reloadFailed(error)
                 } finally {
@@ -135,7 +133,6 @@ class RenderContext(
             val start = { fence.reload(work) }
             reloadDone = false
             if (gui == null) queue += start else gui.showReload(ResourceReloadManager.fadesIn(reason), { reloadDone }, start)
-            rendering.audioPlayer?.reload()
         },
     )
     val loadingOverlay: LoadingOverlayState? get() = reloadManager.overlay
