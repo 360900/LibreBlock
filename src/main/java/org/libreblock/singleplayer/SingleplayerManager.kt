@@ -403,7 +403,7 @@ class SingleplayerManager(
         if (port != null) {
             lan = true
             try {
-                val endpoint = launchOnce(PortPair(port, PortAllocator.allocate(excluded = usedPorts + port)), installed)
+                val endpoint = launchOnce(PortPair(port, PortAllocator.allocate(excluded = usedPorts + port)), installed, restart = true)
                 publishedPort = port
                 broadcast = try {
                     LanHost.Broadcast(LanHost.motd(player, world!!.name), port).start()
@@ -419,7 +419,7 @@ class SingleplayerManager(
             }
         }
         lan = false
-        return Rebind(launch(installed), false)
+        return Rebind(launch(installed, restart = true), false)
     }
 
     private fun operatorDefaultLevel(management: ServerManagement): Int =
@@ -492,7 +492,7 @@ class SingleplayerManager(
         }
     }
 
-    private fun launch(installed: InstalledRuntime): SingleplayerEndpoint {
+    private fun launch(installed: InstalledRuntime, restart: Boolean = false): SingleplayerEndpoint {
         var bindRetries = 0
         var panicRetries = 0
         while (true) {
@@ -500,7 +500,7 @@ class SingleplayerManager(
             usedPorts += ports.server
             usedPorts += ports.management
             try {
-                val endpoint = launchOnce(ports, installed)
+                val endpoint = launchOnce(ports, installed, restart)
                 crash = null
                 error = null
                 return endpoint
@@ -545,7 +545,8 @@ class SingleplayerManager(
         }
     }
 
-    private fun launchOnce(ports: PortPair, installed: InstalledRuntime): SingleplayerEndpoint {
+    /** A [restart] keeps the host's forced game mode and guest command access instead of reading them from the new process. */
+    private fun launchOnce(ports: PortPair, installed: InstalledRuntime, restart: Boolean = false): SingleplayerEndpoint {
         val world = world!!
         val directory = directory!!
         val existing = Files.exists(LevelData.file(directory.resolve(ServerConfig.WORLD)))
@@ -568,6 +569,7 @@ class SingleplayerManager(
             forceUpgrade = optimize != null,
             eraseCache = optimize?.eraseCache == true,
             safeMode = safeMode,
+            forceGameMode = restart && forcedGameMode,
         )
 
         set(SingleplayerState.STARTING_SERVER, "Starting the server")
@@ -579,8 +581,10 @@ class SingleplayerManager(
         set(SingleplayerState.WAITING_SERVER, "Waiting for the server")
         startedAt = System.nanoTime()
         startServer(server, COMPONENT) { set(SingleplayerState.WAITING_SERVER, it) }
-        forcedGameMode = initialForcedGameMode()
-        commandAccess = initialCommandAccess()
+        if (!restart) {
+            forcedGameMode = initialForcedGameMode()
+            commandAccess = initialCommandAccess()
+        }
         recordProcesses()
         if (!existing) applyCreation(world)
         created = !existing

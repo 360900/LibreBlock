@@ -334,6 +334,21 @@ class SingleplayerManagerTest {
         WorldLock.acquire(store.directory(world)).close()
     }
 
+    fun `publishing keeps forced game mode and guest command access over the restart`() {
+        val store = store(); val world = store.create(SingleplayerWorld(name = "Publish", allowCommands = true))
+        val runtime = TestRuntime { fake("--management") }; val manager = manager(store, runtime)
+        try {
+            manager.start(world, "Player"); assertFalse(manager.forcedGameMode); assertFalse(manager.commandAccess)
+            manager.setForcedGameMode(true); manager.setCommandAccess(true)
+            assertTrue(manager.rebind(LanHost.freePort()).published)
+            assertEquals("true", ServerFiles.read(store.directory(world))["force-gamemode"])
+            assertTrue(manager.forcedGameMode); assertTrue(manager.commandAccess)
+            manager.setAllowCommands(true)
+            assertTrue(runtime.server!!.logTail.any { it.contains("Management minecraft:operators/add") && it.contains(FakeServer.GUEST) && it.contains(""""permissionLevel":2""") })
+        } finally { manager.stop() }
+        WorldLock.acquire(store.directory(world)).close()
+    }
+
     fun `kicks every other player before stopping the server`() {
         val store = store()
         val world = store.create(SingleplayerWorld(name = "Kick"))
