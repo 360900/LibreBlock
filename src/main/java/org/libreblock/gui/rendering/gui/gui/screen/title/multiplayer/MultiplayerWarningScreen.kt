@@ -24,6 +24,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.checkbox.SwitchElement
+import org.libreblock.gui.rendering.gui.elements.text.FocusableTextElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
@@ -38,7 +39,7 @@ class MultiplayerWarningScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, 2 *
 
     init {
         this += TextElement(guiRenderer, TextComponent(tr("multiplayerWarning.header").message).bold(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
-        this += TextElement(guiRenderer, message(), background = null).apply { prefMaxSize = Vec2f(guiRenderer.scaledSize.x - 100.0f - 2 * PADDING, -1.0f) }
+        this += FocusableTextElement(guiRenderer, message()).apply { prefMaxSize = Vec2f(guiRenderer.scaledSize.x - 100.0f - 2 * PADDING, -1.0f) }
         this += check
         add(ButtonElement(guiRenderer, tr("gui.proceed")) { proceed() }, ButtonElement(guiRenderer, tr("gui.back")) { guiRenderer.gui.pop() })
     }

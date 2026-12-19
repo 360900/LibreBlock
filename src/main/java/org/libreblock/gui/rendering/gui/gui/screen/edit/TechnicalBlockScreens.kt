@@ -27,8 +27,12 @@ import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.gui.narrator.NarratableWidget
+import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
@@ -340,6 +344,7 @@ class TestInstanceScreen(guiRenderer: GUIRenderer, val entity: TestInstanceBlock
         }
     private var statusLines: List<ChatComponent> = emptyList()
     private val statusArea = ScrollArea(0, STATUS_TOP, EditScreenSpec.TEST_WIDTH, STATUS_HEIGHT, step = EditScreenSpec.LINE_HEIGHT.toDouble())
+    private var statusPanel: Widget? = null
     private var pendingSize: Vec3i? = null
 
     override fun layout(width: Int, height: Int, resize: Boolean) {
@@ -354,6 +359,8 @@ class TestInstanceScreen(guiRenderer: GUIRenderer, val entity: TestInstanceBlock
         rotationValue = entity.effectiveRotation.ordinal
         include = !entity.ignoreEntities
         val idBox = add(id, Rect(left, 40, EditScreenSpec.TEST_WIDTH, 20), bordered = true)
+        status = ChatComponent.EMPTY
+        statusPanel = add(StatusPanel(), Rect(left, STATUS_TOP, EditScreenSpec.TEST_WIDTH, STATUS_HEIGHT))
         fun row(count: Int, index: Int, y: Int) = Rect(EditScreenSpec.testRowX(width, count, index), y, EditScreenSpec.testRowWidth(count), 20)
         for ((index, size) in sizes.withIndex()) add(size, row(5, index, 160), bordered = true)
         rotation = button("", row(5, 3, 160)) { rotationValue = (rotationValue + 1) % 4; update() }.element as ButtonElement
@@ -433,7 +440,7 @@ class TestInstanceScreen(guiRenderer: GUIRenderer, val entity: TestInstanceBlock
         val left = EditScreenSpec.testLeft(width)
         drawCentered(translate("block.minecraft.test_instance_block"), width / 2, 10, EditScreenSpec.TITLE_COLOR, consumer, options, offset)
         label("test_instance_block.test_id", left, 30, offset, consumer, options)
-        fill(left - 1, STATUS_TOP - 1, EditScreenSpec.TEST_WIDTH + 2, STATUS_HEIGHT + 2, EditScreenSpec.LABEL_COLOR, consumer, options, offset)
+        fill(left - 1, STATUS_TOP - 1, EditScreenSpec.TEST_WIDTH + 2, STATUS_HEIGHT + 2, if (focused === statusPanel) -1 else EditScreenSpec.LABEL_COLOR, consumer, options, offset)
         fill(left, STATUS_TOP, EditScreenSpec.TEST_WIDTH, STATUS_HEIGHT, 0xFF000000.toInt(), consumer, options, offset)
         val scroll = statusArea.amount.toFloat()
         val clipped = consumer.scissor(offset.x + left + 1, offset.y + STATUS_TOP + 1, offset.x + left + EditScreenSpec.TEST_WIDTH - 1, offset.y + STATUS_TOP + STATUS_HEIGHT - 1)
@@ -449,6 +456,14 @@ class TestInstanceScreen(guiRenderer: GUIRenderer, val entity: TestInstanceBlock
         label("test_instance_block.size", left, 150, offset, consumer, options)
         label("test_instance_block.rotation", EditScreenSpec.testRowX(width, 5, 3), 150, offset, consumer, options)
         label("test_instance_block.entities", EditScreenSpec.testRowX(width, 5, 4), 150, offset, consumer, options)
+    }
+
+    /** The status panel as a focusable text area narrating its current text; the screen draws it. */
+    private inner class StatusPanel : Element(guiRenderer), NarratableWidget {
+        override val canFocus get() = true
+        override fun narrate(output: NarrationOutput, focused: Boolean) = WidgetNarration.text(output, status.plain)
+        override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) = Unit
+        override fun forceSilentApply() = Unit
     }
 
     private companion object {

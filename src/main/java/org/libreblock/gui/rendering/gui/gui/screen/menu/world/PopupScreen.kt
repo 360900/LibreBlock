@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.menu.world
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
@@ -39,7 +40,7 @@ class PopupScreen(
     val buttons: List<ButtonElement> = buttons.map { (text, action) -> button(text, PopupLayout.buttonWidth(buttons.size)) { action() } }
     private var frame = ScreenSpec.Rect(0, 0, 0, 0)
 
-    override val narrationTitle get() = title.message
+    override val narrationTitle get() = WidgetNarration.join(title.message, message.chatComponent.plain)
     override val menuBlur get() = behind?.menuBlur ?: super.menuBlur
     override val backgroundScreen get() = behind
     override val keepsBackgroundBlur get() = true

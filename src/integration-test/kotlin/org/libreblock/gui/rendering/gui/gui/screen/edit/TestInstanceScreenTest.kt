@@ -20,6 +20,10 @@ import org.libreblock.data.registries.blocks.TestBlocks
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.narrator.NarratableEntry
+import org.libreblock.gui.narrator.NarrationCollector
+import org.libreblock.gui.narrator.NarrationTriggers
+import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.GUIManager
 import org.libreblock.gui.rendering.gui.gui.PreeditLayer
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
@@ -32,16 +36,44 @@ import org.testng.annotations.Test
 @Test(groups = ["gui"])
 class TestInstanceScreenTest {
 
-    /** The status panel scrolls by pixels and clips its lines to the box, so a half step shows 8 partly visible lines. */
-    fun `status panel scrolls by pixels and clips its lines`() {
+    private fun screen(renderer: GUIRenderer = GuiRenderTestUtil.create()): TestInstanceScreen {
         val session = SessionTestUtil.createSession()
-        val renderer = GuiRenderTestUtil.create()
         renderer.context.session = session
         renderer::gui.forceSet(GUIManager(renderer))
         renderer::preedit.forceSet(PreeditLayer(renderer))
         val state = session.registries.block[minecraft("test_instance_block")]?.states?.default ?: TestBlocks.TestBlock(minecraft("test_instance_block")).states.default
-        val screen = TestInstanceScreen(renderer, TestInstanceBlockBlockEntity(session, BlockPosition(0, 0, 0), state))
+        return TestInstanceScreen(renderer, TestInstanceBlockBlockEntity(session, BlockPosition(0, 0, 0), state)).apply { forceSilentApply() }
+    }
+
+    private fun speak(entry: NarratableEntry): String {
+        val collector = NarrationCollector()
+        collector.update(NarrationTriggers.KEYBOARD) { entry.narrate(it.nest()) }
+        return collector.collect(true)
+    }
+
+    /** The status panel is the second of 12 candidates; its title is the current status text, cleared on resize. */
+    fun `status panel is a narrated candidate`() {
+        val renderer = GuiRenderTestUtil.create()
+        val screen = screen(renderer)
+        val entries = screen.narratables()
+        assertEquals(entries.size, 12)
+        val panel = entries[1]
+        assertEquals(speak(panel), "")
+        screen.status(TextComponent("S"), null)
+        assertEquals(speak(panel), "S")
+        screen.entity.errorMessage = TextComponent("E")
+        screen.status(TextComponent("S"), null)
+        assertEquals(speak(panel), screen.translate("test_instance.description.failed", "E").message + "\n\nS")
+        (entries[0].element as EditTextInput).replace("Bad Id")
+        assertEquals(speak(panel), screen.translate("test_instance.description.invalid_id").message)
+        renderer.scaledSize = renderer.scaledSize + Vec2f(10.0f, 0.0f)
         screen.forceSilentApply()
+        assertEquals(speak(screen.narratables()[1]), "")
+    }
+
+    /** The status panel scrolls by pixels and clips its lines to the box, so a half step shows 8 partly visible lines. */
+    fun `status panel scrolls by pixels and clips its lines`() {
+        val screen = screen()
         screen.status(TextComponent((1..20).joinToString("\n") { "H" }), null)
         val left = EditScreenSpec.testLeft(screen.width)
         assertTrue(screen.onScroll(Vec2f(left + 10, 80), Vec2f(0.0f, -0.5f)))

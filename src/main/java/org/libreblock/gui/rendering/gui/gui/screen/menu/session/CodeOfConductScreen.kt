@@ -22,6 +22,7 @@ import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.checkbox.SwitchElement
+import org.libreblock.gui.rendering.gui.elements.text.FocusableTextElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
@@ -48,7 +49,7 @@ class CodeOfConductScreen(
     init {
         canPop = false
         this += TextElement(guiRenderer, TextComponent(text("multiplayer.codeOfConduct.title").message).bold(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
-        this += TextElement(guiRenderer, TextComponent(codeOfConduct), background = null)
+        this += FocusableTextElement(guiRenderer, TextComponent(codeOfConduct))
         this += check
         add(acknowledge, disconnect)
     }
