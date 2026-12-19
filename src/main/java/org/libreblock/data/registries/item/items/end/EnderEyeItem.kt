@@ -18,12 +18,11 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.factory.ItemFactory
 import org.libreblock.data.registries.item.items.Item
-import org.libreblock.data.registries.item.items.throwable.ThrowableItem
 import org.libreblock.data.registries.item.stack.StackableItem
 import org.libreblock.data.registries.registries.Registries
 
 // TODO
-class EnderEyeItem(identifier: ResourceLocation = this.identifier) : Item(identifier), ThrowableItem, EndItem, StackableItem {
+class EnderEyeItem(identifier: ResourceLocation = this.identifier) : Item(identifier), EndItem, StackableItem {
 
     companion object : ItemFactory<EnderEyeItem> {
         override val identifier = minecraft("ender_eye")

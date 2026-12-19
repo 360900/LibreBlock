@@ -64,6 +64,7 @@ import org.libreblock.data.registries.item.behavior.PlayerInventoryOps
 import org.libreblock.data.registries.item.behavior.UseResultKind
 import org.libreblock.data.registries.item.handler.ItemInteractBlockHandler
 import org.libreblock.data.registries.item.items.block.PlaceableItem
+import org.libreblock.data.registries.item.items.map.MapItem
 import org.libreblock.data.registries.item.items.tool.InteractingToolItem
 import org.libreblock.data.registries.misc.event.world.LevelEventHandler
 import org.libreblock.data.registries.particle.data.BlockParticleData
@@ -236,6 +237,7 @@ class ItemUsePredictions(private val use: UseHandler) {
         val item = stack.item
         val path = item.identifier.path
         val block = target.state.block.identifier
+        if (item is MapItem && MapItem.isBanner(session, target.state.block)) return UseHandler.Results.SUCCESS
         when {
             path == "brush" -> return if (state.start(hand, stack, 200)) UseHandler.Results.SUCCESS_NO_SWING else UseHandler.Results.PASS
             path == "lead" || path == "lily_pad" || path == "frogspawn" -> return UseHandler.Results.PASS
@@ -616,7 +618,7 @@ class ItemUsePredictions(private val use: UseHandler) {
     /** Statement 29.6 with item/use-gaps 16 to 18: the client never knows a cloud's owner, so only the water branch runs. */
     private fun fillBottle(hand: Hands, stack: ItemStack): ItemUseOutcome {
         val hit = targets.fluidRay(TargetHandler.FluidModes.SOURCE_ONLY) as? BlockTarget ?: return ItemUseOutcome.PASS
-        if (hit.state.block.identifier != WATER) return ItemUseOutcome.PASS
+        if (hit.state.block.identifier != WATER && hit.state.properties[BlockProperties.WATERLOGGED] != true) return ItemUseOutcome.PASS
         val potion = session.registries.item[POTION] ?: return ItemUseOutcome.PASS
         val water = ItemStack(potion, components = ItemComponents(added = mapOf(POTION_CONTENTS to mapOf("potion_id" to 0, "custom_color" to null, "custom_effects" to emptyList<Any>(), "custom_name" to null))))
         callbacks.playPlayerSound(BOTTLE_FILL, 1.0f, 1.0f)

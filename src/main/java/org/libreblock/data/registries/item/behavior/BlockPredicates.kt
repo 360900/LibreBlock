@@ -225,7 +225,7 @@ object BlockPredicates {
             "matching_block_tag" -> {
                 val tag = map["tag"] as? String ?: throw IllegalArgumentException("Missing tag")
                 require(!tag.startsWith("#")) { "Block tag id must not start with #: $tag" }
-                blockTags(identifier(tag, "tag"))
+                identifier(tag, "tag")
             }
 
             "all_of", "any_of" -> children("predicates")

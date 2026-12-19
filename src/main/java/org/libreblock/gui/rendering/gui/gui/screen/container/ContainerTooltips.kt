@@ -203,7 +203,7 @@ object ContainerTooltips {
     /** Whether [stack] shows a bundle preview image (tooltip rules 5 to 7). */
     fun bundlePreview(session: PlaySession, stack: ItemStack): BundlePreview? {
         if (!ItemRules.bundle(session, stack)) return null
-        if (isHidden(session, stack, ItemRules.BUNDLE_CONTENTS)) return null
+        if (!ItemTooltipGenerator.hasBundleTooltipImage(stack, session.registries)) return null
         val contents = ItemRules.bundleContents(session, stack)
         val weight = ItemRules.bundleWeight(session, contents) ?: return null
         val shown = ContainerFormulas.bundleShown(contents.size)
@@ -288,13 +288,14 @@ object ContainerTooltips {
         creative: Boolean = false,
         extraLines: List<ChatComponent> = emptyList(),
         trailingLines: List<ChatComponent> = emptyList(),
+        split: Boolean = splitLines(session, stack),
         drawItem: (ItemStack, Int, Int) -> Unit,
     ) {
         val rawLines = buildLines(session, stack, advanced, creative, extraLines, trailingLines)
         if (rawLines.isEmpty()) return
         val preview = bundlePreview(session, stack)
         val hud = canvas.hud
-        val (titleLines, bodyLines) = splitTitle(rawLines, splitLines(session, stack)) { hud.width(it) }
+        val (titleLines, bodyLines) = splitTitle(rawLines, split) { hud.width(it) }
         val k = titleLines.size
         val style = styleSprites(session, stack)
         drawTooltip(canvas, titleLines, bodyLines, k, preview, selectedBundleIndex, session, style, mouseX, mouseY, focusedCell, drawItem)

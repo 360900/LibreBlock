@@ -1270,7 +1270,7 @@ class MerchantScreen(gui: GUIRenderer, container: MerchantMenu) : ContainerScree
             return true
         }
         tradeTooltip(container, scrollAmount, rx, ry)?.let { stack ->
-            ContainerTooltips.drawItemTooltip(canvas, session, stack, mouseX, mouseY, advanced = ContainerGUIManager.advancedTooltips) { s, ix, iy -> drawItem(canvas, s, ix, iy) }
+            ContainerTooltips.drawItemTooltip(canvas, session, stack, mouseX, mouseY, advanced = ContainerGUIManager.advancedTooltips, split = false) { s, ix, iy -> drawItem(canvas, s, ix, iy) }
             return true
         }
         val focused = (tabOrder.focused as? TradeFocus)?.takeIf { keyboardInput && it.index != hoveredTrade(container, scrollAmount, rx, ry) } ?: return false

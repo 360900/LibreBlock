@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.gui.gui.popper.item
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.container.menu.ItemRules
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.item.behavior.ItemTooltipGenerator
@@ -42,7 +43,8 @@ class ItemInfoPopper(
     val wrap: Boolean = true,
     widget: Rect? = null,
 ) : MouseTrackedPopper(guiRenderer, position, widget = widget) {
-    private val textElement = TextElement(guiRenderer, "", background = null, parent = this)
+    private val titleElement = TextElement(guiRenderer, "", background = null, parent = this)
+    private val bodyElement = TextElement(guiRenderer, "", background = null, parent = this)
     override val tooltipSprites get() = context.sessionOrPreparing?.let { ContainerTooltips.styleSprites(it, stack) } ?: Popper.DEFAULT_SPRITES
 
     init {
@@ -52,7 +54,8 @@ class ItemInfoPopper(
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         super.forceRender(offset, consumer, options)
 
-        textElement.render(offset, consumer, options)
+        titleElement.render(offset, consumer, options)
+        if (bodyElement.size.y > 0.0f) bodyElement.render(offset + Vec2f(0.0f, titleElement.size.y + 2.0f), consumer, options)
     }
 
     override fun forceSilentApply() {
@@ -67,17 +70,22 @@ class ItemInfoPopper(
             gamemasterPermission = session?.player?.permissionLevel?.let { it >= 2 } ?: false,
             tickRate = session?.world?.ticks?.rate ?: 20.0f,
             difficulty = session?.world?.difficulty?.difficulty ?: Difficulties.NORMAL,
+            isFeatureEnabled = { item -> session == null || ItemRules.enabled(session, ItemStack(item)) },
             mapData = { id -> session?.world?.maps?.get(id)?.let { ItemTooltipGenerator.MapData(it.scale.toInt(), it.locked) } },
         )
         val lines = lines ?: ItemTooltipGenerator.generate(stack, ctx)
-        val text = BaseComponent()
-        for ((index, line) in lines.withIndex()) {
-            if (index > 0) text += "\n"
-            text += line
+        val maxSize = if (wrap && ItemTooltipGenerator.shouldSplitLines(stack, session?.registries)) Vec2f(170.0f, -1.0f) else Vec2f(-1.0f, -1.0f)
+        titleElement.prefMaxSize = maxSize
+        titleElement._chatComponent = lines.firstOrNull() ?: BaseComponent()
+        titleElement.forceSilentApply()
+        val body = BaseComponent()
+        for ((index, line) in lines.drop(1).withIndex()) {
+            if (index > 0) body += "\n"
+            body += line
         }
-        textElement.prefMaxSize = if (wrap && ItemTooltipGenerator.shouldSplitLines(stack, session?.registries)) Vec2f(170.0f, -1.0f) else Vec2f(-1.0f, -1.0f)
-        textElement._chatComponent = text
-        textElement.forceSilentApply()
+        bodyElement.prefMaxSize = maxSize
+        bodyElement._chatComponent = body
+        bodyElement.forceSilentApply()
         recalculateSize()
         super.forceSilentApply()
     }
@@ -87,6 +95,8 @@ class ItemInfoPopper(
     }
 
     private fun recalculateSize() {
-        size = textElement.size
+        val title = titleElement.size
+        val body = bodyElement.size
+        size = Vec2f(maxOf(title.x, body.x), if (body.y > 0.0f) title.y + 2.0f + body.y else title.y)
     }
 }

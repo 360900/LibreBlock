@@ -74,7 +74,7 @@ class CorePackTest {
     private val tags: Map<String, List<String>> by lazy {
         CreativeTestUtil.VERSION
         mapOf(
-            "block" to listOf("infiniburn_overworld", "infiniburn_nether", "infiniburn_end", "blocks_wind_charge_explosions", "lightning_rods", "soul_speed_blocks", "air", "turns_into_farmland", "turns_into_dirt_path", "beneath_tree_podzol_replaceable", "cannot_replace_below_tree_trunk"),
+            "block" to listOf("infiniburn_overworld", "infiniburn_nether", "infiniburn_end", "blocks_wind_charge_explosions", "lightning_rods", "soul_speed_blocks"),
             "timeline" to listOf("in_overworld", "in_nether", "in_end"),
             "item" to enchantable.map { "enchantable/$it" } + CorePackTable.entries("sulfur_cube_archetype").keys.map { "sulfur_cube_archetype/$it" },
             "entity_type" to listOf("arrows", "sensitive_to_bane_of_arthropods", "sensitive_to_impaling", "sensitive_to_smite"),

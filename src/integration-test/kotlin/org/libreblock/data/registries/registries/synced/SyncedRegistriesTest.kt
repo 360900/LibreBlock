@@ -42,6 +42,7 @@ import org.libreblock.data.world.environment.Environment
 import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.data.world.environment.EnvironmentInput
 import org.libreblock.data.world.environment.Timelines
+import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
@@ -429,6 +430,21 @@ class SyncedRegistriesTest {
         }.finish(registries())
         assertThrows { collector().apply { addEntries(rl("test_environment"), listOf(rl("noon") to mapOf("type" to "minecraft:clock_time", "clock" to "minecraft:overworld", "time" to 0))) }.finish(registries()) }
         assertThrows { collector().apply { addEntries(rl("block_transformer"), listOf(rl("axe") to listOf(mapOf("block_state_provider" to "minecraft:strip")))) }.finish(registries()) }
+    }
+
+    fun `unknown block tags in predicates are allowed and match nothing`() {
+        val registries = registries()
+        val unknownTag = mapOf("type" to "minecraft:rule_based", "rules" to listOf(mapOf(
+            "if_true" to mapOf("type" to "minecraft:matching_block_tag", "tag" to "minecraft:never_sent"), "then" to mapOf("id" to "minecraft:dirt"),
+        )))
+        collector().apply { addEntries(rl("block_transformer"), listOf(rl("axe") to listOf(mapOf("block_state_provider" to unknownTag)))) }.finish(registries)
+        val record = (registries.syncedData[rl("block_transformer")]!![rl("axe")] as List<*>).single() as Map<*, *>
+        val provider = record["block_state_provider"] as Map<*, *>
+        val predicate = ((provider["rules"] as List<*>).single() as Map<*, *>)["if_true"] as Map<*, *>
+        val session = createSession(1)
+        val at = BlockPosition(0, 64, 0)
+        session.world[at] = session.registries.block[minecraft("stone")]!!.states.default
+        assertEquals(BlockPredicates.test(predicate, session.camera.interactions.use.predictions.level, at), false)
     }
 
     fun `damage type hurt sounds`() {

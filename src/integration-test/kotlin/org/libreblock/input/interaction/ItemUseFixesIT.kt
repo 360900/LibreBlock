@@ -196,6 +196,21 @@ class ItemUseFixesIT {
         assertNull(pig.usingItem)
         assertEquals(pig.usingTicks, 0)
     }
+
+    fun `remote living entity eating emits consume particles`() {
+        val session = modern().session
+        val (particles, _) = LevelEventTestUtil.setup(session)
+        val pig: LivingEntity = session.spawn(Pig, Vec3d(0.5, 64.0, 0.5))
+        pig.equipment[EquipmentSlots.MAIN_HAND] = ItemStack(item(session, "apple"))
+        pig.data[LivingEntity.LIVING_FLAGS_DATA] = 0x01
+        repeat(8) { pig.tick() }
+        assertTrue(particles.spawns.isEmpty())
+        pig.tick()
+        assertEquals(particles.spawns.size, 5)
+        repeat(4) { pig.tick() }
+        assertEquals(particles.spawns.size, 10)
+    }
+
     fun `ender eye only succeeds on an empty portal frame`() {
         val player = modern()
         val session = player.session
@@ -234,6 +249,45 @@ class ItemUseFixesIT {
         assertEquals(player.useOn(position, Directions.UP), UseHandler.Results.SUCCESS)
         assertEquals(sounds.played.single().second, Random(7L).nextLong())
     }
+
+    fun `filled map on a banner ignores its block transformer`() {
+        val player = modern()
+        val session = player.session
+        val sounds = Sounds().also { session.world.audio = it }
+        session.tags("banners" to setOf("white_banner"))
+        session.registries.putSynced(minecraft("block_transformer"), listOf(minecraft("map_test") to listOf(mapOf(
+            "block_state_provider" to mapOf("id" to "minecraft:dirt"), "sound" to "minecraft:item.shovel.flatten",
+        ))))
+        val position = BlockPosition(3, 64, 3)
+        session.world[position] = session.state("white_banner")
+        player.items.inventory[Hands.MAIN] = player.stack("filled_map", components = mapOf("block_transformer" to "minecraft:map_test"))
+        assertEquals(player.useOn(position, Directions.UP), UseHandler.Results.SUCCESS)
+        assertTrue(sounds.played.isEmpty())
+        session.world[position] = stone(session)
+        assertEquals(player.useOn(position, Directions.UP), UseHandler.Results.SUCCESS)
+        assertEquals(sounds.played.size, 1)
+    }
+
+    fun `ender eye aimed at a portal frame is not consumed`() {
+        val player = modern(pitch = 90f)
+        val session = player.session
+        session.world[BlockPosition(0, 63, 0)] = session.state("end_portal_frame", "eye" to "true")
+        player.items.inventory[Hands.MAIN] = player.stack("ender_eye", 2)
+        session.camera.interactions.use.useItem(Hands.MAIN)
+        assertEquals(player.items.inventory[Hands.MAIN]?.count, 2)
+        assertNull(player.using)
+    }
+
+    fun `glass bottle fills from a waterlogged block`() {
+        val player = modern(pitch = 90f)
+        val session = player.session
+        session.world[BlockPosition(0, 63, 0)] = session.state("oak_slab", "type" to "bottom", "waterlogged" to "true")
+        val bottle = player.stack("glass_bottle")
+        player.items.inventory[Hands.MAIN] = bottle
+        assertEquals(session.camera.interactions.use.predictions.useItem(Hands.MAIN, bottle).kind, UseResultKind.SUCCESS)
+        assertEquals(player.items.inventory[Hands.MAIN]?.item?.identifier, minecraft("potion"))
+    }
+
     fun `matching fluids uses water and lava ids with source and level properties`() {
         val session = modern().session
         val level = session.camera.interactions.use.predictions.level

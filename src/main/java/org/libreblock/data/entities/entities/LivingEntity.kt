@@ -40,6 +40,7 @@ import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.animation.ElytraAnimation
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.entities.entities.player.RemoteUseCallbacks
 import org.libreblock.data.entities.entities.properties.EntityAttachments
 import org.libreblock.data.entities.entities.properties.StatusEffectProperty
 import org.libreblock.data.entities.entities.swing.Swing
@@ -397,9 +398,7 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
 
     private fun tickRemoteUse() {
         if (!remoteUse.active) return
-        val handStack = equipment[remoteUse.hand.slot]
-        if (!remoteUse.refreshOrStop(handStack)) return
-        remoteUse.decrementRemaining()
+        ItemUseLifecycle.tick(RemoteUseCallbacks(this, remoteUse))
     }
 
     override fun tick() {

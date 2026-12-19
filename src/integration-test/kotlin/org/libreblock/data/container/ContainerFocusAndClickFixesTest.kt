@@ -276,6 +276,34 @@ class ContainerFocusAndClickFixesTest {
         assertEquals((plan[3] as Draw.Sprite).path, "container/villager/discount_strikethrough")
     }
 
+    fun `a hidden tooltip shows no bundle preview`() {
+        val s = createSession()
+        val contents = ItemRules.BUNDLE_CONTENTS to listOf(s.item("stone"))
+        assertNotNull(ContainerTooltips.bundlePreview(s, s.item("bundle", 1, ItemComponents(added = mapOf(contents)))))
+        val hidden = ItemComponents(added = mapOf(contents, ContainerTooltips.TOOLTIP_DISPLAY to mapOf("hide_tooltip" to true)))
+        assertNull(ContainerTooltips.bundlePreview(s, s.item("bundle", 1, hidden)))
+    }
+
+    fun `merchant trade button tooltips are not wrapped`() {
+        val s = createSession()
+        val menu = MerchantMenu(s, ContainerTestUtil.menuType("merchant"), null, 6).also { s.player.items.containers[6] = it; s.player.items.opened = it }
+        val output = s.item("bread", 1, ItemComponents(added = mapOf(minecraft("custom_name") to "A very long trade result name that is far wider than the wrap width")))
+        menu.update(listOf(Trade(s.item("emerald"), output, null, true, 0, 12, 1, 0, 0.0f, 0)), 1, 0, true, false)
+        val gui = gui(s)
+        val screen = MerchantScreen(gui, menu).apply { onOpen() }
+        val rows = HashSet<Float>()
+        val sink = object : GuiVertexConsumer {
+            override fun ensureSize(primitives: Int) = Unit
+            override fun addQuad(startX: Float, startY: Float, endX: Float, endY: Float, texture: ShaderTexture, uvStartX: Float, uvStartY: Float, uvEndX: Float, uvEndY: Float, tint: RGBAColor, options: GUIVertexOptions?) = Unit
+            override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?, glintUV: FloatArray?) = Unit
+            override fun addQuad(start: Vec2f, end: Vec2f, tint: RGBAColor, options: GUIVertexOptions?) = Unit
+            override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) { rows += start.y }
+        }
+        val canvas = ContainerSprites.Canvas(HudCanvas(gui, Vec2f.EMPTY, sink, null))
+        assertEquals(invoke(screen, "drawExtraTooltip", canvas, screen.left + 75, screen.top + 23), true)
+        assertTrue(rows.maxOrNull()!! - rows.minOrNull()!! <= 1.0f)
+    }
+
     fun `bundle selected item name sits above the grid without moving it`() {
         val s = createSession()
         val gui = gui(s)
