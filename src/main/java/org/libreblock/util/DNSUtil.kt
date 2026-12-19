@@ -106,8 +106,7 @@ object DNSUtil {
      */
     fun fixAddress(hostname: String): String {
         val cleaned = hostname
-            .lowercase()
-            .replace("\\s+|\"|'|((https|http)://)+|/".toRegex(), "")
+            .replace("(?i)\\s+|\"|'|((https|http)://)+|/".toRegex(), "")
             .replace(',', '.')
         return if (cleaned.startsWith("::")) cleaned else cleaned.removePrefix(":")
     }

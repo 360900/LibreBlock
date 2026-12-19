@@ -60,7 +60,7 @@ object ConnectCommand : Command {
         print.print("Connecting to $address")
 
         val create = {
-            PlaySession(NetworkConnection(address, true, typed, serverProtocol = protocol), account, version).apply {
+            PlaySession(NetworkConnection(address, true, DNSUtil.fixAddress(typed), serverProtocol = protocol), account, version).apply {
                 server = ServerData(address.toString(), address.toString()).also { it.protocol = protocol }
             }
         } // TODO: native network

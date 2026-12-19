@@ -13,14 +13,35 @@
 
 package org.libreblock.protocol.packets.s2c.login
 
+import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.reflection.ReflectionUtil.field
+import io.netty.bootstrap.Bootstrap
+import io.netty.bootstrap.ServerBootstrap
+import io.netty.channel.Channel
+import io.netty.channel.ChannelInboundHandlerAdapter
+import io.netty.channel.EventLoopGroup
+import io.netty.channel.MultiThreadIoEventLoopGroup
+import io.netty.channel.local.LocalAddress
+import io.netty.channel.local.LocalChannel
+import io.netty.channel.local.LocalIoHandler
+import io.netty.channel.local.LocalServerChannel
+import org.libreblock.client.server.ServerData
+import org.libreblock.data.accounts.Account
+import org.libreblock.data.accounts.AccountCapabilities
+import org.libreblock.data.entities.entities.player.properties.PlayerProperties
+import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.modding.event.events.KickEvent
+import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.network.client.netty.NettyClient
+import org.libreblock.protocol.network.network.client.netty.packet.sender.S2CPacketListener
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.settings.ClientSettingsManager
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import io.netty.channel.embedded.EmbeddedChannel
+import org.libreblock.protocol.packets.c2s.C2SPacket
 import org.libreblock.protocol.packets.c2s.login.ChannelC2SP
 import org.libreblock.protocol.packets.c2s.login.EncryptionC2SP
 import org.libreblock.protocol.packets.c2s.login.OptionsAppliedC2SP
@@ -37,6 +58,7 @@ import org.libreblock.protocol.protocol.encryption.CryptManager
 import org.libreblock.protocol.protocol.encryption.LoginKeyExchange
 import org.libreblock.protocol.versions.Version
 import org.libreblock.protocol.versions.VersionTypes
+import org.libreblock.util.http.exceptions.AuthenticationException
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
@@ -45,11 +67,16 @@ import org.testng.Assert.assertTrue
 import org.testng.Assert.expectThrows
 import org.testng.annotations.Test
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeUnit
 
 @Test(groups = ["network"])
 class LoginPacketTest {
     private val VERSION = PlaySession::version.field
     private val CONNECTION = PlaySession::connection.field
+    private val ACCOUNT = PlaySession::account.field
     private val ENCODED_TEXTURES = "ewogICJ0aW1lc3RhbXAiIDogMTY5OTcxMDcwMzI3MiwKICAicHJvZmlsZUlkIiA6ICIyNGYwZDRhMjE3ODc0NzYxYWVlZjM5YzkwODI0ZTc0NiIsCiAgInByb2ZpbGVOYW1lIiA6ICJ0aGV3YXRpbmciLAogICJzaWduYXR1cmVSZXF1aXJlZCIgOiB0cnVlLAogICJ0ZXh0dXJlcyIgOiB7CiAgICAiU0tJTiIgOiB7CiAgICAgICJ1cmwiIDogImh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvZDcxYzNhZGVmMmVjMGNiNTBlYmVhODg0MDMxOTQ1ZmU2MDRhMDdkNzI5ZjI4ZjE0MWU5MWUzZDZmZGI3NzE1ZiIKICAgIH0KICB9Cn0="
 
     private fun session(protocol: Int = 778): PlaySession {
@@ -265,6 +292,131 @@ class LoginPacketTest {
         channel.pipeline().fireChannelReadComplete()
         assertTrue(client.loginKeySent)
         channel.finishAndReleaseAll()
+    }
+
+    private open class JoinAccount(override val capabilities: Set<AccountCapabilities>, val gate: CountDownLatch = CountDownLatch(0)) : Account("Ab", null) {
+        override val id = "join"
+        override val type = libreblock("join_account")
+        override val properties: PlayerProperties? = null
+        override val uuid = UUID(0, 1)
+        override fun join(serverId: String) = check(gate.await(30, TimeUnit.SECONDS))
+        override fun logout() = Unit
+        override fun check(latch: AbstractLatch?) = Unit
+    }
+
+    private class LiveLogin(val session: PlaySession, val connection: NetworkConnection, val client: NettyClient, val channel: Channel, private val group: EventLoopGroup) : AutoCloseable {
+        val sent = CopyOnWriteArrayList<C2SPacket>()
+
+        fun <T> onLoop(action: () -> T): T {
+            try {
+                return channel.eventLoop().submit<T> { action() }.get(10, TimeUnit.SECONDS)
+            } catch (error: ExecutionException) {
+                throw error.cause!!
+            }
+        }
+
+        fun waitFor(condition: () -> Boolean) {
+            val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+            while (!onLoop(condition)) {
+                check(System.nanoTime() < end) { "Timed out" }
+                Thread.sleep(5)
+            }
+        }
+
+        override fun close() {
+            group.shutdownGracefully(0, 1, TimeUnit.SECONDS).sync()
+        }
+    }
+
+    /** A login client on a real event loop, the thread inbound login packets are handled on. */
+    private fun liveLoginClient(account: Account): LiveLogin {
+        val session = session()
+        ACCOUNT.set(session, account)
+        val connection = NetworkConnection(ServerAddress("test"), false)
+        CONNECTION.set(session, connection)
+        val client = NettyClient(connection, session)
+        NetworkConnection::class.java.getDeclaredField("client").apply { isAccessible = true }.set(connection, client)
+        val group = MultiThreadIoEventLoopGroup(1, LocalIoHandler.newFactory())
+        val address = LocalAddress("login-" + System.nanoTime())
+        ServerBootstrap().group(group).channel(LocalServerChannel::class.java).childHandler(ChannelInboundHandlerAdapter()).bind(address).sync()
+        val channel = Bootstrap().group(group).channel(LocalChannel::class.java).handler(client).connect(address).sync().channel()
+        val login = LiveLogin(session, connection, client, channel, group)
+        client.sender += S2CPacketListener { login.sent += it; true }
+        login.onLoop { connection.state = ProtocolStates.LOGIN }
+        return login
+    }
+
+    private fun LiveLogin.kicks(): List<Pair<KickEvent, Boolean>> {
+        val kicks = CopyOnWriteArrayList<Pair<KickEvent, Boolean>>()
+        session.events.listen<KickEvent> { kicks += it to channel.eventLoop().inEventLoop() }
+        return kicks
+    }
+
+    fun `an account without encryption fails the session join with a disconnect on the network thread`() {
+        IntegratedLanguage.load("en_us")
+        liveLoginClient(JoinAccount(emptySet())).use { login ->
+            val kicks = login.kicks()
+            login.onLoop { keyPacket(authenticate = true).handle(login.session) }
+
+            login.waitFor { kicks.isNotEmpty() }
+            val (kick, onNetworkThread) = kicks.single()
+            assertEquals(kick.reason.message, "Could not sign in to the server: Your session is invalid, try restarting the game")
+            assertTrue(onNetworkThread)
+            login.waitFor { login.session.closed && login.connection.state == null }
+            assertFalse(login.onLoop { login.client.loginKeySent })
+            assertTrue(login.sent.none { it is EncryptionC2SP })
+        }
+    }
+
+    fun `a session service outage names the outage in the disconnect`() {
+        IntegratedLanguage.load("en_us")
+        val account = object : JoinAccount(AccountCapabilities.setOfAll()) {
+            override fun join(serverId: String) {
+                throw AuthenticationException(503, "unreachable")
+            }
+        }
+        liveLoginClient(account).use { login ->
+            val kicks = login.kicks()
+            login.onLoop { keyPacket(authenticate = true).handle(login.session) }
+
+            login.waitFor { kicks.isNotEmpty() }
+            assertEquals(kicks.single().first.reason.message, "Could not sign in to the server: Login servers are unavailable right now. Try again later.")
+            assertTrue(kicks.single().second)
+        }
+    }
+
+    fun `a LAN entry goes on after a failed session join`() {
+        liveLoginClient(JoinAccount(emptySet())).use { login ->
+            login.session.server = ServerData("lan", "127.0.0.1", ServerData.Kinds.LAN)
+            val kicks = login.kicks()
+            login.onLoop { keyPacket(authenticate = true).handle(login.session) }
+
+            login.waitFor { login.client.loginKeySent }
+            assertTrue(kicks.isEmpty())
+            assertEquals(login.sent.filterIsInstance<EncryptionC2SP>().size, 1)
+        }
+    }
+
+    fun `login finished during the session join fails without waiting for it`() {
+        val account = JoinAccount(AccountCapabilities.setOfAll(), CountDownLatch(1))
+        liveLoginClient(account).use { login ->
+            login.onLoop { keyPacket(authenticate = true).handle(login.session) }
+            assertFalse(login.onLoop { login.client.loginKeySent })
+
+            val success = SuccessS2CP(buffer {
+                writeUUID(UUID(0, 0))
+                writeString("Ab")
+                writeVarInt(0)
+                writeUUID(UUID(0, 0))
+                writeByte(0)
+            })
+            val error = expectThrows(IllegalStateException::class.java) { login.onLoop { success.handle(login.session) } }
+            assertTrue(error.message!!.contains("key exchange"))
+
+            account.gate.countDown()
+            login.waitFor { login.client.loginKeySent }
+            assertEquals(login.sent.filterIsInstance<EncryptionC2SP>().size, 1)
+        }
     }
 
     fun `custom query answer`() {

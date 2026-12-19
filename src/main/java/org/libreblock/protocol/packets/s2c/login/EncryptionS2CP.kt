@@ -14,6 +14,8 @@ package org.libreblock.protocol.packets.s2c.login
 
 import de.bixilon.kutil.base64.Base64Util.toBase64
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
+import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
 import org.libreblock.data.accounts.AccountCapabilities
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
@@ -69,8 +71,6 @@ class EncryptionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         client.loginKeyReceived = true
         session.connectStatus = "connect.authorizing"
 
-        if (authenticate) checkAccount(session)
-
         if (modern) {
             val exchange = LoginKeyExchange.create(
                 clientName = session.account.username,
@@ -81,17 +81,28 @@ class EncryptionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
                 authenticationRequested = authenticate,
             )
             client.pendingLoginExchange = exchange
-            if (authenticate && !join(session) { session.account.join(exchange.authenticationDigest()) }) return
-            session.connectStatus = "connect.encrypting"
-            session.connection.send(EncryptionC2SP(exchange.clientKey.encoded, signature = exchange.integrityDigest()))
-            client.loginKeyPending = true
+            if (!authenticate) {
+                session.connectStatus = "connect.encrypting"
+                session.connection.send(EncryptionC2SP(exchange.clientKey.encoded, signature = exchange.integrityDigest()))
+                client.loginKeyPending = true
+                return
+            }
+            DefaultThreadPool += ThreadPoolRunnable(forcePool = true) {
+                val error = attempt { checkAccount(session); session.account.join(exchange.authenticationDigest()) }
+                client.execute {
+                    if (!joined(session, error) || client.pendingLoginExchange !== exchange) return@execute
+                    session.connectStatus = "connect.encrypting"
+                    client.loginKeySent = true
+                    session.connection.send(EncryptionC2SP(exchange.clientKey.encoded, signature = exchange.integrityDigest()))
+                }
+            }
             return
         }
 
         val secretKey = CryptManager.createNewSharedKey()
         val decodedKey = CryptManager.decodePublicKey(publicKey)
         val serverHash = BigInteger(CryptManager.getServerHash(serverId, decodedKey, secretKey)).toString(16)
-        if (authenticate && !join(session) { session.account.join(serverHash) }) return
+        if (authenticate && !join(session) { checkAccount(session); session.account.join(serverHash) }) return
 
         val encryptCipher = CryptManager.createNetCipherInstance(Cipher.ENCRYPT_MODE, secretKey)
         val decryptCipher = CryptManager.createNetCipherInstance(Cipher.DECRYPT_MODE, secretKey)
@@ -114,27 +125,35 @@ class EncryptionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
         fun checkAccount(session: PlaySession) {
             if (AccountCapabilities.ENCRYPTION in session.account.capabilities || session.profiles.account.ignoreNotEncryptedAccount) return
-            throw IllegalAccessError("Account does not support encryption, but the server requested it!\nMaybe you try to join with an offline account on an online server?")
+            throw AuthenticationException(401, "Account does not support encryption, but the server requested it!\nMaybe you try to join with an offline account on an online server?")
         }
 
-        /** Joins the session service; a LAN server goes on after an auth failure, any other auth failure disconnects, other failures leave login waiting. */
-        fun join(session: PlaySession, join: () -> Unit): Boolean {
+        /** Joins the session service on the calling thread, see [joined]. */
+        fun join(session: PlaySession, join: () -> Unit): Boolean = joined(session, attempt(join))
+
+        private fun attempt(join: () -> Unit): Exception? {
             try {
                 join()
             } catch (error: Exception) {
-                if (error !is MinecraftAPIException && error !is AuthenticationException) {
-                    Log.log(LogMessageType.AUTHENTICATION, LogLevels.WARN) { "Could not join the session service, leaving login waiting: $error" }
-                    return false
-                }
-                if (session.server?.isLan == true) {
-                    Log.log(LogMessageType.AUTHENTICATION, LogLevels.WARN) { "Could not authenticate with the session service, going on with the LAN world: $error" }
-                    return true
-                }
-                session.events.fire(KickEvent(session, IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("disconnect.loginFailedInfo"), authFailure(error))))
-                session.terminate()
+                return error
+            }
+            return null
+        }
+
+        /** The outcome of a session join, on the network thread: a LAN server goes on after an auth failure, any other auth failure disconnects, other failures leave login waiting. */
+        private fun joined(session: PlaySession, error: Exception?): Boolean {
+            if (error == null) return true
+            if (error !is MinecraftAPIException && error !is AuthenticationException) {
+                Log.log(LogMessageType.AUTHENTICATION, LogLevels.WARN) { "Could not join the session service, leaving login waiting: $error" }
                 return false
             }
-            return true
+            if (session.server?.isLan == true) {
+                Log.log(LogMessageType.AUTHENTICATION, LogLevels.WARN) { "Could not authenticate with the session service, going on with the LAN world: $error" }
+                return true
+            }
+            session.events.fire(KickEvent(session, IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("disconnect.loginFailedInfo"), authFailure(error))))
+            session.terminate()
+            return false
         }
 
         private fun authFailure(error: Exception): Any {

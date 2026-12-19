@@ -30,6 +30,7 @@ import org.libreblock.protocol.status.ServerStatus
 import org.libreblock.protocol.status.StatusPing
 import org.libreblock.protocol.status.StatusPong
 import org.libreblock.protocol.versions.Version
+import org.libreblock.util.DNSUtil
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogMessageType
 
@@ -75,7 +76,7 @@ class StatusSession(
             when (it) {
                 ProtocolStates.HANDSHAKE -> {
                     // send handshake
-                    val handshake = AddressBuilder.typed(hostname, this.address.reportedHostname, this.address.port)
+                    val handshake = AddressBuilder.typed(DNSUtil.fixAddress(hostname), this.address.reportedHostname, this.address.port)
                     send(HandshakeC2SP(handshake.host, handshake.port, HandshakeC2SP.Actions.STATUS, forcedVersion?.protocolId ?: ProtocolDefinition.PROTOCOL_VERSION))
                     state = ProtocolStates.STATUS
                 }

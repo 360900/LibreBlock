@@ -51,7 +51,7 @@ class ConnectArgument : OptionGroup(), AutoConnectFactory {
 
         val protocol = ping.status?.protocolId ?: ProtocolDefinition.PROTOCOL_VERSION
         return PlaySession(
-            connection = NetworkConnection(ping.address!!, true, address, serverProtocol = protocol), // TODO: native network (from config)
+            connection = NetworkConnection(ping.address!!, true, DNSUtil.fixAddress(address), serverProtocol = protocol), // TODO: native network (from config)
             account = account,
             version = Versions[VersionLoader.VANILLA]!!,
         ).apply { server = ServerData(address, address).also { it.protocol = protocol } }
@@ -63,7 +63,7 @@ class ConnectArgument : OptionGroup(), AutoConnectFactory {
         }
         Log.log(LogMessageType.AUTO_CONNECT, LogLevels.INFO) { "Connecting to $address, with version $version using account $account..." }
         return PlaySession(
-            connection = NetworkConnection(DNSUtil.resolve(address).first(), true, address), // TODO: native network (from config)
+            connection = NetworkConnection(DNSUtil.resolve(address).first(), true, DNSUtil.fixAddress(address)), // TODO: native network (from config)
             account = account,
             version = version,
         ).apply { server = ServerData(address, address) }

@@ -42,14 +42,20 @@ object ServerConnector {
     private fun createSession(profiles: SelectedProfiles, server: ServerData, quickPlay: Boolean): PlaySession {
         val account = requireNotNull(profiles.account.selected) { "No account selected" }
         val version = Versions[VersionLoader.VANILLA] ?: throw IllegalStateException("Version ${VersionLoader.VANILLA} is not loaded")
-        val addresses = if (quickPlay) DNSUtil.resolveQuickPlay(server.ip) else DNSUtil.resolve(server.ip)
-        val address = addresses.firstOrNull() ?: throw UnknownHostException(server.ip)
         return PlaySession(
-            connection = NetworkConnection(address, profiles.other.nativeNetwork, server.ip, serverProtocol = server.protocol),
+            connection = connection(server.ip, profiles.other.nativeNetwork, server.protocol, quickPlay),
             account = account,
             version = version,
             profiles = profiles.overriding(overrides(profiles.eros.general.profileOverrides)),
         )
+    }
+
+    /** The handshake is built from the same text that was resolved, so a cleaned up address (a scheme, spaces, a trailing slash) gets no stray `_o`. */
+    fun connection(ip: String, native: Boolean, protocol: Int, quickPlay: Boolean = false): NetworkConnection {
+        val typed = if (quickPlay) ip else DNSUtil.fixAddress(ip)
+        val addresses = if (quickPlay) DNSUtil.resolveQuickPlay(typed) else DNSUtil.resolve(typed)
+        val address = addresses.firstOrNull() ?: throw UnknownHostException(ip)
+        return NetworkConnection(address, native, typed, serverProtocol = protocol)
     }
 
     private fun overrides(profiles: Map<ResourceLocation, String>): Map<ProfileType<*>, String> {

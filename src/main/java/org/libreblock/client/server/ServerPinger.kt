@@ -27,6 +27,7 @@ import org.libreblock.protocol.network.session.status.StatusSession
 import org.libreblock.protocol.network.session.status.StatusSessionStates
 import org.libreblock.protocol.status.ServerStatus
 import org.libreblock.protocol.via.ViaTranslation
+import org.libreblock.util.DNSUtil
 import java.net.InetSocketAddress
 import java.net.UnknownHostException
 import java.util.concurrent.Executors
@@ -96,7 +97,7 @@ class ServerPinger {
     }
 
     private fun legacy(server: ServerData, address: ServerAddress, changed: () -> Unit) {
-        val parsed = AddressBuilder.parse(server.ip)
+        val parsed = AddressBuilder.parse(DNSUtil.fixAddress(server.ip))
         val status = runCatching { LegacyPing.ping(InetSocketAddress(address.hostname, address.port), AddressBuilder.ascii(parsed.host), parsed.port) }.getOrNull() ?: return
         applyLegacy(server, status)
         changed()

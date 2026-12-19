@@ -48,5 +48,8 @@ interface ClientNetwork {
     fun send(packet: C2SPacket) = sender.send(packet)
     fun forceSend(packet: C2SPacket)
 
+    /** Runs [task] on the thread that handles inbound packets, after the read in progress; dropped once the connection is closed. */
+    fun execute(task: () -> Unit)
+
     fun handleError(error: Throwable)
 }

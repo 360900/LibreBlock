@@ -103,8 +103,7 @@ object LibreBlockViaLoader : ViaPlatformLoader {
             client.loginKeyReceived = true
             session.connectStatus = "connect.authorizing"
             if (exchange.shouldAuthenticate()) {
-                EncryptionS2CP.checkAccount(session)
-                if (!EncryptionS2CP.join(session) { session.account.join(exchange.serverHash()) }) return
+                if (!EncryptionS2CP.join(session) { EncryptionS2CP.checkAccount(session); session.account.join(exchange.serverHash()) }) return
             }
             session.connectStatus = "connect.encrypting"
             exchange.sendResponse()

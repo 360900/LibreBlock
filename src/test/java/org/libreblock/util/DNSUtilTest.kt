@@ -16,6 +16,8 @@ package org.libreblock.util
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
+import org.libreblock.protocol.address.AddressBuilder
+import org.libreblock.protocol.address.HandshakeAddress
 import java.net.InetAddress
 
 internal class DNSUtilTest {
@@ -73,13 +75,37 @@ internal class DNSUtilTest {
     @Test
     fun `connections keep the address cleanup`() {
         val resolved = DNSUtil.resolve(" https://Example.COM:25570/ ").single()
-        assertEquals("example.com", resolved.hostname)
+        assertEquals("Example.COM", resolved.hostname)
         assertEquals(25570, resolved.port)
         val parsed = DNSUtil.getServerAddress(" HTTPS://Bixilon,DE/ ")
-        assertEquals("bixilon.de", parsed.hostname)
+        assertEquals("Bixilon.DE", parsed.hostname)
         assertEquals(25565, parsed.port)
         assertThrows(IllegalArgumentException::class.java) { DNSUtil.resolve("a:") }
         assertThrows(IllegalArgumentException::class.java) { DNSUtil.getServerAddress("a:") }
+    }
+
+    @Test
+    fun `typed host case is kept and adds no _o`() {
+        val resolved = DNSUtil.resolve("Example.com:25566").single()
+        assertEquals("Example.com", resolved.reportedHostname)
+        assertEquals(HandshakeAddress("Example.com", 25566, 2), AddressBuilder.typed("Example.com:25566", resolved.reportedHostname, resolved.port))
+    }
+
+    @Test
+    fun `a typed scheme is stripped for the handshake as for resolving`() {
+        val plain = DNSUtil.resolve("127.0.0.1").single()
+        val expected = AddressBuilder.typed("127.0.0.1", plain.reportedHostname, plain.port)
+        for (typed in listOf("https://127.0.0.1", "HTTP://127.0.0.1/", " https://127.0.0.1/ ")) {
+            assertThrows(IllegalArgumentException::class.java) { AddressBuilder.typed(typed, plain.reportedHostname, plain.port) }
+            val resolved = DNSUtil.resolve(typed).single()
+            assertEquals(expected, AddressBuilder.typed(DNSUtil.fixAddress(typed), resolved.reportedHostname, resolved.port))
+        }
+        for (typed in listOf("https://Example.com:25566", "HTTP://Example.com:25566/", " https://Example.com:25566/ ")) {
+            val resolved = DNSUtil.resolve(typed).single()
+            assertEquals(HandshakeAddress("Example.com", 25566, 2), AddressBuilder.typed(DNSUtil.fixAddress(typed), resolved.reportedHostname, resolved.port))
+        }
+        val withId = DNSUtil.resolve("https://Id@Example.com:25566?k=V").single()
+        assertEquals(HandshakeAddress("Example.com?k=V&_id=Id", 25566, 2), AddressBuilder.typed(DNSUtil.fixAddress("https://Id@Example.com:25566?k=V"), withId.reportedHostname, withId.port))
     }
 
     @Test

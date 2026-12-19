@@ -186,6 +186,18 @@ class NettyClient(
     }
 
 
+    override fun execute(task: () -> Unit) {
+        val channel = getChannel() ?: return
+        channel.eventLoop().execute {
+            if (getChannel() !== channel) return@execute
+            try {
+                task()
+            } catch (error: Throwable) {
+                handleError(error)
+            }
+        }
+    }
+
     override fun channelRead0(context: ChannelHandlerContext?, message: Any?) = Unit
 
     override fun channelReadComplete(context: ChannelHandlerContext) {
