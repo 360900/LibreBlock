@@ -45,7 +45,7 @@ abstract class ThrowableProjectile(session: PlaySession, entityType: EntityType,
         physics.forceTeleport(hit?.position ?: (physics.position + motion))
         physics.forceSetRotation(ProjectileMotion.ruleA(motion, physics.oldRotation))
         physics.checkBlockCollisions()
-        physics.submersion.tick()
+        physics.tickFluids()
         baseTickFire()
         handleHit(hit)
     }

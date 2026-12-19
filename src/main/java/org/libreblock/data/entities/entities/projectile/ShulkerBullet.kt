@@ -30,7 +30,7 @@ class ShulkerBullet(session: PlaySession, entityType: EntityType, data: EntityDa
     override fun tick() {
         baseTickFire()
         val physics = physics
-        physics.submersion.tick()
+        physics.tickFluids()
         val motion = Vec3d(physics.velocity.x, physics.velocity.y, physics.velocity.z)
         physics.forceTeleport(physics.position + motion)
         physics.checkBlockCollisions()

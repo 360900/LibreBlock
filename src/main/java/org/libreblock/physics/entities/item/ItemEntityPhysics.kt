@@ -55,8 +55,7 @@ class ItemEntityPhysics(entity: ItemEntity) : EntityPhysics<ItemEntity>(entity) 
         entity.baseTickFire()
         tickOldPosition = position
         sprintParticles()
-        submersion.tick()
-        firstTick = false
+        tickFluids()
 
         updateVelocity()
         val velocity = this.velocity

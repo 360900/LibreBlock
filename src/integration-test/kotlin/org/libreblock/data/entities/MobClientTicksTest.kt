@@ -1237,4 +1237,29 @@ class MobClientTicksTest {
         val expectedParticles = generateSequence(0) { it + 1 }.takeWhile { it < width * 2.0f * 16.0f }.count()
         assertEquals(slimeFloats, expectedParticles * 2 + 2)
     }
+
+    fun `baby squid refreshes its box`() {
+        val (session, _) = session()
+        val squid = spawn<Squid>(session, "squid", Vec3d(0.5, 4.0, 0.5))
+        val adult = squid.physics.aabb!!.max.x - squid.physics.aabb!!.min.x
+        squid.data[AgeableMob.BABY] = true
+        val baby = squid.physics.aabb!!.max.x - squid.physics.aabb!!.min.x
+        assertEquals(baby, squid.dimensions.x.toDouble(), 1.0E-6)
+        assertTrue(baby < adult)
+    }
+
+    fun `dolphin trail draws one scale per tick`() {
+        val (session, particles) = session(1)
+        if (session.registries.particleType[minecraft("dolphin")] == null) session.registries.particleType.add(null, ParticleType(minecraft("dolphin")))
+        val water = IT.REGISTRIES.block[WaterFluid]!!.unsafeCast<FluidBlock>().states.withProperties(FluidBlock.LEVEL to 0)
+        session.world.fill(BlockPosition(-5, 0, -5), BlockPosition(5, 8, 5), water)
+        val dolphin = spawn<Entity>(session, "dolphin", Vec3d(0.5, 4.0, 0.5))
+        dolphin.random = Random(1)
+        dolphin.physics.submersion.tick()
+        dolphin.physics.velocity.put(Vec3d(0.0, 0.0, 0.3))
+        dolphin.tick()
+        val trail = particles.spawns.filter { it.type == minecraft("dolphin") }
+        assertEquals(trail.size, 4)
+        assertEquals(trail[0].position.z + trail[1].position.z, trail[2].position.z + trail[3].position.z, 1.0E-9)
+    }
 }

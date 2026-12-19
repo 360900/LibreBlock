@@ -151,13 +151,30 @@ class UseAnimationsTest {
         player.startSwing(Hands.MAIN, SwingTypes.STAB, 10)
         repeat(3) { player.swing.tick() }
         val state = LivingRenderState().apply { extract(player, 1.0f, 0.0f, 0.0f, false) }
-        assertTrue(state.stab)
+        assertEquals(state.swingType, SwingTypes.STAB)
         assertEquals(state.swing, 0.2f, 1.0E-6f)
         val pose = ModelPose(PlayerMeshes.WIDE).apply { reset() }
         HumanoidAnimation.setup(pose, state, HumanoidAnimation.Input(rightArm = HumanoidAnimation.ArmPose.ITEM), bob = false)
         assertEquals(pose["right_arm"].pitch, -kotlin.math.PI.toFloat() / 10.0f - kotlin.math.PI.toFloat() / 6.0f, 1.0E-5f)
         assertEquals(pose["right_arm"].yaw, 0.0f, 1.0E-5f)
         assertEquals(pose["left_arm"].pitch, 0.0f, 1.0E-5f)
+    }
+
+    fun `third person none swing applies no swing pose`() {
+        val player = world().spawn()
+        val still = ModelPose(PlayerMeshes.WIDE).apply { reset() }
+        HumanoidAnimation.setup(still, LivingRenderState().apply { extract(player, 1.0f, 0.0f, 0.0f, false) }, HumanoidAnimation.Input(), bob = false)
+        player.startSwing(Hands.MAIN, SwingTypes.NONE, 10)
+        repeat(3) { player.swing.tick() }
+        val state = LivingRenderState().apply { extract(player, 1.0f, 0.0f, 0.0f, false) }
+        assertEquals(state.swing, 0.2f, 1.0E-6f)
+        val pose = ModelPose(PlayerMeshes.WIDE).apply { reset() }
+        HumanoidAnimation.setup(pose, state, HumanoidAnimation.Input(), bob = false)
+        for (part in listOf("body", "right_arm", "left_arm")) {
+            assertEquals(pose[part].yaw, still[part].yaw, 0.0f, part)
+            assertEquals(pose[part].pitch, still[part].pitch, 0.0f, part)
+            assertEquals(pose[part].x, still[part].x, 0.0f, part)
+        }
     }
 
     fun `third person spear use pose transforms the held item`() {

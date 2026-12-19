@@ -184,6 +184,12 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
     /** First-tick state: no water splash while set (entity/mob-tick-gaps 6). */
     var firstTick = true
 
+    /** Fluid update of an entity with its own base tick, which ends its first tick. */
+    fun tickFluids() {
+        submersion.tick()
+        firstTick = false
+    }
+
     /** The sprint emitter of the base tick, before the fluid update (entity/mob-tick-gaps 1). */
     fun sprintParticles() {
         if (entity.canSprintParticle()) entity.sprintParticles()

@@ -209,26 +209,32 @@ class ItemUseGapsIT {
     }
 
     fun `failed placement falls back to consumable air use`() {
-        val player = transformerPlayer()
-        val session = player.session
-        val position = BlockPosition(3, 63, 3)
-        session.world[position] = session.state("grass_block")
-        session.world[position + Directions.UP] = stone(session)
-        session.entity(AABB(3.8, 62.0, 3.8, 3.9, 62.1, 3.9))
-        val consumable = linkedMapOf(
-            "consume_seconds" to 1.6f, "animation" to 1,
-            "sound" to Codecs.IdOr(-1, mapOf("sound_name" to "minecraft:entity.generic.eat")),
-            "has_consume_particles" to true, "effects" to emptyList<Any>(),
-        )
-        val stack = player.stack("stone", 3, mapOf("block_transformer" to "minecraft:shovel", "consumable" to consumable))
-        player.items.inventory[EquipmentSlots.MAIN_HAND] = stack
-        player.forceTeleport(Vec3d(3.5, 61.0, 3.5))
-        player.physics.forceSetRotation(EntityRotation(0.0f, -90.0f))
-        session.camera.target.update()
-        session.packets()
-        session.camera.interactions.use.start()
-        assertEquals(player.using?.stack?.item, stack.item)
-        assertEquals(session.packets().filterIsInstance<BlockInteractC2SP>().size, 1)
+        for (infinite in listOf(false, true)) {
+            val player = transformerPlayer()
+            val session = player.session
+            val position = BlockPosition(3, 63, 3)
+            session.world[position] = session.state("grass_block")
+            session.world[position + Directions.UP] = stone(session)
+            session.entity(AABB(3.8, 62.0, 3.8, 3.9, 62.1, 3.9))
+            val consumable = linkedMapOf(
+                "consume_seconds" to 1.6f, "animation" to 1,
+                "sound" to Codecs.IdOr(-1, mapOf("sound_name" to "minecraft:entity.generic.eat")),
+                "has_consume_particles" to true, "effects" to emptyList<Any>(),
+            )
+            val stack = player.stack("stone", 3, mapOf("block_transformer" to "minecraft:shovel", "consumable" to consumable))
+            player.items.inventory[EquipmentSlots.MAIN_HAND] = stack
+            if (infinite) player.abilities = Abilities(infiniteMaterials = true)
+            player.forceTeleport(Vec3d(3.5, 61.0, 3.5))
+            player.physics.forceSetRotation(EntityRotation(0.0f, -90.0f))
+            session.camera.target.update()
+            session.packets()
+            player.hands.height[0] = 1.0f
+            session.camera.interactions.use.start()
+            assertEquals(player.using?.stack?.item, stack.item)
+            assertEquals(session.packets().filterIsInstance<BlockInteractC2SP>().size, 1)
+            assertEquals(player.items.inventory[Hands.MAIN]?.count, 3)
+            assertEquals(player.hands.height[0], if (infinite) 0.0f else 1.0f)
+        }
     }
 
     fun `predicate combinators`() {

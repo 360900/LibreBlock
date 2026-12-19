@@ -113,7 +113,7 @@ class FishingBobber(session: PlaySession, entityType: EntityType, data: EntityDa
     override fun tick() {
         val physics = physics
         val velocity = physics.velocity
-        physics.submersion.tick()
+        physics.tickFluids()
         baseTickFire()
         if (owner !is PlayerEntity) return discard()
         if (physics.onGround) {

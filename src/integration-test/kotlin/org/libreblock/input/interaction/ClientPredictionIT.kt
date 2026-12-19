@@ -28,6 +28,7 @@ import org.libreblock.data.container.types.PlayerInventory
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.StatusEffectInstance
+import org.libreblock.data.entities.entities.player.local.Abilities
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.physics.PhysicsTestUtil.createPlayer
 import org.libreblock.data.registries.blocks.properties.BlockProperties
@@ -593,6 +594,25 @@ class ClientPredictionIT {
         assertEquals(packet.sequence, 1)
         assertEquals(session.predictions.sequence, 1)
         assertNull(player.swing.active)
+    }
+
+    fun `spectator use on block resets the hand height only with infinite materials`() {
+        for (infinite in listOf(false, true)) {
+            val player = create(floor = true)
+            val session = player.session
+            player.testEntryGamemode(Gamemodes.SPECTATOR)
+            player.abilities = Abilities(invulnerable = true, flying = true, allowFly = true, infiniteMaterials = infinite, mayBuild = false)
+            player.hold("stone")
+            session.world[target] = stone(session)
+            session.camera.target.update()
+            session.packets()
+            player.hands.height[0] = 1.0f
+            session.camera.interactions.use.start()
+            assertEquals(session.packets().filterIsInstance<BlockInteractC2SP>().size, 1)
+            assertNull(player.swing.active)
+            assertEquals(player.items.inventory[EquipmentSlots.MAIN_HAND]?.count, 1)
+            assertEquals(player.hands.height[0], if (infinite) 0.0f else 1.0f)
+        }
     }
 
     private fun LocalPlayerEntity.place(stack: ItemStack): BlockPosition {

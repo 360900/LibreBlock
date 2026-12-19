@@ -288,8 +288,10 @@ class ContainerReactionsIT {
         player.testEntryGamemode(Gamemodes.CREATIVE)
         player.abilities = Abilities(infiniteMaterials = true, invulnerable = true)
         player.hold("light")
+        player.hands.height[0] = 1.0f
         assertEquals(session.use(Directions.NORTH).kinds(), listOf(BlockInteractC2SP::class))
         assertNull(player.swing.active)
+        assertEquals(player.hands.height[0], 0.0f)
         assertEquals(session.world[position], light)
         assertNull(session.world[position + Directions.NORTH])
     }

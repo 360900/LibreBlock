@@ -20,6 +20,7 @@ import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.player.Arms
+import org.libreblock.data.entities.entities.swing.SwingTypes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.gui.rendering.camera.CameraUtil
@@ -256,7 +257,7 @@ class HumanoidLayersTest {
 
     @Test
     fun `stab swing turns the swinging hand item`() {
-        val state = LivingRenderState().apply { stab = true; swing = 0.2f; swingArm = Arms.RIGHT }
+        val state = LivingRenderState().apply { swingType = SwingTypes.STAB; swing = 0.2f; swingArm = Arms.RIGHT }
         val right = MMat4f().apply { HeldItems.stab(this, state, Arms.RIGHT, null) }
         val expected = MMat4f().apply { translateAssign(Vec3f(0.0f, -0.125f, 0.125f)); rotateXAssign(-70.0f * pi / 180.0f); translateAssign(Vec3f(0.0f, 0.125f, -0.125f)) }
         fun assertMatrix(expected: MMat4f, actual: MMat4f) = (0 until 16).forEach { assertEquals(expected.unsafe[it / 4, it % 4], actual.unsafe[it / 4, it % 4], 1.0E-6f) }
@@ -266,7 +267,7 @@ class HumanoidLayersTest {
         val defaulted = ItemStack(object : Item(minecraft("wooden_spear")) {}.apply { defaults = mapOf("minecraft:kinetic_weapon" to mapOf("forward_movement" to 0.25f)) })
         assertMatrix(MMat4f(expected).apply { translateAssign(Vec3f(0.0f, 0.25f, 0.0f)) }, MMat4f().apply { HeldItems.stab(this, state, Arms.RIGHT, defaulted) })
         assertEquals(MMat4f().unsafe, MMat4f().apply { HeldItems.stab(this, state, Arms.LEFT, spear) }.unsafe)
-        state.stab = false
+        state.swingType = SwingTypes.WHACK
         assertEquals(MMat4f().unsafe, MMat4f().apply { HeldItems.stab(this, state, Arms.RIGHT, spear) }.unsafe)
     }
 

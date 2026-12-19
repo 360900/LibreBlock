@@ -101,6 +101,10 @@ open class Squid(session: PlaySession, entityType: EntityType, data: EntityData,
 
     override val isBabyForSize: Boolean get() = isBaby
 
+    init {
+        data.observe<Any>(AgeableMob.BABY) { refreshDimensions() }
+    }
+
     companion object : EntityFactory<Squid> {
         override val identifier = minecraft("squid")
         private const val RADIANS_TO_DEGREES = (180.0 / Math.PI).toFloat()

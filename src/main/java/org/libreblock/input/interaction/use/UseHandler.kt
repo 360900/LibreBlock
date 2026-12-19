@@ -121,11 +121,9 @@ class UseHandler(
                 is BlockTarget -> {
                     val result = useOn(target, hand)
                     if (result.success) {
-                        if (result == Results.SUCCESS) {
-                            val after = inventory[hand]
-                            if (stack != null && after != null && after.item == stack.item && (player.abilities.infiniteMaterials || after.count != stack.count)) player.hands.resetHeight(hand)
-                            interactions.swing(hand, InteractionComponents.INTERACT_ANIMATION, stack)
-                        }
+                        val after = inventory[hand]
+                        if (stack != null && after != null && after.item == stack.item && (player.abilities.infiniteMaterials || after.count != stack.count)) player.hands.resetHeight(hand)
+                        if (result == Results.SUCCESS) interactions.swing(hand, InteractionComponents.INTERACT_ANIMATION, stack)
                         return
                     }
                     if (result == Results.FAIL) return

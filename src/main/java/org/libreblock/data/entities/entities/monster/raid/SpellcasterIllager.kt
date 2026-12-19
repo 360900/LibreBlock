@@ -45,8 +45,8 @@ abstract class SpellcasterIllager(session: PlaySession, entityType: EntityType, 
         val data = colorData(EntityEffects.ENTITY_EFFECT, (0xFF shl 24) or ((rgb[0] * 255.0f).toInt() shl 16) or ((rgb[1] * 255.0f).toInt() shl 8) or (rgb[2] * 255.0f).toInt())
         val a = bodyYaw * K_F + SineTable.cos((age * 0.6662f).toDouble()) * 0.25f
         val scale = sizeScale.toDouble()
-        val dx = SineTable.cos(a.toDouble()).toDouble() * 0.6 * scale
-        val dz = SineTable.sin(a.toDouble()).toDouble() * 0.6 * scale
+        val dx = SineTable.cos(a.toDouble()).toDouble() * (0.6 * scale)
+        val dz = SineTable.sin(a.toDouble()).toDouble() * (0.6 * scale)
         val position = physics.position
         val y = position.y + 1.8 * scale
         particle(EntityEffects.ENTITY_EFFECT, Vec3d(position.x + dx, y, position.z + dz), data = data)

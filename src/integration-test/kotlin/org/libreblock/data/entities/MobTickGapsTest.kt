@@ -398,6 +398,33 @@ class MobTickGapsTest {
         assertEquals(setup.particles.of("splash").size, Entity.splashCount(width))
     }
 
+    fun `B spider jockey uses the skeleton velocity`() {
+        val setup = setup()
+        val session = setup.session
+        val spider = session.spawn<Entity>("spider", Vec3d(0.5, 64.0, 0.5))
+        val skeleton = session.spawn<Entity>("skeleton", Vec3d(0.5, 65.0, 0.5))
+        skeleton.attachment.vehicle = spider
+        assertSame(spider.controllingPassenger, skeleton)
+        skeleton.physics.velocity.put(Vec3d(0.0, -0.3, 0.0))
+        spider.waterSplash(Vec3d(0.0, -1.0, 0.0), 64.5)
+        for (spawn in setup.particles.of("splash")) assertVec(spawn.velocity, 0.0, -0.3, 0.0)
+        assertEquals(setup.particles.of("splash").size, Entity.splashCount(spider.dimensions.x))
+    }
+
+    fun `B projectiles splash after their first tick`() {
+        for (name in listOf("snowball", "arrow")) {
+            val setup = setup()
+            val session = setup.session
+            session.world.fill(BlockPosition(-3, 60, -3), BlockPosition(3, 62, 3), session.water())
+            val projectile = session.spawn<Entity>(name, Vec3d(0.5, 70.0, 0.5))
+            projectile.tick()
+            assertTrue(setup.particles.of("splash").isEmpty(), name)
+            projectile.physics.forceTeleport(Vec3d(0.5, 61.0, 0.5))
+            projectile.tick()
+            assertEquals(setup.particles.of("splash").size, Entity.splashCount(projectile.dimensions.x), name)
+        }
+    }
+
     fun `B splash counts`() {
         assertEquals(Entity.splashCount(0.25f), 6)
         assertEquals(Entity.splashCount(0.52f), 12)

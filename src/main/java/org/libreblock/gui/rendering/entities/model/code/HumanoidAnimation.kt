@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.entities.model.code
 
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.Arms
+import org.libreblock.data.entities.entities.swing.SwingTypes
 import org.libreblock.data.registries.item.behavior.PerItemPredictions
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.lerp
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.rad
@@ -134,7 +135,7 @@ object HumanoidAnimation {
     /** The whack or spear stab swing. */
     fun swing(pose: ModelPose, state: LivingRenderState) {
         val swing = state.swing
-        if (swing <= 0.0f) return
+        if (swing <= 0.0f || state.swingType == SwingTypes.NONE) return
         val body = pose["body"]
         val right = pose["right_arm"]
         val left = pose["left_arm"]
@@ -149,7 +150,7 @@ object HumanoidAnimation {
         left.yaw += yaw
         left.pitch += yaw
         val arm = pose.arm(state.swingArm)
-        if (state.stab) {
+        if (state.swingType == SwingTypes.STAB) {
             SpearAnimation.stab(pose, arm, swing)
             return
         }

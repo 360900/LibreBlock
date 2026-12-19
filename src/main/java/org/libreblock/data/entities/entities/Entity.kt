@@ -515,7 +515,7 @@ abstract class Entity(
     /** Water splash effect with this entity's stored [velocity] before the fluid push and the water [surface] (entity/mob-tick-gaps 8). */
     open fun waterSplash(velocity: Vec3d, surface: Double) {
         if (this is PlayerEntity && gamemode == Gamemodes.SPECTATOR) return
-        val controller = primaryPassenger
+        val controller = controllingPassenger
         val v = controller?.physics?.velocity?.let { Vec3d(it.x, it.y, it.z) } ?: velocity
         val speed = splashSpeed(v, controller != null)
         val pitch = 1.0f + (random.nextFloat() - random.nextFloat()) * 0.4f

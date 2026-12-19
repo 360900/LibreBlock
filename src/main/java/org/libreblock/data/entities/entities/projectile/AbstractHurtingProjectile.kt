@@ -57,7 +57,7 @@ abstract class AbstractHurtingProjectile(session: PlaySession, entityType: Entit
         ProjectileMotion.ruleB(motion, physics.oldRotation, 0.2f)?.let { physics.forceSetRotation(it) }
         physics.forceTeleport(hit?.position ?: (physics.position + motion))
         physics.checkBlockCollisions()
-        physics.submersion.tick()
+        physics.tickFluids()
         baseTickFire()
         if (burns) ignite(IGNITION)
         handleHit(hit)

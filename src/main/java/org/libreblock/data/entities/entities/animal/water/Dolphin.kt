@@ -117,8 +117,8 @@ class Dolphin(session: PlaySession, entityType: EntityType, data: EntityData, po
         val cos = VanillaMath.cos(yaw) * 0.3f
         val sin = VanillaMath.sin(yaw) * 0.3f
         val position = physics.position
+        val scale = 1.2f - random.nextFloat() * 0.7f
         repeat(2) {
-            val scale = 1.2f - random.nextFloat() * 0.7f
             particle(DOLPHIN, Vec3d(position.x - view.x * scale + cos, position.y - view.y, position.z - view.z * scale + sin))
             particle(DOLPHIN, Vec3d(position.x - view.x * scale - cos, position.y - view.y, position.z - view.z * scale - sin))
         }

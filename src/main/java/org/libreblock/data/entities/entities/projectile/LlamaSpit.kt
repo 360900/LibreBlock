@@ -32,7 +32,7 @@ class LlamaSpit(session: PlaySession, entityType: EntityType, data: EntityData, 
     /** Llama spit client tick (entity/client-entities 44). */
     override fun tick() {
         val physics = physics
-        physics.submersion.tick()
+        physics.tickFluids()
         baseTickFire()
         val motion = Vec3d(physics.velocity.x, physics.velocity.y, physics.velocity.z)
         handleHit(hitTest(motion))

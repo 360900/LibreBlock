@@ -19,6 +19,7 @@ import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.Arms
+import org.libreblock.data.entities.entities.swing.SwingTypes
 import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.rad
@@ -126,7 +127,7 @@ object HeldItems {
 
     /** The stab item transform of a stab swing on [arm]; [mainHand] supplies the kinetic forward movement. */
     fun stab(matrix: MMat4f, state: LivingRenderState, arm: Arms, mainHand: ItemStack?) {
-        if (!state.stab || arm != state.swingArm || state.swing <= 0.0f) return
+        if (state.swingType != SwingTypes.STAB || arm != state.swingArm || state.swing <= 0.0f) return
         val forward = ItemData.kineticWeaponData(mainHand)?.forward ?: 0.0f
         SpearAnimation.stabItem(matrix, state.swing, forward)
     }

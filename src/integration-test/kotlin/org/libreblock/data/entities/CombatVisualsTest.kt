@@ -83,8 +83,11 @@ import org.libreblock.protocol.network.session.play.util.SessionUtil
 import org.libreblock.protocol.packets.s2c.play.entity.EntityAnimationS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.SwingAnimationS2CP
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
+import org.libreblock.util.math.SineTable
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotEquals
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertThrows
@@ -689,6 +692,21 @@ class CombatVisualsTest {
         assertEquals(first.velocity.x, 0.0, 1.0E-9)
         assertEquals(first.velocity.y, 0.45, 1.0E-9)
         assertEquals(first.velocity.z, 0.0, 1.0E-9)
+    }
+
+    fun `spell particle offset multiplies by 0_6 times scale`() {
+        val (session, particles) = prepareSession()
+        val data = EntityData(session)
+        val evoker = spawn(session, Evoker(session, entityType(session, "evoker"), data, Vec3d.EMPTY, EntityRotation.EMPTY))
+        evoker.attributes.getOrCreate(MinecraftAttributes.SCALE).base = 1.3f.toDouble()
+        data[SpellcasterIllager.SPELL_DATA] = 1.toByte()
+        evoker.tick()
+        val a = SineTable.cos((evoker.age * 0.6662f).toDouble()) * 0.25f
+        val c = SineTable.cos(a.toDouble()).toDouble()
+        val scale = 1.3f.toDouble()
+        assertNotEquals(c * 0.6 * scale, c * (0.6 * scale))
+        assertEquals(particles.spawns[0].position.x, c * (0.6 * scale))
+        assertEquals(particles.spawns[1].position.x, -(c * (0.6 * scale)))
     }
 
     fun `local player removes itself at death time 20`() {

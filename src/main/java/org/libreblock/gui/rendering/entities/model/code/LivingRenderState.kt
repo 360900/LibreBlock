@@ -38,6 +38,8 @@ class LivingRenderState {
     var partial = 0.0f
     var age = 0.0f
     var walkPosition = 0.0f
+    /** The worn-head animation position: the living vehicle's walk position while riding one, otherwise the entity's own. */
+    var headWalkPosition = 0.0f
     var walkSpeed = 0.0f
     /** Walk speed divisor: the fall-flying divisor from the entity velocity while gliding, otherwise 1. */
     var speedDivisor = 1.0f
@@ -57,7 +59,8 @@ class LivingRenderState {
     var glowing = false
     var swing = 0.0f
     var swingArm = Arms.RIGHT
-    var stab = false
+    /** The active swing's type, null without one. */
+    var swingType: SwingTypes? = null
     var mainArm = Arms.RIGHT
     var mainHand: ItemStack? = null
     var offHand: ItemStack? = null
@@ -91,6 +94,7 @@ class LivingRenderState {
         deathTime = if (entity.deathTime > 0) entity.deathTime + partial else 0.0f
         val dead = deathTime > 0.0f || entity.health <= 0.0
         this.walkPosition = if (passenger || dead) 0.0f else walkPosition
+        headWalkPosition = if (vehicle is LivingEntity) vehicle.walk.position(partial) else walkPosition
         this.walkSpeed = if (passenger || dead) 0.0f else walkSpeed.coerceAtMost(1.0f)
         hurt = entity.hurtTime > 0 || entity.deathTime > 0
         baby = entity.isBabyForSize
@@ -127,7 +131,7 @@ class LivingRenderState {
         sinceKineticHit = if (entity.lastKineticHit < 0) 0.0f else (entity.session.world.time.age - entity.lastKineticHit).toFloat() + partial
         swing = entity.swingAnimation(partial)
         swingArm = if (entity.swingingHand == Hands.MAIN) mainArm else mainArm.opposite()
-        stab = entity.swing.active?.type == SwingTypes.STAB
+        swingType = entity.swing.active?.type
     }
 
     /** The held stack of [arm]: the main hand on the main arm, otherwise the off hand. */
