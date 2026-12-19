@@ -30,10 +30,12 @@ import org.libreblock.data.registries.blocks.state.manager.PropertyStateManager
 import org.libreblock.data.registries.blocks.updates.ShapeUpdates
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.registries.Registries
+import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.BlockPositionUtil.center
 import org.libreblock.input.interaction.InteractionMath
 import org.libreblock.input.interaction.InteractionSpecUtil
+import org.libreblock.input.interaction.InteractionSpecUtil.entity
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
@@ -510,6 +512,19 @@ class BlockPlacementTest {
         assertValues(place(level(E to s("cobblestone_wall"), tags = null), "glass_pane"), "east" to "false")
         assertNull(place(level(B to s("sand"), tags = null), "bamboo"))
         assertValues(place(level(N to s("oak_log"), tags = null), "oak_leaves"), "distance" to "7")
+    }
+
+    fun `dirt path lift`() {
+        val session = InteractionSpecUtil.create().session
+        val low = session.entity(AABB(0.2, 63.5, 0.2, 0.8, 65.3, 0.8), Vec3d(0.5, 63.5, 0.5), 10)
+        val feet = session.entity(AABB(0.2, 64.0, 0.2, 0.8, 65.8, 0.8), Vec3d(0.5, 64.0, 0.5), 11)
+        val high = session.entity(AABB(0.2, 64.95, 0.2, 0.8, 65.5, 0.8), Vec3d(0.5, 64.95, 0.5), 12)
+        val below = session.entity(AABB(0.2, 63.0, 0.2, 0.8, 64.9, 0.8), Vec3d(0.5, 63.0, 0.5), 13)
+        BlockPlacement.WorldLevel(session.world).lift(P)
+        assertEquals(low.physics.position.y, 63.5, 1.0E-9)
+        assertEquals(feet.physics.position.y, 65.0, 1.0E-9)
+        assertEquals(high.physics.position.y, 65.0, 1.0E-9)
+        assertEquals(below.physics.position.y, 63.0, 1.0E-9)
     }
 
     private fun BlockState.withValue(key: String, value: String): BlockState {

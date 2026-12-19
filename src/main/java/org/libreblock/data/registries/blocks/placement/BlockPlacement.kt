@@ -33,6 +33,7 @@ import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.survival.BlockSurvival
 import org.libreblock.data.registries.blocks.survival.BlockSurvival.with
 import org.libreblock.data.registries.blocks.types.Block
+import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.behavior.ItemData
@@ -108,12 +109,12 @@ object BlockPlacement {
         override fun creakingActive(position: BlockPosition) = world.environment.evaluateAtBlock(EnvironmentAttributes.CREAKING_ACTIVE, position)
         override fun random(bound: Int) = world.random.nextInt(bound)
         override fun lift(position: BlockPosition) {
-            val top = position.y + 1.0
+            val space = AABB(position.x.toDouble(), position.y + 15.0 / 16.0, position.z.toDouble(), position.x + 1.0, position.y + 1.0, position.z + 1.0)
             for (entity in world.entities.toList()) {
                 val box = entity.physics.aabb ?: continue
-                if (box.max.x <= position.x || box.min.x >= position.x + 1 || box.max.z <= position.z || box.min.z >= position.z + 1) continue
-                if (box.max.y <= top - 1.0 / 16.0 || box.min.y >= top) continue
-                entity.physics.forceMove(Vec3d(0.0, top - box.min.y, 0.0))
+                if (!box.intersects(space)) continue
+                val offset = space.calculateMaxDistance(box + Vec3d(0.0, 1.0, 0.0), Vec3d.EMPTY, -1.0, Axes.Y)
+                entity.physics.forceMove(Vec3d(0.0, 1.0 + offset, 0.0))
             }
         }
     }
