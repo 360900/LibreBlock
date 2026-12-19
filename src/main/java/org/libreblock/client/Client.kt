@@ -23,6 +23,7 @@ import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.shutdown.ShutdownManager
 import io.netty.handler.timeout.ReadTimeoutException
 import org.libreblock.assets.AssetsProgress
+import org.libreblock.client.account.AccountRefresh
 import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.client.notifications.PeriodicNotifications
 import org.libreblock.client.quickplay.QuickPlay
@@ -32,7 +33,9 @@ import org.libreblock.client.resourcepack.ClientPacks
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.SelectedProfiles
+import org.libreblock.data.accounts.Account
 import org.libreblock.data.accounts.AccountAccess
+import org.libreblock.data.accounts.AccountStates
 import org.libreblock.data.chat.ChatNarrator
 import org.libreblock.data.chat.signature.ChatDisconnectException
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -50,6 +53,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.OutOfMemoryScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.title.AccessibilityOnboardingScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.account.MicrosoftAccountScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.ConnectScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.DisconnectedScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.MultiplayerScreen
@@ -86,6 +90,7 @@ import java.util.concurrent.TimeUnit
 class Client(
     val profiles: SelectedProfiles = SelectedProfiles(),
     @Volatile var environment: RenderEnvironment = ClientAssets.createIntegrated(profiles),
+    private val accountRefresh: AccountRefresh = AccountRefresh.DEFAULT,
 ) : ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
 
@@ -115,6 +120,11 @@ class Client(
     private val tasks = ThreadPoolExecutor(0, 1, 30, TimeUnit.SECONDS, LinkedBlockingQueue<Runnable>()) { Thread(it, "Client session").apply { isDaemon = true; tasksThread = this } }.also { ProfilingSources.orderedExecutor("Client session", it) }
     private var packs: ClientPacks? = null
 
+    /** Holds the selected account observer apart from the session observers, until [stop]. */
+    private val accountObserver = object : ObserverOwner {
+        override val heldObservers = ObserverOwner.holder()
+    }
+
     /** Spec other/gaps-9 Part 3. */
     val notifications = PeriodicNotifications({ title, message, argument ->
         context.queue += { gui()?.systemToast(ScreenText.tr(context, title, argument), ScreenText.tr(context, message, argument)) }
@@ -137,6 +147,8 @@ class Client(
         ClientCrashes.created = System.currentTimeMillis()
         state = ClientStates.BOOTING
         AccountAccess.of(profiles.account.selected)
+        // The session join at login never refreshes the token, so the selected account's token is kept fresh in the background.
+        profiles.account::selected.observe(accountObserver, instant = true) { if (state != ClientStates.QUITTING) accountRefresh.watch(it) }
         GameOptionsManager.boot(profiles) { session?.settingsManager?.sendClientSettings() }
         context.bootProgress = boot
         rendering.start(SimpleLatch(1), audio = audio)
@@ -578,10 +590,12 @@ class Client(
         val title = DisconnectMessages.title(transfer, conn.configured, conn.quickPlay && !conn.connected, context)
         val realm = session.server?.isRealm == true
         // A Realm's disconnect screen offers Back instead of the server list button. The report buttons appear only with a report, and report() writes none before configuration, so a failed Realm transfer during login gets none.
-        showDisconnected(conn, title, reason, session.server != null, report, realm)
+        // A session join that refused the cached token marked the account expired; its screen offers Sign in again.
+        val expired = session.account.takeIf { it.state == AccountStates.EXPIRED }
+        showDisconnected(conn, title, reason, session.server != null, report, realm, expired)
     }
 
-    private fun showDisconnected(conn: Connection, title: ChatComponent, reason: ChatComponent, server: Boolean, report: Report? = null, realm: Boolean = false) {
+    private fun showDisconnected(conn: Connection, title: ChatComponent, reason: ChatComponent, server: Boolean, report: Report? = null, realm: Boolean = false, expired: Account? = null) {
         synchronized(lock) {
             if (current !== conn || state == ClientStates.QUITTING) return
             state = ClientStates.DISCONNECTED
@@ -591,9 +605,23 @@ class Client(
         context.queue += screen@{
             val gui = gui() ?: return@screen
             if (current !== conn || state != ClientStates.DISCONNECTED || (gui.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout is OutOfMemoryScreen) return@screen
-            DisconnectedScreen.open(gui, title, reason, ScreenText.tr(context, label), conn.retry?.let { { retry(conn) } }, report?.link, report?.file?.parentFile?.toPath()) {
+            DisconnectedScreen.open(gui, title, reason, ScreenText.tr(context, label), conn.retry?.let { { retry(conn) } }, report?.link, report?.file?.parentFile?.toPath(), expired?.let { { signInAgain(conn, it, toList) } }) {
                 if (returnToMenu(conn)) {
                     if (toList) openMultiplayer(conn.parent) else openTitle()
+                }
+            }
+        }
+    }
+
+    /** Sign in again on the disconnected screen: a quiet token refresh first, which reconnects (or goes back) when it works; the sign-in screen only when it does not. */
+    private fun signInAgain(conn: Connection, account: Account, toList: Boolean) {
+        accountRefresh.refreshNow(account) { working ->
+            rendering.runOnRenderThread {
+                if (current !== conn || state != ClientStates.DISCONNECTED) return@runOnRenderThread
+                when {
+                    !working -> if (returnToMenu(conn)) openSignIn()
+                    conn.retry != null -> retry(conn)
+                    returnToMenu(conn) -> if (toList) openMultiplayer(conn.parent) else openTitle()
                 }
             }
         }
@@ -721,6 +749,15 @@ class Client(
         rendering.runOnRenderThread { if (state == ClientStates.TITLE) gui()?.gui?.open(TitleScreen) }
     }
 
+    private fun openSignIn() {
+        rendering.runOnRenderThread {
+            if (state != ClientStates.TITLE) return@runOnRenderThread
+            val gui = gui() ?: return@runOnRenderThread
+            gui.gui.open(TitleScreen)
+            MicrosoftAccountScreen.open(gui)
+        }
+    }
+
     /** [reopen]: back to the server list the join was made from. */
     private fun openMultiplayer(reopen: Boolean = false) {
         rendering.runOnRenderThread {
@@ -774,6 +811,8 @@ class Client(
         conn?.session?.let { ignoreAll { it.releaseAssets() } }
         conn?.let(::release)
         current = null
+        accountObserver.heldObservers.clear()
+        accountRefresh.stop()
         notifications.stop()
         rendering.stop()
         MonotonicClock.freeze()

@@ -16,7 +16,10 @@ import de.bixilon.kutil.base64.Base64Util.toBase64
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
+import org.libreblock.data.accounts.Account
 import org.libreblock.data.accounts.AccountCapabilities
+import org.libreblock.data.accounts.AccountStates
+import org.libreblock.data.accounts.SessionExpiredException
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -28,6 +31,7 @@ import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.encryption.CryptManager
 import org.libreblock.protocol.protocol.encryption.LoginKeyExchange
+import org.libreblock.util.account.AccountUtil
 import org.libreblock.util.account.microsoft.minecraft.MinecraftAPIException
 import org.libreblock.util.http.exceptions.AuthenticationException
 import org.libreblock.util.logging.Log
@@ -88,7 +92,7 @@ class EncryptionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
                 return
             }
             DefaultThreadPool += ThreadPoolRunnable(forcePool = true) {
-                val error = attempt { checkAccount(session); session.account.join(exchange.authenticationDigest()) }
+                val error = attempt { checkAccount(session); joinSession(session.account, exchange.authenticationDigest()) }
                 client.execute {
                     if (!joined(session, error) || client.pendingLoginExchange !== exchange) return@execute
                     session.connectStatus = "connect.encrypting"
@@ -102,7 +106,7 @@ class EncryptionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val secretKey = CryptManager.createNewSharedKey()
         val decodedKey = CryptManager.decodePublicKey(publicKey)
         val serverHash = BigInteger(CryptManager.getServerHash(serverId, decodedKey, secretKey)).toString(16)
-        if (authenticate && !join(session) { checkAccount(session); session.account.join(serverHash) }) return
+        if (authenticate && !join(session) { checkAccount(session); joinSession(session.account, serverHash) }) return
 
         val encryptCipher = CryptManager.createNetCipherInstance(Cipher.ENCRYPT_MODE, secretKey)
         val decryptCipher = CryptManager.createNetCipherInstance(Cipher.DECRYPT_MODE, secretKey)
@@ -128,6 +132,18 @@ class EncryptionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             throw AuthenticationException(401, "Account does not support encryption, but the server requested it!\nMaybe you try to join with an offline account on an online server?")
         }
 
+        /** Joins with the account's cached token; a refused token marks the account expired and fails with [SessionExpiredException], a later successful join clears that. */
+        fun joinSession(account: Account, serverId: String) {
+            try {
+                account.join(serverId)
+            } catch (error: Exception) {
+                if (AccountUtil.loginFailureKey(error) != AccountUtil.INVALID_SESSION) throw error
+                account.state = AccountStates.EXPIRED
+                throw SessionExpiredException(error)
+            }
+            if (account.state == AccountStates.EXPIRED) account.state = AccountStates.WORKING
+        }
+
         /** Joins the session service on the calling thread, see [joined]. */
         fun join(session: PlaySession, join: () -> Unit): Boolean = joined(session, attempt(join))
 
@@ -140,10 +156,10 @@ class EncryptionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             return null
         }
 
-        /** The outcome of a session join, on the network thread: a LAN server goes on after an auth failure, any other auth failure disconnects, other failures leave login waiting. */
+        /** The outcome of a session join, on the network thread: a LAN server goes on after an auth failure, any other auth failure disconnects (an expired sign-in asks to sign in again), other failures leave login waiting. */
         private fun joined(session: PlaySession, error: Exception?): Boolean {
             if (error == null) return true
-            if (error !is MinecraftAPIException && error !is AuthenticationException) {
+            if (error !is MinecraftAPIException && error !is AuthenticationException && error !is SessionExpiredException) {
                 Log.log(LogMessageType.AUTHENTICATION, LogLevels.WARN) { "Could not join the session service, leaving login waiting: $error" }
                 return false
             }
@@ -157,29 +173,11 @@ class EncryptionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         }
 
         private fun authFailure(error: Exception): Any {
-            val key = when (error) {
-                is MinecraftAPIException -> {
-                    val api = error.error
-                    val values = listOfNotNull(api?.errorType, api?.error, api?.errorMessage, api?.developerMessage, error.message).joinToString(" ")
-                    when {
-                        error.errorCode >= 500 || "AuthenticationUnavailableException" in values -> "disconnect.loginFailedInfo.serversUnavailable"
-                        "InsufficientPrivilegesException" in values -> "disconnect.loginFailedInfo.insufficientPrivileges"
-                        "UserBannedException" in values || "UserMigratedException" in values || "banned" in values.lowercase() || "name change" in values.lowercase() -> "disconnect.loginFailedInfo.userBanned"
-                        "InvalidCredentialsException" in values || "ForbiddenOperationException" in values -> "disconnect.loginFailedInfo.invalidSession"
-                        else -> null
-                    }
-                }
-
-                is AuthenticationException -> when {
-                    error.statusCode >= 500 -> "disconnect.loginFailedInfo.serversUnavailable"
-                    error.statusCode == 401 -> "disconnect.loginFailedInfo.invalidSession"
-                    error.statusCode == 403 -> "disconnect.loginFailedInfo.insufficientPrivileges"
-                    else -> null
-                }
-
-                else -> null
+            if (error is SessionExpiredException) {
+                // LibreBlock adds a line pointing at the disconnected screen's Sign in again button to the invalid session text.
+                return IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("disconnect.loginFailedInfo.signInAgain"), IntegratedLanguage.LANGUAGE.forceTranslate(minecraft(AccountUtil.INVALID_SESSION)))
             }
-            if (key != null) return IntegratedLanguage.LANGUAGE.forceTranslate(minecraft(key))
+            AccountUtil.loginFailureKey(error)?.let { return IntegratedLanguage.LANGUAGE.forceTranslate(minecraft(it)) }
             return when (error) {
                 is MinecraftAPIException -> error.error?.errorMessage ?: error.error?.error ?: error.message ?: error.toString()
                 else -> error.message ?: error.toString()

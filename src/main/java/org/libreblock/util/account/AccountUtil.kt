@@ -35,6 +35,8 @@ object AccountUtil {
     private const val CERTIFICATE_URL = "https://api.minecraftservices.com/player/certificates"
     private const val ATTRIBUTES_URL = "https://api.minecraftservices.com/player/attributes"
     private const val SESSION_PROFILE_URL = "https://sessionserver.mojang.com/session/minecraft/profile/"
+    private const val SERVERS_UNAVAILABLE = "disconnect.loginFailedInfo.serversUnavailable"
+    const val INVALID_SESSION = "disconnect.loginFailedInfo.invalidSession"
 
     fun fetchMinecraftProfile(token: MinecraftTokens): MinecraftProfile {
         val response = GET_PROFILE_URL.getJson(mapOf(
@@ -65,6 +67,30 @@ object AccountUtil {
         }
 
         Log.log(LogMessageType.AUTHENTICATION, LogLevels.VERBOSE) { "Mojang server join successful (profile=$profile, serverId=$serverId)" }
+    }
+
+    /** The disconnect.loginFailedInfo reason key for a session join failure, null when the service's own message is shown. */
+    fun loginFailureKey(error: Exception): String? = when (error) {
+        is MinecraftAPIException -> {
+            val api = error.error
+            val values = listOfNotNull(api?.errorType, api?.error, api?.errorMessage, api?.developerMessage, error.message).joinToString(" ")
+            when {
+                error.errorCode >= 500 || "AuthenticationUnavailableException" in values -> SERVERS_UNAVAILABLE
+                "InsufficientPrivilegesException" in values -> "disconnect.loginFailedInfo.insufficientPrivileges"
+                "UserBannedException" in values || "UserMigratedException" in values || "banned" in values.lowercase() || "name change" in values.lowercase() -> "disconnect.loginFailedInfo.userBanned"
+                "InvalidCredentialsException" in values || "ForbiddenOperationException" in values -> INVALID_SESSION
+                else -> null
+            }
+        }
+
+        is AuthenticationException -> when {
+            error.statusCode >= 500 -> SERVERS_UNAVAILABLE
+            error.statusCode == 401 -> INVALID_SESSION
+            error.statusCode == 403 -> "disconnect.loginFailedInfo.insufficientPrivileges"
+            else -> null
+        }
+
+        else -> null
     }
 
     fun fetchPrivateKey(token: MinecraftTokens): Map<String, Any>? {

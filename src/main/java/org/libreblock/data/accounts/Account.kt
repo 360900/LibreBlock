@@ -24,6 +24,7 @@ import org.libreblock.data.entities.entities.player.properties.PlayerProperties
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
+import kotlin.time.Instant
 
 abstract class Account(
     val username: String,
@@ -47,7 +48,14 @@ abstract class Account(
     @get:JsonIgnore
     val sessions: MutableMap<AbstractServer, PlaySession> = synchronizedMapOf()
 
+    /** Joins the session service with the cached token; never refreshes or checks first, so login does not wait on the account service. */
     abstract fun join(serverId: String)
+
+    /** When the cached session token runs out, null for an account without one. */
+    @get:JsonIgnore open val sessionExpires: Instant? get() = null
+
+    /** Renews the session token with the stored credentials, without asking the player; true when the account has a working token afterwards. */
+    open fun refreshSession(): Boolean = false
 
     abstract fun logout()
     abstract fun check(latch: AbstractLatch?)

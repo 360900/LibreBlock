@@ -21,12 +21,14 @@ import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import de.bixilon.kutil.reflection.ReflectionUtil.field
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
 import org.libreblock.assets.MemoryAssetsManager
 import org.libreblock.assets.pack.server.ActivationState
 import org.libreblock.assets.pack.server.PromptState
+import org.libreblock.client.account.AccountRefresh
 import org.libreblock.client.quickplay.QuickPlayLog
 import org.libreblock.client.resourcepack.ClientPacks
 import org.libreblock.client.resourcepack.PackService
@@ -35,8 +37,13 @@ import org.libreblock.client.server.ServerData
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.config.profile.profiles.resources.ResourcesProfile
 import org.libreblock.config.profile.profiles.resources.assets.AssetsC
+import org.libreblock.data.accounts.Account
+import org.libreblock.data.accounts.AccountCapabilities
+import org.libreblock.data.accounts.AccountStates
 import org.libreblock.data.accounts.types.offline.OfflineAccount
+import org.libreblock.data.entities.entities.player.properties.PlayerProperties
 import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
@@ -58,6 +65,7 @@ import org.libreblock.gui.rendering.gui.hud.HudSprites
 import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.account.MicrosoftAccountScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.ConnectScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.DisconnectedScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.MultiplayerScreen
@@ -222,6 +230,73 @@ class ConnectFlowTest {
         awaitFrames(context, 2)
         assertTrue(screen<TitleScreen>(guiRenderer) != null)
         assertSame(context.window, window)
+    }
+
+    private class ExpiringAccount(private val renews: Boolean) : Account("Test", null) {
+        val refreshes = AtomicInteger()
+        override val id = "expiring"
+        override val type = libreblock("expiring_account")
+        override val properties: PlayerProperties? = null
+        override val uuid = UUID(0, 3)
+        override val capabilities = AccountCapabilities.setOfAll()
+        override fun join(serverId: String) = Unit
+        override fun logout() = Unit
+        override fun check(latch: AbstractLatch?) = Unit
+
+        override fun refreshSession(): Boolean {
+            refreshes.incrementAndGet()
+            state = if (renews) AccountStates.WORKING else AccountStates.EXPIRED
+            return renews
+        }
+    }
+
+    /** A join whose session join found [account]'s token refused, ending on the disconnected screen. */
+    private fun expiredJoin(client: Client, gui: GUIRenderer, account: Account, joins: AtomicInteger): DisconnectedScreen {
+        val session = createPlaySession()
+        PlaySession::account.field.set(session, account)
+        account.state = AccountStates.EXPIRED
+        client.connect({ if (joins.incrementAndGet() == 1) session else createPlaySession() }, starter = {})
+        session.state = PlaySessionStates.DISCONNECTED
+        awaitState(client, ClientStates.DISCONNECTED)
+        awaitScreen<DisconnectedScreen>(gui)
+        return screen<DisconnectedScreen>(gui)!!
+    }
+
+    fun `Sign in again reconnects after a quiet refresh`() = withClient { client, gui ->
+        val account = ExpiringAccount(renews = true)
+        val joins = AtomicInteger()
+        val disconnected = expiredJoin(client, gui, account, joins)
+        assertEquals(menuButtons(disconnected).take(2), listOf("Reconnect", "Sign in again"))
+
+        disconnected.signIn!!.submit()
+
+        until("the reconnect") { joins.get() == 2 }
+        assertEquals(account.refreshes.get(), 1)
+        assertEquals(account.state, AccountStates.WORKING)
+        assertEquals(client.state, ClientStates.CONNECTING)
+    }
+
+    fun `Sign in again opens the sign-in screen when the quiet refresh fails`() = withClient { client, gui ->
+        val account = ExpiringAccount(renews = false)
+        val joins = AtomicInteger()
+        val disconnected = expiredJoin(client, gui, account, joins)
+
+        disconnected.signIn!!.submit()
+
+        awaitScreen<MicrosoftAccountScreen>(gui)
+        assertEquals(client.state, ClientStates.TITLE)
+        assertEquals(account.refreshes.get(), 1)
+        assertEquals(joins.get(), 1)
+    }
+
+    fun `only an expired sign-in offers Sign in again`() = withClient { client, gui ->
+        val session = createPlaySession()
+        client.connect({ session }, starter = {})
+        session.state = PlaySessionStates.DISCONNECTED
+        awaitState(client, ClientStates.DISCONNECTED)
+        awaitScreen<DisconnectedScreen>(gui)
+
+        assertNull(screen<DisconnectedScreen>(gui)!!.signIn)
     }
 
     /** Cancel returns to the parent, unless another join has already taken its place. */
@@ -1963,11 +2038,13 @@ class ConnectFlowTest {
         }
     }
 
-    private fun withClient(test: (Client, GUIRenderer) -> Unit) {
+    private fun withClient(test: (Client, GUIRenderer) -> Unit) = withClient(AccountRefresh(), test)
+
+    private fun withClient(refresh: AccountRefresh, test: (Client, GUIRenderer) -> Unit) {
         LibreBlockSIT.setup()
         LibreBlockPropertiesLoader.load()
         IntegratedLanguage.load("en_us")
-        val client = Client(createProfiles())
+        val client = Client(createProfiles(), accountRefresh = refresh)
         val previous = CLI.session
         val world = QuickPlayLog.world
         try {

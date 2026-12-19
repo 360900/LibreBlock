@@ -14,6 +14,7 @@
 package org.libreblock.data.accounts.types.microsoft
 
 import com.fasterxml.jackson.annotation.JacksonInject
+import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonProperty
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.latch.AbstractLatch.Companion.child
@@ -34,13 +35,14 @@ import org.libreblock.util.logging.LogMessageType
 import java.io.IOException
 import java.util.*
 import kotlin.time.Clock
+import kotlin.time.Instant
 
 class MicrosoftAccount(
     override val uuid: UUID,
     @JacksonInject storage: ProfileStorage?,
     username: String,
     @field:JsonProperty private var msa: MicrosoftTokens,
-    @field:JsonProperty private var minecraft: MinecraftTokens,
+    @field:JsonProperty @Volatile private var minecraft: MinecraftTokens,
     override val properties: PlayerProperties?,
 ) : Account(username, storage) {
     override val id: String = uuid.toString()
@@ -48,10 +50,29 @@ class MicrosoftAccount(
 
     override val capabilities = AccountCapabilities.set(AccountCapabilities.SKIN, AccountCapabilities.ENCRYPTION)
 
+    /** Not synchronized: a running check or refresh holds the account's lock while it waits on the account service. */
+    override fun join(serverId: String) = AccountUtil.joinMojangServer(minecraft.accessToken, uuid, serverId)
+
+    @get:JsonIgnore override val sessionExpires: Instant get() = minecraft.expires
+
     @Synchronized
-    override fun join(serverId: String) {
-        tryCheck(null)
-        AccountUtil.joinMojangServer(minecraft.accessToken, uuid, serverId)
+    override fun refreshSession(): Boolean {
+        try {
+            error = null
+            refreshMinecraftToken(null)
+            state = AccountStates.WORKING
+            return true
+        } catch (exception: IOException) {
+            Log.log(LogMessageType.AUTHENTICATION, LogLevels.INFO) { "Could not refresh account ($this), we are probably offline" }
+            Log.log(LogMessageType.AUTHENTICATION, LogLevels.VERBOSE) { exception }
+            state = AccountStates.OFFLINE
+        } catch (exception: Exception) {
+            Log.log(LogMessageType.AUTHENTICATION, LogLevels.INFO) { "Could not refresh account ($this), it has to sign in again" }
+            Log.log(LogMessageType.AUTHENTICATION, LogLevels.VERBOSE) { exception }
+            error = exception
+            state = AccountStates.EXPIRED
+        }
+        return false
     }
 
     override fun logout() = Unit
@@ -109,19 +130,25 @@ class MicrosoftAccount(
         }
 
         try {
-            latch?.let { it.count += 3 }
-            val xboxLiveToken = MicrosoftOAuthUtils.getXboxLiveToken(msa)
-            latch?.dec()
-            val xstsToken = MicrosoftOAuthUtils.getXSTSToken(xboxLiveToken)
-            latch?.dec()
-
-            minecraft = MicrosoftOAuthUtils.getMinecraftBearerAccessToken(xboxLiveToken, xstsToken).saveTokens()
-            latch?.dec()
+            fetchMinecraftToken(latch)
         } catch (exception: Throwable) {
             Log.log(LogMessageType.AUTHENTICATION, LogLevels.VERBOSE) { exception }
+            // The Microsoft token may have been revoked before it expired: renew it and try once more.
             refreshMicrosoftToken(latch)
+            fetchMinecraftToken(latch)
         }
         save()
+    }
+
+    private fun fetchMinecraftToken(latch: AbstractLatch?) {
+        latch?.let { it.count += 3 }
+        val xboxLiveToken = MicrosoftOAuthUtils.getXboxLiveToken(msa)
+        latch?.dec()
+        val xstsToken = MicrosoftOAuthUtils.getXSTSToken(xboxLiveToken)
+        latch?.dec()
+
+        minecraft = MicrosoftOAuthUtils.getMinecraftBearerAccessToken(xboxLiveToken, xstsToken).saveTokens()
+        latch?.dec()
     }
 
     private fun checkMinecraftToken(latch: AbstractLatch?) {

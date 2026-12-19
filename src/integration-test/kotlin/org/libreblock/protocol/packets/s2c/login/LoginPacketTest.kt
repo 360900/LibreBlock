@@ -28,6 +28,7 @@ import io.netty.channel.local.LocalServerChannel
 import org.libreblock.client.server.ServerData
 import org.libreblock.data.accounts.Account
 import org.libreblock.data.accounts.AccountCapabilities
+import org.libreblock.data.accounts.AccountStates
 import org.libreblock.data.entities.entities.player.properties.PlayerProperties
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
@@ -58,6 +59,8 @@ import org.libreblock.protocol.protocol.encryption.CryptManager
 import org.libreblock.protocol.protocol.encryption.LoginKeyExchange
 import org.libreblock.protocol.versions.Version
 import org.libreblock.protocol.versions.VersionTypes
+import org.libreblock.util.account.microsoft.minecraft.MinecraftAPIError
+import org.libreblock.util.account.microsoft.minecraft.MinecraftAPIException
 import org.libreblock.util.http.exceptions.AuthenticationException
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -394,6 +397,86 @@ class LoginPacketTest {
             login.waitFor { login.client.loginKeySent }
             assertTrue(kicks.isEmpty())
             assertEquals(login.sent.filterIsInstance<EncryptionC2SP>().size, 1)
+        }
+    }
+
+    private class RefusedAccount : JoinAccount(AccountCapabilities.setOfAll()) {
+        override fun join(serverId: String) {
+            throw MinecraftAPIException(403, MinecraftAPIError("/session/minecraft/join", errorType = "ForbiddenOperationException", error = "ForbiddenOperationException", errorMessage = "Invalid token"))
+        }
+    }
+
+    fun `a refused session token disconnects asking to sign in again`() {
+        IntegratedLanguage.load("en_us")
+        val account = RefusedAccount()
+        liveLoginClient(account).use { login ->
+            val kicks = login.kicks()
+            login.onLoop { keyPacket(authenticate = true).handle(login.session) }
+
+            login.waitFor { kicks.isNotEmpty() }
+            val (kick, onNetworkThread) = kicks.single()
+            assertEquals(kick.reason.message, "Could not sign in to the server: Your session is invalid, try restarting the game\nYour sign-in for this account has expired. Choose Sign in again to renew it.")
+            assertTrue(onNetworkThread)
+            assertEquals(account.state, AccountStates.EXPIRED)
+            login.waitFor { login.session.closed && login.connection.state == null }
+            assertTrue(login.sent.none { it is EncryptionC2SP })
+        }
+    }
+
+    fun `a LAN entry goes on after a refused session token`() {
+        val account = RefusedAccount()
+        liveLoginClient(account).use { login ->
+            login.session.server = ServerData("lan", "127.0.0.1", ServerData.Kinds.LAN)
+            val kicks = login.kicks()
+            login.onLoop { keyPacket(authenticate = true).handle(login.session) }
+
+            login.waitFor { login.client.loginKeySent }
+            assertTrue(kicks.isEmpty())
+            assertEquals(account.state, AccountStates.EXPIRED)
+        }
+    }
+
+    /** The session join uses the cached token: it neither checks nor refreshes the account, nor waits for a check or refresh that holds the account. */
+    fun `the session join does not wait on the account service`() {
+        val calls = CopyOnWriteArrayList<String>()
+        val account = object : JoinAccount(AccountCapabilities.setOfAll()) {
+            override fun join(serverId: String) {
+                calls += "join"
+            }
+
+            override fun check(latch: AbstractLatch?) {
+                calls += "check"
+            }
+
+            override fun tryCheck(latch: AbstractLatch?) {
+                calls += "tryCheck"
+            }
+
+            override fun refreshSession(): Boolean {
+                calls += "refresh"
+                return true
+            }
+        }
+        val holding = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val refresh = Thread {
+            synchronized(account) {
+                holding.countDown()
+                release.await()
+            }
+        }.apply { start() }
+        try {
+            assertTrue(holding.await(10, TimeUnit.SECONDS))
+            liveLoginClient(account).use { login ->
+                login.onLoop { keyPacket(authenticate = true).handle(login.session) }
+
+                login.waitFor { login.client.loginKeySent }
+                assertEquals(calls, listOf("join"))
+                assertEquals(login.sent.filterIsInstance<EncryptionC2SP>().size, 1)
+            }
+        } finally {
+            release.countDown()
+            refresh.join()
         }
     }
 
