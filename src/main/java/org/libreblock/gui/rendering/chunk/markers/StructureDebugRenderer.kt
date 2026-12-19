@@ -15,7 +15,6 @@ package org.libreblock.gui.rendering.chunk.markers
 
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.latch.AbstractLatch
-import org.libreblock.config.StaticConfiguration
 import org.libreblock.data.debug.DebugSubscriber
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.formatting.color.RGBAColor
@@ -47,7 +46,7 @@ class StructureDebugRenderer(override val context: RenderContext) : WorldRendere
 
     override fun prePrepareDraw() {
         val session = context.session ?: return
-        val enabled = StaticConfiguration.DEBUG_MODE && context.debug.isEnabled(DebugEntries.STRUCTURES)
+        val enabled = context.debug.isEnabled(DebugEntries.STRUCTURES)
         session.requestDebugSubscription(DebugSubscriber.STRUCTURES, enabled)
         val structures = if (enabled) session.debugSubscriber.structures() else emptyList()
         val offset = context.camera.offset.offset

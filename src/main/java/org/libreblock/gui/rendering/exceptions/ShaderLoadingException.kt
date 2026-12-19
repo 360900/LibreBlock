@@ -12,12 +12,10 @@
  */
 package org.libreblock.gui.rendering.exceptions
 
-import org.libreblock.config.StaticConfiguration
-
 class ShaderLoadingException : Exception {
     constructor()
     constructor(message: String) : super(message)
-    constructor(message: String, code: String) : super(message + if (StaticConfiguration.DEBUG_MODE) "\n\n\n" + code.mapLines() else "")
+    constructor(message: String, code: String) : super(message + "\n\n\n" + code.mapLines())
 
 
     companion object {

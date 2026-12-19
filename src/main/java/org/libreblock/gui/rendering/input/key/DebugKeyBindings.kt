@@ -14,7 +14,6 @@
 package org.libreblock.gui.rendering.input.key
 
 import de.bixilon.kutil.cast.CastUtil.nullCast
-import org.libreblock.config.StaticConfiguration
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
@@ -105,7 +104,7 @@ object DebugKeyBindings {
             KeyActions.MODIFIER to setOf(KeyCodes.KEY_F4),
             KeyActions.PRESS to setOf(KeyCodes.KEY_M),
             ignoreConsumer = true,
-        ), pressed = StaticConfiguration.DEBUG_MODE) {
+        ), pressed = true) {
             val next = when (context.window.cursorMode) {
                 CursorModes.DISABLED -> CursorModes.NORMAL
                 CursorModes.NORMAL -> CursorModes.DISABLED

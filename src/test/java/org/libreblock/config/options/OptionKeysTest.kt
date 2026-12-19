@@ -13,7 +13,6 @@
 
 package org.libreblock.config.options
 
-import org.libreblock.config.StaticConfiguration
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
@@ -31,7 +30,7 @@ class OptionKeysTest {
         assertEquals("key.forward", OptionKeys.id(libreblock("move_forward")))
         assertEquals("key.hotbar.9", OptionKeys.id(libreblock("hotbar_slot_9")))
         assertEquals("key.debug.modifier", OptionKeys.id(libreblock("debug_modifier")))
-        if (StaticConfiguration.DEBUG_MODE) assertEquals("key.debug.environmentAttributeOptions", OptionKeys.id(libreblock("debug_environment_attributes"))) else assertNull(OptionKeys.id(libreblock("debug_environment_attributes")))
+        assertEquals("key.debug.environmentAttributeOptions", OptionKeys.id(libreblock("debug_environment_attributes")))
     }
 
     @Test

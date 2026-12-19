@@ -13,7 +13,6 @@
 package org.libreblock.config
 
 object StaticConfiguration {
-    const val DEBUG_MODE = true // if true, additional checks will be made to validate data, ... Decreases performance
     const val REPLACE_SYSTEM_OUT_STREAMS = true // Replace System.out and System.err with the custom Log system ones
 
     const val VALIDATE_RESOURCE_LOCATION = true

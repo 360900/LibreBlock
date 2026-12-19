@@ -14,7 +14,6 @@
 
 package org.libreblock.input.controls
 
-import org.libreblock.config.StaticConfiguration
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -24,7 +23,7 @@ class KeyBindTableTest {
 
     @Test
     fun `every saved binding is listed once`() {
-        assertEquals(if (StaticConfiguration.DEBUG_MODE) 64 else 63, KeyBindTable.ENTRIES.size)
+        assertEquals(64, KeyBindTable.ENTRIES.size)
         assertEquals(KeyBindTable.ENTRIES.size, KeyBindTable.ENTRIES.map { it.id }.toSet().size)
     }
 
@@ -35,7 +34,7 @@ class KeyBindTableTest {
         assertEquals(listOf("key.back", "key.forward", "key.jump", "key.left", "key.right", "key.sneak", "key.sprint"), sorted.filter { it.category == KeyBindTable.Category.MOVEMENT }.map { it.id })
         val debug = sorted.filter { it.category == KeyBindTable.Category.DEBUG }.map { it.id }
         assertEquals(listOf("key.debug.overlay", "key.debug.modifier"), debug.take(2))
-        val tail = listOf("key.debug.profilingChart", "key.debug.fpsCharts", "key.debug.networkCharts", "key.debug.lightmapTexture") + if (StaticConfiguration.DEBUG_MODE) listOf("key.debug.environmentAttributeOptions") else emptyList()
+        val tail = listOf("key.debug.profilingChart", "key.debug.fpsCharts", "key.debug.networkCharts", "key.debug.lightmapTexture", "key.debug.environmentAttributeOptions")
         assertEquals(tail, debug.takeLast(tail.size))
         assertEquals(listOf("key.saveToolbarActivator", "key.loadToolbarActivator").sorted(), sorted.filter { it.category == KeyBindTable.Category.CREATIVE }.map { it.id })
     }

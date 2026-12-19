@@ -14,7 +14,6 @@
 
 package org.libreblock.config.options
 
-import org.libreblock.config.StaticConfiguration
 import org.libreblock.config.key.InputKey
 import org.libreblock.config.key.InputKey.Companion.toCode
 import org.libreblock.config.key.KeyActions
@@ -39,7 +38,7 @@ object OptionKeys {
         "key.debug.profiling" to "debug_profiling", "key.debug.copyLocation" to "debug_copy_location", "key.debug.dumpVersion" to "debug_version", "key.debug.profilingChart" to "debug_chart_profiler",
         "key.debug.fpsCharts" to "debug_chart_fps", "key.debug.networkCharts" to "debug_chart_network", "key.debug.lightmapTexture" to "debug_lightmap", "key.debug.improvedTransparency" to "debug_oit",
     ).mapValues { libreblock(it.value) } + (1..9).associate { "key.hotbar.$it" to libreblock("hotbar_slot_$it") } +
-        (if (StaticConfiguration.DEBUG_MODE) mapOf("key.debug.environmentAttributeOptions" to libreblock("debug_environment_attributes")) else emptyMap())
+        ("key.debug.environmentAttributeOptions" to libreblock("debug_environment_attributes"))
 
     private val IDS = BINDINGS.entries.associate { (id, name) -> name to id }
 

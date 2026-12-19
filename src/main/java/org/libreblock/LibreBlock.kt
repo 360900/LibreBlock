@@ -40,7 +40,6 @@ import org.libreblock.client.ShutdownWatchdog
 import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.client.crash.CrashReport
 import org.libreblock.client.resourcepack.PackService
-import org.libreblock.config.StaticConfiguration
 import org.libreblock.config.profile.profiles.eros.ErosProfileManager
 import org.libreblock.config.profile.profiles.other.OtherProfileManager
 import org.libreblock.data.language.IntegratedLanguage
@@ -188,10 +187,6 @@ object LibreBlock {
         val start = now()
         initLog()
 
-
-        if (StaticConfiguration.DEBUG_MODE) {
-            // Log.log(LogMessageType.OTHER, LogLevels.VERBOSE) { "Pre booting..." }
-        }
         preBoot(args)
         PackService.builtInRoots = listOfNotNull(PackSources.ownRoot())
         PackService.store = IndexPacks::files
