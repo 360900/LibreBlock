@@ -204,7 +204,9 @@ object TextLayout {
         return prefix
     }
 
-    fun split(text: ChatComponent, width: Float, fonts: FontManager): List<Line> {
+    fun split(text: ChatComponent, width: Float, fonts: FontManager): List<Line> = split(text, width) { piece, codePoint -> wrapAdvance(fonts, piece, codePoint) }
+
+    fun split(text: ChatComponent, width: Float, glyphAdvance: (TextComponent, Int) -> Float): List<Line> {
         val limit = max(width, 1.0f)
         val pieces = pieces(text)
         val lines = ArrayList<Line>()
@@ -249,7 +251,7 @@ object TextLayout {
             }
             pending = false
             if (codePoint == ' '.code) space = pieceIndex to charIndex
-            val advance = wrapAdvance(fonts, piece, codePoint)
+            val advance = glyphAdvance(piece, codePoint)
             lineWidth += advance
             if (!accepted) {
                 if (advance != 0.0f) accepted = true

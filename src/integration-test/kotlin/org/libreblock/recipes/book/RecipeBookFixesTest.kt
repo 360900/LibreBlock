@@ -204,7 +204,7 @@ class RecipeBookFixesTest {
         val sink = Sink()
         val hud = HudCanvas(gui, Vec2f.EMPTY, sink, null)
         val canvas = ContainerSprites.Canvas(hud)
-        repeat(4) { screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS) }
+        repeat(3) { screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS) }
         screen.onKey(KeyCodes.KEY_ENTER, KeyChangeTypes.PRESS)
         assertTrue(widget.filterButton)
         assertEquals(s.sent(), listOf("2F 00 01 01"))

@@ -156,6 +156,8 @@ class AnvilScreen(gui: GUIRenderer, container: AnvilMenu) : ContainerScreen<Anvi
     val fieldText get() = field.text
     override val editBoxes get() = listOf(field.box)
 
+    override fun widgetPosition(focused: Any) = if (focused === RENAME_STOP) Pair(left + 62, top + 24) else super.widgetPosition(focused)
+
     override fun addExtraTabStops() {
         tabOrder.add(RENAME_STOP, 0) { if (field.editable) RENAME_STOP else null }
     }
@@ -445,7 +447,19 @@ class BeaconScreen(gui: GUIRenderer, container: BeaconMenu) : ContainerScreen<Be
 
     override fun onScreenMousePress(x: Double, y: Double, button: Int, mods: ContainerInput.Modifiers): Boolean {
         if (button != 0) return false
-        val pressed = state.buttonAt(floor(x).toInt() - left, floor(y).toInt() - top) ?: return false
+        press(state.buttonAt(floor(x).toInt() - left, floor(y).toInt() - top) ?: return false)
+        return true
+    }
+
+    override fun activateFocusedWidget(): Boolean {
+        val id = tabOrder.focused
+        press(state.buttons().firstOrNull { it.id == id } ?: return super.activateFocusedWidget())
+        return true
+    }
+
+    override fun widgetPosition(focused: Any) = state.buttons().firstOrNull { it.id == focused }?.let { Pair(left + it.x, top + it.y) } ?: super.widgetPosition(focused)
+
+    private fun press(pressed: BeaconState.BeaconButton) {
         when {
             pressed.id == BeaconState.CANCEL -> closeFromClient()
             !pressed.active -> Unit
@@ -453,7 +467,6 @@ class BeaconScreen(gui: GUIRenderer, container: BeaconMenu) : ContainerScreen<Be
             pressed.primary -> pressed.effect?.let { state.selectPrimary(it) }
             else -> pressed.effect?.let { state.selectSecondary(it) }
         }
-        return true
     }
 
     companion object {
@@ -576,6 +589,20 @@ class EnchantmentScreen(gui: GUIRenderer, container: EnchantmentMenu) : Containe
         if (container.active(i)) ContainerClicks.button(container, i)
         return true
     }
+
+    override fun activateFocusedWidget(): Boolean {
+        val focus = tabOrder.focused as? OptionFocus ?: return super.activateFocusedWidget()
+        if (container.active(focus.index)) ContainerClicks.button(container, focus.index)
+        return true
+    }
+
+    override fun listStep(focused: Any, key: KeyCodes): Any? {
+        var index = (focused as? OptionFocus ?: return null).index
+        do index = TabOrder.gridStep(index, 3, 1, key) ?: return null while (!container.active(index))
+        return OptionFocus(index)
+    }
+
+    override fun widgetPosition(focused: Any) = (focused as? OptionFocus)?.let { Pair(left + 60, top + 14 + 19 * it.index) } ?: super.widgetPosition(focused)
 
     data class OptionFocus(val index: Int)
 
@@ -807,14 +834,15 @@ class LoomScreen(gui: GUIRenderer, container: LoomMenu) : ContainerScreen<LoomMe
     private val contentHeight get() = if (showButtons) ((container.selectable.size + 3) / 4) * 14 else 0
 
     override fun addExtraTabStops() {
-        tabOrder.add(LIST_STOP, 7) { if (showButtons) 0 else null }
+        tabOrder.add(LIST_STOP, 7) { if (showButtons) PatternFocus(0) else null }
     }
 
     private fun syncInputs() {
-        scroll.sync(listOf(container.slots[0].stack, container.slots[1].stack, container.slots[2].stack)) {
+        val rebuilt = scroll.sync(listOf(container.slots[0].stack, container.slots[1].stack, container.slots[2].stack)) {
             container.update()
             contentHeight
         }
+        if (rebuilt && tabOrder.focused is PatternFocus) tabOrder.clearFocus()
     }
 
     override fun drawBackground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
@@ -838,7 +866,7 @@ class LoomScreen(gui: GUIRenderer, container: LoomMenu) : ContainerScreen<LoomMe
                 if (by + 14 <= top + 13 || by >= top + 69) continue
                 val sprite = when {
                     i == container.selected -> "container/loom/pattern_selected"
-                    i == hovered -> "container/loom/pattern_highlighted"
+                    i == hovered || keyboardFocused(PatternFocus(i)) -> "container/loom/pattern_highlighted"
                     else -> "container/loom/pattern"
                 }
                 list.sprite(sprite, bx, by, 14, 14)
@@ -865,7 +893,7 @@ class LoomScreen(gui: GUIRenderer, container: LoomMenu) : ContainerScreen<LoomMe
     override fun stopNarratable(id: Any, rank: Int): NarratableEntry? {
         if (id !== LIST_STOP) return super.stopNarratable(id, rank)
         val count = container.selectable.size
-        return groupNarratable(id, rank, count, patternAt(mouseX.toInt(), mouseY.toInt()), tabOrder.focused as? Int, { output, i -> WidgetNarration.gridPosition(output, 4, count, i) }, { WidgetNarration.groupUsage(it, "narration.group_navigation.usage.pattern", WidgetNarration.Directions.ANY, count) }) { output, i, focused ->
+        return groupNarratable(id, rank, count, patternAt(mouseX.toInt(), mouseY.toInt()), (tabOrder.focused as? PatternFocus)?.index, { output, i -> WidgetNarration.gridPosition(output, 4, count, i) }, { WidgetNarration.groupUsage(it, "narration.group_navigation.usage.pattern", WidgetNarration.Directions.ANY, count) }) { output, i, focused ->
             WidgetNarration.button(output, selectedTitle(output, i == container.selected, WidgetNarration.buttonTitle(output, patternTooltip(container, i)?.plain ?: "")), true, focused)
         }
     }
@@ -885,10 +913,24 @@ class LoomScreen(gui: GUIRenderer, container: LoomMenu) : ContainerScreen<LoomMe
             return true
         }
         val idx = patternAt(floor(x).toInt(), floor(y).toInt())?.takeIf { it in container.selectable.indices } ?: return false
-        val wasSelected = container.selected == idx
-        if (ContainerClicks.button(container, idx) && !wasSelected) session.world.audio?.play2D(SELECT_PATTERN)
+        press(idx)
         return true
     }
+
+    private fun press(index: Int) {
+        val wasSelected = container.selected == index
+        if (ContainerClicks.button(container, index) && !wasSelected) session.world.audio?.play2D(SELECT_PATTERN)
+    }
+
+    override fun activateFocusedWidget() = (tabOrder.focused as? PatternFocus)?.let { press(it.index); true } ?: super.activateFocusedWidget()
+
+    override fun listStep(focused: Any, key: KeyCodes) = (focused as? PatternFocus)?.let { TabOrder.gridStep(it.index, container.selectable.size, 4, key) }?.let { PatternFocus(it) }
+
+    override fun reveal(focused: Any) { if (focused is PatternFocus) scroll.amount = ContainerFormulas.LOOM.reveal(scroll.amount, focused.index / 4 * 14, 14, contentHeight) }
+
+    override fun widgetPosition(focused: Any) = (focused as? PatternFocus)?.let { Pair(left + 60 + it.index % 4 * 14, top + 13 + it.index / 4 * 14 - scrollAmount.toInt()) } ?: super.widgetPosition(focused)
+
+    data class PatternFocus(val index: Int)
 
     override fun onScreenMouseMove(x: Double, y: Double) {
         if (!draggingBar) return
@@ -961,11 +1003,11 @@ class StonecutterScreen(gui: GUIRenderer, container: StonecutterMenu) : Containe
     private val contentHeight get() = ((recipes.size + 3) / 4) * 18
 
     override fun addExtraTabStops() {
-        tabOrder.add(LIST_STOP, 7) { if (recipes.isNotEmpty()) 0 else null }
+        tabOrder.add(LIST_STOP, 7) { if (recipes.isNotEmpty()) RecipeFocus(0) else null }
     }
 
     private fun syncInput() {
-        scroll.sync(listOf(container.slots[0].stack)) { contentHeight }
+        if (scroll.sync(listOf(container.slots[0].stack)) { contentHeight } && tabOrder.focused is RecipeFocus) tabOrder.clearFocus()
     }
 
     override fun drawBackground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
@@ -985,7 +1027,7 @@ class StonecutterScreen(gui: GUIRenderer, container: StonecutterMenu) : Containe
             if (by + 18 <= top + 15 || by >= top + 69) continue
             val sprite = when {
                 i == container.selected -> "container/stonecutter/recipe_selected"
-                i == hovered -> "container/stonecutter/recipe_highlighted"
+                    i == hovered || keyboardFocused(RecipeFocus(i)) -> "container/stonecutter/recipe_highlighted"
                 else -> "container/stonecutter/recipe"
             }
             clipped.sprite(sprite, bx, by, 16, 18)
@@ -1003,7 +1045,7 @@ class StonecutterScreen(gui: GUIRenderer, container: StonecutterMenu) : Containe
     override fun stopNarratable(id: Any, rank: Int): NarratableEntry? {
         if (id !== LIST_STOP) return super.stopNarratable(id, rank)
         val list = recipes
-        return groupNarratable(id, rank, list.size, recipeAt(mouseX.toInt(), mouseY.toInt()), tabOrder.focused as? Int, { output, i -> WidgetNarration.gridPosition(output, 4, list.size, i) }, { WidgetNarration.groupUsage(it, "narration.group_navigation.usage.recipe", WidgetNarration.Directions.ANY, list.size) }) { output, i, focused ->
+        return groupNarratable(id, rank, list.size, recipeAt(mouseX.toInt(), mouseY.toInt()), (tabOrder.focused as? RecipeFocus)?.index, { output, i -> WidgetNarration.gridPosition(output, 4, list.size, i) }, { WidgetNarration.groupUsage(it, "narration.group_navigation.usage.recipe", WidgetNarration.Directions.ANY, list.size) }) { output, i, focused ->
             val name = SlotDisplayResolver(session).first(list[i].result)?.let { ContainerTooltips.hoverName(session, it).plain } ?: ""
             WidgetNarration.button(output, selectedTitle(output, i == container.selected, output.tr("narration.recipe", WidgetNarration.buttonTitle(output, name))), true, focused)
         }
@@ -1024,11 +1066,24 @@ class StonecutterScreen(gui: GUIRenderer, container: StonecutterMenu) : Containe
             lastDragY = y
             return true
         }
-        val idx = recipeAt(floor(x).toInt(), floor(y).toInt())?.takeIf { it in recipes.indices } ?: return false
-        if (!ContainerClicks.button(container, idx)) return false
+        return press(recipeAt(floor(x).toInt(), floor(y).toInt()) ?: return false)
+    }
+
+    private fun press(index: Int): Boolean {
+        if (index !in recipes.indices || !ContainerClicks.button(container, index)) return false
         session.world.audio?.play2D(SELECT_RECIPE)
         return true
     }
+
+    override fun activateFocusedWidget() = (tabOrder.focused as? RecipeFocus)?.let { press(it.index); true } ?: super.activateFocusedWidget()
+
+    override fun listStep(focused: Any, key: KeyCodes) = (focused as? RecipeFocus)?.let { TabOrder.gridStep(it.index, recipes.size, 4, key) }?.let { RecipeFocus(it) }
+
+    override fun reveal(focused: Any) { if (focused is RecipeFocus) scroll.amount = ContainerFormulas.STONECUTTER.reveal(scroll.amount, focused.index / 4 * 18, 18, contentHeight) }
+
+    override fun widgetPosition(focused: Any) = (focused as? RecipeFocus)?.let { Pair(left + 52 + it.index % 4 * 16, top + 15 + it.index / 4 * 18 - scrollAmount.toInt()) } ?: super.widgetPosition(focused)
+
+    data class RecipeFocus(val index: Int)
 
     override fun onScreenMouseMove(x: Double, y: Double) {
         if (!draggingBar) return
@@ -1159,7 +1214,7 @@ class MerchantScreen(gui: GUIRenderer, container: MerchantMenu) : ContainerScree
         private set
     private var draggingBar = false
     private var lastDragY = 0.0
-    private var lastOfferCount = -1
+    private var lastOffers: List<Trade>? = null
 
     private val contentHeight get() = container.offers.size * 20
 
@@ -1169,11 +1224,10 @@ class MerchantScreen(gui: GUIRenderer, container: MerchantMenu) : ContainerScree
     }
 
     private fun syncScroll() {
-        val count = container.offers.size
-        if (count != lastOfferCount) {
-            lastOfferCount = count
-            scrollAmount = scrollAmount.coerceIn(0.0, ContainerFormulas.MERCHANT.max(contentHeight).toDouble())
-        }
+        if (container.offers === lastOffers) return
+        if (lastOffers != null && tabOrder.focused is TradeFocus) tabOrder.clearFocus()
+        lastOffers = container.offers
+        scrollAmount = scrollAmount.coerceIn(0.0, ContainerFormulas.MERCHANT.max(contentHeight).toDouble())
     }
 
     override fun drawBackground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
@@ -1278,6 +1332,18 @@ class MerchantScreen(gui: GUIRenderer, container: MerchantMenu) : ContainerScree
         return true
     }
 
+    override fun activateFocusedWidget(): Boolean {
+        val focus = tabOrder.focused as? TradeFocus ?: return super.activateFocusedWidget()
+        if (focus.index in container.offers.indices) container.selectTrade(focus.index)
+        return true
+    }
+
+    override fun listStep(focused: Any, key: KeyCodes) = (focused as? TradeFocus)?.let { TabOrder.gridStep(it.index, container.offers.size, 1, key) }?.let { TradeFocus(it) }
+
+    override fun reveal(focused: Any) { if (focused is TradeFocus) scrollAmount = ContainerFormulas.MERCHANT.reveal(scrollAmount, focused.index * 20, 20, contentHeight) }
+
+    override fun widgetPosition(focused: Any) = (focused as? TradeFocus)?.let { Pair(left + 5, top + buttonY(it.index, scrollAmount)) } ?: super.widgetPosition(focused)
+
     override fun onScreenKey(key: KeyCodes, repeat: Boolean, mods: ContainerInput.Modifiers): Boolean {
         if (!repeat && OptionKeys.matches(guiRenderer.context.environment.profiles.controls, "key.repeatRecipeOrTrade", key) && container.selected in container.offers.indices) {
             container.selectTrade(container.selected)
@@ -1335,6 +1401,7 @@ class MerchantScreen(gui: GUIRenderer, container: MerchantMenu) : ContainerScree
                 val discounted = MerchantMenu.discountedCount(offer)
                 if (discounted != input1.count) {
                     plan += Draw.Item(input1, x + 5, y + 1, count = input1.count)
+                    if (input1.count == 1) plan += Draw.Count(1, x + 5, y + 1)
                     plan += Draw.Sprite("container/villager/discount_strikethrough", x + 12, y + 13, 9, 2)
                     plan += Draw.Count(discounted, x + 19, y + 1)
                 } else {

@@ -471,7 +471,7 @@ abstract class ContainerScreen<C : Container>(
             drawDurabilityBar(hud, stack, x, y)
             HudSpec.cooldownOverlay(y, session.player.items.cooldown.fraction(stack, session.world.environment.partial))?.let { (top, bottom) -> hud.fill(x, top, x + 16, bottom, COOLDOWN_COLOR) }
             val count = countOverride ?: stack.count
-            if (count != 1 || countOverride != null) {
+            if (count != 1) {
                 val label = TextComponent(count)
                 hud.text(label, x + 17 - hud.width(label), y + 9, countColor, shadow = true)
             }
@@ -514,10 +514,15 @@ abstract class ContainerScreen<C : Container>(
         drawItem(canvas, carried, dx, dy, countOverride = override, countColor = color)
     }
 
+    /** The keyboard target of the carried item: the focused widget's top-left plus (2, −2). */
     protected open fun focusedTarget(): Pair<Int, Int>? {
-        val slot = focusedSlot ?: return null
-        return Pair(left + slot.x + 1, top + slot.y - 3)
+        val focused = tabOrder.focused ?: return null
+        val (x, y) = if (focused is MenuSlot) Pair(left + focused.x - 1, top + focused.y - 1) else widgetPosition(focused) ?: return null
+        return Pair(x + 2, y - 2)
     }
+
+    /** The absolute top-left of a focused widget that is not a slot. */
+    protected open fun widgetPosition(focused: Any): Pair<Int, Int>? = recipeBook?.position(focused)
 
     protected open fun drawTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int, effectTooltip: List<ChatComponent>?) {
         val book = recipeBook
@@ -631,6 +636,10 @@ abstract class ContainerScreen<C : Container>(
         if (action == MouseActions.PRESS) {
             pressCount = count
             val book = recipeBook
+            if (book != null && book.repeatPressed(code)) {
+                cacheUpToDate = false
+                return true
+            }
             val taken = book != null && book.onMousePress(mouseX, mouseY, btn, count)
             if (book != null) {
                 // A toggle press changes the image position (and narrow state); route the rest of this press with the new layout.
@@ -647,9 +656,7 @@ abstract class ContainerScreen<C : Container>(
                 return true
             }
             if (narrowBook) return true
-            val slot = hoveredSlot
-            if (slot != null) recipeBook?.slotClicked(slot.index)
-            onSlotPress(btn, slot, isOutside(mouseX, mouseY), mods, System.currentTimeMillis(), pick, ContainerGUIManager.swapButton(guiRenderer, code))
+            onSlotPress(btn, hoveredSlot, isOutside(mouseX, mouseY), mods, System.currentTimeMillis(), pick, ContainerGUIManager.swapButton(guiRenderer, code))
             cacheUpToDate = false
             return true
         }
@@ -665,7 +672,10 @@ abstract class ContainerScreen<C : Container>(
     }
 
     /** Where [input] sends its clicks: the local click and the click packet. */
-    protected open fun sendClick(slot: Int, button: Int, mode: Int) = ContainerClicks.click(container, slot, button, mode)
+    protected open fun sendClick(slot: Int, button: Int, mode: Int) {
+        if (slot >= 0) recipeBook?.slotClicked(slot)
+        ContainerClicks.click(container, slot, button, mode)
+    }
 
     protected open fun onSlotPress(button: Int, slot: MenuSlot?, outside: Boolean, mods: ContainerInput.Modifiers, time: Long, pickItem: Boolean, swap: Int? = null) {
         input.press(button, slot, outside, mods, time, pickItem, swap)
@@ -759,24 +769,19 @@ abstract class ContainerScreen<C : Container>(
                 cacheUpToDate = false
                 return true
             }
-            // Tab navigation
-            if (key == KeyCodes.KEY_TAB) {
+            // Tab and arrow navigation; the key still reaches the slot key handling below
+            val arrow = key == KeyCodes.KEY_UP || key == KeyCodes.KEY_DOWN || key == KeyCodes.KEY_LEFT || key == KeyCodes.KEY_RIGHT
+            if (key == KeyCodes.KEY_TAB || arrow) {
                 keyboardInput = true
                 ContainerGUIManager.lastInputKeyboard = true
-                val prev = tabOrder.focused
-                val next = tabOrder.step(backward = mods.shift)
-                if (prev != next) recipeBook?.onFocusChanged(prev, next)
-                cacheUpToDate = false
-                return true
-            }
-            // Arrow navigation inside slot group
-            if (key == KeyCodes.KEY_UP || key == KeyCodes.KEY_DOWN || key == KeyCodes.KEY_LEFT || key == KeyCodes.KEY_RIGHT) {
-                keyboardInput = true
-                ContainerGUIManager.lastInputKeyboard = true
-                moveSlotFocus(key)
-                if (focusedSlot != null) input.drag(focusedSlot, input.doublePress)
-                cacheUpToDate = false
-                return true
+                if (arrow) {
+                    moveFocus(key)
+                } else {
+                    val prev = tabOrder.focused
+                    val next = tabOrder.step(backward = mods.shift)
+                    if (prev != next) recipeBook?.onFocusChanged(prev, next)
+                }
+                tabOrder.focused?.let { reveal(it) }
             }
 
             val selection = key == KeyCodes.KEY_ENTER || key == KeyCodes.KEY_SPACE || key == KeyCodes.KEY_KP_ENTER
@@ -821,8 +826,22 @@ abstract class ContainerScreen<C : Container>(
         input.keyRelease(focused, mods)
     }
 
-    private fun moveSlotFocus(key: KeyCodes) {
-        val current = focusedSlot ?: run { tabOrder.focusFirst(); return }
+    /** The member of the focused list next to [focused] in the direction of the arrow [key]; null keeps the focus. */
+    protected open fun listStep(focused: Any, key: KeyCodes): Any? = null
+
+    /** Scrolls a list so that its keyboard-focused member [focused] is in view. */
+    protected open fun reveal(focused: Any) = Unit
+
+    /** Whether [id] has keyboard focus. */
+    protected fun keyboardFocused(id: Any) = keyboardInput && tabOrder.focused == id
+
+    private fun moveFocus(key: KeyCodes) {
+        val focused = tabOrder.focused
+        if (focused != null && focused !is MenuSlot) {
+            listStep(focused, key)?.let { tabOrder.focus(it) }
+            return
+        }
+        val current = focused as? MenuSlot ?: run { tabOrder.focusFirst(); return }
         val candidates = container.slots.filter { it.active && it !== current }
         val best = candidates.filter { s ->
             when (key) {
@@ -900,7 +919,7 @@ abstract class ContainerScreen<C : Container>(
         /** Whether a slot draws its highlight sprites: keyboard focus, or mouse hover when the slot allows it. */
         fun slotHighlight(slot: MenuSlot, hovered: Boolean, focused: Boolean) = focused || (hovered && slot.hoverHighlight)
 
-        /** The draw plan of one slot; [preview] is the quick-drag preview count or −1. */
+        /** The draw plan of one slot; [preview] is the uncapped quick-drag preview count or −1. */
         fun slotPlan(slot: MenuSlot, left: Int, top: Int, highlight: Boolean, preview: Int, carried: ItemStack?, imageWidth: Int = 176): List<Draw> {
             if (!slot.active) return emptyList()
             val sx = left + slot.x
@@ -914,8 +933,8 @@ abstract class ContainerScreen<C : Container>(
                 plan += Draw.Sprite(icon, sx, sy, 16, 16)
             } else if (preview >= 0 && carried != null) {
                 plan += Draw.Fill(sx, sy, sx + 16, sy + 16, PREVIEW_FILL)
-                val cap = minOf(ItemRules.maxStackSize(carried), slot.maxStackSize(carried))
-                plan += Draw.Item(carried, sx, sy, count = preview, countColor = if (preview >= cap) CAPPED_COUNT else HudCanvas.WHITE, holderless = slot.holderless, seed = seed)
+                val cap = ContainerInput.cap(slot, carried)
+                plan += Draw.Item(carried, sx, sy, count = minOf(preview, cap), countColor = if (preview > cap) CAPPED_COUNT else HudCanvas.WHITE, holderless = slot.holderless, seed = seed)
             } else if (stack != null) {
                 plan += Draw.Item(stack, sx, sy, holderless = slot.holderless, seed = seed)
             }

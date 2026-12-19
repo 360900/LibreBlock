@@ -86,13 +86,13 @@ class CreativeKeyDropTest {
         assertNull(session.player.items.inventory.items[37])
     }
 
-    fun `drop key does nothing while a stack is carried`() = press(drop = true, pick = false) { screen, session ->
+    fun `drop key still drops from the slot while a stack is carried`() = press(drop = true, pick = false) { screen, session ->
         val carried = session.registries.stack("stone").copy(count = 3)
         screen.container.floating = carried
         screen.hover(screen.wrapping(36))
         screen.onKey(KeyCodes.KEY_X, KeyChangeTypes.PRESS)
-        assertEquals(session.player.items.inventory.items[36]?.count, 5)
+        assertEquals(session.player.items.inventory.items[36]?.count, 4)
         assertEquals(screen.container.floating, carried)
-        assertEquals(session.drain(), 0)
+        assertEquals(session.drain(), 2)
     }
 }

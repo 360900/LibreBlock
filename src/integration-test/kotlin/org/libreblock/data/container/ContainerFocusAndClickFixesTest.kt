@@ -1,0 +1,316 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.data.container
+
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.Trade
+import org.libreblock.data.container.menu.ItemRules
+import org.libreblock.data.container.stack.ItemComponents
+import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.container.types.*
+import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.entities.animal.horse.Horse
+import org.libreblock.data.entities.entities.animal.horse.Llama
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.registries.registry.RegistryItem
+import org.libreblock.data.text.*
+import org.libreblock.data.text.formatting.FormattingCodes
+import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.screen.container.*
+import org.libreblock.gui.rendering.gui.gui.screen.container.recipe.RecipeBookElement
+import org.libreblock.gui.rendering.gui.gui.screen.edit.LecternScreen
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
+import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
+import org.libreblock.gui.rendering.input.key.manager.InputManager
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.protocol.network.session.play.PacketTestUtil.test
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.packets.c2s.play.container.ContainerButtonC2SP
+import org.libreblock.protocol.packets.c2s.play.recipe.RecipeBookC2SP
+import org.libreblock.protocol.packets.s2c.play.recipes.RecipesS2CP
+import org.libreblock.protocol.protocol.buffers.codec.Codecs
+import org.libreblock.protocol.protocol.buffers.play.*
+import org.libreblock.recipes.book.*
+import org.libreblock.tags.*
+import org.testng.Assert.*
+import org.testng.annotations.Test
+
+/** Keyboard focus, click and display rules of spec inventory/containers. */
+@Test(groups = ["container"])
+class ContainerFocusAndClickFixesTest {
+    private fun PlaySession.item(name: String, count: Int = 1, components: ItemComponents = ItemComponents.EMPTY) = ItemStack(registries.item[minecraft(name)]!!, count, components = components)
+    private fun PlaySession.id(name: String) = registries.item.getId(registries.item[minecraft(name)]!!)
+
+    private fun gui(session: PlaySession): GUIRenderer = GuiRenderTestUtil.create(session).apply { context::input.forceSet(InputManager(context)) }
+
+    private fun GUIRenderer.hold(key: KeyCodes, down: Boolean) {
+        @Suppress("UNCHECKED_CAST")
+        val pressed = InputManager::class.java.getDeclaredField("pressed").apply { isAccessible = true }.get(context.input) as MutableSet<KeyCodes>
+        if (down) pressed += key else pressed -= key
+    }
+
+    private fun ContainerScreen<*>.key(key: KeyCodes, type: KeyChangeTypes = KeyChangeTypes.PRESS) = onKey(key, type)
+
+    private fun invoke(screen: Any, name: String, vararg args: Any): Any? = generateSequence<Class<*>>(screen.javaClass) { it.superclass }
+        .firstNotNullOf { type -> type.declaredMethods.firstOrNull { it.name == name && it.parameterCount == args.size } }.apply { isAccessible = true }.invoke(screen, *args)
+
+    fun `stonecutter recipes take arrow focus, scroll into view, activate on Return and lose focus on a rebuild`() {
+        val s = createSession()
+        s.player.items.recipes.stonecutter = List(16) { RecipesS2CP.StonecutterRecipe(Codecs.IdSet(null, intArrayOf(s.id("stone"))), ItemSlotDisplay(s.id("stone_slab"))) }
+        val menu = StonecutterMenu(s, ContainerTestUtil.menuType("stonecutter"), null, 5).also { s.player.items.containers[5] = it }
+        menu.setItem(0, s.item("stone"))
+        val gui = gui(s)
+        val screen = StonecutterScreen(gui, menu).apply { onOpen() }
+        val canvas = ContainerSprites.Canvas(HudCanvas(gui, Vec2f.EMPTY, org.libreblock.gui.rendering.gui.mesh.GuiMeshCache(gui.context, gui.halfSize), null))
+        invoke(screen, "drawBackground", canvas, 0, 0)
+        screen.key(KeyCodes.KEY_TAB)
+        screen.tabOrder.focus(StonecutterScreen.RecipeFocus(8))
+        screen.key(KeyCodes.KEY_DOWN)
+        assertEquals(screen.tabOrder.focused, StonecutterScreen.RecipeFocus(12))
+        assertEquals(screen.scrollAmount, 18.0)
+        screen.key(KeyCodes.KEY_RIGHT)
+        assertEquals(invoke(screen, "focusedTarget"), Pair(screen.left + 52 + 16 + 2, screen.top + 15 + 54 - 18 - 2))
+        screen.key(KeyCodes.KEY_ENTER)
+        assertEquals(menu.selected, 13)
+        assertTrue(s.test().take() is ContainerButtonC2SP)
+        menu.setItem(0, s.item("granite"))
+        invoke(screen, "drawBackground", canvas, 0, 0)
+        assertNull(screen.tabOrder.focused)
+    }
+
+    fun `arrow presses run the key steps, so Return after moving away and back is no double press`() {
+        val s = createSession()
+        val inv = ContainerTestUtil.createInventory(s)
+        val screen = PlayerInventoryScreen(gui(s), inv).apply { onOpen() }
+        screen.key(KeyCodes.KEY_TAB)
+        screen.tabOrder.focus(inv.slots[36])
+        screen.key(KeyCodes.KEY_ENTER)
+        screen.key(KeyCodes.KEY_ENTER, KeyChangeTypes.RELEASE)
+        screen.key(KeyCodes.KEY_RIGHT)
+        screen.key(KeyCodes.KEY_LEFT)
+        assertSame(screen.focusedSlot, inv.slots[36])
+        screen.key(KeyCodes.KEY_ENTER)
+        assertFalse(screen.input.doublePress)
+    }
+
+    fun `drop key sends mode 4 while carrying and shift double-click collects only the clicked slot's container`() {
+        val s = createSession()
+        val inv = ContainerTestUtil.createInventory(s)
+        val sent = ArrayList<Triple<Int, Int, Int>>()
+        val input = ContainerInput(inv) { slot, button, mode -> sent += Triple(slot, button, mode) }
+        inv.floating = s.item("stone")
+        input.keyPress(KeyCodes.KEY_Q, false, null, inv.slots[36].also { inv.setItem(36, s.item("stone", 3)) }, ContainerInput.Modifiers(), 0L, drop = true)
+        assertEquals(sent, listOf(Triple(36, 0, Container.THROW)))
+
+        inv.floating = null
+        sent.clear()
+        for (slot in listOf(1, 9, 10)) inv.setItem(slot, s.item("oak_planks"))
+        inv.lastQuickMoved = s.item("oak_planks")
+        val shift = ContainerInput.Modifiers(shift = true)
+        input.press(0, inv.slots[9], false, shift, 0L)
+        input.release(0, inv.slots[9], false, shift)
+        input.press(0, inv.slots[9], false, shift, 10L)
+        sent.clear()
+        input.release(0, inv.slots[9], false, shift)
+        assertEquals(sent.map { it.first }, listOf(9, 10))
+    }
+
+    fun `drag preview turns yellow only when capped`() {
+        val s = createSession()
+        val chest = ContainerTestUtil.createChest(s)
+        chest.setItem(0, s.item("stone", 63))
+        for ((carried, button, color) in listOf(Triple(2, 1, HudCanvas.WHITE), Triple(10, 0, ContainerScreen.CAPPED_COUNT))) {
+            chest.floating = s.item("stone", carried)
+            val input = ContainerInput(chest) { _, _, _ -> }
+            input.press(button, chest.slots[0], false, ContainerInput.Modifiers(), 0L)
+            input.drag(chest.slots[0])
+            input.drag(chest.slots[1])
+            val item = ContainerScreen.slotPlan(chest.slots[0], 0, 0, false, input.preview(chest.slots[0]), chest.floating).filterIsInstance<Draw.Item>().single()
+            assertEquals(Pair(item.count, item.countColor), Pair(64, color))
+            input.endDrag()
+        }
+    }
+
+    fun `wrapped tooltip lines keep their styling and the bundle more cell counts hidden items`() {
+        val text = BaseComponent(TextComponent("aaaa bbbb", ChatColors.AQUA, FormattingCodes.set().apply { add(FormattingCodes.ITALIC) }))
+        val lines = ContainerTooltips.wrapText(text, 30) { it.message.length * 6 }
+        assertEquals(lines.map { it.message }, listOf("aaaa", "bbbb"))
+        assertTrue(lines.all { it is TextComponent && it.color == ChatColors.AQUA && FormattingCodes.ITALIC in it.formatting })
+
+        val s = createSession()
+        val bundle = s.item("bundle", 1, ItemComponents(added = mapOf(ItemRules.BUNDLE_CONTENTS to List(13) { s.item("stone", 2) })))
+        assertEquals(ContainerTooltips.bundlePreview(s, bundle)!!.hidden, 10)
+    }
+
+    fun `mount slots take only items that mount can equip`() {
+        val s = createSession()
+        val type = s.registries.entityType[minecraft("horse")]!!
+        s.tags = TagManager(mapOf(MinecraftTagTypes.ENTITY_TYPE to TagList(mapOf(HorseMenu.CAN_WEAR_HORSE_ARMOR to Tag<RegistryItem>(setOf(type))))))
+        val horse = HorseMenu(s, 2, 0, Horse(s, type, EntityData(s), Vec3d.EMPTY, EntityRotation.EMPTY))
+        assertFalse(horse.slots[1].mayPlace(s.item("white_carpet")))
+        assertTrue(horse.slots[1].mayPlace(s.item("iron_horse_armor")))
+        val llama = HorseMenu(s, 2, 0, Llama(s, s.registries.entityType[minecraft("llama")]!!, EntityData(s), Vec3d.EMPTY, EntityRotation.EMPTY))
+        assertTrue(llama.slots[1].mayPlace(s.item("white_carpet")))
+        assertFalse(llama.slots[1].mayPlace(s.item("iron_horse_armor")))
+    }
+
+    fun `lectern book swap clamps the shown page, not data slot 0`() {
+        val s = createSession()
+        val lectern = LecternMenu(s, ContainerTestUtil.menuType("lectern"), null, 5).also { s.player.items.containers[5] = it }
+        fun book(pages: Int) = s.item("writable_book", 1, ItemComponents(added = mapOf(LecternState.WRITABLE_BOOK_CONTENT to mapOf("pages" to List(pages) { "p$it" }))))
+        lectern.setItem(0, book(3))
+        lectern.setData(0, 5)
+        val screen = LecternScreen(gui(s), lectern)
+        screen.tick()
+        assertEquals(screen.model.page, 2)
+        lectern.setItem(0, book(10))
+        lectern.setData(0, 5)
+        screen.tick()
+        assertEquals(screen.model.page, 2)
+    }
+
+    fun `lectern book swap clamps the existing shown page and does not re-read data slot 0`() {
+        val s = createSession()
+        val lectern = LecternMenu(s, ContainerTestUtil.menuType("lectern"), null, 5).also { s.player.items.containers[5] = it }
+        fun book(pages: Int) = s.item("writable_book", 1, ItemComponents(added = mapOf(LecternState.WRITABLE_BOOK_CONTENT to mapOf("pages" to List(pages) { "p$it" }))))
+        lectern.setItem(0, book(5))
+        lectern.setData(0, 4)
+        val screen = LecternScreen(gui(s), lectern)
+        screen.tick()
+        assertEquals(screen.model.page, 4)
+        val changes = lectern.pageChanges
+        lectern.setItem(0, book(2))
+        lectern.setData(0, 4)
+        assertEquals(lectern.pageChanges, changes)
+        screen.tick()
+        assertEquals(screen.model.page, 1)
+        lectern.setItem(0, book(5))
+        screen.tick()
+        assertEquals(screen.model.page, 1)
+    }
+
+    fun `discounted single-item cost draws its struck-through count 1`() {
+        val s = createSession()
+        val emerald = s.item("emerald")
+        val plan = MerchantScreen.buttonPlan(Trade(emerald, s.item("bread"), null, true, 0, 12, 1, 1, 0.0f, 0), 0, 0, false)
+        assertEquals(plan.subList(1, 5), listOf(
+            Draw.Item(emerald, 5, 1, count = 1),
+            Draw.Count(1, 5, 1),
+            plan[3],
+            Draw.Count(2, 19, 1),
+        ))
+        assertEquals((plan[3] as Draw.Sprite).path, "container/villager/discount_strikethrough")
+    }
+
+    fun `bundle selected item name sits above the grid without moving it`() {
+        val s = createSession()
+        val gui = gui(s)
+        val canvas = ContainerSprites.Canvas(HudCanvas(gui, Vec2f.EMPTY, NoVertices, null))
+        val bundle = s.item("bundle", 1, ItemComponents(added = mapOf(ItemRules.BUNDLE_CONTENTS to List(3) { s.item("stone") })))
+        fun positions(selected: Int) = ArrayList<Pair<Int, Int>>().also { out -> ContainerTooltips.drawItemTooltip(canvas, s, bundle, 20, 20, selectedBundleIndex = selected) { _, x, y -> out += Pair(x, y) } }
+        val plain = positions(-1)
+        assertEquals(plain.size, 3)
+        assertEquals(positions(0), plain)
+    }
+
+    fun `merchant refill takes payment stacks whose item and components satisfy the cost`() {
+        val s = createSession()
+        val menu = MerchantMenu(s, ContainerTestUtil.menuType("merchant"), null, 6).also { s.player.items.containers[6] = it }
+        menu.update(listOf(Trade(s.item("emerald"), s.item("bread"), null, true, 0, 12, 1, 0, 0.0f, 0)), 1, 0, true, false)
+        menu.setItem(3, s.item("emerald", 5, ItemComponents(added = mapOf(ContainerTooltips.CUSTOM_NAME to TextComponent("Coin")))))
+        menu.selectTrade(0)
+        assertEquals(menu.slots[0].stack?.count, 5)
+    }
+
+    fun `recipe book keyboard, Tab leaves the search box, cycle runs on game ticks, overlay takes focus and keyboard clicks clear the ghost`() {
+        val s = createSession()
+        val menu = CraftingMenu(s, ContainerTestUtil.menuType("crafting"), null, 1).also { s.player.items.containers[1] = it; s.player.items.opened = it }
+        s.player.recipeBook.setOpen(RecipeBookTypes.CRAFTING, true)
+        s.player.recipeBook.add((1..5).map { Pair(RecipeBookEntry(20 + it, ShapelessRecipeDisplay(emptyList(), ItemSlotDisplay(s.id("stone")), EmptySlotDisplay), 2, RecipeBookCategories.CRAFTING_BUILDING_BLOCKS, emptyList()), 0) }, replace = true)
+        val gui = gui(s)
+        val screen = CraftingScreen(gui, menu).apply { onOpen() }
+        val panel = invoke(screen, "getRecipeBook") as RecipeBookPanel
+        panel.widget.tick()
+
+        var now = 0L
+        panel.element.clock = { now }
+        s.world.ticks.state(40.0f, false)
+        now += 50_000_000L
+        panel.element.frame()
+        assertEquals(panel.widget.clock, 2.0, 1.0E-6)
+
+        repeat(3) { screen.key(KeyCodes.KEY_TAB) }
+        assertFalse(panel.widget.searchFocused)
+        screen.key(KeyCodes.KEY_ENTER)
+        assertTrue((s.test().take() as RecipeBookC2SP).filterActive)
+        screen.key(KeyCodes.KEY_ENTER)
+        s.test().take()
+        screen.key(KeyCodes.KEY_TAB)
+        val grid = screen.tabOrder.focused
+        gui.hold(KeyCodes.KEY_LEFT_CONTROL, true)
+        screen.key(KeyCodes.KEY_ENTER)
+        gui.hold(KeyCodes.KEY_LEFT_CONTROL, false)
+        assertNotNull(panel.widget.overlay)
+        assertNotSame(screen.tabOrder.focused, grid)
+
+        s.player.recipeBook.ghost = GhostRecipe.of(s, menu, ShapelessRecipeDisplay(listOf(ItemSlotDisplay(s.id("oak_log"))), ItemSlotDisplay(s.id("oak_planks")), EmptySlotDisplay))
+        assertNotNull(s.player.recipeBook.ghost)
+        screen.input.keyPress(KeyCodes.KEY_ENTER, false, menu.slots[1], null, ContainerInput.Modifiers(), 0L, selection = true)
+        assertNull(s.player.recipeBook.ghost)
+    }
+
+    fun `Control and Return on a recipe button with one shown recipe opens no overlay`() {
+        val s = createSession()
+        val menu = CraftingMenu(s, ContainerTestUtil.menuType("crafting"), null, 1).also { s.player.items.containers[1] = it; s.player.items.opened = it }
+        s.player.recipeBook.setOpen(RecipeBookTypes.CRAFTING, true)
+        s.player.recipeBook.add(listOf(Pair(RecipeBookEntry(21, ShapelessRecipeDisplay(emptyList(), ItemSlotDisplay(s.id("stone")), EmptySlotDisplay), 2, RecipeBookCategories.CRAFTING_BUILDING_BLOCKS, emptyList()), 0)), replace = true)
+        val gui = gui(s)
+        val screen = CraftingScreen(gui, menu).apply { onOpen() }
+        val panel = invoke(screen, "getRecipeBook") as RecipeBookPanel
+        panel.widget.tick()
+        repeat(3) { screen.key(KeyCodes.KEY_TAB) }
+        screen.key(KeyCodes.KEY_ENTER)
+        s.test().take()
+        screen.key(KeyCodes.KEY_ENTER)
+        s.test().take()
+        screen.key(KeyCodes.KEY_TAB)
+        val grid = screen.tabOrder.focused
+        assertNotNull(panel.widget.buttons.singleOrNull())
+        gui.hold(KeyCodes.KEY_LEFT_CONTROL, true)
+        screen.key(KeyCodes.KEY_ENTER)
+        gui.hold(KeyCodes.KEY_LEFT_CONTROL, false)
+        assertNull(panel.widget.overlay)
+        assertSame(screen.tabOrder.focused, grid)
+    }
+
+    private object NoVertices : GuiVertexConsumer {
+        override fun ensureSize(primitives: Int) = Unit
+        override fun addQuad(startX: Float, startY: Float, endX: Float, endY: Float, texture: ShaderTexture, uvStartX: Float, uvStartY: Float, uvEndX: Float, uvEndY: Float, tint: RGBAColor, options: GUIVertexOptions?) = Unit
+        override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?, glintUV: FloatArray?) = Unit
+        override fun addQuad(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, tint: RGBAColor, options: GUIVertexOptions?) = Unit
+        override fun addQuad(start: Vec2f, end: Vec2f, tint: RGBAColor, options: GUIVertexOptions?) = Unit
+        override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) = Unit
+    }
+}

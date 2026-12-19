@@ -335,13 +335,11 @@ class LecternScreen(guiRenderer: GUIRenderer, val container: LecternMenu) : Book
 
     private fun refresh() {
         val stack = container.book
-        var dirty = false
         if (stack !== book || changes < 0) {
             book = stack
             setPages(BookContent.pages(session, stack, session.account.textFiltering) ?: emptyList())
-            dirty = true
         }
-        if (dirty || container.pageChanges != changes) {
+        if (container.pageChanges != changes) {
             changes = container.pageChanges
             model.show(container.page)
             update()

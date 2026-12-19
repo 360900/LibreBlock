@@ -102,7 +102,7 @@ class WorkstationNarrationTest {
         val name = ContainerTooltips.hoverName(session, ItemStack(result)).plain
 
         assertEquals(screen.hover(52 + 16 + 4, 15 + 4), listOf("TITLE narrator.select(narration.recipe(gui.narrate.button($name)))", "USAGE narration.button.usage.hovered", "POSITION narrator.position.grid(2, 4, 1, 1)"))
-        assertEquals(screen.keyboard(0), listOf(
+        assertEquals(screen.keyboard(StonecutterScreen.RecipeFocus(0)), listOf(
             "TITLE narration.recipe(gui.narrate.button($name))", "USAGE narration.button.usage.focused", "POSITION narrator.position.grid(1, 4, 1, 1)",
             "USAGE narration.group_navigation.usage.recipe(narration.group_navigation.usage.direction.any)",
         ))
@@ -119,7 +119,7 @@ class WorkstationNarrationTest {
         LoomMenu::class.java.getDeclaredField("selectable").apply { isAccessible = true }.set(menu, listOf(1, 2, 3, 4, 5))
 
         assertEquals(screen.hover(60 + 2, 13 + 14 + 2), listOf("TITLE narrator.select(gui.narrate.button())", "USAGE narration.button.usage.hovered", "POSITION narrator.position.grid(1, 4, 2, 2)"))
-        assertEquals(screen.keyboard(0), listOf(
+        assertEquals(screen.keyboard(LoomScreen.PatternFocus(0)), listOf(
             "TITLE gui.narrate.button()", "USAGE narration.button.usage.focused", "POSITION narrator.position.grid(1, 4, 1, 2)",
             "USAGE narration.group_navigation.usage.pattern(narration.group_navigation.usage.direction.any)",
         ))

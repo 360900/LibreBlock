@@ -84,6 +84,17 @@ object ContainerFormulas {
             return maxOf(0, amount.toInt() * (height - thumbHeight) / max)
         }
 
+        /** The amount after focusing the button at content-relative [y] with [size] height: partly above or below the area it scrolls by its overhang plus one step. */
+        fun reveal(amount: Double, y: Int, size: Int, content: Int): Double {
+            val top = y - amount.toInt()
+            val shift = when {
+                top < 0 -> top - step
+                top + size > height -> top + size - height + step
+                else -> return amount
+            }
+            return (amount + shift).coerceIn(0.0, max(content).toDouble())
+        }
+
         /** The new amount after a wheel event, or null when the list does not take it. */
         fun wheel(amount: Double, vertical: Double, content: Int): Double? {
             val max = max(content)

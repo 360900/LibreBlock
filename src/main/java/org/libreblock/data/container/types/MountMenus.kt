@@ -15,6 +15,7 @@
 package org.libreblock.data.container.types
 
 import org.libreblock.data.container.Container
+import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.menu.ItemRules
 import org.libreblock.data.container.menu.MenuSlot
 import org.libreblock.data.container.menu.SlotSection
@@ -29,6 +30,7 @@ import org.libreblock.data.entities.entities.animal.horse.Llama
 import org.libreblock.data.entities.entities.animal.horse.Mule
 import org.libreblock.data.entities.entities.animal.water.AbstractNautilus
 import org.libreblock.data.entities.entities.AgeableMob
+import org.libreblock.data.entities.entities.properties.riding.VehicleEquipment
 import org.libreblock.data.registries.containers.ContainerType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.BaseComponent
@@ -46,10 +48,10 @@ abstract class MountMenu(session: PlaySession, id: Int, val columns: Int, val mo
     protected fun alive() = (mount as? LivingEntity)?.let { it.health > 0.0 } ?: true
     protected fun adult() = (mount as? AgeableMob)?.isBaby != true
 
-    protected fun mountSlot(index: Int, y: Int, equipment: String, icon: () -> String, active: () -> Boolean) = add(object : MenuSlot(items, index, 8, y, SlotSection.EQUIPMENT, limit = 1) {
+    protected fun mountSlot(index: Int, y: Int, equipment: EquipmentSlots, icon: () -> String, active: () -> Boolean) = add(object : MenuSlot(items, index, 8, y, SlotSection.EQUIPMENT, limit = 1) {
         override val icon get() = icon()
         override val active get() = active()
-        override fun mayPlace(stack: ItemStack) = ItemRules.equipmentSlot(session, stack) == equipment
+        override fun mayPlace(stack: ItemStack) = (mount as? LivingEntity)?.let { VehicleEquipment.equippable(it, stack, equipment) } == true
         override fun mayPickup() = stack.let { it == null || infiniteMaterials || !ItemRules.preventsArmorChange(session, it) }
     })
 
@@ -103,8 +105,8 @@ class HorseMenu(session: PlaySession, id: Int, columns: Int, mount: AbstractHors
     private val llama = mount is Llama
 
     init {
-        mountSlot(0, 18, "saddle", { "container/slot/saddle" }) { saddleActive() }.narrationName = "narration.slot.name.saddle"
-        mountSlot(1, 36, "body", { if (llama) "container/slot/llama_armor" else "container/slot/horse_armor" }) { bodyActive() }.narrationName = if (llama) "narration.slot.name.carpet" else "narration.slot.name.body"
+        mountSlot(0, 18, EquipmentSlots.SADDLE, { "container/slot/saddle" }) { saddleActive() }.narrationName = "narration.slot.name.saddle"
+        mountSlot(1, 36, EquipmentSlots.BODY, { if (llama) "container/slot/llama_armor" else "container/slot/horse_armor" }) { bodyActive() }.narrationName = if (llama) "narration.slot.name.carpet" else "narration.slot.name.body"
         for (row in 0 until 3) for (column in 0 until columns) own(2 + column + columns * row, 80 + 18 * column, 18 + 18 * row, SlotSection.CONTAINER)
         playerBlock(8, 84)
     }
@@ -123,8 +125,8 @@ class HorseMenu(session: PlaySession, id: Int, columns: Int, mount: AbstractHors
 
 class NautilusMenu(session: PlaySession, id: Int, columns: Int, mount: AbstractNautilus) : MountMenu(session, id, columns, mount, TYPE) {
     init {
-        mountSlot(0, 18, "saddle", { "container/slot/saddle" }) { saddleActive() }.narrationName = "narration.slot.name.saddle"
-        mountSlot(1, 36, "body", { "container/slot/nautilus_armor_inventory" }) { bodyActive() }.narrationName = "narration.slot.name.body"
+        mountSlot(0, 18, EquipmentSlots.SADDLE, { "container/slot/saddle" }) { saddleActive() }.narrationName = "narration.slot.name.saddle"
+        mountSlot(1, 36, EquipmentSlots.BODY, { "container/slot/nautilus_armor_inventory" }) { bodyActive() }.narrationName = "narration.slot.name.body"
         playerBlock(8, 84)
     }
 

@@ -18,6 +18,7 @@ import de.bixilon.kutil.os.OSTypes
 import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.gui.rendering.gui.widgets.Composition
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.config.options.OptionKeys
 import org.libreblock.data.container.menu.MenuSlot
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -76,7 +77,7 @@ class RecipeBookPanel(
         else if (prev === STOP_SEARCH && next !== STOP_SEARCH) widget.searchFocused = false
         val focused = if (widget.searchFocused) STOP_SEARCH else next
         if (screen.tabOrder.focused !== focused) screen.tabOrder.focus(focused)
-        if (focused === STOP_GRID) gridFocus = gridPosition
+        if (focused === STOP_GRID) gridFocus = if (prev === STOP_GRID) gridPosition else 0
     }
 
     /** The toggle button; on the player inventory the press still reaches the slots, so its release is swallowed. */
@@ -109,7 +110,10 @@ class RecipeBookPanel(
                 val position = gridPosition
                 val collection = widget.buttons.getOrNull(position) ?: return false
                 if (controlDown()) {
-                    if (widget.shown(collection).size > 1) widget.openOverlay(position, widget.buttonX(position), widget.buttonY(position))
+                    if (widget.shown(collection).size > 1) {
+                        widget.openOverlay(position, widget.buttonX(position), widget.buttonY(position))
+                        widget.overlay?.let { focusOverlay(it, position) }
+                    }
                 } else {
                     widget.pressButton(position, shift)
                 }
@@ -123,7 +127,32 @@ class RecipeBookPanel(
         return true
     }
 
+    private fun focusOverlay(overlay: RecipeBookWidget.Overlay, opener: Int) {
+        gridFocus = opener
+        overlay.focus = 0
+        screen.tabOrder.focus(STOP_OVERLAY)
+    }
+
     fun closeOverlay() = widget.closeOverlay()
+
+    /** The repeat-recipe-or-trade key bound to a mouse button and pressed anywhere on the screen. */
+    fun repeatPressed(code: KeyCodes): Boolean {
+        if (!visible || screen.container.spectator) return false
+        return OptionKeys.matches(screen.guiRenderer.context.environment.profiles.controls, "key.repeatRecipeOrTrade", code) && widget.pressRepeat(shift)
+    }
+
+    /** The absolute top-left of one of the panel's stops, or null when [id] is not one. */
+    fun position(id: Any): Pair<Int, Int>? = when (id) {
+        STOP_TOGGLE -> Pair(toggleX, toggleY)
+        STOP_TABS -> widget.tabs.indexOf(widget.type.tabs.getOrNull(widget.selected)).takeIf { it >= 0 }?.let { Pair(RecipeBookLayout.tabX(widget.panelX) - 2, RecipeBookLayout.tabY(widget.panelY, it)) }
+        STOP_SEARCH -> Pair(widget.panelX + 25, widget.panelY + 13)
+        STOP_FILTER -> Pair(widget.panelX + 110, widget.panelY + 12)
+        STOP_GRID -> Pair(widget.buttonX(gridPosition), widget.buttonY(gridPosition))
+        STOP_OVERLAY -> widget.overlay?.let { Pair(it.buttonX(it.focus), it.buttonY(it.focus)) }
+        STOP_PREV -> Pair(widget.panelX + 38, widget.panelY + 137)
+        STOP_NEXT -> Pair(widget.panelX + 93, widget.panelY + 137)
+        else -> null
+    }
 
     /** Escape on this screen: true when the book took it (overlay closed or narrow book hidden). */
     fun escape(): Boolean {
@@ -202,7 +231,7 @@ class RecipeBookPanel(
     }
 
     fun drawToggle(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int, focused: Any?) {
-        val sprite = if (toggleHovered(mouseX, mouseY) || focused === STOP_TOGGLE) "recipe_book/button_highlighted" else "recipe_book/button"
+        val sprite = if (toggleHovered(mouseX, mouseY) || (screen.keyboardInput && focused === STOP_TOGGLE)) "recipe_book/button_highlighted" else "recipe_book/button"
         canvas.sprite(sprite, toggleX, toggleY, 20, 18)
     }
 
@@ -270,9 +299,7 @@ class RecipeBookPanel(
         val taken = element.press(mouseX, mouseY, BUTTONS.getOrNull(button) ?: return false, count)
         val overlay = widget.overlay
         if (previous == null && overlay != null) {
-            gridFocus = overlay.opener
-            overlay.focus = 0
-            screen.tabOrder.focus(STOP_OVERLAY)
+            focusOverlay(overlay, overlay.opener)
         } else if (previous != null && overlay == null) {
             gridFocus = previous
             screen.tabOrder.focus(STOP_GRID)

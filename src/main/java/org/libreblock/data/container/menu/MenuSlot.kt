@@ -41,6 +41,9 @@ open class MenuSlot(
     open fun mayPickup() = true
     open val active: Boolean get() = true
 
+    /** The container the slot belongs to; the Shift double-click collect stays within it. */
+    var owner: SlotOwner = SlotOwner.Storage(items)
+
     /** The translation key of the slot's own narrated name, or null to use its group's name (ui/narration 28). */
     var narrationName: String? = null
 

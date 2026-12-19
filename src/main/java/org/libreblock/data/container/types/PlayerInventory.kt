@@ -28,6 +28,7 @@ import org.libreblock.data.container.PlayerSlots
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.menu.ItemRules
 import org.libreblock.data.container.menu.MenuSlot
+import org.libreblock.data.container.menu.SlotOwner
 import org.libreblock.data.container.menu.SlotSection
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.player.Hands
@@ -52,8 +53,8 @@ class PlayerInventory(
     private var direct = false
 
     init {
-        result(0, 154, 28, holderless = true)
-        for (index in 0 until 4) own(1 + index, 98 + (index % 2) * 18, 18 + (index / 2) * 18, SlotSection.INPUT)
+        result(0, 154, 28, holderless = true).owner = SlotOwner.CraftResult
+        for (index in 0 until 4) own(1 + index, 98 + (index % 2) * 18, 18 + (index / 2) * 18, SlotSection.INPUT).owner = SlotOwner.CraftGrid
         for ((index, armor) in ARMOR.withIndex()) add(EquipmentSlot(this, items, ARMOR_OFFSET + index, 8, 8 + index * 18, armor, "container/slot/${ARMOR_ICONS[index]}")).narrationName = "narration.slot.name.$armor"
         playerBlock(8, 84)
         own(OFFHAND_SLOT, 77, 62, SlotSection.EQUIPMENT, "container/slot/shield").narrationName = "narration.slot.name.offhand"

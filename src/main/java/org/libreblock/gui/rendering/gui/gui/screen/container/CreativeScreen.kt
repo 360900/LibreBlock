@@ -477,6 +477,12 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
         return true
     }
 
+    override fun widgetPosition(focused: Any) = when {
+        focused is CreativeTabs -> Pair(left + tabX(focused), top + tabY(focused))
+        focused === SEARCH_STOP -> Pair(left + 82, top + 6)
+        else -> super.widgetPosition(focused)
+    }
+
     override fun requestedCursor(): CursorShapes? = scrollbarCursor(container, draggingScrollbar, mouseX.toInt() - left, mouseY.toInt() - top)
 
     private fun tabAt(x: Double, y: Double) = visibleTabs().firstOrNull { tab ->
@@ -497,11 +503,7 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
             return true
         }
         if (button == 0 && scrollbarTrack(container, x - left, y - top)) {
-            if (container.canScroll) {
-                draggingScrollbar = true
-                container.scroll = ContainerFormulas.creativeDrag(y, top)
-                container.refreshGrid()
-            }
+            if (container.canScroll) draggingScrollbar = true
             return true
         }
         if (container.tab == CreativeTabs.SEARCH) {

@@ -125,14 +125,15 @@ class LecternMenu(session: PlaySession, type: ContainerType, title: ChatComponen
     val page get() = data[0]
     val book get() = this[0]
 
-    /** Incremented whenever data slot 0 receives a value, so the book view follows the server's page. */
+    /** Incremented whenever data slot 0 receives a value different from its previous one, so the book view follows the server's page. */
     @Volatile
     var pageChanges = 0
         private set
 
     override fun setData(index: Int, value: Int) {
+        val changed = index == 0 && value != data[0]
         super.setData(index, value)
-        if (index == 0) pageChanges++
+        if (changed) pageChanges++
     }
 
     fun button(button: Int) = session.connection.send(ContainerButtonC2SP(id, button))

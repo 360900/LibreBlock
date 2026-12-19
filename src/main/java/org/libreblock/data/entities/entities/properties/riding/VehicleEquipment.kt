@@ -117,9 +117,12 @@ object VehicleEquipment {
     }
 
     /** Whether [stack] is wearable in [slot] by [entity] (other/gaps-5 statement 14). */
-    fun wearable(entity: LivingEntity, stack: ItemStack, slot: EquipmentSlots): Boolean {
+    fun wearable(entity: LivingEntity, stack: ItemStack, slot: EquipmentSlots) = equippable(entity, stack, slot) && canUse(entity, slot)
+
+    /** Whether [stack] equips in [slot] and [entity] is one of its allowed entities. */
+    fun equippable(entity: LivingEntity, stack: ItemStack, slot: EquipmentSlots): Boolean {
         val equippable = ItemData.equippable(stack) ?: return false
-        return equippable.slot == slot && canUse(entity, slot) && PerItemPredictions.isEntityAllowed(equippable.allowedEntities, entity.type.identifier, entity.session.registries, entity.session.tags)
+        return equippable.slot == slot && PerItemPredictions.isEntityAllowed(equippable.allowedEntities, entity.type.identifier, entity.session.registries, entity.session.tags)
     }
 
     /** Saddled or armored: [slot] holds a stack wearable there. */

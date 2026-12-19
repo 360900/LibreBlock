@@ -85,10 +85,10 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
 
     private fun results(entry: RecipeBookEntry) = resolve(entry.display.result)
 
-    /** Per frame: cycle clock, squeezes and refreshes. */
+    /** Per frame: cycle clock (game ticks at the level's tick rate), squeezes and refreshes. */
     fun frame() {
         val now = clock()
-        val ticks = ((now - lastFrame) / 50_000_000.0).toFloat()
+        val ticks = ((now - lastFrame).toDouble() / session.world.ticks.nanosPerTick).toFloat()
         lastFrame = now
         widget.poll()
         widget.frame(ticks, gui.isKeyDown(ModifierKeys.CONTROL))
@@ -347,8 +347,8 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
         if (type == KeyChangeTypes.RELEASE || !widget.visible || widget.spectator) return false
         if (widget.searchFocused) {
             when (key) {
-                KeyCodes.KEY_ESCAPE -> return false
-                KeyCodes.KEY_ENTER, KeyCodes.KEY_TAB -> widget.searchFocused = false
+                KeyCodes.KEY_ESCAPE, KeyCodes.KEY_TAB -> return false
+                KeyCodes.KEY_ENTER -> widget.searchFocused = false
                 else -> {
                     syncSearch()
                     searchBox.key(key, type == KeyChangeTypes.REPEAT, ContainerInput.Modifiers(shift, gui.isKeyDown(ModifierKeys.CONTROL), gui.isKeyDown(ModifierKeys.ALT)))

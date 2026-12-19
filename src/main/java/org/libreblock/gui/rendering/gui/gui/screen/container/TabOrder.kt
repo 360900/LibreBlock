@@ -14,6 +14,7 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.container
 
+import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.container.Container
 import org.libreblock.data.container.menu.MenuSlot
 import org.libreblock.data.container.menu.SlotSection
@@ -86,4 +87,16 @@ class TabOrder {
     }
 
     private data class Stop(val id: Any, val rank: Int, val order: Int, val focusable: () -> Any?)
+
+    companion object {
+
+        /** The button next to [index] in a list of [size] buttons in [columns] columns in the direction of the arrow [key], or null at its edge. */
+        fun gridStep(index: Int, size: Int, columns: Int, key: KeyCodes): Int? = when (key) {
+            KeyCodes.KEY_LEFT -> (index - 1).takeIf { index % columns > 0 }
+            KeyCodes.KEY_RIGHT -> (index + 1).takeIf { index % columns < columns - 1 }
+            KeyCodes.KEY_UP -> index - columns
+            KeyCodes.KEY_DOWN -> index + columns
+            else -> null
+        }?.takeIf { it in 0 until size }
+    }
 }

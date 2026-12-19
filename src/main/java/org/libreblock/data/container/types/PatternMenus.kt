@@ -304,7 +304,7 @@ class MerchantMenu(session: PlaySession, type: ContainerType, title: ChatCompone
         val max = ItemRules.maxStackSize(cost)
         for (index in 3 until 39) {
             val stack = slots[index].stack ?: continue
-            if (!ItemRules.same(stack, cost)) continue
+            if (!pays(cost, stack)) continue
             val existing = slots[target].stack
             if (existing != null && !ItemRules.same(existing, stack)) continue
             val current = existing?.count ?: 0

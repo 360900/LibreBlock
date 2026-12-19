@@ -26,7 +26,6 @@ import org.libreblock.data.registries.item.behavior.ItemTooltipGenerator
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
-import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.Colored
 import org.libreblock.data.text.formatting.color.RGBAColor
@@ -35,16 +34,14 @@ import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
-import org.libreblock.gui.rendering.gui.widgets.GlyphWidths
-import org.libreblock.gui.rendering.gui.widgets.TextWrap
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
+import java.util.IdentityHashMap
 import java.util.Locale
-import kotlin.math.max
 
 /** Item tooltips, bundle preview and active-effect sidebar (spec inventory/containers, Item tooltips and Active effects). */
 object ContainerTooltips {
@@ -211,7 +208,7 @@ object ContainerTooltips {
         val weight = ItemRules.bundleWeight(session, contents) ?: return null
         val shown = ContainerFormulas.bundleShown(contents.size)
         val rows = if (contents.isEmpty()) 0 else (minOf(contents.size, 12) + 3) / 4
-        val hidden = if (contents.size > 12) contents.size - shown else 0
+        val hidden = if (contents.size > 12) contents.drop(shown).sumOf { it.count } else 0
         return BundlePreview(contents, weight, shown, rows, hidden)
     }
 
@@ -247,16 +244,15 @@ object ContainerTooltips {
     /** The y of the entry after [titleLines] title lines at tooltip y [y] (tooltip rules 9.2 and 9.3), with the 2-pixel gap when more of the [entries] follow. */
     fun imageY(y: Int, titleLines: Int, entries: Int) = y + titleLines * 10 + if (titleLines in 1 until entries) 2 else 0
 
-    /** Wraps a component into plain lines of at most [maxWidth] pixels (tooltip rule 9.1) by the line splitting of rendering/text 42: at the last space, else before the glyph that overflows. */
+    /** Wraps a component into styled lines of at most [maxWidth] pixels: at the last space, else before the glyph that overflows. */
     fun wrapText(text: ChatComponent, maxWidth: Int, measure: (ChatComponent) -> Int): List<ChatComponent> {
         val raw = text.message
         if (raw.isEmpty()) return listOf(ChatComponent.EMPTY)
         if (measure(text) <= maxWidth && '\n' !in raw) return listOf(text)
-        val style = text as? TextComponent
-        fun line(message: String): ChatComponent = TextComponent(message, style?.color, style?.formatting?.copy() ?: FormattingCodes.set(), style?.font)
-        val widths = HashMap<Int, Int>()
-        val glyphs = GlyphWidths { codePoint -> widths.getOrPut(codePoint) { measure(line(Character.toString(codePoint))) } }
-        return TextWrap.wrap(raw, max(maxWidth, 1), glyphs).map { if (it.begin == it.end) ChatComponent.EMPTY else line(raw.substring(it.begin, it.end)) }
+        val widths = IdentityHashMap<TextComponent, HashMap<Int, Float>>()
+        return TextLayout.split(text, maxWidth.toFloat()) { piece, codePoint ->
+            widths.getOrPut(piece) { HashMap() }.getOrPut(codePoint) { measure(piece.copy(message = Character.toString(codePoint))).toFloat() }
+        }.map { it.text.parts.singleOrNull() ?: if (it.text.parts.isEmpty()) ChatComponent.EMPTY else it.text }
     }
 
     /** The longest prefix of [text] no wider than [maxWidth], keeping its style. */
@@ -346,11 +342,10 @@ object ContainerTooltips {
             hoverName(session, preview.contents[selectedIndex])
         } else null
         val previewHeight = if (preview != null) {
-            val contentH = if (preview.empty) emptyDesc.size * 10 else preview.rows * 24 + if (selectedName != null) 12 else 0
-            contentH + 13 + 8
+            (if (preview.empty) emptyDesc.size * 10 else preview.rows * 24) + 13 + 8
         } else 0
         if (preview != null) {
-            widths += maxOf(96, selectedName?.let(measure) ?: 0)
+            widths += 96
             heights += previewHeight
         }
         for (line in bodyLines) {
@@ -407,10 +402,7 @@ object ContainerTooltips {
                 cy += 10
             }
         } else {
-            if (selectedName != null) {
-                hud.text(selectedName, x + (96 - hud.width(selectedName)) / 2, cy)
-                cy += 12
-            }
+            if (selectedName != null) hud.text(selectedName, x + (96 - hud.width(selectedName)) / 2, cy - 12)
             for (slot in 0 until preview.rows * 4) {
                 val col = slot % 4
                 val row = slot / 4

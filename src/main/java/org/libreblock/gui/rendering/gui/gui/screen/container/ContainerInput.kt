@@ -18,6 +18,7 @@ import org.libreblock.data.container.Container
 import org.libreblock.data.container.ContainerClicks
 import org.libreblock.data.container.menu.ItemRules
 import org.libreblock.data.container.menu.MenuSlot
+import org.libreblock.data.container.stack.ItemStack
 
 /**
  * The mouse and keyboard model of a container screen (spec inventory/containers, Client click model rules 2 to 6 and 14 to 16).
@@ -162,7 +163,7 @@ class ContainerInput(val container: Container, private val send: (slot: Int, but
         }
         val last = container.lastQuickMoved ?: return
         for (other in container.slots) {
-            if (other.items !== slot.items || other.stack == null || !other.mayPickup() || !Container.canQuickReplace(other, last, true)) continue
+            if (other.owner != slot.owner || other.stack == null || !other.mayPickup() || !Container.canQuickReplace(other, last, true)) continue
             send(other.index, 0, Container.QUICK_MOVE)
         }
     }
@@ -203,7 +204,7 @@ class ContainerInput(val container: Container, private val send: (slot: Int, but
         val target = hovered?.takeIf { it.stack != null } ?: focused ?: return
         if (pickItem && infinite) {
             send(target.index, 0, Container.CLONE)
-        } else if (drop && carried == null) {
+        } else if (drop) {
             send(target.index, if (mods.control) 1 else 0, Container.THROW)
         }
     }
@@ -231,13 +232,11 @@ class ContainerInput(val container: Container, private val send: (slot: Int, but
         endDrag()
     }
 
-    /** The quick-drag preview count of a slot (rule 6), or -1 when the slot is not part of the drag. */
+    /** The quick-drag preview count of a slot before the stack size cap, or -1 when the slot is not part of the drag. */
     fun preview(slot: MenuSlot): Int {
         if (slot !in dragSlots || dragSlots.size < 2) return -1
         val carried = carried ?: return -1
-        val existing = slot.stack?.count ?: 0
-        val max = minOf(ItemRules.maxStackSize(carried), slot.maxStackSize(carried))
-        return minOf(Container.placeCount(dragType, carried, dragSlots.size) + existing, max)
+        return Container.placeCount(dragType, carried, dragSlots.size) + (slot.stack?.count ?: 0)
     }
 
     /** The carried count drawn during a drag: the remainder with at least two collected slots (common rule 7). */
@@ -246,7 +245,7 @@ class ContainerInput(val container: Container, private val send: (slot: Int, but
         if (!dragging || dragSlots.size < 2) return carried.count
         if (dragType == CLONE) return ItemRules.maxStackSize(carried)
         var remaining = carried.count
-        for (slot in dragSlots) remaining -= preview(slot) - (slot.stack?.count ?: 0)
+        for (slot in dragSlots) remaining -= minOf(preview(slot), cap(slot, carried)) - (slot.stack?.count ?: 0)
         return remaining
     }
 
@@ -257,5 +256,8 @@ class ContainerInput(val container: Container, private val send: (slot: Int, but
         const val CHARITABLE = 0
         const val GREEDY = 1
         const val CLONE = 2
+
+        /** The most a drag can put in [slot]: the smaller of the carried maximum stack and the slot maximum. */
+        fun cap(slot: MenuSlot, carried: ItemStack) = minOf(ItemRules.maxStackSize(carried), slot.maxStackSize(carried))
     }
 }
