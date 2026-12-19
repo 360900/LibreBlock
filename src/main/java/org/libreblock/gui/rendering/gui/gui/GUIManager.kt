@@ -99,7 +99,7 @@ class GUIManager(
     private val panoramaData = lazy { FloatListUtil.direct(512, false) }
     private val panoramaIndex = lazy { IntListUtil.direct(128, false) }
 
-    val narration by lazy { ScreenNarrator(context.narrator) }
+    val narration by lazy { ScreenNarrator(context.narrator, { guiRenderer.widgetInput.inputType.isKeyboard }) }
 
     private fun narrateTop() {
         val top = (elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout as? NarratableScreen

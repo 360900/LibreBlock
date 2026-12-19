@@ -86,6 +86,9 @@ class SingleplayerManager(
     var world: SingleplayerWorld? = null
         private set
     val worldName: String? get() = world?.name
+
+    /** The hosted server's message of the day: the host name and the level name. */
+    val motd: String? get() = world?.let { LanHost.motd(player, it.name) }
     var directory: Path? = null
         private set
     private var lock: WorldLock? = null
@@ -430,7 +433,7 @@ class SingleplayerManager(
                 val endpoint = launchOnce(PortPair(port, PortAllocator.allocate(excluded = usedPorts + port)), installed)
                 publishedPort = port
                 broadcast = try {
-                    LanHost.Broadcast(LanHost.motd(player, world!!.name), port).start()
+                    LanHost.Broadcast(motd!!, port).start()
                 } catch (error: IOException) {
                     Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Singleplayer: could not announce the world: ${error.message}" }
                     return Rebind(endpoint, false)

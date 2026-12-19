@@ -37,9 +37,10 @@ class ScreenNarrationTest {
     private class Setup(initial: NarratorModes = NarratorModes.ALL) {
         var mode = initial
         var now = 0L
+        var keyboard = false
         val backend = Backend()
         val narrator = Narrator(backend, { mode }).apply { translator = { key, data -> NarrationTexts.english(key, data) } }
-        val screens = ScreenNarrator(narrator) { now }
+        val screens = ScreenNarrator(narrator, { keyboard }) { now }
 
         fun last() = backend.spoken.lastOrNull()
     }
@@ -64,7 +65,7 @@ class ScreenNarrationTest {
         val setup = Setup(NarratorModes.OFF)
         val focused = entry("A", focused = true)
         val screen = Screen("S", listOf(focused))
-        setup.screens.keyboard = true
+        setup.keyboard = true
         setup.screens.open(screen)
         assertEquals(emptyList<String>(), setup.backend.spoken)
         setup.mode = NarratorModes.ALL
@@ -73,6 +74,29 @@ class ScreenNarrationTest {
         setup.now = 201
         setup.screens.frame()
         assertEquals("B", setup.last())
+    }
+
+    @Test
+    fun `suppression on open follows the last input type, not the last key`() {
+        val setup = Setup()
+        setup.screens.keyboardAction()
+        val screen = Screen("Inventory", listOf(entry("A")))
+        setup.screens.open(screen)
+        screen.entries = listOf(entry("A", hovered = true))
+        setup.now = 500
+        setup.screens.mouseMove()
+        setup.now = 2001
+        setup.screens.frame()
+        assertEquals("A", setup.last())
+
+        setup.keyboard = true
+        setup.screens.open(screen)
+        val spoken = setup.backend.spoken.size
+        setup.now = 2500
+        setup.screens.mouseMove()
+        setup.now = 100_000
+        setup.screens.frame()
+        assertEquals(spoken, setup.backend.spoken.size)
     }
 
     @Test

@@ -21,6 +21,7 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.narrator.Narratable
 import org.libreblock.gui.narrator.NarratableEntry
 import org.libreblock.gui.narrator.NarrationElements
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.primitive.DynamicImageElement
@@ -97,8 +98,10 @@ class SocialEntryElement(
 
     override fun narratable() = NarratableEntry(this, focused, hovered) { output ->
         output.add(NarrationElements.TITLE, entry.name, status().plain)
-        val narrator = context.narrator
-        if (focused) output.nest().add(NarrationElements.TITLE, narrator.translate("gui.friends.player_options")) else output.add(NarrationElements.USAGE, narrator.translate("gui.player_interactions.narration.entry", entry.name))
+        if (!focused) return@NarratableEntry output.add(NarrationElements.USAGE, output.tr("gui.player_interactions.narration.entry", entry.name))
+        val profile = output.nest()
+        val label = profile.tr("gui.friends.player_options")
+        WidgetNarration.button(profile, WidgetNarration.buttonTitle(profile, label), true, true, label)
     }
 
     override fun forceSilentApply() {

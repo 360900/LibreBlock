@@ -18,6 +18,9 @@ import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Files
+import java.nio.file.Path
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -250,5 +253,23 @@ class NarratorTest {
             collector.collect(false)
         }
         assertEquals(listOf("X", "", "", "X"), spoken)
+    }
+
+    @Test
+    fun `speech dispatcher cancels before it speaks and stays quiet at volume 0`(@TempDir dir: Path) {
+        val log = dir.resolve("log")
+        val command = dir.resolve("spd-say")
+        Files.writeString(command, "#!/bin/sh\nif [ \"$1\" = -C ]; then sleep 0.3; echo cancel >> '$log'; else echo \"$2 $4\" >> '$log'; fi\n")
+        command.toFile().setExecutable(true)
+        val backend = NarratorBackend.SpeechDispatcher(command.toString())
+        backend.say("muted", false, 0.0f)
+        backend.clear()
+        backend.say("hello", false, 1.0f)
+        val deadline = System.currentTimeMillis() + 10_000
+        while (Files.readAllLines(log.takeIf { Files.exists(it) } ?: command).lastOrNull() != "100 hello") {
+            check(System.currentTimeMillis() < deadline) { "No speech" }
+            Thread.sleep(20)
+        }
+        assertEquals(listOf("cancel", "100 hello"), Files.readAllLines(log))
     }
 }

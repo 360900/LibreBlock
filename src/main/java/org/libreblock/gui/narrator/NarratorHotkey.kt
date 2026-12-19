@@ -27,17 +27,18 @@ import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
+import org.libreblock.gui.rendering.gui.input.ModifierKeys
 
 interface NarratorSync {
     fun syncNarrator()
 }
 
-/** Ctrl+B cycles the narrator mode (ui/social-accessibility 2.3). */
+/** Ctrl+B (Command+B on Mac) cycles the narrator mode; either Control key works, as a binding's modifier accepts both sides. */
 object NarratorHotkey {
     val BINDING = libreblock("narrator")
 
     fun binding(os: OSTypes = PlatformInfo.OS) = KeyBinding(
-        KeyActions.MODIFIER to setOf(if (os == OSTypes.MAC) KeyCodes.KEY_LEFT_SUPER else KeyCodes.KEY_LEFT_CONTROL),
+        KeyActions.MODIFIER to setOf(ModifierKeys.shortcut(os).codes.first()),
         KeyActions.PRESS to setOf(KeyCodes.KEY_B),
         ignoreConsumer = true,
     )

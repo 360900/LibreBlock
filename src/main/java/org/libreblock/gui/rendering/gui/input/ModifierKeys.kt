@@ -27,5 +27,8 @@ enum class ModifierKeys(vararg val codes: KeyCodes) {
     companion object {
         /** The modifier of edit shortcuts, word moves and tab-bar shortcuts: Command on Mac, Control elsewhere. */
         fun shortcut(os: OSTypes = PlatformInfo.OS) = if (os == OSTypes.MAC) SUPER else CONTROL
+
+        /** The modifier [code] is a left or right key of, null for other keys. */
+        fun of(code: KeyCodes) = entries.find { code in it.codes }
     }
 }

@@ -24,6 +24,9 @@ import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.social.SocialList
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.gui.narrator.NarrationElements
+import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.NarrationTriggers
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
@@ -33,6 +36,7 @@ import org.libreblock.gui.rendering.gui.gui.popper.PopperManager
 import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
 import org.libreblock.gui.rendering.gui.gui.screen.social.PlayerOptionsScreen
+import org.libreblock.gui.rendering.gui.gui.screen.social.SocialEntryElement
 import org.libreblock.gui.rendering.gui.gui.screen.social.SocialInteractionsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.TooltipButtonElement
 import org.libreblock.modding.event.events.TabListEntryChangeEvent
@@ -46,7 +50,7 @@ import java.util.UUID
 
 @Test(groups = ["rendering"])
 class SocialScreensTest {
-    /** Live player options status and the parent screen behind the social blur. */
+    /** Live player options status, the parent screen behind the social blur and a focused row's profile button narration. */
     fun `social screens live status and parent behind blur`() {
         LibreBlockSIT.setup()
         LibreBlockPropertiesLoader.load()
@@ -103,6 +107,21 @@ class SocialScreensTest {
             session.events.fire(TabListEntryChangeEvent(session, mapOf(session.player.uuid to AdditionalDataUpdate(name = "Self"))))
             awaitFrames(context, 2)
             assertEquals((SocialInteractionsScreen::class.java.getDeclaredField("shown").apply { isAccessible = true }.get(social) as List<*>).map { (it as SocialList.Entry).uuid }, listOf(session.player.uuid))
+            val row = (SocialInteractionsScreen::class.java.getDeclaredField("rows").apply { isAccessible = true }.get(social) as List<*>).single() as SocialEntryElement
+            val parts = mutableListOf<String>()
+            context.rendering.runOnRenderThread {
+                row.onFocusChange(true)
+                row.narratable().narrate(object : NarrationOutput {
+                    override val trigger get() = NarrationTriggers.KEYBOARD
+                    override fun tr(key: String, vararg data: Any?) = if (data.isEmpty()) key else "$key(${data.joinToString()})"
+                    override fun add(type: NarrationElements, vararg text: String) {
+                        parts += "$type ${text.joinToString()}"
+                    }
+
+                    override fun nest() = this
+                })
+            }
+            assertEquals(parts.drop(1), listOf("TITLE gui.narrate.button(gui.friends.player_options)", "HINT gui.friends.player_options", "USAGE narration.button.usage.focused"))
         } finally {
             client.stop()
         }

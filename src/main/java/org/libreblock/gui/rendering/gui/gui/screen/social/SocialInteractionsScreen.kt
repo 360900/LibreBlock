@@ -328,7 +328,7 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val background
         session.events.unregister(listener)
     }
 
-    /** A 74 or 73 by 20 tab of the bar: sprite by selected and highlighted, label 1 lower when not selected and an underline under the selected one (ui/social-accessibility 1.2). */
+    /** A 74 or 73 by 20 tab of the bar: sprite by selected and highlighted, label 1 lower when not selected and an underline under the selected one only. */
     inner class TabButton(val tab: Tabs) : Element(guiRenderer), NarratableWidget {
         private var hovered = false
         private var focused = false
@@ -352,9 +352,10 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val background
             val left = ScrollingLabel.textLeft(1, width - 1, width / 2, textWidth, ScrollingLabel.clock())
             val clip = if (textWidth > width - 2) canvas.clip(1, top, width - 2, TAB_HEIGHT - top) else canvas
             clip.text(label, left, ScrollingLabel.textTop(top, TAB_HEIGHT))
+            val color = underlineColor(selected) ?: return
             val underline = minOf(textWidth, width - 4)
             val x = (width - underline) / 2
-            canvas.fill(x, TAB_HEIGHT - 2, x + underline, TAB_HEIGHT - 1, underlineColor(selected))
+            canvas.fill(x, TAB_HEIGHT - 2, x + underline, TAB_HEIGHT - 1, color)
         }
 
         override fun narrate(output: NarrationOutput, focused: Boolean) = WidgetNarration.tab(output, label().plain, "", null, tab.ordinal, Tabs.entries.size, null, focused, false)
@@ -421,7 +422,8 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val background
             else -> "tab"
         }
 
-        fun underlineColor(selected: Boolean) = if (selected) HudCanvas.WHITE else 0xFFA0A0A0.toInt()
+        /** The underline only goes under the selected tab; the tabs of this screen are never inactive, so it is always white. */
+        fun underlineColor(selected: Boolean) = if (selected) HudCanvas.WHITE else null
 
         /** Tab content height H − 65: header 21, margin −2, frame border 8, tab bar 20, spacing 8 and bottom margin 10. */
         fun contentHeight(height: Int) = height - HEADER - TOP_MARGIN - BORDER - TAB_HEIGHT - SPACING - BOTTOM_MARGIN
@@ -456,7 +458,7 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val background
 
         fun title(session: PlaySession): ChatComponent {
             val manager = SingleplayerSessions.manager(session)
-            val (key, argument) = titleParts(manager != null, manager?.worldName, session.server?.name)
+            val (key, argument) = titleParts(manager != null, manager?.motd, session.server?.name)
             return session.language.forceTranslate(minecraft(key), argument)
         }
 

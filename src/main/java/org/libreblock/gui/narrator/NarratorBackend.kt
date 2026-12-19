@@ -17,6 +17,8 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 interface NarratorBackend {
     val active: Boolean
@@ -31,21 +33,23 @@ interface NarratorBackend {
         override fun clear() = Unit
     }
 
-    /** The speech dispatcher of the system, through its `spd-say` command. */
+    /** The speech dispatcher of the system, through its `spd-say` command; commands run one after another, so a cancel ends before the next line starts. */
     class SpeechDispatcher(private val command: String) : NarratorBackend {
         override val active get() = true
+        private val commands = Executors.newSingleThreadExecutor { Thread(it, "Narrator").apply { isDaemon = true } }
 
-        private fun run(vararg arguments: String) {
+        private fun run(vararg arguments: String) = commands.execute {
             try {
-                ProcessBuilder(command, *arguments).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
+                ProcessBuilder(command, *arguments).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start().waitFor(5, TimeUnit.SECONDS)
             } catch (error: Throwable) {
                 Log.log(LogMessageType.GENERAL, LogLevels.VERBOSE) { "Narrator failed: $error" }
             }
         }
 
         override fun say(text: String, interrupt: Boolean, volume: Float) {
-            val level = (volume.coerceIn(0.0f, 1.0f) * 200.0f - 100.0f).toInt().toString()
             if (interrupt) run("-C")
+            if (volume <= 0.0f) return
+            val level = (volume.coerceAtMost(1.0f) * 200.0f - 100.0f).toInt().toString()
             run("-i", level, "--", text)
         }
 

@@ -13,16 +13,21 @@
 
 package org.libreblock.gui.rendering.input.key.manager.binding
 
+import de.bixilon.kutil.os.OSTypes
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.config.options.OptionKeys
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.gui.narrator.NarratorHotkey
 import org.libreblock.gui.rendering.input.InputHandler
 import org.libreblock.gui.rendering.input.key.manager.InputTestUtil
+import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.controlsProfile
 import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.create
 import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.dummy
 import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.simulate
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.input.controls.KeyBindTable
 import org.testng.Assert.*
 import org.testng.annotations.Test
 
@@ -278,5 +283,51 @@ class BindingManagerTest {
             assertEquals(fullscreen, 1)
             assertEquals(back, 1)
         }
+    }
+
+    fun `narrator hotkey cycles once with either or both control keys`() {
+        val input = create()
+        var cycles = 0
+        input.bindings.register(NarratorHotkey.BINDING, NarratorHotkey.binding(OSTypes.LINUX)) { if (it) cycles++ }
+
+        input.simulate(KeyCodes.KEY_RIGHT_CONTROL, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_B, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_B, KeyChangeTypes.RELEASE)
+        assertEquals(cycles, 1)
+
+        input.simulate(KeyCodes.KEY_LEFT_CONTROL, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_B, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_B, KeyChangeTypes.RELEASE)
+        assertEquals(cycles, 2)
+
+        input.simulate(KeyCodes.KEY_RIGHT_CONTROL, KeyChangeTypes.RELEASE)
+        input.simulate(KeyCodes.KEY_B, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_B, KeyChangeTypes.RELEASE)
+        assertEquals(cycles, 3)
+
+        input.simulate(KeyCodes.KEY_LEFT_CONTROL, KeyChangeTypes.RELEASE)
+        input.simulate(KeyCodes.KEY_B, KeyChangeTypes.PRESS)
+        assertEquals(cycles, 3)
+    }
+
+    fun `narrator hotkey is one saved binding and no controls screen entry`() {
+        val input = create()
+        input.bindings.register(NarratorHotkey.BINDING, NarratorHotkey.binding(OSTypes.LINUX)) {}
+        assertEquals(input.controlsProfile().bindings.keys, setOf(NarratorHotkey.BINDING))
+        assertEquals(input.bindings.names(), setOf(NarratorHotkey.BINDING))
+        assertFalse(NarratorHotkey.BINDING in OptionKeys.BINDINGS.values)
+        assertTrue(KeyBindTable.ENTRIES.none { OptionKeys.BINDINGS[it.id] == NarratorHotkey.BINDING })
+    }
+
+    fun `a modifier on one side also accepts the other side`() {
+        val input = create()
+        var shifted = 0
+        input.bindings.register(dummy, KeyBinding(mapOf(KeyActions.MODIFIER to setOf(KeyCodes.KEY_LEFT_SHIFT, KeyCodes.KEY_F4), KeyActions.PRESS to setOf(KeyCodes.KEY_1)))) { if (it) shifted++ }
+        input.simulate(KeyCodes.KEY_RIGHT_SHIFT, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_1, KeyChangeTypes.PRESS)
+        assertEquals(shifted, 0)
+        input.simulate(KeyCodes.KEY_F4, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_1, KeyChangeTypes.PRESS)
+        assertEquals(shifted, 1)
     }
 }

@@ -253,6 +253,15 @@ class InputManager(
         return isKeyDown(*modifier.codes)
     }
 
+    /** Whether [key] is down; a left or right modifier key also counts as down while the key on the other side is. */
+    fun isModifierDown(key: KeyCodes): Boolean {
+        if (key in pressed) return true
+        return ModifierKeys.of(key)?.let { isKeyDown(it) } ?: false
+    }
+
+    /** Whether all [keys] of a binding's modifier are down, either side of a modifier key counting. */
+    fun areModifiersDown(keys: Collection<KeyCodes>) = keys.all { isModifierDown(it) }
+
     fun draw() {
         pauseOnLostFocus()
         if (context.session == null) return

@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test
 import org.libreblock.data.social.SocialList.Tabs
 import org.libreblock.gui.rendering.gui.widgets.Rect
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /** ui/social-accessibility 1.2 and 1.7: the frame, tab bar, tab header and list rectangles. */
 class SocialInteractionsLayoutTest {
@@ -61,7 +62,7 @@ class SocialInteractionsLayoutTest {
     @Test
     fun `tab underline colors`() {
         assertEquals(0xFFFFFFFF.toInt(), SocialInteractionsScreen.underlineColor(selected = true))
-        assertEquals(0xFFA0A0A0.toInt(), SocialInteractionsScreen.underlineColor(selected = false))
+        assertNull(SocialInteractionsScreen.underlineColor(selected = false))
     }
 
     @Test

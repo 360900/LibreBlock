@@ -24,6 +24,7 @@ import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.input.InputHandler
 import org.libreblock.gui.rendering.input.key.manager.InputManager
 import org.libreblock.gui.rendering.input.key.manager.binding.actions.KeyActionFilter.Companion.filter
@@ -243,16 +244,17 @@ class BindingsManager(
                 val modifierKeys = binding.action[KeyActions.MODIFIER] ?: emptySet()
                 
                 // Check if the current key is a modifier key for this binding and if other modifier keys are pressed
-                if (code in modifierKeys) {
-                    val otherModifiers = modifierKeys - code
+                val modifier = modifierKeys.firstOrNull { it == code || ModifierKeys.of(it)?.codes?.contains(code) == true }
+                if (modifier != null) {
+                    val otherModifiers = modifierKeys - modifier
                     // This is for combination building, it ignores cases like if you press keys in different order than you set.
-                    if (otherModifiers.isEmpty() || otherModifiers.any { input.isKeyDown(it) }) {
+                    if (otherModifiers.isEmpty() || otherModifiers.any { input.isModifierDown(it) }) {
                         partiallyMatchedBindings += name
                     }
                 }
                 
-                // Check if all modifier keys are currently pressed (if any)
-                if (modifierKeys.isNotEmpty() && !input.areKeysDown(modifierKeys)) continue
+                // Check if all modifier keys are currently pressed (if any); either side of a modifier key counts
+                if (modifierKeys.isNotEmpty() && !input.areModifiersDown(modifierKeys)) continue
                 
                 // Check if this binding uses the current key (in any action that's not MODIFIER)
                 val usesCurrentKey = binding.action.entries.any { (action, keys) ->

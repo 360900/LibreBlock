@@ -37,11 +37,13 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.MusicSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.title.AccessibilityOnboardingScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
@@ -196,6 +198,42 @@ class AccessibilityOnboardingFlowTest {
             assertTrue(after.contains(ScreenText.tr(context, "options.narrator.all").message))
         } finally {
             option.set(previous)
+            client.stop()
+        }
+    }
+
+    /** The narrator toast also shows without a world. */
+    fun `narrator mode change shows its toast on the title screen`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            val gui = context.renderer[GUIRenderer]!!
+            var mode = NarratorModes.OFF
+            val narrator = Narrator(object : NarratorBackend {
+                override val active = true
+                override fun say(text: String, interrupt: Boolean, volume: Float) = Unit
+                override fun clear() = Unit
+            }, { mode }, { mode = it }, { 1.0f }).apply { toast = context.narrator.toast }
+            RenderContext::class.java.getDeclaredField("_narrator").apply { isAccessible = true }.set(context, narrator)
+            context.rendering.runOnRenderThread { narrator.change(NarratorModes.ALL) }
+            val field = GUIRenderer::class.java.getDeclaredField("menuToasts").apply { isAccessible = true }
+            val timeout = TimeSource.Monotonic.markNow() + 10.seconds
+            var toasts: ToastsElement? = null
+            while (toasts == null || toasts.shown == 0) {
+                check(!timeout.hasPassedNow()) { "No toast" }
+                Thread.sleep(20)
+                toasts = (field.get(gui) as? LayoutedGUIElement<*>)?.layout as? ToastsElement
+            }
+            val visible = ToastsElement::class.java.getDeclaredField("visible").apply { isAccessible = true }.get(toasts) as List<*>
+            val toast = visible.single()!!.let { it::class.java.getDeclaredField("toast").apply { isAccessible = true }.get(it) } as ToastsElement.SystemToast
+            assertEquals(toast.kind, ToastsElement.Kinds.NARRATOR)
+            assertEquals(toast.title.message, ScreenText.tr(context, "narrator.toast.enabled").message)
+            assertEquals(toast.message?.message, ScreenText.tr(context, "options.narrator.all").message)
+        } finally {
             client.stop()
         }
     }

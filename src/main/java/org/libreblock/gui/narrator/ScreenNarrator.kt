@@ -78,11 +78,10 @@ interface NarratableScreen {
 }
 
 /** Narration of the open screen (ui/social-accessibility 2.4 and 2.5, ui/narration 2 and 3). */
-class ScreenNarrator(private val narrator: Narrator, private val clock: () -> Long = System::currentTimeMillis) {
+class ScreenNarrator(private val narrator: Narrator, private val keyboard: () -> Boolean = { false }, private val clock: () -> Long = System::currentTimeMillis) {
     val schedule = NarrationSchedule()
     private val selector = NarrationSelector<Any>()
     private val collector = NarrationCollector()
-    var keyboard = false
     var screen: NarratableScreen? = null
         private set
 
@@ -90,7 +89,7 @@ class ScreenNarrator(private val narrator: Narrator, private val clock: () -> Lo
     fun open(screen: NarratableScreen?) {
         this.screen = screen ?: return
         if (narrator.backend.active) narrate(screen, false, NarrationTriggers.SYSTEM)
-        schedule.init(clock(), keyboard)
+        schedule.init(clock(), keyboard())
     }
 
     fun close(screen: NarratableScreen?) {
@@ -108,17 +107,14 @@ class ScreenNarrator(private val narrator: Narrator, private val clock: () -> Lo
     }
 
     fun keyboardAction() {
-        keyboard = true
         schedule.keyboard(clock())
     }
 
     fun mouseAction() {
-        keyboard = false
         schedule.mouseAction(clock())
     }
 
     fun mouseMove() {
-        keyboard = false
         schedule.mouseMove(clock())
     }
 
