@@ -53,6 +53,7 @@ import org.libreblock.data.registries.blocks.flags.BlockFlags
 import org.libreblock.data.registries.blocks.flags.StateFlags
 import org.libreblock.data.registries.blocks.placement.BlockPlacement
 import org.libreblock.data.registries.blocks.properties.BlockProperties
+import org.libreblock.data.registries.blocks.properties.ChestTypes
 import org.libreblock.data.registries.blocks.properties.BlockProperty
 import org.libreblock.data.registries.blocks.properties.Halves
 import org.libreblock.data.registries.blocks.properties.StructureBlockModes
@@ -2534,6 +2535,51 @@ class BlockEntitySpecTest {
         assertEquals(jukebox.playlistPosition, 0)
         assertNotNull(barrel.items[0])
         assertNull(session.world[comparator])
+    }
+
+    fun `the playlist condition refuses any double chest-type block above`() {
+        for ((block, type) in listOf("trapped_chest" to ChestTypes.LEFT, "chest" to ChestTypes.RIGHT, "trapped_chest" to ChestTypes.SINGLE)) {
+            val session = session()
+            val position = BlockPosition(3, 64, 3)
+            val above = position + 1
+            session.block(position, state("jukebox").withProperties(BlockProperties.JUKEBOX_HAS_RECORD to true))
+            session.block(above, state(block).withProperties(BlockProperties.CHEST_TYPE to type))
+            session.bind(MinecraftTagTypes.BLOCK, "jukebox_containers", state(block).block)
+            (session.world.getBlockEntity(above) as ContainerBlockEntity).load(mapOf("Items" to listOf(disc("minecraft:blocks", 5.0f))))
+            val jukebox = session.world.getBlockEntity(position) as JukeboxBlockEntity
+            jukebox.load(mapOf("RecordItem" to disc("minecraft:cat", 5.0f)))
+            jukebox.tick()
+            assertEquals(jukebox.song?.id, if (type == ChestTypes.SINGLE) minecraft("blocks") else null, "$block $type")
+        }
+    }
+
+    fun `a structure name that is not a valid identifier loads empty`() {
+        val session = session()
+        val position = BlockPosition(3, 64, 3)
+        session.block(position, state("structure_block"))
+        val entity = session.world.getBlockEntity(position) as StructureBlockEntity
+        for ((name, expected) in listOf("foo" to "minecraft:foo", "lb:a/b" to "lb:a/b", "Foo" to "", "a b" to "", "Lb:foo" to "", "" to "")) {
+            entity.load(mapOf("name" to name))
+            assertEquals(entity.name, expected, name)
+        }
+    }
+
+    fun `test instance data with an invalid test id does not decode and errors need three coordinates`() {
+        val session = session()
+        val position = BlockPosition(4, 64, 3)
+        session.block(position, state("test_instance_block"))
+        val instance = session.world.getBlockEntity(position) as TestInstanceBlockBlockEntity
+        val data = mapOf("size" to intArrayOf(2, 3, 4), "rotation" to "none", "ignore_entities" to 0, "status" to "running")
+        instance.load(mapOf("data" to data + ("test" to "minecraft:good")))
+        val comparator = position + Directions.SOUTH
+        session.block(comparator, state("comparator"))
+        instance.load(mapOf("data" to data + mapOf("test" to "minecraft:Bad Id", "status" to "finished")))
+        assertEquals(instance.test, "minecraft:good")
+        assertEquals(instance.status, TestInstanceBlockBlockEntity.Status.RUNNING)
+        assertNotNull(session.world[comparator])
+
+        instance.load(mapOf("errors" to listOf(mapOf("pos" to intArrayOf(1, 2)), mapOf("pos" to intArrayOf(1, 2, 3)))))
+        assertEquals(instance.errors.map { it.position.toList() }, listOf(listOf(1, 2, 3)))
     }
 
     private fun disc(song: String, length: Float): Map<String, Any> = mapOf(

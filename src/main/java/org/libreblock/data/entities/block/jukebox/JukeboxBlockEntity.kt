@@ -24,6 +24,7 @@ import org.libreblock.data.entities.block.BlockEntityNeighbours
 import org.libreblock.data.entities.block.BlockEntityNbt.stringOrNull
 import org.libreblock.data.entities.block.container.ContainerBlockEntity
 import org.libreblock.data.registries.blocks.properties.BlockProperties
+import org.libreblock.data.registries.blocks.properties.ChestTypes
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -113,7 +114,7 @@ class JukeboxBlockEntity(session: PlaySession, position: BlockPosition, state: B
         val above = position + 1
         val state = session.world[above] ?: return null
         if (!state.isIn(session.tags, JUKEBOX_CONTAINERS)) return null
-        if (state.block.identifier == CHEST && state.getOrNull(BlockProperties.CHEST_TYPE)?.name != "SINGLE") return null
+        if (state.getOrNull(BlockProperties.CHEST_TYPE).let { it != null && it != ChestTypes.SINGLE }) return null
         return session.world.getBlockEntity(above) as? ContainerBlockEntity
     }
 
@@ -164,7 +165,6 @@ class JukeboxBlockEntity(session: PlaySession, position: BlockPosition, state: B
         override val identifier = minecraft("jukebox")
         private const val PLAYABLE = "minecraft:jukebox_playable"
         private val JUKEBOX_CONTAINERS = minecraft("jukebox_containers")
-        private val CHEST = minecraft("chest")
 
         override fun build(session: PlaySession, position: BlockPosition, state: BlockState) = JukeboxBlockEntity(session, position, state)
     }

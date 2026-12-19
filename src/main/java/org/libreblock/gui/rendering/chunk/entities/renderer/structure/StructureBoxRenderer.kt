@@ -21,6 +21,12 @@ import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.blocks.properties.StructureBlockModes
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.data.world.chunk.update.AbstractWorldUpdate
+import org.libreblock.data.world.chunk.update.WorldUpdateEvent
+import org.libreblock.data.world.chunk.update.block.ChunkLocalBlockUpdate
+import org.libreblock.data.world.chunk.update.block.SingleBlockUpdate
+import org.libreblock.data.world.chunk.update.chunk.ChunkDataUpdate
+import org.libreblock.data.world.chunk.update.chunk.ChunkUnloadUpdate
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityGizmoRenderer
@@ -34,10 +40,17 @@ import org.libreblock.gui.rendering.entities.feature.text.BillboardTextMeshBuild
 import org.libreblock.gui.rendering.font.renderer.component.ChatComponentRenderer
 import org.libreblock.gui.rendering.util.mesh.integrated.LineMeshBuilder
 import org.libreblock.gui.rendering.util.mesh.integrated.ScreenLineMeshBuilder
+import org.libreblock.modding.event.listener.CallbackEventListener
+import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
+import org.libreblock.modding.event.master.AbstractEventMaster
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Structure block and test instance bounding boxes, invisible block cells, test beams and error markers. */
 class StructureBoxRenderer(entity: BlockEntity, context: RenderContext) : MeshBlockEntityRenderer<BlockEntity>(entity, context) {
     private val widths = HashMap<String, Float>()
+    private val revision = AtomicInteger()
+    private var listener: CallbackEventListener<WorldUpdateEvent>? = null
+    private var listening: AbstractEventMaster? = null
 
     override fun draw(system: BlockEntityRenderSystem) {
         val entity = entity
@@ -49,7 +62,8 @@ class StructureBoxRenderer(entity: BlockEntity, context: RenderContext) : MeshBl
         val box = box() ?: return
         val offset = context.camera.offset.offset
         val invisible = entity is StructureBlockEntity && entity.mode == StructureBlockModes.SAVE && entity.showAir
-        val key = Triple(box, offset, if (invisible) system.gameTime / 20 else 0L)
+        if (invisible) listen() else forget()
+        val key = Triple(box, offset, if (invisible) revision.get() else null)
         val mesh = mesh("box", key) {
             val builder = ScreenLineMeshBuilder(context)
             val origin = Vec3f(entity.position.x - offset.x, entity.position.y - offset.y, entity.position.z - offset.z)
@@ -72,13 +86,47 @@ class StructureBoxRenderer(entity: BlockEntity, context: RenderContext) : MeshBl
         else -> null
     }
 
+    /** The cell range of [box] relative to the block entity: lower corner inclusive, upper corner exclusive. */
+    private fun cellRange(box: Pair<Vec3f, Vec3f>): Pair<BlockPosition, BlockPosition> = Pair(
+        BlockPosition(minOf(box.first.x, box.second.x).toInt(), minOf(box.first.y, box.second.y).toInt(), minOf(box.first.z, box.second.z).toInt()),
+        BlockPosition(maxOf(box.first.x, box.second.x).toInt(), maxOf(box.first.y, box.second.y).toInt(), maxOf(box.first.z, box.second.z).toInt()),
+    )
+
+    /** Rebuilds the cell markers whenever a block inside the box changes, instead of scanning the cells every frame. */
+    private fun listen() {
+        if (listener != null) return
+        val events = context.requireSession().events
+        listener = events.listen<WorldUpdateEvent> { if (touches(it.update)) revision.incrementAndGet() }
+        listening = events
+    }
+
+    private fun forget() {
+        listening?.unregister(listener ?: return)
+        listener = null
+        listening = null
+    }
+
+    private fun touches(update: AbstractWorldUpdate): Boolean {
+        val (min, max) = cellRange(box() ?: return false)
+        val origin = entity.position
+        return when (update) {
+            is SingleBlockUpdate -> inside(update.position - origin, min, max)
+            is ChunkLocalBlockUpdate -> update.change.any { inside(BlockPosition.of(update.chunk.position, it.position) - origin, min, max) }
+            is ChunkDataUpdate, is ChunkUnloadUpdate -> {
+                val corner = BlockPosition.of(update.chunk.position, 0) - origin
+                corner.x < max.x && corner.x + 16 > min.x && corner.z < max.z && corner.z + 16 > min.z
+            }
+            else -> false
+        }
+    }
+
+    private fun inside(cell: BlockPosition, min: BlockPosition, max: BlockPosition) = cell.x >= min.x && cell.x < max.x && cell.y >= min.y && cell.y < max.y && cell.z >= min.z && cell.z < max.z
+
     private fun cells(builder: ScreenLineMeshBuilder, origin: Vec3f, box: Pair<Vec3f, Vec3f>) {
         val world = context.requireSession().world
-        val min = Vec3f(minOf(box.first.x, box.second.x), minOf(box.first.y, box.second.y), minOf(box.first.z, box.second.z))
-        val max = Vec3f(maxOf(box.first.x, box.second.x), maxOf(box.first.y, box.second.y), maxOf(box.first.z, box.second.z))
-        for (x in min.x.toInt() until max.x.toInt()) for (y in min.y.toInt() until max.y.toInt()) for (z in min.z.toInt() until max.z.toInt()) {
-            val position = entity.position + BlockPosition(x, y, z)
-            val path = world[position]?.block?.identifier?.path ?: "air"
+        val (min, max) = cellRange(box)
+        for (x in min.x until max.x) for (y in min.y until max.y) for (z in min.z until max.z) {
+            val path = world[entity.position + BlockPosition(x, y, z)]?.block?.identifier?.path ?: "air"
             val color = BlockEntityRenderLogic.structureCellColor(path) ?: continue
             val inflation = BlockEntityRenderLogic.structureCellInflation(path)
             val cell = origin + Vec3f(x, y, z)
@@ -86,6 +134,11 @@ class StructureBoxRenderer(entity: BlockEntity, context: RenderContext) : MeshBl
                 builder.addLine(edge.from, edge.to, 1.0f, color(color))
             }
         }
+    }
+
+    override fun unload() {
+        forget()
+        super.unload()
     }
 
     private fun drawErrors(entity: TestInstanceBlockBlockEntity) {

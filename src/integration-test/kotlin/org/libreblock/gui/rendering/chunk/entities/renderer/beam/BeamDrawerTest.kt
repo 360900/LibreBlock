@@ -23,6 +23,7 @@ import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.camera.view.CameraView
 import org.libreblock.gui.rendering.camera.view.ViewManager
+import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
 import org.libreblock.gui.rendering.camera.view.person.ThirdPersonView
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
@@ -40,7 +41,8 @@ class BeamDrawerTest {
         val context = EntityRendererTestUtil.createContext()
         try {
             val player = context.requireSession().player
-            context.requireSession().camera.entity.renderInfo::position.forceSet(Vec3d(0.5, 64.0, 192.5)._0)
+            val camera = Vec3d(0.5, 64.0, 192.5)
+            (context.camera.view.view as FirstPersonView).eyePosition = camera
             val beacon = BlockPosition(0, 64, 0)
             assertEquals(BeamDrawer.radiusScale(context, beacon), 2.0f)
 
@@ -51,7 +53,7 @@ class BeamDrawerTest {
 
             @Suppress("UNCHECKED_CAST")
             val view = ViewManager::class.java.getDeclaredField("view\$delegate").apply { isAccessible = true }.get(context.camera.view) as DataObserver<CameraView>
-            view.set(ThirdPersonView(context.camera, true))
+            view.set(ThirdPersonView(context.camera, true).apply { eyePosition = camera })
             assertTrue(context.camera.view.view is ThirdPersonView)
             assertFalse(BlockEntityRenderSystem.of(context).scoping)
             assertTrue(BlockEntityRenderSystem.of(context).usingSpyglass)
@@ -59,6 +61,19 @@ class BeamDrawerTest {
 
             player.using = null
             assertEquals(BeamDrawer.radiusScale(context, beacon), 2.0f)
+        } finally {
+            BlockEntityRenderSystem.unload(context)
+        }
+    }
+
+    fun `beam radius scale measures from the camera, not the camera entity`() {
+        val context = EntityRendererTestUtil.createContext()
+        try {
+            context.requireSession().camera.entity.renderInfo::position.forceSet(Vec3d(0.5, 64.0, 0.5)._0)
+            @Suppress("UNCHECKED_CAST")
+            val view = ViewManager::class.java.getDeclaredField("view\$delegate").apply { isAccessible = true }.get(context.camera.view) as DataObserver<CameraView>
+            view.set(ThirdPersonView(context.camera, true).apply { eyePosition = Vec3d(0.5, 70.0, 288.5) })
+            assertEquals(BeamDrawer.radiusScale(context, BlockPosition(0, 64, 0)), 3.0f)
         } finally {
             BlockEntityRenderSystem.unload(context)
         }

@@ -25,9 +25,9 @@ import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.StructureBlockModes
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocationUtil
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.util.KUtil.toResourceLocation
 
 class StructureBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : BlockEntity(session, position, state) {
     enum class Rotation { NONE, CLOCKWISE_90, CLOCKWISE_180, COUNTERCLOCKWISE_90 }
@@ -63,11 +63,7 @@ class StructureBlockEntity(session: PlaySession, position: BlockPosition, state:
 
     override fun read(nbt: JsonObject) {
         val name = nbt.string("name", "")
-        this.name = when {
-            name.isEmpty() -> ""
-            ':' in name -> name.takeIf { runCatching { it.toResourceLocation() }.isSuccess } ?: ""
-            else -> ("minecraft:$name").takeIf { runCatching { it.toResourceLocation() }.isSuccess } ?: ""
-        }
+        this.name = if (name.isEmpty()) "" else runCatching { ResourceLocationUtil.identifier(name).toString() }.getOrDefault("")
         author = nbt.string("author", "")
         metadata = nbt.string("metadata", "")
         posX = nbt.int("posX", 0).coerceIn(-48, 48)

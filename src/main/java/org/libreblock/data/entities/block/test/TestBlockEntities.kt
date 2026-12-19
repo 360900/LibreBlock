@@ -26,6 +26,7 @@ import org.libreblock.data.entities.block.BlockEntityNbt.string
 import org.libreblock.data.entities.block.BlockEntityNbt.stringOrNull
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocationUtil
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.NbtComponents
 import org.libreblock.data.text.formatting.color.RGBAColor
@@ -109,7 +110,7 @@ class TestInstanceBlockBlockEntity(session: PlaySession, position: BlockPosition
         }
         val test = if (data.containsKey("test")) {
             val raw = data["test"] as? String ?: return null
-            raw.takeIf { runCatching { it.toResourceLocation() }.isSuccess } ?: return null
+            raw.takeIf { runCatching { ResourceLocationUtil.identifier(it) }.isSuccess } ?: return null
         } else null
         val error = data["error_message"]?.let { runCatching { NbtComponents.of(it, session.languageView, session.registries) }.getOrNull() }
         return Data(test, size, rotation, ignoreEntities, status, error)
@@ -137,7 +138,7 @@ class TestInstanceBlockBlockEntity(session: PlaySession, position: BlockPosition
         val list = nbt.list("errors") ?: return
         for (value in list) {
             val entry = value?.toJsonObject() ?: continue
-            val pos = entry.intArray("pos") ?: continue
+            val pos = entry.intArray("pos")?.takeIf { it.size == 3 } ?: continue
             errors += Error(pos, entry["text"]?.let { NbtComponents.of(it, session.languageView, session.registries) })
         }
     }
