@@ -14,12 +14,14 @@
 package org.libreblock.data.physics.fluid.flowing
 
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
-import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.physics.PhysicsTestUtil.assertGround
 import org.libreblock.data.physics.PhysicsTestUtil.assertPosition
 import org.libreblock.data.physics.PhysicsTestUtil.assertVelocity
 import org.libreblock.data.registries.fluid.fluids.LavaFluid
+import org.libreblock.data.world.environment.AttributeModifier
+import org.libreblock.data.world.environment.DimensionEnvironment
+import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.test.IT
 import org.testng.annotations.Test
 
@@ -33,7 +35,8 @@ class ULavaFlowingIT : FlowingFluidIT() {
 
     override fun create(): LocalPlayerEntity {
         val player = super.create()
-        player.session.world.dimension::ultraWarm.forceSet(true)
+        val world = player.session.world
+        world.dimension = world.dimension.copy(environment = DimensionEnvironment(attributes = mapOf(EnvironmentAttributes.FAST_LAVA to AttributeModifier.Override(true))))
         return player
     }
 

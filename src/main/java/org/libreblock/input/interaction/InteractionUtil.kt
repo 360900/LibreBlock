@@ -15,7 +15,6 @@ package org.libreblock.input.interaction
 
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
-import org.libreblock.data.entities.entities.properties.riding.InputSteerable
 import org.libreblock.data.registries.FeatureFlags
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -26,8 +25,8 @@ object InteractionUtil {
     /** An empty hand is always enabled. */
     fun PlaySession.enabled(stack: ItemStack?) = stack == null || FeatureFlags.visible(ITEM_REGISTRY, stack.item.identifier, features)
 
-    /** Steering a boat keeps the hands busy (physics/vehicles 12). */
+    /** Attacking and item use are blocked while the hands are busy steering a boat with the movement keys from the previous ride tick. */
     fun LocalPlayerEntity.canInteract(): Boolean {
-        return !handsBusy && (attachment.vehicle !is InputSteerable || input.isEmpty())
+        return !handsBusy
     }
 }

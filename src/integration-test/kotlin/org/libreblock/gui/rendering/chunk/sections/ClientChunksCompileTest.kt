@@ -159,4 +159,35 @@ class ClientChunksCompileTest {
         assertEquals(queue.poll(camera)!!.payload, "new")
         assertNull(queue.poll(camera))
     }
+
+    fun `resorts are taken like rebuilds and count against the quota`() {
+        val queue = SectionCompileQueue<String>()
+        val origin = Vec3d(0.5, 0.5, 0.5)
+        fun at(distance: Int) = SectionPosition(distance, 0, 0)
+        queue.add(at(100), true, "initial")
+        queue.resort(at(30), "resort 30") {}
+        queue.add(at(20), false, "rebuild 20")
+        queue.resort(at(10), "resort 10") {}
+        assertEquals(queue.poll(origin)!!.payload, "resort 10"); assertEquals(queue.quota, 1)
+        assertEquals(queue.poll(origin)!!.payload, "rebuild 20"); assertEquals(queue.quota, 0)
+        assertEquals(queue.poll(origin)!!.payload, "initial"); assertEquals(queue.quota, 2)
+        assertEquals(queue.poll(origin)!!.payload, "resort 30")
+    }
+
+    fun `creating a build cancels the pending resort`() {
+        val queue = SectionCompileQueue<String>()
+        queue.resort(SectionPosition(1, 4, 0), "resort") {}
+        queue.add(SectionPosition(1, 4, 0), false, "build")
+        assertEquals(queue.poll(camera)!!.payload, "build")
+        assertNull(queue.poll(camera))
+    }
+
+    fun `a resort replaces the pending resort but keeps the pending build`() {
+        val queue = SectionCompileQueue<String>()
+        queue.add(SectionPosition(1, 4, 0), false, "build")
+        queue.resort(SectionPosition(1, 4, 0), "old") {}
+        queue.resort(SectionPosition(1, 4, 0), "new") {}
+        assertEquals(listOf(queue.poll(camera)!!.payload, queue.poll(camera)!!.payload), listOf("build", "new"))
+        assertNull(queue.poll(camera))
+    }
 }

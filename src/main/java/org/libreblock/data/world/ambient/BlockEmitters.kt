@@ -34,11 +34,13 @@ import org.libreblock.data.registries.particle.data.BlockParticleData
 import org.libreblock.data.registries.particle.data.CodecParticleData
 import org.libreblock.data.registries.particle.data.DustParticleData
 import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.data.world.audio.EntityFollowingSound
 import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.data.world.environment.Precipitation
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.gui.rendering.tint.TintedBlock
+import java.util.Random
 import kotlin.math.abs
 import kotlin.math.floor
 
@@ -442,10 +444,10 @@ object BlockEmitters {
 
     private fun dryVegetation(emit: AmbientEmit) = emit.inTag(emit.neighbour(0, -1, 0), TRIGGERS_DRY) && emit.inTag(emit.neighbour(0, -2, 0), TRIGGERS_DRY)
 
-    private fun dryGrass(emit: AmbientEmit) = with(emit) {
-        if (random.nextInt(200) != 0 || !dryVegetation(emit)) return
-        val player = session.player.physics.position
-        sound(minecraft("block.dry_grass.ambient"), player.x, player.y, player.z, category = SoundCategories.AMBIENT)
+    private fun dryGrass(emit: AmbientEmit) {
+        if (emit.random.nextInt(200) != 0 || !dryVegetation(emit)) return
+        val sound = EntityFollowingSound(minecraft("block.dry_grass.ambient"), SoundCategories.AMBIENT, 1.0f, 1.0f, emit.session.player, Random(emit.shared.nextLong()))
+        emit.session.world.audio?.play(sound)
     }
 
     private fun deadBush(emit: AmbientEmit) = with(emit) {

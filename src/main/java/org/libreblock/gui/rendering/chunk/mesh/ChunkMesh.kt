@@ -30,17 +30,24 @@ class ChunkMesh(
     var state = MeshStates.PREPARING
         private set
     var pointOfView: SectionPosition? = null
+    /** Render thread: counts the resorts requested for this mesh, so a resort that finishes after a newer one is dropped */
+    var sortTicket = 0
     var fadeStart = 0L
 
     /** Texel offset of the baked-quad table */
     val quads get() = faces * TerrainPacking.FACE_TEXELS
 
-    /** Sorts the translucent faces back to front for a camera at [x], [y], [z] relative to the section origin */
-    fun resort(x: Float, y: Float, z: Float) {
-        val centres = centres ?: return
-        val records = records ?: return
+    /** The translucent face records back to front for a camera at [x], [y], [z] relative to the section origin */
+    fun sort(x: Float, y: Float, z: Float): IntArray? {
+        val centres = centres ?: return null
+        val records = records ?: return null
+        return TranslucentSorting.records(TranslucentSorting.order(centres, x, y, z), records)
+    }
+
+    /** Writes face records from [sort], unless the mesh is no longer loaded */
+    fun upload(records: IntArray) {
         if (state != MeshStates.LOADED) return
-        buffer.update(0, TranslucentSorting.records(TranslucentSorting.order(centres, x, y, z), records))
+        buffer.update(0, records)
     }
 
     fun load() {

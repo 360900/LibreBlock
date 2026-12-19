@@ -113,6 +113,7 @@ class ChunkRenderer(
         val units = context.textures.static.arrayIndices()
         val textures = context.environment.profiles.rendering.textures
         if (shader.sampling) context.system.terrainSampler(units, anisotropy(textures.filtering, textures.anisotropy, context.system.maxAnisotropy))
+        if (type == ChunkMeshTypes.TRANSLUCENT) sections.uploadSorted()
         meshes.lock.locked {
             uniforms.sections(type, meshes.meshes[type.ordinal], context.camera.offset.offset, time, fade)
             if (shader.sampling) shader.rgss = textures.filtering == TextureFiltering.RGSS
@@ -158,7 +159,6 @@ class ChunkRenderer(
                 paused = false
             }
         }
-        context.camera.offset::offset.observe(this) { sections.requestReset() }
 
         context.input.bindings.register(libreblock("clear_chunk_cache"), KeyBinding(
             KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3),
@@ -236,10 +236,15 @@ class ChunkRenderer(
         sections.extract()
     }
 
+    /** Queues the resorts for this frame's camera and starts workers, so they can finish before the translucent layer draws. */
+    override fun postPrepareDraw() {
+        context.profiler("sorting") { resortTranslucent() }
+        sections.work()
+    }
+
     override fun postFrameDraw() {
         context.profiler("compiling") { sections.compile() }
-        context.profiler("sorting") { resortTranslucent() }
-        context.profiler("loading") { loadingQueue.work() }
+        context.profiler("loading") { sections.uploadSorted(); loadingQueue.work() }
         context.profiler("graph") { sections.update() }
         global.update()
         sections.work()
@@ -291,7 +296,7 @@ class ChunkRenderer(
         if (pointOfView == mesh.pointOfView && !TranslucentSorting.isAxisAligned(pointOfView)) return
         mesh.pointOfView = pointOfView
         val offset = context.camera.offset.offset
-        mesh.resort(position.x - ((mesh.section.x shl 4) - offset.x), position.y - ((mesh.section.y shl 4) - offset.y), position.z - ((mesh.section.z shl 4) - offset.z))
+        sections.resort(mesh, position.x - ((mesh.section.x shl 4) - offset.x), position.y - ((mesh.section.y shl 4) - offset.y), position.z - ((mesh.section.z shl 4) - offset.z))
     }
 
 

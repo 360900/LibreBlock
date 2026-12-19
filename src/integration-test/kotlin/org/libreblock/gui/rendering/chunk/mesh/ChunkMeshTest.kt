@@ -32,6 +32,8 @@ class ChunkMeshTest {
         return Pair(mesh, buffer)
     }
 
+    private fun ChunkMesh.resort(x: Float, y: Float, z: Float) = upload(sort(x, y, z)!!)
+
     /** the quad index of the face record at [face] */
     private fun DummyTexelBuffer.quad(face: Int) = texel(face * TerrainPacking.FACE_TEXELS + 1)[1]
 

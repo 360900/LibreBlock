@@ -69,6 +69,7 @@ import org.libreblock.data.world.WorldTestUtil.fill
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.time.WorldTime
 import org.libreblock.input.camera.PlayerMovementInput
+import org.libreblock.input.interaction.InteractionUtil.canInteract
 import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.physics.entities.living.LivingEntityPhysics
@@ -1204,6 +1205,16 @@ class VehiclesSpecIT {
         }).handle(session)
         assertVec(cart.physics().position, 5.0, 64.0, 5.0, 0.0)
         assertTrue(session.packets().filterIsInstance<MoveVehicleC2SP>().isEmpty())
+    }
+
+    fun `statement 12 only the hands-busy flag blocks attacking and item use`() {
+        val session = world()
+        val player = session.spawn(0.0, 64.0, 0.0)
+        player.attachment.vehicle = session.spawnEntity("oak_boat", Vec3d(0.0, 64.0, 0.0), id = 95) as Boat
+        player.input = PlayerMovementInput(forward = true)
+        assertTrue(player.canInteract())
+        player.handsBusy = true
+        assertFalse(player.canInteract())
     }
 
     private fun LivingEntity.travel() {

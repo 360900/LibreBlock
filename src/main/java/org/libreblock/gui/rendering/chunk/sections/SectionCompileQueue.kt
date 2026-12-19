@@ -18,7 +18,7 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.SectionPosition
 
-/** Pending section builds, polled by each worker as it frees: nearest rebuilds first, but at most [QUOTA] in a row ahead of a nearer initial build. */
+/** Pending section builds and translucency resorts, polled by each worker as it frees: nearest rebuilds first, but at most [QUOTA] in a row ahead of a nearer initial build. */
 class SectionCompileQueue<T> {
     private val tasks = ArrayList<Task<T>>()
     private val commits = Any()
@@ -36,6 +36,13 @@ class SectionCompileQueue<T> {
     fun add(position: SectionPosition, initial: Boolean, payload: T): Task<T> {
         cancel(position)
         return Task(position, initial, payload, order++).also { tasks += it }
+    }
+
+    /** Queues a translucency resort, taken like a rebuild; it replaces the section's pending resort. */
+    @Synchronized
+    fun resort(position: SectionPosition, payload: T, sort: () -> Unit): Task<T> {
+        for (task in tasks) if (task.position == position && task.sort != null) task.cancelled = true
+        return Task(position, false, payload, order++, sort).also { tasks += it }
     }
 
     @Synchronized
@@ -86,7 +93,7 @@ class SectionCompileQueue<T> {
         return true
     }
 
-    class Task<T>(val position: SectionPosition, val initial: Boolean, val payload: T, val order: Long) {
+    class Task<T>(val position: SectionPosition, val initial: Boolean, val payload: T, val order: Long, val sort: (() -> Unit)? = null) {
         @Volatile
         var cancelled = false
 

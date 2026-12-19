@@ -16,7 +16,6 @@ package org.libreblock.physics.parts.input
 import org.libreblock.data.registries.blocks.base.BlockBase
 import org.libreblock.data.registries.effects.movement.MovementEffect
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
-import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.physics.PhysicsConstants
 import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.physics.entities.living.LivingEntityPhysics
@@ -48,7 +47,7 @@ object InputPhysics {
         val levitation = entity.effects[MovementEffect.Levitation]
         if (levitation != null) return velocity + (0.05 * (levitation.amplifier + 1) - velocity) * 0.2
         if (entity.session.world.chunks[getOnPosition(EntityPhysics.FRICTION_OFFSET).chunkPosition] != null) return velocity - gravity
-        return if (position.y > BlockPosition.MIN_Y) -0.1 else 0.0
+        return if (position.y > entity.session.world.dimension.minY) -0.1 else 0.0
     }
 
     fun LivingEntityPhysics<*>.travelNormal(input: MovementInput) {

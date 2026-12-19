@@ -35,6 +35,7 @@ import org.libreblock.gui.rendering.RenderConstants
 import org.libreblock.gui.rendering.camera.frustum.FrustumCulling
 import org.libreblock.gui.rendering.camera.frustum.FrustumResults
 import org.libreblock.gui.rendering.chunk.ChunkRenderer
+import org.libreblock.gui.rendering.chunk.mesh.ChunkMesh
 import org.libreblock.gui.rendering.chunk.mesh.cache.ChunkMeshCache
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
 import java.util.concurrent.ConcurrentHashMap
@@ -67,6 +68,7 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
     /** Builds carry the monotonic ns of their scheduling, the compile start of their mesh. */
     val queue = SectionCompileQueue<Long>()
     private val running = ConcurrentHashMap<SectionPosition, SectionCompileQueue.Task<Long>>()
+    private val sorted = ConcurrentLinkedQueue<() -> Unit>()
     private val workers = AtomicInteger()
     val maxWorkers = maxOf(minOf(Runtime.getRuntime().availableProcessors() - 1, DefaultThreadPool.threadCount - 1), 1)
     val freeWorkers get() = maxWorkers - workers.get()
@@ -232,6 +234,20 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
         selection.clear()
     }
 
+    /** Queues a resort of [mesh] for a camera at [x], [y], [z] relative to its section; [uploadSorted] writes the sorted records once a worker finished them. */
+    fun resort(mesh: ChunkMesh, x: Float, y: Float, z: Float) {
+        val ticket = ++mesh.sortTicket
+        queue.resort(mesh.section, MonotonicClock.nanos) {
+            val records = mesh.sort(x, y, z) ?: return@resort
+            sorted += { if (mesh.sortTicket == ticket) mesh.upload(records) }
+        }
+    }
+
+    /** Render thread: uploads every finished resort, skipping those a newer resort of the same mesh superseded. */
+    fun uploadSorted() {
+        while (true) (sorted.poll() ?: return)()
+    }
+
     /** Starts workers while builds are queued; each worker polls the queue as it frees. */
     fun work() {
         while (true) {
@@ -245,9 +261,9 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
     private fun poll() {
         try {
             while (renderer.loadingQueue.size < renderer.loadingQueue.max) {
-                val task = synchronized(queue) { queue.poll(camera)?.also { running.put(it.position, it)?.cancelled = true } } ?: break
+                val task = synchronized(queue) { queue.poll(camera)?.also { if (it.sort == null) running.put(it.position, it)?.cancelled = true } } ?: break
                 try {
-                    build(task)
+                    if (task.sort != null) task.sort.invoke() else build(task)
                 } catch (error: Throwable) {
                     if (!ClientCrashes.enabled) throw error
                     ClientCrashes.record("Batching sections", error)

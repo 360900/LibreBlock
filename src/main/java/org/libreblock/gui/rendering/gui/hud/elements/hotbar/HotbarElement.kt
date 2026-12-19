@@ -328,7 +328,7 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         is WaypointS2CP.Data.Position -> {
             val entity = (waypoint.identity as? UUID)?.let { session.world.entities[it] }
             val info = entity?.renderInfo
-            HudSpec.positionTarget(data.position, entity?.physics?.position, info?.previousPosition, if (entity != null && frozen(entity)) 1.0f else session.world.environment.partial, entity?.eyeHeight ?: 0.0f)
+            HudSpec.positionTarget(data.position, entity?.physics?.position, info?.previousPosition, if (entity != null && frozen(entity)) 1.0f else session.ticker.timer.unfrozen(), entity?.eyeHeight ?: 0.0f)
         }
 
         is WaypointS2CP.Data.Chunk -> Vec3d(data.chunk.x * 16 + 8.5, eye.y.toInt() + 0.5, data.chunk.y * 16 + 8.5)

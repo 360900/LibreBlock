@@ -23,6 +23,11 @@ import org.libreblock.data.registries.blocks.types.building.stone.StoneBlock
 import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
 import org.libreblock.data.registries.blocks.types.fluid.water.BubbleColumnBlock
 import org.libreblock.data.registries.blocks.types.pixlyzer.PixLyzerBlock
+import org.libreblock.data.registries.dimension.DimensionProperties
+import org.libreblock.data.world.environment.AttributeModifier
+import org.libreblock.data.world.environment.DimensionEnvironment
+import org.libreblock.data.world.environment.EnvironmentAttributes
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.test.IT
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -104,5 +109,13 @@ class WaterFluidTest {
 
     fun `no match with lava`() {
         assertFalse(water.matches(lava))
+    }
+
+    fun `lava flow scale follows the fast lava attribute`() {
+        val session = createSession()
+        session.world.dimension = DimensionProperties()
+        assertEquals(lava.getVelocityMultiplier(session), 0.0023333333333333335)
+        session.world.dimension = DimensionProperties(environment = DimensionEnvironment(attributes = mapOf(EnvironmentAttributes.FAST_LAVA to AttributeModifier.Override(true))))
+        assertEquals(lava.getVelocityMultiplier(session), 0.007)
     }
 }

@@ -15,6 +15,7 @@ package org.libreblock.data.world.ambient
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.assets.IntegratedAssets
+import org.libreblock.data.SoundCategories
 import org.libreblock.data.builtin.CorePackTable
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.EndGatewayBlockEntity
@@ -33,6 +34,7 @@ import org.libreblock.data.registries.particle.data.DustParticleData
 import org.libreblock.data.world.environment.AttributeMap
 import org.libreblock.data.world.environment.DimensionEnvironment
 import org.libreblock.data.world.WorldTestUtil.initialize
+import org.libreblock.data.world.audio.EntityFollowingSound
 import org.libreblock.data.world.biome.source.DummyBiomeSource
 import org.libreblock.data.world.environment.EnvironmentInput
 import org.libreblock.data.world.positions.BlockPosition
@@ -44,6 +46,7 @@ import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
 import org.libreblock.tags.TagManager
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.*
@@ -260,6 +263,21 @@ class AmbientDisplayTest {
         assertEquals(draws(), 2)
         assertEquals(draws(BlockPosition(48, 64, 0)), 1, "unloaded chunk")
         assertEquals(draws(BlockPosition(0, session.world.dimension.maxY, 0)), 1, "out of world")
+    }
+
+    fun `dry grass ambient follows the local player`() {
+        val (session, _) = session()
+        val audio = session.world.audio as LevelEventTestUtil.Audio
+        val sand = util.customState("sand")
+        tags(session, "triggers_ambient_desert_dry_vegetation_block_sounds" to listOf(sand))
+        session.world[origin.plusY(-1)] = sand
+        session.world[origin.plusY(-2)] = sand
+        BlockEmitters.emit(AmbientEmit(session, origin, util.customState("short_dry_grass"), Scripted(0)))
+        assertTrue(audio.played.isEmpty())
+        val sound = audio.started.single() as EntityFollowingSound
+        assertEquals(sound.sound, minecraft("block.dry_grass.ambient"))
+        assertEquals(sound.category, SoundCategories.AMBIENT)
+        assertSame(sound.entity, session.player)
     }
 
     fun `three lit candles without smoke`() {

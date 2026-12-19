@@ -20,6 +20,7 @@ import org.libreblock.data.registries.identified.AliasedIdentified
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
+import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.gui.rendering.models.fluid.fluids.LavaFluidModel
 import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.physics.entities.living.LivingEntityPhysics
@@ -31,7 +32,7 @@ open class LavaFluid(identifier: ResourceLocation = Companion.identifier) : Flui
     override val priority: Int get() = 1
 
     override fun getVelocityMultiplier(session: PlaySession): Double {
-        return if (session.world.dimension.ultraWarm) 0.007 else 0.0023333333333333335
+        return if (session.world.environment.evaluate(EnvironmentAttributes.FAST_LAVA, null)) 0.007 else 0.0023333333333333335
     }
 
     override fun travel(physics: LivingEntityPhysics<*>, input: MovementInput, gravity: Double, falling: Boolean) {

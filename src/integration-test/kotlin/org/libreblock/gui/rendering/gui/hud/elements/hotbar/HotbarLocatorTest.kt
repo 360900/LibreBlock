@@ -25,6 +25,9 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.player.local.ExperienceCondition
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.entities.player.RemotePlayerEntity
+import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.RGBAColor
@@ -232,6 +235,36 @@ class HotbarLocatorTest {
             session.world.ticks.state(20.0f, true)
             session.world.ticks.tick()
             assertLocator(render(hotbar), data, zombie, eye, 1.0f)
+        }
+    }
+
+    fun `snapped player target interpolates while the level is frozen`() {
+        val session = createSession()
+        session.player.testGamemode(Gamemodes.CREATIVE)
+        val (renderer, hotbar) = renderer(session)
+        val uuid = UUID(1, 3)
+        val player = RemotePlayerEntity(session, session.registries.entityType[minecraft("player")]!!, EntityData(session), Vec3d(12.0, 64.0, 11.0), EntityRotation.EMPTY, PlayerAdditional("tracked"))
+        player.init()
+        player.physics.setOld(Vec3d(10.0, 64.0, 11.0), EntityRotation.EMPTY)
+        player.renderInfo.tick()
+        session.world.entities.add(null, uuid, player)
+        val data = WaypointS2CP.Data.Position(Vec3i(10, 64, 10))
+        session.waypoints.track(WaypointManager.Waypoint(uuid, ResourceLocation("minecraft", "default"), null, data))
+
+        val camera = renderer.context.camera
+        val eye = Vec3d(10.5, 63.0, 8.0)
+        val view = camera.view.view as FirstPersonView
+        view.eyePosition = eye
+        view.rotation = EntityRotation(0.0f, 0.0f)
+        camera.ticker.tick(0.0f, 1.0f)
+        camera.ticker.tick(0.0f, 1.0f)
+        camera.matrix.updateFov()
+
+        withTimer(TickTimer.GAME, 0.5f) {
+            session.world.ticks.state(20.0f, true)
+            session.world.ticks.tick()
+            TickTimer.GAME.frozen = true
+            assertLocator(render(hotbar), data, player, eye, 0.5f)
         }
     }
 

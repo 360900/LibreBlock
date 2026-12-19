@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import de.bixilon.kutil.concurrent.queue.Queue
 import de.bixilon.kutil.enums.inline.IntInlineSet
+import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.field
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
@@ -29,6 +30,7 @@ import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.camera.SessionCamera
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.accounts.types.test.TestAccount
+import org.libreblock.data.entities.EntityRenderInfo
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.PlayerEntity
@@ -72,9 +74,11 @@ import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
 import org.libreblock.gui.rendering.chunk.util.ChunkRendererChangeListener
 import org.libreblock.gui.rendering.framebuffer.FramebufferManager
 import org.libreblock.gui.rendering.framebuffer.world.WorldFramebuffer
+import org.libreblock.gui.rendering.input.key.manager.InputManager
 import org.libreblock.gui.rendering.light.RenderLight
 import org.libreblock.gui.rendering.models.baked.BakedModelTestUtil
 import org.libreblock.gui.rendering.models.fluid.FluidModel
+import org.libreblock.gui.rendering.renderer.renderer.RendererManager
 import org.libreblock.gui.rendering.system.base.PolygonModes
 import org.libreblock.gui.rendering.system.base.RenderSystem
 import org.libreblock.gui.rendering.system.base.buffer.frame.Framebuffer
@@ -98,6 +102,7 @@ import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.physics.entities.living.player.PlayerPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
+import org.libreblock.protocol.network.session.play.tick.SessionTicker
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.TagList
 import org.libreblock.tags.TagManager
@@ -168,6 +173,7 @@ class ChunkRendererTest {
 
     private fun ChunkRenderer.frame() {
         prepareDrawAsync()
+        postPrepareDraw()
         postFrameDraw()
     }
 
@@ -185,6 +191,8 @@ class ChunkRendererTest {
         }
         resort.invoke(renderer)
         assertEquals(built.count { it.pointOfView != null }, TranslucentSorting.budget(visible.size))
+        assertEquals(renderer.sections.queue.size, TranslucentSorting.budget(visible.size))
+        assertTrue(built.all { (it.buffer as DummyTexelBuffer).updates.isEmpty() })
     }
 
     fun `fluid and block model quads are emitted in block traversal order`() {
@@ -234,14 +242,14 @@ class ChunkRendererTest {
         val held = List(units.limit) { units.allocate() }
         val shader = DummyNativeShader(context)
         val records = IntArray(2 * TerrainPacking.FACE_INTS).apply { this[TerrainPacking.FACE_INTS + 5] = 1 }
-        fun frame(sameView: Boolean = false): DummyTexelBuffer {
+        fun frame(sameView: Boolean = false, sorted: Boolean = true): DummyTexelBuffer {
             val buffer = DummyTexelBuffer(records.copyOf())
             val mesh = ChunkMesh(buffer, SectionPosition(0, 0, 0), 2, records, floatArrayOf(3f, 0f, 0f, 5f, 0f, 0f))
             if (sameView) mesh.pointOfView = SectionPosition(0, 0, 0)
             mesh.load()
             val meshes = renderer.meshes.meshes[ChunkMeshTypes.TRANSLUCENT.ordinal]
             meshes += mesh
-            renderer.frame()
+            if (sorted) assertTrue(renderer.frames { buffer.updates.isNotEmpty() }) else renderer.frames(3)
             meshes.remove(mesh)
             mesh.unload()
             return buffer
@@ -268,7 +276,7 @@ class ChunkRendererTest {
 
         units.release(held[8])
         hud.oit = true
-        assertTrue(frame().updates.isEmpty())
+        assertTrue(frame(sorted = false).updates.isEmpty())
         assertTrue(context.transparency.active)
         assertEquals(attempts, 4)
         assertEquals(units.used, units.limit)
@@ -509,6 +517,74 @@ class ChunkRendererTest {
         assertEquals(renderer.sections.distance, 4)
         assertNull(renderer.loaded[section])
         assertTrue(renderer.frames { renderer.loaded[section] != null })
+    }
+
+    fun `camera offset change keeps the meshes and minimising unloads them until restored`() {
+        val renderer = create()
+        renderer.session::ticker.forceSet(SessionTicker(renderer.session))
+        renderer.session.player::renderInfo.forceSet(EntityRenderInfo(renderer.session.player))
+        renderer.context::input.forceSet(InputManager(renderer.context))
+        renderer.context::renderer.forceSet(RendererManager::class.java.allocate().also { RendererManager::class.java.getFieldOrNull("renderers")!!.field[it] = linkedMapOf<Any, Any>() })
+        renderer.postInit(SimpleLatch(0))
+        renderer.loadAround()
+        val section = renderer.camera()
+        renderer.place(section)
+        assertTrue(renderer.frames { renderer.loaded[section] != null })
+        val mesh = renderer.loaded[section]
+
+        val view = renderer.context.camera.view.view as FirstPersonView
+        val eye = view.eyePosition
+        view.eyePosition = Vec3d(100000.0, 64.0, 100000.0)
+        renderer.context.camera.offset.draw()
+        assertTrue(renderer.context.camera.offset.offset != BlockPosition())
+        view.eyePosition = eye
+        renderer.frames(3)
+        assertSame(renderer.loaded[section], mesh, "a camera offset change keeps the built meshes")
+
+        renderer.context.state = RenderingStates.PAUSED
+        assertNull(renderer.loaded[section], "minimising unloads the meshes")
+        renderer.context.state = RenderingStates.RUNNING
+        assertTrue(renderer.frames { renderer.loaded[section] != null }, "restoring the window rebuilds the meshes")
+    }
+
+    fun `a resort for this frame's camera is uploaded before the translucent layer draws`() {
+        val renderer = create()
+        renderer.frame()
+        val records = IntArray(2 * TerrainPacking.FACE_INTS).apply { this[TerrainPacking.FACE_INTS + 5] = 1 }
+        val buffer = DummyTexelBuffer(records.copyOf())
+        val mesh = ChunkMesh(buffer, SectionPosition(0, 0, 0), 2, records, floatArrayOf(3f, 0f, 0f, 5f, 0f, 0f))
+        mesh.load()
+        renderer.meshes.meshes[ChunkMeshTypes.TRANSLUCENT.ordinal] += mesh
+
+        // The frame's preparation queues the resort and starts workers; the translucent layer uploads what finished, without waiting for the end of the frame.
+        renderer.prepareDrawAsync()
+        renderer.postPrepareDraw()
+        var uploaded = false
+        for (i in 0 until 200) {
+            renderer.sections.uploadSorted()
+            if (buffer.updates.isNotEmpty()) { uploaded = true; break }
+            sleep(5.milliseconds)
+        }
+        assertTrue(uploaded)
+        assertEquals(buffer.data[5], 1, "farther quad first")
+    }
+
+    fun `a resort finishing after a newer one of the same mesh is dropped`() {
+        val renderer = create()
+        val records = IntArray(2 * TerrainPacking.FACE_INTS).apply { this[TerrainPacking.FACE_INTS + 5] = 1 }
+        val buffer = DummyTexelBuffer(records.copyOf())
+        val mesh = ChunkMesh(buffer, SectionPosition(0, 0, 0), 2, records, floatArrayOf(3f, 0f, 0f, 5f, 0f, 0f))
+        mesh.load()
+        val queue = renderer.sections.queue
+        renderer.sections.resort(mesh, 10.0f, 0.0f, 0.0f)
+        val stale = queue.poll(Vec3d.EMPTY)!!
+        renderer.sections.resort(mesh, 0.0f, 0.0f, 0.0f)
+        val fresh = queue.poll(Vec3d.EMPTY)!!
+        fresh.sort!!.invoke()
+        stale.sort!!.invoke()
+        renderer.sections.uploadSorted()
+        assertEquals(buffer.updates.size, 1)
+        assertEquals(buffer.data[5], 1, "the newer camera sees the quad at 5 as the farther one")
     }
 
     fun `block tag change re-meshes every section`() {
