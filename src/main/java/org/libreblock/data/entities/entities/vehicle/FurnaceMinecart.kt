@@ -18,6 +18,7 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -33,8 +34,12 @@ class FurnaceMinecart(session: PlaySession, entityType: EntityType, data: Entity
     }
 
 
-    override val defaultBlock
-        get() = session.registries.block[minecraft("furnace")]?.states?.default
+    override val defaultBlock: BlockState?
+        get() {
+            val state = session.registries.block[minecraft("furnace")]?.states?.default ?: return null
+            if (!hasFuel) return state
+            return state.properties.keys.find { it.name == "lit" }?.let { state.withProperties(it to true) } ?: state
+        }
 
     @get:SynchronizedEntityData
     val hasFuel: Boolean

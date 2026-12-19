@@ -66,6 +66,7 @@ import org.libreblock.data.entities.entities.projectile.FireworkRocketEntity
 import org.libreblock.data.entities.entities.projectile.SmallFireball
 import org.libreblock.data.entities.entities.projectile.ThrownEyeOfEnder
 import org.libreblock.data.entities.entities.vehicle.ChestMinecart
+import org.libreblock.data.entities.entities.vehicle.FurnaceMinecart
 import org.libreblock.data.entities.entities.vehicle.HopperMinecart
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.EntityTestUtil
@@ -374,6 +375,10 @@ class EntityMetadataTest {
         assertEquals(fish.variant, TropicalFish.TropicalFishVariants.FLOPPER)
         fish.data[17] = 0x0601
         assertEquals(fish.variant, TropicalFish.TropicalFishVariants.KOB)
+        fish.data[17] = 0x0102
+        assertEquals(fish.variant, TropicalFish.TropicalFishVariants.KOB)
+        fish.data[17] = 0x0E010002
+        assertEquals(fish.variant, TropicalFish.TropicalFishVariants.KOB)
 
         val rabbit = EntityTestUtil.createEntity(session, Rabbit)!!
         rabbit.data[18] = 99
@@ -382,6 +387,20 @@ class EntityMetadataTest {
         assertEquals(rabbit.variant, Rabbit.RabbitVariants.BROWN)
         rabbit.data[18] = 5
         assertEquals(rabbit.variant, Rabbit.RabbitVariants.SALT)
+    }
+
+    fun `furnace minecart own block is lit while fueled`() {
+        val furnace = session.registries.block[minecraft("furnace")]!!.states.default
+        val lit = furnace.properties.keys.first { it.name == "lit" }
+        val cart = EntityTestUtil.createEntity(session, FurnaceMinecart)!!
+        assertEquals(cart.blockId, furnace)
+        cart.data[13] = true
+        assertEquals(cart.blockId, furnace.withProperties(lit to true))
+        val custom = session.registries.block[minecraft("smoker")]!!.states.default
+        cart.data[11] = custom
+        assertEquals(cart.blockId, custom)
+        cart.data[11] = furnace
+        assertEquals(cart.blockId, furnace)
     }
 
     fun `zombie villager defaults to a random profession`() {

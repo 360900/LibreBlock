@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.post
 
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.display.DisplayEntity
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.scoreboard.ScoreboardManager
 import org.libreblock.data.scoreboard.team.Team
@@ -23,17 +24,18 @@ object EntityOutline {
     const val WHITE = 0xFFFFFF
 
     /**
-     * Opaque ARGB outline colour of a glowing entity (its team colour, white without one), 0 when the entity does not glow.
+     * Opaque ARGB outline colour of a glowing entity (a display's glow colour override, else its team colour, white without one), 0 when the entity does not glow.
      */
-    fun color(glowing: Boolean, team: Team?): Int {
+    fun color(glowing: Boolean, team: Team?, override: Int = -1): Int {
         if (!glowing) return 0
-        return 0xFF000000.toInt() or ((team?.formatting?.color?.rgb ?: WHITE) and 0xFFFFFF)
+        val rgb = if (override != -1) override else team?.formatting?.color?.rgb ?: WHITE
+        return 0xFF000000.toInt() or (rgb and 0xFFFFFF)
     }
 
     fun color(entity: Entity, scoreboard: ScoreboardManager, localSpectator: Boolean = false, outlinesKeyHeld: Boolean = false): Int {
         val glowing = EntityRenderLogic.appearsGlowing(entity.hasGlowingEffect, entity is PlayerEntity, localSpectator, outlinesKeyHeld)
         if (!glowing) return 0
         val team = if (entity is PlayerEntity) entity.additional.team ?: scoreboard.getTeam(entity.additional.name) else entity.uuid?.let { scoreboard.getTeam(it.toString()) }
-        return color(true, team)
+        return color(true, team, (entity as? DisplayEntity)?.glowColorOverride ?: -1)
     }
 }

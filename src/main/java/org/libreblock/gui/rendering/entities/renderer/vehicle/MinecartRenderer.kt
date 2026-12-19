@@ -99,8 +99,6 @@ class MinecartRenderer(renderer: EntitiesRenderer, entity: AbstractMinecart) : M
     private fun displayBlock(): BlockState? {
         val state = entity.blockId ?: return null
         if (state.block.identifier == AIR) return null
-        val entity = entity
-        if (entity is FurnaceMinecart && entity.hasFuel) state.properties.keys.find { it.name == "lit" }?.let { return state.withProperties(it to true) }
         return state
     }
 
