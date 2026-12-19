@@ -111,6 +111,9 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
     private var mouse: Vec2f? = null
     private var tooltip: Pair<Any, Popper>? = null
     private var hand = false
+
+    @Volatile
+    private var queueLine: QueueLine? = null
     private var draft: String? = null
     private var restored = false
     private var setting = false
@@ -159,7 +162,19 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         cacheUpToDate = false
     }
 
-    private fun properties() = TextRenderProperties(charSpacing = CharSpacing.VERTICAL, shadow = true, scale = scale)
+    private fun properties(scale: Float = this.scale) = TextRenderProperties(charSpacing = CharSpacing.VERTICAL, shadow = true, scale = scale)
+
+    /** The drawn bounds of [pieces] in the unscaled chat-local space hits are tested in, drawn as chat draws its lines. */
+    private fun measure(pieces: List<TextComponent>) = TextLayout.bounds(BaseComponent(pieces.toMutableList<ChatComponent>()), context.font, properties(1.0f))
+
+    /** The queue line for [size] queued messages, made again when the size or the fonts change. */
+    private fun queueLine(size: Int): QueueLine {
+        val fonts = context.fontRevision
+        queueLine?.takeIf { it.size == size && it.fonts == fonts }?.let { return it }
+        val text = queueText(size)
+        val pieces = visual(ChatWrapper.flatten(text))
+        return QueueLine(size, fonts, text, pieces, measure(pieces)).also { queueLine = it }
+    }
 
     private fun advance(codePoint: Int, style: TextComponent) = TextLayout.wrapAdvance(context.font, style, codePoint)
 
@@ -321,8 +336,8 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         var hovered: TextComponent? = null
         var pointed: TextComponent? = null
         val shift = guiRenderer.isKeyDown(ModifierKeys.SHIFT)
-        fun hover(pieces: List<TextComponent>, textTop: Int) {
-            if (mouse != null) hits(pieces, mouse.x, mouse.y - textTop) { if (it.hoverEvent != null) hovered = it; if (ChatLayout.clickable(it, shift)) pointed = it }
+        fun hover(pieces: List<TextComponent>, bounds: () -> TextLayout.Bounds, textTop: Int) {
+            if (mouse != null) hits(pieces, bounds(), mouse.x, mouse.y - textTop) { if (it.hoverEvent != null) hovered = it; if (ChatLayout.clickable(it, shift)) pointed = it }
         }
 
         val page = synchronized(log) { (0 until linesPerPage).mapNotNull { index -> log.lines.getOrNull(log.scroll + index)?.let { Pair(index, it) } } }
@@ -343,7 +358,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
             val textTop = entryBottom - textOffset
             val textAlpha = ChatLayout.alpha(alpha, textOpacity)
             if (textAlpha > 0) canvas.element(line.content.element, line.content.indent, textTop.toFloat(), textAlpha / 255.0f)
-            hover(line.content.pieces, textTop)
+            hover(line.content.pieces, { lineBounds(line.content) }, textTop)
             val tag = line.entry.tag ?: continue
             canvas.fill(-4, entryTop, -2, entryBottom, HudCanvas.alpha(textAlpha, tag.indicator))
             if (mouse == null) continue
@@ -358,9 +373,9 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
             if (line.last) hoveringMessage = false
         }
         if (showQueue) {
-            val text = queueText(queue)
-            canvas.text(text, 0, bottom + 1, HudCanvas.alpha(ChatLayout.queueAlpha(textOpacity)))
-            hover(visual(ChatWrapper.flatten(text)), bottom + 1)
+            val queueLine = queueLine(queue)
+            canvas.text(queueLine.text, 0, bottom + 1, HudCanvas.alpha(ChatLayout.queueAlpha(textOpacity)))
+            hover(queueLine.pieces, { queueLine.bounds }, bottom + 1)
         }
         val suggestion = if (active) this.mouse?.let { input.rowAt(it, INPUT_LEFT) } else null
         updateCursor(pointed, suggestion != null)
@@ -382,11 +397,13 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
     }
 
     /** The pieces of the glyphs hit at ([x], [y]) in chat-local coordinates, [y] from the text top. */
-    private fun hits(pieces: List<TextComponent>, x: Float, y: Float, action: (TextComponent) -> Unit) = ChatLayout.hits(pieces, x, y, { piece, codePoint ->
+    private fun hits(pieces: List<TextComponent>, bounds: TextLayout.Bounds, x: Float, y: Float, action: (TextComponent) -> Unit) = ChatLayout.hits(pieces, x, y, bounds, { piece, codePoint ->
         val font = context.font.resolve(piece.font)
         val glyph = context.font.glyph(piece, codePoint, font)
         if (FormattingCodes.OBFUSCATED in piece.formatting) context.font.obfuscate(piece, font, codePoint, glyph) else glyph
     }, action)
+
+    private fun lineBounds(line: Line) = line.bounds(context.fontRevision, ::measure)
 
     /** The style of the last hit glyph a click acts on. */
     private fun clickedStyle(position: Vec2f, shift: Boolean): TextComponent? {
@@ -400,9 +417,9 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         var style: TextComponent? = null
         val accept = { it: TextComponent -> if (ChatLayout.clickable(it, shift)) style = it }
         val page = synchronized(log) { (0 until linesPerPage).mapNotNull { log.lines.getOrNull(log.scroll + it) } }
-        for (index in page.indices.reversed()) hits(page[index].content.pieces, x, y - (bottom - index * entry - textOffset), accept)
+        for (index in page.indices.reversed()) page[index].content.let { hits(it.pieces, lineBounds(it), x, y - (bottom - index * entry - textOffset), accept) }
         val queue = session?.chat?.queue?.size ?: 0
-        if (queue > 0 && page.isNotEmpty()) hits(visual(ChatWrapper.flatten(queueText(queue))), x, y - bottom - 1, accept)
+        if (queue > 0 && page.isNotEmpty()) queueLine(queue).let { hits(it.pieces, it.bounds, x, y - bottom - 1, accept) }
         return style
     }
 
@@ -760,7 +777,19 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
     }
 
     /** A wrapped line: [pieces] in display order for hit testing, [element] draws the text after the [indent] of statement 17f. */
-    class Line(val pieces: List<TextComponent>, val element: TextElement, val indent: Float = 0.0f)
+    class Line(val pieces: List<TextComponent>, val element: TextElement, val indent: Float = 0.0f) {
+        @Volatile
+        private var bounds: Pair<Int, TextLayout.Bounds>? = null
+
+        /** The drawn bounds of [pieces], measured by [measure] once per font revision [fonts]. */
+        fun bounds(fonts: Int, measure: (List<TextComponent>) -> TextLayout.Bounds): TextLayout.Bounds {
+            bounds?.takeIf { it.first == fonts }?.let { return it.second }
+            return measure(pieces).also { bounds = Pair(fonts, it) }
+        }
+    }
+
+    /** The queue notice for [size] queued messages laid out with the fonts of revision [fonts]: [pieces] in display order and their drawn [bounds]. */
+    private class QueueLine(val size: Int, val fonts: Int, val text: ChatComponent, val pieces: List<TextComponent>, val bounds: TextLayout.Bounds)
 
     companion object : HUDBuilder<LayoutedGUIElement<ChatElement>>, GUIBuilder<LayoutedGUIElement<ChatElement>> {
         override val identifier = libreblock("chat_hud")

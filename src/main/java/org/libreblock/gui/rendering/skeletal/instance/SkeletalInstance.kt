@@ -85,7 +85,7 @@ class SkeletalInstance(
     }
 
     /** A texture drawn in place of the mesh's own; [scale] maps the mesh's layer uv into its layer. */
-    class TextureOverride(val texture: ShaderTexture, val scale: Vec2f)
+    class TextureOverride(val texture: ShaderTexture, val scale: Vec2f, val offset: Vec2f = Vec2f(0.0f, 0.0f))
 
     /**
      * Draws lit by [light], tinted by [tint] and mixed with the packed [overlay] texel (rendering/shaders-core rules 23 and 27). [glint] holds the
@@ -112,7 +112,10 @@ class SkeletalInstance(
         shader.overlay = OverlayTexture.color(if (eyes || swirl != null) OverlayTexture.NO_OVERLAY else overlay)
         shader.glint = glint
         shader.texture = texture?.texture?.shaderId ?: LightmapSkeletalShader.NO_TEXTURE
-        if (texture != null) shader.textureScale = texture.scale
+        if (texture != null) {
+            shader.textureScale = texture.scale
+            shader.textureOffset = texture.offset
+        }
         shader.dissolve = dissolve?.texture?.shaderId ?: LightmapSkeletalShader.NO_TEXTURE
         if (dissolve != null) shader.dissolveScale = dissolve.scale
         shader.swirl(swirl ?: scroll, eyes)

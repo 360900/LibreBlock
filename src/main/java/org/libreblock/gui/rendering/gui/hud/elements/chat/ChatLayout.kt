@@ -14,6 +14,7 @@
 
 package org.libreblock.gui.rendering.gui.hud.elements.chat
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.commands.CommandCheck
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.events.click.ClickEvent
@@ -48,8 +49,9 @@ object ChatLayout {
 
     fun tooltipWidth(guiWidth: Int) = maxOf(guiWidth / 2, TOOLTIP_MIN_WIDTH)
 
-    /** Calls [action] with the piece of every glyph of [pieces] hit at ([x], [y]), in drawing order. */
-    fun hits(pieces: List<TextComponent>, x: Float, y: Float, glyph: (TextComponent, Int) -> CodePointRenderer, action: (TextComponent) -> Unit) {
+    /** Calls [action] with the piece of every glyph of [pieces] hit at ([x], [y]), in drawing order; nothing is hit outside the drawn [bounds]. */
+    fun hits(pieces: List<TextComponent>, x: Float, y: Float, bounds: TextLayout.Bounds, glyph: (TextComponent, Int) -> CodePointRenderer, action: (TextComponent) -> Unit) {
+        if (Vec2f(x, y) !in bounds) return
         var pen = 0.0f
         for (piece in pieces) {
             val bold = FormattingCodes.BOLD in piece.formatting

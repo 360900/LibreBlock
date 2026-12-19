@@ -126,6 +126,10 @@ open class TextElement private constructor(
     private var empty: Boolean = isEmpty(source.component)
     private var shape: Shape? = null
     private var layoutText: ChatComponent = EmptyComponent
+
+    /** The drawn bounds of [layoutText] at the origin, measured at the first hit test after each layout */
+    @Volatile
+    private var drawnBounds: TextLayout.Bounds? = null
     private var obfuscated = false
     private var objects = false
     private var fonts = -1
@@ -228,6 +232,7 @@ open class TextElement private constructor(
         objects = !empty && TextLayout.pieces(layout).any { it is ObjectComponent }
         _size = MVec2f(info.size).withBackgroundSize().unsafe
         this._info = info
+        drawnBounds = null
     }
 
     override fun forceSilentApply() {
@@ -355,10 +360,11 @@ open class TextElement private constructor(
         return null
     }
 
-    /** The style of the last glyph whose hit area contains [position], and [position] relative to the start of that style's piece */
+    /** The style of the last glyph whose hit area contains [position] inside the drawn bounds, and [position] relative to the start of that style's piece */
     fun getTextComponentAt(position: Vec2f): Pair<TextComponent, Vec2f>? {
         val info = this.info
         val properties = this.properties
+        if (empty || position !in drawnBounds(info)) return null
         val (line, y) = info.getLineAt(properties.lineHeight, properties.lineSpacing, position.y) ?: return null
         val scale = properties.scale
         val x = (position.x - properties.alignment.getOffset(info.size.x, line.width)) / scale
@@ -382,6 +388,12 @@ open class TextElement private constructor(
             }
         }
         return hit
+    }
+
+    /** The cached drawn bounds of the current layout, measured into a fresh copy of [info]'s limits so the drawn [info] is left alone */
+    private fun drawnBounds(info: TextRenderInfo): TextLayout.Bounds {
+        drawnBounds?.let { return it }
+        return TextLayout.bounds(layoutText, context.font, properties, info.maxSize).also { drawnBounds = it }
     }
 
     override fun toString(): String {

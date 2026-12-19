@@ -31,6 +31,7 @@ import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.font.types.FontType
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
+import org.libreblock.protocol.protocol.ProtocolDefinition
 
 object TextComponentRenderer : ChatComponentRenderer<TextComponent> {
     const val REPLACEMENT = 0xFFFD
@@ -107,7 +108,7 @@ object TextComponentRenderer : ChatComponentRenderer<TextComponent> {
         val underlined = FormattingCodes.UNDERLINED in formatting
         val draw = consumer != null && properties.fallbackColor.alpha != 0
         val rightToLeft = text is VisualTextComponent && text.rightToLeft
-        val indexed = text is VisualTextComponent || fontManager.language().let { it != null && !it.preReload } || text.raw.let { it == null || it.startsWith(message) }
+        val indexed = text is VisualTextComponent || fontManager.language().let { it != null && !it.preReload } || text.raw.let { it == null || it.isNotEmpty() && it[0] != ProtocolDefinition.TEXT_COMPONENT_FORMATTING_PREFIX }
         val scale = properties.scale
 
         val outline = properties.outline

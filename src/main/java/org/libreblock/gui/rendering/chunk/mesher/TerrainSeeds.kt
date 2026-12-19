@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.chunk.mesher
 
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.survival.BlockSurvival
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.chunk.mesher.light.TerrainLightUtil.property
 
@@ -24,10 +25,11 @@ object TerrainSeeds {
     /** The position whose seed chooses the parts of [state] at [position] */
     fun seedPosition(state: BlockState, position: BlockPosition): BlockPosition {
         val block = state.block
-        if (block.identifier.namespace == "minecraft" && property(state, "half") == "upper") {
+        val path = block.identifier.path
+        if (block.identifier.namespace == "minecraft" && (path.endsWith("_door") || path in BlockSurvival.UPPER_HALVES) && property(state, "half") == "upper") {
             return position.minusY()
         }
-        if (block.identifier.path.endsWith("_bed") && property(state, "part") == "foot") {
+        if (path.endsWith("_bed") && property(state, "part") == "foot") {
             return when (property(state, "facing")) {
                 "north" -> position.minusZ()
                 "south" -> position.plusZ()

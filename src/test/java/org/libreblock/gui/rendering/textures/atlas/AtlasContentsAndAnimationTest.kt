@@ -146,4 +146,12 @@ class AtlasContentsAndAnimationTest {
         }
         assertTrue(stepsSlow in 9..10, "expected ~10 steps at 10 tps, got $stepsSlow")
     }
+
+    @Test
+    fun `animation step gate tolerates a zero or negative tick period`() {
+        val gate = AnimationStepGate()
+        assertTrue(gate.onFrame(1_000_000L, runsGameElements = true, tickPeriodNanos = 0L))
+        assertTrue(gate.onFrame(1_000_000L, runsGameElements = true, tickPeriodNanos = -5L))
+        assertFalse(gate.onFrame(0L, runsGameElements = true, tickPeriodNanos = 0L))
+    }
 }

@@ -60,6 +60,11 @@ abstract class StaticTextureArray(
     private val applied: MutableMap<TextureShader, Set<Int>> = mutableMapOf()
     private val lock = RWLock.rwlock()
 
+    /** Rises with every [unloadSession]: the textures pushed before it are freed, so whoever keeps them has to make them again */
+    @Volatile
+    var sessionGeneration = 0
+        private set
+
     /** Rises whenever textures gain, lose or change their layers */
     var revision = 0
         private set
@@ -269,32 +274,41 @@ abstract class StaticTextureArray(
     fun arrayCount(): Int = layout.size
 
     open fun unloadSession() {
-        animator.remove(session)
-        unload(session)
-        for (texture in session) {
-            pending.remove(texture)
-            other.remove(texture)
-            named.entries.removeAll { it.value === texture }
-            models.entries.removeAll { it.value === texture }
-        }
-        session.clear()
+        lock.lock()
+        sessionGeneration++
+        forget(session.toSet())
+        lock.unlock()
         refreshShaders()
     }
 
     open fun unloadAtlas() {
         lock.lock()
-        animator.remove(atlasTextures)
-        unload(atlasTextures)
-        for (texture in atlasTextures) {
+        forget(atlasTextures.toSet())
+        lock.unlock()
+        refreshShaders()
+    }
+
+    /** Frees the layers of [textures], which no name finds any more; on the render thread. */
+    fun remove(textures: Set<Texture>) {
+        if (textures.isEmpty()) return
+        lock.lock()
+        forget(textures)
+        lock.unlock()
+        refreshShaders()
+    }
+
+    /** Frees the layers of [textures] and drops them from every collection; the caller holds [lock]. */
+    private fun forget(textures: Set<Texture>) {
+        animator.remove(textures)
+        unload(textures)
+        for (texture in textures) {
             pending.remove(texture)
             other.remove(texture)
             named.entries.removeAll { it.value === texture }
             models.entries.removeAll { it.value === texture }
             session.remove(texture)
+            atlasTextures.remove(texture)
         }
-        atlasTextures.clear()
-        lock.unlock()
-        refreshShaders()
     }
 
     protected open fun unload(textures: Collection<Texture>) = Unit

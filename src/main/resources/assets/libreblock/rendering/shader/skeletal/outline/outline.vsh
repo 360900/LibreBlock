@@ -28,6 +28,7 @@ out vec3 finFragmentPosition;
 
 uniform uint uTextureOverride;// the texture the draw replaced the mesh's own with (armor trims)
 uniform vec2 uTextureScale;
+uniform vec2 uTextureOffset;
 
 
 void main() {
@@ -35,6 +36,6 @@ void main() {
     if (uTextureOverride == NO_TEXTURE_OVERRIDE) {
         setTexture(vinUV, vinTexture);
     } else {
-        setTexture(vinUV * uTextureScale, uTextureOverride);
+        setTexture(vinUV * uTextureScale + uTextureOffset, uTextureOverride);
     }
 }

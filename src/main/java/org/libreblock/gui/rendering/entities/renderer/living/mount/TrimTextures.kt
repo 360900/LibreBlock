@@ -14,53 +14,137 @@
 package org.libreblock.gui.rendering.entities.renderer.living.mount
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.assets.AssetsManager
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
+import org.libreblock.gui.rendering.system.base.texture.data.TextureData
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.loader.MemoryLoader
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.atlas.MissingTexture
+import org.libreblock.gui.rendering.textures.atlas.PalettedSheets
 import org.libreblock.gui.rendering.textures.atlas.SpriteSourceRunner
 import org.libreblock.gui.rendering.textures.atlas.TextureAssetAccess
 import org.libreblock.gui.rendering.textures.atlas.TextureMetadataParser
 
 /**
- * Recoloured armor trim layers. A base image and a palette together make one texture, built the first time they are asked for and reused
- * afterwards; all of them go away with the session's textures.
+ * Recoloured armor trim layers. A base image and a palette together make one image, built the first time they are asked for and placed into a
+ * shared sheet, or its own overflow texture when larger than a sheet; a resource reload discards and frees all of them, a session unload frees
+ * them and the next request builds them again.
+ *
+ * Sheets are only written, pushed, loaded and uploaded on the render thread, in the order the images were placed: a sheet is loaded and
+ * uploaded before the next image goes into it, and nothing queued for the textures of an earlier session touches them after it was unloaded.
  */
 class TrimTextures(private val context: RenderContext) {
-    private val textures = HashMap<Pair<ResourceLocation, ResourceLocation?>, Texture>()
+    private val trims = HashMap<Pair<ResourceLocation, ResourceLocation?>, Trim>()
+    private val sheets = HashMap<ResourceLocation, Sheet>()
+    private var placer = PalettedSheets()
+    private var missing: Texture? = null
 
-    fun reload() = synchronized(textures) { textures.clear() }
+    /** The session generation of the static textures the cached trims were made for; none before the first request */
+    private var generation = -1
 
-    operator fun get(base: ResourceLocation, palette: ResourceLocation?): Texture = synchronized(textures) {
-        textures.getOrPut(Pair(base, palette)) {
-            val name = ResourceLocation(base.namespace, "paletted/${base.path}" + if (palette == null) "" else "/${palette.namespace}/${palette.path}")
-            val static = context.textures.static
-            static.create(name, mipmaps = false, loader = MemoryLoader { image(context.environment.assets, base, palette) }).also { context.queue += { static.load(null); static.upload(null) } }
+    /** The texture of a trim image and its place in it; no [slot] for the standalone missing texture. */
+    class Trim(val texture: Texture, val slot: PalettedSheets.Slot?)
+
+    private class Sheet(val texture: Texture, val buffer: RGBA8Buffer)
+
+    /** Forgets every trim and frees its textures on the render thread, after the updates already queued for them. */
+    fun reload() = synchronized(trims) {
+        val freed = sheets.values.mapTo(HashSet()) { it.texture }
+        missing?.let { freed += it }
+        forget()
+        if (freed.isNotEmpty()) context.queue += { context.textures.static.remove(freed) }
+    }
+
+    private fun forget() {
+        trims.clear()
+        sheets.clear()
+        placer = PalettedSheets()
+        missing = null
+    }
+
+    /** Forgets the trims of an earlier session, whose textures its unload already freed. */
+    private fun validate() {
+        val current = context.textures.static.sessionGeneration
+        if (current == generation) return
+        forget()
+        generation = current
+    }
+
+    /** Runs [action] on the render thread unless the session it was queued in has been unloaded since. */
+    private fun queue(action: () -> Unit) {
+        val generation = generation
+        val static = context.textures.static
+        context.queue += { if (static.sessionGeneration == generation) action() }
+    }
+
+    /** Pushes [texture] on the render thread and gives it its layer at once. */
+    private fun upload(texture: Texture, prepare: () -> Unit = {}) = queue {
+        prepare()
+        val static = context.textures.static
+        static.push(texture)
+        static.load(null)
+        static.upload(null)
+    }
+
+    private fun missing() = missing ?: Texture(MemoryLoader { MissingTexture.createImage() }, 0).also {
+        missing = it
+        upload(it)
+    }
+
+    operator fun get(base: ResourceLocation, palette: ResourceLocation?): Trim = synchronized(trims) {
+        validate()
+        trims.getOrPut(Pair(base, palette)) {
+            val image = image(context.environment.assets, base, palette) ?: return@getOrPut Trim(missing(), null)
+            val slot = placer.place(image.size.x, image.size.y)
+            val existing = sheets[slot.texture]
+            if (existing != null) {
+                queue {
+                    existing.buffer.put(image, Vec2i(0, 0), Vec2i(slot.x, slot.y), image.size)
+                    if (existing.texture.uploaded) {
+                        // the upload let go of the data
+                        existing.texture.data = TextureData(existing.buffer)
+                        context.textures.static.update(existing.texture)
+                    }
+                }
+                return@getOrPut Trim(existing.texture, slot)
+            }
+            val buffer = RGBA8Buffer(Vec2i(slot.textureWidth, slot.textureHeight))
+            val texture = Texture(MemoryLoader { buffer }, 0)
+            sheets[slot.texture] = Sheet(texture, buffer)
+            upload(texture) { buffer.put(image, Vec2i(0, 0), Vec2i(slot.x, slot.y), image.size) }
+            Trim(texture, slot)
         }
     }
 
     /** The trim texture in place of the [layer] texture its model was built with; null until both hold a layer. */
     fun override(trim: MountEquipment.TrimTexture): SkeletalInstance.TextureOverride? {
-        val texture = this[trim.base, trim.palette].takeIf { it.uploaded } ?: return null
+        val prepared = this[trim.base, trim.palette]
+        val texture = prepared.texture.takeIf { it.uploaded } ?: return null
         val layer = context.textures.static[trim.layer]?.takeIf { it.uploaded } ?: return null
-        val end = texture.transformUV(Vec2f(1.0f, 1.0f))
-        val from = layer.transformUV(Vec2f(1.0f, 1.0f))
-        return SkeletalInstance.TextureOverride(texture, Vec2f(end.x / from.x, end.y / from.y))
+        return override(texture, prepared.slot, texture.transformUV(Vec2f(1.0f, 1.0f)), layer.transformUV(Vec2f(1.0f, 1.0f)))
     }
 
     companion object {
+        /** Maps the uv of a mesh drawn with a layer whose (1, 1) is [from] into [slot] of [texture], whose (1, 1) is [end]; without a slot the uv keeps its fraction. */
+        fun override(texture: ShaderTexture, slot: PalettedSheets.Slot?, end: Vec2f, from: Vec2f): SkeletalInstance.TextureOverride {
+            if (slot == null) return SkeletalInstance.TextureOverride(texture, Vec2f(end.x / from.x, end.y / from.y))
+            val start = Vec2f(slot.u(0.0f), slot.v(0.0f))
+            return SkeletalInstance.TextureOverride(texture, Vec2f(end.x * (slot.u(1.0f) - start.x) / from.x, end.y * (slot.v(1.0f) - start.y) / from.y), Vec2f(end.x * start.x, end.y * start.y))
+        }
+
         fun palette(id: ResourceLocation) = ResourceLocation(id.namespace, "textures/palettes/${id.path}.png")
 
         /**
          * The image of [base], recoloured from its base palette to [palette]. It stays as it is without a palette, without a `palette`
-         * metadata section, with a palette file missing or with palettes of different sizes; a missing base image gives the missing texture.
+         * metadata section, with a palette file missing or with palettes of different sizes; null when the base image cannot be read.
          */
-        fun image(assets: AssetsManager, base: ResourceLocation, palette: ResourceLocation?): RGBA8Buffer {
-            val resource = TextureAssetAccess.getTopWithMeta(assets, base) ?: return MissingTexture.createImage()
+        fun image(assets: AssetsManager, base: ResourceLocation, palette: ResourceLocation?): RGBA8Buffer? {
+            val resource = TextureAssetAccess.getTopWithMeta(assets, base) ?: return null
             val image = TextureAssetAccess.decodePngRgba(resource.data)
             if (palette == null) return image
             val key = TextureMetadataParser.parsePaletteSection(resource.meta)?.basePalette ?: return image

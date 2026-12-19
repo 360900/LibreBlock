@@ -20,6 +20,7 @@ import org.libreblock.data.registries.blocks.properties.Halves
 import org.libreblock.data.registries.blocks.settings.BlockSettings
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.types.Block
+import org.libreblock.data.registries.blocks.types.building.StairsBlock
 import org.libreblock.data.registries.blocks.types.properties.size.DoubleSizeBlock
 import org.libreblock.data.registries.dimension.CardinalLight
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -95,7 +96,7 @@ class TerrainLightUtilTest {
     }
 
     @Test
-    fun `double plants use the y of their lower half for the seed`() {
+    fun `doors and double plants use the y of their lower half for the seed`() {
         fun state(id: String) = BlockState(TestBlock(id), mapOf(DoubleSizeBlock.HALF to Halves.UPPER), IntInlineSet())
         val position = BlockPosition(10, 65, 10)
         assertEquals(BlockPosition(10, 64, 10), TerrainSeeds.seedPosition(state("tall_seagrass"), position))
@@ -104,6 +105,9 @@ class TerrainLightUtilTest {
         assertEquals(BlockPosition(10, 64, 10), TerrainSeeds.seedPosition(state("pitcher_crop"), position))
         assertEquals(BlockPosition(10, 64, 10), TerrainSeeds.seedPosition(BlockState(TestBlock("tall_grass"), mapOf(DoubleSizeBlock.HALF to Halves.UPPER), IntInlineSet()), position))
         assertEquals(BlockPosition(10, 65, 10), TerrainSeeds.seedPosition(BlockState(TestBlock("tall_seagrass"), mapOf(DoubleSizeBlock.HALF to Halves.LOWER), IntInlineSet()), position))
+        assertEquals(BlockPosition(10, 64, 10), TerrainSeeds.seedPosition(state("oak_door"), position))
+        assertEquals(BlockPosition(10, 65, 10), TerrainSeeds.seedPosition(BlockState(TestBlock("oak_stairs"), mapOf(StairsBlock.HALF to Halves.UPPER), IntInlineSet()), position))
+        assertEquals(BlockPosition(10, 65, 10), TerrainSeeds.seedPosition(BlockState(TestBlock("oak_trapdoor"), mapOf(StairsBlock.HALF to Halves.UPPER), IntInlineSet()), position))
     }
 
     private class TestBlock(id: String) : Block(minecraft(id), BlockSettings(Versions.AUTOMATIC))

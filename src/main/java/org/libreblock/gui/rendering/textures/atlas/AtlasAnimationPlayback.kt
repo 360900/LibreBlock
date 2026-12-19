@@ -167,9 +167,10 @@ class AnimationStepGate {
      */
     fun onFrame(deltaNanos: Long, runsGameElements: Boolean, tickPeriodNanos: Long = 50_000_000L): Boolean {
         if (deltaNanos > 0L) accumulatedNanos += deltaNanos
-        val ticksDue = accumulatedNanos / tickPeriodNanos
+        val period = tickPeriodNanos.coerceAtLeast(1L)
+        val ticksDue = accumulatedNanos / period
         if (ticksDue <= 0L) return false
-        accumulatedNanos %= tickPeriodNanos
+        accumulatedNanos %= period
         return runsGameElements
     }
 }

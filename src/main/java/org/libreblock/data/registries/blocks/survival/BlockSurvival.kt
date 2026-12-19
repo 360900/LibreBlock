@@ -49,7 +49,7 @@ object BlockSurvival {
     private val LIQUIDS = setOf("water", "lava", "bubble_column")
     private val SAPLINGS = listOf("oak", "spruce", "birch", "jungle", "acacia", "cherry", "dark_oak", "pale_oak", "poplar").map { "${it}_sapling" }
     private val DOUBLE_FLOWERS = setOf("sunflower", "lilac", "rose_bush", "peony", "tall_grass", "large_fern", "pitcher_plant")
-    private val UPPER_HALVES = DOUBLE_FLOWERS + setOf("tall_seagrass", "small_dripleaf", "pitcher_crop")
+    val UPPER_HALVES = DOUBLE_FLOWERS + setOf("tall_seagrass", "small_dripleaf", "pitcher_crop")
     private val VEGETATION = SAPLINGS + DOUBLE_FLOWERS + listOf(
         "dandelion", "golden_dandelion", "torchflower", "poppy", "blue_orchid", "allium", "azure_bluet", "red_tulip", "orange_tulip", "white_tulip", "pink_tulip",
         "oxeye_daisy", "cornflower", "lily_of_the_valley", "open_eyeblossom", "closed_eyeblossom", "short_grass", "fern", "bush", "red_shrub", "firefly_bush",

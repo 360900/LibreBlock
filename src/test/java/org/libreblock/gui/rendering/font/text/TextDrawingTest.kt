@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.font.text
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -265,5 +266,20 @@ class TextDrawingTest {
         val quads = draw(LegacyComponentReader.parse(legacy = "§nab")).filter { !it.glyph }
         assertEquals(listOf(10.0f to 15.0f, 15.0f to 18.0f), quads.map { it.start.x to it.end.x })
         assertEquals(listOf(28.0f to 29.0f, 28.0f to 29.0f), quads.map { it.start.y to it.end.y })
+    }
+
+    @Test
+    fun `drawn bounds hold only drawn quads and rectangles`() {
+        val bounds = TextLayout.bounds(TextComponent("ab").underline(), fonts, TextRenderProperties(charSpacing = CharSpacing.VERTICAL, shadow = false))
+        assertTrue(Vec2f(-1.0f, 8.0f) in bounds)
+        assertTrue(Vec2f(7.9f, 8.9f) in bounds)
+        assertFalse(Vec2f(2.0f, 4.0f) in bounds)
+        assertFalse(Vec2f(2.0f, 9.0f) in bounds)
+    }
+
+    @Test
+    fun `extension on the glyph at raw offset 0 before the first reload`() {
+        val quads = draw(LegacyComponentReader.parse(TextComponent("").underline(), "a§xb")).filter { !it.glyph }
+        assertEquals(listOf(9.0f to 15.0f, 15.0f to 18.0f), quads.map { it.start.x to it.end.x })
     }
 }

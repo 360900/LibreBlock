@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.font.text
 
 import com.ibm.icu.text.Bidi
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.LegacyComponentReader
@@ -22,17 +23,26 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.TextVisit
 import org.libreblock.data.text.bidi.BidiUtil
 import org.libreblock.data.text.formatting.FormattingCodes
+import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
 import org.libreblock.gui.rendering.font.renderer.code.ObjectCodePointRenderer
 import org.libreblock.gui.rendering.font.renderer.code.RasterizedCodePointRenderer
+import org.libreblock.gui.rendering.font.renderer.component.ChatComponentRenderer
 import org.libreblock.gui.rendering.font.renderer.component.TextComponentRenderer
+import org.libreblock.gui.rendering.font.renderer.element.TextOffset
+import org.libreblock.gui.rendering.font.renderer.element.TextRenderInfo
+import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.font.renderer.properties.FormattingProperties.BOLD_GROW
 import org.libreblock.gui.rendering.font.renderer.properties.FormattingProperties.ITALIC_OFFSET
 import org.libreblock.gui.rendering.font.renderer.properties.FormattingProperties.ITALIC_SHEAR
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.sin
 
@@ -49,6 +59,38 @@ object TextLayout {
         val left = pen + glyph.leftBearing + shear - grow
         return x >= left && x < pen + glyph.getAdvance(bold) && y >= top - grow && y < bottom + grow + if (shadow) glyph.shadowOffset else 0.0f
     }
+
+    /** The union of the quads and rectangles a draw adds, floored and ceiled; nothing hits while it is empty. */
+    class Bounds : CharVertexConsumer {
+        private var left = Float.POSITIVE_INFINITY
+        private var top = Float.POSITIVE_INFINITY
+        private var right = Float.NEGATIVE_INFINITY
+        private var bottom = Float.NEGATIVE_INFINITY
+
+        override fun addQuad(start: Vec2f, end: Vec2f, tint: RGBAColor, options: GUIVertexOptions?) = add(start.x, start.y, end.x, end.y)
+
+        override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) {
+            add(start.x + minOf(topShift, bottomShift), start.y, end.x + maxOf(topShift, bottomShift), end.y)
+        }
+
+        private fun add(left: Float, top: Float, right: Float, bottom: Float) {
+            this.left = minOf(this.left, left)
+            this.top = minOf(this.top, top)
+            this.right = maxOf(this.right, right)
+            this.bottom = maxOf(this.bottom, bottom)
+        }
+
+        operator fun contains(position: Vec2f) = position.x >= floor(left) && position.x < ceil(right) && position.y >= floor(top) && position.y < ceil(bottom)
+    }
+
+    /** The [Bounds] of [text], already in visual order, drawn with [properties] at the origin within [maxSize]. */
+    fun bounds(text: ChatComponent, fonts: FontManager, properties: TextRenderProperties, maxSize: Vec2f = Vec2f.MAX): Bounds {
+        val info = TextRenderInfo(maxSize)
+        ChatComponentRenderer.renderVisual(TextOffset(), fonts, properties, info, null, null, text)
+        info.rewind()
+        return Bounds().also { ChatComponentRenderer.renderVisual(TextOffset(), fonts, properties, info, it, null, text) }
+    }
+
     const val LINE_HEIGHT = 9
     const val VISIT_LIMIT = 65536
     const val ELLIPSIS = "..."

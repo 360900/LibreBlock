@@ -16,14 +16,21 @@ package org.libreblock.gui.rendering.gui.hud.elements.chat
 
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.junit.jupiter.api.Test
+import org.libreblock.data.text.BaseComponent
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.events.click.CopyToClipboardClickEvent
+import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
 import org.libreblock.gui.rendering.font.renderer.code.MissingGlyph
+import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
+import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.font.types.bitmap.BitmapFontType
 import org.libreblock.gui.rendering.font.types.GlyphAtlas
 import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.font.types.empty.EmptyFontType
+import org.libreblock.gui.rendering.font.types.font.Font
+import org.libreblock.gui.rendering.font.types.font.FontProvider
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.util.KUtil.toResourceLocation
 import kotlin.test.assertEquals
@@ -35,7 +42,14 @@ class ChatHitTest {
     private val buffer = RGBA8Buffer(Vec2i(8, 8)).apply { setRGBA(4, 0, 0xFF, 0xFF, 0xFF, 0xFF) }
     private val ascii = BitmapFontType.load(buffer, GlyphAtlas(null, colored = true), BitmapFontType.Definition("font/ascii.png".toResourceLocation(), 8, 7, listOf(intArrayOf('A'.code))), MissingGlyph.create(null))
     private val glyph = ascii['A'.code]!!
-    private val space = EmptyFontType.of(' '.code to 4.0f)[' '.code]!!
+    private val spaces = EmptyFontType.of(' '.code to 4.0f)
+    private val space = spaces[' '.code]!!
+    private val fonts = FontManager(Font(listOf(FontProvider(ascii), FontProvider(spaces)), MissingGlyph.create(null)))
+
+    private fun hits(pieces: List<TextComponent>, x: Float, y: Float, action: (TextComponent) -> Unit) {
+        val bounds = TextLayout.bounds(BaseComponent(pieces.toMutableList<ChatComponent>()), fonts, TextRenderProperties(charSpacing = CharSpacing.VERTICAL, shadow = true))
+        ChatLayout.hits(pieces, x, y, bounds, { _, codePoint -> if (codePoint == ' '.code) space else glyph }, action)
+    }
 
     private fun hit(x: Float, y: Float, bold: Boolean = false, italic: Boolean = false, shadow: Boolean = true, glyph: CodePointRenderer = this.glyph) = TextLayout.hit(glyph, 10.0f, bold, italic, shadow, x, y)
 
@@ -63,10 +77,21 @@ class ChatHitTest {
         val plain = TextComponent("A")
         val link = TextComponent("A", clickEvent = CopyToClipboardClickEvent("x")).italic()
         var clicked: TextComponent? = null
-        ChatLayout.hits(listOf(plain, link), 5.5f, 4.0f, { _, _ -> glyph }) { if (ChatLayout.clickable(it, false)) clicked = it }
+        hits(listOf(plain, link), 5.5f, 4.0f) { if (ChatLayout.clickable(it, false)) clicked = it }
         assertEquals(link, clicked)
         clicked = null
-        ChatLayout.hits(listOf(link, plain), 5.5f, 4.0f, { _, _ -> glyph }) { if (ChatLayout.clickable(it, false)) clicked = it }
+        hits(listOf(link, plain), 5.5f, 4.0f) { if (ChatLayout.clickable(it, false)) clicked = it }
         assertEquals(link, clicked)
+    }
+
+    @Test
+    fun `nothing is hit outside the drawn bounds`() {
+        val link = TextComponent(" ", clickEvent = CopyToClipboardClickEvent("x"))
+        var clicked: TextComponent? = null
+        hits(listOf(TextComponent("A"), link), 8.5f, 4.0f) { if (ChatLayout.clickable(it, false)) clicked = it }
+        assertEquals(link, clicked)
+        clicked = null
+        hits(listOf(TextComponent("A"), link), 9.5f, 4.0f) { if (ChatLayout.clickable(it, false)) clicked = it }
+        assertEquals(null, clicked)
     }
 }
