@@ -14,7 +14,6 @@
 
 package org.libreblock.gui.rendering.camera
 
-import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.gui.rendering.camera.fov.FieldOfView
 import org.libreblock.gui.rendering.camera.view.person.CameraPlacement
@@ -30,16 +29,14 @@ class CameraTicker {
         private set
     var fov = 0.0f
         private set
-    private var last = now()
-
-    val partial: Float get() = TickTimer.GAME.since(now() - last)
+    /** The frame's unfrozen partial tick, shared by every object the frame draws. */
+    val partial: Float get() = TickTimer.GAME.unfrozen()
 
     fun tick(eyeHeight: Float, fovTarget: Float) {
         eye0 = eye
         eye += (eyeHeight - eye) * EYE_SMOOTHING
         fov0 = fov
         fov = FieldOfView.smooth(fov, fovTarget)
-        last = now()
     }
 
     fun eye(partial: Float) = FieldOfView.lerp(partial, eye0, eye)

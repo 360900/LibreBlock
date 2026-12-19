@@ -132,15 +132,16 @@ class ClientTickTimerTest {
         assertEquals(0.35f, timer.unfrozen(90L), 1.0e-6f)
         assertEquals(0.35f, timer.world(90L), 1.0e-6f)
         assertEquals(0.35f, timer.entity(true, 90L), 1.0e-6f)
-        assertEquals(0.35f, timer.since(30.milliseconds), 1.0e-6f)
+        assertEquals(0.35f, timer.entity(false, 90L), 1.0e-6f)
         timer.frozen = true
         assertEquals(1.0f, timer.world(90L))
-        assertEquals(1.0f, timer.since(30.milliseconds, true))
-        assertEquals(0.35f, timer.since(30.milliseconds), 1.0e-6f)
+        assertEquals(1.0f, timer.entity(true, 90L))
+        assertEquals(0.35f, timer.entity(false, 90L), 1.0e-6f)
         assertEquals(1.0f, timer.camera(true, 90L))
         timer.frozen = false
         timer.paused = false
-        assertEquals(0.6f, timer.since(30.milliseconds), 1.0e-6f)
+        timer.ticked()
+        assertEquals(0.65f, timer.entity(false, 90L), 1.0e-6f)
     }
 
     @Test
@@ -161,23 +162,21 @@ class ClientTickTimerTest {
     @Test
     fun `frozen entities follow the lagged world partial tick`() {
         val timer = timer(0L, 0.25f).apply { advance(0L, TickTimer.BASE) }
-        val stale = 80.milliseconds
-
         assertEquals(0.25f, timer.world(0L), 1.0e-6f)
-        assertEquals(0.25f, timer.since(stale, true, 0L), 1.0e-6f)
+        assertEquals(0.25f, timer.entity(true, 0L), 1.0e-6f)
         assertEquals(1.0f, timer.camera(true, 0L))
-        assertEquals(0.2f, timer.since(10.milliseconds, false, 0L), 1.0e-6f)
+        assertEquals(0.45f, timer.entity(false, 10L), 1.0e-6f)
 
         timer.frozen = true
         timer.advance(3L, 20.0f)
         assertEquals(0.4f, timer.residual, 1.0e-6f)
         assertEquals(1.0f, timer.world(3L))
-        assertEquals(1.0f, timer.since(stale, true, 3L))
+        assertEquals(1.0f, timer.entity(true, 3L))
         assertEquals(1.0f, timer.camera(true, 3L))
-        assertEquals(0.5f, timer.since(10.milliseconds, false, 3L), 1.0e-6f)
+        assertEquals(0.4f, timer.entity(false, 3L), 1.0e-6f)
 
         timer.frozen = false
-        assertEquals(0.4f, timer.since(stale, true, 3L), 1.0e-6f)
+        assertEquals(0.4f, timer.entity(true, 3L), 1.0e-6f)
     }
 
     @Test

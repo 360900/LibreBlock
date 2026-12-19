@@ -100,7 +100,7 @@ class TextureAnimationTest {
         assertEquals(animation.steps(59), 2)
     }
 
-    fun `unrequested atlas animations step with the frame tick gate`() {
+    fun `unrequested atlas animations step once on a frame with due ticks`() {
         val sheet = RGBA8Buffer(Vec2i(1, 2)).apply {
             setRGBA(0, 0, 0, 0, 0, 255)
             setRGBA(0, 1, 255, 0, 0, 255)
@@ -112,9 +112,9 @@ class TextureAnimationTest {
         val context = EntityRendererTestUtil.createContext()
         context.textures.atlases = TextureAtlasRegistry(mapOf(TextureAtlasType.ITEMS to atlas))
         val animator = context.textures.static.animator
-        animator.draw()
-        Thread.sleep(60)
-        animator.draw()
+        animator.tick(0)
+        assertEquals(atlas[id]!!.animationState!!.entryIndex, 0)
+        animator.tick(3)
         assertEquals(atlas[id]!!.animationState!!.entryIndex, 1)
     }
 

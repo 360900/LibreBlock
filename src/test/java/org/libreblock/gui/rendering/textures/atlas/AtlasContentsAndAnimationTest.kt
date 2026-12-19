@@ -14,9 +14,21 @@
 package org.libreblock.gui.rendering.textures.atlas
 
 import de.bixilon.kmath.vec.vec2.i.Vec2i
+import de.bixilon.kutil.reflection.ReflectionUtil.field
+import de.bixilon.kutil.unsafe.UnsafeUtil
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
+import org.libreblock.data.world.World
+import org.libreblock.data.world.time.TickRateManager
+import org.libreblock.gui.rendering.system.base.texture.animator.SpriteAnimator
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
+import org.libreblock.protocol.ServerConnection
+import org.libreblock.protocol.network.session.Session
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.tick.SessionTicker
+import org.libreblock.protocol.network.session.play.tick.TickTimer
+import org.libreblock.protocol.packets.c2s.C2SPacket
+import org.libreblock.protocol.packets.c2s.play.ClientTickEndC2SP
 
 class AtlasContentsAndAnimationTest {
 
@@ -111,47 +123,67 @@ class AtlasContentsAndAnimationTest {
     }
 
     @Test
-    fun `animation step gate 60fps 10fps and frozen state test vectors`() {
-        // 60 fps, 20 tps -> 20 steps in 1 second
-        val gate60 = AnimationStepGate()
-        val frame60 = 1_000_000_000L / 60L
-        var steps60 = 0
-        for (i in 0 until 60) {
-            if (gate60.onFrame(frame60, runsGameElements = true)) steps60++
-        }
-        assertTrue(steps60 in 19..20, "expected ~20 steps at 60fps, got $steps60")
-
-        // 10 fps, 20 tps -> at most 1 step per frame => 10 steps in 1 second
-        val gate10 = AnimationStepGate()
-        val frame10 = 1_000_000_000L / 10L
-        var steps10 = 0
-        for (i in 0 until 10) {
-            if (gate10.onFrame(frame10, runsGameElements = true)) steps10++
-        }
-        assertEquals(10, steps10)
-
-        // Frozen, not stepping -> 0 steps
-        val gateFrozen = AnimationStepGate()
-        var stepsFrozen = 0
-        for (i in 0 until 60) {
-            if (gateFrozen.onFrame(frame60, runsGameElements = false)) stepsFrozen++
-        }
-        assertEquals(0, stepsFrozen)
-
-        // 60 fps, 10 tps from ticking_state -> one step per 100 ms game tick
-        val gateSlow = AnimationStepGate()
-        var stepsSlow = 0
-        for (i in 0 until 60) {
-            if (gateSlow.onFrame(frame60, runsGameElements = true, tickPeriodNanos = 100_000_000L)) stepsSlow++
-        }
-        assertTrue(stepsSlow in 9..10, "expected ~10 steps at 10 tps, got $stepsSlow")
+    fun `atlases step on frames with due ticks while no level or a running level`() {
+        assertFalse(SpriteAnimator.steps(0, loaded = false, running = true))
+        assertTrue(SpriteAnimator.steps(1, loaded = false, running = false))
+        assertTrue(SpriteAnimator.steps(3, loaded = true, running = true))
+        assertFalse(SpriteAnimator.steps(3, loaded = true, running = false))
     }
 
     @Test
-    fun `animation step gate tolerates a zero or negative tick period`() {
-        val gate = AnimationStepGate()
-        assertTrue(gate.onFrame(1_000_000L, runsGameElements = true, tickPeriodNanos = 0L))
-        assertTrue(gate.onFrame(1_000_000L, runsGameElements = true, tickPeriodNanos = -5L))
-        assertFalse(gate.onFrame(0L, runsGameElements = true, tickPeriodNanos = 0L))
+    fun `one simulated second steps atlases once per frame with due ticks at 60 and 10 fps`() {
+        assertEquals(Second(steps = 20, ticks = 20), second(fps = 60, rate = 20.0f))
+        assertEquals(Second(steps = 10, ticks = 20), second(fps = 10, rate = 20.0f))
+        assertEquals(Second(steps = 10, ticks = 10), second(fps = 60, rate = 10.0f))
+        assertEquals(Second(steps = 10, ticks = 10), second(fps = 10, rate = 10.0f))
+        assertEquals(Second(steps = 0, ticks = 20), second(fps = 60, rate = 20.0f, frozen = true))
+    }
+
+    private data class Second(val steps: Int, val ticks: Int)
+
+    /** Drives [SessionTicker.frame] over one second of frames at [fps] in a loaded level ticking at [rate], counting the frames that step atlases and the client ticks run. */
+    private fun second(fps: Int, rate: Float, frozen: Boolean = false): Second {
+        val session = UnsafeUtil.UNSAFE.allocateInstance(PlaySession::class.java) as PlaySession
+        val world = UnsafeUtil.UNSAFE.allocateInstance(World::class.java) as World
+        val sent = mutableListOf<C2SPacket>()
+        PlaySession::world.field.set(session, world)
+        PlaySession::connection.field.set(session, PacketSink(sent))
+        World::session.field.set(world, session)
+        World::ticks.field.set(world, TickRateManager().apply { state(rate, frozen); tick() })
+        world.loaded = true
+
+        val timer = TickTimer.GAME
+        val lastField = TickTimer::class.java.getDeclaredField("last").apply { isAccessible = true }
+        val residualField = TickTimer::class.java.getDeclaredField("residual").apply { isAccessible = true }
+        val previousLast = lastField.getLong(timer)
+        val previousResidual = residualField.getFloat(timer)
+        val previousFrozen = timer.frozen
+        val ticker = SessionTicker(session)
+        var steps = 0
+        try {
+            lastField.setLong(timer, 0L)
+            residualField.setFloat(timer, 0.0f)
+            for (frame in 1..fps) {
+                val now = frame * 1000L / fps
+                val ticks = ticker.frame(now) { if (SpriteAnimator.steps(it, world.loaded, world.runsNormally)) steps++ }
+                assertNotNull(ticks)
+            }
+        } finally {
+            lastField.setLong(timer, previousLast)
+            residualField.setFloat(timer, previousResidual)
+            timer.frozen = previousFrozen
+        }
+        return Second(steps, sent.count { it is ClientTickEndC2SP })
+    }
+
+    private class PacketSink(private val sent: MutableList<C2SPacket>) : ServerConnection {
+        override val identifier get() = "test"
+        override val active get() = true
+        override fun connect(session: Session) = Unit
+        override fun disconnect() = Unit
+        override fun detach() = Unit
+        override fun send(packet: C2SPacket) {
+            sent += packet
+        }
     }
 }

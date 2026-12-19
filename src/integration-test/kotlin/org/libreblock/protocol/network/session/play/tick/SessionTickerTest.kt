@@ -14,6 +14,7 @@
 package org.libreblock.protocol.network.session.play.tick
 
 import org.libreblock.camera.target.targets.BlockTarget
+import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.registries.registry.RegistryItem
@@ -37,8 +38,11 @@ import org.libreblock.tags.TagManager
 import org.libreblock.test.testEntryGamemode
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @Test(groups = ["network"], singleThreaded = true)
 class SessionTickerTest {
@@ -196,5 +200,39 @@ class SessionTickerTest {
         } finally {
             TickTimer.GAME.paused = previous
         }
+    }
+
+    fun `a frame steps atlases before its ticks and waits for no packet holding the tick lock`() {
+        val session = createSession()
+        session.world.loaded = false
+        val ticker = SessionTicker(session)
+        val timer = TickTimer.GAME
+        timer.advance(1000L, TickTimer.BASE)
+        timer.ticked()
+        val expected = (timer.residual + 2.4f).toInt()
+        val start = ClientCrashes.ticks
+        var due = -1
+        var before = -1L
+        assertEquals(ticker.frame(1120L) { due = it; before = ClientCrashes.ticks }, expected)
+        assertEquals(due, expected)
+        assertEquals(before, start)
+        assertEquals(ClientCrashes.ticks - start, expected.toLong())
+        assertEquals(timer.unfrozen(1120L), timer.residual)
+
+        val held = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val packet = Thread { ticker.exclusive { held.countDown(); release.await(10, TimeUnit.SECONDS) } }.apply { start() }
+        try {
+            assertTrue(held.await(10, TimeUnit.SECONDS))
+            val residual = timer.residual
+            var called = false
+            assertNull(ticker.frame(1170L) { called = true })
+            assertFalse(called)
+            assertEquals(timer.residual, residual)
+        } finally {
+            release.countDown()
+            packet.join(10_000L)
+        }
+        assertEquals(ticker.frame(1170L), 1)
     }
 }

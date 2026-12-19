@@ -39,7 +39,7 @@ import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import kotlin.time.Duration.Companion.milliseconds
 
-/** Runs the client ticks at the timer's target interval, at most 10 per run (world/time-weather-sync, rules 18 to 20). */
+/** Runs the client ticks at the timer's target interval, at most 10 per frame (world/time-weather-sync). */
 class SessionTicker(private val session: PlaySession) {
     private val tasks: MutableList<Runnable> = CopyOnWriteArrayList()
     private val skipPaused: MutableSet<Runnable> = CopyOnWriteArraySet()
@@ -119,15 +119,35 @@ class SessionTicker(private val session: PlaySession) {
 
     private fun skipPaused(runnable: Runnable) = runnable.also { skipPaused += it }
 
+    /** The driver for a session no render loop draws; a drawn session is ticked by the main loop through [frame]. */
     private fun run() {
-        if (!running.compareAndSet(false, true)) return
+        if (Rendering.current?.session === session) return
+        frame(TickTimer.millis(), wait = true) ?: return
+        timer.frozen = session.world.loaded && !session.world.runsNormally
+    }
+
+    /**
+     * Advances the timer to [now], calls [due] with the ticks to do, then runs at most 10 of them, all under the tick lock; null while another frame runs.
+     * Without [wait], also null while a packet holds the lock: the render thread must not block on it, as a packet may wait for the render thread, and the time carries over to the next frame.
+     */
+    fun frame(now: Long, wait: Boolean = false, due: (Int) -> Unit = {}): Int? {
+        if (!running.compareAndSet(false, true)) return null
         try {
-            val world = session.world
-            val ticks = timer.advance(TickTimer.millis(), TickTimer.target(world.loaded, world.runsNormally, world.ticks.millisPerTick))
-            exclusive { for (i in 0 until minOf(TickTimer.MAX_TICKS, ticks)) tick() }
-            timer.frozen = world.loaded && !world.runsNormally
+            if (wait) frame.lock() else if (!frame.tryLock()) return null
+            try {
+                val world = session.world
+                val ticks = timer.advance(now, TickTimer.target(world.loaded, world.runsNormally, world.ticks.millisPerTick))
+                try {
+                    due(ticks)
+                    for (i in 0 until minOf(TickTimer.MAX_TICKS, ticks)) tick()
+                } finally {
+                    timer.ticked()
+                }
+                return ticks
+            } finally {
+                frame.unlock()
+            }
         } finally {
-            timer.ticked()
             running.set(false)
         }
     }
@@ -148,7 +168,7 @@ class SessionTicker(private val session: PlaySession) {
         if (!paused && session.world.loaded) session.connection.send(ClientTickEndC2SP())
     }
 
-    /** The level tick wrapper of spec other/gaps-9 statement 1.7.2, thrown on the main thread at its next frame. */
+    /** The level tick wrapper of spec other/gaps-9, thrown on the main thread at its next frame. */
     private fun worldTickCrash(error: Throwable) {
         ClientCrashes.store(ClientCrashes.worldTick(error, session.takeIf { it.world.loaded }))
         unregister()
@@ -186,7 +206,7 @@ class SessionTicker(private val session: PlaySession) {
         tasks += skipPaused(runnable)
     }
 
-    /** The renderer tick, which runs before the entity ticks of the same client tick (other/gaps-12 statement 5). */
+    /** The renderer tick, which runs before the entity ticks of the same client tick (other/gaps-12). */
     fun registerRenderer(runnable: Runnable) {
         skipPaused += runnable
         val index = tasks.indexOf(entities)

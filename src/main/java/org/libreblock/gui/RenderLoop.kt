@@ -106,7 +106,7 @@ class RenderLoop(
         }
     }
 
-    /** Effective framerate limit of ui/options-video, snapshotted before rendering (other/client-lifecycle-telemetry, rule 12). */
+    /** Effective framerate limit of ui/options-video, snapshotted before rendering (other/client-lifecycle-telemetry). */
     private fun limit(): Int {
         if (!GameOptionsManager.enabled) return OptionsSpec.UNLIMITED_FPS
         val options = GameOptionsManager.options
@@ -142,7 +142,9 @@ class RenderLoop(
         while (context.state == RenderingStates.PAUSED) {
             sleep(20.milliseconds)
             EventPolling.poll(context.window)
+            if (!recovering) tickGame(MonotonicClock.millis)
             if (!recovering) context.queue.work()
+            updateFrozen()
         }
 
         val frameStart = System.nanoTime()
@@ -160,11 +162,7 @@ class RenderLoop(
         context.realtime.advanceReal(nowMs)
         val reloaded = context.reloadDone
         context.reloadManager.tick(nowMs, if (reloaded) 1.0 else 0.0, context.realtime.realtimeDelta, done = reloaded)
-        if (!recovering && context.session?.ticker?.driving != true) {
-            val ticks = TickTimer.GAME.run { frozen = false; advance(nowMs, TickTimer.BASE) }
-            ClientCrashes.ticks += ticks
-            context.rendering.audioPlayer?.let { audio -> repeat(minOf(ticks, TickTimer.MAX_TICKS)) { audio.clientTick(context.paused) } }
-        }
+        if (!recovering) context.profiler("tick") { tickGame(nowMs) }
         val limit = limit().also { context.framerateLimit = it }
 
         DefaultKeyBindings.applyFullscreen(context)
@@ -228,10 +226,6 @@ class RenderLoop(
             }
         }
 
-        context.profiler("animations") {
-            context.textures.static.animator.draw()
-        }
-
         context.profiler("end") { context.window.end() }
         val renderNanos = System.nanoTime() - renderStart
         val ranGpuQuery = gpuQueryActive != null
@@ -249,6 +243,7 @@ class RenderLoop(
 
         updateTitle()
         context.updatePause()
+        updateFrozen()
         context.renderStats.endFrame()
         context.gpuUtilization.endFrame(gpuCpuNanos, ranGpuQuery)
         context.fpsCounter.onFrameEnd(MonotonicClock.nanos, MonotonicClock.millis)
@@ -270,7 +265,31 @@ class RenderLoop(
         context.debugShortcuts?.profilingFrameEnd(System.nanoTime(), segment)
     }
 
-    /** The render step of spec other/gaps-9 statement 1.7.1: ordinary exceptions become a `Render Frame` report. */
+    /** Advances the game timer and runs the due client ticks, stepping animated atlases before them (world/time-weather-sync). */
+    private fun tickGame(nowMs: Long) {
+        val animator = context.textures.static.animator
+        val ticker = context.session?.ticker?.takeIf { it.driving }
+        if (ticker != null) {
+            ticker.frame(nowMs, due = animator::tick)
+            return
+        }
+        val timer = TickTimer.GAME
+        val ticks = timer.advance(nowMs, TickTimer.BASE)
+        try {
+            animator.tick(ticks)
+            ClientCrashes.ticks += ticks
+            context.rendering.audioPlayer?.let { audio -> repeat(minOf(ticks, TickTimer.MAX_TICKS)) { audio.clientTick(context.paused) } }
+        } finally {
+            timer.ticked()
+        }
+    }
+
+    private fun updateFrozen() {
+        val world = context.session?.world
+        TickTimer.GAME.frozen = world != null && world.loaded && !world.runsNormally
+    }
+
+    /** The render step of spec other/gaps-9: ordinary exceptions become a `Render Frame` report. */
     private fun render() {
         try {
             context.renderer.draw()
@@ -313,7 +332,7 @@ class RenderLoop(
     }
 
 
-    /** Frame pacer of ui/options-video, waiting with the overshoot-tracking limiter of other/client-lifecycle-telemetry (rule 24). */
+    /** Frame pacer of ui/options-video, waiting with the overshoot-tracking limiter of other/client-lifecycle-telemetry. */
     private fun pace(limit: Int) {
         if (limit < OptionsSpec.UNLIMITED_FPS) limiter.limit(limit)
     }
@@ -368,7 +387,7 @@ class RenderLoop(
         ClientCrashes.crash(error)
     }
 
-    /** The emergency steps of other/client-lifecycle-telemetry 8 in their order, then the out-of-memory screen (other/gaps-8 statement 1). */
+    /** The emergency steps of other/client-lifecycle-telemetry in their order, then the out-of-memory screen (other/gaps-8). */
     private fun recover(error: Throwable) {
         val client = context.rendering.client
         val session = client?.session ?: context.session

@@ -156,21 +156,3 @@ class SpriteAnimationState(val spec: SpriteAnimationSpec) {
             truncate(1000.0f * (subTick.toFloat() / time.toFloat())) / 1000.0f
     }
 }
-
-/** Decides whether animated sprites advance one step on the current rendered frame. */
-class AnimationStepGate {
-    private var accumulatedNanos: Long = 0L
-
-    /**
-     * Feeds frame elapsed time [deltaNanos], the game timer's tick period [tickPeriodNanos] and whether the level runs game elements ([runsGameElements], true when no level or not frozen / stepping).
-     * Returns true if animated sprites should perform exactly one step this frame.
-     */
-    fun onFrame(deltaNanos: Long, runsGameElements: Boolean, tickPeriodNanos: Long = 50_000_000L): Boolean {
-        if (deltaNanos > 0L) accumulatedNanos += deltaNanos
-        val period = tickPeriodNanos.coerceAtLeast(1L)
-        val ticksDue = accumulatedNanos / period
-        if (ticksDue <= 0L) return false
-        accumulatedNanos %= period
-        return runsGameElements
-    }
-}

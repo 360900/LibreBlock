@@ -15,19 +15,13 @@ package org.libreblock.gui.rendering.system.base.texture.animator
 
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
-import de.bixilon.kutil.time.TimeUtil
-import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
-import org.libreblock.gui.rendering.textures.atlas.AnimationStepGate
-import org.libreblock.protocol.network.session.play.tick.TickTimer
 
 class SpriteAnimator(val context: RenderContext) : ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
     private val animations: MutableList<TextureAnimation> = ArrayList()
-    private val gate = AnimationStepGate()
     private var enabled = true
-    private var previous = TimeUtil.NULL
     val size get() = animations.size
 
     fun init() {
@@ -38,13 +32,10 @@ class SpriteAnimator(val context: RenderContext) : ObserverOwner {
 
     fun remove(textures: Set<Texture>) = synchronized(this) { animations.removeAll { it.texture in textures } }
 
-    /** Rule 35: one step for every animated sprite in a rendered frame with a client tick due, while the level runs game elements. */
-    fun draw() {
-        val now = now()
-        val delta = if (previous == TimeUtil.NULL) 0L else (now - previous).inWholeNanoseconds
-        previous = now
-        val session = context.session
-        if (!gate.onFrame(delta, session == null || session.world.runsNormally, (TickTimer.GAME.target * 1_000_000.0f).toLong()) || !enabled) return
+    /** One step for every animated sprite in a main-loop iteration with [ticks] client ticks due, while there is no level or it runs normally. */
+    fun tick(ticks: Int) {
+        val world = context.session?.world
+        if (!steps(ticks, world?.loaded == true, world?.runsNormally != false) || !enabled) return
         var redrawn = 0
         for (atlas in context.textures.atlases?.atlases?.values ?: emptyList()) redrawn += atlas.stepAnimations()
         if (redrawn == 0) return
@@ -55,5 +46,9 @@ class SpriteAnimator(val context: RenderContext) : ObserverOwner {
                 if (animation.texture.uploaded) static.update(animation.texture)
             }
         }
+    }
+
+    companion object {
+        fun steps(ticks: Int, loaded: Boolean, running: Boolean) = ticks > 0 && (!loaded || running)
     }
 }

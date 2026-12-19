@@ -14,10 +14,9 @@
 package org.libreblock.protocol.network.session.play.tick
 
 import org.libreblock.util.MonotonicClock
-import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
-/** The client tick timer: target interval, residual ticks and partial tick selection (world/time-weather-sync, rules 19 to 21). */
+/** The client tick timer: target interval, residual ticks and partial tick selection (world/time-weather-sync). */
 class TickTimer {
     @Volatile
     var target = BASE
@@ -44,7 +43,7 @@ class TickTimer {
     private var lastReal = 0L
     private var realDelta = 0.0f
 
-    /** Real-time ticks since the previous frame, 0.5 after a spike above 350 ms (other/client-lifecycle-telemetry, rule 20). */
+    /** Real-time ticks since the previous frame, 0.5 after a spike above 350 ms (other/client-lifecycle-telemetry). */
     val realtimeDelta get() = if (realDelta > MAX_REALTIME_DELTA) 0.5f else realDelta
 
     /** Advances by the milliseconds since the last call, the first from 0 ms, and returns the whole ticks to run; until [ticked] or an advance without ticks, frames see a partial tick of 1. */
@@ -72,7 +71,7 @@ class TickTimer {
         lastReal = now
     }
 
-    /** The partial tick of the last advance, kept while paused (other/client-lifecycle-telemetry, rule 19). */
+    /** The partial tick of the last advance, kept while paused (other/client-lifecycle-telemetry). */
     fun partial(ignoreFrozen: Boolean) = when {
         !ignoreFrozen && frozen -> 1.0f
         paused -> pausedResidual
@@ -88,15 +87,12 @@ class TickTimer {
 
     fun camera(frozen: Boolean, now: Long = millis()) = if (frozen) 1.0f else unfrozen(now)
 
-    /** The partial tick [elapsed] after the last tick of a ticked object; frozen objects and paused frames take the entity partial tick at [now]. */
-    fun since(elapsed: Duration, frozen: Boolean = false, now: Long = millis()) = if (frozen || paused) entity(frozen, now) else (elapsed / interval).toFloat().coerceIn(0.0f, 1.0f)
-
     companion object {
         const val BASE = 50.0f
         const val MAX_TICKS = 10
         const val MAX_REALTIME_DELTA = 7.0f
 
-        /** The client's game time accumulator: one per client, with both timestamps at 0 ms of the client clock (other/client-lifecycle-telemetry, rules 3 and 13). */
+        /** The client's game time accumulator: one per client, with both timestamps at 0 ms of the client clock (other/client-lifecycle-telemetry). */
         val GAME = TickTimer()
 
         fun millis() = MonotonicClock.millis

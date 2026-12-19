@@ -14,7 +14,6 @@
 package org.libreblock.gui.rendering.chunk.entities
 
 import de.bixilon.kmath.vec.vec3.f.Vec3f
-import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -34,7 +33,7 @@ import org.libreblock.gui.rendering.shader.generic.LineShader
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import java.util.*
 
-/** Per context and session state shared by block entity renderers: shaders, partial tick and lighting. Dropped when the session leaves the context, as its shaders, fog and ticker belong to that session. */
+/** Per context and session state shared by block entity renderers: shaders, partial tick and lighting. Dropped when the session leaves the context, as its shaders and fog belong to that session. */
 class BlockEntityRenderSystem private constructor(val context: RenderContext) {
     private val session = context.session
     val block = context.system.shader.create(libreblock("entities/features/block"), ::BlockShader)
@@ -51,15 +50,8 @@ class BlockEntityRenderSystem private constructor(val context: RenderContext) {
     private val outlineCube = lazy { BlockMeshBuilder(context).apply { EndCubeRenderer.outline(this, context.textures.whiteTexture.texture) }.bake().apply { load() } }
     val endCubeOutline by outlineCube
 
-    @Volatile
-    private var tick = now()
-    private val ticker = Runnable { tick = now() }
-
-    init {
-        session?.ticker?.plusAssign(ticker)
-    }
-
-    val partial: Float get() = TickTimer.GAME.since(now() - tick, true)
+    /** The frame's world partial tick, 1 while the tick rate freezes the level. */
+    val partial: Float get() = TickTimer.GAME.world()
 
     val gameTime: Long get() = context.session?.world?.time?.age ?: 0L
 
@@ -99,7 +91,6 @@ class BlockEntityRenderSystem private constructor(val context: RenderContext) {
     fun color(light: LightLevel) = context.light.map.buffer[light.index]
 
     private fun unload() {
-        session?.ticker?.minusAssign(ticker)
         if (cube.isInitialized()) cube.value.unload()
         if (outlineCube.isInitialized()) outlineCube.value.unload()
         if (loaded) arrayOf<Shader>(block, item, beam, portal, text, line).forEach { it.unload() }
