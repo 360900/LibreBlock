@@ -250,9 +250,9 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
 
     private fun lines(element: TextElement) = if (element.chatComponent.message.isEmpty()) 0 else element.info.lines.size
 
-    private fun item(canvas: HudCanvas, stack: ItemStack?, x: Float, y: Float, holder: Boolean = true, scale: Float = 1.0f) {
+    private fun item(canvas: HudCanvas, stack: ItemStack?, x: Float, y: Float, holder: Boolean = true, scale: Float = 1.0f, decorations: Boolean = true) {
         if (stack == null) return
-        canvas.element(RawItemElement(guiRenderer, RawItemElement.DEFAULT_SIZE * scale, stack, null, holder = holder), x, y)
+        canvas.element(RawItemElement(guiRenderer, RawItemElement.DEFAULT_SIZE * scale, stack, null, decorations, holder), x, y)
     }
 
     private fun colored(element: TextElement, color: Int) = element.apply { properties = properties.copy(fallbackColor = HudCanvas.argb(color)) }
@@ -280,7 +280,7 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
                 val alpha = ToastSpec.Advancement.titleAlpha(time)
                 if (alpha > 0 && lines > 0) canvas.element(colored(wrapped, HudCanvas.WHITE), x + 30, y + ToastSpec.Advancement.titleTop(lines), alpha / 255.0f)
             }
-            item(canvas, icon, x + 8, y + 8)
+            item(canvas, icon, x + 8, y + 8, decorations = false)
         }
     }
 

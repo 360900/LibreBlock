@@ -32,10 +32,13 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.gui.screen.ScreenCanvas
 import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreenSpec.Rect
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer.Companion.scissor
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.ScrollArea
 import org.libreblock.protocol.packets.c2s.play.block.GenerateStructureC2SP
 import org.libreblock.protocol.packets.c2s.play.block.JigsawBlockC2SP
 import org.libreblock.protocol.packets.c2s.play.block.SetTestBlockC2SP
@@ -328,7 +331,15 @@ class TestInstanceScreen(guiRenderer: GUIRenderer, val entity: TestInstanceBlock
     private var rotationValue = 0
     private var include = true
     private var status: ChatComponent = ChatComponent.EMPTY
-    private var statusScroll = 0
+        set(value) {
+            field = value
+            statusLines = wrapStatus(value)
+            statusArea.contentHeight = EditScreenSpec.LINE_HEIGHT * statusLines.size + 8
+            statusArea.amount = 0.0
+            cacheUpToDate = false
+        }
+    private var statusLines: List<ChatComponent> = emptyList()
+    private val statusArea = ScrollArea(0, STATUS_TOP, EditScreenSpec.TEST_WIDTH, STATUS_HEIGHT, step = EditScreenSpec.LINE_HEIGHT.toDouble())
     private var pendingSize: Vec3i? = null
 
     override fun layout(width: Int, height: Int, resize: Boolean) {
@@ -369,7 +380,6 @@ class TestInstanceScreen(guiRenderer: GUIRenderer, val entity: TestInstanceBlock
         entities.textElement.text = onOff(include)
         if (!valid) {
             status = TextComponent(translate("test_instance.description.invalid_id").message).color(ChatColors.RED)
-            statusScroll = 0
         }
         cacheUpToDate = false
     }
@@ -389,7 +399,6 @@ class TestInstanceScreen(guiRenderer: GUIRenderer, val entity: TestInstanceBlock
     fun status(status: ChatComponent, size: Vec3i?) {
         val error = entity.errorMessage
         this.status = if (error == null) status else BaseComponent(mutableListOf<ChatComponent>(translate("test_instance.description.failed", TextComponent(error.message).color(ChatColors.RED)), TextComponent("\n\n"), status))
-        statusScroll = 0
         if (size != null) {
             if (::sizes.isInitialized) {
                 for ((index, value) in intArrayOf(size.x, size.y, size.z).withIndex()) sizes[index].replace(value.toString())
@@ -400,7 +409,7 @@ class TestInstanceScreen(guiRenderer: GUIRenderer, val entity: TestInstanceBlock
         cacheUpToDate = false
     }
 
-    private fun statusLines(): List<ChatComponent> {
+    private fun wrapStatus(status: ChatComponent): List<ChatComponent> {
         val element = TextElement(guiRenderer, status, background = null, properties = STATUS_TEXT)
         element.ignoreDisplaySize = true
         element.prefMaxSize = Vec2f((EditScreenSpec.TEST_WIDTH - 8).toFloat(), 100000.0f)
@@ -411,11 +420,11 @@ class TestInstanceScreen(guiRenderer: GUIRenderer, val entity: TestInstanceBlock
         val left = EditScreenSpec.testLeft(width)
         val x = position.x.toInt()
         val y = position.y.toInt()
-        if (x in left until left + EditScreenSpec.TEST_WIDTH && y in 70 until 142) {
-            val total = statusLines().size
-            statusScroll = EditScreenSpec.scrollOffset(statusScroll - scrollOffset.y.toInt(), total, STATUS_VISIBLE_LINES)
-            cacheUpToDate = false
-            return true
+        if (x in left until left + EditScreenSpec.TEST_WIDTH && y in STATUS_TOP until STATUS_TOP + STATUS_HEIGHT) {
+            if (statusArea.wheel(scrollOffset.y.toDouble())) {
+                cacheUpToDate = false
+                return true
+            }
         }
         return super.onScroll(position, scrollOffset)
     }
@@ -424,13 +433,18 @@ class TestInstanceScreen(guiRenderer: GUIRenderer, val entity: TestInstanceBlock
         val left = EditScreenSpec.testLeft(width)
         drawCentered(translate("block.minecraft.test_instance_block"), width / 2, 10, EditScreenSpec.TITLE_COLOR, consumer, options, offset)
         label("test_instance_block.test_id", left, 30, offset, consumer, options)
-        fill(left - 1, 69, EditScreenSpec.TEST_WIDTH + 2, 74, EditScreenSpec.LABEL_COLOR, consumer, options, offset)
-        fill(left, 70, EditScreenSpec.TEST_WIDTH, 72, 0xFF000000.toInt(), consumer, options, offset)
-        val lines = statusLines()
-        statusScroll = EditScreenSpec.scrollOffset(statusScroll, lines.size, STATUS_VISIBLE_LINES)
-        val end = minOf(statusScroll + STATUS_VISIBLE_LINES, lines.size)
-        for (i in statusScroll until end) {
-            drawText(lines[i], left + 4, 74 + (i - statusScroll) * EditScreenSpec.LINE_HEIGHT, -1, consumer, options, offset, shadow = true)
+        fill(left - 1, STATUS_TOP - 1, EditScreenSpec.TEST_WIDTH + 2, STATUS_HEIGHT + 2, EditScreenSpec.LABEL_COLOR, consumer, options, offset)
+        fill(left, STATUS_TOP, EditScreenSpec.TEST_WIDTH, STATUS_HEIGHT, 0xFF000000.toInt(), consumer, options, offset)
+        val scroll = statusArea.amount.toFloat()
+        val clipped = consumer.scissor(offset.x + left + 1, offset.y + STATUS_TOP + 1, offset.x + left + EditScreenSpec.TEST_WIDTH - 1, offset.y + STATUS_TOP + STATUS_HEIGHT - 1)
+        for ((i, line) in statusLines.withIndex()) {
+            val top = 4 + i * EditScreenSpec.LINE_HEIGHT - scroll
+            if (top + EditScreenSpec.LINE_HEIGHT > 1 && top < STATUS_HEIGHT - 1) drawText(line, left + 4, STATUS_TOP + 4 + i * EditScreenSpec.LINE_HEIGHT, -1, clipped, options, offset - Vec2f(0.0f, scroll), shadow = true)
+        }
+        if (statusArea.canScroll) {
+            val canvas = ScreenCanvas(guiRenderer, offset, consumer, options)
+            canvas.sprite("widget/scroller_background", left + EditScreenSpec.TEST_WIDTH, STATUS_TOP, ScrollArea.BAR_WIDTH, STATUS_HEIGHT)
+            canvas.sprite("widget/scroller", left + EditScreenSpec.TEST_WIDTH, statusArea.handleTop, ScrollArea.BAR_WIDTH, statusArea.handleHeight)
         }
         label("test_instance_block.size", left, 150, offset, consumer, options)
         label("test_instance_block.rotation", EditScreenSpec.testRowX(width, 5, 3), 150, offset, consumer, options)
@@ -445,7 +459,8 @@ class TestInstanceScreen(guiRenderer: GUIRenderer, val entity: TestInstanceBlock
         const val SAVE = 4
         const val EXPORT = 5
         const val RUN = 6
-        const val STATUS_VISIBLE_LINES = 7
+        const val STATUS_TOP = 70
+        const val STATUS_HEIGHT = 72
         const val DEVELOPMENT = false
         val ROTATIONS = listOf("0", "90", "180", "270")
     }

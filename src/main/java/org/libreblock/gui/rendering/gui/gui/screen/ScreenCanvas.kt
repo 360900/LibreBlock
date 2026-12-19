@@ -113,7 +113,7 @@ class ScreenCanvas(
     data class WrappedLine(val text: ChatComponent, val width: Float)
 
     companion object {
-        fun item(gui: GUIRenderer, stack: ItemStack?) = stack?.let { RawItemElement(gui, Vec2f(17, 17), it, null) }
+        fun item(gui: GUIRenderer, stack: ItemStack?) = stack?.let { RawItemElement(gui, Vec2f(17, 17), it, null, decorations = false) }
 
         /** A 16 by 16 item without decorations from an item stack template; null when the template is invalid. */
         fun item(gui: GUIRenderer, template: ItemStackTemplate?): RawItemElement? {

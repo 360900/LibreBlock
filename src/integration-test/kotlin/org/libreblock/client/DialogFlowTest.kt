@@ -26,6 +26,7 @@ import org.libreblock.data.dialog.DialogAction
 import org.libreblock.data.dialog.DialogAfterAction
 import org.libreblock.data.dialog.DialogCodec
 import org.libreblock.data.dialog.DialogHolder
+import org.libreblock.data.dialog.DialogLogic
 import org.libreblock.data.dialog.DialogNavigation
 import org.libreblock.data.dialog.DialogRegistry
 import org.libreblock.data.dialog.DialogType
@@ -39,6 +40,7 @@ import org.libreblock.gui.narrator.NarrationTriggers
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.atlas.AtlasElement
 import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogActions
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogCheckbox
@@ -50,7 +52,11 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreens
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.WaitingScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OptionsMenu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
+import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
 import org.libreblock.gui.rendering.gui.widgets.ScrollArea
 import org.libreblock.gui.rendering.reload.LoadingOverlayState
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
@@ -198,6 +204,56 @@ class DialogFlowTest {
         run { action.onCharPress('z'.code) }
         assertEquals(input.value, "hi")
     }
+
+    fun `dialog body clips to its view and the bar drags from where it is pressed`() = withPlay { context, gui, play ->
+        fun message(text: String, color: String) = mapOf("type" to "minecraft:plain_message", "contents" to mapOf("text" to text, "color" to color))
+        context.rendering.runOnRenderThread { DialogScreens.open(gui, dialog(play, "body" to listOf(message("H", "#654321"), message((1..80).joinToString("\n") { "H" }, "#123456")))) }
+        awaitFrames(context, 1)
+        val screen = gui.gui.screens.first() as DialogScreen
+        val layout = field(screen, "layout").get(screen) as DialogLogic.Layout
+        assertTrue(layout.scrollable)
+        field(screen, "scroll").setDouble(screen, 4.0)
+        val recording = RecordingGuiConsumer()
+        context.rendering.runOnRenderThread { screen.forceRender(Vec2f.EMPTY, recording, null) }
+        val body = recording.chars.filter { it.tint.rgb == 0x123456 || it.tint.rgb == 0x654321 }
+        assertTrue(body.any { it.tint.rgb == 0x654321 })
+        assertTrue(body.all { it.start.y >= layout.contentY && it.end.y <= layout.contentY + layout.view })
+
+        val x = field(screen, "bodyX").getInt(screen) + field(screen, "bodyWidth").getInt(screen) + DialogLogic.SCROLLBAR_GAP + 1.0f
+        val bottom = layout.contentY + layout.view - 1.0f
+        context.rendering.runOnRenderThread {
+            screen.onMouseAction(Vec2f(x, bottom), MouseButtons.LEFT, MouseActions.PRESS, 1)
+            assertEquals(field(screen, "scroll").getDouble(screen), 4.0)
+            screen.onMouseMove(Vec2f(x, bottom - 10.0f), Vec2f(x, bottom - 10.0f))
+            val thumb = DialogLogic.thumbHeight(layout.view, field(screen, "bodyHeight").getInt(screen))
+            assertEquals(field(screen, "scroll").getDouble(screen), maxOf(0.0, 4.0 - 10.0 * layout.maxScroll / (layout.view - thumb)))
+            screen.onMouseMove(Vec2f(x, layout.contentY + layout.view + 1.0f), Vec2f(x, layout.contentY + layout.view + 1.0f))
+            assertEquals(field(screen, "scroll").getDouble(screen), layout.maxScroll.toDouble())
+            screen.onMouseAction(Vec2f(x, bottom), MouseButtons.LEFT, MouseActions.RELEASE, 1)
+        }
+    }
+
+    fun `dialog edit box draws the text field sprites`() = withPlay { context, gui, play ->
+        context.rendering.runOnRenderThread { DialogScreens.open(gui, dialog(play, "inputs" to listOf(mapOf("type" to "minecraft:text", "key" to "t", "label" to "L")))) }
+        awaitFrames(context, 1)
+        val box = bodyOf<DialogEditBox>(gui.gui.screens.first() as DialogScreen).single()
+        // The expected sprite is resolved in the same render thread task as the draw: a lookup switches to the GUI atlas sprite once its queued upload ran on the render thread.
+        fun assertDrawn(path: String, hover: Boolean = false) {
+            val recording = RecordingGuiConsumer()
+            var sprite: AtlasElement? = null
+            context.rendering.runOnRenderThread {
+                if (hover) box.onMouseEnter(Vec2f(1.0f, 1.0f), Vec2f(1.0f, 1.0f))
+                sprite = ScreenSprites[gui, path]
+                box.forceRender(Vec2f.EMPTY, recording, null)
+            }
+            val expected = sprite!!
+            val quads = recording.quads
+            assertTrue(quads.isNotEmpty() && quads.all { it.texture === expected.texture && it.uvStart.x >= expected.uvStart.x - 1e-6f && it.uvStart.x <= expected.uvEnd.x + 1e-6f && it.uvStart.y >= expected.uvStart.y - 1e-6f && it.uvStart.y <= expected.uvEnd.y + 1e-6f }, "$path: $quads")
+        }
+        assertDrawn("widget/text_field")
+        assertDrawn("widget/text_field_highlighted", hover = true)
+    }
+
     fun `dialog copy leaves the clipboard for empty values and command confirmations label their dismissal`() = withPlay { context, gui, play ->
         val previous = SystemUtil.api
         val clipboard = mutableListOf<String>()

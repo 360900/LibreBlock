@@ -632,7 +632,7 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
     private fun hoverTooltip(): Pair<Any, () -> Popper>? {
         val mouse = mouse ?: return null
         val tab = tabAt(mouse.x, mouse.y) ?: return lists?.get(this.tab)?.tooltip(mouse.x, mouse.y)
-        return if (active(tab)) null else Pair(tab, { TextPopper(guiRenderer, absolute, translate("gui.stats.none_found"), widget = widget(tabRect(tab))) })
+        return if (lists == null || active(tab)) null else Pair(tab, { TextPopper(guiRenderer, absolute, translate("gui.stats.none_found"), widget = widget(tabRect(tab))) })
     }
 
     private fun hideTooltip() {

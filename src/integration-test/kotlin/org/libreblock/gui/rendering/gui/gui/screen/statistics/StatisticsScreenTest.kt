@@ -88,6 +88,13 @@ class StatisticsScreenTest {
         assertTrue(screen.narratables().first().focused)
     }
 
+    fun `loading tabs show no tooltip`() {
+        val (_, screen) = create()
+        val x = StatisticsLists.tabBarX(width) + StatisticsLists.tabWidth(width) + 5.0f
+        screen.onMouseMove(Vec2f(x, 10.0f), Vec2f(x, 10.0f))
+        assertEquals(screen.field("tooltip"), null)
+    }
+
     /** Only one of the tab bar and the list holds focus: a row click moves it to the list, a tab click back to the bar. */
     fun `clicks move focus between the tab bar and the list`() {
         val (_, screen) = create()

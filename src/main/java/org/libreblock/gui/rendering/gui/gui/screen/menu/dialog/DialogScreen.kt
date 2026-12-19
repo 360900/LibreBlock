@@ -36,7 +36,6 @@ import org.libreblock.data.text.events.click.OpenURLClickEvent
 import org.libreblock.data.text.events.click.SendMessageClickEvent
 import org.libreblock.data.text.events.click.ShowDialogClickEvent
 import org.libreblock.data.text.events.click.SuggestChatClickEvent
-import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.narrator.NarratableEntry
 import org.libreblock.gui.narrator.NarratableScreen
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -44,15 +43,16 @@ import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
 import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
-import org.libreblock.gui.rendering.gui.elements.primitive.ColorElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.EscapeHandler
+import org.libreblock.gui.rendering.gui.gui.screen.ScreenCanvas
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.MouseCapturing
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer.Companion.scissor
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -73,7 +73,6 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
     private val footerHeight = DialogLogic.footerHeight(dialog)
     private val body = blocks.flatMap { block -> block.leaves.map { it.element } }
     private val focusables = listOf(warning) + body.filter { it.canFocus } + footer
-    private val track = ColorElement(guiRenderer, Vec2f.EMPTY, TRACK_COLOR)
 
     private val positions = HashMap<Element, Vec2f>()
     private var layout = DialogLogic.Layout(0, 0, 0, 0)
@@ -242,7 +241,6 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
             positions[button] = Vec2f(left, footerY)
             left += button.size.x.toInt() + spacing
         }
-        track.size = Vec2f(DialogLogic.SCROLLBAR_WIDTH, layout.view)
         cacheUpToDate = false
     }
 
@@ -257,9 +255,7 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
         val top = position(element).y
         val bottom = top + element.size.y
         val viewTop = layout.contentY.toFloat()
-        val viewBottom = viewTop + layout.view
-        if (element.size.y > layout.view) return top < viewBottom && bottom > viewTop
-        return top >= viewTop && bottom <= viewBottom
+        return top < viewTop + layout.view && bottom > viewTop
     }
 
     private val scrollbarX get() = bodyX + bodyWidth + DialogLogic.SCROLLBAR_GAP
@@ -267,11 +263,13 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         super.forceRender(offset, consumer, options)
         title.render(offset + position(title), consumer, options)
+        val left = offset.x + bodyX - DialogLogic.SCROLL_RESERVE
+        val clipped = consumer.scissor(left, offset.y + layout.contentY, left + bodyWidth + 2 * DialogLogic.SCROLL_RESERVE, offset.y + layout.contentY + layout.view)
         for (element in body) {
-            if (visible(element)) element.render(offset + position(element), consumer, options)
+            if (visible(element)) element.render(offset + position(element), clipped, options)
         }
         if (layout.scrollable) {
-            track.render(offset + Vec2f(scrollbarX, layout.contentY), consumer, options)
+            ScreenCanvas(guiRenderer, offset, consumer, options).sprite("widget/scroller_background", scrollbarX, layout.contentY, DialogLogic.SCROLLBAR_WIDTH, layout.view)
             val thumb = DialogLogic.thumbHeight(layout.view, bodyHeight)
             val y = DialogLogic.thumbY(layout.contentY, layout.view, bodyHeight, scroll, layout.maxScroll)
             DialogSprites[guiRenderer, "widget/scroller"]?.let { AtlasImageElement(guiRenderer, it, Vec2f(DialogLogic.SCROLLBAR_WIDTH, thumb)).render(offset + Vec2f(scrollbarX, y), consumer, options) }
@@ -297,7 +295,10 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
 
     private fun setFocus(element: Element?, keyboard: Boolean) {
         val previous = focused
-        if (previous === element) return
+        if (previous === element) {
+            if (element is DialogEditBox) element.focused = true
+            return
+        }
         focused = element
         if (previous != null) {
             if (previous is DialogFocus) previous.focused = false else if (keyboard && previous !== hovered) previous.onMouseLeave()
@@ -335,11 +336,14 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
     }
 
     private fun dragScroll(y: Float) {
-        val grab = grab ?: return
-        val thumb = DialogLogic.thumbHeight(layout.view, bodyHeight)
-        val travel = layout.view - thumb
-        if (travel <= 0) return
-        scroll = ((y - layout.contentY - grab) / travel * layout.maxScroll).toDouble().coerceIn(0.0, layout.maxScroll.toDouble())
+        val last = grab ?: return
+        grab = y
+        val max = layout.maxScroll
+        scroll = when {
+            y < layout.contentY -> 0.0
+            y > layout.contentY + layout.view -> max.toDouble()
+            else -> (scroll + (y - last).toDouble() * maxOf(1, max) / maxOf(1, layout.view - DialogLogic.thumbHeight(layout.view, bodyHeight))).coerceIn(0.0, max.toDouble())
+        }
         cacheUpToDate = false
     }
 
@@ -385,10 +389,7 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
             return true
         }
         if (layout.scrollable && action == MouseActions.PRESS && button == MouseButtons.LEFT && position.x >= scrollbarX && position.x < scrollbarX + DialogLogic.SCROLLBAR_WIDTH && position.y >= layout.contentY && position.y < layout.contentY + layout.view) {
-            val thumb = DialogLogic.thumbHeight(layout.view, bodyHeight)
-            val thumbY = DialogLogic.thumbY(layout.contentY, layout.view, bodyHeight, scroll, layout.maxScroll)
-            grab = if (position.y >= thumbY && position.y < thumbY + thumb) position.y - thumbY else thumb / 2.0f
-            dragScroll(position.y)
+            grab = position.y
             return true
         }
         val (element, delta) = at(position) ?: run {
@@ -458,6 +459,5 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
     private companion object {
         const val ITEM_SPACING = 2
         const val LABEL_SPACING = 4
-        val TRACK_COLOR = RGBAColor(0, 0, 0, 180)
     }
 }

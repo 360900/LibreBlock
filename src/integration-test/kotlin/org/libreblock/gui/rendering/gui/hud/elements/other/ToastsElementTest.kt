@@ -13,12 +13,23 @@
 
 package org.libreblock.gui.rendering.gui.hud.elements.other
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.advancements.AdvancementFrames
+import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.RenderEnvironment
+import org.libreblock.gui.rendering.gui.elements.items.RawItemElement
+import org.libreblock.gui.rendering.gui.gui.screen.ScreenCanvas
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ToastSpec
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
+import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
 /** Toast updates do not depend on drawing: the HUD hidden or skipped under the loading-level screen (spec ui/gaps C2). */
@@ -97,8 +108,33 @@ class ToastsElementTest {
         assertEquals(toasts.shown, 0)
     }
 
+    fun `advancement toast and screen item icons draw no count and no cooldown overlay`() {
+        val session = createSession()
+        val renderer = GuiRenderTestUtil.create(session)
+        val stack = ItemStack(object : Item(minecraft("stone")) {}, 5)
+        session.player.items.cooldown[minecraft("stone")] = 20
+        val consumer = RecordingGuiConsumer()
+        fun overlay() = consumer.quads.filter { it.tint == COOLDOWN_OVERLAY }
+
+        RawItemElement(renderer, stack = stack, parent = null).render(Vec2f.EMPTY, consumer, null)
+        assertTrue(consumer.chars.isNotEmpty())
+        assertTrue(overlay().isNotEmpty(), consumer.quads.toString())
+
+        consumer.clear()
+        val toasts = ToastsElement(renderer)
+        toasts.AdvancementToast(TextComponent("a"), AdvancementFrames.TASK, stack).draw(HudCanvas(renderer, Vec2f.EMPTY, consumer, null), 0.0f, 0.0f, 0)
+        assertTrue(consumer.chars.isNotEmpty() && consumer.chars.all { it.start.x >= 30.0f }, consumer.chars.toString())
+        assertEquals(overlay(), emptyList<RecordingGuiConsumer.Quad>())
+
+        consumer.clear()
+        ScreenCanvas.item(renderer, stack)!!.render(Vec2f.EMPTY, consumer, null)
+        assertEquals(consumer.chars, emptyList<RecordingGuiConsumer.Char>())
+        assertEquals(overlay(), emptyList<RecordingGuiConsumer.Quad>())
+    }
+
     private companion object {
         const val START = 100_000L
         const val SHOWN = 1000L
+        val COOLDOWN_OVERLAY = RGBAColor(255, 255, 255, 127)
     }
 }

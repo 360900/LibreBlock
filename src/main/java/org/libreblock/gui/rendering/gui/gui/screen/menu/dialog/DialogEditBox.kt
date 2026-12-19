@@ -18,16 +18,15 @@ import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.dialog.DialogLogic
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
-import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.narrator.NarratableWidget
 import org.libreblock.gui.narrator.NarrationOutput
 import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
-import org.libreblock.gui.rendering.gui.elements.primitive.ColorElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
+import org.libreblock.gui.rendering.gui.gui.screen.ScreenCanvas
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
@@ -57,9 +56,6 @@ class DialogEditBox(
     private val scrollbar = if (multiline) ScrollArea(0, 0, width, height, step = 4.0, barX = width) else null
     private val input = Input(if (multiline && exceedsLines(initial)) "" else initial)
     private val counterText = TextElement(guiRenderer, "", background = null, properties = DIALOG_TEXT.copy(forcedColor = argb(DialogLogic.COUNTER_COLOR)))
-    private val border = ColorElement(guiRenderer, Vec2f(width, height), BORDER)
-    private val focusedBorder = ColorElement(guiRenderer, Vec2f(width, height), FOCUSED_BORDER)
-    private val background = ColorElement(guiRenderer, Vec2f(width - 2, height - 2), BACKGROUND)
     private val tooltip = DialogTooltip(guiRenderer)
     private var hovered = false
     private var mouse = Vec2f.EMPTY
@@ -117,8 +113,7 @@ class DialogEditBox(
     }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-        (if (focused || hovered) focusedBorder else border).render(offset, consumer, options)
-        background.render(offset + Vec2f(1, 1), consumer, options)
+        ScreenCanvas(guiRenderer, offset, consumer, options).sprite(if (focused || hovered) "widget/text_field_highlighted" else "widget/text_field", 0, 0, width, height)
         if (multiline) {
             val clipped = consumer.scissor(offset.x + 1, offset.y + 1, offset.x + width - 1, offset.y + height - 1)
             input.render(offset + textOffset + Vec2f(0.0f, -scroll), clipped, options)
@@ -300,8 +295,5 @@ class DialogEditBox(
 
     private companion object {
         const val PADDING = 4
-        val BORDER = RGBAColor(160, 160, 160, 255)
-        val FOCUSED_BORDER = RGBAColor(255, 255, 255, 255)
-        val BACKGROUND = RGBAColor(0, 0, 0, 255)
     }
 }
