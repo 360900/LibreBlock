@@ -87,7 +87,7 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
             val translucent = layers.withIndex().any { (index, texture) -> GeneratedItemModel.translucent(texture.size.x, texture.size.y, frames[index]) }
             return Unbaked(model, true, layers, null, model.getOrNullTexture("#particle", textures) ?: layers.firstOrNull(), faces, translucent)
         }
-        val apply = SingleBlockStateApply(model).apply { load(textures) }
+        val apply = SingleBlockStateApply(model, blockAtlasOnly = false).apply { load(textures) }
         return Unbaked(model, false, emptyList(), apply, model.getOrNullTexture("#particle", textures))
     }
 

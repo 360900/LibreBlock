@@ -147,9 +147,16 @@ class TrimTextures(private val context: RenderContext) {
 
         /**
          * The image of [base], recoloured from its base palette to [palette]. It stays as it is without a palette, without a `palette`
-         * metadata section, with a palette file missing or with palettes of different sizes; null when the base image cannot be read.
+         * metadata section, with a palette file missing or with palettes of different sizes. Null when the base image is missing or any of the
+         * files cannot be read or decoded, so the caller caches the missing texture once instead of failing on every request.
          */
-        fun image(assets: AssetsManager, base: ResourceLocation, palette: ResourceLocation?): RGBA8Buffer? {
+        fun image(assets: AssetsManager, base: ResourceLocation, palette: ResourceLocation?): RGBA8Buffer? = try {
+            recolour(assets, base, palette)
+        } catch (error: Exception) {
+            null
+        }
+
+        private fun recolour(assets: AssetsManager, base: ResourceLocation, palette: ResourceLocation?): RGBA8Buffer? {
             val resource = TextureAssetAccess.getTopWithMeta(assets, base) ?: return null
             val image = TextureAssetAccess.decodePngRgba(resource.data)
             if (palette == null) return image

@@ -35,6 +35,8 @@ import org.libreblock.gui.rendering.models.loader.BlockLoader
 import org.libreblock.gui.rendering.system.base.texture.TextureManager
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
+import org.libreblock.gui.rendering.textures.atlas.TextureLookups
 import org.libreblock.gui.rendering.util.mesh.uv.array.UnpackedUVArray
 import org.libreblock.util.KUtil.toResourceLocation
 
@@ -44,17 +46,14 @@ data class SingleBlockStateApply(
     val x: Int = 0,
     val y: Int = 0,
     val z: Int = 0,
+    val blockAtlasOnly: Boolean = true,
 ) : BlockStateApply {
     private var particle: Texture? = null
     private var cache: BakedModel? = null
     val rotation = BlockRotation(x, y, z)
 
     override fun load(textures: TextureManager) {
-        val atlases = textures.atlases
-        if (atlases != null && model.elements?.any { element -> element.faces.values.any { face ->
-                val file = model.resolve(face.texture) as? ResourceLocation
-                file != null && atlases.model(ResourceLocation(file.namespace, file.path.removePrefix("textures/").removeSuffix(".png"))) == null
-            } } == true) {
+        if (blockAtlasOnly && usesItemsAtlas(textures)) {
             model = BlockModel.MISSING.copy()
         }
         particle = model.getOrNullTexture("#particle", textures)
@@ -63,6 +62,23 @@ data class SingleBlockStateApply(
         for (element in model.elements) {
             element.load(model, textures)
         }
+    }
+
+    /** Whether a face that bakes names a sprite the model lookup finds in the items atlas, which a block model cannot draw. */
+    private fun usesItemsAtlas(textures: TextureManager): Boolean {
+        val atlases = textures.atlases ?: return false
+        val items = atlases[TextureAtlasType.ITEMS] ?: return false
+        val blocks = atlases[TextureAtlasType.BLOCKS] ?: return false
+        val elements = model.elements ?: return false
+        for (element in elements) {
+            for ((direction, face) in element.faces) {
+                if (!FaceBaker.shouldBake(element, direction)) continue
+                val file = model.resolve(face.texture) as? ResourceLocation ?: continue
+                val id = ResourceLocation(file.namespace, file.path.removePrefix("textures/").removeSuffix(".png"))
+                if (TextureLookups.resolveModelTexture(items, blocks, id).atlas == TextureAtlasType.ITEMS) return true
+            }
+        }
+        return false
     }
 
     override fun bake(): BakedModel? {

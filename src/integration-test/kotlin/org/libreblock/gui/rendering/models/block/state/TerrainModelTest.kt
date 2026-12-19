@@ -37,10 +37,12 @@ import org.libreblock.gui.rendering.models.block.element.face.FaceUV
 import org.libreblock.gui.rendering.models.block.element.face.ModelFace
 import org.libreblock.gui.rendering.models.block.state.apply.BlockRotation
 import org.libreblock.gui.rendering.models.block.state.apply.SingleBlockStateApply
+import org.libreblock.gui.rendering.models.block.state.baked.BakedModel
 import org.libreblock.gui.rendering.models.block.state.builder.BuiltModel
 import org.libreblock.gui.rendering.models.block.state.builder.condition.PropertyCondition
 import org.libreblock.gui.rendering.models.block.state.render.BlockRender
 import org.libreblock.gui.rendering.models.block.state.render.WorldRenderProps
+import org.libreblock.gui.rendering.system.base.texture.TextureManager
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.textures.TextureTestUtil.png
 import org.libreblock.gui.rendering.textures.TextureTestUtil.prepare
@@ -148,18 +150,38 @@ class TerrainModelTest {
         assertEquals(draws, listOf(expected, expected, expected))
     }
 
-    fun `model using a texture outside the model atlases becomes the missing model`() {
+    private fun bake(to: Vec3f, faces: Map<Directions, String>): Pair<BakedModel, TextureManager> {
         val context = EntityRendererTestUtil.createContext()
-        context.prepare(mapOf(minecraft("textures/block/stone.png") to png(16, 16, -1)), mutableMapOf())
+        context.prepare(mapOf(minecraft("textures/block/stone.png") to png(16, 16, -1), minecraft("textures/item/stick.png") to png(16, 16, -1)), mutableMapOf())
         val model = BlockModel(
-            elements = listOf(ModelElement(Vec3f.EMPTY, Vec3f.ONE, mapOf(Directions.NORTH to ModelFace("#bad", null, 0)))),
-            textures = mapOf("bad" to minecraft("textures/entity/pig/pig.png")),
+            elements = listOf(ModelElement(Vec3f.EMPTY, to, faces.mapValues { (direction, _) -> ModelFace("#${direction.name.lowercase()}", null, 0) })),
+            textures = faces.entries.associate { (direction, texture) -> direction.name.lowercase() to minecraft(texture) },
         )
         val apply = SingleBlockStateApply(model)
         apply.load(context.textures)
         context.upload()
-        val baked = apply.bake()!!
+        return Pair(apply.bake()!!, context.textures)
+    }
+
+    private fun bakeNorthFace(texture: String) = bake(Vec3f(1.0f, 1.0f, 0.5f), mapOf(Directions.NORTH to texture))
+
+    fun `unknown texture keeps the geometry with the missing sprite`() {
+        val (baked, textures) = bakeNorthFace("textures/entity/pig/pig.png")
+        assertEquals(baked.faces.sumOf { it.size }, 1)
+        assertTrue(baked.faces.flatten().single().texture === textures.debugTexture)
+    }
+
+    fun `model using an items atlas texture becomes the missing model`() {
+        val (baked, textures) = bakeNorthFace("item/stick")
         assertEquals(baked.faces.sumOf { it.size }, 6)
-        assertTrue(baked.faces.flatten().all { it.texture === context.textures.debugTexture })
+        assertTrue(baked.faces.flatten().all { it.texture === textures.debugTexture })
+    }
+
+    fun `items atlas texture on a face a flat element never bakes keeps the model`() {
+        val (baked, textures) = bake(Vec3f(1.0f, 1.0f, 0.0f), mapOf(Directions.NORTH to "block/stone", Directions.EAST to "item/stick"))
+        assertEquals(baked.faces.sumOf { it.size }, 1)
+        val face = baked.faces.flatten().single()
+        assertEquals(face.direction, Directions.NORTH)
+        assertTrue(face.texture !== textures.debugTexture)
     }
 }
