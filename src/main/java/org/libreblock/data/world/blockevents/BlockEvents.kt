@@ -23,13 +23,14 @@ import org.libreblock.data.entities.block.BlockEntityTypes
 import org.libreblock.data.entities.block.redstone.piston.PistonBlockEntity
 import org.libreblock.data.entities.block.skull.SkullBlockEntity
 import org.libreblock.data.registries.blocks.flags.BlockFlags
+import org.libreblock.data.registries.blocks.flags.FluidKind
 import org.libreblock.data.registries.blocks.flags.PushResult
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.Instruments
 import org.libreblock.data.registries.blocks.properties.PistonTypes
 import org.libreblock.data.registries.blocks.state.BlockState
-import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.updates.ShapeUpdates
+import org.libreblock.data.registries.fluid.FluidStates.fluidContent
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.materials.PushReactions
@@ -147,7 +148,7 @@ object BlockEvents {
 
     private fun BlockState.fluidBlock(session: PlaySession): BlockState? = when {
         path == "water" || path == "lava" -> this
-        BlockStateFlags.WATERLOGGED in flags -> session.registries.block[minecraft("water")]?.states?.default
+        fluidContent.kind == FluidKind.WATER -> session.registries.block[minecraft("water")]?.states?.default
         else -> null
     }
 

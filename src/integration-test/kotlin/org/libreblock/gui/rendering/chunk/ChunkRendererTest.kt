@@ -526,6 +526,22 @@ class ChunkRendererTest {
         assertTrue(renderer.frames { renderer.loaded[section] != null })
     }
 
+    fun `improved fog toggle keeps meshes and tints`() {
+        val renderer = create()
+        renderer.loadAround()
+        val section = renderer.camera()
+        renderer.place(section)
+        assertTrue(renderer.frames { renderer.loaded[section] != null })
+        val tints = renderer.world.biomes.tints
+        tints.set(this, 0, 64, 0, 0x123456)
+
+        val fog = renderer.context.environment.profiles.rendering.fog
+        fog.improved = !fog.improved
+        renderer.frame()
+        assertNotNull(renderer.loaded[section])
+        assertEquals(tints.get(this, 0, 64, 0), 0x123456)
+    }
+
     private class SlowBuffer(private val buffer: TexelBuffer) : TexelBuffer by buffer {
         override fun init() = sleep(10.milliseconds)
     }

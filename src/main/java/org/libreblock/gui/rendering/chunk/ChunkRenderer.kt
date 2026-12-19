@@ -179,7 +179,6 @@ class ChunkRenderer(
         profile.biome.blending::enabled.observe(this) { world.biomes.clearTints(); sections.requestReset() }
         profile.biome.blending::algorithm.observe(this) { world.biomes.clearTints(); sections.requestReset() }
         profile.sky.clouds::range.observe(this) { world.biomes.clearTints(); sections.requestReset() }
-        profile.fog::improved.observe(this) { world.biomes.clearTints(); sections.requestReset() }
         context.environment.profiles.gui.hud::oit.observe(this) { world.biomes.clearTints(); sections.requestReset() }
         context.events.listen<ViewDistanceChangeEvent> { world.biomes.clearTints() }
         profile.performance::limitChunkTransferTime.observe(this) { this.limitChunkTransferTime = it }

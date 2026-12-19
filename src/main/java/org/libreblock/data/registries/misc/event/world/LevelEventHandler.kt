@@ -258,7 +258,7 @@ object LevelEventHandler {
         val center = position.center
         val delta = center - camera
         val length = delta.length()
-        val unit = if (length < 0.00000999999974737875) Vec3d.EMPTY else delta * (2.0 / length)
+        val unit = if (length < 0.00000999999974737875) Vec3d.EMPTY else delta / length * 2.0
         val soundPosition = camera + unit
         val (sound, volume) = when (eventId) {
             1023 -> minecraft("entity.wither.spawn") to 1.0f
@@ -1001,9 +1001,9 @@ object LevelEventHandler {
         val type = type(session, if (data == 0) SMALL_FLAME else SOUL_FIRE_FLAME) ?: return
         val random = session.world.random
         repeat(20) {
-            val x = position.x + (random.nextDouble() * 0.2 + 0.4)
-            val y = position.y + (random.nextDouble() * 0.2 + 0.4)
-            val z = position.z + (random.nextDouble() * 0.2 + 0.4)
+            val x = position.x + (random.nextDouble() * (0.6 - 0.4) + 0.4)
+            val y = position.y + (random.nextDouble() * (0.6 - 0.4) + 0.4)
+            val z = position.z + (random.nextDouble() * (0.6 - 0.4) + 0.4)
             val gx = random.nextGaussian()
             val gy = random.nextGaussian()
             val gz = random.nextGaussian()

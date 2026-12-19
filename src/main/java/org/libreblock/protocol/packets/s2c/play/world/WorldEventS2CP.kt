@@ -44,7 +44,7 @@ class WorldEventS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             val delta = Vec3d(event.x + 0.5, event.y + 0.5, event.z + 0.5) - camera
             val length = delta.length()
             if (length < 0.00000999999974737875) return camera
-            return camera + delta * (2.0 / length)
+            return camera + delta / length * 2.0
         }
 
         /** Destination of level events 2015 to 2018, packing an offset into data, or null for other ids. */

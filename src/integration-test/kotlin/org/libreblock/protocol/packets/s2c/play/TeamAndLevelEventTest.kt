@@ -80,6 +80,7 @@ class TeamAndLevelEventTest {
 
         val sound = WorldEventS2CP.globalSoundPosition(global.position, Vec3d.EMPTY)!!
         assertEquals(sound.length(), 2.0, 1.0E-9)
+        assertEquals(WorldEventS2CP.globalSoundPosition(BlockPosition(0, 0, 10), Vec3d.EMPTY), Vec3d(0.09502286762911598, 0.09502286762911598, 1.9954802202114357))
 
         val notGlobal = readVector(session, "30 00 00 03 FF $p 00 00 00 00 00", ::WorldEventS2CP)
         assertTrue(!notGlobal.isGlobal)

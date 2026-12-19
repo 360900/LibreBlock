@@ -974,6 +974,20 @@ class BlockEventSpecTest {
         movingEntity(session, position)!!.assertMovement("piston", Directions.EAST, false, true)
     }
 
+    fun `retract leaves the water of an underwater plant`() {
+        for (id in arrayOf("kelp", "kelp_plant", "seagrass", "tall_seagrass", "bubble_column")) {
+            val session = session()
+            val position = BlockPosition(0, 64, 0)
+            val front = position + Directions.EAST
+            session.block(position, piston(Directions.EAST, extended = true))
+            session.block(front, state(id))
+
+            event(session, position, 1, 5)
+
+            assertEquals(session.world[front], state("water"), id)
+        }
+    }
+
     fun `45 extended piston empty front`() {
         val session = session()
         val position = BlockPosition(0, 64, 0)

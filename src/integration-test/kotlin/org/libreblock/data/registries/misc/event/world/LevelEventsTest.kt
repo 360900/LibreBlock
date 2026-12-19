@@ -263,6 +263,9 @@ class LevelEventsTest {
         assertEquals(audio.played.last().volume, 5.0f)
         sound(session, 1038, BlockPosition(0, 0, 10), global = true)
         assertEquals(audio.played.last().sound, minecraft("block.end_portal.spawn"))
+        session.camera(0.0, 0.0, 0.0)
+        sound(session, 1023, BlockPosition(0, 0, 10), global = true)
+        assertEquals(audio.played.last().position, Vec3d(0.09502286762911598, 0.09502286762911598, 1.9954802202114357))
         session.camera(0.5, 64.5, 0.5)
         sound(session, 1023, BlockPosition(0, 64, 0), global = true)
         assertEquals(audio.played.last().position, Vec3d(0.5, 64.5, 0.5))
@@ -1087,6 +1090,10 @@ class LevelEventsTest {
         util.setRandom(session, Scripted(0.25, 0.5, 0.5, 0.0, 0.0, 0.0, 0.25, 0.5, 0.5, 0.0, 0.0, 0.0, 0.25, 0.5, 0.5, 0.0, 0.0, 0.0, 0.25, 0.5, 0.5, 0.0, 0.0, 0.0, 0.25, 0.5, 0.5, 0.0, 0.0, 0.0, 0.25, 0.5, 0.5, 0.0, 0.0, 0.0, 0.25, 0.5, 0.5, 0.0, 0.0, 0.0, 0.25, 0.5, 0.5, 0.0, 0.0, 0.0, 0.25, 0.5, 0.5, 0.0, 0.0, 0.0, 0.25, 0.5, 0.5, 0.0, 0.0, 0.0, 0.25, 0.5, 0.5, 0.0, 0.0, 0.0, 0.25, 0.5, 0.5, 0.0, 0.0, 0.0, 0.25, 0.5, 0.5, 0.0, 0.0, 0.0, 0.25, 0.5, 0.5, 0.0, 0.0, 0.0))
         sound(session, 3016, data = 1)
         assertEquals(particles.counts[minecraft("soul_fire_flame")], 20)
+        particles.spawns.clear()
+        util.setRandom(session, Constant(0, 0.9))
+        sound(session, 3016)
+        assertEquals(particles.spawns.first().position, Vec3d(0.58, 64.58, 0.58))
     }
 
     fun `3018 poof`() {
