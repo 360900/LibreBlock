@@ -37,6 +37,7 @@ data class PlayerTextures(
     @JsonInclude(JsonInclude.Include.NON_EMPTY) val elytra: PlayerTexture? = null,
     @JsonIgnore val secure: Boolean = true,
     @JsonIgnore val packed: String? = null,
+    @JsonIgnore val signature: String? = null,
 ) {
 
     companion object {
@@ -62,6 +63,7 @@ data class PlayerTextures(
                 elytra = textures?.get("ELYTRA")?.toJsonObject()?.let { PlayerTexture(it["url"].toString().toURL()) },
                 secure = secure,
                 packed = encoded,
+                signature = signature,
             )
         }
     }

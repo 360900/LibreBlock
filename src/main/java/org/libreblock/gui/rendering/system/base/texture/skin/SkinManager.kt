@@ -60,7 +60,7 @@ class SkinManager(private val textures: TextureManager) {
 
     fun lookup(uuid: UUID, textures: PlayerTextures?, async: Boolean = true): CompletableFuture<PlayerSkin?> {
         if (DEFAULT_OVERRIDE) return CompletableFuture.completedFuture(default[uuid])
-        return profiles.getOrPut(Pair(uuid, textures?.packed ?: textures)) { resolve(uuid, textures, async) }
+        return profiles.getOrPut(Pair(uuid, textures?.packed?.let { Pair(it, textures.signature) } ?: textures)) { resolve(uuid, textures, async) }
     }
 
     fun lookup(player: PlayerEntity, async: Boolean = true): SkinLookup {

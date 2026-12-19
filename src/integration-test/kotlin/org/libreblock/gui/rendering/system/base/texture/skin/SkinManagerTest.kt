@@ -110,6 +110,28 @@ class SkinManagerTest {
         }
     }
 
+    fun `profiles cache keys on the textures signature`() {
+        val previous = SkinManager.DEFAULT_OVERRIDE
+        SkinManager.DEFAULT_OVERRIDE = false
+        try {
+            val context = RenderContext::class.java.allocate()
+            context::system.forceSet(DummyRenderSystem(context))
+            val textures = DummyTextureManager(context)
+            val skins = SkinManager(textures)
+            skins::default.forceSet(DefaultSkinProvider(textures.dynamic, MemoryAssetsManager()))
+            val data = SkinManager::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readAll()
+            val body = SkinPlayerTexture("https://skins.example/signed".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) }
+            val uuid = UUID(1L, 2L)
+            val unsigned = skins.lookup(uuid, PlayerTextures(skin = body, secure = false, packed = "packed"), async = false)
+            val signed = skins.lookup(uuid, PlayerTextures(skin = body, secure = true, packed = "packed", signature = "signature"), async = false)
+            assertNotSame(unsigned, signed)
+            assertEquals(unsigned.join()?.secure, false)
+            assertEquals(signed.join()?.secure, true)
+        } finally {
+            SkinManager.DEFAULT_OVERRIDE = previous
+        }
+    }
+
     fun `render cache holds dynamic fallback results`() {
         val context = RenderContext::class.java.allocate()
         context::system.forceSet(DummyRenderSystem(context))
