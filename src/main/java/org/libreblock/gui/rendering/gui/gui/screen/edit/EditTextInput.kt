@@ -48,8 +48,12 @@ open class EditTextInput(
     var onCursorMove: () -> Unit = {},
     onChange: () -> Unit = {},
     private val narration: String? = null,
-) : TextInputElement(guiRenderer, value, maxLength, editable = true, onChangeCallback = onChange, background = null, properties = properties), NarratableWidget {
+    scrolls: Boolean = false,
+) : TextInputElement(guiRenderer, value, maxLength, editable = true, onChangeCallback = onChange, background = null, properties = properties, scrolls = scrolls && !multiline), NarratableWidget {
     private var selectionAnchor = -1
+
+    /** The cursor a running [replace] puts down, so change listeners already see it. */
+    private var replacedPointer = -1
     var scrollLine = 0
         private set
 
@@ -192,16 +196,32 @@ open class EditTextInput(
     fun replace(value: String, pointer: Int = value.length) {
         selectionAnchor = -1
         textElement.unmark()
-        _set(value)
-        _pointer = pointer.coerceIn(0, value.length)
+        val target = pointer.coerceIn(0, value.length)
+        replacedPointer = target
+        try {
+            _set(value)
+        } finally {
+            replacedPointer = -1
+        }
+        _pointer = target
+        follow()
         forceApply()
         onCursorMove()
+    }
+
+    override fun onChange() {
+        if (replacedPointer >= 0) {
+            _pointer = replacedPointer
+            follow()
+        }
+        super.onChange()
     }
 
     fun moveToEnd() {
         selectionAnchor = -1
         textElement.unmark()
         _pointer = value.length
+        follow()
         forceApply()
         onCursorMove()
     }
@@ -221,6 +241,8 @@ open class EditTextInput(
             val line = lineOf(visualRanges(value), _pointer)
             if (line < scrollLine) scrollLine = line
             else if (line >= scrollLine + visibleLines) scrollLine = line - visibleLines + 1
+        } else {
+            follow(select)
         }
         forceApply()
         onCursorMove()

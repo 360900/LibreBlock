@@ -586,6 +586,9 @@ class CommandBoxController(
 
     fun isCommandInput(text: String): Boolean = settings.commandsOnly || text.startsWith("/")
 
+    /** The parse of the last update when it was for [text], null otherwise. */
+    fun parseOf(text: String): CommandParseResult? = if (cachedText == text) currentParse else null
+
     fun update(text: String, cursor: Int = text.length) {
         val dispatcher = dispatcherProvider()
         val context = contextProvider()

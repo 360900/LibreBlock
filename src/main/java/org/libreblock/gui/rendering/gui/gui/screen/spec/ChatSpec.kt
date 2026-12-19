@@ -26,6 +26,9 @@ object ChatSpec {
     const val USAGE = 0xFFAAAAAA.toInt()
     const val ERROR = 0xFFFFFFFF.toInt()
     const val RESTRICTION = 0xFFFF5555.toInt()
+
+    /** The rest of the selected suggestion drawn after the cursor. */
+    const val PREVIEW = 0xFF808080.toInt()
     private val WHITESPACE = Regex("\\s+")
 
     /** Text Enter sends (statement 53): trimmed, whitespace runs collapsed, cut to 256; null when nothing is sent. */

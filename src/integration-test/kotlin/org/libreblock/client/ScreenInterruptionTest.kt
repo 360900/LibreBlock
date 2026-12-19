@@ -25,8 +25,10 @@ import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.container.ContainerTestUtil
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.container.types.LecternMenu
+import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.dialog.DialogCodec
 import org.libreblock.data.entities.entities.player.Hands
+import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -34,6 +36,7 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.gui.EscapeHandler
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.container.ChestScreen
@@ -217,6 +220,28 @@ class ScreenInterruptionTest {
         f3f6()
         assertTrue(screens.single() is DebugOptionsScreen, screens.toString())
         assertEquals(sent().filterIsInstance<CloseContainerC2SP>().single().containerId, 5)
+        run { it.gui.clear() }
+    }
+
+    fun `the lectern take book button follows the may-build ability, not the game mode`() = play {
+        fun buttons(mayBuild: Boolean, gamemode: Gamemodes): Int {
+            play.tabList.uuid.getOrPut(play.player.uuid!!) { PlayerAdditional("Player") }.gamemode = gamemode
+            play.player.abilities = play.player.abilities.copy(mayBuild = mayBuild)
+            val lectern = LecternMenu(play, ContainerTestUtil.menuType("lectern"), null, 5)
+            play.player.items.containers[5] = lectern
+            play.player.items.opened = lectern
+            var count = 0
+            run {
+                it.gui.clear()
+                ContainerGUIManager.setContainer(it, lectern)
+                val screen = screens.single() as LecternScreen
+                screen.forceSilentApply()
+                count = screen.narratables().count { entry -> entry.element is ButtonElement }
+            }
+            return count
+        }
+        assertEquals(buttons(mayBuild = false, gamemode = Gamemodes.SURVIVAL), 1)
+        assertEquals(buttons(mayBuild = true, gamemode = Gamemodes.ADVENTURE), 2)
         run { it.gui.clear() }
     }
 

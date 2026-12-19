@@ -328,7 +328,7 @@ class LecternScreen(guiRenderer: GUIRenderer, val container: LecternMenu) : Book
     }
 
     override fun controls(width: Int) {
-        if (!session.player.gamemode.canBuild) return super.controls(width)
+        if (!session.player.abilities.mayBuild) return super.controls(width)
         button(translate("gui.done"), EditScreenSpec.leftButton(width)) { onEscape() }
         button(translate("lectern.take_book"), EditScreenSpec.rightButton(width)) { state.pressTakeBook() }
     }

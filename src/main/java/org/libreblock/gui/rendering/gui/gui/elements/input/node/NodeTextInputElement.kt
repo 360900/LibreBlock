@@ -165,7 +165,7 @@ class NodeTextInputElement(
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         super.forceRender(offset, consumer, options)
         val preview = preview() ?: return
-        HudCanvas(guiRenderer, offset, consumer, options).text(TextComponent(preview), cursorOffset.x, cursorOffset.y, PREVIEW)
+        HudCanvas(guiRenderer, offset, consumer, options).text(TextComponent(preview), cursorOffset.x, cursorOffset.y, ChatSpec.PREVIEW)
     }
 
     /** The list geometry on a screen whose input starts at x [left], null while no list is shown. */
@@ -318,9 +318,5 @@ class NodeTextInputElement(
     override fun onClose() {
         super.onClose()
         clear()
-    }
-
-    private companion object {
-        const val PREVIEW = 0xFF808080.toInt()
     }
 }

@@ -274,11 +274,11 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
             widget?.element?.onMouseMove(local(widget, position), absolute)
         }
         updateTooltip(widget, position, absolute)
-        onMouse(position)
+        onMouse(position, absolute)
         return true
     }
 
-    protected open fun onMouse(position: Vec2f) = Unit
+    protected open fun onMouse(position: Vec2f, absolute: Vec2f) = Unit
 
     override fun onMouseLeave(): Boolean {
         clearTooltip()

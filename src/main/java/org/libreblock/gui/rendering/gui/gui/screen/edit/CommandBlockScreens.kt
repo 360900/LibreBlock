@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.edit
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.commands.arguments.CommandBoxController
 import org.libreblock.commands.arguments.CommandBoxSettings
+import org.libreblock.commands.arguments.CommandInputStyler
 import org.libreblock.commands.arguments.SuggestionItem
 import org.libreblock.commands.arguments.SuggestionListState
 import org.libreblock.config.key.KeyCodes
@@ -24,7 +25,6 @@ import org.libreblock.data.entities.block.redstone.command.CommandBlockEntity
 import org.libreblock.data.entities.entities.vehicle.CommandBlockMinecart
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
-import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.narrator.NarratableEntry
 import org.libreblock.gui.narrator.NarrationElements
 import org.libreblock.gui.narrator.NarrationOutput
@@ -33,11 +33,15 @@ import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
+import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreenSpec.Rect
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ChatSpec
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.protocol.packets.c2s.play.block.CommandBlockC2SP
 import org.libreblock.protocol.packets.c2s.play.block.CommandBlockC2SP.CommandBlockTypes
 import org.libreblock.protocol.packets.c2s.play.block.MinecartCommandBlockC2SP
@@ -46,12 +50,27 @@ import org.libreblock.protocol.packets.c2s.play.block.MinecartCommandBlockC2SP
 abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minecart: Boolean) : EditScreen(guiRenderer) {
     override val narratesOnResize get() = true
 
-    protected val command = EditTextInput(
+    protected val command = object : EditTextInput(
         guiRenderer, "", EditScreenSpec.COMMAND_LENGTH, PROPERTIES,
         onCursorMove = { if (!cycling) suggest(edit = false) },
         onChange = { if (!cycling) suggest() },
         narration = "advMode.command",
-    )
+        scrolls = true,
+    ) {
+        /** Colours with the parse the suggestions were made from; only a text no update has seen yet, as one put in by Tab cycling, is parsed here. */
+        override fun formatText(value: String): ChatComponent {
+            if (value.isEmpty()) return super.formatText(value)
+            val parse = controller.parseOf(value) ?: session.commandDispatcher.parse(value, session.createCommandContext(), if (value.startsWith("/")) 1 else 0)
+            return CommandInputStyler.toComponent(value, parse)
+        }
+
+        /** The preview follows the cursor in the scrolled view. */
+        override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+            super.forceRender(offset, consumer, options)
+            val preview = preview() ?: return
+            HudCanvas(guiRenderer, offset, consumer, options).text(TextComponent(preview), cursorOffset.x, cursorOffset.y, ChatSpec.PREVIEW)
+        }
+    }
     protected val previousOutput = EditTextInput(guiRenderer, "", EditScreenSpec.COMMAND_LENGTH, PROPERTIES, narration = "advMode.previousOutput").apply { editable = false }
     protected var trackOutput = true
     protected val buttons: MutableList<ButtonElement> = mutableListOf()
@@ -60,6 +79,12 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
     private lateinit var track: ButtonElement
     private val list = SuggestionListState(CommandBoxSettings.COMMAND_BLOCK) { guiRenderer.context.environment.profiles.gui.chat.autoSuggestions }
     private var suggestions: List<SuggestionItem> = emptyList()
+    private var usage: List<ChatComponent> = emptyList()
+    private var usageStart = 0
+
+    /** Text and cursor of the last controller update: an edit reports both a change and a cursor move, which must ask the server once. */
+    private var updated: Pair<String, Int>? = null
+    private var tooltip: Pair<SuggestionItem, TextPopper>? = null
     private var current = 0
     private var offset = 0
     private var tabCycles = false
@@ -82,14 +107,16 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
 
     private val controller by lazy {
         CommandBoxController(CommandBoxSettings.COMMAND_BLOCK, { session.commandDispatcher }, { session.createCommandContext() }, session.serverSuggestions, session.languageOrNull).apply {
-            onAsyncUpdate = { guiRenderer.context.queue += { if (list.shown) show(suggestions) } }
+            onAsyncUpdate = { guiRenderer.context.queue += { usage(); if (list.shown) show(suggestions); cacheUpToDate = false } }
         }
     }
 
     override fun layout(width: Int, height: Int, resize: Boolean) {
         clearWidgets()
         buttons.clear()
-        commandBox = add(command, EditScreenSpec.commandBox(width), bordered = true)
+        val commandRect = EditScreenSpec.commandBox(width)
+        commandBox = add(command, commandRect, bordered = true)
+        command.prefMaxSize = Vec2f(commandRect.width - 8, commandRect.height)
         outputBox = add(previousOutput, EditScreenSpec.previousOutputBox(width, minecart), focusable = false, bordered = true)
         track = toggle(EditScreenSpec.trackOutputButton(width, minecart)) { applyTrackOutput(!trackOutput) }
         extraButtons(width)
@@ -157,8 +184,25 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
     private fun suggest(start: Boolean = false, edit: Boolean = true) {
         if (start) list.start() else if (edit) list.edit()
         val input = command.value
-        if (list.shown) controller.update(input, command._pointer.coerceIn(0, input.length))
+        val cursor = command._pointer.coerceIn(0, input.length)
+        if (updated?.first != input || updated?.second != cursor) {
+            updated = Pair(input, cursor)
+            controller.update(input, cursor)
+            usage()
+        }
         show(if (list.shown) controller.suggestions else emptyList())
+    }
+
+    private fun usage() {
+        usage = controller.usageLines
+        usageStart = controller.usageStart
+    }
+
+    private fun preview(): String? {
+        val item = suggestions.getOrNull(current) ?: return null
+        val text = command.value
+        if (command._pointer != text.length || item.start > text.length) return null
+        return ChatSpec.preview(item.text, text.substring(item.start))
     }
 
     private fun show(items: List<SuggestionItem>) {
@@ -167,6 +211,7 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
         offset = 0
         tabCycles = false
         spoken = -1
+        hideTooltip()
         cacheUpToDate = false
     }
 
@@ -209,11 +254,15 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
         return EditScreenSpec.suggestionList(x, maxWidth, suggestions.size)
     }
 
-    override fun onMouse(position: Vec2f) {
-        val rect = suggestionListRect() ?: return
+    override fun onMouse(position: Vec2f, absolute: Vec2f) {
+        val rect = suggestionListRect()
         val x = position.x.toInt()
         val y = position.y.toInt()
-        if (x < rect.x || x >= rect.x + rect.width || y < rect.y || y >= rect.y + rect.height) return
+        if (rect == null || x < rect.x || x >= rect.x + rect.width || y < rect.y || y >= rect.y + rect.height) {
+            guiRenderer.requestCursor(this, null)
+            return hideTooltip()
+        }
+        guiRenderer.requestCursor(this, CursorShapes.HAND)
         val row = (y - rect.y) / EditScreenSpec.SUGGESTION_HEIGHT
         val index = offset + row
         if (index in suggestions.indices && index != current) {
@@ -221,6 +270,32 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
             speakSuggestion()
             cacheUpToDate = false
         }
+        val item = suggestions.getOrNull(current)
+        val text = item?.tooltip ?: return hideTooltip()
+        val shown = tooltip
+        if (shown != null && shown.first === item) {
+            shown.second.position = absolute
+            return
+        }
+        hideTooltip()
+        tooltip = Pair(item, TextPopper(guiRenderer, absolute, text).apply { show() })
+    }
+
+    private fun hideTooltip() {
+        tooltip?.second?.hide()
+        tooltip = null
+    }
+
+    override fun onMouseLeave(): Boolean {
+        guiRenderer.requestCursor(this, null)
+        hideTooltip()
+        return super.onMouseLeave()
+    }
+
+    override fun onClose() {
+        guiRenderer.requestCursor(this, null)
+        hideTooltip()
+        super.onClose()
     }
 
     override fun clickBefore(x: Int, y: Int, button: MouseButtons): Boolean {
@@ -298,12 +373,30 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
     }
 
     private fun drawSuggestions(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-        val list = suggestionListRect() ?: return
+        val list = suggestionListRect() ?: return drawUsage(offset, consumer, options)
+        val above = this.offset > 0
+        val below = this.offset + EditScreenSpec.SUGGESTION_ROWS < suggestions.size
+        if (above || below) {
+            fill(list.x, list.y - 1, list.width, 1, EditScreenSpec.SUGGESTION_FILL, consumer, options, offset)
+            fill(list.x, list.y + list.height, list.width, 1, EditScreenSpec.SUGGESTION_FILL, consumer, options, offset)
+            if (above) for (x in ChatSpec.stripDots(list.x, list.width)) fill(x, list.y - 1, 1, 1, -1, consumer, options, offset)
+            if (below) for (x in ChatSpec.stripDots(list.x, list.width)) fill(x, list.y + list.height, 1, 1, -1, consumer, options, offset)
+        }
         fill(list.x, list.y, list.width, list.height, EditScreenSpec.SUGGESTION_FILL, consumer, options, offset)
         for (row in 0 until minOf(suggestions.size - this.offset, EditScreenSpec.SUGGESTION_ROWS)) {
             val index = this.offset + row
-            val name: ChatComponent = TextComponent(suggestions[index].text).color(if (index == current) ChatColors.YELLOW else ChatColors.GRAY)
-            drawText(name, list.x + 1, list.y + 2 + row * EditScreenSpec.SUGGESTION_HEIGHT, -1, consumer, options, offset, shadow = true)
+            drawText(suggestions[index].text, list.x + 1, list.y + 2 + row * EditScreenSpec.SUGGESTION_HEIGHT, if (index == current) ChatSpec.SELECTED else ChatSpec.OTHER, consumer, options, offset, shadow = true)
+        }
+    }
+
+    private fun drawUsage(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+        if (usage.isEmpty()) return
+        val widest = usage.maxOf { textWidth(it) }
+        val x = EditScreenSpec.clampSuggestionX(width, EditScreenSpec.suggestionX(width, usageStart, command.value) { textWidth(it) }, widest)
+        for ((index, line) in usage.withIndex()) {
+            val y = EditScreenSpec.usageLineY(index)
+            fill(x - 1, y, widest + 2, EditScreenSpec.SUGGESTION_HEIGHT, EditScreenSpec.SUGGESTION_FILL, consumer, options, offset)
+            drawText(line, x, y + 2, ChatSpec.ERROR, consumer, options, offset, shadow = true)
         }
     }
 
