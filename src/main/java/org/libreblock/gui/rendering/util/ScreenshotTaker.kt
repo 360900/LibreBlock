@@ -32,7 +32,6 @@ import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.singleplayer.SingleplayerState
 import org.libreblock.singleplayer.server.ServerConfig
 import org.libreblock.terminal.RunConfiguration
-import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 import java.io.File
 import java.nio.file.Path
@@ -41,6 +40,8 @@ import java.time.format.DateTimeFormatter
 import java.util.ArrayDeque
 import java.util.Locale
 import javax.imageio.ImageIO
+import org.lwjgl.stb.STBImageResize
+import org.lwjgl.system.MemoryUtil
 
 
 class ScreenshotTaker(
@@ -53,7 +54,6 @@ class ScreenshotTaker(
     private var thumbnailDone = false
     private var lastThumbnailAttempt = 0L
     private var thumbnail: File? = null
-    val thumbnailPending get() = thumbnail != null
 
     private fun postSystemMessage(factory: (Translator) -> ChatComponent) {
         context.queue += {
@@ -150,12 +150,11 @@ class ScreenshotTaker(
         thumbnail = file
     }
 
-    /** Reads the bound render target into the thumbnail decided for this frame, while it holds the world without the gui. */
-    fun captureThumbnail() {
+    /** Reads the bound world target of [size] pixels into the thumbnail decided for this frame, before outlines, post effects and the gui. */
+    fun captureThumbnail(size: Vec2i) {
         val file = thumbnail ?: return
         thumbnail = null
         try {
-            val size = context.window.size
             require(size.x > 0 && size.y > 0)
             val readback = context.system.readPixelsAsync(Vec2i.EMPTY, size)
             pending += Pending(readback, { buffer ->
@@ -271,15 +270,26 @@ class ScreenshotTaker(
             val side = minOf(source.width, source.height)
             val cropX = if (source.width > source.height) (source.width - source.height) / 2 else 0
             val cropY = if (source.height > source.width) (source.height - source.width) / 2 else 0
-            val result = BufferedImage(THUMBNAIL_SIZE, THUMBNAIL_SIZE, BufferedImage.TYPE_INT_ARGB)
-            val g = result.createGraphics()
+            val input = MemoryUtil.memAlloc(side * side * 4)
+            val output = MemoryUtil.memAlloc(THUMBNAIL_SIZE * THUMBNAIL_SIZE * 4)
             try {
-                g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR)
-                g.drawImage(source, 0, 0, THUMBNAIL_SIZE, THUMBNAIL_SIZE, cropX, cropY, cropX + side, cropY + side, null)
+                for (y in 0 until side) for (x in 0 until side) {
+                    val argb = source.getRGB(cropX + x, cropY + y)
+                    input.put((argb shr 16).toByte()).put((argb shr 8).toByte()).put(argb.toByte()).put((argb ushr 24).toByte())
+                }
+                input.flip()
+                checkNotNull(STBImageResize.stbir_resize_uint8_linear(input, side, side, 0, output, THUMBNAIL_SIZE, THUMBNAIL_SIZE, 0, STBImageResize.STBIR_RGBA)) { "Could not resize the world icon" }
+                val result = BufferedImage(THUMBNAIL_SIZE, THUMBNAIL_SIZE, BufferedImage.TYPE_INT_ARGB)
+                for (y in 0 until THUMBNAIL_SIZE) for (x in 0 until THUMBNAIL_SIZE) {
+                    val index = (y * THUMBNAIL_SIZE + x) * 4
+                    fun channel(offset: Int) = output.get(index + offset).toInt() and 0xFF
+                    result.setRGB(x, y, (channel(3) shl 24) or (channel(0) shl 16) or (channel(1) shl 8) or channel(2))
+                }
+                return result
             } finally {
-                g.dispose()
+                MemoryUtil.memFree(input)
+                MemoryUtil.memFree(output)
             }
-            return result
         }
 
         fun successMessage(translator: Translator, file: File): ChatComponent {

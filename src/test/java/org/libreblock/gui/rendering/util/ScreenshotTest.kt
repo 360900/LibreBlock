@@ -144,4 +144,16 @@ class ScreenshotTest {
         assertEquals(100, (center ushr 8) and 0xFF)
         assertEquals(50, center and 0xFF)
     }
+
+    @Test
+    fun `world thumbnail resizes with the stb filter, not bilinear`() {
+        val image = java.awt.image.BufferedImage(128, 128, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+        for (y in 0 until 128) for (x in 0 until 128) image.setRGB(x, y, if (x == 64 || x == 65) -1 else 0xFF000000.toInt())
+        val thumb = ScreenshotTaker.createThumbnail(image)
+        val line = thumb.getRGB(32, 10) and 0xFF
+        val beside = thumb.getRGB(31, 10) and 0xFF
+        assertTrue(line in 1..254, "line $line")
+        assertTrue(beside in 1..254, "beside $beside")
+        assertEquals(255, (thumb.getRGB(31, 10) ushr 24) and 0xFF)
+    }
 }

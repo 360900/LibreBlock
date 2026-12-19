@@ -35,15 +35,16 @@ import org.libreblock.util.logging.LogMessageType
 import java.util.concurrent.CompletableFuture
 import org.libreblock.gui.rendering.gui.gui.screen.menu.world.HostOptionsSpec as Spec
 
-/** Apply on a hosted world (spec ui/lan-host statements 32 to 36): the host calls run in order off the render thread, the scope change last. */
+/** Apply on a hosted world: the host calls run in order off the render thread, the scope change last. */
 object HostedWorld {
     private val executor = ProfilingSources.newSingleThreadExecutor("world-options-host") { Thread(it, "world-options-host").apply { isDaemon = true } }
 
-    /** Statement 32 steps 1, 3 and 4. */
-    fun apply(host: WorldHost, changes: Spec.Changes, scope: (Spec.Scope) -> Unit) {
+    /** The host steps in order; [lock] sends the lock after the host has set the difficulty. */
+    fun apply(host: WorldHost, changes: Spec.Changes, lock: () -> Unit, scope: (Spec.Scope) -> Unit) {
         executor.execute {
             try {
                 changes.difficulty?.let(host::setDifficulty)
+                lock()
                 changes.allowCommands?.let(host::setAllowCommands)
                 changes.forcedGameMode?.let(host::setForcedGameMode)
                 changes.defaultGameMode?.let(host::setDefaultGameMode)
@@ -56,7 +57,7 @@ object HostedWorld {
         }
     }
 
-    /** Statement 35: the messages of a scope change, in order. */
+    /** The messages of a scope change, in order. */
     fun messages(context: (String, Array<out Any?>) -> ChatComponent, scope: Spec.Scope, published: Boolean): List<ChatComponent> = buildList {
         if (scope.wasPublished) add(context(Spec.STOPPED, emptyArray()))
         val port = scope.port ?: return@buildList
@@ -69,7 +70,7 @@ object HostedWorld {
         add(context(Spec.STARTED, arrayOf(context("chat.square_brackets", arrayOf(number)))))
     }
 
-    /** Statement 36: each message as a client system message, narrated as system speech; the window title follows the published state. */
+    /** Each message as a client system message, narrated as system speech; the window title follows the published state. */
     private fun post(session: PlaySession, messages: List<ChatComponent>) {
         for (message in messages) session.util.sendSystem(message)
     }
@@ -78,7 +79,7 @@ object HostedWorld {
 
     /** Publishing restarts the client's online social state and starts a profile key pair request before listening. */
     fun publish(session: PlaySession, scope: Spec.Scope): CompletableFuture<PlayerPrivateKey?>? {
-        if (scope.wasPublished || scope.port == null) return null
+        if (scope.port == null) return null
         session.social.restart()
         return session.player.keyManagement.startPending()
     }

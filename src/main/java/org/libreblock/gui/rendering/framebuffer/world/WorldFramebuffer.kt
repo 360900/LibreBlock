@@ -83,6 +83,7 @@ class WorldFramebuffer(
         if (finished) return
         finished = true
         bind(PolygonModes.FILL) // Screen effects draw into the world target, even when its geometry is wireframe.
+        context.screenshotTaker.captureThumbnail(framebuffer.size.let { if (framebuffer.scale == 1.0f) it else Vec2i((it.x * framebuffer.scale).toInt(), (it.y * framebuffer.scale).toInt()) })
         context.framebuffer.post.screenEffects { overlay.draw() }
         context.framebuffer.post.drawWorld(framebuffer)
         shader.use()

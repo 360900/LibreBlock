@@ -37,7 +37,6 @@ data class ServerConfig(
     val onlineMode: Boolean = false,
     val playerId: UUID? = null,
     val entityRange: Int = 100,
-    val forceGameMode: Boolean = false,
 ) {
     /** Creation keys, read by the server only when the folder holds no world (statement 69; spec ui/world-create statements 80 and 81). */
     data class Creation(
@@ -68,7 +67,7 @@ data class ServerConfig(
         "server-port" to port.toString(),
         "online-mode" to onlineMode.toString(),
         "max-players" to MAX_PLAYERS.toString(),
-        "force-gamemode" to forceGameMode.toString(),
+        "force-gamemode" to "false",
         "enforce-secure-profile" to "false",
         "white-list" to "false",
         "enforce-whitelist" to "false",

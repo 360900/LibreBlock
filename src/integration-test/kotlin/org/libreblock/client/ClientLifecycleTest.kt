@@ -628,7 +628,7 @@ class ClientLifecycleTest {
     }
 
     /** The world thumbnail reads the main render target after the world is drawn, before the gui. */
-    fun `world thumbnail is read before the gui is drawn`() {
+    fun `world thumbnail is read before post effects and the gui`() {
         LibreBlockSIT.setup()
         LibreBlockPropertiesLoader.load()
         val client = Client(createProfiles())
@@ -656,12 +656,11 @@ class ClientLifecycleTest {
                             override fun take() = error("not ready")
                         }.also { events += "read" }
                     })
-                    manager.world.finish()
                     manager.world.framebuffer = world.recording("world")
                     manager.gui.framebuffer = gui.recording("gui")
                     ScreenshotTaker::class.java.getDeclaredField("thumbnail").apply { isAccessible = true }.set(context.screenshotTaker, dir.resolve("icon.png").toFile())
                     manager.draw()
-                    assertEquals(events, listOf("world", "read", "gui"))
+                    assertEquals(events, listOf("read", "world", "gui"))
                 } finally {
                     context.screenshotTaker.cancel()
                     manager.world.framebuffer = world

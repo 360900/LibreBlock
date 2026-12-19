@@ -126,10 +126,7 @@ class FramebufferManager(
 
         val menu = this.menu?.takeIf { blurred }
         val level = context.session != null && worldInitialized
-        if (level && (menu == null || context.screenshotTaker.thumbnailPending)) {
-            world.draw()
-            context.screenshotTaker.captureThumbnail()
-        }
+        if (level && menu == null) world.draw()
         when {
             menu != null && level -> world.present(menu)
 

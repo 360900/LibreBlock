@@ -158,6 +158,7 @@ object FakeServer {
                 "minecraft:gamerules/update" -> if ("--rule-error" in options) FakeManagement.send(output, """{"jsonrpc":"2.0","id":$id,"error":{"code":-32603,"message":"Internal error"}}""") else answer("""{"key":"minecraft:keep_inventory","type":"boolean","value":true}""")
                 "minecraft:server/save" -> {
                     answer("true")
+                    if ("--join-on-save" in options) FakeManagement.send(output, """{"jsonrpc":"2.0","method":"minecraft:notification/players/joined","params":[{"id":"$GUEST","name":"Guest"}]}""")
                     if (slowSave) {
                         FakeManagement.send(output, """{"jsonrpc":"2.0","method":"minecraft:notification/server/saving"}""")
                         thread(isDaemon = true) {

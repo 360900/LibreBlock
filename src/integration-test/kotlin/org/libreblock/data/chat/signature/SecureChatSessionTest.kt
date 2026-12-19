@@ -247,11 +247,19 @@ class SecureChatSessionTest {
     fun `publishing to LAN prepares a key pair`() {
         val (session, _) = session()
         session.player.keyManagement.manager = ProfileKeyManager({ response(pair()) }, null, { now }, Runnable::run)
-        assertNull(HostedWorld.publish(session, HostOptionsSpec.Scope(true, 25565)))
+        assertNull(HostedWorld.publish(session, HostOptionsSpec.Scope(true, null)))
         assertNull(HostedWorld.publish(session, HostOptionsSpec.Scope(false, null)))
         session.secureChat.tick()
         session.assertNoPacket()
         HostedWorld.publish(session, HostOptionsSpec.Scope(false, 25565))
+        session.secureChat.tick()
+        session.assertPacket(SessionDataC2SP::class.java)
+    }
+
+    fun `republishing on a new port prepares a key pair`() {
+        val (session, _) = session()
+        session.player.keyManagement.manager = ProfileKeyManager({ response(pair()) }, null, { now }, Runnable::run)
+        HostedWorld.publish(session, HostOptionsSpec.Scope(true, 25565))
         session.secureChat.tick()
         session.assertPacket(SessionDataC2SP::class.java)
     }
