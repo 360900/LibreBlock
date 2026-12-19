@@ -24,6 +24,7 @@ import org.libreblock.data.entities.entities.animal.PolarBear
 import org.libreblock.data.entities.entities.animal.Strider
 import org.libreblock.data.entities.entities.animal.horse.AbstractHorse
 import org.libreblock.data.entities.entities.animal.horse.Camel
+import org.libreblock.data.entities.entities.monster.Phantom
 import org.libreblock.data.entities.entities.monster.Slime
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
@@ -146,6 +147,15 @@ class RidingOffsetsTest {
             slime.seat(rider)
             slime.assertRider(rider, y)
         }
+    }
+
+    fun `phantom attachment points follow its size`() {
+        val session = session()
+        val phantom = session.spawn<Phantom>("phantom")
+        phantom.set(field(Phantom::class.java, "SIZE_DATA"), 2)
+        val factor = (1.0f + 0.15f * 2).toDouble()
+        assertPoint(phantom.passengerPoint(0), 0.0, 0.3375f.toDouble() * factor, 0.0)
+        assertPoint(phantom.vehicleAttachment(phantom), 0.0, 0.125f.toDouble() * factor, 0.0)
     }
 
     fun `goat seat in the long jumping pose`() {

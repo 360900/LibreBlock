@@ -39,6 +39,7 @@ import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.pixlyzer.PixLyzerBlock
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.shapes.aabb.AABBIterator
+import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.iterator.WorldIterator
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.BlockPosition.Companion.clampY
@@ -94,10 +95,15 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
 
     /** The position of the common tick step, which the tick-count-0 overwrite of [oldPosition] leaves (rendering/entity-light-shadows A3). */
     var tickOldPosition = Vec3d.EMPTY
+    /** Non-finite components are ignored, as for [rotation]. */
     var oldRotation = EntityRotation.EMPTY
+        set(value) {
+            field = value.finiteOr(field)
+        }
 
+    /** Non-finite components are ignored and keep the current ones. */
     open fun forceSetRotation(rotation: EntityRotation) {
-        this.rotation = rotation
+        this.rotation = rotation.finiteOr(this.rotation)
     }
 
     /** Stores a rotation: non-finite values are ignored, yaw is reduced by remainder 360 and pitch clamped (entity/client-entities 4 and 5). */
@@ -152,6 +158,11 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
 
     private fun updatePositionInfo() {
         positionInfo = EntityPositionInfo.of(this, this.positionInfo)
+    }
+
+    internal fun replaceChunk(old: Chunk, replacement: Chunk) {
+        if (positionInfo.chunk !== old || old.position != replacement.position) return
+        positionInfo = EntityPositionInfo.of(this, EntityPositionInfo.EMPTY)
     }
 
     override fun preTick() {
@@ -501,6 +512,8 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
         val vehicle = entity.attachment.vehicle ?: return
 
         vehicle.physics.updatePassengerPosition(this)
+        @Suppress("SENSELESS_COMPARISON")
+        if (entity.renderInfo != null) entity.renderInfo.sync()
     }
 
     open fun fall(movement: Double, onGround: Boolean, state: BlockState?, landingPosition: BlockPosition) {

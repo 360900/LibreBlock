@@ -40,6 +40,7 @@ import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
 import org.libreblock.gui.rendering.camera.view.person.ThirdPersonView
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.data.world.chunk.light.types.LightLevel
+import org.libreblock.util.math.SineTable
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
@@ -180,6 +181,16 @@ class FirstPersonMapTest {
         val o50 = tilt50.matrix * Vec4f(0f, 0f, 0f, 1f)
         assertEquals(o50.y, 0.04f - 1.2f * 0.25f, 1e-5f)
         assertEquals(o50.z, -0.72f, 1e-5f)
+    }
+
+    @Test
+    fun `two-handed whack sines take single-precision pi products`() {
+        val w = 0.25914f
+        val pi = Math.PI.toFloat()
+        val base = FirstPersonMapLayout.twoHandedBase(Mat4f(), pitch = 50f, h = 0f, w = w, swingHand = Hands.MAIN, swingType = FirstPersonMapLayout.SwingType.WHACK)
+        val origin = base.matrix * Vec4f(0f, 0f, 0f, 1f)
+        assertEquals(origin.y, 0.1f * SineTable.sin((w * pi).toDouble()) + 0.04f, 1e-7f)
+        assertEquals(origin.z, -0.4f * SineTable.sin((kotlin.math.sqrt(w) * pi).toDouble()) - 0.72f, 1e-7f)
     }
 
     @Test

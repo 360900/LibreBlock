@@ -303,12 +303,6 @@ class LocalPlayerEntity(
         if (deathTime == 20) discard()
     }
 
-    /** Keep the player's entity id and uuid registered so a same-dimension respawn keeps receiving its packets. */
-    override fun discard() {
-        if (removed) return
-        removed = true
-    }
-
     fun resetCombatStateForSpawn() {
         healthReceived = false
         hurtTime = 0

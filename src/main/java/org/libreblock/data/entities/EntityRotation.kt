@@ -56,6 +56,14 @@ data class EntityRotation(
             ).apply { normalizeAssign() }.unsafe
         }
 
+    /** This rotation with every non-finite component replaced by the one of [fallback]. */
+    fun finiteOr(fallback: EntityRotation): EntityRotation {
+        val yawFinite = yaw.isFinite()
+        val pitchFinite = pitch.isFinite()
+        if (yawFinite && pitchFinite) return this
+        return EntityRotation(if (yawFinite) yaw else fallback.yaw, if (pitchFinite) pitch else fallback.pitch)
+    }
+
     override fun toString(): String {
         return "(yaw=$yaw, pitch=$pitch)"
     }

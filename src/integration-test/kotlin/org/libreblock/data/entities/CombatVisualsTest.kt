@@ -720,6 +720,7 @@ class CombatVisualsTest {
         assertEquals(pig.deathTime, 25)
         assertFalse(pig.removed)
 
+        session.player.id = 42
         session.player.dead = true
         repeat(19) { session.player.tick() }
         assertEquals(session.player.deathTime, 19)
@@ -727,8 +728,11 @@ class CombatVisualsTest {
         session.player.tick()
         assertEquals(session.player.deathTime, 20)
         assertTrue(session.player.removed)
-        assertSame(session.world.entities[42], session.player)
-        assertSame(session.world.entities[uuid], session.player)
+        val deadline = System.nanoTime() + 10_000_000_000L
+        while (session.player in session.world.entities && System.nanoTime() < deadline) Thread.sleep(1L)
+        assertFalse(session.player in session.world.entities)
+        assertNull(session.world.entities[42])
+        assertNull(session.world.entities[uuid])
 
         session::util.forceSet(SessionUtil(session))
         session.player.respawn(false, false)

@@ -20,6 +20,7 @@ import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.FlyingMob
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
@@ -40,11 +41,17 @@ class Phantom(session: PlaySession, entityType: EntityType, data: EntityData, po
     val size: Int
         get() = data.get(SIZE_DATA, 0)
 
+    private val sizeFactor: Float get() = 1.0f + 0.15f * size
+
     override val dimensions: Vec2f
-        get() = Vec2f(type.width, type.height) * (1.0f + 0.15f * size) * sizeScale
+        get() = Vec2f(type.width, type.height) * sizeFactor * sizeScale
 
     override val eyeHeight: Float
-        get() = type.eyeHeight * (1.0f + 0.15f * size) * sizeScale
+        get() = type.eyeHeight * sizeFactor * sizeScale
+
+    override fun passengerPoint(index: Int) = super.passengerPoint(index) * sizeFactor.toDouble()
+
+    override fun vehicleAttachment(vehicle: Entity) = super.vehicleAttachment(vehicle) * sizeFactor.toDouble()
 
 
     private var appliedSize = 0

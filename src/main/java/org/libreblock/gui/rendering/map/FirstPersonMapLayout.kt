@@ -28,6 +28,7 @@ import kotlin.math.pow
 import kotlin.math.sqrt
 
 object FirstPersonMapLayout {
+    private const val PI_F = PI.toFloat()
 
     enum class SwingType {
         NONE,
@@ -109,9 +110,9 @@ object FirstPersonMapLayout {
     }
 
     fun applyBaseArmPlacement(matrix: MMat4f, side: Float, a: Float, q: Float, h: Float) {
-        val x = side * (-0.3f * SineTable.sin(q * PI) + 0.64000005f)
-        val y = 0.4f * SineTable.sin(2.0 * q * PI) - 0.6f - 0.6f * h
-        val z = -0.4f * SineTable.sin(a * PI) - 0.71999997f
+        val x = side * (-0.3f * SineTable.sin((q * PI_F).toDouble()) + 0.64000005f)
+        val y = 0.4f * SineTable.sin((q * 2.0f * PI_F).toDouble()) - 0.6f - 0.6f * h
+        val z = -0.4f * SineTable.sin((a * PI_F).toDouble()) - 0.71999997f
         matrix.translateAssign(x, y, z)
         matrix.rotateYAssign((45.0f * side).rad)
     }
@@ -150,8 +151,8 @@ object FirstPersonMapLayout {
             swingType == SwingType.WHACK -> {
                 val q = sqrt(w)
                 applyBaseArmPlacement(m, side, w, q, h)
-                m.rotateYAssign((side * SineTable.sin(q * PI) * 70.0f).rad)
-                m.rotateZAssign((side * SineTable.sin(w * w * PI) * -20.0f).rad)
+                m.rotateYAssign((side * SineTable.sin((q * PI_F).toDouble()) * 70.0f).rad)
+                m.rotateZAssign((side * SineTable.sin((w * w * PI_F).toDouble()) * -20.0f).rad)
             }
             swingType == SwingType.STAB -> {
                 applyBaseArmPlacement(m, side, 0.0f, 0.0f, h)
@@ -181,11 +182,11 @@ object FirstPersonMapLayout {
             when (swingType) {
                 SwingType.WHACK -> {
                     val sqrtW = sqrt(w)
-                    val k = SineTable.sin(sqrtW * PI)
+                    val k = SineTable.sin((sqrtW * PI_F).toDouble())
                     m.translateAssign(
                         -0.5f * side * k,
-                        0.4f * SineTable.sin(2.0 * PI * sqrtW) - 0.3f * k,
-                        -0.3f * SineTable.sin(w * PI),
+                        0.4f * SineTable.sin((sqrtW * 2.0f * PI_F).toDouble()) - 0.3f * k,
+                        -0.3f * SineTable.sin((w * PI_F).toDouble()),
                     )
                     m.rotateXAssign((-45.0f * k).rad)
                     m.rotateYAssign((-30.0f * side * k).rad)
@@ -215,7 +216,7 @@ object FirstPersonMapLayout {
         if (swingHand != null) {
             when (swingType) {
                 SwingType.WHACK -> {
-                    m.translateAssign(0.0f, 0.1f * SineTable.sin(w * PI), -0.4f * SineTable.sin(sqrt(w) * PI))
+                    m.translateAssign(0.0f, 0.1f * SineTable.sin((w * PI_F).toDouble()), -0.4f * SineTable.sin((sqrt(w) * PI_F).toDouble()))
                 }
                 SwingType.STAB -> {
                     applySpearAttack(m, w, 1.0f, 0.0f, rotate = false)
@@ -242,7 +243,7 @@ object FirstPersonMapLayout {
     fun twoHandedMapMatrix(base: TwoHandedBase, w: Float): Mat4f {
         val m = MMat4f().apply { set(base.matrix) }
         if (base.swung) {
-            m.rotateXAssign((20.0f * SineTable.sin(sqrt(w) * PI)).rad)
+            m.rotateXAssign((20.0f * SineTable.sin((sqrt(w) * PI_F).toDouble())).rad)
         }
         m.scaleAssign(2.0f)
         applyFinalMapTransform(m)

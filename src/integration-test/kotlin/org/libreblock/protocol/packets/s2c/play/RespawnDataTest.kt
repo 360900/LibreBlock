@@ -138,13 +138,16 @@ class RespawnDataTest {
         assertNull(player.items.inventory[EquipmentSlots.MAIN_HAND])
     }
 
-    fun `death keeps the local player in the level under its id`() = session().run {
+    fun `death removes the local player from the level and respawn brings it back under its id`() = session().run {
         player.id = 7
         world.entities.add(7, UUID(1, 2), player)
         player.discard()
         assertTrue(player.removed)
-        assertTrue(player in world.entities)
-        assertSame(world.entities[7], player)
+        val deadline = System.nanoTime() + 10_000_000_000L
+        while (player in world.entities && System.nanoTime() < deadline) Thread.sleep(1L)
+        assertFalse(player in world.entities)
+        assertNull(world.entities[7])
+        assertNull(world.entities[UUID(1, 2)])
         respawn(0)
         assertFalse(player.removed)
         assertSame(world.entities[7], player)
@@ -158,6 +161,7 @@ class RespawnDataTest {
         assertTrue(player.removed)
         assertFalse(player in world.entities)
         assertNull(world.entities[7])
+        assertNull(world.entities[UUID(1, 2)])
         respawn(0)
         assertFalse(player.removed)
         assertTrue(player in world.entities)
