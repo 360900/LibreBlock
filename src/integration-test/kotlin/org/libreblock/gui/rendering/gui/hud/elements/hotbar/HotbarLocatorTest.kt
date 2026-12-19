@@ -237,6 +237,9 @@ class HotbarLocatorTest {
 
             session.world.ticks.state(20.0f, true)
             session.world.ticks.tick()
+            assertLocator(render(hotbar), data, zombie, eye, 0.5f)
+
+            TickTimer.GAME.frozen = true
             assertLocator(render(hotbar), data, zombie, eye, 1.0f)
         }
     }

@@ -140,12 +140,8 @@ class SessionTicker(private val session: PlaySession) {
             try {
                 val world = session.world
                 val ticks = timer.advance(now, TickTimer.target(world.loaded, world.runsNormally, world.ticks.millisPerTick))
-                try {
-                    due(ticks)
-                    for (i in 0 until minOf(TickTimer.MAX_TICKS, ticks)) tick()
-                } finally {
-                    timer.ticked()
-                }
+                due(ticks)
+                for (i in 0 until minOf(TickTimer.MAX_TICKS, ticks)) tick()
                 return ticks
             } finally {
                 frame.unlock()

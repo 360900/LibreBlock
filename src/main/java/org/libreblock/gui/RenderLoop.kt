@@ -277,15 +277,10 @@ class RenderLoop(
             ticker.frame(nowMs, due = animator::tick)
             return
         }
-        val timer = TickTimer.GAME
-        val ticks = timer.advance(nowMs, TickTimer.BASE)
-        try {
-            animator.tick(ticks)
-            ClientCrashes.ticks += ticks
-            context.rendering.audioPlayer?.let { audio -> repeat(minOf(ticks, TickTimer.MAX_TICKS)) { audio.clientTick(context.paused) } }
-        } finally {
-            timer.ticked()
-        }
+        val ticks = TickTimer.GAME.advance(nowMs, TickTimer.BASE)
+        animator.tick(ticks)
+        ClientCrashes.ticks += ticks
+        context.rendering.audioPlayer?.let { audio -> repeat(minOf(ticks, TickTimer.MAX_TICKS)) { audio.clientTick(context.paused) } }
     }
 
     private fun updateFrozen() {

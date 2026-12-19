@@ -20,10 +20,11 @@ import de.bixilon.kmath.vec.vec4.f.Vec4f
 import de.bixilon.kutil.primitive.FloatUtil.rad
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.math.sqrt
 
-/** Spec rendering/camera rules 28 to 33. */
+/** Camera shaking: hand sway, damage tilt and walk bobbing. */
 class CameraShakingTest {
 
     private fun assertMatrix(expected: Mat4f, actual: Mat4f, delta: Float = 1.0E-4f) {
@@ -91,6 +92,18 @@ class CameraShakingTest {
     @Test
     fun `no tilt after hurt`() {
         assertFalse(CameraShaking.damageTilt(MMat4f(), -0.5f, 10, 0.0f, null, 1.0f))
+    }
+
+    @Test
+    fun `never hurt camera at residual 0 applies no tilt`() {
+        val matrix = MMat4f()
+        assertFalse(CameraShaking.damageTilt(matrix, 0.0f, 10, 0.0f, null, 1.0f))
+        assertMatrix(Mat4f(), matrix.unsafe, 0.0f)
+    }
+
+    @Test
+    fun `death roll at 0 hurt ticks still applies`() {
+        assertTrue(CameraShaking.damageTilt(MMat4f(), 0.0f, 10, 0.0f, 20.0f, 1.0f))
     }
 
     @Test

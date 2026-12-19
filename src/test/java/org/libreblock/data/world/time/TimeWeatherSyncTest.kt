@@ -239,16 +239,16 @@ class TimeWeatherSyncTest {
         val timer = TickTimer()
         timer.advance(0L, 100.0f)
         timer.advance(25L, 100.0f)
-        assertEquals(0.25f, timer.world(25L))
-        assertEquals(0.25f, timer.entity(true, 25L))
-        assertEquals(1.0f, timer.camera(true, 25L))
+        assertEquals(0.25f, timer.world())
+        assertEquals(0.25f, timer.entity(true))
+        assertEquals(1.0f, timer.camera(true))
         timer.frozen = true
         timer.advance(40L, 100.0f)
-        assertEquals(0.4f, timer.unfrozen(40L), 1.0e-6f)
-        assertEquals(1.0f, timer.world(40L))
-        assertEquals(1.0f, timer.entity(true, 40L))
-        assertEquals(1.0f, timer.camera(true, 40L))
-        assertEquals(0.4f, timer.entity(false, 40L), 1.0e-6f)
+        assertEquals(0.4f, timer.unfrozen(), 1.0e-6f)
+        assertEquals(1.0f, timer.world())
+        assertEquals(1.0f, timer.entity(true))
+        assertEquals(1.0f, timer.camera(true))
+        assertEquals(0.4f, timer.entity(false), 1.0e-6f)
     }
 
     @Test

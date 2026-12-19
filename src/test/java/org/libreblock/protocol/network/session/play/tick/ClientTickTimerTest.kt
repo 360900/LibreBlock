@@ -129,54 +129,50 @@ class ClientTickTimerTest {
         val timer = timer(0L, 0.35f)
         timer.paused = true
         timer.advance(75L, TickTimer.BASE)
-        assertEquals(0.35f, timer.unfrozen(90L), 1.0e-6f)
-        assertEquals(0.35f, timer.world(90L), 1.0e-6f)
-        assertEquals(0.35f, timer.entity(true, 90L), 1.0e-6f)
-        assertEquals(0.35f, timer.entity(false, 90L), 1.0e-6f)
+        assertEquals(0.35f, timer.unfrozen(), 1.0e-6f)
+        assertEquals(0.35f, timer.world(), 1.0e-6f)
+        assertEquals(0.35f, timer.entity(true), 1.0e-6f)
+        assertEquals(0.35f, timer.entity(false), 1.0e-6f)
         timer.frozen = true
-        assertEquals(1.0f, timer.world(90L))
-        assertEquals(1.0f, timer.entity(true, 90L))
-        assertEquals(0.35f, timer.entity(false, 90L), 1.0e-6f)
-        assertEquals(1.0f, timer.camera(true, 90L))
+        assertEquals(1.0f, timer.world())
+        assertEquals(1.0f, timer.entity(true))
+        assertEquals(0.35f, timer.entity(false), 1.0e-6f)
+        assertEquals(1.0f, timer.camera(true))
         timer.frozen = false
         timer.paused = false
-        timer.ticked()
-        assertEquals(0.65f, timer.entity(false, 90L), 1.0e-6f)
+        assertEquals(0.35f, timer.entity(false), 1.0e-6f)
     }
 
     @Test
-    fun `frames during the ticks of an advance see the end of the previous tick`() {
+    fun `frames select the residual of the last advance`() {
         val timer = timer(0L, 0.5f)
         assertEquals(2, timer.advance(80L, TickTimer.BASE))
-        assertEquals(1.0f, timer.entity(false, 85L))
-        timer.ticked()
-        assertEquals(0.1f, timer.entity(false, 80L), 1.0e-6f)
+        assertEquals(0.1f, timer.entity(false), 1.0e-6f)
         assertEquals(0, timer.advance(85L, TickTimer.BASE))
-        assertEquals(0.2f, timer.entity(false, 85L), 1.0e-6f)
+        assertEquals(0.2f, timer.entity(false), 1.0e-6f)
+        assertEquals(0.2f, timer.camera(false), 1.0e-6f)
         assertEquals(1, timer.advance(130L, TickTimer.BASE))
-        assertEquals(1.0f, timer.entity(false, 130L))
-        assertEquals(0, timer.advance(135L, TickTimer.BASE))
-        assertEquals(0.2f, timer.entity(false, 135L), 1.0e-6f)
+        assertEquals(0.1f, timer.entity(false), 1.0e-5f)
     }
 
     @Test
     fun `frozen entities follow the lagged world partial tick`() {
         val timer = timer(0L, 0.25f).apply { advance(0L, TickTimer.BASE) }
-        assertEquals(0.25f, timer.world(0L), 1.0e-6f)
-        assertEquals(0.25f, timer.entity(true, 0L), 1.0e-6f)
-        assertEquals(1.0f, timer.camera(true, 0L))
-        assertEquals(0.45f, timer.entity(false, 10L), 1.0e-6f)
+        assertEquals(0.25f, timer.world(), 1.0e-6f)
+        assertEquals(0.25f, timer.entity(true), 1.0e-6f)
+        assertEquals(1.0f, timer.camera(true))
+        assertEquals(0.25f, timer.entity(false), 1.0e-6f)
 
         timer.frozen = true
         timer.advance(3L, 20.0f)
         assertEquals(0.4f, timer.residual, 1.0e-6f)
-        assertEquals(1.0f, timer.world(3L))
-        assertEquals(1.0f, timer.entity(true, 3L))
-        assertEquals(1.0f, timer.camera(true, 3L))
-        assertEquals(0.4f, timer.entity(false, 3L), 1.0e-6f)
+        assertEquals(1.0f, timer.world())
+        assertEquals(1.0f, timer.entity(true))
+        assertEquals(1.0f, timer.camera(true))
+        assertEquals(0.4f, timer.entity(false), 1.0e-6f)
 
         timer.frozen = false
-        assertEquals(0.4f, timer.entity(true, 3L), 1.0e-6f)
+        assertEquals(0.4f, timer.entity(true), 1.0e-6f)
     }
 
     @Test

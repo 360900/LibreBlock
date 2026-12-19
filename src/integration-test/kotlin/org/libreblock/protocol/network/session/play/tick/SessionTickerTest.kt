@@ -303,7 +303,6 @@ class SessionTickerTest {
         val ticker = SessionTicker(session)
         val timer = TickTimer.GAME
         timer.advance(1000L, TickTimer.BASE)
-        timer.ticked()
         val expected = (timer.residual + 2.4f).toInt()
         val start = ClientCrashes.ticks
         var due = -1
@@ -312,7 +311,7 @@ class SessionTickerTest {
         assertEquals(due, expected)
         assertEquals(before, start)
         assertEquals(ClientCrashes.ticks - start, expected.toLong())
-        assertEquals(timer.unfrozen(1120L), timer.residual)
+        assertEquals(timer.unfrozen(), timer.residual)
 
         val held = CountDownLatch(1)
         val release = CountDownLatch(1)

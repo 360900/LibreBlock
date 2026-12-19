@@ -24,6 +24,8 @@ import org.libreblock.gui.rendering.sound.SoundManager
 import org.libreblock.gui.rendering.sound.SoundVoice
 import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
+import org.libreblock.protocol.network.session.play.tick.TickTimer
+import org.libreblock.protocol.network.session.play.tick.TickTimerTestUtil.withResidual
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotEquals
 import org.testng.annotations.Test
@@ -49,7 +51,11 @@ class ListenerEveryFrameTest {
         environment.profiles.rendering.camera.shaking.walking = false
     }
 
-    fun `unchanged camera updates the listener every frame without firing the position event`() {
+    fun `unchanged camera updates the listener every frame without firing the position event`() = TickTimer.GAME.withResidual(0.5f) { assertUnchanged() }
+
+    fun `unchanged camera at residual 0 does not fire the position event`() = TickTimer.GAME.withResidual(0.0f) { assertUnchanged() }
+
+    private fun assertUnchanged() {
         val context = context()
         val camera = context.camera
         val view = camera.view.view

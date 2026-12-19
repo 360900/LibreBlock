@@ -29,7 +29,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sqrt
 
-/** Damage tilt, view bobbing and screen distortion of spec rendering/camera, rules 27 to 33. */
+/** Damage tilt, view bobbing and screen distortion of the camera. */
 class CameraShaking(
     private val camera: Camera,
     private val profile: CameraC,
@@ -38,7 +38,7 @@ class CameraShaking(
     var transform: Mat4f? = null
         private set
 
-    /** Post-multiplied onto the hand projection (rule 40, no distortion). */
+    /** Post-multiplied onto the hand projection, without the distortion. */
     var hand: Mat4f = Mat4f()
         private set
 
@@ -79,10 +79,13 @@ class CameraShaking(
             return shaking
         }
 
-        /** Spec ui/hud statement 13 with rule 28 and entity/combat-visuals 8; returns whether anything was applied. */
+        /**
+         * The death roll while [deathTicks] is set and the hurt tilt while [hurt] ticks remain;
+         * returns whether a rotation was applied, so false at exactly 0 hurt ticks without a death roll.
+         */
         fun damageTilt(matrix: MMat4f, hurt: Float, duration: Int, direction: Float, deathTicks: Float?, strength: Float): Boolean {
             if (deathTicks != null) matrix.rotateZAssign((40.0f - 8000.0f / (minOf(deathTicks, 20.0f) + 200.0f)).rad)
-            if (hurt < 0.0f) return deathTicks != null
+            if (hurt <= 0.0f) return deathTicks != null
             val h = hurt / duration
             val s = SineTable.sin((h * h * h * h * PI.toFloat()).toDouble())
             matrix.rotateYAssign((-direction).rad)
@@ -91,7 +94,7 @@ class CameraShaking(
             return true
         }
 
-        /** Rule 30. */
+        /** The view bobbing of a walking player at [partial]. */
         fun bob(matrix: MMat4f, walk: Float, walk0: Float, bob: Float, bob0: Float, partial: Float) {
             val g = -(walk + (walk - walk0) * partial)
             val b = bob0 + partial * (bob - bob0)
@@ -101,7 +104,7 @@ class CameraShaking(
             matrix.rotateXAssign((abs(SineTable.cos((g * PI.toFloat() - 0.2f).toDouble()) * b) * 5.0f).rad)
         }
 
-        /** Rule 33: the x scale divisor k for strength [v]. */
+        /** The x scale divisor k of the screen distortion for strength [v]. */
         fun distortionScale(v: Float): Float {
             val k = 5.0f / (v * v + 5.0f) - v * 0.04f
             return k * k
