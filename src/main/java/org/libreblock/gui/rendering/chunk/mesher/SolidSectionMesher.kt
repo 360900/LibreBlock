@@ -104,7 +104,7 @@ class SolidSectionMesher(
         val lighting = TerrainLighting(ChunkTerrainAccess(chunk, snapshot), chunk.world.dimension.cardinalLight)
 
         val fluids = fluid.blockMesher(section, mesh, snapshot)
-        val props = WorldRenderProps(floatOffset.unsafe, mesh, random, neighbourBlocks, light, details, lighting, profile.cutoutLeaves) // TODO: really use unsafe?
+        val props = WorldRenderProps(floatOffset.unsafe, mesh, random, neighbourBlocks, light, details, lighting, profile.cutoutLeaves, chunk.world.session.tags) // TODO: really use unsafe?
 
         val min = blocks.minPosition
         val max = blocks.maxPosition

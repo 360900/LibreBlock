@@ -22,6 +22,7 @@ import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.chunk.mesher.light.TerrainLighting
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
+import org.libreblock.tags.TagManager
 import java.util.*
 
 class WorldRenderProps(
@@ -33,6 +34,7 @@ class WorldRenderProps(
     val details: IntInlineSet,
     val lighting: TerrainLighting,
     var cutoutLeaves: Boolean = true,
+    val tags: TagManager? = null,
 ) {
     val lightBuffer = IntArray(4)
     val brightnessBuffer = IntArray(4)
@@ -63,7 +65,7 @@ class WorldRenderProps(
         val neighbour = neighbours[direction.ordinal] ?: return true
         val flags = state.stateFlags
         val neighbourFlags = neighbour.stateFlags
-        if (flags != null && neighbourFlags != null) return !StateFlags.canCull(flags, neighbourFlags, direction, cutoutLeaves)
+        if (flags != null && neighbourFlags != null) return !StateFlags.canCull(flags, neighbourFlags, direction, cutoutLeaves, tags)
         return BlockStateFlags.FULL_OPAQUE !in neighbour.flags
     }
 }

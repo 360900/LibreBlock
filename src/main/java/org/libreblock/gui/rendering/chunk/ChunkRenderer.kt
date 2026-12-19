@@ -64,6 +64,7 @@ import org.libreblock.gui.rendering.system.base.settings.DefaultSettings
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.tags.MinecraftTagTypes
 import kotlin.math.floor
 
 class ChunkRenderer(
@@ -97,6 +98,8 @@ class ChunkRenderer(
     var limitChunkTransferTime = true
     private var sortCamera: BlockPosition? = null
     private var sortIndex = 0
+    private var blockTags = session.tags[MinecraftTagTypes.BLOCK]
+    private var fluidTags = session.tags[MinecraftTagTypes.FLUID]
 
     private fun registerMeshLayer(layer: RenderLayer, shader: TerrainShader, type: ChunkMeshTypes) {
         layers.register(layer, shader, { drawMeshes(shader, type) }, skip = { meshes.meshes[type.ordinal].isEmpty() })
@@ -217,7 +220,19 @@ class ChunkRenderer(
         for (position in positions) sections.mark(position.sectionPosition, false)
     }
 
+    /** Re-meshes every section once the synced block or fluid tags changed, as face culling and fluid meshing read them. */
+    fun checkTags() {
+        val tags = session.tags
+        val block = tags[MinecraftTagTypes.BLOCK]
+        val fluid = tags[MinecraftTagTypes.FLUID]
+        if (block === blockTags && fluid === fluidTags) return
+        blockTags = block
+        fluidTags = fluid
+        sections.requestReset()
+    }
+
     override fun prepareDrawAsync() {
+        checkTags()
         invalidateMarked()
         sections.extract()
     }

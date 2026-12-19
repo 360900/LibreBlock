@@ -13,12 +13,16 @@
 
 package org.libreblock.tags
 
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.registry.RegistryItem
 
 class Tag<T : RegistryItem>(
     val values: Collection<T> = emptyList(),
 ) : Iterable<T> {
     private val entries = values as? Set<T> ?: values.toSet()
+
+    /** Identifiers of the entries, for lookups by identifier alone. */
+    val identifiers: Set<ResourceLocation> by lazy(LazyThreadSafetyMode.PUBLICATION) { values.mapTo(HashSet()) { it.identifier } }
 
     operator fun contains(value: T): Boolean {
         return value in entries

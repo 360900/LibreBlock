@@ -94,11 +94,8 @@ class StateFlags(
 
     companion object {
         private val DIRECTIONS = arrayOf("down", "up", "north", "south", "west", "east")
-        private val BARS_TAG = setOf(
-            "iron_bars", "copper_bars", "exposed_copper_bars", "weathered_copper_bars", "oxidized_copper_bars",
-            "waxed_copper_bars", "waxed_exposed_copper_bars", "waxed_weathered_copper_bars", "waxed_oxidized_copper_bars",
-        )
-        private val ICE_TAG = setOf("ice", "frosted_ice", "brittle_ice")
+        private val BARS_TAG = minecraft("bars")
+        private val ICE_TAG = minecraft("face_occluding_ice_blocks")
         private val MANGROVE_ROOTS = minecraft("mangrove_roots")
         private val CAUSES_SUFFOCATION = minecraft("causes_suffocation")
         private val TAGGED = setOf(Rule.CUBE, Rule.CUBE_NC, Rule.CLEAR, Rule.SLIME, Rule.CLEAR_NC, Rule.ICE, Rule.BARRIER)
@@ -138,31 +135,33 @@ class StateFlags(
             return true
         }
 
-        fun canCull(state: StateFlags, neighbour: StateFlags, direction: Directions, cutoutLeaves: Boolean = true): Boolean {
+        fun canCull(state: StateFlags, neighbour: StateFlags, direction: Directions, cutoutLeaves: Boolean = true, tags: TagManager? = null): Boolean {
             val opposite = direction.inverted
             val neighbourFace = neighbour.face(opposite.ordinal)
             if (neighbourFace.isFull) return true
-            if (state.skipMatches(neighbour, direction, cutoutLeaves)) return true
+            if (state.skipMatches(neighbour, direction, cutoutLeaves, tags)) return true
             if (neighbourFace.empty) return false
             val stateFace = state.face(direction.ordinal)
             if (stateFace.empty) return false
             return neighbourFace.covers(stateFace)
         }
 
-        private fun StateFlags.skipMatches(neighbour: StateFlags, direction: Directions, cutoutLeaves: Boolean): Boolean {
+        private fun TagManager?.has(tag: ResourceLocation, block: ResourceLocation) = this?.tag(MinecraftTagTypes.BLOCK, tag)?.identifiers?.contains(block) == true
+
+        private fun StateFlags.skipMatches(neighbour: StateFlags, direction: Directions, cutoutLeaves: Boolean, tags: TagManager?): Boolean {
             return when (skip) {
                 Skip.NONE -> false
                 Skip.SAME -> block == neighbour.block
                 Skip.FLUID -> !fluid.empty && fluid.sameFluid(neighbour.fluid)
                 Skip.LEAVES -> !cutoutLeaves && neighbour.rule == Rule.LEAVES
-                Skip.ICE -> block == neighbour.block || neighbour.block.path in ICE_TAG
+                Skip.ICE -> block == neighbour.block || tags.has(ICE_TAG, neighbour.block)
                 Skip.ROOTS -> neighbour.block == MANGROVE_ROOTS && (direction == Directions.UP || direction == Directions.DOWN)
                 Skip.BARS -> {
                     val back = direction.inverted.name.lowercase()
                     if (block == neighbour.block) {
                         direction == Directions.UP || direction == Directions.DOWN || (properties.bool(direction.name.lowercase()) && neighbour.properties.bool(back))
                     } else {
-                        block.path in BARS_TAG && neighbour.block.path in BARS_TAG && direction != Directions.UP && direction != Directions.DOWN &&
+                        tags.has(BARS_TAG, block) && tags.has(BARS_TAG, neighbour.block) && direction != Directions.UP && direction != Directions.DOWN &&
                             properties.bool(direction.name.lowercase()) && neighbour.properties.bool(back)
                     }
                 }

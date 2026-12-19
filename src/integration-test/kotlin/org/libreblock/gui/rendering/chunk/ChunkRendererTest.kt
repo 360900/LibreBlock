@@ -40,6 +40,7 @@ import org.libreblock.data.registries.effects.attributes.EntityAttributes
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.registries.Registries
+import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.world.World
 import org.libreblock.data.world.chunk.ChunkSection
 import org.libreblock.data.world.chunk.ChunkSize
@@ -96,11 +97,14 @@ import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.physics.entities.living.player.PlayerPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
+import org.libreblock.tags.MinecraftTagTypes
+import org.libreblock.tags.TagList
 import org.libreblock.tags.TagManager
 import org.libreblock.test.IT
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
@@ -501,6 +505,23 @@ class ChunkRendererTest {
         renderer.world.view.viewDistance = 4
         renderer.frame()
         assertEquals(renderer.sections.distance, 4)
+        assertNull(renderer.loaded[section])
+        assertTrue(renderer.frames { renderer.loaded[section] != null })
+    }
+
+    fun `block tag change re-meshes every section`() {
+        val renderer = create()
+        renderer.loadAround()
+        val section = renderer.camera()
+        renderer.place(section)
+        assertTrue(renderer.frames { renderer.loaded[section] != null })
+
+        renderer.session.tags = renderer.session.tags.with(mapOf(MinecraftTagTypes.ITEM to TagList<RegistryItem>()))
+        renderer.frame()
+        assertNotNull(renderer.loaded[section])
+
+        renderer.session.tags = renderer.session.tags.with(mapOf(MinecraftTagTypes.BLOCK to TagList<RegistryItem>()))
+        renderer.frame()
         assertNull(renderer.loaded[section])
         assertTrue(renderer.frames { renderer.loaded[section] != null })
     }

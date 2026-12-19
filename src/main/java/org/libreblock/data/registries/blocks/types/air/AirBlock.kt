@@ -13,7 +13,6 @@
 
 package org.libreblock.data.registries.blocks.types.air
 
-import de.bixilon.kutil.exception.Broken
 import org.libreblock.data.registries.blocks.factory.BlockFactory
 import org.libreblock.data.registries.blocks.settings.BlockSettings
 import org.libreblock.data.registries.blocks.types.Block
@@ -24,8 +23,6 @@ import org.libreblock.data.registries.registries.Registries
 @Deprecated("air == null")
 @Suppress("DEPRECATION")
 abstract class AirBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings) {
-    override val hardness: Float get() = Broken("Its air!")
-
 
     @Deprecated("air == null")
     open class Air(identifier: ResourceLocation = this.identifier, settings: BlockSettings) : AirBlock(identifier, settings) {

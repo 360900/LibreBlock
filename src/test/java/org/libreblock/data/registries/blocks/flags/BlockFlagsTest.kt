@@ -503,7 +503,8 @@ class BlockFlagsTest {
 
     @Test
     fun `face culling`() {
-        fun cull(a: StateFlags, direction: Directions, b: StateFlags, leaves: Boolean = true) = StateFlags.canCull(a, b, direction, leaves)
+        val tags = cullTags(listOf("iron_bars", "copper_bars"), listOf("ice", "frosted_ice", "brittle_ice"))
+        fun cull(a: StateFlags, direction: Directions, b: StateFlags, leaves: Boolean = true) = StateFlags.canCull(a, b, direction, leaves, tags)
         val stone = state("stone")
         val glass = state("glass")
         assertTrue(cull(stone, Directions.EAST, stone))
@@ -534,6 +535,27 @@ class BlockFlagsTest {
         assertFalse(cull(state("honey_block"), Directions.EAST, state("slime_block")))
         assertTrue(cull(state("oak_fence", "north" to true), Directions.NORTH, stone))
         assertFalse(cull(stone, Directions.SOUTH, state("oak_fence", "north" to true)))
+    }
+
+    @Test
+    fun `ice and bars skip rules follow the synced tags`() {
+        val tags = cullTags(listOf("iron_bars"), listOf("ice"))
+        fun cull(a: StateFlags, b: StateFlags, tags: TagManager? = null) = StateFlags.canCull(a, b, Directions.EAST, tags = tags)
+        val iron = state("iron_bars", "east" to true)
+        val copper = state("copper_bars", "west" to true)
+        assertFalse(cull(iron, copper, tags))
+        assertTrue(cull(iron, state("iron_bars", "west" to true), tags))
+        assertTrue(cull(iron, copper, cullTags(listOf("iron_bars", "copper_bars"), listOf())))
+        assertFalse(cull(iron, copper))
+        assertFalse(cull(state("ice"), state("frosted_ice"), tags))
+        assertTrue(cull(state("frosted_ice"), state("ice"), tags))
+        assertTrue(cull(state("ice"), state("ice")))
+        assertFalse(cull(state("ice"), state("brittle_ice")))
+    }
+
+    private fun cullTags(bars: List<String>, ice: List<String>): TagManager {
+        fun tag(names: List<String>) = Tag<RegistryItem>(names.map { object : RegistryItem() { override val identifier = minecraft(it) } })
+        return TagManager(mapOf(MinecraftTagTypes.BLOCK to TagList(mapOf(minecraft("bars") to tag(bars), minecraft("face_occluding_ice_blocks") to tag(ice)))))
     }
 
     @Test

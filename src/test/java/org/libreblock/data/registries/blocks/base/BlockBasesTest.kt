@@ -16,7 +16,13 @@ package org.libreblock.data.registries.blocks.base
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.libreblock.assets.IntegratedAssets
+import org.libreblock.data.registries.blocks.settings.BlockSettings
+import org.libreblock.data.registries.blocks.types.air.AirBlock
+import org.libreblock.data.registries.blocks.types.fluid.LavaFluidBlock
+import org.libreblock.data.registries.blocks.types.fluid.water.BubbleColumnBlock
+import org.libreblock.data.registries.blocks.types.fluid.water.WaterFluidBlock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.protocol.versions.Versions
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -123,5 +129,16 @@ class BlockBasesTest {
         assertEquals(minecraft("decorated_pot_cracked"), base("decorated_pot").sound[mapOf("cracked" to "true")])
         assertEquals(minecraft("decorated_pot"), base("decorated_pot").sound[mapOf("cracked" to "false")])
         assertTrue(base("snow").let { it.toolRequired && it.replaceable && it.occludes })
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun `air and fluid hardness`() {
+        val settings = BlockSettings(Versions.AUTOMATIC)
+        assertEquals(0.0f, AirBlock.Air(settings = settings).hardness)
+        assertEquals(0.0f, AirBlock.CaveAir(settings = settings).hardness)
+        assertEquals(100.0f, WaterFluidBlock(settings = settings).hardness)
+        assertEquals(100.0f, LavaFluidBlock(settings = settings).hardness)
+        assertEquals(0.0f, BubbleColumnBlock(settings = settings).hardness)
     }
 }

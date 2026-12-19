@@ -13,7 +13,6 @@
 
 package org.libreblock.data.registries.blocks.types.fluid.water
 
-import de.bixilon.kutil.exception.Broken
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
@@ -41,7 +40,6 @@ import org.libreblock.physics.entities.EntityPhysics
 import java.util.*
 
 class BubbleColumnBlock(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Block(identifier, settings), EntityCollisionHandler, FluidFilled, LightedBlock, TintedBlock {
-    override val hardness: Float get() = Broken("Fluid!")
     override val tintProvider get() = WaterParticleTintProvider
     override val fluid: WaterFluid = this::fluid.inject(WaterFluid)
 

@@ -14,7 +14,6 @@
 package org.libreblock.data.registries.blocks.types.fluid
 
 import de.bixilon.kutil.cast.CastUtil.nullCast
-import de.bixilon.kutil.exception.Broken
 import org.libreblock.data.registries.blocks.light.CustomLightProperties
 import org.libreblock.data.registries.blocks.properties.list.MapPropertyList
 import org.libreblock.data.registries.blocks.properties.primitives.IntProperty
@@ -34,7 +33,6 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.versions.Version
 
 abstract class FluidBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), FluidHolder, OutlinedBlock, LightedBlock, CustomModel, TintedBlock {
-    override val hardness: Float get() = Broken("Fluid is kind of unbreakable?")
     override val modelName: ResourceLocation? get() = null
 
     override var tintProvider: TintProvider? = null
