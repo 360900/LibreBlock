@@ -14,6 +14,8 @@
 package org.libreblock.data.container
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.assets.IntegratedAssets
+import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.Trade
 import org.libreblock.data.colors.DyeColors
@@ -33,8 +35,11 @@ import org.libreblock.data.entities.entities.animal.horse.Horse
 import org.libreblock.data.entities.entities.animal.horse.Llama
 import org.libreblock.data.entities.entities.animal.horse.SkeletonHorse
 import org.libreblock.data.entities.entities.animal.water.Nautilus
+import org.libreblock.data.language.LanguageUtil
+import org.libreblock.data.language.lang.LanguageFile
 import org.libreblock.data.registries.effects.movement.MovementEffect
 import org.libreblock.data.registries.entities.EntityType
+import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.text.ChatComponent
@@ -535,9 +540,20 @@ class ContainerScreenVectorsTest {
         val bread = s.item("bread", 6)
         val outOfStock = trade(emerald, bread, enabled = false)
         val lang = s.language
-        fun describe(stack: ItemStack) = lang.tr("narration.count_and_item", stack.count, ContainerTooltips.buildLines(s, stack).joinToString(" ") { it.message })
+        fun describe(stack: ItemStack) = s.language.tr("narration.count_and_item", stack.count, ContainerTooltips.buildLines(s, stack).joinToString(" ") { it.message })
         val expected = lang.tr("narration.trade_offer.out_of_stock", lang.tr("narration.trade_offer.one_cost", describe(emerald), describe(bread)))
         assertEquals(MerchantScreen.focusedTradeNarration(s, outOfStock).message, expected.message)
+        // The costs are what is given, the result is what is got, in the bundled English text
+        val english = IntegratedAssets::class.java.getResourceAsStream("/assets_defaults/minecraft/lang/en_us.json")!!.readJsonObject()
+        s.language = LanguageFile("en_us", Namespaces.MINECRAFT, LanguageUtil.loadJsonLanguage(english))
+        try {
+            assertEquals(MerchantScreen.focusedTradeNarration(s, trade(emerald, bread)).message, "Give ${describe(emerald).message} to get ${describe(bread).message}")
+            val stick = s.item("stick", 2)
+            assertEquals(MerchantScreen.focusedTradeNarration(s, trade(emerald, bread, input2 = stick)).message,
+                "Give ${describe(emerald).message} and ${describe(stick).message} to get ${describe(bread).message}")
+        } finally {
+            s.language = lang
+        }
         assertEquals(MerchantScreen.buttonY(2, 0.0), 58)
 
         // Vector 818: base 1, discounted 1: the normal decoration
