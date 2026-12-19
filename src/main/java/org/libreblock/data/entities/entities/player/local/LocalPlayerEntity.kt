@@ -296,6 +296,14 @@ class LocalPlayerEntity(
         return next
     }
 
+    fun login(): LocalPlayerEntity {
+        items.opened?.close(force = true); items.reset(); sounds.removed = true; session.world.entities.remove(this)
+        val next = LocalPlayerEntity(session.account, session, keyManagement)
+        next.random = random; next.startInit()
+        session.player = next; session.camera.set(next); session.notifyPlayerChanged()
+        return next
+    }
+
     override val lastDeathPosition: GlobalPosition? get() = lastDeathLocation
 
     override fun tickDeath() {

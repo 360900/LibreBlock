@@ -82,6 +82,8 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     override fun handle(session: PlaySession) {
         if (session.connection is NetworkConnection && session.version >= ProtocolVersions.V_26_4) SyncedRegistryCollector.checkLogin(session.registries)
         session.load.start(WorldLoadReasons.OTHER)
+        val uuid = session.world.entities.getUUID(session.player)
+        session.player.login()
         session.knownDimensions = dimensionNames.toList()
         session.util.chunkReceiver.reset()
         session.util.resetWorld()
@@ -122,7 +124,6 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         session.world.seaLevel = seaLevel
         session.world.create()
 
-        val uuid = session.world.entities.getUUID(playerEntity)
         session.world.entities.clear(session, local = true)
         session.world.entities.add(entityId, uuid, playerEntity)
         playerEntity.id = entityId

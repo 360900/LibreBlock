@@ -15,8 +15,14 @@ package org.libreblock.protocol.packets.s2c.play
 
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.container.ContainerTestUtil
+import org.libreblock.data.container.types.ChestMenu
+import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
+import org.libreblock.data.entities.entities.player.properties.PlayerProperties
 import org.libreblock.data.entities.entities.player.local.Abilities
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.effects.attributes.integrated.IntegratedAttributeModifiers
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -30,6 +36,7 @@ import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.test.testGamemode
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -166,6 +173,74 @@ class AbilityRewriteTest {
         read(this, "00 3D 4C CC CD 3E 4C CC CD", ::PlayerAbilitiesS2CP).handle(this)
         assertEquals(player.attributes.getOrCreate(MinecraftAttributes.MOVEMENT_SPEED).base, 0.2f.toDouble())
         assertEquals(player.attributes[MinecraftAttributes.MOVEMENT_SPEED], 0.26, 1.0E-6)
+    }
+
+    fun `login makes a fresh local player`() = session().run {
+        login(Gamemodes.SURVIVAL)
+        val old = player
+        old.isSprinting = true
+        old.data[Entity.CUSTOM_NAME_DATA] = ChatComponent.of("old")
+        old.attributes.getOrCreate(MinecraftAttributes.MAX_HEALTH).base = 40.0
+        login(Gamemodes.SURVIVAL)
+        assertFalse(player.isSprinting)
+        assertNull(player.customName)
+        assertEquals(player.attributes[MinecraftAttributes.MAX_HEALTH], 20.0)
+        assertEquals(player.attributes[MinecraftAttributes.MOVEMENT_SPEED], 0.1, 1.0E-6)
+        assertEquals(player.abilities, Abilities())
+        assertTrue(player in world.entities)
+        assertNotSame(player, old)
+    }
+
+    fun `login drops the old player from the world and closes its container`() = session().run {
+        login(Gamemodes.SURVIVAL)
+        val old = player
+        val uuid = UUID(7, 7)
+        world.entities.add(5, uuid, old)
+        var closed = false
+        val session = this
+        val chest = object : ChestMenu(session, ContainerTestUtil.menuType("generic_9x3"), null, 3, 3) {
+            override fun onClose() {
+                closed = true
+            }
+        }
+        old.items.containers[3] = chest
+        old.items.opened = chest
+        val next = old.login()
+        assertNotSame(next, old)
+        assertTrue(closed)
+        assertNull(old.items.opened)
+        assertFalse(old in world.entities)
+        assertNull(world.entities[5])
+        assertNull(world.entities[uuid])
+        assertNull(world.entities.getId(old))
+        assertNull(world.entities.getUUID(old))
+        assertTrue(player === next)
+    }
+
+    fun `login keeps the player uuid under the new entity id`() = session().run {
+        login(Gamemodes.SURVIVAL)
+        val old = player
+        val uuid = UUID(7, 7)
+        world.entities.add(5, uuid, old)
+        login(Gamemodes.SURVIVAL)
+        assertNotSame(player, old)
+        assertTrue(world.entities[1] === player)
+        assertTrue(world.entities[uuid] === player)
+        assertNull(world.entities[5])
+        assertFalse(old in world.entities)
+        assertEquals(world.entities.snapshot().count { it is LocalPlayerEntity }, 1)
+    }
+
+    fun `login builds the profile from the account, not a stale player list entry`() = session().run {
+        login(Gamemodes.SURVIVAL)
+        val stale = PlayerAdditional("Stale${account.username}", ping = 80, displayName = ChatComponent.of("stale"), properties = PlayerProperties())
+        tabList.uuid[player.uuid] = stale
+        assertTrue(player.additional === stale)
+        login(Gamemodes.SURVIVAL)
+        assertEquals(player.additional.name, account.username)
+        assertEquals(player.additional.ping, 0)
+        assertNull(player.additional.displayName)
+        assertEquals(player.additional.properties, account.properties)
     }
 
     fun `a play phase starts with an empty store and player list`() = session().run {
