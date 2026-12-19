@@ -956,4 +956,40 @@ class ItemComponentsSpecTest {
         assertEquals(HashNode.StringNode("minecraft:test/model"), equipment["asset_id"])
         assertEquals(HashNode.StringNode("minecraft:test/overlay"), equipment["camera_overlay"])
     }
+
+    @Test
+    fun `block predicate range leaves out absent bounds`() {
+        val value = ItemComponentCodecs["minecraft:can_break"].read(InByteBuffer(bytes("01 00 01 01 03 61 67 65 00 01 01 31 00 00 00 00")))
+        fun map(vararg entries: Pair<String, HashNode>) = HashNode.MapNode(entries.map { HashNode.StringNode(it.first) to it.second })
+        assertEquals(map("state" to map("age" to map("min" to HashNode.StringNode("1")))), ComponentDataForm.of(ResourceLocation.of("minecraft:can_break"), value, null))
+    }
+
+    @Test
+    fun `data form numbers narrow to the field type`() {
+        fun added(type: String, value: Any) = ComponentDataFormReader.patch(mapOf(type to value), null).added[ResourceLocation.of(type)] as Map<*, *>
+        val effect = mapOf("id" to "minecraft:speed", "amplifier" to 300, "hidden_effect" to mapOf("amplifier" to (-1).toByte()))
+        val details = ((added("minecraft:potion_contents", mapOf("custom_effects" to listOf(effect)))["custom_effects"] as List<*>).single() as Map<*, *>)["details"] as Map<*, *>
+        assertEquals(44, details["amplifier"])
+        assertEquals(255, (details["hidden_effect"] as Map<*, *>)["amplifier"])
+        val fireworks = added("minecraft:fireworks", mapOf("flight_duration" to 300))
+        assertEquals(44, fireworks["flight_duration"])
+        ComponentDataForm.of(ResourceLocation.of("minecraft:fireworks"), fireworks, null)
+        for (flag in listOf(0.5f, Float.NaN, 2)) {
+            val display = added("minecraft:tooltip_display", mapOf("split_lines" to flag, "hide_tooltip" to flag))
+            assertEquals(true, display["split_lines"], "$flag")
+            assertEquals(true, display["hide_tooltip"], "$flag")
+        }
+    }
+
+    @Test
+    fun `item predicate leaves out empty components and predicates`() {
+        assertEquals(mapOf("items" to "minecraft:stone"), componentValue("minecraft:lock", mapOf("items" to "stone", "components" to emptyMap<String, Any>(), "predicates" to emptyMap<String, Any>())))
+    }
+
+    @Test
+    fun `item predicate writes empty components when only components without a data form were given`() {
+        val lock = componentValue("minecraft:lock", mapOf("components" to mapOf("minecraft:creative_slot_lock" to emptyMap<String, Any>())))
+        assertEquals(mapOf("components" to emptyMap<String, Any>()), lock)
+        assertEquals(HashNode.MapNode(listOf(HashNode.StringNode("components") to HashNode.MapNode(emptyList()))), ComponentDataForm.of(ResourceLocation.of("minecraft:lock"), lock, null))
+    }
 }

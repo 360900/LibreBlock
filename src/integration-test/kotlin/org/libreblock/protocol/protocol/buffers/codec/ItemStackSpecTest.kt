@@ -635,8 +635,7 @@ class ItemStackSpecTest {
         assertEquals(form("minecraft:recipes", listOf("minecraft:a")), HashNode.of(listOf("minecraft:a")))
         assertEquals(form("minecraft:dispense_behavior", "minecraft:armor_stand"), HashNode.StringNode("minecraft:armor_stand"))
         val predicate = mapOf("items" to "minecraft:stone", "count" to mapOf("min" to 2, "max" to 5), "components" to emptyMap<String, Any>(), "predicates" to emptyMap<String, Any>())
-        val empty = HashNode.MapNode(emptyList())
-        assertEquals(form("minecraft:lock", predicate), node("items" to "minecraft:stone", "count" to node("min" to 2, "max" to 5), "components" to empty, "predicates" to empty))
+        assertEquals(form("minecraft:lock", predicate), node("items" to "minecraft:stone", "count" to node("min" to 2, "max" to 5)))
 
         fun damage(min: Int, max: Int) = listOf(linkedMapOf<String, Any?>(
             "blocks" to null, "state" to null, "nbt" to null, "components" to emptyList<Any>(),

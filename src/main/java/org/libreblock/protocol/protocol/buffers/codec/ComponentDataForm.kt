@@ -364,7 +364,7 @@ object ComponentDataForm {
                 properties[name] = if (property["exact"] as Boolean) {
                     HashNode.of(property["value"])
                 } else {
-                    nodeMap("min" to HashNode.of(property["min"]), "max" to HashNode.of(property["max"]))
+                    nodeMap("min" to property["min"]?.let(HashNode::of), "max" to property["max"]?.let(HashNode::of))
                 }
             }
             entries += HashNode.StringNode("state") to HashNode.MapNode(properties.map { HashNode.StringNode(it.key) to it.value })

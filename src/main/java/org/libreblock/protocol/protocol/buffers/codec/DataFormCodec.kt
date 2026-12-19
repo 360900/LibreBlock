@@ -33,6 +33,7 @@ object DataFormCodec {
     val PREDICATE_TYPES = BuiltinRegistries["data_component_predicate_type"].entries.map { it.toString() }
 
     fun int(value: Any?): Int = number(value).toInt()
+    fun unsignedByte(value: Any?): Int = int(value).toByte().toInt() and 0xFF
     fun float(value: Any?): Float = number(value).toFloat()
     fun double(value: Any?): Double = number(value).toDouble()
     private fun number(value: Any?): Number = value as? Number ?: throw IllegalArgumentException("Expected a number: $value")
@@ -219,6 +220,14 @@ object DataFormCodec {
         override fun get(key: String): Any? = list.lastOrNull { it.first == key }?.second
     }
 
+    /**
+     * The empty exact-component map of an item predicate whose listed components all lack a data form. Unlike a map that was empty when read, it is
+     * written and hashed, and reading it again keeps it; it equals any other empty map.
+     */
+    private object DroppedComponents : AbstractMap<String, Any?>() {
+        override val entries: Set<Map.Entry<String, Any?>> = emptySet()
+    }
+
     /** Entries as a map, or as a [RepeatedKeyMap] when a key repeats (a dispatched map hashes every repeated key). */
     private fun keyed(entries: List<Pair<String, Any?>>): Map<String, Any?> = if (entries.distinctBy { it.first }.size == entries.size) entries.toMap(LinkedHashMap()) else RepeatedKeyMap(entries)
 
@@ -230,14 +239,19 @@ object DataFormCodec {
         "items" to holderSets(registryAccess),
         "count" to ::intRange,
         "components" to { raw ->
-            entries(raw).map { componentId(it.first) to it.second }.filter { ComponentDataForm.hasDataForm(it.first) }
-                .associateTo(LinkedHashMap()) { (id, child) -> id to componentValue(id, child, registries, registryAccess) }
+            val listed = entries(raw)
+            val kept = listed.map { componentId(it.first) to it.second }.filter { ComponentDataForm.hasDataForm(it.first) }
+            when {
+                kept.isNotEmpty() -> kept.associateTo(LinkedHashMap()) { (id, child) -> id to componentValue(id, child, registries, registryAccess) }
+                raw === DroppedComponents || listed.isNotEmpty() -> DroppedComponents
+                else -> null
+            }
         },
         "predicates" to { raw ->
-            keyed(entries(raw).map { (key, child) ->
+            entries(raw).map { (key, child) ->
                 val id = identifier(key.toString())
                 if (id in PREDICATE_TYPES) id to partialPredicate(id, child, registries, registryAccess) else componentId(id) to presence(child)
-            }.also { requireDistinctPredicates(it.map { (id, _) -> id }) })
+            }.also { requireDistinctPredicates(it.map { (id, _) -> id }) }.ifEmpty { null }?.let(::keyed)
         },
     )
 

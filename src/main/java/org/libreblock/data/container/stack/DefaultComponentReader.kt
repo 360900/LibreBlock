@@ -225,7 +225,7 @@ class DefaultComponentReader(val registries: Registries?, private val tags: TagM
     private fun effectDetails(map: Map<String, Any?>): Map<String, Any?> {
         val particles = bool(map["show_particles"], true)
         return linkedMapOf(
-            "amplifier" to int(map["amplifier"] ?: 0).coerceIn(0, 255),
+            "amplifier" to DataFormCodec.unsignedByte(map["amplifier"] ?: 0),
             "duration" to int(map["duration"] ?: 0),
             "ambient" to bool(map["ambient"], false),
             "show_particles" to particles,

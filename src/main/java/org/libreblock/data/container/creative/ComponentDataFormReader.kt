@@ -291,7 +291,7 @@ object ComponentDataFormReader {
                 val map = value as Map<String, Any?>
                 val explosions = ((map["explosions"] as List<*>?) ?: emptyList<Any>()).map(::fireworkExplosion)
                 require(explosions.size <= 256) { "Too many fireworks explosions" }
-                linkedMapOf("flight_duration" to ((map["flight_duration"] as Number?)?.toInt() ?: 0), "explosions" to explosions)
+                linkedMapOf("flight_duration" to (map["flight_duration"]?.let(DataFormCodec::unsignedByte) ?: 0), "explosions" to explosions)
             }
             path == "firework_explosion" -> fireworkExplosion(value)
             path == "can_place_on" || path == "can_break" -> if (value is List<*>) value.map { blockPredicate(it, reader) } else listOf(blockPredicate(value, reader))
@@ -318,8 +318,8 @@ object ComponentDataFormReader {
             path == "tooltip_display" -> {
                 val map = value as Map<String, Any?>
                 linkedMapOf(
-                    "split_lines" to ((map["split_lines"] as Number?)?.toInt() ?: 1).let { it != 0 },
-                    "hide_tooltip" to ((map["hide_tooltip"] as Number?)?.toInt() ?: 0).let { it != 0 },
+                    "split_lines" to (map["split_lines"]?.let(::bool) ?: true),
+                    "hide_tooltip" to (map["hide_tooltip"]?.let(::bool) ?: false),
                     "hidden_components" to ((map["hidden_components"] as List<*>?) ?: emptyList<Any>()).map(::componentId).distinct(),
                 )
             }
