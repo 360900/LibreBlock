@@ -13,6 +13,23 @@
 
 package org.libreblock.singleplayer
 
+import de.bixilon.kutil.observer.DataObserver
+import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import org.libreblock.LibreBlockSIT
+import org.libreblock.assets.AssetsLoader
+import org.libreblock.client.Client
+import org.libreblock.client.ClientStates
+import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
+import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldMessageScreen
+import org.libreblock.properties.LibreBlockPropertiesLoader
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.network.session.play.util.SessionUtil
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.config.profile.ProfileOptions
@@ -43,6 +60,10 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPOutputStream
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -383,6 +404,100 @@ class SingleplayerManagerTest {
         assertTrue(log[kick].contains("""{"player":{"id":"${FakeServer.GUEST}","name":"Guest"}""") && log[kick].contains("multiplayer.disconnect.server_shutdown"))
         assertFalse(log[kick].contains(""""name":"Player""""))
         assertTrue(kick < log.indexOfFirst { it.contains("Management minecraft:server/stop") })
+    }
+
+    fun `removing the guests kicks every other player and keeps the server running`() {
+        val store = store(); val world = store.create(SingleplayerWorld(name = "Guests"))
+        val runtime = TestRuntime { fake("--management") }; val manager = manager(store, runtime)
+        try {
+            manager.start(world, "Player")
+            val server = runtime.server!!
+            manager.removeGuests()
+            val kick = server.logTail.firstOrNull { it.contains("Management minecraft:players/kick") }
+            assertTrue(kick != null && kick.contains(FakeServer.GUEST) && kick.contains("multiplayer.disconnect.server_shutdown") && !kick.contains(""""name":"Player""""))
+            assertTrue(runtime.server === server && server.isAlive)
+            assertTrue(server.logTail.none { it.contains("Management minecraft:server/stop") })
+        } finally { manager.stop() }
+        WorldLock.acquire(store.directory(world)).close()
+    }
+
+    fun `leaving a hosted world saves and stops it off the render thread, then returns to the title screen`() {
+        val store = store(); val world = store.create(SingleplayerWorld(name = "Leave"))
+        val runtime = TestRuntime { fake("--management") }; val manager = manager(store, runtime)
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        val session = createPlaySession()
+        try {
+            manager.start(world, "Player")
+            val server = runtime.server!!
+            client.start(audio = false, assets = false)
+            client.enterPlay(session)
+            SingleplayerSessions.attach(session, manager)
+            val context = client.context
+            val gui = context.renderer[GUIRenderer]!!
+            val top = { (gui.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout }
+            val renderThread = CompletableFuture<Thread>()
+            context.rendering.runOnRenderThread { renderThread.complete(Thread.currentThread()) }
+
+            val stopping = CompletableFuture<Pair<Thread, Any?>>()
+            val framesWhileStopping = CompletableFuture<Boolean>()
+            val drawn = CopyOnWriteArrayList<Any?>()
+            manager::state.observe(this) { state ->
+                when (state) {
+                    SingleplayerState.STOPPING -> {
+                        stopping.complete(Thread.currentThread() to top())
+                        val frames = context.renderStats.totalFrames
+                        framesWhileStopping.complete(await(30.seconds) { context.renderStats.totalFrames > frames })
+                    }
+                    SingleplayerState.STOPPED -> {
+                        fun record() {
+                            context.afterFrame += {
+                                val layout = top()
+                                drawn += layout
+                                if (layout !is TitleScreen) record()
+                            }
+                        }
+                        record()
+                    }
+                    else -> Unit
+                }
+            }
+            context.rendering.runOnRenderThread { PauseMenu.leaveWorld(gui) }
+
+            val (thread, shown) = stopping.get(30, TimeUnit.SECONDS)
+            assertTrue(thread !== renderThread.get())
+            assertTrue(shown is WorldMessageScreen && shown.text.message == ScreenText.tr(context, PauseMenu.SAVING).message)
+            assertTrue(framesWhileStopping.get(60, TimeUnit.SECONDS))
+            assertTrue(await(30.seconds) { drawn.lastOrNull() is TitleScreen })
+            assertEquals(client.state, ClientStates.TITLE)
+
+            val saving = drawn.filterIsInstance<WorldMessageScreen>()
+            assertTrue(saving.any { it !== shown })
+            assertTrue(drawn.indexOfFirst { it is TitleScreen } > drawn.indexOfLast { it is WorldMessageScreen })
+
+            val log = server.logTail.toList()
+            val kick = log.indexOfFirst { it.contains("Management minecraft:players/kick") }
+            assertTrue(kick >= 0 && kick < log.indexOfFirst { it.contains("Management minecraft:server/stop") })
+            assertTrue(await { !server.isAlive })
+            assertEquals(manager.state, SingleplayerState.STOPPED)
+            assertEquals(store.get(world.id)?.lastExit?.expected, true)
+        } finally {
+            SingleplayerSessions.detach(session)
+            manager.stop()
+            client.stop()
+        }
+        WorldLock.acquire(store.directory(world)).close()
+    }
+
+    private fun createPlaySession(): PlaySession {
+        val session = createSession()
+        session::sessionId.forceSet(UUID.randomUUID())
+        session::util.forceSet(SessionUtil(session))
+        session::assets.forceSet(AssetsLoader.create(session.profiles.resources, session.version))
+        session.assets.load()
+        session::error.forceSet(DataObserver(null))
+        return session
     }
 
     fun `follows the saving notifications for the autosave indicator`() {

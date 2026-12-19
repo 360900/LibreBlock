@@ -28,6 +28,7 @@ import org.libreblock.singleplayer.WorldHost
 import org.libreblock.test.ITUtil.allocate
 import org.libreblock.test.testGamemode
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import org.libreblock.assets.AssetsLoader
 import org.libreblock.client.ClientTestUtil.asActive
 import org.libreblock.config.key.KeyCodes
@@ -499,7 +500,7 @@ class WorldOptionsScreensTest {
     }
 
     private class FakeHost(
-        override val defaultGameMode: Gamemodes = Gamemodes.SURVIVAL,
+        @Volatile var hostDefault: Gamemodes = Gamemodes.SURVIVAL,
         override val allowCommands: Boolean = false,
         override val published: Boolean = false,
         override val publishedPort: Int? = null,
@@ -510,6 +511,11 @@ class WorldOptionsScreensTest {
         val scopes = CopyOnWriteArrayList<HostOptionsSpec.Scope>()
         var onDifficulty: () -> Unit = {}
         override val hostName = "Player"
+        val failedReads = AtomicInteger()
+        override val defaultGameMode: Gamemodes get() {
+            if (failedReads.getAndUpdate { maxOf(it - 1, 0) } > 0) throw IllegalStateException("host unreachable")
+            return hostDefault
+        }
         override fun setDifficulty(difficulty: Difficulties) { calls += "difficulty ${difficulty.name.lowercase()}"; onDifficulty() }
         override fun setAllowCommands(allow: Boolean) { calls += "allow commands $allow" }
         override fun setForcedGameMode(forced: Boolean) { calls += "forced game mode $forced" }
@@ -581,7 +587,7 @@ class WorldOptionsScreensTest {
     }
 
     fun `hosted world options labels and rules`() = run {
-        val host = FakeHost(defaultGameMode = Gamemodes.CREATIVE, allowCommands = true)
+        val host = FakeHost(hostDefault = Gamemodes.CREATIVE, allowCommands = true)
         val screen = hosted(host)
         assertEquals(label(screen.defaultMode!!), mode("options.worldOptions.game_mode", "creative"))
         assertEquals(label(screen.personal!!), mode("options.worldOptions.personal_game_mode", "survival"))
@@ -747,6 +753,30 @@ class WorldOptionsScreensTest {
         assertEquals(session.social.seen[id], "Player")
         fire { HostedWorld.changeScope(gui, manager, HostOptionsSpec.Scope(true, 12345)) }
         assertNull(session.social.seen[id])
+    }
+
+    fun `a host default game mode change reaches the open world options`() = run {
+        val host = FakeHost(allowCommands = true, hostDefault = Gamemodes.CREATIVE)
+        val screen = hosted(host)
+        press(screen.allow!!)
+        assertTrue(screen.defaultMode!!.disabled)
+        assertEquals(tip(screen.defaultMode!!), t("options.worldOptions.game_mode.disabled.operator.tooltip"))
+        host.hostDefault = Gamemodes.ADVENTURE
+        await { label(screen.defaultMode!!) == mode("options.worldOptions.game_mode", "adventure") }
+        assertTrue(screen.defaultMode!!.disabled)
+        assertEquals(tip(screen.defaultMode!!), t("options.worldOptions.game_mode.tooltip"))
+        press(screen.allow!!)
+        press(screen.allow!!)
+        assertEquals(tip(screen.defaultMode!!), t("options.worldOptions.game_mode.disabled.operator.tooltip"))
+    }
+
+    fun `a failed host read does not stop the default game mode polling`() = run {
+        val host = FakeHost(allowCommands = true, hostDefault = Gamemodes.CREATIVE)
+        val screen = hosted(host)
+        host.failedReads.set(2)
+        await { host.failedReads.get() == 0 }
+        host.hostDefault = Gamemodes.ADVENTURE
+        await { label(screen.defaultMode!!) == mode("options.worldOptions.game_mode", "adventure") }
     }
 
     fun `hosted world options host notices`() = run {

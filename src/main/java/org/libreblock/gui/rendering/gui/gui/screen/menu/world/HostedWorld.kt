@@ -57,6 +57,9 @@ object HostedWorld {
         }
     }
 
+    /** Reads [value] from the host off the render thread, after the Apply steps handed over before; [then] gets the value, [failed] what [value] threw. */
+    fun <T> read(value: () -> T, failed: (Throwable) -> Unit, then: (T) -> Unit) = executor.execute { runCatching(value).fold(then, failed) }
+
     /** The messages of a scope change, in order. */
     fun messages(context: (String, Array<out Any?>) -> ChatComponent, scope: Spec.Scope, published: Boolean): List<ChatComponent> = buildList {
         if (scope.wasPublished) add(context(Spec.STOPPED, emptyArray()))

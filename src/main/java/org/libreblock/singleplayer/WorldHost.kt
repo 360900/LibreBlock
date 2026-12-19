@@ -16,7 +16,7 @@ package org.libreblock.singleplayer
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.world.difficulty.Difficulties
 
-/** The values the client reads from and hands to the host of a hosted world (spec ui/lan-host statements 58 and 59). */
+/** The values the client reads from and hands to the host of a hosted world. */
 interface WorldHost {
     val hostName: String
     val published: Boolean
@@ -27,7 +27,7 @@ interface WorldHost {
     val forcedGameMode: Boolean
     val demo: Boolean get() = false
 
-    /** Spec ui/lan-host statement 10: the host player changes the difficulty whatever its permission level, so the host sets it (protocol/server-management 66). */
+    /** The host player changes the difficulty whatever its permission level, so the host sets it. */
     fun setDifficulty(difficulty: Difficulties)
     fun setAllowCommands(allow: Boolean)
     fun setForcedGameMode(forced: Boolean)

@@ -144,6 +144,7 @@ class RenderLoop(
             EventPolling.poll(context.window)
             if (!recovering) tickGame(MonotonicClock.millis)
             if (!recovering) context.queue.work()
+            if (!recovering) context.runAfterFrame()
             updateFrozen()
         }
 
@@ -245,6 +246,7 @@ class RenderLoop(
         context.updatePause()
         updateFrozen()
         context.renderStats.endFrame()
+        if (!recovering) context.runAfterFrame()
         context.gpuUtilization.endFrame(gpuCpuNanos, ranGpuQuery)
         context.fpsCounter.onFrameEnd(MonotonicClock.nanos, MonotonicClock.millis)
         context.session?.debugSamples?.frameEnd(System.nanoTime())

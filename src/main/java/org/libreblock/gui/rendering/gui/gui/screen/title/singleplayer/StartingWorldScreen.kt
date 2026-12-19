@@ -80,8 +80,15 @@ class StartingWorldScreen(
     private var upgrading = false
     private var outcome: UpgradeWorldScreen.Outcome? = null
 
+    /** The first heading, above the status line. */
+    val heading = TextElement(guiRenderer, title ?: ScreenText.tr(context, when {
+        world.creation != null -> PREPARING
+        open -> RESOURCES
+        else -> READING
+    }), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
+
     init {
-        this += TextElement(guiRenderer, title ?: ScreenText.tr(context, if (world.creation != null) PREPARING else READING), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
+        this += heading
         this += SpacerElement(guiRenderer, Vec2f(0.0f, 20.0f))
         this += status
         this += SpacerElement(guiRenderer, Vec2f(0.0f, 20.0f))
@@ -260,8 +267,9 @@ class StartingWorldScreen(
     }
 
     companion object {
-        /** Spec ui/lan-host statement 41: a world made with the Create World screen, or an existing one. */
+        /** The first heading: a world made with the Create World screen, an existing one loading its data packs in the server, or another one. */
         const val PREPARING = "createWorld.preparing"
+        const val RESOURCES = "selectWorld.resource_load"
         const val READING = "selectWorld.data_read"
         const val NEW_WORLD_CLOSE_DELAY = 500L
 

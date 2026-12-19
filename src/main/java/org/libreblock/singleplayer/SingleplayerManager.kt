@@ -395,12 +395,18 @@ class SingleplayerManager(
         }
     }
 
-    /** Unpublish: every other player is kicked with "Server closed", the broadcast stops and guests lose the level command access gave them. */
+    /** Every player except the host player is kicked with "Server closed"; the call returns once the host has answered. */
     @Synchronized
-    private fun unpublish() {
+    fun removeGuests() {
         api("players") { it.players() }?.filter { it.id != hostId }?.takeIf { it.isNotEmpty() }?.let { guests ->
             api("players/kick") { it.kick(guests.map { guest -> KickPlayer(guest, ManagedMessage(translatable = SERVER_CLOSED)) }) }
         }
+    }
+
+    /** Unpublish: every other player is kicked with "Server closed", the broadcast stops and guests lose the level command access gave them. */
+    @Synchronized
+    private fun unpublish() {
+        removeGuests()
         broadcast?.stop()
         broadcast = null
         restore()

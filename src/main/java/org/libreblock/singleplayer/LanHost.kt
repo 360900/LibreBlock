@@ -24,7 +24,7 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.nio.charset.StandardCharsets
 
-/** Ports, address and announcement of a world published on the LAN (spec ui/lan-host statements 27 and 37 to 39). */
+/** Ports, address and announcement of a world published on the LAN. */
 object LanHost {
     const val MIN_PORT = 1024
     const val MAX_PORT = 65535
@@ -33,14 +33,14 @@ object LanHost {
     const val BROADCAST_PORT = 4445
     const val INTERVAL_MILLIS = 1500L
 
-    /** Statement 27: the port the system gives a listening socket bound to port 0 on any interface, or 25564. */
+    /** The port the system gives a listening socket bound to port 0 on any interface, or 25564. */
     fun freePort(bind: () -> Int = { ServerSocket(0).use { it.localPort } }): Int = try {
         bind()
     } catch (_: IOException) {
         FALLBACK_PORT
     }
 
-    /** Statement 27: binding a listening socket on [port] on any interface succeeds and reports that port. */
+    /** Binding a listening socket on [port] on any interface succeeds and reports that port. */
     fun available(port: Int): Boolean {
         if (port !in 0..MAX_PORT) return false
         return try {
@@ -50,18 +50,19 @@ object LanHost {
         }
     }
 
-    /** Statement 38. */
+    /** The host profile name and the level name, or the level name alone without a host profile. */
     fun motd(host: String?, level: String) = if (host == null) level else "$host - $level"
 
+    /** The announcement datagram: `[MOTD]`, the MOTD, `[/MOTD][AD]`, the port in decimal, `[/AD]`, as UTF-8. */
     fun payload(motd: String, port: Int) = "[MOTD]$motd[/MOTD][AD]$port[/AD]".toByteArray(StandardCharsets.UTF_8)
 
     /** An empty `server-ip`: the server listens on every interface. */
     const val EVERY_INTERFACE = ""
 
-    /** Statement 57: a published world listens on every interface, an unpublished one only on the loopback address. */
+    /** A published world listens on every interface, an unpublished one only on the loopback address. */
     fun bindAddress(published: Boolean) = if (published) EVERY_INTERFACE else ServerConfig.HOST
 
-    /** Statements 37 and 39: one datagram at once, then every 1500 ms; a send error ends it for good. */
+    /** One datagram at once, then every 1500 ms; a send error ends it for good. */
     class Broadcast(motd: String, val port: Int, private val socket: DatagramSocket = DatagramSocket()) {
         private val payload = payload(motd, port)
         private val group = InetAddress.getByName(GROUP)

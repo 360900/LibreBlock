@@ -544,6 +544,15 @@ class WorldListScreenTest {
         await { screen<DataPackFailureScreen>(gui) != null }
     }
 
+    fun `an opened world loads its data packs behind Preparing Resources`() = run { context, gui, store ->
+        val alpha = world(store, "Alpha", 100)
+        val list = open(context, gui, SelectWorldScreen(gui, store))
+        await { !list.model.loading }
+        val heading = { screen: StartingWorldScreen -> screen.heading.chatComponent.message }
+        assertEquals(heading(StartingWorldScreen(gui, alpha, store, flows = list.flows, open = true)), text(context, "selectWorld.resource_load"))
+        assertEquals(heading(StartingWorldScreen(gui, alpha, store)), text(context, "selectWorld.data_read"))
+    }
+
     @Suppress("UNCHECKED_CAST")
     private fun setObserved(owner: Any, name: String, value: Any?) {
         val field = owner.javaClass.getDeclaredField("$name\$delegate").apply { isAccessible = true }

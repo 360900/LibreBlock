@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.menu.pause
 
+import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
@@ -154,8 +155,8 @@ class PauseMenu(guiRenderer: GUIRenderer, val showMenu: Boolean = true) : SpecSc
         }
 
         /**
-         * Leaves the world: a hosted world closes the connection, shows "Saving world" until its server has shut down, then the title screen
-         * (spec ui/lan-host statements 45 to 47); a server disconnects, to the title screen with [title] (statement 48).
+         * Leaves the world: a hosted world removes the guests, closes the connection, shows "Saving world" until its server has shut down,
+         * a new "Saving world" for one more drawn frame, then the title screen, all off the render thread; a server disconnects, to the title screen with [title].
          */
         fun leaveWorld(guiRenderer: GUIRenderer, title: Boolean = false) {
             val session = guiRenderer.context.session ?: return
@@ -168,10 +169,14 @@ class PauseMenu(guiRenderer: GUIRenderer, val showMenu: Boolean = true) : SpecSc
                         manager.stopAsync()
                     } else {
                         manager.detach()
-                        client.suspendPlay { it.gui.push(WorldMessageScreen(it, ScreenText.tr(it.context, SAVING))) }
+                        val context = guiRenderer.context
                         Thread({
+                            ignoreAll { manager.removeGuests() }
+                            client.suspendPlay { it.gui.push(WorldMessageScreen(it, ScreenText.tr(it.context, SAVING))) }
                             manager.stop()
-                            client.backToTitle()
+                            client.suspendPlay { it.gui.push(WorldMessageScreen(it, ScreenText.tr(it.context, SAVING))) }
+                            // the screen's mesh is built in the frame after the push, so the title screen waits for two drawn frames
+                            context.afterFrame += { context.afterFrame += { client.backToTitle() } }
                         }, "singleplayer-save-quit").apply {
                             isDaemon = true
                             start()

@@ -76,6 +76,7 @@ import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicReference
 
 class RenderContext(
@@ -213,6 +214,14 @@ class RenderContext(
     val textures = system.createTextureManager()
 
     val queue = Queue(runner = ClientCrashes::runTask).also { ProfilingSources.taskLoop("Client", it) }
+
+    /** Actions run once on the render thread when the next frame has been drawn, or at the next paused iteration, which draws none. */
+    val afterFrame = ConcurrentLinkedQueue<() -> Unit>()
+
+    /** Runs the [afterFrame] actions added before this call; those they add wait for the next frame. */
+    fun runAfterFrame() {
+        repeat(afterFrame.size) { afterFrame.poll()?.let { ClientCrashes.runTask(Runnable(it)) } }
+    }
 
     val shaders = ShaderManager(this)
     val framebuffer = FramebufferManager(this)

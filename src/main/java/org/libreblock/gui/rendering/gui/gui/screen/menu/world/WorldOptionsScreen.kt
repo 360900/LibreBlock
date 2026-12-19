@@ -84,6 +84,8 @@ class WorldOptionsScreen(
     private val content: List<Element> = listOfNotNull(section, defaultMode, personal, allow, difficulty, lock, gameRules, multiplayer, lan, port, access, force)
     private val contentHeight = Spec.contentHeight(host != null, personal != null)
     private var syncing = false
+    private var polling = false
+    private var ticks = 0
     var scroll = 0.0
         private set
 
@@ -235,6 +237,21 @@ class WorldOptionsScreen(
         sync()
     }
 
+    /** The host sends no notice of a default game mode change, so it is read once a second while the screen is open. */
+    override fun tick() {
+        super.tick()
+        val worldHost = worldHost ?: return
+        val host = host ?: return
+        if (polling || ++ticks % HOST_POLL_TICKS != 0) return
+        polling = true
+        HostedWorld.read({ worldHost.defaultGameMode }, failed = { context.queue += { polling = false } }) { mode ->
+            context.queue += {
+                polling = false
+                if (mode != host.initialDefault) defaultGameModeChanged(mode)
+            }
+        }
+    }
+
     /** The packets, or on a hosted world the host steps with the packets sent after the host has set the difficulty. */
     private fun send() {
         val worldHost = worldHost?.takeIf { host != null }
@@ -342,6 +359,7 @@ class WorldOptionsScreen(
 
     companion object {
         private const val MAX_PORT_LENGTH = 32
+        private const val HOST_POLL_TICKS = 20
 
         fun open(guiRenderer: GUIRenderer) {
             if (guiRenderer.context.session == null) return
