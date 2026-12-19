@@ -999,10 +999,19 @@ class MobClientTicksTest {
         squid.physics.velocity.put(Vec3d(1.0, 0.2, 0.7))
         squid.tick()
         val velocity = squid.physics.velocity
-        val yaw = (-ApproxMath.atan2(velocity.x, velocity.z).toFloat() * 180.0f / VanillaMath.PI) * 0.1f
+        val heading = -ApproxMath.atan2(velocity.x, velocity.z).toFloat() * (180.0 / Math.PI).toFloat()
+        val yaw = heading * 0.1f
         val pitch = (-ApproxMath.atan2(sqrt(velocity.x * velocity.x + velocity.z * velocity.z), velocity.y).toFloat() * 180.0f / VanillaMath.PI) * 0.1f
+        assertNotEquals((-ApproxMath.atan2(velocity.x, velocity.z).toFloat() * 180.0f / VanillaMath.PI) * 0.1f, yaw)
         assertEquals(squid.bodyYaw, yaw, 0.0f)
+        assertEquals(squid.physics.rotation.yaw, yaw, 0.0f)
         assertEquals(squid.bodyPitch, pitch, 0.0f)
+
+        squid.bodyYaw = 1000.0f
+        squid.tick()
+        val turned = 1000.0f + (-ApproxMath.atan2(squid.physics.velocity.x, squid.physics.velocity.z).toFloat() * (180.0 / Math.PI).toFloat() - 1000.0f) * 0.1f
+        assertEquals(squid.bodyYaw, turned, 0.0f)
+        assertEquals(squid.physics.rotation.yaw, turned, 0.0f)
     }
 
     fun `projectile hurtability follows the damage and entity rules`() {

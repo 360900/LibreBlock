@@ -24,6 +24,6 @@ abstract class AbstractSkeleton(session: PlaySession, entityType: EntityType, da
     /** Mount body yaw sync (entity/mob-client-ticks 44). */
     override fun tickRiding() {
         super.tickRiding()
-        (attachment.vehicle as? PathfinderMob)?.let { bodyYaw = it.bodyYaw }
+        (attachment.vehicle as? PathfinderMob)?.takeIf { it.controllingPassenger === this }?.let { bodyYaw = it.bodyYaw }
     }
 }

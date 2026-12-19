@@ -71,8 +71,8 @@ open class Squid(session: PlaySession, entityType: EntityType, data: EntityData,
             rotateSpeed *= 0.99f
         }
         val velocity = physics.velocity
-        bodyYaw += (-ApproxMath.atan2(velocity.x, velocity.z).toFloat() * 180.0f / VanillaMath.PI - bodyYaw) * 0.1f
-        physics.setRotation(bodyYaw, physics.rotation.pitch)
+        bodyYaw += (-ApproxMath.atan2(velocity.x, velocity.z).toFloat() * RADIANS_TO_DEGREES - bodyYaw) * 0.1f
+        physics.forceSetRotation(EntityRotation(bodyYaw, physics.rotation.pitch))
         bodyRoll += VanillaMath.PI * rotateSpeed * 1.5f
         bodyPitch += (-ApproxMath.atan2(sqrt(velocity.x * velocity.x + velocity.z * velocity.z), velocity.y).toFloat() * 180.0f / VanillaMath.PI - bodyPitch) * 0.1f
     }
@@ -103,6 +103,7 @@ open class Squid(session: PlaySession, entityType: EntityType, data: EntityData,
 
     companion object : EntityFactory<Squid> {
         override val identifier = minecraft("squid")
+        private const val RADIANS_TO_DEGREES = (180.0 / Math.PI).toFloat()
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): Squid {
             return Squid(session, entityType, data, position, rotation)

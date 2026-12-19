@@ -279,7 +279,7 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
             val delay = ItemData.blockDelaySeconds(usingItem ?: return false) ?: return false
             return usingTicks >= Math.round(delay * 20.0f)
         }
-    val isAlive: Boolean get() = !removed && health > 0.0
+    override val isAlive: Boolean get() = !removed && health > 0.0
 
     /** Max difference between head and body yaw (entity/client-entities 26). */
     open val maxBodyDifference: Float get() = 50.0f

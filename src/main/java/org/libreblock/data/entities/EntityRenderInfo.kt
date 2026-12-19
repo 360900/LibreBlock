@@ -17,9 +17,9 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.math.interpolation.FloatInterpolation.interpolateLinear
 import org.libreblock.data.Tickable
-import org.libreblock.data.entities.EntityRotation.Companion.interpolateYaw
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.vehicle.AbstractMinecart
+import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 
@@ -91,7 +91,7 @@ class EntityRenderInfo(private val entity: Entity) : Tickable {
             return
         }
         val rotation0 = this.rotation0
-        rotation = EntityRotation(interpolateYaw(delta, rotation0.yaw, rotation1.yaw), interpolateLinear(delta, rotation0.pitch, rotation1.pitch))
+        rotation = EntityRotation(EntityAngles.lerpAngle(delta, rotation0.yaw, rotation1.yaw), interpolateLinear(delta, rotation0.pitch, rotation1.pitch))
     }
 
     var partial = 0.0f

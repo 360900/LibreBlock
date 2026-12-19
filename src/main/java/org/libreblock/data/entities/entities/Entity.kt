@@ -131,6 +131,7 @@ abstract class Entity(
     var positionBase = initialPosition
 
     var removed = false
+    open val isAlive: Boolean get() = !removed
     var noPhysics = false
 
     open val canSprint: Boolean get() = false
@@ -255,7 +256,7 @@ abstract class Entity(
     val currentRotation: EntityRotation get() = activeInterpolator?.let { EntityRotation(it.targetYaw, it.targetPitch) } ?: physics.rotation
 
     /** Known movement a relative teleport resolves against (entity/interpolation-tracking 14c). */
-    open val knownMovement: Vec3d get() = primaryPassenger.nullCast<PlayerEntity>()?.takeIf { !removed }?.knownMovement ?: physics.velocity.unsafe
+    open val knownMovement: Vec3d get() = primaryPassenger.nullCast<PlayerEntity>()?.takeIf { isAlive }?.knownMovement ?: physics.velocity.unsafe
 
     /** On ground flag of a movement packet, with the supporting block check. */
     fun setOnGround(onGround: Boolean) {

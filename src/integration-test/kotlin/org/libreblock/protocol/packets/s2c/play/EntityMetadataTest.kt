@@ -16,10 +16,14 @@ package org.libreblock.protocol.packets.s2c.play
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kmath.vec.vec4.f.Vec4f
+import java.util.Random
+import java.util.UUID
 import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.container.ItemStackUtil
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.EntityTestUtil
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataLayout
@@ -50,6 +54,7 @@ import org.libreblock.data.entities.entities.boss.enderdragon.EndCrystal
 import org.libreblock.data.entities.entities.boss.enderdragon.EnderDragon
 import org.libreblock.data.entities.entities.decoration.ItemFrame
 import org.libreblock.data.entities.entities.decoration.Painting
+import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
 import org.libreblock.data.entities.entities.display.BlockDisplayEntity
 import org.libreblock.data.entities.entities.display.ItemDisplayEntity
 import org.libreblock.data.entities.entities.display.TextDisplayEntity
@@ -68,9 +73,9 @@ import org.libreblock.data.entities.entities.projectile.ThrownEyeOfEnder
 import org.libreblock.data.entities.entities.vehicle.ChestMinecart
 import org.libreblock.data.entities.entities.vehicle.FurnaceMinecart
 import org.libreblock.data.entities.entities.vehicle.HopperMinecart
-import org.libreblock.data.entities.EntityRotation
-import org.libreblock.data.entities.EntityTestUtil
+import org.libreblock.data.registries.Motif
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.entities.variants.CatVariant
 import org.libreblock.data.registries.entities.variants.FrogVariant
@@ -80,15 +85,15 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.particle.ParticleType
 import org.libreblock.data.registries.particle.data.CodecParticleData
 import org.libreblock.data.registries.particle.data.ItemParticleData
-import org.libreblock.data.registries.Motif
+import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.buffer
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.bytes
 import org.libreblock.protocol.packets.s2c.play.entity.EntityDataS2CP
+import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
@@ -96,8 +101,6 @@ import org.testng.Assert.assertSame
 import org.testng.Assert.assertThrows
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
-import java.util.Random
-import java.util.UUID
 
 @Test(groups = ["protocol"])
 class EntityMetadataTest {
@@ -659,5 +662,32 @@ class EntityMetadataTest {
         val packet = buffer(session, "2A 00 00 01 00 00 02 FF").let(::EntityDataS2CP)
         assertEquals(packet.data[0], 0x02.toByte())
         assertEquals(packet.entries.size, 2)
+    }
+
+    fun `data packets rebuild the bounding box`() {
+        fun <T : Entity> spawn(factory: EntityFactory<T>, id: Int, position: Vec3d = Vec3d(0.5, 64.0, 0.5)) = EntityTestUtil.createEntity(session, factory)!!.also {
+            it.init()
+            it.forceTeleport(position)
+            session.world.entities.add(id, UUID.randomUUID(), it)
+        }
+        fun send(id: Int, entry: String) = buffer(session, "%02X $entry FF".format(id)).let(::EntityDataS2CP).handle(session)
+        fun AABB.size() = Vec3d(max.x - min.x, max.y - min.y, max.z - min.z)
+
+        val zombie = spawn(Zombie, 70)
+        send(70, "06 14 02")
+        assertEquals(zombie.physics.aabb!!.size(), Vec3d(0.2f.toDouble(), 0.2f.toDouble(), 0.2f.toDouble()))
+
+        val stand = spawn(ArmorStand, 71)
+        send(71, "0F 00 01")
+        assertEquals(stand.physics.aabb!!.size().y, 0.9875f.toDouble())
+
+        val cloud = spawn(AreaEffectCloud, 72)
+        send(72, "08 03 3F800000")
+        assertEquals(cloud.physics.aabb!!.size().x, 2.0)
+
+        val frame = spawn(ItemFrame, 73, Vec3d(3.2, 64.7, -1.4))
+        send(73, "08 0C 01")
+        assertEquals(frame.physics.aabb!!.size().y, 0.0625)
+        assertEquals(frame.physics.position, Vec3d(3.5, 64.03125, -1.5))
     }
 }

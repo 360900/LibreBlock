@@ -908,6 +908,49 @@ class InterpolationTrackingTest {
         assertTrue(chicken.isLocallyAuthoritative)
     }
 
+    fun `a dying vehicle stays authoritative and resolves its own known movement`() {
+        val session = createSession()
+        val horse = spawn<AbstractHorse>(session, "horse", Vec3d(0.0, 64.0, 0.0))
+        horse.equipment[EquipmentSlots.SADDLE] = ItemStack(session.registries.item[minecraft("saddle")]!!)
+        assertTrue(session.player.attachment.mount(horse))
+        horse.physics.velocity.put(Vec3d(0.0, 0.0, 1.0))
+        session.player.physics.velocity.put(Vec3d(1.0, 0.0, 0.0))
+        assertEquals(horse.knownMovement, Vec3d(1.0, 0.0, 0.0))
+        horse.data[LivingEntity::class.java.getDeclaredField("HEALTH_DATA").apply { isAccessible = true }.get(null) as EntityDataField] = 0.0f
+        assertTrue(horse.isLocallyAuthoritative)
+        assertEquals(horse.knownMovement, Vec3d(0.0, 0.0, 1.0))
+    }
+
+    fun `skeletons and drowned copy the body yaw of a vehicle they control only`() {
+        val session = createSession()
+        for ((index, name) in listOf("skeleton", "drowned").withIndex()) {
+            val id = 10 * index + 1
+            val spider = spawn<LivingEntity>(session, "spider", Vec3d(0.0, 64.0, 0.0), id = id)
+            spawn<Entity>(session, "zombie", id = id + 1)
+            val rider = spawn<LivingEntity>(session, name, id = id + 2)
+            spider.bodyYaw = 40.0f
+            session.passengers(id, id + 1, id + 2)
+            rider.tickRiding()
+            assertNotEquals(rider.bodyYaw, 40.0f, name)
+            session.passengers(id, id + 2)
+            rider.tickRiding()
+            assertEquals(rider.bodyYaw, 40.0f, name)
+        }
+    }
+
+    fun `rendered yaw takes the shortest arc`() {
+        val session = createSession()
+        val boat = spawn<Entity>(session, BOAT, Vec3d(0.0, 64.0, 0.0))
+        boat.age = 1
+        for ((old, yaw, expected) in listOf(Triple(0.0f, 180.0f, -90.0f), Triple(-300.0f, 300.0f, -360.0f))) {
+            boat.physics.setOld(boat.physics.position, EntityRotation(old, 0.0f))
+            boat.forceRotate(EntityRotation(yaw, 0.0f))
+            boat.renderInfo.sync()
+            session.ticker.timer.withResidual(0.5f) { boat.renderInfo.draw() }
+            assertEquals(boat.renderInfo.rotation.yaw, expected)
+        }
+    }
+
     fun `body and head yaw setters of armor stands, silverfish and endermites`() {
         val session = createSession()
         val chicken = spawn<LivingEntity>(session, "chicken", Vec3d(0.0, 64.0, 0.0))

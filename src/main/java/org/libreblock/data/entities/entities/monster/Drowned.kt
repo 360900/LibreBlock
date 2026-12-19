@@ -26,7 +26,7 @@ class Drowned(session: PlaySession, entityType: EntityType, data: EntityData, po
     /** Mount body yaw sync (entity/mob-client-ticks 44). */
     override fun tickRiding() {
         super.tickRiding()
-        (attachment.vehicle as? PathfinderMob)?.let { bodyYaw = it.bodyYaw }
+        (attachment.vehicle as? PathfinderMob)?.takeIf { it.controllingPassenger === this }?.let { bodyYaw = it.bodyYaw }
     }
 
     companion object : EntityFactory<Drowned> {
