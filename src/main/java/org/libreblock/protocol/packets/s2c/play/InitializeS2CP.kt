@@ -100,6 +100,8 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         playerEntity.forceRotate(EntityRotation(-180.0f, 0.0f))
         playerEntity.healthReceived = false
         playerEntity.reducedDebugInfo = reducedDebugScreen
+        playerEntity.showDeathScreen = respawnScreen
+        playerEntity.distortion.reset()
         playerEntity.limitedCrafting = limitedCrafting
         playerEntity.lastDeathLocation = lastDeathPosition
         playerEntity.portalCooldown = portalCooldown

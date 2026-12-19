@@ -50,7 +50,7 @@ class AbilityRewriteTest {
         return session
     }
 
-    private fun PlaySession.login(mode: Gamemodes) = read(this, "00 00 00 01 00 01 $overworld 14 0A 0A 00 01 00 00 $overworld ${"%02x".format(mode.ordinal)} 00 00 00 00 3F 01 00", ::InitializeS2CP).handle(this)
+    private fun PlaySession.login(mode: Gamemodes, deathScreen: Boolean = true) = read(this, "00 00 00 01 00 01 $overworld 14 0A 0A 00 ${if (deathScreen) "01" else "00"} 00 00 $overworld ${"%02x".format(mode.ordinal)} 00 00 00 00 3F 01 00", ::InitializeS2CP).handle(this)
     private fun PlaySession.respawn(mode: Gamemodes) = read(this, "00 $overworld ${"%02x".format(mode.ordinal)} 00 00 00 00 3F 00", ::RespawnS2CP).handle(this)
     private fun PlaySession.event(id: Int, value: Float) = GameEventS2CP(PlayInByteBuffer(byteArrayOf(id.toByte()) + java.nio.ByteBuffer.allocate(4).putFloat(value).array(), this)).handle(this)
 
@@ -77,6 +77,16 @@ class AbilityRewriteTest {
         assertEquals(player.localGamemode, Gamemodes.CREATIVE)
         assertEquals(player.gamemode, Gamemodes.SURVIVAL)
         assertNull(player.previousGamemode)
+    }
+
+    fun `login takes the show death screen flag and a fresh portal intensity`() = session().run {
+        player.distortion.tickPortal(inside = true)
+        login(Gamemodes.SURVIVAL, deathScreen = false)
+        assertFalse(player.showDeathScreen)
+        assertEquals(player.distortion.portal(1.0f), 0.0f)
+        assertFalse(player.distortion.inPortal)
+        login(Gamemodes.SURVIVAL)
+        assertTrue(player.showDeathScreen)
     }
 
     fun `adventure and spectator login`() {

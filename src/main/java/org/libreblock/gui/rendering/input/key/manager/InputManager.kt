@@ -201,6 +201,7 @@ class InputManager(
     }
 
     private fun onChar(char: Int) {
+        context.renderer[GUIRenderer]?.preedit?.route(null)
         if (overlayShown) return
         input()
         handler.onChar(char)

@@ -153,7 +153,7 @@ class Registries(
 
     val argumentType: ResourceLocationRegistry = ResourceLocationRegistry()
     val dataComponentType: ResourceLocationRegistry = register("data_component_type", ResourceLocationRegistry())
-    val attribute: ResourceLocationRegistry = ResourceLocationRegistry()
+    val attribute: ResourceLocationRegistry = register("attribute", ResourceLocationRegistry())
     val worldClock: ResourceLocationRegistry = register("world_clock", ResourceLocationRegistry())
     val bannerPattern: ResourceLocationRegistry = register("banner_pattern", ResourceLocationRegistry())
     /** Numeric ids are only the received entries; names also find the client's own chat, system and game types. */

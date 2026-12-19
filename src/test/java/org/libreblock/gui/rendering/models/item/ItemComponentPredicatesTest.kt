@@ -137,6 +137,17 @@ class ItemComponentPredicatesTest {
     }
 
     @Test
+    fun `attribute filter resolves numeric attribute ids`() {
+        val registries = Registries(false, Versions.AUTOMATIC).apply { attribute.addItem(minecraft("attack_damage"), 3) }
+        val modifier = mapOf("attribute" to 3, "id" to "minecraft:test", "amount" to 1.0, "operation" to 0, "slot" to 0)
+        val sword = stack("diamond_sword", components = mapOf(minecraft("attribute_modifiers") to listOf(modifier)))
+        val condition = condition("minecraft:attribute_modifiers", """{"modifiers":{"contains":[{"attribute":"minecraft:attack_damage"}]}}""")
+        assertTrue(ItemComponentPredicates.matches(condition.predicate, condition.value, false, sword, registries))
+        val other = condition("minecraft:attribute_modifiers", """{"modifiers":{"contains":[{"attribute":"minecraft:armor"}]}}""")
+        assertFalse(ItemComponentPredicates.matches(other.predicate, other.value, false, sword, registries))
+    }
+
+    @Test
     fun `written book title is the raw title`() {
         val book = mapOf("title" to mapOf("raw" to "A", "filtered" to "B"), "author" to "x", "generation" to 0, "pages" to emptyList<Any>(), "resolved" to false)
         assertTrue(matches("minecraft:written_book_content", """{"title":"A"}""", stack("written_book", components = mapOf(minecraft("written_book_content") to book))))

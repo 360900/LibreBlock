@@ -395,7 +395,7 @@ class AnvilMenuTest {
 
     /**
      * protocol/item-components, Hashed slot: a changed or carried stack that fails to hash (repair_cost is an int of at least 0 in its data form) sends no click packet;
-     * the click is undone locally, back to the exact stacks from before it (other/gaps-10 statement 12).
+     * the click is undone locally, back to the exact stacks from before it.
      */
     fun `a click on a stack with a negative repair cost is undone and not sent`() {
         val menu = anvil()
@@ -572,7 +572,7 @@ class AnvilMenuTest {
         drain()
     }
 
-    /** other/gaps-10 statements 20 and 22: other buttons on a slot keep the field focused and typing. */
+    /** Other buttons on a slot keep the field focused and typing. */
     fun `a right press on a slot keeps the rename field focused`() {
         val menu = anvil()
         val field = menu.focusedField()
@@ -586,7 +586,21 @@ class AnvilMenuTest {
         assertEquals(field.text, before + "x")
     }
 
-    /** other/gaps-10 statement 19: a left press on a result that cannot be taken still unfocuses the field. */
+    /** A right press that takes the item out of slot 0 keeps the field focused, also after a keyboard refill. */
+    fun `emptying slot 0 keeps the rename field focused`() {
+        val menu = anvil()
+        val field = menu.focusedField()
+        assertEquals(field.press(27.0, 47.0, 1, slot = true), AnvilField.Press.NONE)
+        menu.click(ContainerInput(menu), 1, 0)
+        assertNull(menu[0])
+        field.poll(keyboard = false)
+        assertTrue(field.focused)
+        menu.setItem(0, menu.sword())
+        field.poll(keyboard = true)
+        assertTrue(field.focused)
+    }
+
+    /** A left press on a result that cannot be taken still unfocuses the field. */
     fun `a left press on a result too costly unfocuses the field`() {
         val menu = anvil()
         val field = menu.focusedField()
@@ -599,7 +613,7 @@ class AnvilMenuTest {
         assertNull(menu.floating)
     }
 
-    /** other/gaps-10 statement 21: the sprite margin and points outside the image keep the focus. */
+    /** The sprite margin and points outside the image keep the focus. */
     fun `presses on no slot and not on the field box keep the focus`() {
         val menu = anvil()
         val field = menu.focusedField()
@@ -611,7 +625,7 @@ class AnvilMenuTest {
         assertTrue(field.focused)
     }
 
-    /** other/gaps-10 statement 22: a left press on the field box focuses it even while it is not editable. */
+    /** A left press on the field box focuses it even while it is not editable. */
     fun `a left press on the field focuses it without slot 0`() {
         val menu = anvil()
         val field = AnvilField(menu)
@@ -624,13 +638,13 @@ class AnvilMenuTest {
         assertEquals(field.text, "")
     }
 
-    /** other/gaps-10 statement 23: the press focuses the slot, the placement then refocuses the field. */
+    /** The press focuses the slot, the placement then refocuses the field. */
     fun `placing a stack into slot 0 refocuses the field after the press`() {
         val menu = anvil()
         val field = menu.focusedField()
         menu.setItem(0, null)
         field.poll(keyboard = false)
-        assertFalse(field.focused)
+        assertTrue(field.focused)
         assertEquals(field.press(100.0, 30.0, 0, slot = false), AnvilField.Press.FIELD)
         menu.floating = menu.sword()
         assertEquals(field.press(27.0, 47.0, 0, slot = true), AnvilField.Press.SLOT)
@@ -641,7 +655,7 @@ class AnvilMenuTest {
         assertTrue(field.focused)
     }
 
-    /** other/gaps-10 statement 25: a resize gives the field the keyboard's initial focus, and nothing in mouse mode. */
+    /** A resize gives the field the keyboard's initial focus, and nothing in mouse mode. */
     fun `a resize refocuses only with the keyboard`() {
         val menu = anvil()
         val field = menu.focusedField()

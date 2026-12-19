@@ -112,7 +112,7 @@ class AnvilField(val menu: AnvilMenu, glyphs: GlyphWidths = GlyphWidths { 6 }) {
         if (current != last) reset(current)
         if (!changed) return
         changed = false
-        if (current == null) focused = false else if (!keyboard) focused = true
+        if (current != null && !keyboard) focused = true
     }
 
     fun set(value: String) = box.model.setValue(value)

@@ -153,7 +153,10 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
 
     fun focus(widget: Widget?) {
         val previous = focused
-        if (previous === widget) return
+        if (previous === widget) {
+            (widget?.element as? TextInputElement)?.onFocusChange(true)
+            return
+        }
         focused = widget
         (previous?.element as? TextInputElement)?.let { it.hideCursor(); it.unmark(); it.onFocusChange(false) }
         (previous?.element as? PageButtonElement)?.isFocused = false

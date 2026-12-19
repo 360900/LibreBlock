@@ -54,6 +54,10 @@ class ScreenDistortion {
         spin += speed
     }
 
+    fun reset() {
+        portal0 = 0.0f; portal = 0.0f; nausea = 0.0f; spin = 0.0f; insidePortal = false; inPortal = false
+    }
+
     fun copyIntensity(other: ScreenDistortion) {
         portal0 = other.portal0; portal = other.portal
     }

@@ -38,6 +38,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.container.recipe.RecipeBookEl
 import org.libreblock.gui.rendering.gui.gui.screen.edit.LecternScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.GuiMeshCache
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
@@ -83,7 +84,7 @@ class ContainerFocusAndClickFixesTest {
         menu.setItem(0, s.item("stone"))
         val gui = gui(s)
         val screen = StonecutterScreen(gui, menu).apply { onOpen() }
-        val canvas = ContainerSprites.Canvas(HudCanvas(gui, Vec2f.EMPTY, org.libreblock.gui.rendering.gui.mesh.GuiMeshCache(gui.context, gui.halfSize), null))
+        val canvas = ContainerSprites.Canvas(HudCanvas(gui, Vec2f.EMPTY, GuiMeshCache(gui.context, gui.halfSize), null))
         invoke(screen, "drawBackground", canvas, 0, 0)
         screen.key(KeyCodes.KEY_TAB)
         screen.tabOrder.focus(StonecutterScreen.RecipeFocus(8))
@@ -209,6 +210,48 @@ class ContainerFocusAndClickFixesTest {
         lectern.setItem(0, book(5))
         screen.tick()
         assertEquals(screen.model.page, 1)
+    }
+
+    fun `the tooltip is drawn in its own layer, rebuilt only when it changes`() {
+        val s = createSession()
+        val gui = gui(s)
+        var size = 0
+        val screen = object : ChestScreen(gui, ContainerTestUtil.createChest(s)) {
+            override fun drawTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int, effectTooltip: List<ChatComponent>?) {
+                if (size > 0) canvas.hud.fill(0, 0, size, size, 0xFF123456.toInt())
+            }
+        }.apply { onOpen() }
+        var calls = 0
+        val sink = object : GuiVertexConsumer {
+            override fun ensureSize(primitives: Int) = Unit
+            override fun addQuad(startX: Float, startY: Float, endX: Float, endY: Float, texture: ShaderTexture, uvStartX: Float, uvStartY: Float, uvEndX: Float, uvEndY: Float, tint: RGBAColor, options: GUIVertexOptions?) { calls++ }
+            override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?, glintUV: FloatArray?) { calls++ }
+            override fun addQuad(start: Vec2f, end: Vec2f, tint: RGBAColor, options: GUIVertexOptions?) { calls++ }
+            override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) { calls++ }
+        }
+        val layer = screen.tooltipLayer.element
+        fun layer() = GuiMeshCache(gui.context, gui.halfSize).also { layer.render(Vec2f.EMPTY, it, null) }.data.size
+
+        screen.forceRender(Vec2f.EMPTY, sink, null)
+        val withoutTooltip = calls
+        assertEquals(layer(), 0)
+
+        size = 4
+        calls = 0
+        screen.forceRender(Vec2f.EMPTY, sink, null)
+        assertEquals(calls, withoutTooltip)
+        assertFalse(layer.cacheUpToDate)
+        val drawn = layer()
+        assertTrue(drawn > 0)
+        assertTrue(layer.cacheUpToDate)
+
+        screen.forceRender(Vec2f.EMPTY, sink, null)
+        assertTrue(layer.cacheUpToDate)
+
+        size = 8
+        screen.forceRender(Vec2f.EMPTY, sink, null)
+        assertFalse(layer.cacheUpToDate)
+        assertEquals(layer(), drawn)
     }
 
     fun `discounted single-item cost draws its struck-through count 1`() {

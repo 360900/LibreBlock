@@ -488,6 +488,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
     }
 
     override fun onOpen() {
+        input.textInput(true)
         if (covered) {
             covered = false
             return
@@ -523,6 +524,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         updateCursor(null)
         mouse = null
         setInput("")
+        input.onComposition(null)
         input.onClose()
         internal.onClose()
     }

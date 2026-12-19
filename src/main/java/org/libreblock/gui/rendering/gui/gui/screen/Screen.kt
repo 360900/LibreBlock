@@ -19,6 +19,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.LayoutedElement
 import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
+import org.libreblock.gui.rendering.gui.gui.GUIMeshElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
@@ -67,6 +68,9 @@ abstract class Screen(
             }
         }
     }
+
+    /** The screen's deferred tooltip, drawn after the composition popup. */
+    open val tooltipLayer: GUIMeshElement<*>? get() = null
 
     /** Whether the screen uses the panorama even while a world is loaded (the terrain loading screen's Other background). */
     open val panorama: Boolean get() = context.session == null

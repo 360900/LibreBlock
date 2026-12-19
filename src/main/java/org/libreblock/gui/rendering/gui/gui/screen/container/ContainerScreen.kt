@@ -43,6 +43,8 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.Colored
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.Element
+import org.libreblock.gui.rendering.gui.gui.GUIMeshElement
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
@@ -52,6 +54,8 @@ import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.GuiMeshCache
+import org.libreblock.gui.rendering.gui.mesh.consumer.CachedGuiVertexConsumer
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.portrait.EntityPortrait
@@ -199,6 +203,7 @@ abstract class ContainerScreen<C : Container>(
         container.close()
         portrait?.unload()
         portrait = null
+        tooltipLayer.unload()
     }
 
     /** Closes from the client. */
@@ -264,7 +269,7 @@ abstract class ContainerScreen<C : Container>(
             drawBackground(canvas, mx, my)
             book.draw(canvas, mx, my)
             drawCarried(canvas, mx, my)
-            drawTooltip(canvas, mx, my, effectTooltip)
+            recordTooltip(mx, my, effectTooltip)
             return
         }
 
@@ -301,8 +306,32 @@ abstract class ContainerScreen<C : Container>(
         // 8. Carried item (above screen contents, below tooltip)
         drawCarried(canvas, mx, my)
 
-        // 9. Tooltip (above everything including carried item)
-        drawTooltip(canvas, mx, my, effectTooltip)
+        // 9. Tooltip, in its own layer above the composition popup
+        recordTooltip(mx, my, effectTooltip)
+    }
+
+    private val tooltipRecorder by lazy { GuiMeshCache(context, guiRenderer.halfSize) }
+    private var tooltip = FloatArray(0)
+    override val tooltipLayer: GUIMeshElement<*> = GUIMeshElement(TooltipLayer())
+
+    /** Draws the tooltip off screen; the tooltip layer is rebuilt only when what it draws changed. */
+    private fun recordTooltip(mouseX: Int, mouseY: Int, effectTooltip: List<ChatComponent>?) {
+        val recorder = tooltipRecorder
+        recorder.data.clear()
+        recorder.halfSize = guiRenderer.halfSize
+        drawTooltip(ContainerSprites.Canvas(HudCanvas(guiRenderer, Vec2f.EMPTY, recorder, null)), mouseX, mouseY, effectTooltip)
+        val drawn = recorder.data.toArray()
+        if (drawn contentEquals tooltip) return
+        tooltip = drawn
+        tooltipLayer.element.cacheUpToDate = false
+    }
+
+    private inner class TooltipLayer : Element(guiRenderer) {
+        override fun forceSilentApply() = Unit
+
+        override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+            (consumer as? CachedGuiVertexConsumer)?.data?.add(tooltip)
+        }
     }
 
     protected abstract fun drawBackground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int)

@@ -63,7 +63,10 @@ abstract class Menu(
     override var activeDragElement: Element? = null
     private var focused: Element? = null
         set(value) {
-            if (field === value) return
+            if (field === value) {
+                if (value is TextInputElement || value is TextBoxElement) value.onFocusChange(true)
+                return
+            }
             field?.onFocusChange(false)
             field = value
             value?.onFocusChange(true)

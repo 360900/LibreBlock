@@ -24,7 +24,10 @@ import org.libreblock.gui.rendering.events.input.CharInputEvent
 import org.libreblock.gui.rendering.events.input.PreeditInputEvent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
+import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.widgets.Composition
@@ -36,7 +39,7 @@ import org.testng.annotations.Test
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
-/** Composition routing, focus handoff and committed text (spec other/gaps-8 statements 9, 11 and 12). */
+/** Composition routing, focus handoff and committed text. */
 @Test(groups = ["rendering"])
 class PreeditRoutingTest {
 
@@ -85,11 +88,26 @@ class PreeditRoutingTest {
             fire(context) { screen.b.onComposition(null); screen.b.onMouseAction(Vec2f(1.0f, 1.0f), MouseButtons.LEFT, MouseActions.PRESS, 1) }
             assertSame(screen.b.composition, composition)
 
+            fire(context) { screen.b.onComposition(null); screen.focus(screen.b) }
+            assertSame(screen.b.composition, composition)
+
             fire(context) { "abc".forEach { context.events.fire(CharInputEvent(context, it.code)) } }
             awaitFrames(context, 2)
             assertNull(guiRenderer.preedit.stored)
             assertNull(screen.b.composition)
             assertEquals(screen.b.value, "abc")
+
+            fire(context) { context.events.fire(PreeditInputEvent(context, composition)); ChatElement.open(guiRenderer, "") }
+            awaitFrames(context, 1)
+            val chat = (guiRenderer.gui.elementOrder.first() as LayoutedGUIElement<*>).layout as ChatElement
+            val input = ChatElement::class.java.getDeclaredField("input").apply { isAccessible = true }.get(chat) as TextInputElement
+            assertSame(input.preedit.composition, composition)
+            fire(context) { guiRenderer.gui.pop() }
+            assertNull(input.preedit.composition)
+            assertSame(guiRenderer.preedit.stored, composition)
+
+            fire(context) { context.input.handler.handler = null; context.events.fire(CharInputEvent(context, 'x'.code)) }
+            assertNull(guiRenderer.preedit.stored)
         } finally {
             client.stop()
         }

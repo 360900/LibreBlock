@@ -30,6 +30,7 @@ import org.libreblock.gui.rendering.framebuffer.IntegratedFramebuffer
 import org.libreblock.gui.rendering.gui.atlas.AtlasManager
 import org.libreblock.gui.rendering.gui.gui.FileDropTarget
 import org.libreblock.gui.rendering.gui.gui.GUIManager
+import org.libreblock.gui.rendering.gui.gui.GUIMeshElement
 import org.libreblock.gui.rendering.gui.gui.PreeditLayer
 import org.libreblock.gui.rendering.gui.gui.dragged.DraggedManager
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
@@ -59,6 +60,7 @@ import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.TerrainScreen
+import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.title.ReloadOverlay
 import org.libreblock.gui.rendering.title.TitleBackgroundRenderer
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
@@ -85,6 +87,7 @@ class GUIRenderer(
     val popper = PopperManager(this)
     val dragged = DraggedManager(this)
     val preedit = PreeditLayer(this)
+    private var tooltipLayer: GUIMeshElement<*>? = null
     private var menuToasts: LayoutedGUIElement<ToastsElement>? = null
     var halfSize: Vec2f = Vec2f()
         private set
@@ -252,7 +255,6 @@ class GUIRenderer(
     }
 
     override fun onCharPress(char: Int): Boolean {
-        preedit.route(null)
         if (overlay != null) return true
         return popper.onCharPress(char) || dragged.onCharPress(char) || gui.onCharPress(char)
     }
@@ -305,6 +307,7 @@ class GUIRenderer(
         hud?.drawAsync(levelLoading)
         gui.drawAsync()
         preedit.drawAsync()
+        tooltipLayer = ((gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout as? Screen)?.tooltipLayer?.apply { prepareAsync() }
         popper.drawAsync()
         dragged.drawAsync()
         hud?.drawToastsAsync()
@@ -332,6 +335,11 @@ class GUIRenderer(
             context.renderer[TitleBackgroundRenderer]?.takeUnless { it.skip }?.draw()
             gui.draw()
             preedit.draw()
+            tooltipLayer?.let {
+                it.postPrepare()
+                setup()
+                it.mesh?.draw()
+            }
             popper.draw()
             dragged.draw()
             hud?.drawSaving()
