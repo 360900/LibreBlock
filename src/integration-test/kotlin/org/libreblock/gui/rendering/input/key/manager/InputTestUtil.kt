@@ -112,4 +112,5 @@ object InputTestUtil {
     object Handler : InputHandler
 
     val dummy = Namespaces.libreblock("dummy")
+    val dummy2 = Namespaces.libreblock("dummy2")
 }

@@ -244,6 +244,34 @@ class BindingManagerTest {
         assertEquals(toggled, 1)
     }
 
+    fun `a press binding on a combination modifier acts on release unless the combination ran`() {
+        val input = create()
+        var alone = 0
+        var combination = 0
+        input.bindings.register(dummy, KeyBinding(mapOf(KeyActions.PRESS to setOf(KeyCodes.KEY_F4)))) { if (it) alone++ }
+        input.bindings.register(libreblock("combination"), KeyBinding(mapOf(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F4), KeyActions.PRESS to setOf(KeyCodes.KEY_1)))) { if (it) combination++ }
+
+        input.simulate(KeyCodes.KEY_F4, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_F4, KeyChangeTypes.REPEAT)
+        assertEquals(alone, 0)
+        input.simulate(KeyCodes.KEY_F4, KeyChangeTypes.RELEASE)
+        assertEquals(alone, 1)
+        assertEquals(input.bindings.presses(dummy), 1)
+
+        input.simulate(KeyCodes.KEY_F4, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_1, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_1, KeyChangeTypes.RELEASE)
+        input.simulate(KeyCodes.KEY_F4, KeyChangeTypes.RELEASE)
+        assertEquals(combination, 1)
+        assertEquals(alone, 1)
+
+        input.simulate(KeyCodes.KEY_F4, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_2, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_2, KeyChangeTypes.RELEASE)
+        input.simulate(KeyCodes.KEY_F4, KeyChangeTypes.RELEASE)
+        assertEquals(alone, 2)
+    }
+
     fun `key repeat reaches debug combinations that ignore the screen`() {
         val input = create()
         var actions = 0

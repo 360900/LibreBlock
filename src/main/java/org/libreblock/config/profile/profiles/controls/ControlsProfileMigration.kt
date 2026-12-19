@@ -18,6 +18,7 @@ import org.libreblock.util.json.Jackson
 
 object ControlsProfileMigration {
     private val STICKY_DEBUG_TOGGLE = Jackson.MAPPER.valueToTree<ObjectNode>(mapOf("action" to mapOf("STICKY" to listOf("KEY_F3"))))
+    private val RELEASE_SPECTATOR_EFFECTS = Jackson.MAPPER.valueToTree<ObjectNode>(mapOf("action" to mapOf("RELEASE" to listOf("KEY_F4"))))
 
     /**
      * The debug overlay toggle moved from pressing F3 (sticky) to releasing it; drop the stored old default
@@ -33,5 +34,14 @@ object ControlsProfileMigration {
      */
     fun migrate2(data: ObjectNode) {
         data["mouse"]?.nullCast<ObjectNode>()?.remove("sensitivity")
+    }
+
+    /**
+     * The spectator effect toggle moved from releasing F4 to pressing it; drop the stored old default
+     */
+    fun migrate3(data: ObjectNode) {
+        val bindings = data["bindings"]?.nullCast<ObjectNode>() ?: return
+        if (bindings["libreblock:toggle_spectator_shader_effects"] != RELEASE_SPECTATOR_EFFECTS) return
+        bindings.remove("libreblock:toggle_spectator_shader_effects")
     }
 }

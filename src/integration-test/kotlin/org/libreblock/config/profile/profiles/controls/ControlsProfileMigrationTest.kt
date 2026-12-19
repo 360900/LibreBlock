@@ -52,4 +52,14 @@ class ControlsProfileMigrationTest {
         ControlsProfileMigration.migrate2(tree)
         assertEquals(Jackson.MAPPER.convertValue(tree, Jackson.JSON_MAP_TYPE), mapOf("mouse" to mapOf("scrollSensitivity" to 2.0)))
     }
+
+    fun `m3 drops the released spectator effect toggle and keeps a custom one`() {
+        val tree = Jackson.MAPPER.valueToTree<ObjectNode>(mapOf("bindings" to mapOf("libreblock:toggle_spectator_shader_effects" to mapOf("action" to mapOf("RELEASE" to listOf("KEY_F4"))))))
+        ControlsProfileMigration.migrate3(tree)
+        assertEquals(Jackson.MAPPER.convertValue(tree, Jackson.JSON_MAP_TYPE), mapOf("bindings" to emptyMap<String, Any>()))
+        val custom = mapOf("bindings" to mapOf("libreblock:toggle_spectator_shader_effects" to mapOf("action" to mapOf("PRESS" to listOf("KEY_F7")))))
+        val kept = Jackson.MAPPER.valueToTree<ObjectNode>(custom)
+        ControlsProfileMigration.migrate3(kept)
+        assertEquals(Jackson.MAPPER.convertValue(kept, Jackson.JSON_MAP_TYPE), custom)
+    }
 }

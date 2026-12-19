@@ -159,6 +159,9 @@ class ControlsScreensTest {
         key(context, KeyCodes.KEY_F2)
         fire(context) { context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)) }
         assertEquals(binds.key("key.jump"), "key.keyboard.f2")
+        click(context, gui, binds, jump.change)
+        key(context, KeyCodes.KEY_O)
+        assertEquals(binds.key("key.jump"), "key.keyboard.o")
         fire(context) { binds.set("key.jump", "key.keyboard.space") }
     }
 

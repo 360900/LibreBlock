@@ -43,6 +43,10 @@ class BindingsManager(
     private var releasedByScreen: MutableSet<ResourceLocation>? = null
     private val debugChords: MutableSet<ResourceLocation> = mutableSetOf()
     private var debugModifier: KeyCodes? = KeyCodes.KEY_F3
+    /** Press bindings held back on their key's press because the key is the modifier of a longer combination, by binding; they act on its release. */
+    private var deferred: MutableMap<ResourceLocation, KeyCodes>? = null
+    /** Keys a combination used as its modifier since they were last pressed. */
+    private var usedModifiers: MutableSet<KeyCodes>? = null
 
 
     init {
@@ -88,6 +92,9 @@ class BindingsManager(
 
     fun isDebugModifierKey(code: KeyCodes) = debugModifierKey() == code
 
+    /** The debug chords an open screen holds back; they get the keys it does not take. */
+    fun screenChords() = debugChords.filterTo(HashSet()) { bindings[it]?.binding?.ignoreConsumer == false }
+
     private fun updateDebugModifier() {
         debugModifier = keyOf(profile.bindings[DEBUG_MODIFIER])
         for (name in debugChords) {
@@ -122,6 +129,7 @@ class BindingsManager(
      * Releases the bindings when a screen opens; toggled toggle-capable bindings are marked to be restored when it closes
      */
     fun clear() {
+        deferred?.clear()
         val released = releasedByScreen ?: mutableSetOf<ResourceLocation>().also { releasedByScreen = it }
         for (name in TOGGLE_CAPABLE) {
             val state = bindings[name] ?: continue
@@ -208,6 +216,7 @@ class BindingsManager(
         }
 
         if (pressed && debugModifier != null && binding.action[KeyActions.MODIFIER]?.contains(debugModifier) == true && state.debugAction()) input.markDebugUsed()
+        if (pressed) binding.action[KeyActions.MODIFIER]?.let { markModifiersUsed(it) }
         for (callback in state.callback) {
             callback(filterState.result)
         }
@@ -223,6 +232,31 @@ class BindingsManager(
         }
     }
 
+    private fun markModifiersUsed(keys: Set<KeyCodes>) {
+        val used = usedModifiers ?: mutableSetOf<KeyCodes>().also { usedModifiers = it }
+        for (key in keys) {
+            used += key
+            ModifierKeys.of(key)?.codes?.let { used += it }
+        }
+    }
+
+    /** Whether [binding] only acts on pressing [code], besides its modifiers. */
+    private fun isPressOnly(binding: KeyBinding, code: KeyCodes) = binding.action.keys.all { it == KeyActions.PRESS || it == KeyActions.MODIFIER } && binding.action[KeyActions.PRESS]?.contains(code) == true
+
+    /** A press binding held back on press by a longer combination acts on the release of its key, unless a combination used that key as its modifier meanwhile. */
+    private fun onDeferredRelease(name: ResourceLocation, state: KeyBindingState, code: KeyCodes, time: ValueTimeMark) {
+        if (deferred?.get(name) != code) return
+        deferred?.remove(name)
+        if (usedModifiers?.contains(code) == true) return
+        val modifiers = state.binding.action[KeyActions.MODIFIER]
+        if (modifiers != null && !input.areModifiersDown(modifiers)) return
+        synchronized(state) { state.presses++ }
+        for (callback in state.callback) {
+            callback(true)
+        }
+        state.lastChange = time
+    }
+
     /** Dispatches [code] to the bindings, restricted to [only] when given and leaving out [except]. */
     fun onKey(code: KeyCodes, pressed: Boolean, handler: InputHandler?, time: ValueTimeMark, repeat: Boolean = false, only: Set<ResourceLocation>? = null, except: Set<ResourceLocation> = emptySet()) {
         // Find all satisfied bindings that use this key and track their key counts
@@ -235,6 +269,10 @@ class BindingsManager(
         // Track if the current key is part of a partially satisfied combination
         val partiallyMatchedBindings = mutableSetOf<ResourceLocation>()
         
+        if (pressed && !repeat && only == null) {
+            usedModifiers?.remove(code)
+            deferred?.values?.removeAll { it == code }
+        }
         if (pressed) {
             // Check which bindings are satisfied
             for ((name, state) in bindings) {
@@ -336,11 +374,13 @@ class BindingsManager(
                     }
                     
                     if (anyLargerPartialMatch) {
+                        if (name in satisfiedBindings && isPressOnly(binding, code)) (deferred ?: mutableMapOf<ResourceLocation, KeyCodes>().also { deferred = it })[name] = code
                         continue
                     }
                 }
             }
             
+            if (!pressed) onDeferredRelease(name, state, code, time)
             onKey(name, state, pressed, code, time, repeat)
         }
     }

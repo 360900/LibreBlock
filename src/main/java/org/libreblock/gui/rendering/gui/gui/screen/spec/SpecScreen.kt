@@ -234,7 +234,7 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
             KeyCodes.KEY_LEFT -> FocusNavigationEvent.Arrow(FocusDirection.LEFT)
             KeyCodes.KEY_DOWN -> FocusNavigationEvent.Arrow(FocusDirection.DOWN)
             KeyCodes.KEY_UP -> FocusNavigationEvent.Arrow(FocusDirection.UP)
-            else -> return true
+            else -> return false
         })
         return true
     }

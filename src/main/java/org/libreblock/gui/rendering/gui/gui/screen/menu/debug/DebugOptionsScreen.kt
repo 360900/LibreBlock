@@ -49,6 +49,8 @@ class DebugOptionsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED
     private val search: TextBoxElement
     private val list = ScrollListElement(guiRenderer, ROW_HEIGHT)
     private val scaleSlider: SliderElement
+    /** Debug actions run with this screen open (F3 combinations) can change the entries; listened to while it is open. */
+    private val onDebugActions: () -> Unit = { rebuild() }
 
     init {
         this += TextElement(guiRenderer, "Debug Options", background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
@@ -92,7 +94,13 @@ class DebugOptionsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED
 
     override fun onOpen() {
         super.onOpen()
+        guiRenderer.context.input.addDebugActionsListener(onDebugActions)
         rebuild()
+    }
+
+    override fun onClose() {
+        super.onClose()
+        guiRenderer.context.input.removeDebugActionsListener(onDebugActions)
     }
 
     private fun rebuild() {

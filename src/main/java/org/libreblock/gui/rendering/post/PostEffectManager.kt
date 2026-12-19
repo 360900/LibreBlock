@@ -51,8 +51,9 @@ class PostEffectManager(private val context: RenderContext) {
 
     private fun read(path: ResourceLocation) = context.environment.assets.getOrNull(path)?.readAsString()
 
+    /** F4 toggles on press; while F4 is also the modifier of LibreBlock's own F4 combinations, it toggles on release and only when no combination ran. */
     fun init() {
-        context.input.bindings.register(libreblock("toggle_spectator_shader_effects"), KeyBinding(KeyActions.RELEASE to setOf(KeyCodes.KEY_F4))) {
+        context.input.bindings.register(libreblock("toggle_spectator_shader_effects"), KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_F4))) {
             if (!context.overlayActive) context.session?.camera?.effect?.toggle()
         }
     }

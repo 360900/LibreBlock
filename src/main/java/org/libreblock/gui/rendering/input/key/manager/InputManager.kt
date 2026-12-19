@@ -87,9 +87,31 @@ class InputManager(
 
     val activity = InputActivity()
 
+    private var debugActionRan = false
+
+    /** Called after each key that ran debug actions, once all its actions ran. */
+    private var debugActionsListeners: MutableSet<() -> Unit>? = null
+
     fun markDebugUsed() {
         debugModifierUsed = true
+        debugActionRan = true
         debugOverlay.markChord()
+    }
+
+    /** Calls [listener] after each key that ran debug actions, until [removeDebugActionsListener]; adding it again has no effect. */
+    fun addDebugActionsListener(listener: () -> Unit) {
+        val listeners = debugActionsListeners ?: LinkedHashSet<() -> Unit>().also { debugActionsListeners = it }
+        listeners += listener
+    }
+
+    fun removeDebugActionsListener(listener: () -> Unit) {
+        debugActionsListeners?.remove(listener)
+    }
+
+    private fun notifyDebugActions() {
+        if (!debugActionRan) return
+        debugActionRan = false
+        for (listener in debugActionsListeners?.toTypedArray() ?: return) listener()
     }
 
     fun isDebugModifierDown() = bindings.isDebugModifierDown()
@@ -173,6 +195,8 @@ class InputManager(
             KeyChangeTypes.RELEASE -> false
             KeyChangeTypes.REPEAT -> {
                 bindings.onKey(code, true, handler, now(), repeat = true)
+                if (handler != null) screenChords(code, true, consumed, now(), repeat = true)
+                notifyDebugActions()
                 return
             }
         }
@@ -187,6 +211,8 @@ class InputManager(
         }
 
         bindings.onKey(code, pressed, handler, time, except = DefaultKeyBindings.HOTKEYS)
+        if (handler != null) screenChords(code, pressed, consumed, time)
+        notifyDebugActions()
 
         debugOverlay.modifierKey = bindings.debugModifierKey()
         debugOverlay.toggleKey = bindings.debugOverlayKey()
@@ -198,6 +224,12 @@ class InputManager(
         }
 
         this.handler.checkSkip(code, pressed, handler)
+    }
+
+    /** With a screen open, the debug chords get the keys it did not take. */
+    private fun screenChords(code: KeyCodes, pressed: Boolean, consumed: Boolean, time: ValueTimeMark, repeat: Boolean = false) {
+        if (pressed && consumed) return
+        bindings.onKey(code, pressed, null, time, repeat = repeat, only = bindings.screenChords())
     }
 
     private fun onChar(char: Int) {

@@ -40,6 +40,7 @@ import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.gui.EscapeHandler
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.container.ChestScreen
+import org.libreblock.gui.rendering.gui.elements.layout.ScrollListElement
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.edit.LecternScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.ConfirmCommandDialog
@@ -74,6 +75,7 @@ import org.libreblock.protocol.packets.c2s.play.container.CloseContainerC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.PlayerActionC2SP
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -251,12 +253,29 @@ class ScreenInterruptionTest {
         run { it.gui.clear() }
     }
 
+    /** An F3 combination also runs with the debug options screen open and refreshes it. */
     fun `f3 f6 interrupts escapable screens only`() = play {
         val debug = context.debug
         run { it.gui.open(ChatElement) }
         f3f6()
         assertTrue(screens.singleOrNull() is DebugOptionsScreen, screens.toString())
         assertFalse(debug.overlayVisible)
+        val list = DebugOptionsScreen::class.java.getDeclaredField("list").apply { isAccessible = true }.get(screens.single()) as ScrollListElement
+        val rows = list.items
+        val tooltips = ContainerGUIManager.advancedTooltips
+        try {
+            run {
+                key(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
+                key(KeyCodes.KEY_H, KeyChangeTypes.PRESS)
+                key(KeyCodes.KEY_H, KeyChangeTypes.RELEASE)
+                key(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
+            }
+            assertEquals(ContainerGUIManager.advancedTooltips, !tooltips)
+            assertNotSame(list.items, rows)
+            assertTrue(screens.single() is DebugOptionsScreen)
+        } finally {
+            ContainerGUIManager.advancedTooltips = tooltips
+        }
         f3f6()
         assertTrue(screens.isEmpty())
 

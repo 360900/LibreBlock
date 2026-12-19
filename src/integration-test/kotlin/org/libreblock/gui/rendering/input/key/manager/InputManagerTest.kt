@@ -224,4 +224,48 @@ class InputManagerTest {
         assertFalse(down)
         assertFalse(input.isKeyDown(KeyCodes.MOUSE_BUTTON_LEFT))
     }
+
+    /** With a screen open, the F3 combinations run on the keys the screen does not take; other bindings see no press. */
+    fun `debug chords run on keys an open screen does not take`() {
+        val input = create()
+        var chord = 0
+        var plain = 0
+        var take = false
+        input.bindings.register(InputTestUtil.dummy, KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_H))) { chord++ }
+        input.bindings.register(InputTestUtil.dummy2, KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_J))) { plain++ }
+        input.handler.handler = object : InputHandler {
+            override fun onKey(code: KeyCodes, change: KeyChangeTypes) = take && code == KeyCodes.KEY_H
+        }
+        val observed = mutableListOf<Int>()
+        val listener: () -> Unit = { observed += chord }
+        var kept = 0
+        val keptListener: () -> Unit = { kept++ }
+        input.addDebugActionsListener(listener)
+        input.addDebugActionsListener(listener)
+        input.addDebugActionsListener(keptListener)
+        input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_H, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_H, KeyChangeTypes.REPEAT)
+        input.simulate(KeyCodes.KEY_H, KeyChangeTypes.RELEASE)
+        assertEquals(chord, 2)
+        assertTrue(input.debugModifierUsed)
+        input.simulate(KeyCodes.KEY_H, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_H, KeyChangeTypes.RELEASE)
+        assertEquals(chord, 3)
+        take = true
+        input.simulate(KeyCodes.KEY_H, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_H, KeyChangeTypes.RELEASE)
+        input.simulate(KeyCodes.KEY_J, KeyChangeTypes.PRESS)
+        assertEquals(chord, 3)
+        assertEquals(plain, 0)
+        assertEquals(observed, listOf(1, 2, 3))
+        assertEquals(kept, 3)
+        input.removeDebugActionsListener(listener)
+        take = false
+        input.simulate(KeyCodes.KEY_H, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_H, KeyChangeTypes.RELEASE)
+        assertEquals(chord, 4)
+        assertEquals(kept, 4)
+        assertEquals(observed, listOf(1, 2, 3))
+    }
 }

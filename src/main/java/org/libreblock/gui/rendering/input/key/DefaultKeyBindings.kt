@@ -35,8 +35,8 @@ object DefaultKeyBindings {
     /** Dispatched on press before the open screen handles the key. */
     val HOTKEYS = setOf(SCREENSHOT, FULLSCREEN)
 
-    /** The global keys LibreBlock has; friends is listed but does nothing because the client has no friends service. */
-    val GLOBAL = listOf("key.fullscreen", "key.screenshot", "key.friends")
+    /** The global keys that act on the key binds screen; friends acts only with no screen, the title screen or the pause screen. */
+    val GLOBAL = listOf("key.fullscreen", "key.screenshot")
 
     private fun canTriggerGlobal(context: RenderContext): Boolean {
         val top = context.renderer[GUIRenderer]?.gui?.elementOrder?.firstOrNull()
