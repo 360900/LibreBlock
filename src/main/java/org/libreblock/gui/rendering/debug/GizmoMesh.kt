@@ -18,6 +18,7 @@ import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
 import org.libreblock.gui.rendering.system.base.layer.LayerTransparency
 import org.libreblock.gui.rendering.system.base.layer.RenderLayer
+import org.libreblock.gui.rendering.system.base.layer.TranslucentLayer as WorldTranslucentLayer
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadMeshBuilder
@@ -76,6 +77,6 @@ class GizmoMesh private constructor(buffer: VertexBuffer, private val runs: List
     }
 
     companion object {
-        const val PRIORITY = 1502
+        val PRIORITY get() = WorldTranslucentLayer.priority - 4
     }
 }

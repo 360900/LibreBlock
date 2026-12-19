@@ -66,7 +66,7 @@ open class BlockFeature(
     private val model get() = state?.let { it.block.model ?: it.model }
     private val translucent get() = !moving || model?.translucent == true
 
-    override val layer get() = if (translucent) EntityLayer.Translucent else EntityLayer.Opaque
+    override val layer get() = if (translucent) EntityLayer.TranslucentBlocks else EntityLayer.Opaque
     override val run get() = if (translucent) 1 else 0
 
     /** The pipeline of the main draw, which the outline pass follows in face culling. */

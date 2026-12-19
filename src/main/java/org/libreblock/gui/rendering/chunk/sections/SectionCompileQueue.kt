@@ -38,10 +38,10 @@ class SectionCompileQueue<T> {
         return Task(position, initial, payload, order++).also { tasks += it }
     }
 
-    /** Queues a translucency resort, taken like a rebuild; it replaces the section's pending resort. */
+    /** Queues a translucency resort, taken like a rebuild, unless the section already has one pending. */
     @Synchronized
-    fun resort(position: SectionPosition, payload: T, sort: () -> Unit): Task<T> {
-        for (task in tasks) if (task.position == position && task.sort != null) task.cancelled = true
+    fun resort(position: SectionPosition, payload: T, sort: () -> Unit): Task<T>? {
+        if (tasks.any { it.position == position && it.sort != null && !it.cancelled }) return null
         return Task(position, false, payload, order++, sort).also { tasks += it }
     }
 

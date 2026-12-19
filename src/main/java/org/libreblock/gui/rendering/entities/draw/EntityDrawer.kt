@@ -59,7 +59,7 @@ class EntityDrawer(
 
     /** Every translucent drawable of a pickup animation copy, whatever its entity, draws in [EntityLayer.Pickup], after the particle billboards; its name tags keep the world text phases. */
     private fun EntityLayer.forPickup(drawable: FeatureDrawable): EntityLayer {
-        if (this != EntityLayer.Translucent && this != EntityLayer.TranslucentBelow || drawable is BillboardTextFeature.Pass) return this
+        if (this != EntityLayer.Translucent && this != EntityLayer.TranslucentBelow && this != EntityLayer.TranslucentBlocks || drawable is BillboardTextFeature.Pass) return this
         return if ((drawable as? EntityRenderFeature)?.renderer?.pickup == true) EntityLayer.Pickup else this
     }
 

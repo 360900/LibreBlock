@@ -61,7 +61,7 @@ class ChunkBorderRenderer(
 
     override fun registerLayers() {
         layers.register(ChunkBorderLayer, shader, this::draw, skip = { mesh == null || !enabled })
-        layers.register(GizmoMesh.TranslucentLayer(ChunkBorderLayer.priority), shader, this::drawOuter, skip = { mesh?.hasTranslucent != true || !enabled })
+        layers.register(GizmoMesh.TranslucentLayer(GizmoMesh.PRIORITY), shader, this::drawOuter, skip = { mesh?.hasTranslucent != true || !enabled })
         layers.register(ChunkBorderTopLayer, shader, this::drawTop, skip = { top == null || !enabled })
     }
 

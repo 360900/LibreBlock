@@ -294,9 +294,8 @@ class ChunkRenderer(
     private fun resort(mesh: ChunkMesh, camera: SectionPosition, position: Vec3f) {
         val pointOfView = TranslucentSorting.pointOfView(camera, mesh.section)
         if (pointOfView == mesh.pointOfView && !TranslucentSorting.isAxisAligned(pointOfView)) return
-        mesh.pointOfView = pointOfView
         val offset = context.camera.offset.offset
-        sections.resort(mesh, position.x - ((mesh.section.x shl 4) - offset.x), position.y - ((mesh.section.y shl 4) - offset.y), position.z - ((mesh.section.z shl 4) - offset.z))
+        if (sections.resort(mesh, position.x - ((mesh.section.x shl 4) - offset.x), position.y - ((mesh.section.y shl 4) - offset.y), position.z - ((mesh.section.z shl 4) - offset.z))) mesh.pointOfView = pointOfView
     }
 
 

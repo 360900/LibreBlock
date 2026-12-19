@@ -25,6 +25,7 @@ import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.markers.GameTestHighlights
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.debug.GizmoMesh
 import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
 import org.libreblock.gui.rendering.entities.feature.text.BillboardTextMeshBuilder
 import org.libreblock.gui.rendering.entities.feature.text.BillboardTextShader
@@ -118,7 +119,7 @@ class GameTestHighlightRenderer(override val context: RenderContext) : WorldRend
 
     private object FillLayer : RenderLayer {
         override val settings = TRANSLUCENT
-        override val priority get() = 1600
+        override val priority get() = GizmoMesh.PRIORITY
         override val transparency get() = LayerTransparency.TRANSLUCENT
     }
 

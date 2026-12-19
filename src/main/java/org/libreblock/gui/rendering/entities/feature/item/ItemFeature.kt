@@ -98,7 +98,7 @@ open class ItemFeature(
     private var outlineKey: List<Any?>? = null
     private var culled = false
 
-    override val layer get() = if (translucent) EntityLayer.Translucent else EntityLayer.Opaque
+    override val layer get() = if (translucent) EntityLayer.TranslucentBlocks else EntityLayer.Opaque
     override val run get() = if (translucent) 1 else 0
 
     override fun update(delta: Duration) {
@@ -279,10 +279,10 @@ open class ItemFeature(
         fun culled(state: ItemRenderState) = state.layers.none { it.special != null }
 
         private val CULLED_OPAQUE by lazy { EntityLayer.Opaque.settings.copy(faceCulling = true) }
-        private val CULLED_TRANSLUCENT by lazy { EntityLayer.Translucent.settings.copy(faceCulling = true) }
+        private val CULLED_TRANSLUCENT by lazy { EntityLayer.TranslucentBlocks.settings.copy(faceCulling = true) }
 
         fun settings(translucent: Boolean, culled: Boolean) = when {
-            !culled -> if (translucent) EntityLayer.Translucent.settings else EntityLayer.Opaque.settings
+            !culled -> if (translucent) EntityLayer.TranslucentBlocks.settings else EntityLayer.Opaque.settings
             translucent -> CULLED_TRANSLUCENT
             else -> CULLED_OPAQUE
         }

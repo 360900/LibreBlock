@@ -17,11 +17,16 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.models.block.state.baked.BakedModel
+import org.libreblock.gui.rendering.models.block.state.builder.BuiltModel
 import org.libreblock.gui.rendering.models.block.state.render.WeightedBlockRender.WeightedEntry
 import org.libreblock.test.ITUtil.allocate
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertSame
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.*
+import kotlin.reflect.KProperty0
 
 @Test(groups = ["rendering"])
 class WeightedBlockRenderTest {
@@ -79,6 +84,35 @@ class WeightedBlockRenderTest {
         val render = create(arrayOf(WeightedEntry(100, modelA), WeightedEntry(100, modelB)))
 
         assertSame(render.getModel(Random(0L), BlockPosition(1, 1, 1)), modelB) // bounded draw below 200 gives 188
+    }
+
+    private fun model(ambientOcclusion: Boolean) = BakedModel::class.java.allocate().apply {
+        this::properties.forceSet(arrayOfNulls(Directions.SIZE))
+        val property: KProperty0<Boolean> = this::ambientOcclusion
+        property.forceSet(ambientOcclusion)
+    }
+
+    fun `smooth lighting follows the chosen entry`() {
+        val smooth = model(true)
+        val flat = model(false)
+        val render = create(arrayOf(WeightedEntry(3, smooth), WeightedEntry(3, flat)))
+
+        assertFalse(Random(0L).apply { setSeed(position.hash) }.let { render.ambientOcclusion(it) })
+        assertTrue(Random(0L).apply { setSeed(BlockPosition(3, 1, 1).hash) }.let { render.ambientOcclusion(it) })
+    }
+
+    fun `multipart smooth lighting follows the entry its first part draws`() {
+        val weighted = create(arrayOf(WeightedEntry(3, model(true)), WeightedEntry(3, model(false))))
+        val multipart = BuiltModel(arrayOf(weighted, create(arrayOf(WeightedEntry(1, model(true))))))
+        var differs = false
+        for (x in 0 until 16) for (z in 0 until 16) {
+            val seed = BlockPosition(x, 64, z).hash
+            val drawn = weighted.ambientOcclusion(Random(Random(seed).nextLong()))
+            differs = differs || drawn != weighted.ambientOcclusion(Random(seed))
+            assertEquals(multipart.ambientOcclusion(Random(seed)), drawn, "at $x, $z")
+        }
+        assertTrue(differs, "the part seed must matter for some position")
+        assertTrue(multipart.ambientOcclusion(null))
     }
 
     /*    fun `benchmark models random`() {

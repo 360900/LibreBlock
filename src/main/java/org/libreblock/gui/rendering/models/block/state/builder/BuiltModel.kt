@@ -39,6 +39,11 @@ class BuiltModel(
     override val cutout = parts.any { it.cutout }
     override val ambientOcclusion get() = parts.first().ambientOcclusion
 
+    override fun ambientOcclusion(random: Random?): Boolean {
+        random?.setSeed(random.nextLong())
+        return parts.first().ambientOcclusion(random)
+    }
+
     override fun render(props: WorldRenderProps, position: BlockPosition, state: BlockState, entity: BlockEntity?, tints: RGBArray?): Boolean {
         val random = props.random
         val seed = random?.nextLong() ?: 0L

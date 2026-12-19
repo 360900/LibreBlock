@@ -59,6 +59,9 @@ interface BlockRender : ItemRender {
     /** If smooth lighting is allowed (the first part decides) */
     val ambientOcclusion: Boolean get() = true
 
+    /** If smooth lighting is allowed for the parts chosen with [random], which must be seeded with the position seed */
+    fun ambientOcclusion(random: Random?): Boolean = ambientOcclusion
+
 
     fun matches(state: BlockState, other: BlockState?): Boolean = false
 }

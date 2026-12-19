@@ -40,6 +40,7 @@ import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
 @Test(groups = ["entities", "rendering"])
@@ -148,9 +149,9 @@ class EntityDrawerTest {
         val block = BlockFeature(tag, null).also { drawer += it }
         val collar = drawer.feature(EntityLayer.Translucent, order = 1)
         drawer.prepare()
-        val drawn = drawer[EntityLayer.Translucent]
-        assertEquals(drawn.subList(0, 2), listOf(tag.drawable, collar.drawable))
-        assertEquals(drawn.subList(2, 4).toSet(), setOf(item, block))
+        assertEquals(drawer[EntityLayer.Translucent], listOf(tag.drawable, collar.drawable))
+        assertEquals(drawer[EntityLayer.TranslucentBlocks].toSet(), setOf(item, block))
+        assertTrue(EntityLayer.Translucent.priority < EntityLayer.TranslucentBlocks.priority)
     }
 
     fun `translucent drawables of every pickup copy go to the pickup layer`() {
@@ -166,7 +167,8 @@ class EntityDrawerTest {
         val item = ItemFeature(model, null, null).also { drawer += it }
         val block = BlockFeature(model, null).also { drawer += it }
         drawer.prepare()
-        assertEquals(drawer[EntityLayer.Translucent], listOf(world.drawable, worldItem))
+        assertEquals(drawer[EntityLayer.Translucent], listOf(world.drawable))
+        assertEquals(drawer[EntityLayer.TranslucentBlocks], listOf(worldItem))
         assertEquals(drawer[EntityLayer.TranslucentBelow], emptyList<FeatureDrawable>())
         assertEquals(drawer[EntityLayer.Opaque], listOf(opaque.drawable))
         val pickups = drawer[EntityLayer.Pickup]

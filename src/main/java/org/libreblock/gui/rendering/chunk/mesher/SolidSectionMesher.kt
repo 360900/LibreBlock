@@ -153,10 +153,12 @@ class SolidSectionMesher(
                         floatOffset.z += TerrainSeeds.quantize(randomOffset.z)
                     }
 
-                    random?.setSeed(TerrainSeeds.seedPosition(state, position).hash)
+                    val seed = TerrainSeeds.seedPosition(state, position).hash
+                    random?.setSeed(seed)
                     props.reset()
                     props.solid = !props.cutoutLeaves && state.stateFlags?.rule == StateFlags.Rule.LEAVES
-                    lighting.begin(state, position, smooth && model?.ambientOcclusion != false)
+                    lighting.begin(state, position, smooth && model?.ambientOcclusion(random) != false)
+                    random?.setSeed(seed)
 
 
                     val providedTints = sampler.getBlockTint(chunk, state, position, tints)

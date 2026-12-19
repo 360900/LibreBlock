@@ -195,6 +195,30 @@ class ChunkRendererTest {
         assertTrue(built.all { (it.buffer as DummyTexelBuffer).updates.isEmpty() })
     }
 
+    fun `a resort skipped for a pending one is retried once the pending one was taken`() {
+        val renderer = create()
+        val resort = ChunkRenderer::class.java.getDeclaredMethod("resortTranslucent").apply { isAccessible = true }
+        resort.invoke(renderer)
+        val section = SectionPosition(8, 4, 8)
+        SectionMeshManager::class.java.getDeclaredField("visible").apply { isAccessible = true }.set(renderer.sections, listOf(section))
+        val records = IntArray(2 * TerrainPacking.FACE_INTS).also { it[5] = 0; it[TerrainPacking.FACE_INTS + 5] = 1 }
+        val mesh = ChunkMesh(DummyTexelBuffer(IntArray((2 * TerrainPacking.FACE_TEXELS + TerrainPacking.QUAD_TEXELS) * 4) { if (it < records.size) records[it] else -1 }), section, 2, records, floatArrayOf(3.0f, 0.0f, 0.0f, 5.0f, 0.0f, 0.0f)).apply { load() }
+        renderer.meshes.meshes[ChunkMeshTypes.TRANSLUCENT.ordinal] += mesh
+        val queue = renderer.sections.queue
+        assertNotNull(queue.resort(section, 0L) {})
+
+        resort.invoke(renderer)
+        assertNull(mesh.pointOfView)
+        assertEquals(mesh.sortTicket, 0)
+        assertEquals(queue.size, 1)
+
+        assertNotNull(queue.poll(Vec3d.EMPTY))
+        resort.invoke(renderer)
+        assertNotNull(mesh.pointOfView)
+        assertEquals(mesh.sortTicket, 1)
+        assertEquals(queue.size, 1)
+    }
+
     fun `fluid and block model quads are emitted in block traversal order`() {
         val renderer = create()
         renderer.load(0, 0)

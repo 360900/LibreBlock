@@ -113,6 +113,13 @@ class BlockModelTest {
         assertEquals(minecraft("textures/block/stone.png"), model.textures?.get("particle"))
     }
 
+    fun `texture references are followed after the child slots are merged`() {
+        val model = loadModel("""{"parent":"block/chain","textures":{"all":"block/dirt","side":"block/stone"}}""", mapOf("block/chain" to """{"textures":{"all":"block/sand","side":"#all","down":"#side","up":"#all"}}"""))
+
+        assertEquals(model.resolve("#down"), minecraft("textures/block/stone.png"))
+        assertEquals(model.resolve("#up"), minecraft("textures/block/dirt.png"))
+    }
+
     fun unknownDisplayPosition() {
         val model = loadModel("""{"display":{"on_shelf":{},"future_position":{}}}""")
 

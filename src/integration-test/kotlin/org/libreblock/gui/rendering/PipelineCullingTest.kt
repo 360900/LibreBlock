@@ -115,8 +115,8 @@ class PipelineCullingTest {
     fun `standalone block features stay translucent`() {
         val renderer = EntityRendererTestUtil.create().create(FallingBlockEntity) as FallingBlockEntityRenderer
         val block = BlockFeature(renderer, null)
-        assertSame(block.layer, EntityLayer.Translucent)
+        assertSame(block.layer, EntityLayer.TranslucentBlocks)
         assertEquals(block.run, 1)
-        assertSame(block.settings, EntityLayer.Translucent.settings)
+        assertSame(block.settings, EntityLayer.TranslucentBlocks.settings)
     }
 }

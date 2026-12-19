@@ -214,9 +214,11 @@ class BlockOutlineRenderer(
             if (entity is LecternBlockEntity) return state.getOrNull(BlockProperties.LECTERN_BOOK) == true
             return entity is ContainerBlockEntity && entity !is EnderChestBlockEntity && entity !is ChiseledBookshelfBlockEntity
         }
+        /** Translucent outlines of non-translucent blocks: after the translucent models, before the gizmos and translucent blocks. */
+        private val SHAPE_OUTLINE_PRIORITY get() = TranslucentLayer.priority - 5
         private val CAN_BREAK = ResourceLocation.of("minecraft:can_break")
         private val CAN_PLACE_ON = ResourceLocation.of("minecraft:can_place_on")
-        private val PHASES = listOf(Phase.SOLID to OutlineLayer(1400, LayerTransparency.OPAQUE), Phase.SHAPE_OUTLINES to OutlineLayer(1500, LayerTransparency.TRANSLUCENT), Phase.AFTER_TRANSLUCENT to OutlineLayer(TranslucentLayer.priority + 50, LayerTransparency.TRANSLUCENT))
+        private val PHASES = listOf(Phase.SOLID to OutlineLayer(1400, LayerTransparency.OPAQUE), Phase.SHAPE_OUTLINES to OutlineLayer(SHAPE_OUTLINE_PRIORITY, LayerTransparency.TRANSLUCENT), Phase.AFTER_TRANSLUCENT to OutlineLayer(TranslucentLayer.priority + 50, LayerTransparency.TRANSLUCENT))
         private val OPAQUE = RenderSettings(faceCulling = false)
         private val BIASED = RenderSettings(faceCulling = false, polygonOffset = true, polygonOffsetFactor = 1.0f, polygonOffsetUnit = 1.0f)
         private const val DEFAULT_WIDTH = 2.5f

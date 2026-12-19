@@ -98,7 +98,7 @@ class TransientBlockRenderer(override val context: RenderContext) : WorldRendere
 
     private object Layer : RenderLayer {
         override val settings = RenderSettings()
-        override val priority get() = TranslucentLayer.priority - 1
+        override val priority get() = TranslucentLayer.priority - 3
     }
 
     companion object : RendererBuilder<TransientBlockRenderer> {

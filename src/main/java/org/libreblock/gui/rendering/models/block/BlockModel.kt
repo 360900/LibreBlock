@@ -51,13 +51,7 @@ data class BlockModel(
 
     fun resolve(name: String): Any? {
         if (!name.startsWith("#")) return name.toResourceLocation()
-        var slot = name.substring(1)
-        for (i in 0 until MAX_REFERENCES) {
-            val value = this.textures?.get(slot) ?: return if (slot == MISSING_SLOT) MISSING_SLOT else null
-            if (value !is String) return value
-            slot = value
-        }
-        return null
+        return resolve(textures, name.substring(1))
     }
 
     fun isForcedTranslucent(name: String): Boolean {
@@ -116,6 +110,16 @@ data class BlockModel(
             textures = mapOf("particle" to MISSING_SLOT),
         )
 
+        fun resolve(textures: Map<String, Any>?, slot: String): Any? {
+            var slot = slot
+            for (i in 0 until MAX_REFERENCES) {
+                val value = textures?.get(slot) ?: return if (slot == MISSING_SLOT) MISSING_SLOT else null
+                if (value !is String) return value
+                slot = value
+            }
+            return null
+        }
+
         private val unknownPositions = Collections.synchronizedSet(HashSet<String>())
 
         fun display(data: JsonObject, parent: Map<DisplayPositions, ModelDisplay>?): Map<DisplayPositions, ModelDisplay>? {
@@ -166,7 +170,7 @@ data class BlockModel(
                 }
             }
 
-            return textures.resolveTextures()
+            return textures
         }
 
         private fun parseSlots(data: JsonObject?, parent: Map<String, Slot>): Map<String, Slot> {
@@ -180,25 +184,6 @@ data class BlockModel(
                 slots[name] = Slot(reference, forced)
             }
             return slots
-        }
-
-        private fun Map<String, Any>.resolve(value: Any, output: MutableMap<String, Any>): Any {
-            if (value !is String) return value // texture identifier
-            val resolved = this[value] ?: return value
-            output[value] = resolved // cache result, even if not needed
-            return resolved
-        }
-
-        private fun Map<String, Any>.resolveTextures(): Map<String, Any> {
-            if (size <= 1) return this // if it has just one element, we can not resolve anything
-
-            val output: MutableMap<String, Any> = mutableMapOf()
-
-            for ((entry, value) in this) {
-                output[entry] = resolve(value, output)
-            }
-
-            return output
         }
 
         fun deserialize(parent: BlockModel?, data: JsonObject): BlockModel {

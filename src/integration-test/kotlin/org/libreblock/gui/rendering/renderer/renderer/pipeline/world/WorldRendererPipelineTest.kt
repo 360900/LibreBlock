@@ -43,6 +43,8 @@ import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.camera.CameraUtil
 import org.libreblock.gui.rendering.chunk.border.ChunkBorderRenderer
 import org.libreblock.gui.rendering.chunk.border.world.WorldBorderRenderer
+import org.libreblock.gui.rendering.chunk.breaking.BlockBreakRenderer
+import org.libreblock.gui.rendering.chunk.breaking.BreakAnimation
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityGizmoRenderer
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.renderer.sign.SignTextRenderer
@@ -51,6 +53,7 @@ import org.libreblock.gui.rendering.chunk.markers.GameTestHighlightRenderer
 import org.libreblock.gui.rendering.chunk.outline.BlockOutlineRenderer
 import org.libreblock.gui.rendering.chunk.transients.TransientBlockRenderer
 import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
+import org.libreblock.gui.rendering.debug.GizmoMesh
 import org.libreblock.gui.rendering.debug.WorldDebugRenderer
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
@@ -363,11 +366,20 @@ class WorldRendererPipelineTest {
         }
 
         // No block targeted: both translucent outline slots exist but skip their draw.
-        manager.register(BlockOutlineRenderer(session, context)).registerLayers()
+        val outlines = manager.register(BlockOutlineRenderer(session, context)).apply { registerLayers() }
+        fun translucent(priority: Int) = object : RenderLayer {
+            override val settings = RenderSettings(faceCulling = false)
+            override val priority get() = priority
+            override val transparency get() = LayerTransparency.TRANSLUCENT
+        }
         record(OpaqueLayer, "solid")
+        record(translucentDestroyLayer(context), "overlay")
         record(single(TransientBlockRenderer(context)), "transient")
         record(EntityLayer.Shadow, "shadow")
         record(EntityLayer.Translucent, "model")
+        record(translucent(shapeOutlineLayer(outlines).priority), "outline")
+        record(translucent(GizmoMesh.PRIORITY), "gizmos")
+        record(EntityLayer.TranslucentBlocks, "blocks")
         record(TranslucentLayer, "terrain")
         record(ParticleRenderer.PARTICLE_TRANSLUCENT, "particles")
         record(single(WeatherRenderer(session, context)), "rain")
@@ -395,11 +407,13 @@ class WorldRendererPipelineTest {
             return draws.toList()
         }
         // rendering/shaders-core 8.5, 8.8–8.9, rendering/block-breaking-outline 26, ui/debug-overlay 8.2: ON_TOP layers draw after translucency and the see-through pass.
-        val classic = listOf("solid", "shadow", "transient", "model", "terrain", "particles", "cloud mesh", "rain", "border", "see-through", "top lines", "top text")
-        val stage = listOf("terrain", "shadow", "model", "particles", "border", "rain", "cloud blit")
+        val classic = listOf("solid", "shadow", "model", "outline", "gizmos", "transient", "blocks", "overlay", "terrain", "particles", "cloud mesh", "rain", "border", "see-through", "top lines", "top text")
+        val stage = listOf("terrain", "shadow", "model", "outline", "gizmos", "blocks", "overlay", "particles", "border", "rain", "cloud blit")
         val improved = listOf("clear clouds", "cloud mesh", "finish clouds", "solid", "transient", "bounds") + stage +
             listOf("cull", "transmittance") + stage + "accumulate" + stage + listOf("composite", "see-through", "top lines", "top text")
         assertEquals(frame(false), classic)
+        // The breaking overlay of translucent blocks draws after translucent blocks and items and before translucent terrain.
+        assertTrue(classic.indexOf("blocks") < classic.indexOf("overlay") && classic.indexOf("overlay") < classic.indexOf("terrain"))
         assertEquals(frame(true), improved)
         assertEquals(frame(true, false), improved.filterNot { it == "cloud mesh" || it == "cloud blit" })
         assertEquals(frame(false), classic)
@@ -659,15 +673,11 @@ class WorldRendererPipelineTest {
             override val settings = RenderSettings()
             override val priority get() = 500
         }
-        val outline = object : RenderLayer {
-            override val settings = RenderSettings(faceCulling = false)
-            override val priority get() = 1500
-            override val transparency get() = LayerTransparency.TRANSLUCENT
-        }
+        val outline = shapeOutlineLayer(BlockOutlineRenderer(session, context).apply { registerLayers() })
         val layers = manager.register(renderer()).layers
         layers.register(blockEntities, null, { draws += "block entity"; renderer.draw() })
         layers.register(outline, null, { draws += "outline" })
-        layers.register(EntityLayer.Translucent, null, { draws += "glass" })
+        layers.register(EntityLayer.TranslucentBlocks, null, { draws += "glass" })
         layers.register(TranslucentLayer, null, { draws += "water" })
         val expectedColor = RGBAColor(1.0f, 0.0f, 0.0f, 0.375f).rgba
         dummy.onDraw = { buffer ->
@@ -778,26 +788,25 @@ class WorldRendererPipelineTest {
     }
 
     /** Classic: translucent gizmos after the shape outlines, before translucent blocks; improved: in every OIT stage. Neither writes depth nor offsets polygons. */
-    private fun assertTranslucentGizmos(scene: GizmoScene, parent: Int, colors: Map<Int, Int>, opaqueLayer: Boolean) {
+    private fun assertTranslucentGizmos(scene: GizmoScene, opaquePriority: Int?, colors: Map<Int, Int>, events: List<String>) {
+        val opaqueLayer = opaquePriority != null
         val opaque = scene.layers.filter { it.transparency == LayerTransparency.OPAQUE }
         val translucent = scene.layers.filter { it.transparency == LayerTransparency.TRANSLUCENT }
         if (opaqueLayer) {
             val entry = opaque.single()
-            assertEquals(entry.priority, parent)
+            assertEquals(entry.priority, opaquePriority)
             assertFalse(entry.settings.polygonOffset)
         } else {
             assertTrue(opaque.isEmpty(), "unexpected opaque layers: ${opaque.map { it.priority }}")
         }
         assertEquals(translucent.size, 1)
         val entry = translucent.single()
-        assertEquals(entry.priority, parent)
+        assertEquals(entry.priority, GizmoMesh.PRIORITY)
         assertFalse(entry.settings.polygonOffset)
         assertEquals(scene.layers.size, if (opaqueLayer) 2 else 1, "unexpected gizmo layers: ${scene.layers.map { it.transparency }}")
 
         scene.frame(false)
-        assertEquals(scene.events.first(), "outline")
-        assertTrue(scene.events.lastIndexOf("opaque") < scene.events.indexOf("translucent"))
-        assertTrue(scene.events.lastIndexOf("translucent") < scene.events.indexOf("water"))
+        assertEquals(scene.events, events, "${scene.events}")
         for ((color, count) in colors) assertEquals(scene.records.sumOf { r -> r.colors.count { it == color } }, count)
         for (record in scene.records) {
             assertEquals(record.stage, 0)
@@ -822,8 +831,7 @@ class WorldRendererPipelineTest {
 
     fun `chunk border outer posts use the translucent gizmo phase in classic and improved`() {
         val scene = gizmoScene(DebugEntries.CHUNK_BORDERS) { ChunkBorderRenderer(it.session!!, it) }
-        assertTranslucentGizmos(scene, 1500, mapOf(RGBAColor(255, 0, 0, 127).rgba to 12), opaqueLayer = true)
-        assertTrue(scene.events.indexOf("water") < scene.events.indexOf("top"))
+        assertTranslucentGizmos(scene, 1500, mapOf(RGBAColor(255, 0, 0, 127).rgba to 12), listOf("opaque", "opaque", "opaque", "outline", "translucent", "translucent", "translucent", "water", "top"))
         scene.manager.unload()
     }
 
@@ -833,7 +841,7 @@ class WorldRendererPipelineTest {
             it.session!!.world[BlockPosition(1, 0, 0)] = IT.REGISTRIES.block["minecraft:water"]!!.states.default
             WorldDebugRenderer(it.session!!, it)
         }
-        assertTranslucentGizmos(scene, 1502, mapOf(RGBAColor(255, 0, 0, 96).rgba to 6, RGBAColor(0, 255, 0, 38).rgba to 6), opaqueLayer = false)
+        assertTranslucentGizmos(scene, null, mapOf(RGBAColor(255, 0, 0, 96).rgba to 6, RGBAColor(0, 255, 0, 38).rgba to 6), listOf("outline", "translucent", "water"))
         val camera = scene.context.camera.matrix
         assertEquals(scene.context.shaders.genericColorShader.viewProjectionMatrix, camera.projectionMatrix * CameraUtil.layering(ColorShader.LAYER_BIAS) * camera.viewMatrix)
         scene.manager.unload()
@@ -847,7 +855,7 @@ class WorldRendererPipelineTest {
             (scene.context.font.missingGlyph as TextureGlyph).texture.renderData = DummyTextureRenderData
             scene.context.session!!.debugSubscriber.highlight(BlockPosition(), BlockPosition(), Long.MAX_VALUE - GameTestHighlights.DURATION)
             highlights.prePrepareDraw()
-            layers.register(EntityLayer.Translucent, null, { scene.events += "glass" })
+            layers.register(EntityLayer.TranslucentBlocks, null, { scene.events += "glass" })
             layers.register(EntityLayer.SeeThrough, null, { scene.events += "see-through" })
         }) { ChunkBorderRenderer(it.session!!, it) }
         val tail = listOf("see-through", "top", "top text")
@@ -859,6 +867,26 @@ class WorldRendererPipelineTest {
         scene.context.framebuffer.world.polygonMode = PolygonModes.LINE
         scene.frame(true)
         assertEquals(order(), listOf("glass", "water") + tail)
+        scene.manager.unload()
+    }
+
+    fun `game test highlight boxes draw after shadows, models and shape outlines and before translucent blocks and terrain`() {
+        val scene = gizmoScene(extra = { scene, layers ->
+            val highlights = scene.manager.register(GameTestHighlightRenderer(scene.context))
+            highlights.registerLayers()
+            (scene.context.font.missingGlyph as TextureGlyph).texture.renderData = DummyTextureRenderData
+            scene.context.session!!.debugSubscriber.highlight(BlockPosition(), BlockPosition(), Long.MAX_VALUE - GameTestHighlights.DURATION)
+            highlights.prePrepareDraw()
+            assertEquals(highlights.layers.elements.map { it.layer.priority }.first(), GizmoMesh.PRIORITY)
+            layers.register(EntityLayer.Shadow, null, { scene.events += "shadow" })
+            layers.register(EntityLayer.Translucent, null, { scene.events += "model" })
+            val transient = TransientBlockRenderer(scene.context).apply { registerLayers() }.layers.elements.single().layer
+            layers.register(transient, null, { scene.events += "transient" })
+            layers.register(EntityLayer.TranslucentBlocks, null, { scene.events += "glass" })
+        }) { ChunkBorderRenderer(it.session!!, it) }
+        scene.frame(false)
+        assertEquals(scene.events, listOf("shadow", "model", "outline", "translucent", "transient", "glass", "water", "top text"))
+        assertEquals(scene.records.single().colors.toSet(), setOf(RGBAColor(0, 255, 0, 0x60).rgba))
         scene.manager.unload()
     }
 
@@ -927,11 +955,7 @@ class WorldRendererPipelineTest {
             }
         })
         val layers = manager.register(renderer()).layers
-        val outline = object : RenderLayer {
-            override val settings = RenderSettings(faceCulling = false)
-            override val priority get() = 1500
-            override val transparency get() = LayerTransparency.TRANSLUCENT
-        }
+        val outline = shapeOutlineLayer(BlockOutlineRenderer(session, context).apply { registerLayers() })
         layers.register(outline, null, { scene.events += "outline" })
         val gizmos = manager.register(create(context))
         gizmos.registerLayers()
@@ -999,6 +1023,17 @@ class WorldRendererPipelineTest {
         override fun accumulate() { stage = 3; draws += "accumulate" }
         override fun composite(framebuffer: Framebuffer) { stage = 0; draws += "composite" }
         override fun unload() = Unit
+    }
+
+    /** The translucent layer [outlines] draws the shape outlines of non-translucent blocks in: its first translucent one. */
+    private fun shapeOutlineLayer(outlines: BlockOutlineRenderer): RenderLayer {
+        return outlines.layers.elements.map { it.layer }.filter { it.transparency == LayerTransparency.TRANSLUCENT }.minBy { it.priority }
+    }
+
+    /** The layer a real [BlockBreakRenderer] draws the breaking overlay of translucent blocks in. */
+    private fun translucentDestroyLayer(context: RenderContext): RenderLayer {
+        val renderer = BlockBreakRenderer(context, BreakAnimation(emptyArray())).apply { registerLayers() }
+        return renderer.layers.elements.map { it.layer }.single { it.transparency == LayerTransparency.TRANSLUCENT }
     }
 
     private fun context(): RenderContext {

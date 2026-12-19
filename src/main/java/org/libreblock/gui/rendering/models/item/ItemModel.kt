@@ -30,13 +30,13 @@ class ItemModel(
 
     fun load(textures: TextureManager): ItemModelPrototype? {
         if (this.textures == null) return null
-        val particle = this.textures["particle"]?.let { textures.model(it.toResourceLocation().texture()) }
+        val particle = this.textures["particle"]?.let { texture(it, textures) }
 
         val layers: MutableList<IndexedValue<Texture>> = mutableListOf()
         for ((key, texture) in this.textures) {
             if (!key.startsWith("layer")) continue
             val index = key.removePrefix("layer").toInt()
-            layers += IndexedValue(index, textures.model(texture.toResourceLocation().texture()))
+            layers += IndexedValue(index, texture(texture, textures))
         }
         if (layers.isEmpty()) return null
 
@@ -44,6 +44,13 @@ class ItemModel(
         val array = layers.map { it.value }.toTypedArray()
 
         return ItemModelPrototype(array, particle ?: array.first(), display)
+    }
+
+    /** A reference slot resolves through the slots; one that resolves to nothing, or to the missing slot, gives the missing texture. */
+    private fun texture(value: Any, textures: TextureManager): Texture {
+        val resolved = if (value is String) BlockModel.resolve(this.textures, value) else value
+        if (resolved == null || resolved == BlockModel.MISSING_SLOT) return textures.debugTexture
+        return textures.model(resolved.toResourceLocation().texture())
     }
 
     companion object {

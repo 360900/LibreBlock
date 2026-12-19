@@ -235,12 +235,14 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
     }
 
     /** Queues a resort of [mesh] for a camera at [x], [y], [z] relative to its section; [uploadSorted] writes the sorted records once a worker finished them. */
-    fun resort(mesh: ChunkMesh, x: Float, y: Float, z: Float) {
-        val ticket = ++mesh.sortTicket
+    fun resort(mesh: ChunkMesh, x: Float, y: Float, z: Float): Boolean {
+        val ticket = mesh.sortTicket + 1
         queue.resort(mesh.section, MonotonicClock.nanos) {
             val records = mesh.sort(x, y, z) ?: return@resort
             sorted += { if (mesh.sortTicket == ticket) mesh.upload(records) }
-        }
+        } ?: return false
+        mesh.sortTicket = ticket
+        return true
     }
 
     /** Render thread: uploads every finished resort, skipping those a newer resort of the same mesh superseded. */

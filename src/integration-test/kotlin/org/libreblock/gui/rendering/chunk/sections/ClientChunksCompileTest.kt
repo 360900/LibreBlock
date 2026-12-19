@@ -22,6 +22,7 @@ import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
@@ -182,12 +183,13 @@ class ClientChunksCompileTest {
         assertNull(queue.poll(camera))
     }
 
-    fun `a resort replaces the pending resort but keeps the pending build`() {
+    fun `a section with a pending resort skips a new one and keeps the pending build`() {
         val queue = SectionCompileQueue<String>()
         queue.add(SectionPosition(1, 4, 0), false, "build")
         queue.resort(SectionPosition(1, 4, 0), "old") {}
-        queue.resort(SectionPosition(1, 4, 0), "new") {}
-        assertEquals(listOf(queue.poll(camera)!!.payload, queue.poll(camera)!!.payload), listOf("build", "new"))
+        assertNull(queue.resort(SectionPosition(1, 4, 0), "new") {})
+        assertEquals(listOf(queue.poll(camera)!!.payload, queue.poll(camera)!!.payload), listOf("build", "old"))
         assertNull(queue.poll(camera))
+        assertNotNull(queue.resort(SectionPosition(1, 4, 0), "next") {})
     }
 }

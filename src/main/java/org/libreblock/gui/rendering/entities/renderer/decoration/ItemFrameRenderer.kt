@@ -81,7 +81,7 @@ class ItemFrameRenderer<E : ItemFrame>(
         private val frameRenderer: ItemFrameRenderer<*>,
     ) : DrawableEntityRenderFeature(frameRenderer) {
         /** The frame and its item draw in the layer of the item's render type: opaque for a cutout item, else translucent (maps, legacy models and no item). */
-        override val layer get() = if (itemTranslucent) EntityLayer.Translucent else EntityLayer.Opaque
+        override val layer get() = if (itemTranslucent) EntityLayer.TranslucentBlocks else EntityLayer.Opaque
 
         private var frameMesh: Mesh? = null
         private var frameMeshMapVariant: Boolean? = null
