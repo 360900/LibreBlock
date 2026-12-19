@@ -16,7 +16,6 @@ package org.libreblock.protocol.network.session.play.settings
 import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
-import de.bixilon.kutil.observer.set.SetObserver.Companion.observeSet
 import org.libreblock.client.Client
 import org.libreblock.config.options.OptionsSpec
 import org.libreblock.data.entities.entities.player.Arms
@@ -67,10 +66,6 @@ class ClientSettingsManager(
 
         profile::language.observe(this) { sendLanguage() }
         session.profiles.eros.general::language.observe(this) { sendLanguage() }
-    }
-
-    fun initSkins() {
-        session.profiles.session.skin::parts.observeSet(this, true) { session.player.skinParts += it.adds; session.player.skinParts -= it.removes }
     }
 
     /** The profiles outlive the session and its observers last until it is collected: an ended session, whose assets are unloaded, ignores option changes */

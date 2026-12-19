@@ -19,6 +19,7 @@ import de.bixilon.kutil.stream.InputStreamUtil.readAll
 import de.bixilon.kutil.unsafe.UnsafeUtil.setUnsafeAccessible
 import de.bixilon.kutil.url.URLUtil.toURL
 import org.libreblock.assets.MemoryAssetsManager
+import org.libreblock.data.accounts.types.offline.OfflineAccount
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.properties.PlayerProperties
@@ -127,7 +128,7 @@ class SkinManagerTest {
 
         val data = SkinManager::class.java.getResourceAsStream("/skins/5065405b55a729be5a442832b895d4352b3fdcc61c8c57f4b8abad64344194d3.png")!!.readAll()
 
-        val properties = PlayerProperties(PlayerTextures(skin = SkinPlayerTexture("https://textures.minecraft.net/abcdef".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) }))
+        val properties = PlayerProperties(PlayerTextures(skin = SkinPlayerTexture("https://skins.example/abcdef".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) }))
 
         val skin = skins.getSkin(player, properties, async = false)
         assertEquals(skin?.model, SkinModel.SLIM)
@@ -137,6 +138,79 @@ class SkinManagerTest {
         assertEquals(buffer.getRGBA(9, 0), 0x0D00FA_FF.rgba()) // TODO: wrong? should be the value above
     }
 
+    /** A live player's skin comes from its player list entry, the UUID's default skin while that is missing */
+    fun `live player skin comes from the list entry`() {
+        val previous = SkinManager.DEFAULT_OVERRIDE
+        SkinManager.DEFAULT_OVERRIDE = false
+        try {
+            val context = RenderContext::class.java.allocate()
+            context::system.forceSet(DummyRenderSystem(context))
+            val textures = DummyTextureManager(context)
+            val skins = SkinManager(textures)
+            skins::default.forceSet(DefaultSkinProvider(textures.dynamic, MemoryAssetsManager()))
+            val uuid = UUID(3L, 4L)
+            val player = RemotePlayerEntity::class.java.allocate()
+            player::session.forceSet(createSession())
+            player.session.world.entities.add(null, uuid, player)
+            val data = SkinManager::class.java.getResourceAsStream("/skins/5065405b55a729be5a442832b895d4352b3fdcc61c8c57f4b8abad64344194d3.png")!!.readAll()
+            val properties = PlayerProperties(PlayerTextures(skin = SkinPlayerTexture("https://skins.example/entry".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) }))
+            val custom = skins.getSkin(uuid, properties, async = false)!!.texture
+            player::additional.forceSet(PlayerAdditional("name_him", properties = properties))
+
+            assertNotSame(skins.getSkin(player, async = false)?.texture, custom)
+            assertNotSame(skins.lookup(player, async = false).get()?.texture, custom)
+            player.session.tabList.uuid[uuid] = PlayerAdditional("name_him", properties = properties)
+            assertSame(skins.getSkin(player, async = false)?.texture, custom)
+            assertSame(skins.lookup(player, async = false).get()?.texture, custom)
+        } finally {
+            SkinManager.DEFAULT_OVERRIDE = previous
+        }
+    }
+
+    /** The local player's own skin comes from the account while its list entry is missing or has no textures (local worlds, offline-mode servers), and from the entry once it has some */
+    fun `local player skin comes from the account properties`() {
+        val previous = SkinManager.DEFAULT_OVERRIDE
+        SkinManager.DEFAULT_OVERRIDE = false
+        try {
+            val context = RenderContext::class.java.allocate()
+            context::system.forceSet(DummyRenderSystem(context))
+            val textures = DummyTextureManager(context, initialSize = 4)
+            val skins = SkinManager(textures)
+            skins::default.forceSet(DefaultSkinProvider(textures.dynamic, MemoryAssetsManager()))
+            val data = SkinManager::class.java.getResourceAsStream("/skins/5065405b55a729be5a442832b895d4352b3fdcc61c8c57f4b8abad64344194d3.png")!!.readAll()
+            fun properties(path: String) = PlayerProperties(PlayerTextures(skin = SkinPlayerTexture("https://skins.example/$path".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) }, secure = false))
+
+            val session = createSession()
+            val account = OfflineAccount("LocalTester", null)
+            val own = properties("account")
+            account::properties.forceSet(own)
+            session::account.forceSet(account)
+            SkinManager::class.java.getDeclaredField("local").apply { isAccessible = true }.set(skins, account.uuid)
+            val player = session.player
+            val uuid = player.uuid!!
+            assertEquals(uuid, account.uuid)
+            val accountSkin = skins.getSkin(uuid, own, async = false)!!.texture
+
+            assertSame(skins.getSkin(player, async = false)?.texture, accountSkin)
+            assertSame(skins.lookup(player, async = false).get()?.texture, accountSkin)
+
+            session.tabList.uuid[uuid] = PlayerAdditional("LocalTester", properties = PlayerProperties())
+            player.forgetListEntry()
+            assertSame(skins.getSkin(player, async = false)?.texture, accountSkin)
+            assertSame(skins.lookup(player, async = false).get()?.texture, accountSkin)
+
+            val listed = properties("listed")
+            session.tabList.uuid[uuid] = PlayerAdditional("LocalTester", properties = listed)
+            player.forgetListEntry()
+            val listedSkin = skins.getSkin(uuid, listed, async = false)!!.texture
+            assertNotSame(listedSkin, accountSkin)
+            assertSame(skins.getSkin(player, async = false)?.texture, listedSkin)
+            assertSame(skins.lookup(player, async = false).get()?.texture, listedSkin)
+        } finally {
+            SkinManager.DEFAULT_OVERRIDE = previous
+        }
+    }
+
     fun `downloaded avatar textures are single level nearest repeat`() {
         val context = RenderContext::class.java.allocate()
         context::system.forceSet(DummyRenderSystem(context))
@@ -144,9 +218,9 @@ class SkinManagerTest {
         val skins = SkinManager(textures)
         skins::default.forceSet(DefaultSkinProvider(textures.dynamic, MemoryAssetsManager()))
         val data = SkinManager::class.java.getResourceAsStream("/skins/5065405b55a729be5a442832b895d4352b3fdcc61c8c57f4b8abad64344194d3.png")!!.readAll()
-        fun texture(path: String) = PlayerTexture("https://textures.minecraft.net/$path".toURL()).apply { this::data.forceSet(data) }
+        fun texture(path: String) = PlayerTexture("https://skins.example/$path".toURL()).apply { this::data.forceSet(data) }
         val properties = PlayerProperties(PlayerTextures(
-            skin = SkinPlayerTexture("https://textures.minecraft.net/skin".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) },
+            skin = SkinPlayerTexture("https://skins.example/skin".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) },
             cape = texture("cape"),
             elytra = texture("elytra"),
         ))

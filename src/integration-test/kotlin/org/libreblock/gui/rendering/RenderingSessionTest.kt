@@ -27,7 +27,6 @@ import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.tutorial.Tutorial
 import org.libreblock.data.world.environment.EnvColor
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
-import org.libreblock.gui.rendering.framebuffer.FramebufferShader
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugShortcuts
 import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.simulate
 import org.libreblock.gui.rendering.profiling.ProfilingSources
@@ -101,7 +100,7 @@ class RenderingSessionTest {
             }
             system.onDraw = { buffer ->
                 assertEquals(system.polygonMode, PolygonModes.FILL)
-                if (system.shader.shader is FramebufferShader) {
+                if (system.shader.shader is SkyRenderer.BlitShader) {
                     assertSame(system.framebuffer, world.framebuffer)
                     assertTrue(system[RenderingCapabilities.DEPTH_TEST] && system.depthMask)
                     assertEquals(system.depth, DepthFunctions.GREATER_OR_EQUAL)

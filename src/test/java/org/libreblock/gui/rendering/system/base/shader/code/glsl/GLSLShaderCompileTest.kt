@@ -332,17 +332,46 @@ class GLSLShaderCompileTest {
         assertTrue(cap !in preprocess(file, source, swirl))
     }
 
+    /** The background is the sky target's pixel at the fragment, with the clouds laid over it */
     @Test
-    fun `terrain fog and section fade both use the cloud target`() {
+    fun `terrain fog and section fade both use the sky and cloud targets`() {
         val file = ResourceLocation("libreblock", "rendering/shader/terrain/terrain.fsh")
         val code = preprocess(file, assets[file].readAsString(), ChunkRenderer.layerDefines(ChunkMeshTypes.OPAQUE))
         assertTrue("texture_fetch(uFogCloudDepth, pixel).r > gl_FragCoord.z" in code)
-        assertTrue("sky = fog_clouds(sky)" in code)
+        val background = code.substringAfter("vec3 fog_terrain_background()").substringBefore("\n}")
+        assertTrue("fog_clouds(texture_fetch(uFogSky, ivec3(ivec2(gl_FragCoord.xy), 0)).rgb)" in background, background)
+        assertTrue("fog_clouds(uFogColor.rgb)" in background, background)
+        assertFalse("direction" in background || "uFogSkyColor" in code, background)
         assertTrue("return fog_terrain_background()" in code.substringAfter("vec3 fog_fade_background()"))
         assertTrue("target = mix(uFogColor.rgb, fog_terrain_background(), background)" in code)
         val main = code.substringAfter("void main")
         assertTrue("if (finFade < 1.0f) foutColor.rgb = mix(fog_fade_background(), foutColor.rgb, finFade)" in main, main)
         assertTrue("foutColor.a = 1.0f" in main, main)
+    }
+
+    /** The sky blit reads the sky target itself through uTextures, at the fragment's pixel of layer 0, as terrain fog does */
+    @Test
+    fun `sky blit reads the sky target through uTextures`() {
+        val file = ResourceLocation("libreblock", "rendering/shader/sky/blit/blit.fsh")
+        val source = assets[file].readAsString()
+        assertNull(compile(file, source))
+        val main = preprocess(file, source).substringAfter("void main")
+        assertTrue("foutColor = texture_fetch(uSky, ivec3(ivec2(gl_FragCoord.xy), 0));" in main, main)
+        assertFalse("sampler2D " in preprocess(file, source), source)
+    }
+
+    /** Terrain fog ramps read distances computed per vertex and interpolated across the face */
+    @Test
+    fun `terrain fog uses per-vertex distances`() {
+        for (path in listOf("chunk/chunk", "terrain/terrain")) {
+            val fragment = ResourceLocation("libreblock", "rendering/shader/$path.fsh")
+            val code = preprocess(fragment, assets[fragment].readAsString(), ChunkRenderer.layerDefines(ChunkMeshTypes.OPAQUE))
+            assertTrue("fog_ramp(finFogSpherical, uFogStart, uFogEnd)" in code.substringAfter("float fog_environmental()").substringBefore("}"), path)
+            assertTrue("fog_ramp(finFogCylindrical, uFogRenderStart, uFogRenderEnd)" in code.substringAfter("float fog_render()").substringBefore("}"), path)
+            val vertex = ResourceLocation("libreblock", "rendering/shader/$path.vsh")
+            val main = preprocess(vertex, assets[vertex].readAsString()).substringAfter("void main")
+            assertTrue("finFogSpherical = length(fogPosition)" in main && "finFogCylindrical = max(length(fogPosition.xz), abs(fogPosition.y))" in main, main)
+        }
     }
 
     /** rendering/shaders-core 33, rendering/sky 39a: the sign body is terrain, its lightmapped glyphs are world text. */

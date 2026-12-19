@@ -14,7 +14,8 @@
 #define FOG
 
 in vec3 finFragmentPosition;
-#ifdef FOG_HAND
+#if defined(FOG_HAND) || defined(FOG_TERRAIN)
+#define FOG_VERTEX
 in float finFogSpherical;
 in float finFogCylindrical;
 #endif
@@ -26,14 +27,9 @@ uniform float uFogRenderStart = 172.8f;
 uniform float uFogRenderEnd = 192.0f;
 uniform vec4 uFogColor;
 uniform uint uFogFlags = 0u;
-uniform vec4 uFogSkyColor;
-uniform float uFogSkyEnd = 512.0f;
-uniform vec2 uFogOccluder;
 
 #define FOG_ENABLE 0x01u
 #define FOG_IMPROVED 0x02u
-#define FOG_DOME 0x04u
-#define FOG_OCCLUDER 0x08u
 
 float fog_ramp(float distance, float start, float end) {
     if (distance <= start) return 0.0f;
@@ -42,7 +38,7 @@ float fog_ramp(float distance, float start, float end) {
 }
 
 float fog_environmental() {
-#ifdef FOG_HAND
+#ifdef FOG_VERTEX
     return fog_ramp(finFogSpherical, uFogStart, uFogEnd);
 #else
     return fog_ramp(length(finFragmentPosition - uCameraPosition), uFogStart, uFogEnd);
@@ -50,7 +46,7 @@ float fog_environmental() {
 }
 
 float fog_render() {
-#ifdef FOG_HAND
+#ifdef FOG_VERTEX
     return fog_ramp(finFogCylindrical, uFogRenderStart, uFogRenderEnd);
 #else
     vec3 delta = finFragmentPosition - uCameraPosition;
@@ -62,27 +58,9 @@ float fog_calculate_alpha() {
     return 1.0f - max(fog_environmental(), fog_render());
 }
 
-// the sky drawn alone behind a fragment: fogged dome and occluder over the fog color
-vec3 fog_background(vec3 direction) {
-    vec3 color = uFogColor.rgb;
-    if ((uFogFlags & FOG_DOME) == 0u) return color;
-    if (direction.y > 0.0f) {
-        vec3 dome = direction * (16.0f / direction.y);
-        if (length(dome.xz) <= 512.0f) {
-            float amount = max(clamp(length(dome) / max(uFogSkyEnd, 0.0001f), 0.0f, 1.0f), max(length(dome.xz), abs(dome.y)) > uFogSkyEnd ? 1.0f : 0.0f);
-            color = mix(uFogSkyColor.rgb, uFogColor.rgb, amount);
-        }
-    }
-    if ((uFogFlags & FOG_OCCLUDER) != 0u) {
-        float elevation = degrees(asin(clamp(direction.y, -1.0f, 1.0f)));
-        float t = clamp((elevation - uFogOccluder.x) / (uFogOccluder.y - uFogOccluder.x), 0.0f, 1.0f);
-        color = mix(color, uFogColor.rgb, t * t * (3.0f - 2.0f * t));
-    }
-    return color;
-}
-
 #ifdef FOG_TERRAIN
-// units of uTextures holding the cloud target's premultiplied colour and its depth (layer 0), or none
+// units of uTextures holding the sky target, the cloud target's premultiplied colour and its depth (layer 0), or none
+uniform uint uFogSky = 0xFFFFFFFFu;
 uniform uint uFogClouds = 0xFFFFFFFFu;
 uniform uint uFogCloudDepth = 0xFFFFFFFFu;
 
@@ -94,15 +72,11 @@ vec3 fog_clouds(vec3 sky) {
     vec4 cloud = texture_fetch(uFogClouds, pixel);
     return sky + cloud.a * (cloud.rgb / ((cloud.a == 0.0f) ? 1.0f : cloud.a) - sky);
 }
-#endif
 
-// the background behind a terrain fragment with improved fog: the sky, and the clouds with improved transparency
+// the background behind a terrain fragment with improved fog: the sky target's pixel, and the clouds with improved transparency
 vec3 fog_terrain_background() {
-    vec3 sky = fog_background(normalize(finFragmentPosition - uCameraPosition));
-    #ifdef FOG_TERRAIN
-    sky = fog_clouds(sky);
-    #endif
-    return sky;
+    if (uFogSky >= uint(TEXTURE_UNITS)) return fog_clouds(uFogColor.rgb);
+    return fog_clouds(texture_fetch(uFogSky, ivec3(ivec2(gl_FragCoord.xy), 0)).rgb);
 }
 
 // what a fading terrain fragment blends towards: the background with improved fog, else the fog color
@@ -110,6 +84,7 @@ vec3 fog_fade_background() {
     if ((uFogFlags & FOG_IMPROVED) == 0u) return uFogColor.rgb;
     return fog_terrain_background();
 }
+#endif
 
 // mix(foutColor.rgb, target, factor) as x × (1 − a) + y × a in compound assignments: Mesa warns about an output a function reads before any assignment to it
 void fog_mix(vec3 target, float factor) {

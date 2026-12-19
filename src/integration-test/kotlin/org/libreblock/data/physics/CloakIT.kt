@@ -18,11 +18,17 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.animal.Pig
+import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.entities.entities.player.RemotePlayerEntity
+import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
+import org.libreblock.data.entities.interpolation.InterpolationPath
 import org.libreblock.data.physics.PhysicsTestUtil.createPlayer
 import org.libreblock.physics.entities.living.player.PlayerPhysics
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.util.*
 
 /** rendering/skins-capes section 6 through the real player tick. */
 @Test(groups = ["physics"], dependsOnGroups = ["block"])
@@ -42,6 +48,20 @@ class CloakIT {
         player.forceTick()
         assertEquals(player.cloak.position0, Vec3d(15.0, 0.0, 0.0))
         assertEquals(player.cloak.position, Vec3d(15.0, 0.0, 0.5))
+    }
+
+    fun `remote player cloak springs from the position before the interpolation step`() {
+        val session = createSession(5)
+        val player = RemotePlayerEntity(session, session.registries.entityType[PlayerEntity]!!, EntityData(session), Vec3d.EMPTY, EntityRotation.EMPTY, PlayerAdditional("Dummy"))
+        player.init()
+        session.world.entities.add(null, UUID.randomUUID(), player)
+        player.moveOrInterpolate(InterpolationPath.linear(Vec3d(3.0, 0.0, 0.0)), null, null)
+        player.forceTick()
+        assertEquals(player.cloak.position, Vec3d.EMPTY)
+        val stepped = player.physics.position.x
+        assertTrue(stepped > 0.0)
+        player.forceTick()
+        assertEquals(player.cloak.position.x, stepped * 0.25, 1.0E-9)
     }
 
     fun `riding tick decays and then resets bob`() {

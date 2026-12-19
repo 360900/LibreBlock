@@ -33,6 +33,7 @@ import org.libreblock.data.entities.entities.player.Avatar
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
+import org.libreblock.data.entities.entities.player.properties.PlayerProperties
 import org.libreblock.data.entities.entities.player.compass.CompassPosition
 import org.libreblock.data.entities.entities.vehicle.boat.Boat
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
@@ -186,6 +187,7 @@ class LocalPlayerEntity(
         items.cooldown.tick()
         items.inventory.tick()
         session.camera.interactions.use.tickUsing()
+        tickCloak()
         super.tick()
         sounds.tick()
         tickDistortion()
@@ -335,8 +337,8 @@ class LocalPlayerEntity(
     override fun physics(): LocalPlayerPhysics = super.physics().unsafeCast()
     override fun create(renderer: EntitiesRenderer) = LocalPlayerRenderer(renderer, this)
 
-
-    override fun updateSkinParts(flags: Int) = Unit // server can not update our own skin parts
+    /** The list entry's textures, or the account's own while there is no entry or it carries none (local worlds, offline-mode servers). */
+    override val skinProperties: PlayerProperties? get() = super.skinProperties?.takeIf { it.textures != null } ?: session.account.properties
 
     private companion object {
         const val HEALTH_DEFAULT = 1.0f

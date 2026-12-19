@@ -134,9 +134,16 @@ class FogCalculatorTest {
         assertEquals(5.0f, FogCalculator.blindnessDistance(-1, 192.0f))
     }
 
+    /** Below 4 chunks only the sunrise term is skipped, e = 3 gives f = 1 − 0.3203125^0.25 */
+    @Test
+    fun `fog color blends toward the sky below 4 chunks`() {
+        val input = FogInput(fogColor = EnvColor.WHITE, skyColor = EnvColor.BLACK, sunrise = EnvColor(1.0f, 0.0f, 0.0f, 1.0f), forward = Vec3d(1.0, 0.0, 0.0), renderChunks = 3)
+        assertColor(0.7523f, 0.7523f, 0.7523f, FogCalculator.color(input))
+    }
+
     @Test
     fun `boss darkening of the fog color`() {
-        assertColor(0.527f, 0.508f, 0.600f, FogCalculator.color(FogInput(fogColor = EnvColor.rgb(0xc0d8ff), renderChunks = 2, bossDarkening = 1.0f)))
+        assertColor(0.527f, 0.508f, 0.600f, FogCalculator.color(FogInput(fogColor = EnvColor.rgb(0xc0d8ff), skyColor = EnvColor.rgb(0xc0d8ff), renderChunks = 2, bossDarkening = 1.0f)))
     }
 
     @Test
@@ -167,7 +174,7 @@ class FogCalculatorTest {
     @Test
     fun `void darkness`() {
         assertEquals(0.5f, FogCalculator.voidDarkness(-48.0, -64, false))
-        assertColor(0.25f, 0.25f, 0.25f, FogCalculator.color(FogInput(fogColor = EnvColor.WHITE, renderChunks = 2, cameraY = -48.0)))
+        assertColor(0.25f, 0.25f, 0.25f, FogCalculator.color(FogInput(fogColor = EnvColor.WHITE, skyColor = EnvColor.WHITE, renderChunks = 2, cameraY = -48.0)))
         assertEquals(1.0f, FogCalculator.voidDarkness(-65.0, -64, true))
     }
 

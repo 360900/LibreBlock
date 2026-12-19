@@ -393,7 +393,6 @@ class PlaySession(
 
             this::player.forceSet(LocalPlayerEntity(account, this, keyManagement))
             world.entities.add(null, null, player)
-            settingsManager.initSkins()
             player.startInit()
 
             camera.init()

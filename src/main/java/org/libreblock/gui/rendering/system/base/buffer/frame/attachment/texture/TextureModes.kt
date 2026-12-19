@@ -16,5 +16,8 @@ package org.libreblock.gui.rendering.system.base.buffer.frame.attachment.texture
 enum class TextureModes {
     NEAREST,
     LINEAR,
+
+    /** Nearest, kept as a single-layer texture array on its own unit of the shaders' uTextures, see [org.libreblock.gui.rendering.system.base.buffer.frame.Framebuffer.textureUnit] */
+    ARRAY,
     ;
 }

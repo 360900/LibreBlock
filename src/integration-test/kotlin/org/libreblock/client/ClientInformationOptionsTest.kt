@@ -81,7 +81,6 @@ class ClientInformationOptionsTest {
             session = createSession()
             session::profiles.forceSet(profiles)
             manager = ClientSettingsManager(session)
-            manager.initSkins()
             RunConfiguration.home = dir
             GameOptionsManager.enabled = true
             GameOptionsManager.boot(profiles) { saves++; manager.sendClientSettings() }

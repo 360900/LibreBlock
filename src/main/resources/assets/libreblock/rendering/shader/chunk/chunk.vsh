@@ -19,6 +19,8 @@ layout (location = 2) in float vinTexture;
 layout (location = 3) in float vinLightTint; // Sky light (0xFF000000); 3 bytes color (0x00FFFFFF)
 
 out vec3 finFragmentPosition;
+out float finFogSpherical;
+out float finFogCylindrical;
 
 uniform mat4 uViewProjectionMatrix;
 
@@ -38,6 +40,9 @@ void main() {
     uint ambientUV = floatBitsToUint(vinAmbientUV);
     finTintColor = getRGBColor(lightTint & 0xFFFFFFu) * getLight(float(ambientUV >> 24u), float(lightTint >> 24u));
     finFragmentPosition = vinPosition;
+    vec3 fogPosition = vinPosition - uCameraPosition;
+    finFogSpherical = length(fogPosition);
+    finFogCylindrical = max(length(fogPosition.xz), abs(fogPosition.y));
     finFade = mix(1.0f, uSectionVisibility, clamp((length(vinPosition - uCameraPosition) - 16.0f) / 16.0f, 0.0f, 1.0f));
 
     vec2 uv = uv_unpack(ambientUV);

@@ -30,6 +30,8 @@ uniform int uSectionBase;
 uniform vec3 uCameraPosition;
 
 out vec3 finFragmentPosition;
+out float finFogSpherical;
+out float finFogCylindrical;
 out float finFade;
 
 #include "libreblock:tint"
@@ -58,6 +60,9 @@ void main() {
     vec3 world = block + uintBitsToFloat(position.xyz) + vec3(ivec3(section.xyz));
     gl_Position = uTerrainMatrix * vec4(world, 1.0f);
     finFragmentPosition = world;
+    vec3 fogPosition = world - uCameraPosition;
+    finFogSpherical = length(fogPosition);
+    finFogCylindrical = max(length(fogPosition.xz), abs(fogPosition.y));
     finFade = mix(1.0f, uintBitsToFloat(section.w), clamp((length(world - uCameraPosition) - 16.0f) / 16.0f, 0.0f, 1.0f));
 
     float brightness = float((first.z >> (uint(corner) * 8u)) & 0xFFu) / 255.0f;

@@ -23,6 +23,7 @@ import org.libreblock.data.entities.entities.animal.Parrot
 import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.properties.textures.metadata.SkinModel
 import org.libreblock.data.entities.entities.projectile.ProjectileMotion.inWater
 import org.libreblock.data.registries.identified.Identified
@@ -55,6 +56,7 @@ import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 /** Players and their skins (rendering/entity-models behaviors 30 to 37, rendering/skins-capes). */
 open class PlayerRenderer<E : PlayerEntity>(renderer: EntitiesRenderer, entity: E) : AvatarRenderer<E>(renderer, entity) {
     private var lookup: SkinLookup? = null
+    private var entry: PlayerAdditional? = null
     private val input = HumanoidAnimation.Input()
     private var flyingTicks = 0
     private var flyingAge = -1
@@ -64,11 +66,13 @@ open class PlayerRenderer<E : PlayerEntity>(renderer: EntitiesRenderer, entity: 
 
     override val nameTagEars get() = (model?.mask ?: 0) and PlayerModelMeshBuilder.EARS_BIT != 0
 
-    init {
-        entity.additional::properties.observe(this) { lookup = null }
-    }
-
     override fun querySkin(): PlayerSkin? {
+        val entry = entity.resolveAdditional()
+        if (entry !== this.entry) {
+            this.entry = entry
+            lookup = null
+            entry?.let { it::properties.observe(this) { lookup = null } }
+        }
         val lookup = this.lookup ?: renderer.context.textures.skins.lookup(entity).also { this.lookup = it }
         return lookup.get()
     }

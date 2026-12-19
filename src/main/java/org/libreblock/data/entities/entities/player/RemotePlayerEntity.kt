@@ -38,6 +38,11 @@ class RemotePlayerEntity(
 
     private var velocityTarget = Vec3d.EMPTY
 
+    override fun preTick() {
+        tickCloak()
+        super.preTick()
+    }
+
     override fun rendersAt(distance2: Double, viewScale: Double) = EntityDistanceGates.far(distance2, averageEdge, viewScale)
     private var velocitySteps = 0
 

@@ -84,6 +84,16 @@ class AltFontTest {
         assertEquals((renderer as EmptyCodeRenderer).advance, 3.0f)
     }
 
+    /** The space provider gives the zero-width non-joiner no advance, so it never falls through to unifont */
+    fun `zero-width non-joiner is an empty glyph without advance`() {
+        val fonts = load().second
+        for (font in listOf("minecraft:default", "minecraft:alt")) {
+            val renderer = fonts[font.toResourceLocation()]!![0x200C]
+            assertTrue(renderer is EmptyCodeRenderer, font)
+            assertEquals((renderer as EmptyCodeRenderer).advance, 0.0f, font)
+        }
+    }
+
     fun `include default maps the new latin and european sheets`() {
         val font = load().second["minecraft:include/default".toResourceLocation()]
         for (char in listOf("A", "\u019B", "\u0416")) assertGlyph(font, char)

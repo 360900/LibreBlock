@@ -151,10 +151,11 @@ object FogCalculator {
     /** Atmospheric fog color: directional sunrise term, weather darkened sky and the sky blend (rules 31 to 34). */
     fun atmospheric(input: FogInput): EnvColor {
         var fog = input.fogColor.copy(a = 1.0f)
-        if (input.renderChunks < 4) return fog
-        val side = if (SineTable.sin(input.sunAngle * (PI / 180.0)) > 0.0f) -1.0 else 1.0
-        val factor = (input.forward.x * side).toFloat()
-        if (factor > 0.0f && input.sunrise.a > 0.0f) fog = fog.lerpRgb(factor * input.sunrise.a, input.sunrise)
+        if (input.renderChunks >= 4) {
+            val side = if (SineTable.sin(input.sunAngle * (PI / 180.0)) > 0.0f) -1.0 else 1.0
+            val factor = (input.forward.x * side).toFloat()
+            if (factor > 0.0f && input.sunrise.a > 0.0f) fog = fog.lerpRgb(factor * input.sunrise.a, input.sunrise)
+        }
         val sky = input.skyColor.scale(1.0f - 0.5f * input.rain, 1.0f - 0.5f * input.rain, 1.0f - 0.4f * input.rain).let { val t = 1.0f - 0.5f * input.thunder; it.scale(t, t, t) }
         val e = minOf(input.skyFogEnd / 16.0f, input.renderChunks.toFloat())
         val t = 0.25f + 0.75f * (e / 32.0f).coerceIn(0.0f, 1.0f)

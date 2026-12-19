@@ -13,9 +13,7 @@
 
 package org.libreblock.gui.rendering.camera.fog
 
-import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
-import de.bixilon.kmath.vec.vec4.f.Vec4f
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.PlayerEntity
@@ -28,12 +26,11 @@ import org.libreblock.data.registries.fluid.FluidStates.fluidKind
 import org.libreblock.data.registries.fluid.fluids.LavaFluid
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.world.environment.EnvironmentAttributes
-import org.libreblock.data.world.environment.SkyBox
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.shader.AbstractShader
 import org.libreblock.gui.rendering.shader.types.FogShader
-import org.libreblock.gui.rendering.sky.SkyGeometry
+import org.libreblock.gui.rendering.sky.SkyRenderer
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import kotlin.math.floor
 import kotlin.math.sqrt
@@ -161,9 +158,6 @@ class FogManager(
     private fun AbstractShader.update() {
         use()
         val native = native
-        val skybox = session.world.dimension.environment.skybox
-        val overworld = !state.skipSky && skybox == SkyBox.OVERWORLD
-        val partial = environment.partial
         native["uFogStart"] = state.uniformStart
         native["uFogEnd"] = state.uniformEnd
         native["uFogRenderStart"] = state.uniformRenderStart
@@ -171,20 +165,13 @@ class FogManager(
         native["uFogColor"] = state.uniformColor
         var flags = if (state.enabled) FLAG_ENABLE else 0
         if (profile.fog.improved) flags = flags or FLAG_IMPROVED
-        if (overworld) flags = flags or FLAG_DOME
-        if (overworld && environment[EnvironmentAttributes.HAS_SKY_OCCLUDER, partial]) flags = flags or FLAG_OCCLUDER
         native.setUInt("uFogFlags", flags)
         if (this !is FogShader || !terrainFog) return
-        val sky = environment[EnvironmentAttributes.SKY_COLOR, partial]
-        native["uFogSkyColor"] = Vec4f(sky.r, sky.g, sky.b, 1.0f)
-        native["uFogSkyEnd"] = state.uniformSkyEnd
-        native["uFogOccluder"] = SkyGeometry.occluder(session.player.renderInfo.eyePosition.y < session.world.dimension.minY, state.type == FogType.WATER).let { Vec2f(it.x, it.y) }
+        context.renderer[SkyRenderer]?.fog(this) ?: native.setUInt("uFogSky", -1)
     }
 
     private companion object {
         const val FLAG_ENABLE = 0x01
         const val FLAG_IMPROVED = 0x02
-        const val FLAG_DOME = 0x04
-        const val FLAG_OCCLUDER = 0x08
     }
 }

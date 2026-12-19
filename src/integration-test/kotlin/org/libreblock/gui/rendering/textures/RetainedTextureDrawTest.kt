@@ -25,7 +25,6 @@ import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
 import org.libreblock.gui.rendering.framebuffer.FramebufferManager
-import org.libreblock.gui.rendering.framebuffer.FramebufferShader
 import org.libreblock.gui.rendering.framebuffer.world.WorldFramebuffer
 import org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.FireOverlay
 import org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.simple.SimpleOverlay
@@ -43,6 +42,7 @@ import org.libreblock.gui.rendering.system.base.buffer.frame.attachment.stencil.
 import org.libreblock.gui.rendering.system.base.buffer.frame.attachment.texture.TextureModes
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
 import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
+import org.libreblock.gui.rendering.system.base.texture.TextureUnits
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.loader.MemoryLoader
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
@@ -66,12 +66,22 @@ import java.nio.IntBuffer
 /** Meshes that bake a static texture's layer and uv extent must follow a reload that moves or resizes it. */
 @Test(groups = ["textures"])
 class RetainedTextureDrawTest {
-    private class TrackedFramebuffer(private val delegate: Framebuffer) : Framebuffer by delegate {
+    /** Takes a unit of [units] for an array colour texture on init and hands it back on delete, as the OpenGL system does */
+    private class TrackedFramebuffer(private val delegate: Framebuffer, private val units: TextureUnits?) : Framebuffer by delegate {
         var deletes = 0
+        override var textureUnit = -1
+            private set
+
+        override fun init() {
+            delegate.init()
+            if (units != null) textureUnit = units.allocate()
+        }
 
         override fun delete() {
             deletes++
             delegate.delete()
+            if (textureUnit >= 0) units?.release(textureUnit)
+            textureUnit = -1
         }
     }
 
@@ -89,7 +99,7 @@ class RetainedTextureDrawTest {
         val buffers = mutableListOf<TrackedVertexBuffer>()
 
         override fun createFramebuffer(size: Vec2i, scale: Float, texture: TextureModes?, depth: DepthModes?, stencil: StencilModes?, depthTexture: Boolean, sharedColor: Framebuffer?): Framebuffer {
-            return TrackedFramebuffer(delegate.createFramebuffer(size, scale, texture, depth, stencil, depthTexture, sharedColor)).also { framebuffers += it }
+            return TrackedFramebuffer(delegate.createFramebuffer(size, scale, texture, depth, stencil, depthTexture, sharedColor), if (texture == TextureModes.ARRAY) delegate.textureUnits else null).also { framebuffers += it }
         }
 
         override fun createVertexBuffer(struct: MeshStruct, data: FloatBuffer, primitive: PrimitiveTypes, index: IntBuffer?, reused: Boolean): VertexBuffer {
@@ -172,7 +182,7 @@ class RetainedTextureDrawTest {
     private class SkyScene(skybox: SkyBox, path: String, zeroToOneDepth: Boolean = false) : Scene(skybox, path, zeroToOneDepth) {
         data class Draw(val buffer: DummyVertexBuffer, val shader: Shader?, val framebuffer: Framebuffer?)
 
-        val world = TrackedFramebuffer(DummyFramebuffer(Vec2i(32)))
+        val world = TrackedFramebuffer(DummyFramebuffer(Vec2i(32)), null)
         val draws = mutableListOf<Draw>()
         val sessionCamera = session.world.environment.camera
         val sky = SkyRenderer(session, context)
@@ -276,7 +286,7 @@ class RetainedTextureDrawTest {
                     val expected = if (end) listOf(360) else listOf(240, 60, 60)
                     assertEquals(draws.map { it.buffer.data.size }, if (improved) expected + 9 else expected)
                     if (improved) {
-                        assertTrue(draws.last().shader is FramebufferShader)
+                        assertTrue(draws.last().shader is SkyRenderer.BlitShader)
                         assertSame(draws.last().framebuffer, world)
                         for (draw in draws.dropLast(1)) assertNotSame(draw.framebuffer, world)
                     } else {
@@ -310,7 +320,7 @@ class RetainedTextureDrawTest {
             val far = if (zeroToOne) 0.0f else -1.0f
             fun blit(rebuild: Boolean) {
                 val blit = frame(rebuild).last()
-                assertTrue(blit.shader is FramebufferShader)
+                assertTrue(blit.shader is SkyRenderer.BlitShader)
                 assertEquals(blit.buffer.data.toList().chunked(3).map { it[2] }, listOf(far, far, far))
             }
             blit(false)
@@ -323,4 +333,24 @@ class RetainedTextureDrawTest {
             unload()
         } }
     }
+
+    /** The sky target keeps its colour on its own unit of uTextures, which the blit and terrain fog read without a copy; a resize hands the unit back before taking one again */
+    fun `the sky target is read on its own texture unit`() = with(SkyScene(SkyBox.OVERWORLD, "textures/environment/sun.png")) { improved(true) {
+        val used = system.textureUnits.used
+        assertEquals(sky.fogUnit, -1)
+        frame(false)
+        val unit = sky.fogUnit
+        assertTrue(unit >= 0)
+        assertEquals(system.framebuffers.single().textureUnit, unit)
+        assertEquals(system.textureUnits.used, used + 1)
+        system.viewport = Vec2i(48, 27)
+        frame(false)
+        assertEquals(system.framebuffers.size, 2)
+        assertEquals(system.framebuffers[0].textureUnit, -1)
+        assertEquals(system.framebuffers[1].textureUnit, sky.fogUnit)
+        assertEquals(system.textureUnits.used, used + 1)
+        unload()
+        assertEquals(sky.fogUnit, -1)
+        assertEquals(system.textureUnits.used, used)
+    } }
 }

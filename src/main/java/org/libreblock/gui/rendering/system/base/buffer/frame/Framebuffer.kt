@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.gui.rendering.system.base.buffer.frame.attachment.depth.DepthAttachment
 import org.libreblock.gui.rendering.system.base.buffer.frame.attachment.stencil.StencilAttachment
 import org.libreblock.gui.rendering.system.base.buffer.frame.attachment.texture.TextureAttachment
+import org.libreblock.gui.rendering.system.base.buffer.frame.attachment.texture.TextureModes
 
 interface Framebuffer {
     val state: FramebufferState
@@ -32,4 +33,7 @@ interface Framebuffer {
     fun delete()
 
     fun bindTexture()
+
+    /** The uTextures unit of a [TextureModes.ARRAY] colour texture, readable there after [bindTexture], else -1 */
+    val textureUnit: Int get() = -1
 }

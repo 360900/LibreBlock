@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.sky
 import de.bixilon.kmath.mat.mat3.f.Mat3f
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kmath.vec.vec4.f.Vec4f
 import de.bixilon.kutil.latch.AbstractLatch
@@ -30,11 +31,11 @@ import org.libreblock.data.world.time.MoonPhases
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.camera.fog.FogType
 import org.libreblock.gui.rendering.events.CameraMatrixChangeEvent
-import org.libreblock.gui.rendering.framebuffer.FramebufferShader
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
+import org.libreblock.gui.rendering.shader.AbstractShader
 import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
@@ -71,8 +72,9 @@ class SkyRenderer(
     private val sessionCamera = environment.camera
     private val shader = context.system.shader.create(libreblock("sky/environment")) { SkyShader(it) }
     private val occluderShader = context.system.shader.create(libreblock("sky/occluder")) { OccluderShader(it) }
-    private val blitShader = FramebufferShader(context.system.shader.create(vertex = libreblock("sky/blit.vsh"), fragment = libreblock("framebuffer/world.fsh")))
+    private val blitShader = BlitShader(context.system.shader.create(vertex = libreblock("sky/blit.vsh"), fragment = libreblock("sky/blit.fsh")))
     private var target: Framebuffer? = null
+    private val samplers: MutableSet<AbstractShader> = HashSet()
     private var blitSky = false
     private var solidTextPrepared = false
     var matrix = Mat4f()
@@ -98,8 +100,7 @@ class SkyRenderer(
     /** The session ticks on until it is released, also after a failed attach: its environment reads its own camera again. */
     override fun unload() {
         environment.camera = sessionCamera
-        target?.delete()
-        target = null
+        deleteTarget()
         for (mesh in meshes) mesh.dispose()
         meshes = emptyList()
     }
@@ -222,25 +223,57 @@ class SkyRenderer(
         val color = RGBColor(fog.color.rgb()).rgba()
         val visible = !fog.skipSky && session.world.dimension.environment.skybox != SkyBox.NONE
         val improved = context.environment.profiles.rendering.fog.improved
-        blitSky = improved && visible
+        val target = if (improved) target(system.viewport) else null // The bound world viewport includes the world resolution scale.
+        blitSky = target != null && visible
         solidTextPrepared = false
         system.polygonMode = PolygonModes.FILL
-        if (improved) {
-            val size = system.viewport // The bound world viewport includes the world resolution scale.
-            if (target?.size != size) {
-                target?.delete()
-                target = system.createFramebuffer(size, 1.0f, texture = TextureModes.NEAREST).also { it.init() }
-            }
+        if (target != null) {
             system.framebuffer = target
             system.clearColor = color
             system.clear(IntegratedBufferTypes.COLOR_BUFFER)
             if (visible) drawSky()
+            target.bindTexture()
         }
         system.reset(clearColor = color)
         world.clear()
-        if (!improved && visible) drawSky()
+        if (target == null && visible) drawSky()
         system.reset()
         system.polygonMode = world.polygonMode
+    }
+
+    /** The uTextures unit of the sky target, which the blit and improved terrain fog read, or -1 */
+    val fogUnit: Int get() = target?.textureUnit ?: -1
+
+    /** The sky target of [size]: its colour is a texture array on its own unit of uTextures, null when no unit is free, so the sky is drawn into the world framebuffer as without improved fog */
+    private fun target(size: Vec2i): Framebuffer? {
+        target?.let { if (it.size == size) return it; deleteTarget() }
+        if (!context.system.textureUnits.available) return null
+        return context.system.createFramebuffer(size, 1.0f, texture = TextureModes.ARRAY).also { it.init(); target = it }
+    }
+
+    /** Deletes the sky target and points the samplers aimed at its unit back at unit 0, as for any unit no texture array holds. */
+    private fun deleteTarget() {
+        val target = target ?: return
+        val unit = target.textureUnit
+        target.delete()
+        this.target = null
+        if (unit >= 0) for (shader in samplers) {
+            if (shader !in context.system.shader) continue
+            shader.use()
+            shader.native.setTexture("uTextures[$unit]", 0)
+        }
+        samplers.clear()
+    }
+
+    /** Points the in-use [shader]'s uFogSky and its sampler at the sky target, which improved terrain fog reads */
+    fun fog(shader: AbstractShader) = shader.sky("uFogSky")
+
+    private fun AbstractShader.sky(name: String) {
+        val unit = fogUnit
+        native.setUInt(name, unit)
+        if (unit < 0) return
+        native.setTexture("uTextures[$unit]", unit)
+        samplers += this
     }
 
     /** Blits the sky without depth once per frame, so solid text blends its glyph edges over the sky rather than the fog clear colour. */
@@ -255,7 +288,9 @@ class SkyRenderer(
     /** At reversed depth zero only untouched pixels pass, regardless of solid crumbling alpha (rendering/shaders-core 42). */
     private fun blit() {
         context.system.polygonMode = PolygonModes.FILL
-        target!!.bindTexture()
+        val target = target!!
+        target.bindTexture()
+        blitShader.sky("uSky")
         screen.draw()
         context.system.polygonMode = context.framebuffer.world.polygonMode
     }
@@ -325,6 +360,9 @@ class SkyRenderer(
         var skyEnd by uniform("uSkyEnd", 512.0f)
         var flags by uniform("uFlags", 0, NativeShader::setUInt)
     }
+
+    /** Copies the sky target's pixel at the fragment, read through uTextures */
+    class BlitShader(native: NativeShader) : Shader(native)
 
     private class OccluderShader(native: NativeShader) : Shader(native) {
         var matrix by uniform("uMatrix", Mat4f())

@@ -86,7 +86,6 @@ class ClientInformationTest {
         val blocks = session.profiles.block
         val chat = session.profiles.gui.chat
         val previous = blocks.viewDistance
-        manager.initSkins()
         session.drain()
         manager.reset()
         try {

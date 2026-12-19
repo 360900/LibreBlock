@@ -94,6 +94,7 @@ class OpenGlFramebuffer(
 
     fun bind() {
         check(state == FramebufferState.COMPLETE) { "Framebuffer is incomplete: $state" }
+        texture?.unbind()
         unsafeBind()
         system.viewport = scaled
     }
@@ -105,7 +106,7 @@ class OpenGlFramebuffer(
         if (colorFbo < 0) colorFbo = gl { glGenFramebuffers() }
         gl { glBindFramebuffer(GL_FRAMEBUFFER, colorFbo) }
         if (colorFboTexture != color.id) {
-            gl { glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, color.id, 0) }
+            attach(color)
             colorFboTexture = color.id
         }
         system.viewport = scaled
@@ -121,8 +122,10 @@ class OpenGlFramebuffer(
     }
 
     private fun attach(texture: OpenGlTextureAttachment) {
-        gl { glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture.id, 0) }
+        if (texture.array) gl { glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, texture.id, 0, 0) } else gl { glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture.id, 0) }
     }
+
+    override val textureUnit: Int get() = texture?.unit ?: -1
 
     private fun attach(depth: OpenGlDepthAttachment) {
         if (depth.asTexture) {

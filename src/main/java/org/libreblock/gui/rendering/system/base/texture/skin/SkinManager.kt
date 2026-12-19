@@ -65,12 +65,12 @@ class SkinManager(private val textures: TextureManager) {
 
     fun lookup(player: PlayerEntity, async: Boolean = true): SkinLookup {
         val uuid = player.uuid ?: return SkinLookup(default[null], CompletableFuture.completedFuture(null), true)
-        return SkinLookup(default[uuid], lookup(uuid, player.additional.properties?.textures, async), requireSecure(uuid))
+        return SkinLookup(default[uuid], lookup(uuid, player.skinProperties?.textures, async), requireSecure(uuid))
     }
 
     fun getSkin(player: PlayerEntity, properties: PlayerProperties? = null, async: Boolean = true): PlayerSkin? {
         val uuid = player.uuid ?: return default[null]
-        return SkinLookup(default[uuid], lookup(uuid, (properties ?: player.additional.properties)?.textures, async), requireSecure(uuid)).get()
+        return SkinLookup(default[uuid], lookup(uuid, (properties ?: player.skinProperties)?.textures, async), requireSecure(uuid)).get()
     }
 
     fun getSkin(uuid: UUID?, properties: PlayerProperties?, async: Boolean = true): PlayerSkin? {
