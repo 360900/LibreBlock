@@ -73,8 +73,11 @@ interface ServerPackDownloads {
 }
 
 interface ServerPackActivator {
-    /** Builds the server packs from [load] (manager order) and requests a client reload */
+    /** Builds the server packs from [load] (manager order) */
     fun activate(manager: ServerPackManager, load: List<ServerPackEntry>)
+
+    /** Requests the client reload of an activation, after the update that started it replied */
+    fun reload()
 
     /** Rebuilds the server packs after a failed client reload */
     fun rebuild(load: List<ServerPackEntry>)
@@ -180,7 +183,7 @@ class ServerPackManager(
             val binding = binding
             downloads.download(requests, { this.binding === binding }) { result -> executor { if (this.binding === binding) onBatch(batch, result) } }
         }
-        if (!downloading) checkActivation()
+        val activated = !downloading && checkActivation()
         val iterator = entries.iterator()
         while (iterator.hasNext()) {
             val entry = iterator.next()
@@ -189,6 +192,7 @@ class ServerPackManager(
             iterator.remove()
             reason.response?.let { reply(entry, it) }
         }
+        if (activated) activator.reload()
     }
 
     private fun onBatch(batch: List<ServerPackEntry>, result: BatchResult) {
@@ -207,8 +211,8 @@ class ServerPackManager(
         scheduleUpdate()
     }
 
-    private fun checkActivation() {
-        if (entries.any { it.activation == ActivationState.PENDING }) return
+    private fun checkActivation(): Boolean {
+        if (entries.any { it.activation == ActivationState.PENDING }) return false
         val load = ArrayList<ServerPackEntry>()
         val unload = ArrayList<ServerPackEntry>()
         var needed = false
@@ -228,11 +232,12 @@ class ServerPackManager(
                 entry.activation == ActivationState.ACTIVE -> load += entry
             }
         }
-        if (!needed) return
+        if (!needed) return false
         for (entry in load) if (entry.activation != ActivationState.ACTIVE) entry.activation = ActivationState.PENDING
         for (entry in unload) entry.activation = ActivationState.PENDING
         activation = Activation(load, unload)
         activator.activate(this, load)
+        return true
     }
 
     /** A successful client reload completed */

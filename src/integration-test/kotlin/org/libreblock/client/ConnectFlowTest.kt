@@ -1442,6 +1442,39 @@ class ConnectFlowTest {
         }
     }
 
+    /** A prompt answered on a connection without a server entry neither changes an earlier entry nor stops the next prompt. */
+    fun `a pack prompt without a server entry keeps prompting and leaves earlier entries`() = withClient { _, _ ->
+        awaitPacks()
+        val home = RunConfiguration.home
+        val temporary = Files.createTempDirectory("pack-entry")
+        RunConfiguration.home = temporary
+        val a = createPlaySession().apply { server = ServerData("A", "127.0.0.1") }
+        val b = createPlaySession()
+        try {
+            PackService.run {
+                PackService.bind(a)
+                PackService.handler.push(UUID.randomUUID(), "https://example.invalid/a.zip", "", true, null)
+                PackService.handler.decline()
+            }
+            awaitPacks()
+            assertEquals(a.server!!.resourcePackPolicy, ServerData.ResourcePackPolicy.PROMPT)
+            PackService.run {
+                PackService.bind(b)
+                PackService.handler.push(UUID.randomUUID(), "https://example.invalid/b.zip", "", false, null)
+                PackService.handler.accept()
+                PackService.handler.push(UUID.randomUUID(), "https://example.invalid/c.zip", "", false, null)
+            }
+            awaitPacks()
+            assertEquals(a.server!!.resourcePackPolicy, ServerData.ResourcePackPolicy.PROMPT)
+            assertNotNull(PackService.handler.prompt)
+        } finally {
+            PackService.leave(b, false)
+            awaitPacks()
+            RunConfiguration.home = home
+            temporary.toFile().deleteRecursively()
+        }
+    }
+
     /** Stop fences pack ownership before blocking on the renderer, so an old reload cannot apply or clear options. */
     fun `stop fences packs before blocking on the renderer`() = withClient { client, _ ->
         withChoicePack { _, options ->

@@ -15,9 +15,11 @@ package org.libreblock.client
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
+import de.bixilon.kutil.reflection.ReflectionUtil.field
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.MemoryAssetsManager
 import org.libreblock.assets.multi.PriorityAssetsManager
+import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.client.ClientTestUtil.asActive
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.key.KeyCodes
@@ -28,6 +30,7 @@ import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.prepareReload
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.events.input.MouseMoveEvent
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -39,6 +42,8 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.properties.LibreBlockPropertiesLoader
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
@@ -190,6 +195,89 @@ class LanguageAndPackReloadTest {
         }
     }
 
+    /**
+     * Runs a full resource reload on [assets] with the client and session language set to [client] and [sessionCode].
+     * The swap, the reload and the restore each happen within one render thread task, so no frame draws text with a language that is not loaded yet.
+     */
+    private fun reloadLanguages(context: RenderContext, assets: SessionAssetsManager, session: PlaySession, client: String, sessionCode: String) {
+        val environment = context.environment
+        val clientProfile = environment.profiles.eros.general
+        val previousClient = clientProfile.language
+        val previousSession = session.profiles.session.language
+        val previousAssets = session.assets
+        onPacks { PackService.bind(session) }
+        try {
+            fire(context) {
+                context.environment = environment.copy(assets = assets)
+                SESSION_ASSETS.set(session, assets)
+                clientProfile.language = client
+                session.profiles.session.language = sessionCode
+                val reload = context.prepareReload()
+                try {
+                    reload.prepare()
+                    reload.apply()
+                } finally {
+                    reload.close()
+                }
+            }
+            awaitFrames(context, 2)
+        } finally {
+            fire(context) {
+                clientProfile.language = previousClient
+                session.profiles.session.language = previousSession
+                SESSION_ASSETS.set(session, previousAssets)
+                context.environment = environment
+            }
+            PackService.leave(session, false)
+            onPacks {}
+        }
+    }
+
+    /** Runs [task] on the pack service and waits for it */
+    private fun onPacks(task: () -> Unit) {
+        val done = CountDownLatch(1)
+        PackService.run {
+            try {
+                task()
+            } finally {
+                done.countDown()
+            }
+        }
+        assertTrue(done.await(30, TimeUnit.SECONDS))
+    }
+
+    /** The context's assets with a language that has no translations on top */
+    private fun withMissingLanguage(context: RenderContext) = SessionAssetsManager(context.environment.assets.properties).apply {
+        this += MemoryAssetsManager().apply { push(minecraft("pack.mcmeta"), """{"language":{"zz_zz":{"name":"Z","region":"Z"}}}""") }
+        this += context.environment.assets
+    }
+
+    fun `missing translations for the client and the world open one error screen`() = runWithClient { context, gui, _ ->
+        val session = createSession()
+        val previous = session.language
+        try {
+            reloadLanguages(context, withMissingLanguage(context), session, "zz_zz", "zz_zz")
+            assertEquals(gui.gui.screens.count { it is LanguageErrorMenu }, 1)
+            assertSame(session.language, previous)
+        } finally {
+            fire(context) { gui.gui.clear() }
+            ScreenText.invalidate()
+        }
+    }
+
+    fun `missing translations only for the world open its error screen`() = runWithClient { context, gui, _ ->
+        val session = createSession()
+        val previous = session.language
+        try {
+            reloadLanguages(context, withMissingLanguage(context), session, "en_us", "zz_zz")
+            assertEquals(gui.gui.screens.count { it is LanguageErrorMenu }, 1)
+            assertSame(session.language, previous)
+        } finally {
+            fire(context) { gui.gui.clear() }
+            ScreenText.invalidate()
+        }
+    }
+
     fun `a pack reload rebuilds the textures`() = run { context, _ ->
         val textures = context.profile.textures
         val previous = textures.mipmaps
@@ -233,5 +321,9 @@ class LanguageAndPackReloadTest {
             check(!timeout.hasPassedNow()) { "Timed out waiting for $frames frames" }
             Thread.sleep(20)
         }
+    }
+
+    private companion object {
+        val SESSION_ASSETS = PlaySession::assets.field
     }
 }

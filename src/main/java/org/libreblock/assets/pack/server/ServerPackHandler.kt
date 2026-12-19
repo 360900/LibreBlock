@@ -50,8 +50,8 @@ interface ServerPackUi {
     /** Closes the connection synchronously with the given reason key */
     fun disconnect(reason: String)
 
-    /** Changes the server entry (if any; null keeps it) and saves the server list */
-    fun saveStatus(status: ServerPackStatus?) = Unit
+    /** Changes the server entry (if any; null keeps it), saves the server list and returns whether there was an entry */
+    fun saveStatus(status: ServerPackStatus?) = false
 
     /** Removes the download progress toast of the previous connection */
     fun dismissProgress() = Unit
@@ -97,10 +97,9 @@ class ServerPackHandler(val manager: ServerPackManager, var ui: ServerPackUi) {
         val prompt = this.prompt ?: return
         this.prompt = null
         ui.closePrompt()
-        status = ServerPackStatus.ENABLED
         manager.allow()
         pushAll(prompt.requests)
-        ui.saveStatus(status)
+        if (ui.saveStatus(ServerPackStatus.ENABLED)) status = ServerPackStatus.ENABLED
     }
 
     fun decline() {
@@ -115,9 +114,8 @@ class ServerPackHandler(val manager: ServerPackManager, var ui: ServerPackUi) {
             ui.saveStatus(null)
             return
         }
-        status = ServerPackStatus.DISABLED
         pushAll(prompt.requests)
-        ui.saveStatus(status)
+        if (ui.saveStatus(ServerPackStatus.DISABLED)) status = ServerPackStatus.DISABLED
     }
 
     fun pop(id: UUID?) {

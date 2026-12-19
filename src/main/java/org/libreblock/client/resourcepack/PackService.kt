@@ -62,7 +62,7 @@ object PackService {
     /** Finds the packs shipped in the asset store for a resources profile, by file name */
     var store: (ResourcesProfile) -> Map<String, Path> = { emptyMap() }
 
-    /** Reads the asset store's root `pack.mcmeta` for a resources profile */
+    /** Reads the asset store's root `pack.mcmeta` for a resources profile: null when it has none, throws when it can not be read */
     var storeRoot: (ResourcesProfile) -> ByteArray? = { null }
 
     @Volatile
@@ -80,7 +80,14 @@ object PackService {
     private var thread: Thread? = null
     private val executor = ProfilingSources.newSingleThreadExecutor("PackService") { Thread(it, "PackService").apply { isDaemon = true; thread = this } }
 
-    private fun vanilla(profile: ResourcesProfile?) = PackSources.vanilla(PackMetadata.vanilla(profile?.let(storeRoot) ?: PackSources.ownVanillaRoot(), PackSources.VANILLA_METADATA)) { throw IllegalStateException("The vanilla pack is opened by its assets manager") }
+    private fun vanillaRoot(profile: ResourcesProfile?) = try {
+        profile?.let(storeRoot) ?: PackSources.ownVanillaRoot()
+    } catch (error: Exception) {
+        Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not read the vanilla pack.mcmeta: $error" }
+        null
+    }
+
+    private fun vanilla(profile: ResourcesProfile?) = PackSources.vanilla(PackMetadata.vanilla(vanillaRoot(profile), PackSources.VANILLA_METADATA)) { throw IllegalStateException("The vanilla pack is opened by its assets manager") }
     val server = ServerPackSource()
     val repository = PackRepository(listOf(
         PackSourceProvider { consumer -> storeProfile.let { PackSources.builtIn(vanilla(it), builtInRoots, detector, it?.let(store) ?: emptyMap()) }.discover(consumer) },

@@ -57,6 +57,7 @@ class ServerPackManagerTest {
         var prompt: PackPrompt? = null
         var disconnect: String? = null
         var saved = mutableListOf<ServerPackStatus?>()
+        var entry = true
         override fun prompt(prompt: PackPrompt) {
             this.prompt = prompt
         }
@@ -70,8 +71,9 @@ class ServerPackManagerTest {
             handler.manager.replies = { _, _ -> }
         }
 
-        override fun saveStatus(status: ServerPackStatus?) {
+        override fun saveStatus(status: ServerPackStatus?): Boolean {
             saved += status
+            return entry
         }
     }
     private lateinit var handler: ServerPackHandler
@@ -131,6 +133,24 @@ class ServerPackManagerTest {
     }
 
     @Test
+    fun `without a server entry the next push prompts again`() {
+        setup(ServerPackStatus.PROMPT)
+        ui.entry = false
+        push(a)
+        handler.accept()
+        drain()
+        push(b)
+        assertEquals(listOf(b), ui.prompt?.requests?.map { it.id })
+        handler.decline()
+        drain()
+        replies.clear()
+        push(c)
+        assertEquals(listOf(c), ui.prompt?.requests?.map { it.id })
+        replies()
+        assertEquals(ServerPackStatus.PROMPT, handler.status)
+    }
+
+    @Test
     fun `disabled declines at once`() {
         setup(ServerPackStatus.DISABLED)
         push(a)
@@ -166,8 +186,9 @@ class ServerPackManagerTest {
                     previous(id, response)
                 }
             }
-            override fun saveStatus(status: ServerPackStatus?) {
+            override fun saveStatus(status: ServerPackStatus?): Boolean {
                 saved += status
+                return true
             }
         }
         manager = ServerPackManager(downloads, ServerPackReloads(source) { tasks += { manager.reloadSucceeded() } }) { tasks += it }
@@ -234,6 +255,35 @@ class ServerPackManagerTest {
         drain()
         replies(a to ACCEPTED, a to DOWNLOADED, b to DISCARDED, a to ACTIVATION_FAILED)
         assertEquals(emptyList<Any>(), source.packs)
+    }
+
+    @Test
+    fun `prompt replies go out before a reload in the same update reports applied`() {
+        manager = ServerPackManager(downloads, ServerPackReloads(source) { manager.reloadSucceeded() }) { tasks += it }
+        manager.replies = { id, response -> replies += Pair(id, response) }
+        manager.push(b, ServerPackDownload.validUrl("https://example.invalid/b.zip"), null)
+        manager.promptState = PromptState.ALLOWED
+        manager.pushLocal(a, TestPacks.zip(root / "a.zip", mapOf("pack.mcmeta" to TestPacks.META)))
+        manager.decline()
+        drain()
+        replies(a to ACCEPTED, b to DECLINED, a to APPLIED)
+    }
+
+    @Test
+    fun `activation failed and discarded replies go out before a reload in the same update reports applied`() {
+        manager = ServerPackManager(downloads, ServerPackReloads(source) { manager.reloadSucceeded() }) { tasks += it }
+        manager.replies = { id, response -> replies += Pair(id, response) }
+        manager.promptState = PromptState.ALLOWED
+        manager.pushLocal(a, TestPacks.zip(root / "a.zip", mapOf("pack.mcmeta" to TestPacks.META)))
+        drain()
+        replies(a to ACCEPTED, a to APPLIED)
+        manager.promptState = PromptState.PENDING
+        manager.pushLocal(b, TestPacks.zip(root / "b.zip", mapOf("pack.mcmeta" to TestPacks.META)))
+        manager.promptState = PromptState.ALLOWED
+        manager.pushLocal(c, TestPacks.zip(root / "c.zip", mapOf("x" to "")))
+        drain()
+        replies(c to ACCEPTED, b to DISCARDED, c to ACTIVATION_FAILED, a to APPLIED)
+        assertEquals(1, source.packs.size)
     }
 
     @Test

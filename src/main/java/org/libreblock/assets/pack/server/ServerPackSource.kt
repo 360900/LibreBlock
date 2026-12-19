@@ -49,8 +49,9 @@ class ServerPackReloads(private val source: ServerPackSource, private val reload
 
     override fun activate(manager: ServerPackManager, load: List<ServerPackEntry>) {
         source.packs = source.build(load) ?: source.build(manager.activationFailed()) ?: emptyList()
-        reload()
     }
+
+    override fun reload() = reload.invoke()
 
     override fun rebuild(load: List<ServerPackEntry>) {
         source.packs = source.build(load) ?: emptyList()

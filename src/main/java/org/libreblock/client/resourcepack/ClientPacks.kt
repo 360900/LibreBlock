@@ -154,11 +154,14 @@ class ClientPacks(private val client: Client) : ServerPackUi {
         session.terminate()
     }
 
-    override fun saveStatus(status: ServerPackStatus?) {
-        val server = PackService.session?.server ?: lastServer ?: return
-        if (!active) return
+    override fun saveStatus(status: ServerPackStatus?): Boolean {
+        val last = lastServer
+        lastServer = null
+        val server = last ?: PackService.session?.server ?: return false
+        if (!active) return false
         if (status != null) server.resourcePackPolicy = ResourcePackPolicy.of(status.accept)
         ServerList.saveSingle(server)
+        return true
     }
 
     private companion object {

@@ -20,8 +20,10 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.io.IOException
 import java.io.InputStream
+import java.net.IDN
 import java.net.ProxySelector
 import java.net.URI
+import java.net.URISyntaxException
 import java.net.URL
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -81,10 +83,76 @@ object ServerPackDownload {
 
     fun hash(hash: String?): String? = hash?.takeIf { HASH.matches(it) }?.lowercase(Locale.ROOT)
 
+    @Suppress("DEPRECATION")
     fun validUrl(url: String): URL? = try {
-        URI(url).toURL().takeIf { it.protocol == "http" || it.protocol == "https" }
+        URL(url).takeIf { it.protocol == "http" || it.protocol == "https" }
     } catch (error: Exception) {
         null
+    }
+
+    /**
+     * The request URI; characters a URI does not allow are quoted, valid escapes are kept and a non-ASCII host name is converted to ASCII.
+     * A host no request can be sent to is a [DownloadFailedException].
+     */
+    fun uri(url: URL): URI {
+        val direct = try {
+            url.toURI()
+        } catch (_: URISyntaxException) {
+            null
+        }
+        if (direct?.host != null) return direct
+        val result = StringBuilder(url.protocol).append("://")
+        url.userInfo?.let { result.append(quote(it, USER_INFO)).append('@') }
+        result.append(host(url.host))
+        if (url.port >= 0) result.append(':').append(url.port)
+        result.append(quote(url.path, PATH))
+        url.query?.let { result.append('?').append(quote(it, QUERY)) }
+        url.ref?.let { result.append('#').append(quote(it, QUERY)) }
+        val uri = try {
+            URI(result.toString())
+        } catch (error: URISyntaxException) {
+            throw DownloadFailedException("Invalid request URI $url: ${error.reason}")
+        }
+        if (uri.host == null) throw DownloadFailedException("Invalid host in $url")
+        return uri
+    }
+
+    /** [host] as a URI host: an IPv6 literal as it is, a name converted to ASCII */
+    private fun host(host: String): String {
+        if (host.startsWith('[')) return host
+        return try {
+            IDN.toASCII(host, IDN.ALLOW_UNASSIGNED)
+        } catch (error: IllegalArgumentException) {
+            throw DownloadFailedException("Invalid host $host: ${error.message}")
+        }
+    }
+
+    private const val SUB_DELIMITERS = "!$&'()*+,;="
+    private const val USER_INFO = "-._~$SUB_DELIMITERS:"
+    private const val PATH = "$USER_INFO@/"
+    private const val QUERY = "$PATH?"
+
+    private fun Char.isHex() = this in '0'..'9' || this in 'a'..'f' || this in 'A'..'F'
+
+    /** Quotes every character of [text] that is neither alphanumeric ASCII, in [allowed] nor part of a valid `%` escape */
+    private fun quote(text: String, allowed: String): String {
+        val result = StringBuilder(text.length)
+        var index = 0
+        while (index < text.length) {
+            val char = text[index]
+            when {
+                char in 'a'..'z' || char in 'A'..'Z' || char in '0'..'9' || char in allowed -> result.append(char)
+                char == '%' && index + 2 < text.length && text[index + 1].isHex() && text[index + 2].isHex() -> result.append(char)
+                else -> {
+                    val end = if (char.isHighSurrogate() && index + 1 < text.length && text[index + 1].isLowSurrogate()) index + 2 else index + 1
+                    for (byte in text.substring(index, end).toByteArray(Charsets.UTF_8)) result.append('%').append(String.format(Locale.ROOT, "%02X", byte.toInt() and 0xFF))
+                    index = end
+                    continue
+                }
+            }
+            index++
+        }
+        return result.toString()
     }
 
     fun headers(name: String, uuid: UUID, version: String, versionId: String) = linkedMapOf(
@@ -119,14 +187,12 @@ object ServerPackDownload {
 
     /** Copies [input] into [target], enforcing the size limit and reporting progress */
     fun copy(input: InputStream, target: Path, length: Long?, progress: DownloadProgress) {
-        if (length != null) {
-            progress.size(length)
-            if (length > SIZE_LIMIT) throw DownloadFailedException("Declared size $length above limit $SIZE_LIMIT")
-        }
         fun report(bytes: Long) {
             if (length != null) progress.message("download.pack.progress.percent", percent(bytes, length)) else progress.message("download.pack.progress.bytes", readableSize(bytes))
         }
+        length?.let(progress::size)
         report(0)
+        if (length != null && length > SIZE_LIMIT) throw DownloadFailedException("Declared size $length above limit $SIZE_LIMIT")
         Files.newOutputStream(target, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE).use { output ->
             val buffer = ByteArray(BUFFER)
             var total = 0L
@@ -214,7 +280,6 @@ class ServerPackDownloader(
         try {
             for ((index, request) in requests.withIndex()) {
                 fenced.title("download.pack.title", index + 1, requests.size)
-                fenced.message(null)
                 try {
                     files[request.id] = download(request, fenced, headers)
                 } catch (error: Cancelled) {
@@ -297,7 +362,7 @@ class ServerPackDownloader(
         private val CLIENT by lazy { HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).proxy(ProxySelector.getDefault()).build() }
 
         fun httpFetch(url: URL, headers: Map<String, String>): Pair<InputStream, Long?> {
-            val request = HttpRequest.newBuilder(url.toURI()).GET()
+            val request = HttpRequest.newBuilder(ServerPackDownload.uri(url)).GET()
             for ((key, value) in headers) {
                 if (key == "User-Agent") request.setHeader(key, value) else request.header(key, value)
             }

@@ -16,6 +16,7 @@ package org.libreblock.assets.pack.server
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -88,6 +89,38 @@ class ServerPackDownloadTest {
         assertEquals(url, ServerPackDownload.validUrl(url.toString()))
         assertNull(ServerPackDownload.validUrl("ftp://h/p.zip"))
         assertNull(ServerPackDownload.validUrl("not a url"))
+        val lenient = ServerPackDownload.validUrl("https://example.invalid/a b|{c}%.zip?x=%zz")!!
+        assertEquals("/a%20b%7C%7Bc%7D%25.zip", ServerPackDownload.uri(lenient).rawPath)
+        assertEquals("x=%25zz", ServerPackDownload.uri(lenient).rawQuery)
+        val escaped = ServerPackDownload.uri(ServerPackDownload.validUrl("https://u%41 v@example.invalid:8080/a%20b c/%e2%82%AC ü.zip?q=%41 %4#f r")!!)
+        assertEquals("u%41%20v", escaped.rawUserInfo)
+        assertEquals(8080, escaped.port)
+        assertEquals("/a%20b%20c/%e2%82%AC%20%C3%BC.zip", escaped.rawPath)
+        assertEquals("/a b c/€ ü.zip", escaped.path)
+        assertEquals("q=%41%20%254", escaped.rawQuery)
+        assertEquals("f%20r", escaped.rawFragment)
+        assertEquals(url.toURI(), ServerPackDownload.uri(url))
+    }
+
+    @Test
+    fun `request hosts are kept, converted or a download failure`() {
+        val ipv6 = ServerPackDownload.uri(ServerPackDownload.validUrl("http://[::1]:8080/a b.zip")!!)
+        assertEquals("[::1]", ipv6.host)
+        assertEquals(8080, ipv6.port)
+        assertEquals("/a%20b.zip", ipv6.rawPath)
+        assertEquals("[::1]", ServerPackDownload.uri(ServerPackDownload.validUrl("http://[::1]/a.zip")!!).host)
+        val zone = ServerPackDownload.uri(ServerPackDownload.validUrl("http://[fe80::1%eth0]/a b.zip")!!)
+        assertEquals("[fe80::1%eth0]", zone.host)
+        assertEquals("/a%20b.zip", zone.rawPath)
+        assertEquals("xn--tda.invalid", ServerPackDownload.uri(ServerPackDownload.validUrl("http://ü.invalid/a.zip")!!).host)
+        assertEquals("xn--tda.invalid", ServerPackDownload.uri(ServerPackDownload.validUrl("http://ü.invalid/a b.zip")!!).host)
+        for (malformed in listOf("http://a_b.invalid/a.zip", "http://a_b.invalid/a b.zip", "http://%zz/a.zip", "http://a%20b/a.zip", "http://a..b/a b.zip", "http://${"a".repeat(64)}.invalid/a b.zip", "http:///a b.zip", "http://u:p@/a.zip")) {
+            val parsed = ServerPackDownload.validUrl(malformed)
+            assertNotNull(parsed, malformed)
+            assertThrows(DownloadFailedException::class.java, { ServerPackDownload.uri(parsed!!) }, malformed)
+            assertThrows(DownloadFailedException::class.java, { ServerPackDownloader.httpFetch(parsed!!, emptyMap()) }, malformed)
+        }
+        for (rejected in listOf("http://exa mple.invalid/a.zip", "http://[::1/a.zip", "http://[zz]/a b.zip", "http://[::1]x/a.zip")) assertNull(ServerPackDownload.validUrl(rejected), rejected)
     }
 
     @Test
@@ -96,7 +129,7 @@ class ServerPackDownloadTest {
         ServerPackDownload.copy(ByteArrayInputStream(ByteArray(0)), target, ServerPackDownload.SIZE_LIMIT, Recorder())
         val recorder = Recorder()
         assertThrows(DownloadFailedException::class.java) { ServerPackDownload.copy(ByteArrayInputStream(ByteArray(0)), target, ServerPackDownload.SIZE_LIMIT + 1, recorder) }
-        assertEquals(listOf("size ${ServerPackDownload.SIZE_LIMIT + 1}"), recorder.events)
+        assertEquals(listOf("size ${ServerPackDownload.SIZE_LIMIT + 1}", "message download.pack.progress.percent 0"), recorder.events)
         assertThrows(ArithmeticException::class.java) { ServerPackDownload.copy(ByteArrayInputStream(ByteArray(0)), target, 0, Recorder()) }
     }
 
@@ -197,6 +230,18 @@ class ServerPackDownloadTest {
         val title = ToastText("download.pack.title", listOf(1, 1))
         assertEquals(listOf(title to null) + listOf(0L, 50L, 100L).map { title to ToastText("download.pack.progress.percent", listOf(it)) }, shown)
         assertEquals(1, hidden)
+    }
+
+    @Test
+    fun `a request start keeps the previous message`() {
+        val shown = mutableListOf<Pair<ToastText, ToastText?>>()
+        val data = ByteArray(1)
+        val downloader = ServerPackDownloader(root, { emptyMap() }, { ToastProgress({ title, message -> shown += title to message }) {} }) { _, _ -> Pair(ByteArrayInputStream(data), data.size.toLong()) }
+        downloader.downloadBatch(listOf(DownloadRequest(id, url, null), DownloadRequest(UUID(0, 2), url, null)))
+        val percents = listOf(0L, 100L).map { ToastText("download.pack.progress.percent", listOf(it)) }
+        val first = ToastText("download.pack.title", listOf(1, 2))
+        val second = ToastText("download.pack.title", listOf(2, 2))
+        assertEquals(listOf(first to null) + percents.map { first to it } + (second to percents[1]) + percents.map { second to it }, shown)
     }
 
     @Test

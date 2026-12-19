@@ -14,6 +14,7 @@
 package org.libreblock.assets.minecraft.index
 
 import org.libreblock.assets.properties.version.AssetsVersionProperties
+import org.libreblock.assets.properties.version.AssetsVersionProperty
 import org.libreblock.assets.util.AssetsOptions
 import org.libreblock.assets.util.FileAssetsTypes
 import org.libreblock.assets.util.FileAssetsUtil
@@ -107,34 +108,31 @@ object IndexPacks {
         return base
     }
 
-    private fun listing(profile: ResourcesProfile): Listing? {
-        if (profile.assets.disableIndexAssets) return null
-        val property = AssetsVersionProperties.latest?.let { AssetsVersionProperties[it] } ?: return null
-        return try {
-            cache?.takeIf { it.index == property.indexHash } ?: IndexAssetsManager.objects(profile, property.indexVersion, property.indexHash).let { objects ->
-                Listing(property.indexHash, packs(objects), (objects[META] as? Map<*, *>)?.get("hash")?.toString())
-            }.also { cache = it }
-        } catch (error: Exception) {
-            Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not read the asset store's pack list: $error" }
-            null
-        }
+    /** The listing of the index of [property]; null without index assets, throws when the index can not be read */
+    private fun listing(profile: ResourcesProfile, property: AssetsVersionProperty?): Listing? {
+        if (profile.assets.disableIndexAssets || property == null) return null
+        cache?.takeIf { it.index == property.indexHash }?.let { return it }
+        val objects = IndexAssetsManager.objects(profile, property.indexVersion, property.indexHash)
+        return Listing(property.indexHash, packs(objects), (objects[META] as? Map<*, *>)?.get("hash")?.toString()).also { cache = it }
     }
 
-    /** The asset store's root `pack.mcmeta` for the latest assets version; null when it is missing or can not be read */
+    private fun latest() = AssetsVersionProperties.latest?.let { AssetsVersionProperties[it] }
+
+    /** The asset store's root `pack.mcmeta` for the latest assets version; null when there is none, throws when it or the index can not be read */
     fun root(profile: ResourcesProfile): ByteArray? {
-        val hash = listing(profile)?.root ?: return null
-        return try {
-            IndexAssetsManager.download(profile, hash, FileAssetsTypes.GAME)
-            FileAssetsUtil.read(hash, FileAssetsTypes.GAME, verify = profile.verify)
-        } catch (error: Exception) {
-            Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not read the asset store's pack.mcmeta: $error" }
-            null
-        }
+        val hash = listing(profile, latest())?.root ?: return null
+        IndexAssetsManager.download(profile, hash, FileAssetsTypes.GAME)
+        return FileAssetsUtil.read(hash, FileAssetsTypes.GAME, verify = profile.verify)
     }
 
     /** File name to file of the asset store's packs for the latest assets version; empty without index assets or when the index can not be read */
     fun files(profile: ResourcesProfile): Map<String, Path> {
-        val listing = listing(profile) ?: return emptyMap()
+        val listing = try {
+            listing(profile, latest())
+        } catch (error: Exception) {
+            Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not read the asset store's pack list: $error" }
+            null
+        } ?: return emptyMap()
         return files(listing.packs, AssetsOptions.path / "resourcepacks" / listing.index, zip = { hash ->
             IndexAssetsManager.download(profile, hash, FileAssetsTypes.GAME, compress = false)
             PathUtil.getAssetsPath(hash, FileAssetsTypes.GAME)

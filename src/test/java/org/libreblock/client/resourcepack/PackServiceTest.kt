@@ -20,9 +20,12 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.libreblock.assets.minecraft.index.IndexPacks
+import org.libreblock.assets.minecraft.index.TestIndexStore
 import org.libreblock.assets.pack.PackSource
 import org.libreblock.assets.pack.PackSources
 import org.libreblock.assets.pack.TestPacks
+import org.libreblock.assets.util.AssetsOptions
 import org.libreblock.config.options.GameOptions
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.SelectedProfiles
@@ -82,6 +85,32 @@ class PackServiceTest {
     fun `the vanilla pack metadata falls back to the own root file`() {
         PackService.refresh()
         assertEquals("English", PackService.repository["vanilla"]!!.metadata.languages["en_us"]?.name)
+    }
+
+    @Test
+    fun `an unreadable asset store pack mcmeta or index gives the built-in metadata`() {
+        val storeField = PackService::class.java.getDeclaredField("storeProfile").apply { isAccessible = true }
+        val previousStore = storeField.get(PackService)
+        val previousRoot = PackService.storeRoot
+        val previousPath = AssetsOptions.path
+        val assets = Files.createTempDirectory("libreblock-pack-store")
+        try {
+            AssetsOptions.path = assets
+            storeField.set(PackService, TestIndexStore.offline(assets))
+            for (property in listOf(TestIndexStore.unreadableRoot(), TestIndexStore.missingIndex())) {
+                PackService.storeRoot = { TestIndexStore.latest(property) { IndexPacks.root(it) } }
+                PackService.refresh()
+                assertEquals(PackSources.VANILLA_METADATA.languages, PackService.repository["vanilla"]!!.metadata.languages)
+            }
+            PackService.storeRoot = { TestIndexStore.latest(null) { IndexPacks.root(it) } }
+            PackService.refresh()
+            assertEquals("English", PackService.repository["vanilla"]!!.metadata.languages["en_us"]?.name)
+        } finally {
+            storeField.set(PackService, previousStore)
+            PackService.storeRoot = previousRoot
+            AssetsOptions.path = previousPath
+            assets.toFile().deleteRecursively()
+        }
     }
 
     private fun profiles() = SelectedProfiles(

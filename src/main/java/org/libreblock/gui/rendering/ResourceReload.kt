@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering
 
+import org.libreblock.client.Client
 import org.libreblock.client.notifications.PeriodicNotifications
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.client.resourcepack.ReloadPipeline
@@ -34,6 +35,7 @@ import org.libreblock.gui.rendering.sky.SkyRenderer
 import org.libreblock.gui.rendering.sky.clouds.CloudRenderer
 import org.libreblock.gui.rendering.textures.atlas.AtlasStitcher
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
+import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.concurrent.atomic.AtomicReference
 
 /** The ordered resource reload: every step prepares off the render thread, then applies in order on it. */
@@ -57,6 +59,19 @@ class ResourceReload internal constructor(
 }
 
 private class SessionLanguage(val language: Translator?, val missing: String?, val previous: Translator?)
+
+/** The client language, then the session's; a code without translations keeps the previous language and shows one error screen */
+private fun applyLanguages(client: Client?, clientLoad: ScreenText.ClientLoad, session: PlaySession?, sessionLoad: SessionLanguage?) {
+    ScreenText.applyClient(clientLoad)
+    if (session == null || sessionLoad == null) return
+    val missing = sessionLoad.missing
+    if (missing == null) {
+        sessionLoad.language?.let { session.language = it }
+    } else if (clientLoad.missing == null) {
+        val previous = sessionLoad.previous ?: LanguageUtil.loadBuiltin(session.assets)
+        client?.openScreen { LanguageErrorMenu.open(it, previous, missing) }
+    }
+}
 
 fun RenderContext.prepareReload(fonts: RenderContext.PreparedFonts? = null): ResourceReload {
     val context = this
@@ -90,16 +105,7 @@ fun RenderContext.prepareReload(fonts: RenderContext.PreparedFonts? = null): Res
             Pair(sessionLoad, ScreenText.prepareClient(assets, clientCode, previousClientLanguage))
         }) { (sessionLoad, clientLoad) ->
             ScreenText.invalidate()
-            ScreenText.applyClient(clientLoad)
-            if (sessionLoad != null && session != null) {
-                val missing = sessionLoad.missing
-                if (missing != null) {
-                    val previous = sessionLoad.previous ?: LanguageUtil.loadBuiltin(session.assets)
-                    client?.openScreen { LanguageErrorMenu.open(it, previous, missing) }
-                } else if (sessionLoad.language != null) {
-                    session.language = sessionLoad.language
-                }
-            }
+            applyLanguages(client, clientLoad, session, sessionLoad)
             if (session != null && session.world.loaded) session.player.items.creative.search.reload(session)
         },
         pipeline.step({ Unit }) { context.reloadRegisteredTextures(preparedAtlases.get()) },
