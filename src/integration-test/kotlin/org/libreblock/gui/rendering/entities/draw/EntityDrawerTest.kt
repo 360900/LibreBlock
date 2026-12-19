@@ -183,6 +183,15 @@ class EntityDrawerTest {
         assertEquals(drawer[EntityLayer.Translucent], listOf(first.drawable, second.drawable))
     }
 
+    fun `shadows draw in entity order whatever their distance`() {
+        val drawer = create()
+        val far = drawer.feature(EntityLayer.Shadow, distance = 5.0, collect = false)
+        val near = drawer.feature(EntityLayer.Shadow, distance = 0.0)
+        far.collect(drawer)
+        drawer.prepare()
+        assertEquals(drawer[EntityLayer.Shadow], listOf(far.drawable, near.drawable))
+    }
+
     fun `items and blocks of a glowing entity are outlined`() {
         val drawer = create()
         val renderer = drawer.feature(EntityLayer.Opaque)

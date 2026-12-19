@@ -46,6 +46,7 @@ interface EntityLayer : RenderLayer {
         override val settings = TranslucentLayer.settings.copy(depthMask = false)
         override val priority: Int get() = TranslucentLayer.priority - 2
         override val transparency get() = LayerTransparency.TRANSLUCENT
+        override val sort get() = EntitySortOrders.SUBMISSION
     }
 
     object Translucent : EntityLayer {
@@ -77,6 +78,7 @@ interface EntityLayer : RenderLayer {
     enum class EntitySortOrders(val sign: Int) {
         NEAREST_FIRST(+1),
         FURTHEST_FIRST(-1),
+        SUBMISSION(0),
     }
 
     companion object {

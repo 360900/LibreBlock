@@ -194,7 +194,7 @@ class RenderContext(
 
     fun extractFirstPerson() {
         val session = session
-        firstPerson = if (session != null && advancingGameTime && session.world.loaded && session.load.tracker == null) {
+        firstPerson = if (session != null && advancingGameTime && reloadDone && session.world.loaded && session.load.tracker == null) {
             val player = session.player
             val partial = player.renderInfo.partial()
             FirstPersonState(partial, EntityLight.light(player, partial, session.world::getLight))

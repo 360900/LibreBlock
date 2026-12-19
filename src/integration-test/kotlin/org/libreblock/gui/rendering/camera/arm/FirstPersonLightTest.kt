@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.camera.arm
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.Poses
@@ -50,6 +51,7 @@ import org.libreblock.util.KUtil.startInit
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.*
@@ -217,6 +219,7 @@ class FirstPersonLightTest {
     fun `first person state is built during extraction and cleared when skipped`() {
         val context = EntityRendererTestUtil.createContext()
         context.advancingGameTime = true
+        context::reloadDone.forceSet(true)
         val session = context.requireSession()
         session.world.loaded = true
         val player = session.player
@@ -236,6 +239,13 @@ class FirstPersonLightTest {
         session.world.loaded = false
         context.extractFirstPerson()
         assertNull(context.firstPerson)
+        session.world.loaded = true
+        context::reloadDone.forceSet(false)
+        context.extractFirstPerson()
+        assertNull(context.firstPerson)
+        context::reloadDone.forceSet(true)
+        context.extractFirstPerson()
+        assertNotNull(context.firstPerson)
     }
 
     fun `spectator draws no hand`() {
