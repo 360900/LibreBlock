@@ -70,6 +70,7 @@ class SessionTicker(private val session: PlaySession) {
     private val entities = Runnable {
         session.world.entities.tick()
         session.world.chunks.tick()
+        session.player.physics().sendMovement()
     }
 
     private val audio = Runnable {

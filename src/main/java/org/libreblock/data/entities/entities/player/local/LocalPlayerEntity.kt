@@ -136,10 +136,6 @@ class LocalPlayerEntity(
 
     override var pose: Poses? = Poses.STANDING
 
-
-    override val hasGravity: Boolean
-        get() = !abilities.flying
-
     /** entity/mob-tick-gaps 2. */
     override fun canSprintParticle() = super.canSprintParticle() && !abilities.flying
 

@@ -21,6 +21,7 @@ import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.Poses
+import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.damage.DamageSource
 import org.libreblock.data.entities.entities.AgeableMob
@@ -91,8 +92,15 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.gui.rendering.entities.renderer.boss.EnderDragonModel
 import org.libreblock.gui.rendering.entities.renderer.boss.EnderDragonRenderer
+import org.libreblock.data.physics.spec.MovementSpecUtil.packets
+import org.libreblock.data.physics.spec.MovementSpecUtil.spawn
+import org.libreblock.data.physics.spec.MovementSpecUtil.state
 import org.libreblock.physics.VanillaMath
+import org.libreblock.protocol.packets.c2s.play.entity.move.PositionC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.move.PositionRotationC2SP
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.tick.SessionTicker
+import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.tags.Tag
@@ -860,6 +868,74 @@ class MobClientTicksTest {
         assertTrue(top.physics.position.y > 65.0)
         assertEquals(ghost.physics.position.y, 65.0)
         assertEquals(side.physics.position.y, 63.5)
+    }
+
+    /** The session ticker sends the movement packets after the entity ticks, so they carry a push from an entity ticked after the player. */
+    fun `movement packets go out after every entity tick`() {
+        val (session, _) = session(1)
+        val shulker = spawn<Shulker>(session, "shulker", Vec3d(0.5, 64.0, 0.5))
+        val player = session.spawn(y = 65.0)
+        session.packets()
+        player.forceTick()
+        assertTrue(session.packets().none { it is PositionC2SP || it is PositionRotationC2SP })
+        // the player already ticked: the client tick skips it and only ticks the shulker, which still pushes it
+        player.removed = true
+        shulker.set("SHULKER_PEEK", 100.toByte())
+        try {
+            clientTick(session)
+        } finally {
+            player.removed = false
+        }
+        val pushed = player.physics.position.y
+        assertTrue(pushed > 65.0)
+        val sent = session.packets().mapNotNull { (it as? PositionC2SP)?.position ?: (it as? PositionRotationC2SP)?.position }.single()
+        assertEquals(sent.y, pushed)
+    }
+
+    /** The entity and block entity ticks run on worker threads; the movement send waits for the slowest of them. */
+    fun `movement packets wait for slow entity and block entity ticks`() {
+        val (session, _) = session(1)
+        val player = session.spawn(y = 65.0)
+        player.forceTick()
+        session.packets()
+        val slow = object : Projectile(session, session.registries.entityType[minecraft("snowball")]!!, EntityData(session), Vec3d(0.5, 64.0, 0.5), EntityRotation.EMPTY) {
+            override fun tick() {
+                Thread.sleep(200)
+                player.forceTeleport(Vec3d(0.5, 70.0, 0.5))
+            }
+        }
+        slow.init()
+        session.world.entities.add(null, null, slow)
+        val position = BlockPosition(1, 64, 1)
+        val state = session.state("stone")
+        session.world[position] = state
+        session.world.chunks[position.chunkPosition]!![position.sectionHeight]!!.entities[position.inSectionPosition] = object : BlockEntity(session, position, state) {
+            override fun tick() {
+                Thread.sleep(200)
+                player.forceTeleport(Vec3d(3.5, player.physics.position.y, 0.5))
+            }
+        }
+        // the player already ticked: the client tick skips it, so only the slow ticks move it
+        player.removed = true
+        try {
+            clientTick(session)
+        } finally {
+            player.removed = false
+        }
+        val sent = session.packets().mapNotNull { (it as? PositionC2SP)?.position ?: (it as? PositionRotationC2SP)?.position }.single()
+        assertEquals(sent, Vec3d(3.5, 70.0, 0.5))
+    }
+
+    /** One client tick through the session ticker's own task list. */
+    private fun clientTick(session: PlaySession) {
+        val ticker = SessionTicker(session).apply { init() }
+        val paused = TickTimer.GAME.paused
+        try {
+            TickTimer.GAME.paused = false
+            SessionTicker::class.java.getDeclaredMethod("tick").apply { isAccessible = true }.invoke(ticker)
+        } finally {
+            TickTimer.GAME.paused = paused
+        }
     }
 
     fun `phantom flap sound ignores the silent flag`() {

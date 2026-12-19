@@ -14,6 +14,7 @@
 package org.libreblock.data.world.ambient
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.enums.inline.enums.IntInlineEnumSet
 import org.libreblock.assets.IntegratedAssets
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.builtin.CorePackTable
@@ -21,16 +22,20 @@ import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.EndGatewayBlockEntity
 import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.registries.biomes.BiomePrecipitation
+import org.libreblock.data.registries.blocks.TestBlocks
 import org.libreblock.data.registries.blocks.properties.Attachments
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.Halves
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.building.SlabBlock
 import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.misc.event.world.LevelEventTestUtil
 import org.libreblock.data.registries.particle.ParticleType
+import org.libreblock.data.registries.particle.data.CodecParticleData
 import org.libreblock.data.registries.particle.data.DustParticleData
+import org.libreblock.data.text.formatting.color.RGBColor.Companion.rgb
 import org.libreblock.data.world.environment.AttributeMap
 import org.libreblock.data.world.environment.DimensionEnvironment
 import org.libreblock.data.world.WorldTestUtil.initialize
@@ -39,6 +44,9 @@ import org.libreblock.data.world.biome.source.DummyBiomeSource
 import org.libreblock.data.world.environment.EnvironmentInput
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.weather.WorldWeather
+import org.libreblock.gui.rendering.tint.TintProvider
+import org.libreblock.gui.rendering.tint.TintProviderFlags
+import org.libreblock.gui.rendering.tint.TintedBlock
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.libreblock.tags.MinecraftTagTypes
@@ -223,6 +231,32 @@ class AmbientDisplayTest {
         val dry = Scripted(0)
         BlockEmitters.emit(AmbientEmit(session, origin, leaves, dry))
         assertEquals(dry.draws, 0)
+    }
+
+    fun `falling leaves use the blended block tint`() {
+        val (session, particles) = session()
+        val provider = object : TintProvider {
+            override val flags = IntInlineEnumSet<TintProviderFlags>()
+            override fun getBlockTint(state: BlockState, biome: Biome?, position: BlockPosition, tintIndex: Int) = (if (position.x >= 0) 0xFF0000 else 0x000000).rgb()
+        }
+        val block = object : TestBlocks.TestBlock(minecraft("oak_leaves")), TintedBlock {
+            override val tintProvider = provider
+        }
+        val leaves = BlockState(block, emptyMap(), BlockStateFlags.of(block))
+        session.world[origin] = leaves
+        val blending = session.profiles.rendering.biome.blending
+        val previous = blending.enabled to blending.radius
+        try {
+            blending.enabled = true
+            blending.radius = 2
+            BlockEmitters.emit(AmbientEmit(session, origin, leaves, Scripted(0.0f)))
+        } finally {
+            blending.enabled = previous.first
+            blending.radius = previous.second
+        }
+        val spawn = particles.spawns.single()
+        assertEquals(spawn.type, minecraft("tinted_leaves"))
+        assertEquals((spawn.data as CodecParticleData).values["color"] as Int and 0xFFFFFF, 0x990000)
     }
 
     fun `lightning rod thunder threshold boundary`() {
@@ -429,7 +463,7 @@ class AmbientDisplayTest {
     private companion object {
         val PARTICLES = listOf(
             "copper_fire_flame", "dust", "dripping_water", "dripping_lava", "lava", "underwater", "falling_spore_blossom", "spore_blossom_air",
-            "firefly", "crimson_spore", "white_ash", "block_marker", "falling_dust",
+            "firefly", "crimson_spore", "white_ash", "block_marker", "falling_dust", "tinted_leaves",
         )
     }
 }

@@ -40,6 +40,7 @@ import org.libreblock.data.world.environment.Precipitation
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.gui.rendering.tint.TintedBlock
+import org.libreblock.gui.rendering.tint.sampler.BiomeTintCache
 import java.util.Random
 import kotlin.math.abs
 import kotlin.math.floor
@@ -189,7 +190,12 @@ object BlockEmitters {
     private fun leafTint(emit: AmbientEmit): Int {
         val state = emit.state ?: return -1
         val provider = (state.block as? TintedBlock)?.tintProvider ?: return -1
-        return provider.getBlockTint(state, emit.session.world.biomes.lookup(emit.position), emit.position, 0).rgb
+        val blending = emit.session.profiles.rendering.biome.blending
+        val biomes = emit.session.world.biomes
+        return BiomeTintCache.blend(if (blending.enabled) blending.radius.coerceIn(0, 7) else 0, emit.position.x, emit.position.y, emit.position.z) { x, y, z ->
+            val position = BlockPosition(x, y, z)
+            provider.getBlockTint(state, biomes.lookup(position), position, 0).rgb
+        }
     }
 
     private fun rainsAt(emit: AmbientEmit, position: BlockPosition): Boolean {

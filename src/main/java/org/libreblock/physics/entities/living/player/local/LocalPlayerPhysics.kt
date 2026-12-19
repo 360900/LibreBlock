@@ -60,6 +60,7 @@ import kotlin.math.sqrt
 class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerEntity>(entity), SneakAdjuster, ClimbablePhysics, ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
     val sender = MovementPacketSender(this)
+    private var ticked = false
 
     override val fluidPushable: Boolean get() = !entity.abilities.flying
     override val canJumpOrSwim: Boolean get() = !entity.abilities.flying
@@ -110,6 +111,12 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
         if (wasEyeInWater != wasUnderwater) entity.sounds.underwater(wasEyeInWater)
         super.tick()
         updatePose()
+        ticked = true
+    }
+
+    fun sendMovement() {
+        if (!ticked) return
+        ticked = false
         sender.tick()
     }
 

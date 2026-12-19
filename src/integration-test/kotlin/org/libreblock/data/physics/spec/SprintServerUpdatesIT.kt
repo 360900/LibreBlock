@@ -97,7 +97,7 @@ class SprintServerUpdatesIT {
 
     /** One client tick; the sprint commands sent in it. */
     private fun LocalPlayerEntity.step(): List<EntityActions> {
-        tick()
+        tick(1)
         return session.packets().filterIsInstance<EntityActionC2SP>().map { it.action }.filter { it == EntityActions.START_SPRINTING || it == EntityActions.STOP_SPRINTING }
     }
 

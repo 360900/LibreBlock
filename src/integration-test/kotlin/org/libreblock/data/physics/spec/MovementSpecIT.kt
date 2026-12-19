@@ -312,6 +312,15 @@ class MovementSpecIT {
         player.velocity(0.0, 0.9016, 0.0)
     }
 
+    fun `29 and 76 flying keeps the effective gravity for the landing bounce`() {
+        val session = world()
+        val player = session.spawn()
+        player.abilities = player.abilities.copy(allowFly = true, flying = true)
+        assertEquals(player.physics().getEffectiveGravity(-0.05), 0.08, 1.0E-9)
+        assertEquals(player.physics().getRestitution(session.state("slime_block"), true, -0.05), 0.0)
+        assertEquals(player.physics().getRestitution(session.state("slime_block"), true, -0.09), 1.0)
+    }
+
     fun `22 bed landing`() {
         val session = world()
         session[0, 63, 0] = session.state("red_bed")
@@ -449,7 +458,7 @@ class MovementSpecIT {
     fun `47 sprint command`() {
         val player = world().spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true, input = PlayerMovementInput(forward = true, sprint = true))
         player.session.packets()
-        player.tick()
+        player.tick(1)
         val packets = player.session.packets()
         assertTrue(packets.any { it is EntityActionC2SP && it.action == EntityActionC2SP.EntityActions.START_SPRINTING && it.entityId == player.id }, packets.toString())
         assertTrue(packets.indexOfFirst { it is VehicleInputC2SP } < packets.indexOfFirst { it is EntityActionC2SP })
@@ -457,13 +466,13 @@ class MovementSpecIT {
 
     fun `49 and 50 position threshold`() {
         val player = world().spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true)
-        player.tick()
+        player.tick(1)
         player.session.packets()
         player.forceTeleport(player.physics().position + Vec3d(0.0001, 0.0, 0.0))
-        player.tick()
+        player.tick(1)
         assertFalse(player.session.packets().any { it is PositionC2SP || it is PositionRotationC2SP })
         player.forceTeleport(player.physics().position + Vec3d(0.0003, 0.0, 0.0))
-        player.tick()
+        player.tick(1)
         assertTrue(player.session.packets().any { it is PositionC2SP })
     }
 
@@ -867,10 +876,10 @@ class MovementSpecIT {
 
     fun `84 rotation correction is still reported by the regular send`() {
         val player = world().spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true)
-        player.tick()
+        player.tick(1)
         player.session.packets()
         player.forceRotate(EntityRotation(10.0f, 0.0f))
-        player.tick()
+        player.tick(1)
         val packets = player.session.packets()
         assertTrue(packets.any { it is RotationC2SP && it.rotation.yaw == 10.0f || it is PositionRotationC2SP && it.rotation.yaw == 10.0f }, packets.toString())
     }
@@ -1324,14 +1333,14 @@ class MovementSpecIT {
         val controls = player.session.profiles.controls
         try {
             controls.autoJump = false
-            player.tick()
+            player.tick(1)
             player.session.camera.entity = LocalPlayerEntity(player.session.account, player.session, SignatureKeyManagement(player.session, player.session.account))
             controls.autoJump = true
-            player.tick()
+            player.tick(1)
             assertTrue(player.session.camera.entity !== player)
             assertFalse(player.physics().autoJump)
             player.session.camera.entity = player
-            player.tick()
+            player.tick(1)
             assertTrue(player.physics().autoJump)
         } finally {
             controls.autoJump = false

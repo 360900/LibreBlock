@@ -191,7 +191,7 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
 
     private fun clipFluidBox(box: AABB): AABB? {
         val vehicle = physics.entity.attachment.vehicle
-        if (vehicle is Boat && !vehicle.physics().isUnderwater) {
+        if (vehicle is Boat && vehicle.physics.submersion.eye !is WaterFluid) {
             val boatBox = vehicle.physics.aabb ?: return box
             if (boatBox.max.y >= box.max.y) return null
             if (boatBox.max.y > box.min.y) {

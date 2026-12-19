@@ -65,7 +65,10 @@ object MovementSpecUtil {
     }
 
     fun LocalPlayerEntity.tick(count: Int = 1) {
-        for (i in 0 until count) forceTick()
+        for (i in 0 until count) {
+            forceTick()
+            physics().sendMovement()
+        }
     }
 
     fun LocalPlayerEntity.position(x: Double, y: Double, z: Double, margin: Double = 1.0E-6) {

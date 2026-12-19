@@ -304,6 +304,21 @@ class VehiclesSpecIT {
         assertTrue(player.physics().inWater)
     }
 
+    /** The clip follows the boat's own eye, not its water location state. */
+    fun `boat fluid shielding follows the boat's eye`() {
+        val session = world(floor = false)
+        session.world.fill(BlockPosition(-2, 62, -2), BlockPosition(2, 62, 2), session.state("water"))
+        val boat = session.spawnEntity("oak_boat", Vec3d(0.5, 63.0, 0.5)) as Boat
+        boat.physics().location = Boat.BoatLocations.SUBMERGED
+        boat.physics.submersion.tick()
+        assertNull(boat.physics.submersion.eye)
+        val player = session.spawn(0.5, 62.5875, 0.5)
+        player.attachment.vehicle = boat
+
+        player.physics().submersion.tick()
+        assertFalse(player.physics().inWater)
+    }
+
     fun `7 chest boat passenger placement at yaw 90`() {
         val session = world()
         val player = session.spawn()
