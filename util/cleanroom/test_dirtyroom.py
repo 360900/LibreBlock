@@ -29,6 +29,7 @@ class AgentTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.dirty = Path(temp.name)
         self.enterContext(mock.patch.object(dirtyroom, "DIRTY", self.dirty))
+        self.enterContext(mock.patch.object(dirtyroom, "FALLBACKS", self.dirty / "fallback-models"))
         self.enterContext(mock.patch.dict(os.environ, {"LIBREBLOCK_AGENT_MODEL": "provider/model", "LIBREBLOCK_FALLBACK_MODEL": ""}))
         self.drafts = {spec: self.dirty / "drafts" / f"{spec}.md" for spec in ("a/reviewed", "b/revised")}
         for spec, path in self.drafts.items():
@@ -112,6 +113,16 @@ class AgentTest(unittest.TestCase):
             dirtyroom.agent("clean", "impl-x", Path("brief.md"))
         self.assertEqual(end.exception.code, 0)
         self.assertEqual([call.args[2] for call in runs.call_args_list], [dirtyroom.ROTATION[0], dirtyroom.ROTATION[0], dirtyroom.LAST_RESORT[0]])  # a rerun, then the next model
+
+    def test_fallback_chain_skips_limited_models_and_stops_after_the_last(self):
+        self.enterContext(mock.patch.object(dirtyroom, "LIMITS", self.dirty / "limits.json"))
+        (self.dirty / "fallback-models").write_text("b/y#max\nc/z#max\n")
+        dirtyroom.mark_limited("b/y#max", 1e10)
+        runs = mock.MagicMock(side_effect=[(1, 1e10, False), (1, 1e10, False)])
+        with mock.patch.object(dirtyroom, "run_clean", runs), self.assertRaises(SystemExit) as end, redirect_stderr(io.StringIO()):
+            dirtyroom.agent("clean", "impl-x", Path("brief.md"))
+        self.assertEqual(end.exception.code, dirtyroom.EX_TEMPFAIL)
+        self.assertEqual([call.args[2] for call in runs.call_args_list], ["provider/model", "c/z#max"])
 
     def test_run_opencode_stops_a_hung_run(self):
         with mock.patch.object(dirtyroom, "IDLE", 1):

@@ -47,6 +47,7 @@ ROTATION = (OPENCODE["model"],)
 LAST_RESORT = ()
 GATES = (*ROTATION, "claude-agent/opus", "claude-opus-5-5")  # include past approvals
 CURRENT = LIMITS.parent / "agent-model"
+FALLBACKS = LIMITS.parent / "fallback-models"  # machine-local, read per run: no fleet restart to change it
 IDLE = 5400  # seconds without an opencode event after which a run counts as hung
 TRANSIENT = re.compile(r"database is locked|Failed to execute statement|no events for \d+ min")  # failures worth rerunning as is
 RETRIES = 5
@@ -279,10 +280,16 @@ def clean_opencode(model: str, name: str, tree: Path, env: dict[str, str]) -> tu
     return command, env | ({"OPENCODE_CONFIG_CONTENT": json.dumps(providers)} if (providers := user_providers()) else {})  # model variants
 
 
+def fallbacks() -> list[str]:
+    """Models for a usage limit, in order: FALLBACKS (one per line) if present, else LIBREBLOCK_FALLBACK_MODEL (comma-separated)."""
+    text = FALLBACKS.read_text() if FALLBACKS.exists() else os.environ.get("LIBREBLOCK_FALLBACK_MODEL", "").replace(",", "\n")
+    return [m.strip() for m in text.splitlines() if m.strip()]
+
+
 def agent(role: str, name: str, brief: Path, spec: str | None = None):
     requested = os.environ.get(f"LIBREBLOCK_{role.upper()}_MODEL") or os.environ.get("LIBREBLOCK_AGENT_MODEL") or MODELS.get(role) \
         or sys.exit(f"set LIBREBLOCK_{role.upper()}_MODEL or LIBREBLOCK_AGENT_MODEL to auto, an opencode or Claude model")
-    fallback = os.environ.get("LIBREBLOCK_FALLBACK_MODEL")  # used while the requested model's usage limit lasts
+    chain = list(dict.fromkeys([requested, *fallbacks()]))  # tried in order while earlier ones are at their usage limit
     before = {} if role == "clean" else {path: (path.read_text(), path.stat()) for path in (DIRTY / "drafts").rglob("*.md")}
     retries = 0
     while True:  # on a usage limit, the next model goes on where the last one stopped
@@ -292,8 +299,9 @@ def agent(role: str, name: str, brief: Path, spec: str | None = None):
             if not model:
                 print(f"every model's quota is exhausted until {datetime.datetime.fromtimestamp(reset):%H:%M}", file=sys.stderr)
                 sys.exit(EX_TEMPFAIL)
-        elif fallback and limits().get(model, 0) > time.time():
-            model = fallback
+        elif not (model := next((m for m in chain if limits().get(m, 0) <= time.time()), None)):
+            print("every fallback model is at its usage limit", file=sys.stderr)
+            sys.exit(EX_TEMPFAIL)
         code, reset, transient = (run_clean if role == "clean" else run_agent)(role, name, model, brief)
         if transient and not reset and retries < RETRIES:
             retries += 1
@@ -305,7 +313,7 @@ def agent(role: str, name: str, brief: Path, spec: str | None = None):
         reset = max(reset, time.time() + 60)
         mark_limited(model, reset)
         print(f"{model}: usage limit until {datetime.datetime.fromtimestamp(reset):%H:%M}", file=sys.stderr)
-        if requested != AUTO and (not fallback or model == fallback):
+        if requested != AUTO and model == chain[-1]:
             sys.exit(EX_TEMPFAIL)
     if role == "clean":
         sys.exit(code)
