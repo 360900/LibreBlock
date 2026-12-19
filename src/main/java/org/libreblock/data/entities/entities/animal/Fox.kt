@@ -71,7 +71,7 @@ class Fox(session: PlaySession, entityType: EntityType, data: EntityData, positi
         get() = getFoxFlag(0x01)
 
     @get:SynchronizedEntityData
-    override val isSneaking: Boolean
+    val isCrouching: Boolean
         get() = getFoxFlag(0x04)
 
     @get:SynchronizedEntityData
@@ -142,7 +142,7 @@ class Fox(session: PlaySession, entityType: EntityType, data: EntityData, positi
         oldInterested = interested
         interested += ((if (isInterested) 1.0f else 0.0f) - interested) * 0.4f
         oldCrouch = crouch
-        crouch = if (isSneaking) min(5.0f, crouch + 0.2f) else 0.0f
+        crouch = if (isCrouching) min(5.0f, crouch + 0.2f) else 0.0f
     }
 
     companion object : EntityFactory<Fox> {

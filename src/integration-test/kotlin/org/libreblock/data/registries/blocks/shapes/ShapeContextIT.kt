@@ -19,6 +19,8 @@ import org.libreblock.data.container.creative.CreativeTestUtil
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.animal.Fox
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.physics.PhysicsTestUtil.createPlayer
@@ -93,6 +95,26 @@ class ShapeContextIT {
         assertEquals(ShapeContext.of(context).entityBottom, 64.125)
         val state = s("scaffolding", "distance" to "1", "bottom" to "true")
         assertNotNull((state.block as CollidableBlock).getCollisionShape(player.session, context, position, state))
+    }
+
+    private fun Entity.set(name: String, value: Byte) {
+        val index = CreativeTestUtil.vanilla.entityDataIndexMap.entries.first { name in it.key.names }.value
+        data.set(index, value)
+    }
+
+    fun `a crouching fox is not sneaking for collision`() {
+        val session = player().session
+        val fox = session.registries.entityType[minecraft("fox")]!!.build(session, Vec3d(0.5, 65.0, 0.5), EntityRotation.EMPTY, null, UUID.randomUUID())!! as Fox
+        fox.init()
+        val state = s("scaffolding", "distance" to "1", "bottom" to "true")
+        val block = state.block as CollidableBlock
+        val standing = block.getCollisionShape(session, EntityCollisionContext.of(fox)!!, position, state)
+        fox.set("FOX_FLAGS", 0x04)
+        val crouching = EntityCollisionContext.of(fox)!!
+        assertTrue(!crouching.descending)
+        assertEquals(block.getCollisionShape(session, crouching, position, state), standing)
+        fox.set("ENTITY_FLAGS", 0x02)
+        assertTrue(EntityCollisionContext.of(fox)!!.descending)
     }
 
     fun `cursor outline uses the camera entity's held item`() {
