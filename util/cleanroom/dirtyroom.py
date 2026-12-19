@@ -277,7 +277,7 @@ def clean_opencode(model: str, name: str, tree: Path, env: dict[str, str]) -> tu
         temp.replace(config)
     command = [*bwrap((*HIDDEN, PTY)), "opencode", "run", "--standalone", "-m", model, "--archived", "--auto", "--title", f"clean: {name}"]
     env = env | {"XDG_CONFIG_HOME": str(CLEAN_CONFIG), "OPENCODE_DISABLE_CLAUDE_CODE": "1", "OPENCODE_DISABLE_AUTOUPDATE": "1"}
-    return command, env | ({"OPENCODE_CONFIG_CONTENT": json.dumps(providers)} if (providers := user_providers()) else {})  # model variants
+    return command, env | ({"OPENCODE_CONFIG_CONTENT": json.dumps(providers)} if (providers := user_providers()) else {})  # model variants and compaction
 
 
 def fallbacks() -> list[str]:
@@ -425,11 +425,12 @@ def reset_time(message: str) -> float:
 
 
 def user_providers() -> dict:
+    """The user's provider and compaction settings, for agents whose XDG config hides them."""
     for name in ("opencode.json", "opencode.jsonc"):
         path = CONFIG / "opencode" / name
         try:
             config = json.loads(re.sub(r"(?m)^\s*//.*$", "", path.read_text()))
-            return {key: config[key] for key in ("provider", "providers") if config.get(key)}
+            return {key: config[key] for key in ("provider", "providers", "compaction") if config.get(key)}
         except (OSError, ValueError):
             continue
     return {}
