@@ -76,7 +76,11 @@ class TabListElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
         cacheUpToDate = false
     }
 
-    private val online get() = session.onlineMode
+    /**
+     * Online mode as the play login reports it. A world hosted inside the game always runs in online mode, published or not,
+     * but LibreBlock's hosted world follows the account, so it reports offline for an offline account; count it as online.
+     */
+    private val online get() = session.onlineMode || SingleplayerSessions.manager(session) != null
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val now = System.currentTimeMillis()

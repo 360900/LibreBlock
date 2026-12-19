@@ -29,6 +29,9 @@ import org.libreblock.gui.rendering.system.base.texture.skin.SkinManager
 import org.libreblock.gui.rendering.system.base.texture.skin.vanilla.DefaultSkinProvider
 import org.libreblock.gui.rendering.system.base.texture.skin.vanilla.DefaultSkins
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.singleplayer.SingleplayerManager
+import org.libreblock.singleplayer.SingleplayerSessions
+import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.annotations.Test
 import java.util.UUID
@@ -49,9 +52,14 @@ class TabListElementTest {
         override fun ensureSize(primitives: Int) = Unit
     }
 
-    private fun faces(online: Boolean): Int {
+    private fun faces(online: Boolean, hosted: Boolean = false, published: Boolean = false): Int {
         val session = createSession()
         session.onlineMode = online
+        if (hosted) {
+            val manager = SingleplayerManager::class.java.allocate()
+            manager::published.forceSet(published)
+            SingleplayerSessions.attach(session, manager)
+        }
         session.tabList.uuid[UUID(0L, 1L)] = PlayerAdditional("Pebble")
         session.tabList.uuid[UUID(0L, 2L)] = PlayerAdditional("Juniper")
         val gui = GuiRenderTestUtil.create(session)
@@ -72,5 +80,17 @@ class TabListElementTest {
     fun `heads follow the online mode of the play login`() {
         assertEquals(faces(true), 4)
         assertEquals(faces(false), 0)
+    }
+
+    /** The player's own world is hosted in online mode even when its server process reports offline for an offline account. */
+    fun `own world shows faces`() {
+        assertEquals(faces(online = false, hosted = true), 4)
+        assertEquals(faces(online = true, hosted = true), 4)
+    }
+
+    /** The player's own world opened to LAN still shows faces. */
+    fun `own lan world shows faces`() {
+        assertEquals(faces(online = false, hosted = true, published = true), 4)
+        assertEquals(faces(online = true, hosted = true, published = true), 4)
     }
 }
