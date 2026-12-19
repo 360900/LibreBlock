@@ -77,6 +77,21 @@ class HudFadeTest {
         return recorder.tints.first()
     }
 
+    /**
+     * The target of a 1 ms advance that takes [residual] past one whole tick to [partial]. The timer's float sum can round
+     * just below the whole tick for some residuals left by earlier tests, so the step is raised until it wraps as the timer computes it.
+     */
+    private fun step(residual: Float, partial: Float): Float {
+        var delta = 1.0f + partial - residual
+        repeat(16) {
+            val target = 1.0f / delta
+            val sum = residual + 1.0f / target
+            if (sum.toInt() == 1 && kotlin.math.abs(sum - 1.0f - partial) <= 1.0E-6f) return target
+            delta = Math.nextUp(delta)
+        }
+        return 1.0f / delta
+    }
+
     private fun atPartial(partial: Float, block: () -> Unit) {
         val timer = TickTimer.GAME
         val paused = timer.paused
@@ -87,7 +102,7 @@ class HudFadeTest {
             timer.frozen = false
             val millis = TickTimer.millis()
             timer.advance(millis - 1L, TickTimer.BASE)
-            timer.advance(millis, 1.0f / (1.0f + partial - timer.residual))
+            timer.advance(millis, step(timer.residual, partial))
             timer.advance(millis, TickTimer.BASE)
             assertEquals(timer.residual, partial, 1.0E-5f)
             block()

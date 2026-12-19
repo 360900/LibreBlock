@@ -72,6 +72,9 @@ import org.libreblock.protocol.network.session.play.ServerLink
 import org.libreblock.protocol.network.session.play.ServerLink.Companion.find
 import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.protocol.ProtocolStates
+import org.libreblock.singleplayer.SingleplayerManager
+import org.libreblock.singleplayer.SingleplayerSessions
+import org.libreblock.singleplayer.SingleplayerState
 import org.libreblock.util.DNSUtil
 import org.libreblock.util.MonotonicClock
 import org.libreblock.util.logging.Log
@@ -586,8 +589,10 @@ class Client(
     }
 
     private fun disconnected(conn: Connection, session: PlaySession) {
-        val error = session.error
-        val reason = error?.let { errorReason(conn, session, it) } ?: conn.reason ?: DisconnectMessages.reason(null, context)
+        // A hosted world whose server ended returns to the menu with a short reason; that is no fault of the connection, so no report either.
+        val lost = if (conn.reason == null) lostWorld(session) else null
+        val error = session.error.takeUnless { lost != null }
+        val reason = if (lost != null) ScreenText.tr(context, if (lost.crash != null) SERVER_LOST else SERVER_LOST_NO_LOG) else error?.let { errorReason(conn, session, it) } ?: conn.reason ?: DisconnectMessages.reason(null, context)
         val report = error?.let { report(conn, session, it) }
         teardown(conn, session)
         val transfer = (session.connection as? NetworkConnection)?.transfer == true
@@ -597,6 +602,19 @@ class Client(
         // Only a kick for a refused session token offers Sign in again, not the account's expired state, which a failed background refresh also sets.
         val expired = session.account.takeIf { error == null && conn.sessionExpired }
         showDisconnected(conn, title, reason, session.server != null, report, realm, expired)
+    }
+
+    /** The hosted world of [session] if it lost its server. A failing check is logged; a world it still recorded as crashed counts as lost. */
+    private fun lostWorld(session: PlaySession): SingleplayerManager? {
+        val manager = SingleplayerSessions.manager(session) ?: return null
+        val lost = try {
+            manager.serverLost()
+        } catch (error: Exception) {
+            Log.log(LogMessageType.NETWORK, LogLevels.WARN) { "Could not check whether the hosted world's server crashed" }
+            Log.log(LogMessageType.NETWORK, LogLevels.WARN) { error }
+            manager.state == SingleplayerState.CRASHED
+        }
+        return manager.takeIf { lost }
     }
 
     private fun showDisconnected(conn: Connection, title: ChatComponent, reason: ChatComponent, server: Boolean, report: Report? = null, realm: Boolean = false, expired: Account? = null) {
@@ -863,6 +881,10 @@ class Client(
     private class Report(val file: File?, val link: URI?)
 
     companion object {
+        /** The reason shown when the server of a hosted world ended while the player was in it. */
+        private const val SERVER_LOST = "singleplayer.server_lost"
+        private const val SERVER_LOST_NO_LOG = "singleplayer.server_lost.no_log"
+
         @Volatile
         private var instance: Client? = null
 

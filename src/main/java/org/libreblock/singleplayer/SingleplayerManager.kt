@@ -134,6 +134,9 @@ class SingleplayerManager(
     @Volatile
     private var stopping = false
 
+    /** The server whose unexpected exit was recorded last. */
+    private var crashed: ServerHandle? = null
+
     /** The hosted server is saving the world, from its `server/saving` to its `server/saved` notification. */
     @Volatile
     var saving = false
@@ -513,11 +516,64 @@ class SingleplayerManager(
             when {
                 it == PlaySessionStates.JOINING || it == PlaySessionStates.SPAWNING || it == PlaySessionStates.PLAYING -> set(SingleplayerState.RUNNING, "Connected")
 
-                it.disconnected -> stopAsync()
+                it.disconnected -> lostAsync()
             }
         }
-        session::error.observe(this) { if (it != null && attached === session) stopAsync() }
+        session::error.observe(this) { if (it != null && attached === session) lostAsync() }
     }
+
+    /** The attached session ended without the client leaving it: a server that ended meanwhile crashed, any other is stopped. */
+    private fun lostAsync() {
+        if (state.isTerminal || state == SingleplayerState.STOPPING) return
+        Thread({ if (!lost()) stop() }, "singleplayer-stop").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    private fun lost() = try {
+        serverLost()
+    } catch (error: Exception) {
+        Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Could not check whether the server of ${world?.name} crashed" }
+        Log.log(LogMessageType.GENERAL, LogLevels.WARN) { error }
+        state == SingleplayerState.CRASHED
+    }
+
+    /**
+     * Whether the hosted server ended without a stop request, recording that crash. Its connection closes before its process
+     * is reaped, so a server still running gets [LOST_GRACE] to end; one stopping on request or still running after it did not crash.
+     */
+    fun serverLost(): Boolean {
+        val waited: SingleplayerState
+        val server = synchronized(this) {
+            if (state == SingleplayerState.CRASHED) return true
+            if (stopping) return false
+            waited = state
+            server ?: return false
+        }
+        if (server.isAlive) {
+            try {
+                server.awaitExit(LOST_GRACE)
+            } catch (error: Exception) {
+                // A wait that could not finish still lets a server that already ended count as crashed.
+                if (error is InterruptedException) Thread.currentThread().interrupt()
+                Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Could not wait for the server of ${world?.name} to end" }
+                Log.log(LogMessageType.GENERAL, LogLevels.WARN) { error }
+            }
+            if (server.isAlive) return false
+        }
+        // The watchdog may be recording the same exit; waiting for it returns its outcome.
+        synchronized(this) {
+            if (crashed === server) return true
+            // A start or restart meanwhile replaced the server: its end is no crash of the running world.
+            if (this.server !== server || stopping || !sameRun(waited, state)) return false
+            unexpectedExit(server)
+            return crashed === server
+        }
+    }
+
+    /** [now] is still the run that was at [waited]: the same state, or connected since. */
+    private fun sameRun(waited: SingleplayerState, now: SingleplayerState) = now == waited || (waited == SingleplayerState.CONNECTING && now == SingleplayerState.RUNNING)
 
     fun stopAsync() {
         if (state.isTerminal || state == SingleplayerState.STOPPING) return
@@ -688,30 +744,55 @@ class SingleplayerManager(
         }
     }
 
+    /** Records the crash of [handle], releases the world and stops its announcement; CRASHED is set last, once the world is released. */
     @Synchronized
     private fun unexpectedExit(handle: ServerHandle) {
-        if (stopping) return
+        if (stopping || handle !== server) return
         val world = world ?: return
         val directory = directory ?: return
-        val report = crashes.capture(
-            directory = directory,
-            world = world.id,
-            component = COMPONENT,
-            exitCode = handle.exitCode,
-            uptime = uptime(),
-            sourceLog = handle.logPath,
-            lines = handle.logTail,
-        )
-        crash = report
-        val retryable = report.kind.retryable && retries.nextDelay() != null
-        if (retryable) retries.record()
-        readLevel(world, directory)
-        world.lastExit = ExitRecord(handle.exitCode, expected = false, log = report.logFile.toString())
-        ignoreAll { store.save(world) }
-        fail(report.summary, report.hint, retryable = retryable, report = report, state = SingleplayerState.CRASHED)
-        stopping = true
-        watchdog?.interrupt()
-        cleanup(keepLock = false)
+        crashed = handle
+        var report: CrashReport? = null
+        var kind = CrashKind.UNKNOWN
+        var retryable = false
+        try {
+            // Nobody can join a world whose server is gone.
+            broadcast?.stop()
+            broadcast = null
+            published = false
+            publishedPort = null
+            kind = CrashHandler.classify(handle.logTail, handle.exitCode)
+            // The crash log is best-effort: a world folder that cannot take it still ends as a crash and is released.
+            report = try {
+                crashes.capture(
+                    directory = directory,
+                    world = world.id,
+                    component = COMPONENT,
+                    exitCode = handle.exitCode,
+                    uptime = uptime(),
+                    sourceLog = handle.logPath,
+                    lines = handle.logTail,
+                    kind = kind,
+                )
+            } catch (error: Exception) {
+                Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Could not write the crash log of ${world.name}" }
+                Log.log(LogMessageType.GENERAL, LogLevels.WARN) { error }
+                null
+            }
+            crash = report
+            retryable = kind.retryable && retries.nextDelay() != null
+            if (retryable) retries.record()
+            ignoreAll { readLevel(world, directory) }
+            world.lastExit = ExitRecord(handle.exitCode, expected = false, log = report?.logFile?.toString())
+            ignoreAll { store.save(world) }
+        } finally {
+            stopping = true
+            watchdog?.interrupt()
+            try {
+                cleanup(keepLock = false)
+            } finally {
+                fail(report?.summary ?: "$COMPONENT ${kind.message}", kind.hint, retryable = retryable, report = report, state = SingleplayerState.CRASHED)
+            }
+        }
     }
 
     private fun cleanup(keepLock: Boolean) {
@@ -811,6 +892,7 @@ class SingleplayerManager(
         private const val DEFAULT_OPERATOR_LEVEL = 4
         private const val SERVER_CLOSED = "multiplayer.disconnect.server_shutdown"
         private val READ_TIMEOUT = 2.seconds
+        private val LOST_GRACE = 2.seconds
 
         fun online(account: Account) = AccountCapabilities.ENCRYPTION in account.capabilities
     }

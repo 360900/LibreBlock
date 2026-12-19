@@ -19,15 +19,22 @@ import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
 import org.libreblock.client.Client
 import org.libreblock.client.ClientStates
+import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.connect.DisconnectedScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldMessageScreen
 import org.libreblock.properties.LibreBlockPropertiesLoader
+import org.libreblock.protocol.address.ServerAddress
+import org.libreblock.protocol.network.NetworkConnection
+import org.libreblock.protocol.network.network.client.netty.NettyClient
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.util.SessionUtil
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
@@ -47,10 +54,13 @@ import org.libreblock.singleplayer.server.FabricServer
 import org.libreblock.singleplayer.server.LevelData
 import org.libreblock.singleplayer.server.ServerConfig
 import org.libreblock.singleplayer.server.ServerFiles
+import org.libreblock.terminal.RunConfiguration
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
+import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertThrows
 import org.testng.Assert.assertTrue
 import org.testng.annotations.AfterMethod
 import org.testng.annotations.BeforeMethod
@@ -63,8 +73,10 @@ import java.nio.file.Path
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPOutputStream
+import kotlin.concurrent.thread
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -406,6 +418,142 @@ class SingleplayerManagerTest {
         WorldLock.acquire(store.directory(world)).close()
     }
 
+    fun `a published world whose server is killed is a crash that ends the announcement`() {
+        val store = store(); val world = store.create(SingleplayerWorld(name = "Published crash"))
+        val runtime = TestRuntime { fake("--management", "--level") }; val manager = manager(store, runtime)
+        try {
+            manager.start(world, "Player")
+            assertFalse(manager.serverLost())
+            assertEquals(manager.state, SingleplayerState.CONNECTING)
+            assertTrue(manager.rebind(LanHost.freePort()).published)
+            val broadcast = SingleplayerManager::class.java.getDeclaredField("broadcast").apply { isAccessible = true }
+            val announcement = broadcast.get(manager) as LanHost.Broadcast
+            assertTrue(announcement.alive)
+
+            ProcessHandle.of(runtime.server!!.pid).ifPresent { it.destroyForcibly() }
+
+            assertTrue(manager.serverLost())
+            assertEquals(manager.state, SingleplayerState.CRASHED)
+            WorldLock.acquire(store.directory(world)).close()
+            assertFalse(manager.published)
+            assertNull(manager.publishedPort)
+            assertNull(broadcast.get(manager))
+            assertTrue(await { !announcement.alive })
+            assertEquals(store.get(world.id)?.lastExit?.expected, false)
+            assertTrue(Files.exists(manager.crash!!.logFile))
+            assertTrue(Files.exists(LevelData.file(store.directory(world).resolve(ServerConfig.WORLD))))
+        } finally { manager.stop() }
+    }
+
+    fun `a crash whose log cannot be written still ends as a crash and releases the world`() {
+        val store = store(); val world = store.create(SingleplayerWorld(name = "Unwritable crash"))
+        val runtime = TestRuntime { fake("--management", "--level") }; val manager = manager(store, runtime)
+        try {
+            manager.start(world, "Player")
+            assertTrue(manager.rebind(LanHost.freePort()).published)
+            val broadcast = SingleplayerManager::class.java.getDeclaredField("broadcast").apply { isAccessible = true }
+            val announcement = broadcast.get(manager) as LanHost.Broadcast
+            // A file where the crash folder belongs makes the crash log capture throw.
+            Files.writeString(store.directory(world).resolve(CrashHandler.CRASH_DIR), "")
+
+            ProcessHandle.of(runtime.server!!.pid).ifPresent { it.destroyForcibly() }
+
+            assertTrue(await { manager.state == SingleplayerState.CRASHED })
+            WorldLock.acquire(store.directory(world)).close()
+            assertNull(manager.crash)
+            assertNotNull(manager.error)
+            assertFalse(manager.published)
+            assertNull(manager.publishedPort)
+            assertNull(broadcast.get(manager))
+            assertTrue(await { !announcement.alive })
+            assertEquals(store.get(world.id)?.lastExit?.expected, false)
+            assertNull(store.get(world.id)?.lastExit?.log)
+            assertTrue(manager.serverLost())
+        } finally { manager.stop() }
+    }
+
+    fun `a server replaced by a restart while the loss check waits is not recorded as crashed`() {
+        val store = store(); val world = store.create(SingleplayerWorld(name = "Replaced"))
+        val waiting = CountDownLatch(1); val release = CountDownLatch(1)
+        val wrap = { handle: ServerHandle ->
+            object : ServerHandle by handle {
+                override fun awaitExit(timeout: Duration): Boolean {
+                    if (Thread.currentThread().name != LOSS_CHECK) return handle.awaitExit(timeout)
+                    waiting.countDown()
+                    release.await()
+                    return handle.awaitExit(timeout)
+                }
+            }
+        }
+        val runtime = TestRuntime(wrap = wrap) { fake("--management", "--level") }; val manager = manager(store, runtime)
+        try {
+            manager.start(world, "Player")
+            val old = runtime.server!!
+            var lost: Boolean? = null
+            val check = thread(name = LOSS_CHECK) { lost = manager.serverLost() }
+            assertTrue(waiting.await(10, TimeUnit.SECONDS))
+
+            manager.rebind(null)
+            assertFalse(old.isAlive)
+            assertNotSame(runtime.server, old)
+            release.countDown()
+            check.join(10_000)
+
+            assertEquals(lost, false)
+            assertEquals(manager.state, SingleplayerState.CONNECTING)
+            assertNull(manager.crash)
+            assertNull(manager.error)
+            assertTrue(store.get(world.id)?.lastExit?.expected != false)
+            assertTrue(runtime.server!!.isAlive)
+            assertThrows(WorldLockedException::class.java) { WorldLock.acquire(store.directory(world)).close() }
+        } finally {
+            release.countDown()
+            manager.stop()
+        }
+    }
+
+    fun `an interrupted wait for a killed server still records the crash`() {
+        val store = store(); val world = store.create(SingleplayerWorld(name = "Interrupted"))
+        val wrap = { handle: ServerHandle ->
+            object : ServerHandle by handle {
+                override fun awaitExit(timeout: Duration): Boolean {
+                    if (Thread.currentThread().name != LOSS_CHECK) return handle.awaitExit(timeout)
+                    ProcessHandle.of(handle.pid).ifPresent { it.destroyForcibly(); it.onExit().join() }
+                    throw InterruptedException()
+                }
+            }
+        }
+        val runtime = TestRuntime(wrap = wrap) { fake("--management", "--level") }; val manager = manager(store, runtime)
+        try {
+            manager.start(world, "Player")
+            var lost: Boolean? = null
+            var interrupted = false
+            val check = thread(name = LOSS_CHECK) {
+                lost = manager.serverLost()
+                interrupted = Thread.currentThread().isInterrupted
+            }
+            check.join(10_000)
+
+            assertEquals(lost, true)
+            assertTrue(interrupted)
+            assertEquals(manager.state, SingleplayerState.CRASHED)
+            WorldLock.acquire(store.directory(world)).close()
+            assertEquals(store.get(world.id)?.lastExit?.expected, false)
+        } finally { manager.stop() }
+    }
+
+    fun `a server stopped on request was not lost`() {
+        val store = store(); val world = store.create(SingleplayerWorld(name = "Stopped"))
+        val runtime = TestRuntime { fake("--management") }; val manager = manager(store, runtime)
+        try {
+            manager.start(world, "Player")
+            manager.stop()
+            assertFalse(manager.serverLost())
+            assertEquals(manager.state, SingleplayerState.STOPPED)
+            assertEquals(store.get(world.id)?.lastExit?.expected, true)
+        } finally { manager.stop() }
+    }
+
     fun `kicks every other player before stopping the server`() {
         val store = store()
         val world = store.create(SingleplayerWorld(name = "Kick"))
@@ -506,6 +654,75 @@ class SingleplayerManagerTest {
             client.stop()
         }
         WorldLock.acquire(store.directory(world)).close()
+    }
+
+    fun `a hosted world whose server is killed returns the client to the menu without a crash report`() = killHostedWorld(writableLog = true)
+
+    fun `a hosted world whose crash log cannot be written does not promise one`() = killHostedWorld(writableLog = false)
+
+    private fun killHostedWorld(writableLog: Boolean) {
+        val store = store(); val world = store.create(SingleplayerWorld(name = "Killed"))
+        val runtime = TestRuntime { fake("--management", "--level", "--hold") }; val manager = manager(store, runtime)
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val client = Client(createProfiles())
+        val session = createPlaySession()
+        val reports = { listOf(ClientCrashes.folder(), RunConfiguration.home.resolve("debug").toFile()).flatMap { it.listFiles()?.map { file -> file.name } ?: emptyList() }.toSet() }
+        val before = reports()
+        try {
+            val endpoint = manager.start(world, "Player")
+            val server = runtime.server!!
+            val level = LevelData.file(store.directory(world).resolve(ServerConfig.WORLD))
+            val saved = Files.readAllBytes(level)
+            client.start(audio = false, assets = false)
+            val context = client.context
+            val gui = context.renderer[GUIRenderer]!!
+            val top = { (gui.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout }
+
+            // A real connection to the server process, held open by it as a joined player's would be.
+            val network = NetworkConnection(ServerAddress(endpoint.host, endpoint.port), native = false, local = true)
+            session::connection.forceSet(network)
+            manager.attach(session)
+            SingleplayerSessions.attach(session, manager)
+            session.state = PlaySessionStates.LOADING
+            client.connect(session, starter = { network::client.forceSet(NettyClient(network, it)); network.client!!.connect() })
+            assertTrue(await(30.seconds) { network.active })
+            session.state = PlaySessionStates.PLAYING
+            assertTrue(await(30.seconds) { client.state == ClientStates.PLAYING && context.session === session })
+            assertEquals(manager.state, SingleplayerState.RUNNING)
+            // A file where the crash folder belongs makes the crash log capture throw.
+            if (!writableLog) Files.writeString(store.directory(world).resolve(CrashHandler.CRASH_DIR), "")
+
+            ProcessHandle.of(server.pid).ifPresent { it.destroyForcibly() }
+
+            assertTrue(await(30.seconds) { top() is DisconnectedScreen })
+            assertEquals(client.state, ClientStates.DISCONNECTED)
+            assertNull(context.session)
+            val disconnected = top() as DisconnectedScreen
+            val key = if (writableLog) "singleplayer.server_lost" else "singleplayer.server_lost.no_log"
+            assertEquals(disconnected.reasonText.message, ScreenText.tr(context, key).message)
+            assertTrue(disconnected.reasonText.message.startsWith("The world's server stopped unexpectedly."))
+            assertEquals(disconnected.reasonText.message.contains("crash folder"), writableLog)
+            assertNull(disconnected.report)
+            assertNull(disconnected.openReports)
+            assertEquals(disconnected.back.textElement.chatComponent.message, ScreenText.tr(context, "gui.toTitle").message)
+
+            context.rendering.runOnRenderThread { disconnected.back.submit() }
+            assertTrue(await(30.seconds) { top() is TitleScreen })
+            assertEquals(client.state, ClientStates.TITLE)
+
+            assertEquals(manager.state, SingleplayerState.CRASHED)
+            WorldLock.acquire(store.directory(world)).close()
+            if (writableLog) assertEquals(manager.crash?.kind?.retryable, true) else assertNull(manager.crash)
+            assertEquals(store.get(world.id)?.lastExit?.expected, false)
+            assertTrue(Files.readAllBytes(level).contentEquals(saved))
+            assertEquals(reports(), before)
+        } finally {
+            SingleplayerSessions.detach(session)
+            manager.stop()
+            client.stop()
+        }
     }
 
     private fun createPlaySession(): PlaySession {
@@ -696,10 +913,10 @@ class SingleplayerManagerTest {
             assertEquals(false, world.lastExit?.expected)
             assertNotNull(world.lastExit?.log)
             assertFalse(alive(runtime.server!!.pid))
+            WorldLock.acquire(store.directory(world)).close()
         } finally {
             manager.stop()
         }
-        WorldLock.acquire(store.directory(world)).close()
     }
 
     fun `classifies a clean unexpected exit`() {
@@ -714,10 +931,10 @@ class SingleplayerManagerTest {
             assertEquals(CrashKind.EXIT_WITHOUT_STOP, manager.crash?.kind)
             assertEquals(true, manager.error?.retryable)
             assertEquals(false, world.lastExit?.expected)
+            WorldLock.acquire(store.directory(world)).close()
         } finally {
             manager.stop()
         }
-        WorldLock.acquire(store.directory(world)).close()
     }
 
     fun `kills a stale process before starting`() {
@@ -839,6 +1056,7 @@ class SingleplayerManagerTest {
 
     private class TestRuntime(
         private val installFailure: Throwable? = null,
+        private val wrap: (ServerHandle) -> ServerHandle = { it },
         private val command: () -> List<String>,
     ) : SingleplayerRuntime {
         val calls = mutableListOf<String>()
@@ -867,7 +1085,11 @@ class SingleplayerManagerTest {
         override fun server(directory: Path, config: ServerConfig, runtime: InstalledRuntime): ServerHandle {
             attempts++
             this.config = config
-            return FabricServer(directory, config, runtime, command = command(), readyTimeout = 30.seconds).also { server = it }
+            return wrap(FabricServer(directory, config, runtime, command = command(), readyTimeout = 30.seconds)).also { server = it }
         }
+    }
+
+    private companion object {
+        const val LOSS_CHECK = "singleplayer-loss-check"
     }
 }

@@ -25,6 +25,7 @@ import kotlin.system.exitProcess
 /**
  * Stands in for the server process: binds the port from server.properties or the arguments, logs readiness like the server and stops on "stop"; with `--management` it also serves the management API.
  * `--upgrade=ok` or `--upgrade=fail` upgrades the world first, `--datapack-failure` ends the start like data packs that failed to load.
+ * `--hold` keeps accepted connections open, reading what the client sends, instead of closing them at once.
  */
 object FakeServer {
     @Volatile
@@ -64,8 +65,16 @@ object FakeServer {
             println("[00:00:01] [Server thread/WARN]: The exception was: java.net.BindException: Address already in use")
             exitProcess(1)
         }
+        val hold = "--hold" in options
         thread(isDaemon = true) {
-            while (true) socket.accept().close()
+            while (true) {
+                val connection = socket.accept()
+                if (!hold) {
+                    connection.close()
+                    continue
+                }
+                thread(isDaemon = true) { connection.use { it.getInputStream().readAllBytes() } }
+            }
         }
 
         if ("--silent" !in options) {
