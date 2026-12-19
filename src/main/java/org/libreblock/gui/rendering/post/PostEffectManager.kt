@@ -33,9 +33,6 @@ import org.libreblock.gui.rendering.system.base.buffer.frame.Framebuffer
 import org.libreblock.gui.rendering.system.base.buffer.frame.attachment.depth.DepthModes
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.opengl.post.OpenGlPostBackend
-import org.libreblock.util.logging.Log
-import org.libreblock.util.logging.LogLevels
-import org.libreblock.util.logging.LogMessageType
 import java.nio.ByteBuffer
 
 /**
@@ -151,8 +148,6 @@ class PostEffectManager(private val context: RenderContext) {
         val globals = globals(true)
         try {
             outline(backend, effects, main, globals)
-        } catch (error: Throwable) {
-            Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Entity outline failed: $error" }
         } finally {
             backend.restore()
         }

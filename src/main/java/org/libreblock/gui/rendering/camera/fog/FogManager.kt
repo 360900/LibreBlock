@@ -31,7 +31,6 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.shader.AbstractShader
 import org.libreblock.gui.rendering.shader.types.FogShader
 import org.libreblock.gui.rendering.sky.SkyRenderer
-import org.libreblock.protocol.network.session.play.tick.TickTimer
 import kotlin.math.floor
 import kotlin.math.sqrt
 
@@ -44,7 +43,6 @@ class FogManager(
     private val profile = context.environment.profiles.rendering
     val state = FogState()
     private var rainFog = 0.0f
-    private var lastFrame = TickTimer.millis()
 
     /** Water vision amount of the local player: zero unless the eye is in water (rule 37). */
     val waterVision get() = session.player.physics().let { FogCalculator.waterVision(it.waterVisionTime, it.eyeInWater) }
@@ -88,11 +86,8 @@ class FogManager(
         val nightVision = living?.effects?.get(VisionEffect.NightVision)
         val weather = session.world.weather
         val local = entity == session.player
-        val now = TickTimer.millis()
-        val ticks = session.ticker.timer.ticks(now - lastFrame)
-        lastFrame = now
         val position = BlockPosition(floor(camera.x).toInt(), floor(camera.y).toInt(), floor(camera.z).toInt())
-        rainFog = FogCalculator.rainFog(rainFog, weather.rain, session.world.getLight(position).sky, session.world.biomes.lookup(position)?.hasPrecipitation == true, ticks)
+        rainFog = FogCalculator.rainFog(rainFog, weather.rain, session.world.getLight(position).sky, session.world.biomes.lookup(position)?.hasPrecipitation == true, session.ticker.timer.delta)
         fun <T : Any> get(attribute: org.libreblock.data.world.environment.EnvironmentAttribute<T>) = environment[attribute, partial]
         return FogInput(
             type = type,
