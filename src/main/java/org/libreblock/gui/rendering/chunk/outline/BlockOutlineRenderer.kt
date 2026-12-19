@@ -204,7 +204,7 @@ class BlockOutlineRenderer(
         fun allowed(session: PlaySession, target: BlockTarget): Boolean {
             val player = session.camera.entity.nullCast<LocalPlayerEntity>() ?: return true
             val canBuild = player.abilities.mayBuild
-            return BlockOutlineLogic.allowed(canBuild, player.isSpectator, { spectatorInteractable(session.world.getBlockEntity(target.blockPosition), target.state) }, { AdventurePredicates.outline(session, player.items.inventory[EquipmentSlots.MAIN_HAND], target.blockPosition) })
+            return BlockOutlineLogic.allowed(canBuild, player.isLocalSpectator, { spectatorInteractable(session.world.getBlockEntity(target.blockPosition), target.state) }, { AdventurePredicates.outline(session, player.items.inventory[EquipmentSlots.MAIN_HAND], target.blockPosition) })
         }
 
         fun spectatorInteractable(entity: BlockEntity?, state: BlockState) = BlockOutlineLogic.spectatorInteractable(state.block.identifier, menu(entity, state))

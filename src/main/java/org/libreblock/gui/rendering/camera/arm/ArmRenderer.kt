@@ -402,7 +402,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
             if (!firstPerson) return false
             if (camera is LivingEntity && camera.isSleeping) return false
             if (!hud) return false
-            return !player.isSpectator
+            return !player.isLocalSpectator
         }
 
         override fun build(context: RenderContext) = ArmRenderer(context)

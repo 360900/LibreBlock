@@ -22,8 +22,11 @@ import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.physics.entities.living.LivingEntityPhysics
 
 open class PlayerPhysics<E : PlayerEntity>(entity: E) : LivingEntityPhysics<E>(entity) {
+    /** Whether the player moves as a spectator; the local player uses its local game mode. */
+    open val movesAsSpectator: Boolean get() = entity.isSpectator
+
     override var onGround: Boolean
-        get() = if (entity.isSpectator) false else super.onGround
+        get() = if (movesAsSpectator) false else super.onGround
         set(value) {
             super.onGround = value
         }
@@ -81,7 +84,7 @@ open class PlayerPhysics<E : PlayerEntity>(entity: E) : LivingEntityPhysics<E>(e
     }
 
     override fun move(movement: Vec3d, pushed: Boolean) {
-        if (entity.isSpectator) {
+        if (movesAsSpectator) {
             horizontalCollision = false
             verticalCollision = false
             minorHorizontalCollision = false

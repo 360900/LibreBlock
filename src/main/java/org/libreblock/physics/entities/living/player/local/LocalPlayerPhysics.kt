@@ -97,11 +97,13 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
     val isVisuallyCrawling get() = (entity.pose == Poses.SWIMMING || entity.pose == Poses.ELYTRA_FLYING && !entity.isFlyingWithElytra) && !inWater
     val isMovingSlowly get() = crouching || isVisuallyCrawling
 
-    override fun canClimb() = !entity.isSpectator && !entity.abilities.flying
+    override val movesAsSpectator: Boolean get() = entity.isLocalSpectator
+
+    override fun canClimb() = !movesAsSpectator && !entity.abilities.flying
 
     override fun tick() {
         if (entity.attachment.vehicle == null) entity.handsBusy = false
-        if (entity.isSpectator) entity.setOnGround(false)
+        if (movesAsSpectator) entity.setOnGround(false)
         boostByFireworks()
         val wasUnderwater = wasEyeInWater
         wasEyeInWater = eyeInWater
@@ -198,7 +200,7 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
     }
 
     private fun updateFlying(previous: PlayerMovementInput, autoJumped: Boolean): Boolean {
-        if (entity.isSpectator) {
+        if (movesAsSpectator) {
             if (!entity.abilities.flying) entity.abilities = entity.abilities.copy(flying = true)
             return false
         }
@@ -219,7 +221,7 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
     }
 
     private fun checkFlying() {
-        if (!onGround || !entity.abilities.flying || entity.isSpectator) return
+        if (!onGround || !entity.abilities.flying || movesAsSpectator) return
         entity.abilities = entity.abilities.copy(flying = false)
         sender.sendFly()
     }
@@ -409,7 +411,7 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
             else -> Poses.STANDING
         }
 
-        if (entity.isSpectator || entity.attachment.vehicle != null || !wouldPoseCollide(pose)) {
+        if (movesAsSpectator || entity.attachment.vehicle != null || !wouldPoseCollide(pose)) {
             return pose
         }
 

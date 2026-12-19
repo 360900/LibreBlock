@@ -93,7 +93,8 @@ class LocalPlayerEntity(
     var previousGamemode: Gamemodes? = null
     /** The local game mode, separate from the player-list entry's. */
     var localGamemode: Gamemodes by observed(Gamemodes.SURVIVAL)
-    override val isSpectator get() = localGamemode == Gamemodes.SPECTATOR
+    /** Spectator by the local game mode; [isSpectator] reads the player-list entry instead. */
+    val isLocalSpectator: Boolean get() = localGamemode == Gamemodes.SPECTATOR
     var permissionLevel by observed(0)
     var using: ItemUsing? by observed(null)
     override var reducedDebugInfo by observed(false)

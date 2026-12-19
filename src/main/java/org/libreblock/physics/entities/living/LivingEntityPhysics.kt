@@ -19,7 +19,6 @@ import de.bixilon.kutil.primitive.d
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.LivingEntity
-import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.properties.FluidWalker
 import org.libreblock.data.entities.entities.properties.riding.VehicleEquipment
 import org.libreblock.data.registries.blocks.state.BlockState
@@ -73,7 +72,7 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
     open fun getActiveEyeHeight(pose: Poses) = eyeHeight
     open fun getEyeHeight(pose: Poses) = if (pose == Poses.SLEEPING) 0.2f else getActiveEyeHeight(pose)
 
-    val swimHeight: Double get() = if (getEyeHeight(Poses.STANDING) < 0.4) 0.0 else 0.4
+    val swimHeight: Double get() = if (getEyeHeight(entity.pose ?: Poses.STANDING) < 0.4) 0.0 else 0.4
 
 
     private var controlled = false
@@ -239,7 +238,7 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
         updateGliding()
 
         travel(this.input)
-        if (deferInsideBlocks && !(entity is PlayerEntity && entity.isSpectator)) applyInsideBlocks()
+        if (deferInsideBlocks && !(this is PlayerPhysics<*> && movesAsSpectator)) applyInsideBlocks()
         entity.updateWalkAnimation()
         push()
 

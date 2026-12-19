@@ -14,10 +14,10 @@ package org.libreblock.gui.rendering.chunk.entities.renderer.structure
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
-import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.block.structure.StructureBlockEntity
 import org.libreblock.data.entities.block.test.TestInstanceBlockBlockEntity
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.blocks.properties.StructureBlockModes
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.text.formatting.color.RGBAColor
@@ -64,10 +64,7 @@ class StructureBoxRenderer(entity: BlockEntity, context: RenderContext) : MeshBl
         mesh.draw()
     }
 
-    private fun gameMaster(): Boolean {
-        val player = context.requireSession().player
-        return BlockEntityRenderLogic.structureBoxVisible(player.gamemode == Gamemodes.SPECTATOR, player.abilities.infiniteMaterials, player.permissionLevel)
-    }
+    private fun gameMaster() = gameMaster(context.requireSession().player)
 
     private fun box(): Pair<Vec3f, Vec3f>? = when (val entity = entity) {
         is StructureBlockEntity -> entity.box()?.let { Pair(Vec3f(it.x0, it.y0, it.z0), Vec3f(it.x1, it.y1, it.z1)) }
@@ -120,6 +117,9 @@ class StructureBoxRenderer(entity: BlockEntity, context: RenderContext) : MeshBl
 
     companion object {
         private val ERROR_COLOR = RGBAColor(1.0f, 0.0f, 0.0f, 0.375f)
+
+        /** The bounding box gate: game master blocks, or spectator by the local game mode rather than the player-list entry. */
+        fun gameMaster(player: LocalPlayerEntity) = BlockEntityRenderLogic.structureBoxVisible(player.isLocalSpectator, player.abilities.infiniteMaterials, player.permissionLevel)
 
         /** The camera relative center of an error marker's text: the block's lower corner plus 0.5, 1.2, 0.5. */
         fun labelPosition(position: IntArray, offset: BlockPosition) = Vec3f((position[0] - offset.x) + 0.5f, (position[1] - offset.y) + 1.2f, (position[2] - offset.z) + 0.5f)

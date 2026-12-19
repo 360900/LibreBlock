@@ -74,7 +74,7 @@ object OutOfBlockPusher {
     }
 
     fun LocalPlayerPhysics.tryPushOutOfBlock() {
-        if (entity.isSpectator || entity.attachment.vehicle != null) {
+        if (movesAsSpectator || entity.attachment.vehicle != null) {
             return
         }
         val offset = entity.dimensions.x * 0.35

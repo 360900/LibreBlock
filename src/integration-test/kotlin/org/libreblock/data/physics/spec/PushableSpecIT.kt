@@ -52,6 +52,7 @@ import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
 import org.libreblock.tags.TagManager
+import org.libreblock.test.testEntryGamemode
 import org.libreblock.test.testGamemode
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -150,6 +151,20 @@ class PushableSpecIT {
             assertFalse(player.gamemode == Gamemodes.CREATIVE)
             assertTrue(player.isPushable())
         }
+    }
+
+    fun `the local player's spectator rule reads its entry, not the local game mode`() {
+        val local = world().spawn()
+        local.testEntryGamemode(Gamemodes.SURVIVAL)
+        local.localGamemode = Gamemodes.SPECTATOR
+        assertFalse(local.isSpectator)
+        assertTrue(local.isPushable())
+
+        val entry = world().spawn()
+        entry.testEntryGamemode(Gamemodes.SPECTATOR)
+        entry.localGamemode = Gamemodes.SURVIVAL
+        assertTrue(entry.isSpectator)
+        assertFalse(entry.isPushable())
     }
 
     fun `the local player on a ladder`() {

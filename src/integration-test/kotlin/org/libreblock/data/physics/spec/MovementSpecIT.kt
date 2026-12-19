@@ -21,6 +21,7 @@ import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.creative.CreativeTestUtil
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.StatusEffectInstance
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.LivingEntity
@@ -43,6 +44,7 @@ import org.libreblock.data.physics.spec.MovementSpecUtil.velocity
 import org.libreblock.data.physics.spec.MovementSpecUtil.world
 import org.libreblock.data.registries.blocks.handler.entity.EntityCollisionHandler
 import org.libreblock.data.registries.blocks.properties.BlockProperties
+import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.effects.movement.MovementEffect
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -1138,6 +1140,113 @@ class MovementSpecIT {
         assertEquals(survivor.physics.position.z, 0.7, 1.0E-6)
     }
 
+    private fun localSpectator(player: LocalPlayerEntity) = player.apply {
+        testEntryGamemode(Gamemodes.SURVIVAL)
+        localGamemode = Gamemodes.SPECTATOR
+    }
+
+    private fun entrySpectator(player: LocalPlayerEntity) = player.apply {
+        testEntryGamemode(Gamemodes.SPECTATOR)
+        localGamemode = Gamemodes.SURVIVAL
+    }
+
+    fun `the local player's spectator test reads its entry, its movement reads the local mode`() {
+        val local = localSpectator(world().spawn())
+        assertFalse(local.isSpectator)
+        assertTrue(local.isLocalSpectator)
+        assertTrue(local.physics().movesAsSpectator)
+
+        val entry = entrySpectator(world().spawn())
+        assertTrue(entry.isSpectator)
+        assertFalse(entry.isLocalSpectator)
+        assertFalse(entry.physics().movesAsSpectator)
+    }
+
+    fun `60 climbing follows the local game mode`() {
+        assertFalse(localSpectator(world().spawn()).physics().canClimb())
+        assertTrue(entrySpectator(world().spawn()).physics().canClimb())
+    }
+
+    fun `121 the on-ground state follows the local game mode`() {
+        val local = localSpectator(world().spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true))
+        local.ground(false)
+
+        val entry = entrySpectator(world().spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true))
+        entry.ground(true)
+        entry.tick()
+        entry.position(0.5, FLOOR, 0.5)
+        entry.ground(true)
+    }
+
+    fun `150 forced flight follows the local game mode`() {
+        val local = localSpectator(world().spawn(y = 70.0))
+        local.tick()
+        assertTrue(local.abilities.flying)
+
+        val entry = entrySpectator(world().spawn(y = 70.0))
+        entry.tick()
+        assertFalse(entry.abilities.flying)
+    }
+
+    fun `150 landing ends flight only outside the local spectator mode`() {
+        val local = localSpectator(world().spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true))
+        local.abilities = local.abilities.copy(allowFly = true, flying = true)
+        local.tick(3)
+        assertTrue(local.abilities.flying)
+
+        val entry = entrySpectator(world().spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true))
+        entry.abilities = entry.abilities.copy(allowFly = true, flying = true)
+        entry.tick(3)
+        assertFalse(entry.abilities.flying)
+    }
+
+    fun `100 the preferred pose without a fit test follows the local game mode`() {
+        val local = localSpectator(world().apply { this[0, 65, 0] = IT.BLOCK_1 }.spawn())
+        local.abilities = Gamemodes.SPECTATOR.rewrite(local.abilities)
+        local.tick()
+        assertEquals(local.pose, Poses.STANDING)
+
+        val entry = entrySpectator(world().apply { this[0, 65, 0] = IT.BLOCK_1 }.spawn())
+        entry.tick()
+        assertEquals(entry.pose, Poses.SWIMMING)
+    }
+
+    fun `3a the suffocation push follows the local game mode`() {
+        val local = localSpectator(world().apply { this[0, 64, 0] = IT.BLOCK_1 }.spawn())
+        local.physics().tryPushOutOfBlock()
+        local.velocity(0.0, 0.0, 0.0, 0.0)
+
+        val entry = entrySpectator(world().apply { this[0, 64, 0] = IT.BLOCK_1 }.spawn())
+        entry.physics().tryPushOutOfBlock()
+        entry.velocity(0.1, 0.0, 0.0, 0.0)
+    }
+
+    fun `56a the inside-block pass follows the local game mode`() {
+        val local = localSpectator(world().apply { this[0, 66, 0] = state("cobweb") }.spawn(y = 66.0))
+        local.abilities = Gamemodes.SPECTATOR.rewrite(local.abilities)
+        local.tick()
+        local.physics().velocity.put(Vec3d(0.0, -1.0, 0.0))
+        local.tick()
+        assertTrue(local.physics.position.y < 65.5, "cobweb ignored: ${local.physics.position.y}")
+
+        val entry = entrySpectator(world().apply { this[0, 66, 0] = state("cobweb") }.spawn(y = 66.0))
+        entry.tick()
+        entry.physics().velocity.put(Vec3d(0.0, -1.0, 0.0))
+        entry.tick()
+        entry.position(0.5, 66.0 - 0.05, 0.5)
+        entry.velocity(0.0, -0.0784, 0.0)
+    }
+
+    fun `153 the collision-free move follows the local game mode`() {
+        val local = localSpectator(world().spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true))
+        local.physics().move(Vec3d(0.0, -1.0, 0.0))
+        local.position(0.5, FLOOR - 1.0, 0.5)
+
+        val entry = entrySpectator(world().spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true))
+        entry.physics().move(Vec3d(0.0, -1.0, 0.0))
+        entry.position(0.5, FLOOR, 0.5)
+    }
+
     fun `20a and 153 a spectator move clears the collision flags and the supporting block`() {
         val player = world().spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true)
         player.tick()
@@ -1163,6 +1272,24 @@ class MovementSpecIT {
         val player = world().spawn()
         assertEquals(player.physics().swimHeight, 0.4)
         player.addModifier(MinecraftAttributes.SCALE, -0.8, 0)
+        assertEquals(player.physics().swimHeight, 0.0)
+    }
+
+    fun `28 over an unloaded chunk the fall stops at the dimension's minimum y`() {
+        val session = createSession(0, dimension = DimensionProperties(minY = -64, height = 384))
+        val above = session.spawn(y = -63.0)
+        above.tick()
+        assertEquals(above.physics().velocity.y, -0.098, 1.0E-6)
+        val below = session.spawn(y = -100.0)
+        below.tick()
+        assertEquals(below.physics().velocity.y, 0.0)
+    }
+
+    fun `36 the liquid jump threshold reads the current pose's eye height`() {
+        val player = world().spawn()
+        player.addModifier(MinecraftAttributes.SCALE, -0.5, 0)
+        assertEquals(player.physics().swimHeight, 0.4)
+        player.pose = Poses.SWIMMING
         assertEquals(player.physics().swimHeight, 0.0)
     }
 
