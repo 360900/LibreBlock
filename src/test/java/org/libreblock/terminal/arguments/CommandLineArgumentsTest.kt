@@ -45,6 +45,17 @@ class CommandLineArgumentsTest {
         assertEquals(LibreBlockPropertiesLoader.read()!!.general.name, LibreBlockProperties.general.name)
     }
 
+    @Test
+    fun `unknown launch options are ignored`() {
+        CommandLineArguments.parse(listOf("--accessToken", "token", "--userType", "--quickPlayFoo=1", "extra"))
+    }
+
+    @Test
+    fun `a version value is a launcher option and does not print the version`() {
+        CommandLineArguments.parse(listOf("--version", "26.4", "--gameDir", "game"))
+        assertEquals(0, assertThrows<ProgramResult> { CommandLineArguments.parse(listOf("--version", "--no-color")) }.statusCode)
+    }
+
     private class Storage : CliktCommand() {
         val storage by StorageArgument()
         override fun run() = Unit

@@ -19,8 +19,11 @@ import com.github.ajalt.clikt.core.ProgramResult
 import com.github.ajalt.clikt.core.parse as cliktParse
 import com.github.ajalt.clikt.parameters.groups.groupSwitch
 import com.github.ajalt.clikt.parameters.groups.provideDelegate
-import com.github.ajalt.clikt.parameters.options.eagerOption
+import com.github.ajalt.clikt.parameters.arguments.argument
+import com.github.ajalt.clikt.parameters.arguments.multiple
+import com.github.ajalt.clikt.parameters.options.convert
 import com.github.ajalt.clikt.parameters.options.option
+import com.github.ajalt.clikt.parameters.options.optionalValue
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import org.libreblock.commands.stack.print.SystemPrintTarget
 import org.libreblock.properties.LibreBlockProperties
@@ -59,15 +62,11 @@ object CommandLineArguments : CliktCommand(RunConfiguration.APPLICATION_NAME), A
     )
     val connect by AutoConnectArgument { connector ?: singleplayer.factory }
 
-    var raw: List<String> = unsafeNull()
+    override val treatUnknownOptionsAsArgs = true
+    private val ignored by argument("ignored", help = "Unknown options and values, ignored").multiple()
+    private val version by option("--version", help = "Print the version and exit; a value is ignored").convert { false }.optionalValue(true)
 
-    init {
-        eagerOption("--version") {
-            LibreBlockProperties = LibreBlockPropertiesLoader.read() ?: LibreBlockPropertiesLoader.UNKNOWN
-            SystemPrintTarget.printAbout()
-            throw ProgramResult(0)
-        }
-    }
+    var raw: List<String> = unsafeNull()
 
     fun parse(args: Array<String>) {
         val list = args.toList()
@@ -98,5 +97,12 @@ object CommandLineArguments : CliktCommand(RunConfiguration.APPLICATION_NAME), A
         }
     }
 
-    override fun run() = apply()
+    override fun run() {
+        if (version == true) {
+            LibreBlockProperties = LibreBlockPropertiesLoader.read() ?: LibreBlockPropertiesLoader.UNKNOWN
+            SystemPrintTarget.printAbout()
+            throw ProgramResult(0)
+        }
+        apply()
+    }
 }

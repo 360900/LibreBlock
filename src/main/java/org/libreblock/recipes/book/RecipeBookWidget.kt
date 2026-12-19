@@ -269,7 +269,6 @@ class RecipeBookWidget(
 
     private fun showPage() {
         buttons = listed.subList(minOf(page * RecipeBookLayout.PER_PAGE, listed.size), minOf((page + 1) * RecipeBookLayout.PER_PAGE, listed.size))
-        buttonSqueeze.fill(0.0f)
         for ((position, collection) in buttons.withIndex()) {
             for (entry in collection.shown(listFiltering)) {
                 if (!book.unhighlight(entry.id)) continue

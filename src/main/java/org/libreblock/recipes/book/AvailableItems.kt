@@ -14,7 +14,6 @@
 package org.libreblock.recipes.book
 
 import org.libreblock.data.container.stack.ItemStack
-import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.item.stack.StackableItem
 
@@ -66,10 +65,7 @@ class AvailableItems {
         fun isPlain(stack: ItemStack): Boolean {
             if ((stack.components.damage ?: 0) > 0) return false
             if (!stack.components.enchantments.isNullOrEmpty() || stack.enchanting.enchantments.isNotEmpty()) return false
-            if ((stack.components[STORED_ENCHANTMENTS] as? Map<*, *>)?.isNotEmpty() == true) return false
             return stack.components.customName == null && stack.display.displayName == null
         }
-
-        private val STORED_ENCHANTMENTS = minecraft("stored_enchantments")
     }
 }

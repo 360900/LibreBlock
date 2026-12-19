@@ -147,6 +147,15 @@ class RecipeBookWidgetTest {
         assertEquals(widget.buttonSqueeze[0], RecipeBookLayout.SQUEEZE)
     }
 
+    fun `listing again does not cut a running button squeeze`() {
+        val session = session(true, Pair(entry(5), 2), Pair(entry(6), 0))
+        val widget = widget(session)
+        assertEquals(widget.buttonSqueeze[0], RecipeBookLayout.SQUEEZE)
+        widget.relist(false)
+        assertEquals(widget.buttonSqueeze[0], RecipeBookLayout.SQUEEZE)
+        assertEquals(widget.buttonSqueeze[1], 0.0f)
+    }
+
     fun `tabs show only with selected collections`() {
         val session = session(true, Pair(entry(1, CRAFTING_EQUIPMENT), 0))
         val widget = widget(session)

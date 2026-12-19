@@ -60,11 +60,12 @@ class RecipeSelectionTest {
         assertTrue(craftable(listOf(setOf("diamond_sword")), items(sword, plain = false), RecipeBookTypes.FURNACE))
     }
 
-    fun `enchanted and named stacks do not count`() {
+    fun `enchanted and named stacks do not count, stored enchantments do`() {
         val enchanted = ItemStack(session.item("stick"), components = ItemComponents(mapOf(minecraft("enchantments") to mapOf(1 to 1))))
         val stored = ItemStack(session.item("stick"), components = ItemComponents(mapOf(minecraft("stored_enchantments") to mapOf(1 to 1))))
         val named = ItemStack(session.item("stick"), components = ItemComponents(mapOf(minecraft("custom_name") to "x")))
-        assertFalse(craftable(listOf(setOf("stick")), items(enchanted, stored, named)))
+        assertFalse(craftable(listOf(setOf("stick")), items(enchanted, named)))
+        assertTrue(craftable(listOf(setOf("stick")), items(stored)))
     }
 
     fun `stack size is capped`() {
