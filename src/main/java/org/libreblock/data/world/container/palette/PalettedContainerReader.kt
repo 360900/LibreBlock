@@ -73,7 +73,7 @@ object PalettedContainerReader {
             if (palette.bits == 0 && palette.isEmpty) return null // single value air
             var scratch = SCRATCH.get()
             if (scratch.size != data.size) scratch = arrayOfNulls<Any?>(data.size).also { SCRATCH.set(it) }
-            PalettedContainer(factory.edgeBits, palette, data).unpackInto(scratch, invalid, PalettedArray.INVALID)
+            PalettedContainer(factory.edgeBits, palette, data).unpackInto(scratch, invalid, if (palette.contains(0)) PalettedArray.INVALID else PalettedArray.NO_ENTRY)
             if (scratch.isAllNull()) return null
             @Suppress("UNCHECKED_CAST")
             return PalettedArray.of(scratch as Array<T?>)

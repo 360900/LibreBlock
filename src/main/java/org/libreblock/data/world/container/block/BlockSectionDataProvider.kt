@@ -54,9 +54,11 @@ class BlockSectionDataProvider(
         emptyOverride = nonAir == 0
         setCount(nonAir)
         if (emptyOverride) recalculateFlags()
-        fluidCount = if (emptyOverride) 0 else fluid
+        fluidCount = fluid
         this.invalid = invalid
     }
+
+    override val keepsContent get() = true
 
     override operator fun get(position: InSectionPosition): BlockState? {
         if (emptyOverride) return null
@@ -169,20 +171,29 @@ class BlockSectionDataProvider(
     override fun unsafeSet(position: InSectionPosition, value: BlockState?): BlockState? {
         if (emptyOverride) {
             if (value == null) return null
+            val fluid = fluidCount
             super.unsafeSet(position, value)
             emptyOverride = false
             recalculate()
             setCount(1)
-            fluidCount = if (value.isFluid()) 1 else 0
+            fluidCount = if (value.isFluid()) fluid + 1 else fluid
             return null
         }
+        val nonAir = count
         val previous = super.unsafeSet(position, value)
+        setCount(nonAir + (if (value != null) 1 else 0) - (if (previous != null) 1 else 0))
 
         updateFluidCounter(previous, value)
         updateEntitiesCounter(previous, value)
         updateLuminant(previous, value)
         updateFullOpaque(position, previous, value)
 
+        if (count == 0) {
+            val fluid = fluidCount
+            emptyOverride = true
+            recalculate()
+            fluidCount = fluid
+        }
         return previous
     }
 

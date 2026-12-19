@@ -42,6 +42,9 @@ abstract class SectionDataProvider<T>(
         private set
 
 
+    /** Whether the storage keeps its entries when the count drops to 0. */
+    protected open val keepsContent: Boolean get() = false
+
     protected abstract fun create(): SectionStorage<T>
 
     protected open fun wrap(data: Array<T?>): SectionStorage<T> = ArraySectionStorage(data)
@@ -122,7 +125,7 @@ abstract class SectionDataProvider<T>(
                 return null
             }
             count--
-            if (count == 0) {
+            if (count == 0 && !keepsContent) {
                 this.data = null
                 return previous.unsafeCast()
             }

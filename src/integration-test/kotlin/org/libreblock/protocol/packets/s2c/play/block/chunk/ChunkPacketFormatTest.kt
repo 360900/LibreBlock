@@ -14,6 +14,7 @@
 package org.libreblock.protocol.packets.s2c.play.block.chunk
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.block.sign.SignBlockEntity
 import org.libreblock.data.entities.data.EntityData
@@ -27,6 +28,8 @@ import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.data.world.chunk.chunk.BlockEntityData
 import org.libreblock.data.world.chunk.chunk.ChunkData
 import org.libreblock.data.world.chunk.chunk.ChunkSectionData
+import org.libreblock.data.world.container.palette.PalettedContainerReader
+import org.libreblock.data.world.container.palette.palettes.BiomePaletteFactory
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.InChunkPosition
 import org.libreblock.data.world.positions.InSectionPosition
@@ -305,18 +308,31 @@ class ChunkPacketFormatTest {
     fun `biome replacement seeds from the old palette entry zero`() {
         val session = ChunkFormatTestUtil.session(small)
         val chunk = session.world.chunks.update(ChunkPosition(0, 0), ChunkData(), false)
-        chunk.biomeSource = PalettedBiomeArray(arrayOf(arrayOfNulls(4096)), 0, 4)
+        chunk.biomeSource = biomes(session, NO_IDS, 1)
 
         val body = bytes("01 00 00 00 00 00 00 00 00 02 00 03")
         assertNotNull(runCatching { ChunkBiomeS2CP(ChunkFormatTestUtil.buffer(session, body)).handle(session) }.exceptionOrNull())
-        assertNull(chunk.biomeSource!!.get(InChunkPosition(0, 0, 0)))
+        assertNotNull(runCatching { chunk.biomeSource!!.get(InChunkPosition(0, 0, 0)) }.exceptionOrNull())
+    }
+
+    fun `biome replacement needs only palette entry zero`() {
+        val outOfPalette = concat(bytes("01 01 00"), ChunkFormatTestUtil.long(1), ByteArray(63 * 8))
+        val unknownDirect = concat(bytes("FF"), ChunkFormatTestUtil.long(0x7F), ByteArray(455 * 8))
+        for (old in listOf(outOfPalette, unknownDirect)) {
+            val session = ChunkFormatTestUtil.session(small)
+            val chunk = session.world.chunks.update(ChunkPosition(0, 0), ChunkData(), false)
+            chunk.biomeSource = biomes(session, old, 1)
+
+            ChunkBiomeS2CP(ChunkFormatTestUtil.buffer(session, bytes("01 00 00 00 00 00 00 00 00 02 00 03"))).handle(session)
+            assertEquals(chunk.biomeSource!!.get(InChunkPosition(0, 0, 0))!!.identifier.path, "test_biome_3")
+        }
     }
 
     fun `section replacement before a biome lookup error`() {
         val session = ChunkFormatTestUtil.session(small)
         val chunk = session.world.chunks.update(ChunkPosition(0, 0), ChunkData(), false)
         chunk.sections.create(0)!!.blocks[InSectionPosition(0, 0, 0)] = IT.BLOCK_1
-        chunk.biomeSource = PalettedBiomeArray(arrayOf(arrayOfNulls(4096)), 0, 4)
+        chunk.biomeSource = biomes(session, NO_IDS, 1)
 
         // section: non-air 0, fluid 0, block single air, biome indirect with no ids
         val section = bytes("00 00 00 00 00 00 00 03")
@@ -330,7 +346,7 @@ class ChunkPacketFormatTest {
         val chunk = session.world.chunks.update(ChunkPosition(0, 0), ChunkData(), false)
         chunk.sections.create(0)!!.blocks[InSectionPosition(0, 0, 0)] = IT.BLOCK_1
         chunk.sections.create(1)!!.blocks[InSectionPosition(0, 0, 0)] = IT.BLOCK_1
-        chunk.biomeSource = PalettedBiomeArray(arrayOf(arrayOfNulls(4096), arrayOfNulls(4096)), 0, 4)
+        chunk.biomeSource = biomes(session, NO_IDS, 2)
 
         val section = bytes("00 00 00 00 00 00 00 03")
         val body = concat(ByteArray(9), ChunkFormatTestUtil.varInt(section.size * 2), section, section, ByteArray(7))
@@ -366,7 +382,17 @@ class ChunkPacketFormatTest {
         return concat(bytes("0A"), ChunkFormatTestUtil.repeat("0A 00 00", levels - 1), ByteArray(levels))
     }
 
+    private fun biomes(session: PlaySession, container: ByteArray, sections: Int): PalettedBiomeArray {
+        return PalettedBiomeArray(arrayOfNulls(sections), 0, 4).apply {
+            for (index in 0 until sections) set(index, PalettedContainerReader.compact<Biome>(ChunkFormatTestUtil.buffer(session, container), session.registries.biome.unsafeCast(), BiomePaletteFactory))
+        }
+    }
+
     private fun source(biome: Biome, sections: Int): PalettedBiomeArray {
         return PalettedBiomeArray(Array<Array<Biome?>?>(sections) { Array<Biome?>(4096) { biome } }, 0, 4)
+    }
+
+    private companion object {
+        val NO_IDS = concat(bytes("01 00"), ByteArray(64 * 8))
     }
 }

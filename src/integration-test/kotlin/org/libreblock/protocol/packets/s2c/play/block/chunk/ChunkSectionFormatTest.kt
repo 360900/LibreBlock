@@ -24,6 +24,7 @@ import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.repeat
 import org.libreblock.data.world.container.block.occlusion.FaceVisibility
 import org.libreblock.data.world.container.block.occlusion.SectionOcclusionTracer
+import org.libreblock.test.IT
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
@@ -92,6 +93,35 @@ class ChunkSectionFormatTest {
         assertTrue(other.setBlock(InSectionPosition(0, 0, 0), granite))
         assertEquals(other.blocks.count, 1)
         assertEquals(other.blocks[InSectionPosition(0, 0, 0)], granite)
+    }
+
+    fun `block changes adjust the sent counts by one`() {
+        val stone = session.registries.blockState.forceGet(1)!!
+        val water = IT.REGISTRIES.block["minecraft:water"]!!.states.default
+
+        val hidden = session.world.chunks.update(ChunkPosition(8, 0), ChunkData(sections = arrayOf(read(bytes("00 00 00 05 00 01 00 00")))), false).sections[0]!!.blocks
+        assertEquals(hidden.fluidCount, 5)
+        hidden[InSectionPosition(0, 0, 0)] = water
+        assertEquals(hidden.count, 1)
+        assertEquals(hidden.fluidCount, 6)
+
+        val negative = session.world.chunks.update(ChunkPosition(9, 0), ChunkData(sections = arrayOf(read(bytes("FF FF 00 00 00 00 00 00")))), false).sections[0]!!.blocks
+        negative[InSectionPosition(0, 0, 0)] = stone
+        assertEquals(negative.count, 0)
+        assertNull(negative[InSectionPosition(0, 0, 0)])
+    }
+
+    fun `count reaching zero keeps the content`() {
+        val stone = session.registries.blockState.forceGet(1)!!
+        val blocks = session.world.chunks.update(ChunkPosition(10, 0), ChunkData(sections = arrayOf(read(bytes("00 01 00 00 00 01 00 00")))), false).sections[0]!!.blocks
+
+        blocks[InSectionPosition(0, 0, 0)] = null
+        assertEquals(blocks.count, 0)
+        assertNull(blocks[InSectionPosition(1, 0, 0)])
+
+        blocks[InSectionPosition(0, 0, 0)] = stone
+        assertEquals(blocks.count, 1)
+        assertEquals(blocks[InSectionPosition(1, 0, 0)], stone)
     }
 
     fun `nonzero count with only air is not empty`() {

@@ -34,10 +34,10 @@ class PalettedBiomeArray(
         return container.getOrThrow(index)
     }
 
-    /** Entry 0 of the stored section (index `section - minSection`), the seed of the next replacement. A lookup error if the section has none. */
-    fun seed(index: Int): Biome? {
-        val container = containers.getOrNull(index) ?: return null
-        return container.getOrThrow(0) ?: throw NullPointerException("Biome container $index has no entry 0")
+    /** Palette entry 0 of the stored section (index `section - minSection`) seeds its next replacement: a lookup error if that palette has none. */
+    fun seed(index: Int) {
+        val container = containers.getOrNull(index) ?: return
+        if (container.unpaletted) throw NullPointerException("Biome container $index has no palette entry 0")
     }
 
     fun set(index: Int, data: Array<Biome?>?) = set(index, data?.let { PalettedArray.of(it) })

@@ -48,6 +48,9 @@ class PalettedArray<T> private constructor(
 
     val paletteSize get() = palette.size
 
+    /** Whether this was read with a palette that has no entry 0. */
+    val unpaletted get() = palette.firstOrNull() === NO_ENTRY
+
     private fun id(index: Int): Int {
         val data = data ?: return 0
         return (data[index ushr perLong] ushr ((index and indexMask) shl shift)).toInt() and mask
@@ -58,14 +61,14 @@ class PalettedArray<T> private constructor(
     @Suppress("UNCHECKED_CAST")
     override operator fun get(index: Int): T? {
         val entry = entry(index)
-        if (entry === INVALID) return null
+        if (entry === INVALID || entry === NO_ENTRY) return null
         return entry as T?
     }
 
     @Suppress("UNCHECKED_CAST")
     fun getOrThrow(index: Int): T? {
         val entry = entry(index)
-        if (entry === INVALID) throw NullPointerException("Can not get entry at $index")
+        if (entry === INVALID || entry === NO_ENTRY) throw NullPointerException("Can not get entry at $index")
         return entry as T?
     }
 
@@ -103,6 +106,7 @@ class PalettedArray<T> private constructor(
 
     companion object {
         internal val INVALID = Any()
+        internal val NO_ENTRY = Any()
         private const val LINEAR = 16
 
         fun bits(entries: Int) = when {
