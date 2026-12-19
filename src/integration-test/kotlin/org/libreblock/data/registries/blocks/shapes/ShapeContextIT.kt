@@ -18,18 +18,23 @@ import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.creative.CreativeTestUtil
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.animal.Fox
+import org.libreblock.data.entities.entities.animal.Strider
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.physics.PhysicsTestUtil.createPlayer
 import org.libreblock.data.registries.blocks.BlockStateTestUtil.state
+import org.libreblock.data.registries.blocks.handler.entity.EntityCollisionHandler
 import org.libreblock.data.registries.blocks.shapes.collision.context.EntityCollisionContext
 import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.outline.OutlinedBlock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.data.registries.shapes.collision.CollisionShape
+import org.libreblock.data.world.iterator.WorldIterator
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.input.camera.PlayerMovementInput
 import org.libreblock.physics.parts.InsideBlocksPhysics.applyInsideBlocks
@@ -158,5 +163,45 @@ class ShapeContextIT {
 
     fun `entity without a powder snow collision is inside the full block`() {
         assertEquals(insideSnow(0.0f).burningTime, 0)
+    }
+
+    fun `central collision resolution uses position offsets and context`() {
+        val session = player().session
+        val bamboo = s("bamboo", "leaves" to "large")
+        session.world[position] = bamboo
+        val shape = WorldIterator(AABB.BLOCK + position, session.world).getCollisionShape(position, bamboo, null) as AABB
+        assertEquals(shape.min.x, 2.5 / 16.0)
+        assertEquals(shape.max.x, 5.5 / 16.0)
+        assertEquals(shape.min.z, 2.5 / 16.0)
+        assertEquals(shape.max.z, 5.5 / 16.0)
+        val scaffolding = s("scaffolding", "distance" to "1", "bottom" to "true")
+        val above = position + Directions.UP
+        session.world[above] = scaffolding
+        assertNotNull(WorldIterator(AABB.BLOCK + above, session.world).getCollisionShape(above, scaffolding, null))
+    }
+
+    fun `strider sneaking still walks on lava`() {
+        val session = player().session
+        val strider = session.registries.entityType[minecraft("strider")]!!.build(session, Vec3d(0.5, 64.6, 0.5), EntityRotation.EMPTY, null, UUID.randomUUID())!! as Strider
+        strider.init()
+        strider.set("ENTITY_FLAGS", 0x02)
+        assertTrue(strider.isSneaking)
+        session.world[BlockPosition(0, 64, 0)] = s("lava")
+        val aabb = AABB(Vec3d(0.2, 64.6, 0.2), Vec3d(0.8, 65.6, 0.8))
+        val collisions = CollisionShape(session.world, EntityCollisionContext(strider, strider.physics, aabb), aabb, Vec3d.EMPTY, null)
+        assertTrue(collisions.intersects(AABB(Vec3d(0.2, 64.1, 0.2), Vec3d(0.4, 64.4, 0.4))))
+    }
+
+    fun `bubble column checks the block above at its own position`() {
+        val player = player()
+        val session = player.session
+        val column = s("bubble_column", "drag" to "false")
+        val scaffolding = s("scaffolding", "distance" to "1", "bottom" to "true")
+        session.world[position] = column
+        session.world[position + Directions.UP] = scaffolding
+        player.forceTeleport(Vec3d(0.5, 64.5, 0.5))
+        player.physics.velocity.y = 0.0
+        (column.block as EntityCollisionHandler).onEntityCollision(player, player.physics, position, column)
+        assertEquals(player.physics.velocity.y, 0.1)
     }
 }

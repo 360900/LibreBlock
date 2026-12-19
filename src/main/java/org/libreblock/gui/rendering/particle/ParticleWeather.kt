@@ -34,7 +34,7 @@ object ParticleWeather {
         val block = BlockPosition(x, top - 1, z)
         val state = ParticleWorld.state(session, block)
         val fluid = ParticleWorld.fluid(state)
-        val h = height(state, a, b)
+        val h = height(state, block, a, b)
         val smoke = fluid.kind == org.libreblock.data.registries.blocks.flags.FluidKind.LAVA || state?.block?.identifier == MAGMA || (state != null && campfire(session, state) && state.properties[BlockProperties.LIT] == true)
         renderer.insert(session, if (smoke) SMOKE else RAIN, x + a, block.y + h, z + b)
     }
@@ -48,7 +48,8 @@ object ParticleWeather {
     }
 
     /** The point height above the block: the shape top looked up with b as the x fraction and a as the z fraction, or the fluid height. */
-    fun height(state: org.libreblock.data.registries.blocks.state.BlockState?, a: Double, b: Double) = max(ParticleWorld.shapeTop(state, b, a), ParticleWorld.height(ParticleWorld.fluid(state)).toDouble())
+    fun height(state: org.libreblock.data.registries.blocks.state.BlockState?, position: BlockPosition, a: Double, b: Double) =
+        max(ParticleWorld.shapeTop(state, position, b, a), ParticleWorld.height(ParticleWorld.fluid(state)).toDouble())
 
     private fun campfire(session: PlaySession, state: org.libreblock.data.registries.blocks.state.BlockState): Boolean {
         val tags = session.tags[MinecraftTagTypes.BLOCK] ?: return false

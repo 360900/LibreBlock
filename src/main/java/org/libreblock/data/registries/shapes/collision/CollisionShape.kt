@@ -124,7 +124,7 @@ class CollisionShape(
             if (faces == 3 || faces == 2 && block.identifier != MinecraftBlocks.MOVING_PISTON) continue
             if (entityContext != null && entityContext.isMinecartBlocked(position)) continue
             if (faces == 0 && fluidWalker != null && block is FluidBlock && fluidWalker.canWalkOnFluid(block.fluid, state)) {
-                if (state[FluidBlock.LEVEL] == 0 && !entityContext.descending) {
+                if (state[FluidBlock.LEVEL] == 0) {
                     if (entityContext.aabb.min.y > position.y + 0.5 - 9.999999747378752E-6) {
                         val above = world[position + Directions.UP]
                         if (above == null || !block.fluid.matches(above)) {
@@ -144,11 +144,7 @@ class CollisionShape(
 
             val entity = chunk.getBlockEntity(position.inChunkPosition)
 
-            val shape = when {
-                BlockStateFlags.FULL_COLLISION in state.flags -> Shape.FULL
-                BlockStateFlags.OFFSET in state.flags -> block.getCollisionShape(world.session, context, position, state)
-                else -> block.collisionShape ?: block.getCollisionShape(state) ?: block.getCollisionShape(world.session, context, position, state) ?: entity?.let { block.getCollisionShape(world.session, context, position, state, it) }
-            } ?: continue
+            val shape = if (BlockStateFlags.FULL_COLLISION in state.flags) Shape.FULL else block.getCollisionShape(world.session, context, position, state, entity) ?: continue
             if (faces == 1 && !shape.outside()) continue
 
             if (position in aabb && shape.intersects(aabb, -position)) {

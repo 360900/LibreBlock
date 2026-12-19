@@ -17,6 +17,8 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.registries.blocks.shapes.collision.context.CollisionContext
+import org.libreblock.data.registries.blocks.shapes.collision.context.EntityCollisionContext
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.fluid.FluidHolder
@@ -118,7 +120,7 @@ class WorldDebugRenderer(
         if (collision) {
             for (dy in -6..6) for (dz in -6..6) for (dx in -6..6) {
                 val pos = BlockPosition(cameraBlock.x + dx, cameraBlock.y + dy, cameraBlock.z + dz)
-                val shape = collisionShape(world[pos] ?: continue) ?: continue
+                val shape = collisionShape(world[pos] ?: continue, pos, session) ?: continue
                 builder.add(argb(0xFFFFFFFF.toInt())) { drawShape(shape, Vec3d(pos.x.toDouble(), pos.y.toDouble(), pos.z.toDouble()), 0.004f, it) }
             }
         }
@@ -216,9 +218,11 @@ class WorldDebugRenderer(
             return AABB(Vec3d(x + 0.25, y, z + 0.25), Vec3d(x + 0.75, y + HEIGHTMAP_STEP, z + 0.75))
         }
 
-        fun collisionShape(state: BlockState): Shape? {
+        fun collisionShape(state: BlockState, position: BlockPosition, session: PlaySession, context: CollisionContext? = null): Shape? {
+            if (BlockStateFlags.FULL_COLLISION in state.flags) return Shape.FULL
+            if (BlockStateFlags.COLLISIONS !in state.flags) return null
             val block = state.block as? CollidableBlock ?: return null
-            return block.collisionShape ?: block.getCollisionShape(state)
+            return block.getCollisionShape(session, context, position, state, session.world.getBlockEntityOrNull(position))
         }
 
         /** The fluid of [state]: its own, or [water] for a waterlogged block. */
@@ -226,7 +230,8 @@ class WorldDebugRenderer(
 
         fun supportShape(world: World, entity: Entity): Pair<BlockPosition, Shape>? {
             val pos = entity.physics.supportingBlock ?: return null
-            return pos to (collisionShape(world[pos] ?: return null) ?: return null)
+            val shape = collisionShape(world[pos] ?: return null, pos, world.session, EntityCollisionContext.of(entity)) ?: return null
+            return pos to shape
         }
 
         /** The supporting block shapes of all entities, red for [player] and green for the others. */

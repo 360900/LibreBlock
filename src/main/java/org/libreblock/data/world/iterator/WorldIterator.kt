@@ -135,10 +135,7 @@ class WorldIterator(
         if (BlockStateFlags.FULL_COLLISION in state.flags) return Shape.FULL
         val block = state.block
         val entity = chunk?.getBlockEntity(position.inChunkPosition) ?: world.getBlockEntityOrNull(position)
-        return block.collisionShape
-            ?: block.getCollisionShape(state)
-            ?: entity?.let { block.getCollisionShape(world.session, context, position, state, it) }
-            ?: context?.let { block.getCollisionShape(world.session, it, position, state) }
+        return block.getCollisionShape(world.session, context, position, state, entity)
     }
 
     inline fun forEachCollision(context: CollisionContext?, consumer: (BlockPosition, Shape) -> Unit) {

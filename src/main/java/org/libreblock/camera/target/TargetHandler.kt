@@ -49,6 +49,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.camera.view.person.CameraPlacement
 import org.libreblock.input.interaction.InteractionComponents
 import org.libreblock.input.interaction.InteractionMath
 import org.libreblock.physics.ShapeClip
@@ -96,9 +97,17 @@ class TargetHandler(
     /** The frame raycast from the camera entity's drawn pose: its interpolated position with the current eye height; the local player turns per frame, so its current rotation. */
     fun draw() {
         val entity = camera.entity
-        val rotation = if (entity is LocalPlayerEntity) entity.physics.rotation else entity.renderInfo.rotation
+        val rotation = when (entity) {
+            is LocalPlayerEntity -> entity.physics.rotation
+            is LivingEntity -> EntityRotation(CameraPlacement.headYaw(entity.renderInfo.partial, entity.oldHeadYaw, entity.physics.headYaw), entity.renderInfo.rotation.pitch)
+            else -> entity.renderInfo.rotation
+        }
         update(entity.renderInfo.position.plus(y = entity.eyeHeight.toDouble()), rotation)
     }
+
+    private fun viewYaw(entity: Entity): Float = if (entity is LivingEntity && entity !is LocalPlayerEntity) entity.physics.headYaw else entity.physics.rotation.yaw
+
+    private fun tickRotation(entity: Entity) = EntityRotation(viewYaw(entity), entity.physics.rotation.pitch)
 
     private val session get() = camera.session
 
@@ -107,7 +116,7 @@ class TargetHandler(
         return Vec3d(position.x, position.y + entity.eyeHeight.toDouble(), position.z)
     }
 
-    fun pick(entity: Entity = camera.entity, eye: Vec3d = eye(entity), rotation: EntityRotation = entity.physics.rotation): GenericTarget {
+    fun pick(entity: Entity = camera.entity, eye: Vec3d = eye(entity), rotation: EntityRotation = tickRotation(entity)): GenericTarget {
         val player = session.player
         val blockRange = player.attributes[MinecraftAttributes.BLOCK_INTERACTION_RANGE]
         val entityRange = player.attributes[MinecraftAttributes.ENTITY_INTERACTION_RANGE]
@@ -335,8 +344,7 @@ class TargetHandler(
         val range = InteractionComponents.map(stack, InteractionComponents.ATTACK_RANGE) ?: return null
         val reach = reach(entity, range)
         val margin = (range["hitbox_margin"] as Float).toDouble()
-        val yaw = if (entity is LocalPlayerEntity) entity.physics.rotation.yaw else entity.physics.headYaw
-        val view = InteractionMath.view(entity.physics.rotation.pitch, yaw)
+        val view = InteractionMath.view(entity.physics.rotation.pitch, viewYaw(entity))
         val velocity = entity.knownMovement
         val near = eye + view * reach.first
         var far = eye + view * (reach.second + maxOf(0.0, velocity.x * view.x + velocity.y * view.y + velocity.z * view.z))

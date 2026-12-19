@@ -49,7 +49,7 @@ open class WaterDropParticle(session: PlaySession, x: Double, y: Double, z: Doub
         }
         val position = blockPosition
         val state = ParticleWorld.state(session, position)
-        val height = max(ParticleWorld.shapeTop(state, x - floor(x), z - floor(z)), ParticleWorld.height(ParticleWorld.fluid(state)).toDouble())
+        val height = max(ParticleWorld.shapeTop(state, position, x - floor(x), z - floor(z)), ParticleWorld.height(ParticleWorld.fluid(state)).toDouble())
         if (height > 0.0 && y < position.y + height) remove()
     }
 }

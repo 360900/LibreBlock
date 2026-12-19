@@ -135,8 +135,8 @@ class TrialSpawnerBlockEntity(session: PlaySession, position: BlockPosition, sta
     private fun Config.targetCooldown() = 36000
     private fun Config.requiredPlayerRange() = 14
 
-    private fun spawnData(data: Map<*, *>): SpawnData {
-        val model = SpawnDataModel.parse(data)
+    private fun spawnData(data: Map<*, *>): SpawnData? {
+        val model = SpawnDataModel.parse(data) ?: return null
         return SpawnData(model.entityId, model.toNbt(), model)
     }
 
@@ -210,7 +210,8 @@ class TrialSpawnerBlockEntity(session: PlaySession, position: BlockPosition, sta
             if (weight < 0) return null
             total += weight
             if (total > Int.MAX_VALUE) throw IllegalArgumentException("Weighted list sum exceeds ${Int.MAX_VALUE}")
-            out += Potential(spawnData(data), weight)
+            val parsed = spawnData(data) ?: return null
+            out += Potential(parsed, weight)
         }
         return out
     }

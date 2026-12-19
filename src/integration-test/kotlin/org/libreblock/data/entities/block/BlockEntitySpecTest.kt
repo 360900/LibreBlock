@@ -462,12 +462,107 @@ class BlockEntitySpecTest {
         assertEquals(trial.requiredPlayerRange, 20)
     }
 
-    fun `spawn data without entity has no mob id`() {
+    fun `spawn data without entity is invalid and keeps the old data`() {
         val session = session()
         val spawner = MobSpawnerBlockEntity(session, BlockPosition(3, 64, 3), state("spawner"))
         spawner.load(mapOf("SpawnData" to mapOf("id" to "minecraft:pig")))
-        assertNull(spawner.nextSpawnData?.entityId)
-        assertEquals(spawner.nextSpawnData?.raw?.get("entity"), emptyMap<String, Any>())
+        assertNull(spawner.nextSpawnData)
+        assertEquals(spawner.potentials.size, 1)
+        assertEquals(spawner.potentials[0].weight, 1)
+        assertNull(spawner.potentials[0].data.entityId)
+        assertNull(spawner.potentials[0].data.raw)
+
+        spawner.load(mapOf("SpawnData" to mapOf("entity" to mapOf("id" to "minecraft:pig"))))
+        assertEquals(spawner.nextSpawnData?.entityId, "minecraft:pig")
+        spawner.load(mapOf("SpawnData" to mapOf("id" to "minecraft:cow")))
+        assertEquals(spawner.nextSpawnData?.entityId, "minecraft:pig")
+        assertEquals(spawner.potentials.single().data.entityId, "minecraft:pig")
+        spawner.load(mapOf("SpawnPotentials" to listOf(mapOf("weight" to 2, "data" to mapOf("id" to "minecraft:cow")))))
+        assertEquals(spawner.potentials.size, 1)
+        assertEquals(spawner.potentials[0].weight, 1)
+        assertEquals(spawner.potentials[0].data.entityId, "minecraft:pig")
+
+        val trial = TrialSpawnerBlockEntity(session, BlockPosition(4, 64, 3), state("trial_spawner"))
+        trial.load(mapOf("spawn_data" to mapOf("id" to "minecraft:pig")))
+        assertNull(trial.nextSpawnData)
+        assertNull(trial.toNbt()["spawn_data"])
+        trial.load(mapOf("spawn_data" to mapOf("entity" to mapOf("id" to "minecraft:pig"))))
+        assertNotNull(trial.toNbt()["spawn_data"])
+        trial.load(mapOf("spawn_data" to mapOf("id" to "minecraft:pig")))
+        assertNull(trial.nextSpawnData)
+        trial.load(mapOf(
+            "normal_config" to mapOf("spawn_potentials" to listOf(mapOf("weight" to 1, "data" to mapOf("entity" to mapOf("id" to "minecraft:pig"))))),
+            "target_cooldown_length" to 5,
+            "required_player_range" to 20,
+        ))
+        assertEquals(trial.normalConfig.spawnPotentials.size, 1)
+        assertEquals(trial.targetCooldownLength, 5)
+        assertEquals(trial.requiredPlayerRange, 20)
+        trial.load(mapOf(
+            "normal_config" to mapOf("spawn_potentials" to listOf(mapOf("weight" to 1, "data" to mapOf("id" to "minecraft:pig")))),
+            "target_cooldown_length" to 7,
+            "required_player_range" to 30,
+        ))
+        assertEquals(trial.normalConfig.spawnPotentials.size, 0)
+        assertEquals(trial.ominousConfig.spawnPotentials.size, 0)
+        assertEquals(trial.targetCooldownLength, 36000)
+        assertEquals(trial.requiredPlayerRange, 14)
+    }
+
+    fun `vault keyhole uses horizontal facing`() {
+        val session = session()
+        session.particle("vault_connection")
+        val position = BlockPosition(3, 64, 3)
+        val probe = Probe()
+        session.world.particle = probe
+        val uuid = UUID.randomUUID()
+        val player = createPlayer(session)
+        player.forceTeleport(Vec3d(3.5, 64.0, 3.5))
+        session.world.entities.add(1, uuid, player)
+        val stone = session.registries.item["minecraft:stone"]!!
+        val vault = VaultBlockEntity(session, position, testState("vault", BlockProperties.FACING_HORIZONTAL to Directions.EAST))
+        vault.shared = VaultBlockEntity.Shared(ItemStack(stone), linkedSetOf(uuid), 4.5)
+        session.world.updateTime(20)
+        session.world::random.forceSet(object : Random() {
+            override fun nextFloat() = 0.01f
+        })
+        vault.tick()
+        assertTrue(probe.hits.any { it.type == minecraft("vault_connection") && it.position == Vec3d(4.0, 65.75, 3.5) })
+    }
+
+    fun `spawner tick ignores an absent display mob when a player is near`() {
+        val session = session()
+        val spawner = MobSpawnerBlockEntity(session, BlockPosition(3, 64, 3), state("spawner"))
+        session.world.entities.add(null, null, session.player)
+        spawner.load(mapOf(
+            "RequiredPlayerRange" to (-1).toShort(),
+            "SpawnData" to mapOf("entity" to mapOf("id" to "minecraft:zombie")),
+        ))
+        spawner.prepareRender()
+        spawner.tick()
+        val spin = spawner.spin
+        assertEquals(spin, 4.5662102699279785, 1e-9)
+        assertEquals(spawner.previousSpin, 0.0)
+        spawner.load(mapOf("RequiredPlayerRange" to (-1).toShort()))
+        assertNull(spawner.displayEntity)
+        spawner.tick()
+        assertEquals(spawner.previousSpin, 0.0)
+        assertEquals(spawner.spin, spin)
+        assertEquals(spawner.delay, 20)
+    }
+
+    fun `potent sulfur passability queries a point at the sulfur y`() {
+        val session = session()
+        val position = BlockPosition(3, 10, 3)
+        session.block(position, state("potent_sulfur"))
+        val sulfur = PotentSulfurBlockEntity(session, position, state("potent_sulfur"))
+        session.block(position.up(1), state("white_shulker_box"))
+        assertNull(sulfur.source())
+        session.block(position.up(1), state("water"))
+        session.block(position.up(2), state("oak_slab").withProperties(BlockProperties.WATERLOGGED to true))
+        assertNull(sulfur.source())
+        session.block(position.up(2), state("scaffolding"))
+        assertEquals(sulfur.source(), PotentSulfurBlockEntity.Source(12, 1))
     }
 
     fun `a moving piston drops a moved block disabled by feature flags`() {

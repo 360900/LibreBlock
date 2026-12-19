@@ -29,6 +29,7 @@ import org.libreblock.data.entities.block.container.ChiseledBookshelfBlockEntity
 import org.libreblock.data.entities.block.container.ContainerBlockEntity
 import org.libreblock.data.entities.block.container.LecternBlockEntity
 import org.libreblock.data.entities.block.container.storage.EnderChestBlockEntity
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.predicates.AdventurePredicates
@@ -171,7 +172,9 @@ class BlockOutlineRenderer(
         if (key == (next ?: outline)?.key && !reload && !unload) return
 
         val collision = if (profile.collisions && BlockStateFlags.COLLISIONS in state.flags && state.block is CollidableBlock) {
-            state.block.collisionShape ?: state.block.getCollisionShape(state) ?: EntityCollisionContext.of(session.player)?.let { state.block.getCollisionShape(session, it, target.blockPosition, state) }
+            val camera: Entity? = session.camera.entity
+            val context = EntityCollisionContext.of(camera ?: session.player)
+            state.block.getCollisionShape(session, context, target.blockPosition, state, session.world.getBlockEntityOrNull(target.blockPosition))
         } else null
 
         next = Outline(key, mesh(shape, base), collision?.let { mesh(it, base) }, BreakingOverlayLogic.translucent(state), highContrast)

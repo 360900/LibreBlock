@@ -17,15 +17,14 @@ import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.json.JsonObject
 import org.libreblock.data.container.stack.ItemStack
-import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.block.BlockEntityFactory
 import org.libreblock.data.entities.block.BlockEntityNbt.itemStack
 import org.libreblock.data.entities.block.BlockEntityNbt.stringOrNull
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.predicates.AdventurePredicates
-import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.survival.BlockSurvival.facing
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -141,7 +140,7 @@ class VaultBlockEntity(session: PlaySession, position: BlockPosition, state: Blo
         val display = shared.displayItem
         val center = Vec3d(position.x + 0.5, position.y + 0.5, position.z + 0.5)
         if (world.time.age % 20L == 0L && particle != null) {
-            val facing = state.getOrNull(BlockProperties.FACING) ?: Directions.NORTH
+            val facing = state.facing()
             val keyhole = Vec3d(position.x + 0.5 + 0.5 * facing.x, position.y + 1.75, position.z + 0.5 + 0.5 * facing.z)
             for (uuid in shared.connectedPlayers) {
                 val player = world.entities[uuid] as? PlayerEntity ?: continue

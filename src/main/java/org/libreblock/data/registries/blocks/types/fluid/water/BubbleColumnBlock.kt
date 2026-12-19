@@ -70,12 +70,10 @@ class BubbleColumnBlock(identifier: ResourceLocation = Companion.identifier, set
         if (BlockStateFlags.FLUID in up.flags) return false
         val block = up.block
         if (BlockStateFlags.COLLISIONS !in up.flags || block !is org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock) return true
+        val above = position + Directions.UP
         val ctx = org.libreblock.data.registries.blocks.shapes.collision.context.EntityCollisionContext(entity, entity.physics, entity.physics.aabb ?: AABB(0.0, 0.0, 0.0, 0.0, 0.0, 0.0))
-        if (ctx.isMinecartBlocked(position)) return true
-        val shape = when {
-            BlockStateFlags.FULL_COLLISION in up.flags -> org.libreblock.data.registries.shapes.shape.Shape.FULL
-            else -> block.collisionShape ?: block.getCollisionShape(up) ?: block.getCollisionShape(entity.session, ctx, position, up)
-        }
+        if (ctx.isMinecartBlocked(above)) return true
+        val shape = if (BlockStateFlags.FULL_COLLISION in up.flags) org.libreblock.data.registries.shapes.shape.Shape.FULL else block.getCollisionShape(entity.session, ctx, above, up, entity.session.world.getBlockEntityOrNull(above))
         return shape == null
     }
 

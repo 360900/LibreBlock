@@ -24,6 +24,7 @@ import org.libreblock.data.registries.blocks.state.manager.PropertyStateManager
 import org.libreblock.data.registries.fluid.Fluid
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
@@ -61,7 +62,7 @@ class WorldDebugRendererTest {
         player.physics::supportingBlock.forceSet(BlockPosition(1, 64, 0))
         val (position, shape) = WorldDebugRenderer.supportShape(session.world, player)!!
         assertEquals(position, BlockPosition(1, 64, 0))
-        assertEquals(shape, WorldDebugRenderer.collisionShape(slab))
+        assertEquals(shape, WorldDebugRenderer.collisionShape(slab, BlockPosition(1, 64, 0), session))
     }
 
     fun `supporting blocks are red for the player and green for other entities`() {
@@ -76,6 +77,18 @@ class WorldDebugRendererTest {
         sheep.physics::supportingBlock.forceSet(BlockPosition(4, 63, 0))
         val shapes = WorldDebugRenderer.supportShapes(session.world, player).associate { it.first to it.third }
         assertEquals(shapes, mapOf(BlockPosition(0, 63, 0) to 0xFFFF0000.toInt(), BlockPosition(4, 63, 0) to 0xFF00FF00.toInt()))
+    }
+
+    fun `debug collision shape applies position offsets`() {
+        val session = createSession(1)
+        session.registries.parent = CreativeTestUtil.vanilla
+        val bamboo = s("bamboo", "leaves" to "large")
+        val position = BlockPosition(0, 64, 0)
+        val shape = WorldDebugRenderer.collisionShape(bamboo, position, session) as AABB
+        assertEquals(shape.min.x, 2.5 / 16.0)
+        assertEquals(shape.max.x, 5.5 / 16.0)
+        assertEquals(shape.min.z, 2.5 / 16.0)
+        assertEquals(shape.max.z, 5.5 / 16.0)
     }
 
     fun `water levels include waterlogged blocks`() {

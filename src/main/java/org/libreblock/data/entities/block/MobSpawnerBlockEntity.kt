@@ -68,8 +68,10 @@ class MobSpawnerBlockEntity(session: PlaySession, position: BlockPosition, state
         built = false
         val loaded = nbt["SpawnData"]
         if (loaded is Map<*, *>) {
-            nextSpawnData = spawnData(loaded)
-            session.world.invalidate(position)
+            spawnData(loaded)?.let {
+                nextSpawnData = it
+                session.world.invalidate(position)
+            }
         }
         val list = nbt["SpawnPotentials"]
         val decoded = if (list is List<*>) parsePotentials(list) else null
@@ -83,8 +85,8 @@ class MobSpawnerBlockEntity(session: PlaySession, position: BlockPosition, state
 
     private fun emptySpawnData() = SpawnData(null, null, SpawnDataModel(emptyMap(), null, null, null))
 
-    private fun spawnData(data: Map<*, *>): SpawnData {
-        val model = SpawnDataModel.parse(data)
+    private fun spawnData(data: Map<*, *>): SpawnData? {
+        val model = SpawnDataModel.parse(data) ?: return null
         return SpawnData(model.entityId, model.toNbt(), model)
     }
 
@@ -105,7 +107,8 @@ class MobSpawnerBlockEntity(session: PlaySession, position: BlockPosition, state
             if (weight < 0) return null
             total += weight
             if (total > Int.MAX_VALUE) throw IllegalArgumentException("Weighted list sum exceeds ${Int.MAX_VALUE}")
-            out += Potential(spawnData(data), weight)
+            val parsed = spawnData(data) ?: return null
+            out += Potential(parsed, weight)
         }
         return out
     }
@@ -151,10 +154,11 @@ class MobSpawnerBlockEntity(session: PlaySession, position: BlockPosition, state
     }
 
     override fun tick() {
-        if (displayEntity == null || !playerInRange()) {
+        if (!playerInRange()) {
             previousSpin = spin
             return
         }
+        if (displayEntity == null) return
         spawnParticles()
         if (delay > 0) delay--
         previousSpin = spin

@@ -747,22 +747,36 @@ class AdventurePredicatesIT {
         assertTrue(AdventurePredicates.sameComponents(first.components, copy.components))
     }
 
-    fun `spawn data ignores top-level id without entity`() {
+    fun `spawn data without entity is omitted`() {
         val player = modern()
         val session = player.session
         val position = BlockPosition(2, 64, 3)
         session.world[position] = state(session, "spawner")
         val entity = session.world.getBlockEntity(position) as MobSpawnerBlockEntity
         entity.load(mapOf("SpawnData" to mapOf("id" to "pig")))
-        val saved = entity.toNbt()["SpawnData"] as Map<*, *>
-        assertEquals(saved["entity"], emptyMap<String, Any>())
+        val saved = entity.toNbt()
+        assertNull(saved["SpawnData"])
+        val potential = (saved["SpawnPotentials"] as List<*>).single() as Map<*, *>
+        assertEquals(potential["weight"], 1)
+        assertEquals(potential["data"], mapOf("entity" to emptyMap<String, Any>()))
 
         val trialPosition = BlockPosition(3, 64, 3)
         session.world[trialPosition] = state(session, "trial_spawner")
         val trial = session.world.getBlockEntity(trialPosition) as TrialSpawnerBlockEntity
         trial.load(mapOf("spawn_data" to mapOf("id" to "pig")))
-        val trialSaved = trial.toNbt()["spawn_data"] as Map<*, *>
-        assertEquals(trialSaved["entity"], emptyMap<String, Any>())
+        assertNull(trial.toNbt()["spawn_data"])
+    }
+
+    fun `component encoding failures are omitted`() {
+        val player = modern()
+        val session = player.session
+        val position = BlockPosition(2, 64, 3)
+        session.world[position] = state(session, "chest")
+        val entity = session.world.getBlockEntity(position)!!
+        entity.replaceComponents(ItemComponents(added = mapOf(minecraft("custom_data") to Codecs.IdOr<Any>(-1, null))))
+        assertEquals(BlockEntitySave.save(session, entity)["components"], emptyMap<String, Any>())
+        val stack = ItemStack(InteractionSpecUtil.item(session, "stone"), components = ItemComponents(mapOf(minecraft("custom_data") to Codecs.IdOr<Any>(-1, null)), dataForm = true))
+        assertNull(BlockEntitySave.itemStackNbt(session, stack)["components"])
     }
 
     fun `spawner integer conversions keep low bits`() {

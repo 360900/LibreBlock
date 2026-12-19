@@ -214,6 +214,55 @@ class HitResultIT {
         entity.session.ticker.timer.withResidual(0.5f) { entity.renderInfo.draw() }
     }
 
+    fun `tick ray uses the head yaw of another living camera entity`() {
+        val player = create()
+        val session = player.session
+        player.forceTeleport(Vec3d(0.5, 64.0, -6.5))
+        val pig = session.spawn(Pig, Vec3d(0.5, 64.0, 0.5))
+        pig.physics.forceSetRotation(EntityRotation(0.0f, 0.0f))
+        pig.setHeadRotation(90.0f)
+        player.testEntryGamemode(Gamemodes.SPECTATOR)
+        session.camera.set(pig)
+        session.world[BlockPosition(-4, 64, 0)] = stone(session)
+        session.world[BlockPosition(0, 64, 4)] = stone(session)
+        session.camera.target.update()
+        assertEquals((session.camera.target.target as BlockTarget).blockPosition, BlockPosition(-4, 64, 0))
+    }
+
+    fun `frame ray uses interpolated head yaw of another living camera entity`() {
+        val player = create()
+        val session = player.session
+        player.forceTeleport(Vec3d(0.5, 64.0, -6.5))
+        val pig = session.spawn(Pig, Vec3d(0.5, 64.0, 0.5))
+        pig.physics.forceSetRotation(EntityRotation(0.0f, 0.0f))
+        pig.setHeadRotation(180.0f)
+        pig.oldHeadYaw = 0.0f
+        player.testEntryGamemode(Gamemodes.SPECTATOR)
+        session.camera.set(pig)
+        session.world[BlockPosition(4, 64, 0)] = stone(session)
+        session.world[BlockPosition(0, 64, 4)] = stone(session)
+        session.camera.target.update()
+        drawHalfway(pig)
+        session.camera.target.draw()
+        assertEquals((session.camera.target.target as BlockTarget).blockPosition, BlockPosition(4, 64, 0))
+    }
+
+    fun `attack range uses body yaw for a non-living camera entity`() {
+        val player = create()
+        val session = player.session
+        player.hold("iron_spear")
+        val boat = session.spawn(Boat, Vec3d(0.5, 64.0, 0.5), 11)
+        assertTrue(player.attachment.mount(boat))
+        boat.physics.forceSetRotation(EntityRotation(90.0f, 0.0f))
+        boat.physics.forceSetHeadYaw(0.0f)
+        val eye = session.camera.target.eye(boat)
+        val y = eye.y.toInt()
+        session.world[BlockPosition(-2, y, 0)] = stone(session)
+        session.world[BlockPosition(0, y, 2)] = stone(session)
+        val hit = session.camera.target.attackRange(boat, eye, 4.5)!!.result as BlockTarget
+        assertEquals(hit.blockPosition, BlockPosition(-2, y, 0))
+    }
+
     fun `frame ray starts at the camera entity's interpolated eye`() {
         val player = create()
         val session = player.session

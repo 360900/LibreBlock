@@ -128,14 +128,10 @@ class BlockPredictionTable(private val world: World) {
     private fun collisionShape(position: BlockPosition, state: BlockState, context: EntityCollisionContext): Shape? {
         if (context.isMinecartBlocked(position)) return null
         if (BlockStateFlags.FULL_COLLISION in state.flags) return Shape.FULL
-        if (BlockStateFlags.COLLISIONS !in state.flags) return state.collisionShape
+        if (BlockStateFlags.COLLISIONS !in state.flags) return null
         val block = state.block
-        if (block !is CollidableBlock) return state.collisionShape
-        val entity = world.getBlockEntityOrNull(position)
-        return block.collisionShape
-            ?: block.getCollisionShape(state)
-            ?: block.getCollisionShape(world.session, context, position, state)
-            ?: entity?.let { block.getCollisionShape(world.session, context, position, state, it) }
+        if (block !is CollidableBlock) return null
+        return block.getCollisionShape(world.session, context, position, state, world.getBlockEntityOrNull(position))
     }
 
     fun reset() = synchronized(this) {

@@ -80,9 +80,9 @@ object ParticleWorld {
     }
 
     /** The collision-shape top of the column at the fractions [fx] and [fz], negative infinity where the column has no solid cell. */
-    fun shapeTop(state: BlockState?, fx: Double, fz: Double): Double {
+    fun shapeTop(state: BlockState?, position: BlockPosition, fx: Double, fz: Double): Double {
         var top = Double.NEGATIVE_INFINITY
-        for (box in collision(state)) {
+        for (box in collision(state, position, ShapeContext.EMPTY)) {
             if (fx < box.min.x || fx >= box.max.x || fz < box.min.z || fz >= box.max.z) continue
             if (box.max.y > top) top = box.max.y
         }

@@ -27,7 +27,10 @@ import org.libreblock.data.entities.entities.boss.enderdragon.EnderDragon
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.blocks.flags.FluidKind
+import org.libreblock.data.registries.blocks.shapes.collision.context.SimpleCollisionContext
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.particle.data.CodecParticleData
@@ -58,13 +61,23 @@ class PotentSulfurBlockEntity(session: PlaySession, position: BlockPosition, sta
     private val stateName: String
         get() = state.properties.entries.firstOrNull { it.key.name == "potent_sulfur_state" }?.value?.toString()?.lowercase() ?: "dry"
 
-    private fun passable(state: BlockState?): Boolean {
+    private fun passable(state: BlockState?, blockPosition: BlockPosition): Boolean {
         if (state == null) return true
         val id = state.block.identifier
         if (id.namespace == Namespaces.MINECRAFT && (id.path in AIR || id.path == "water")) return true
-        val shape = (state.block as? org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock)?.getCollisionShape(state) ?: state.collisionShape
-        return shape == null
+        if (BlockStateFlags.COLLISIONS !in state.flags) return true
+        val block = state.block as? CollidableBlock ?: return true
+        return block.getCollisionShape(session, pointContext, blockPosition, state, session.world.getBlockEntityOrNull(blockPosition)) == null
     }
+
+    /** Passability is queried for a point at the sulfur's own position, not for an entity. */
+    private val pointContext: SimpleCollisionContext
+        get() {
+            val x = position.x.toDouble()
+            val y = position.y.toDouble()
+            val z = position.z.toDouble()
+            return SimpleCollisionContext(AABB(x, y, z, x + POINT_SIZE, y + POINT_SIZE, z + POINT_SIZE))
+        }
 
     private fun waterSource(state: BlockState?): Boolean {
         if (state == null) return false
@@ -77,9 +90,10 @@ class PotentSulfurBlockEntity(session: PlaySession, position: BlockPosition, sta
     fun source(): Source? {
         for (offset in 1..5) {
             val y = position.y + offset
-            val state = session.world[BlockPosition(position.x, y, position.z)]
-            if (state != null && waterSource(state) && passable(state)) continue
-            if (!passable(state)) return null
+            val blockPosition = BlockPosition(position.x, y, position.z)
+            val state = session.world[blockPosition]
+            if (state != null && waterSource(state) && passable(state, blockPosition)) continue
+            if (!passable(state, blockPosition)) return null
             return Source(y, y - position.y - 1)
         }
         return null
@@ -117,8 +131,9 @@ class PotentSulfurBlockEntity(session: PlaySession, position: BlockPosition, sta
         var h = 0
         val max = 6 * (source?.w ?: 0)
         while (h < max) {
-            val state = session.world[BlockPosition(position.x, position.y + 1 + h, position.z)]
-            if (state != null && !passable(state)) break
+            val blockPosition = BlockPosition(position.x, position.y + 1 + h, position.z)
+            val state = session.world[blockPosition]
+            if (state != null && !passable(state, blockPosition)) break
             h++
         }
         return h
@@ -160,6 +175,8 @@ class PotentSulfurBlockEntity(session: PlaySession, position: BlockPosition, sta
     }
 
     companion object : BlockEntityFactory<PotentSulfurBlockEntity> {
+        /** The edge length of the point box a passability query uses. */
+        private const val POINT_SIZE = 1.0E-7
         override val identifier = minecraft("potent_sulfur")
         private val NOT_AFFECTED = minecraft("not_affected_by_geysers")
         private val ERUPTION_ACTIVE = minecraft("block.potent_sulfur.geyser_eruption_active")

@@ -304,9 +304,9 @@ class ParticleInsertionTest {
         val (session, renderer) = setup()
         val stone = LevelEventTestUtil.state(session, "stone")
         session.world[BlockPosition(0, 63, 0)] = stone
-        assertEquals(ParticleWeather.height(stone, 1.0, 0.5), 0.0)
-        assertEquals(ParticleWeather.height(stone, 1.0 - Math.scalb(1.0, -24), 0.5), 1.0)
-        assertEquals(ParticleWeather.height(null, 0.5, 0.5), 0.0)
+        assertEquals(ParticleWeather.height(stone, BlockPosition(0, 63, 0), 1.0, 0.5), 0.0)
+        assertEquals(ParticleWeather.height(stone, BlockPosition(0, 63, 0), 1.0 - Math.scalb(1.0, -24), 0.5), 1.0)
+        assertEquals(ParticleWeather.height(null, BlockPosition(0, 63, 0), 0.5, 0.5), 0.0)
         ParticleWeather.point(session, renderer, 0, 64, 0, 1.0, 0.5)
         ParticleWeather.point(session, renderer, 0, 64, 0, 1.0 - Math.scalb(1.0, -24), 0.5)
         assertEquals(renderer.requests.map { it.type }, listOf("rain", "rain"))
@@ -318,12 +318,23 @@ class ParticleInsertionTest {
         val (session, renderer) = setup()
         val stairs = LevelEventTestUtil.state(session, "oak_stairs", BlockProperties.FACING_HORIZONTAL to Directions.EAST)
         session.world[BlockPosition(0, 63, 0)] = stairs
-        assertEquals(ParticleWeather.height(stairs, 0.75, 0.25), 0.5)
-        assertEquals(ParticleWeather.height(stairs, 0.25, 0.75), 1.0)
+        assertEquals(ParticleWeather.height(stairs, BlockPosition(0, 63, 0), 0.75, 0.25), 0.5)
+        assertEquals(ParticleWeather.height(stairs, BlockPosition(0, 63, 0), 0.25, 0.75), 1.0)
         ParticleWeather.point(session, renderer, 0, 64, 0, 0.75, 0.25)
         ParticleWeather.point(session, renderer, 0, 64, 0, 0.25, 0.75)
         assertEquals(renderer.requests[0].position, Vec3d(0.75, 63.5, 0.25))
         assertEquals(renderer.requests[1].position, Vec3d(0.25, 64.0, 0.75))
+    }
+
+    fun `weather point height applies position offsets`() {
+        val (session, renderer) = setup()
+        val bamboo = LevelEventTestUtil.state(session, "bamboo")
+        val position = BlockPosition(0, 63, 0)
+        session.world[position] = bamboo
+        assertEquals(ParticleWeather.height(bamboo, position, 0.25, 0.25), 1.0)
+        assertEquals(ParticleWeather.height(bamboo, position, 0.5, 0.5), 0.0)
+        ParticleWeather.point(session, renderer, 0, 64, 0, 0.25, 0.25)
+        assertEquals(renderer.requests.single().position, Vec3d(0.25, 64.0, 0.25))
     }
 
     fun `ambient particles follow rule 6`() {

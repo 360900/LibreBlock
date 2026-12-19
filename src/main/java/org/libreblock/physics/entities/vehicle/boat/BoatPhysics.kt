@@ -182,10 +182,7 @@ class BoatPhysics(entity: Boat) : EntityPhysics<Boat>(entity), SwimmingVehicle {
                     val block = state.block
                     if (block.identifier == LILY_PAD) continue
                     if (BlockStateFlags.COLLISIONS !in state.flags || block !is CollidableBlock) continue
-                    val shape = when {
-                        BlockStateFlags.FULL_COLLISION in state.flags -> Shape.FULL
-                        else -> block.collisionShape ?: block.getCollisionShape(state) ?: block.getCollisionShape(entity.session, context, pos, state)
-                    } ?: continue
+                    val shape = if (BlockStateFlags.FULL_COLLISION in state.flags) Shape.FULL else block.getCollisionShape(entity.session, context, pos, state, world.getBlockEntityOrNull(pos)) ?: continue
                     if (shape.intersects(slab, -pos)) {
                         sum += block.friction
                         count++

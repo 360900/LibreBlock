@@ -90,7 +90,7 @@ object BlockEntitySave {
         for ((id, value) in entity.components.added) {
             if (id.toString() in NO_DATA_FORM) continue
             try {
-                val normalized = normalizeNbt(value) ?: emptyMap<String, Any>()
+                val normalized = normalizeNbt(value) ?: continue
                 components[id.toString()] = normalized
             } catch (error: Throwable) {
                 Log.log(LogMessageType.OTHER, LogLevels.WARN) { "Can not save block entity component $id: $error" }
@@ -455,7 +455,7 @@ object BlockEntitySave {
         val patch = LinkedHashMap<String, Any>()
         for ((type, value) in components.added) {
             if (type.toString() in NO_DATA_FORM) continue
-            val converted = if (components.dataForm) normalizeNbt(value) ?: emptyMap<String, Any>() else componentValueNbt(session, type, value) ?: continue
+            val converted = if (components.dataForm) normalizeNbt(value) ?: continue else componentValueNbt(session, type, value) ?: continue
             patch[type.toString()] = converted
         }
         for (type in components.removed) {

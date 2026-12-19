@@ -444,6 +444,23 @@ class ParticleTypeTest {
         assertFalse(tick("falling_obsidian_tear"))
     }
 
+    fun `water drop uses position offset for shape top`() {
+        val (session, _) = session()
+        session.world[BlockPosition(0, 63, 0)] = LevelEventTestUtil.state(session, "bamboo")
+        fun drop(x: Double, z: Double): WaterDropParticle {
+            val particle = create(session, "rain", x, 63.8, z) as WaterDropParticle
+            particle.physics = false
+            particle.setVelocity(0.0, 0.1, 0.0)
+            return particle
+        }
+        val shifted = drop(0.25, 0.25)
+        shifted.tick()
+        assertTrue(shifted.removed)
+        val unshifted = drop(0.5, 0.5)
+        unshifted.tick()
+        assertFalse(unshifted.removed)
+    }
+
     fun `bubble lives in water and leaves air`() {
         val (session, _) = session()
         val water = LevelEventTestUtil.state(session, "water")

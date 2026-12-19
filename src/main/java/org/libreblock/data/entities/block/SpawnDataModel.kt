@@ -69,24 +69,22 @@ data class SpawnDataModel(
     companion object {
         val SLOTS = listOf("mainhand", "offhand", "feet", "legs", "chest", "head", "body", "saddle")
 
-        fun parse(data: Map<*, *>?): SpawnDataModel {
-            if (data == null) return SpawnDataModel(emptyMap(), null, null, null)
-            val entityMap = data["entity"] as? Map<*, *>
+        fun parse(data: Map<*, *>?): SpawnDataModel? {
+            if (data == null) return null
+            val entityMap = data["entity"] as? Map<*, *> ?: return null
             val entity = LinkedHashMap<String, Any>()
             var entityId: String? = null
-            if (entityMap != null) {
-                for ((key, value) in entityMap) {
-                    val name = key?.toString() ?: continue
-                    if (name == "id") continue
-                    val normalized = BlockEntitySave.normalizeNbt(value) ?: continue
-                    entity[name] = normalized
-                }
-                val rawId = entityMap["id"] as? String
-                val normalized = AdventurePredicates.normalizeIdentifier(rawId)
-                if (normalized != null) {
-                    entityId = normalized
-                    entity["id"] = normalized
-                }
+            for ((key, value) in entityMap) {
+                val name = key?.toString() ?: continue
+                if (name == "id") continue
+                val normalized = BlockEntitySave.normalizeNbt(value) ?: continue
+                entity[name] = normalized
+            }
+            val rawId = entityMap["id"] as? String
+            val normalized = AdventurePredicates.normalizeIdentifier(rawId)
+            if (normalized != null) {
+                entityId = normalized
+                entity["id"] = normalized
             }
             return SpawnDataModel(entity, entityId, parseCustomRules(data["custom_spawn_rules"]), parseEquipment(data["equipment"]))
         }
