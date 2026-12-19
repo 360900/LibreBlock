@@ -31,7 +31,6 @@ import org.libreblock.gui.rendering.entities.feature.item.ItemShader
 import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.shader.generic.LineShader
 import org.libreblock.protocol.network.session.play.tick.TickTimer
-import java.util.*
 
 /** Per context and session state shared by block entity renderers: shaders, partial tick and lighting. Dropped when the session leaves the context, as its shaders and fog belong to that session. */
 class BlockEntityRenderSystem private constructor(val context: RenderContext) {
@@ -97,14 +96,19 @@ class BlockEntityRenderSystem private constructor(val context: RenderContext) {
     }
 
     companion object {
-        private val systems = WeakHashMap<RenderContext, BlockEntityRenderSystem>()
         private val SPYGLASS = minecraft("spyglass")
+        private val lock = Any()
 
-        fun of(context: RenderContext): BlockEntityRenderSystem = synchronized(systems) {
-            systems[context]?.takeIf { it.session === context.session } ?: BlockEntityRenderSystem(context).also { systems.put(context, it)?.unload() }
+        // kept on the context, not in a static map: a system refers to its context, so it would keep it alive
+        fun of(context: RenderContext): BlockEntityRenderSystem = synchronized(lock) {
+            context.blockEntitySystem?.takeIf { it.session === context.session } ?: BlockEntityRenderSystem(context).also { context.blockEntitySystem?.unload(); context.blockEntitySystem = it }
         }
 
         /** Drops the system of [context] when its session leaves. Its shaders load when the session attaches (or on first use), after the session's play shaders are recorded, so it unloads them itself. */
-        fun unload(context: RenderContext) = synchronized(systems) { systems.remove(context)?.unload() }
+        fun unload(context: RenderContext) = synchronized(lock) {
+            val system = context.blockEntitySystem
+            context.blockEntitySystem = null
+            system?.unload()
+        }
     }
 }

@@ -35,6 +35,7 @@ import org.libreblock.gui.narrator.Narrator
 import org.libreblock.gui.narrator.NarratorBackend
 import org.libreblock.gui.rendering.RenderLoader.reloadResources
 import org.libreblock.gui.rendering.camera.Camera
+import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
 import org.libreblock.gui.rendering.entities.model.code.EntityLight
 import org.libreblock.gui.rendering.font.loader.FontLoader
@@ -245,6 +246,9 @@ class RenderContext(
             translator = { key, data -> (session?.language ?: IntegratedLanguage.LANGUAGE).forceTranslate(minecraft(key), *data).plain }
         }
     }
+
+    /** The block entity render system of the current session, managed by [BlockEntityRenderSystem.of]. */
+    internal var blockEntitySystem: BlockEntityRenderSystem? = null
 
     lateinit var skeletal: SkeletalManager
     val skeletalOrNull: SkeletalManager? get() = if (this::skeletal.isInitialized) skeletal else null

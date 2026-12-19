@@ -86,6 +86,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 class Client(
     val profiles: SelectedProfiles = SelectedProfiles(),
@@ -113,11 +114,10 @@ class Client(
     val session: PlaySession? get() = current?.session
     private var onPlay: Pair<PlaySession, () -> Unit>? = null
 
-    @Volatile
-    private var tasksThread: Thread? = null
+    private val tasksThread = AtomicReference<Thread?>()
 
-    /** Attaches, detaches and disconnects in order, off the render thread and the shared pool. */
-    private val tasks = ThreadPoolExecutor(0, 1, 30, TimeUnit.SECONDS, LinkedBlockingQueue<Runnable>()) { Thread(it, "Client session").apply { isDaemon = true; tasksThread = this } }.also { ProfilingSources.orderedExecutor("Client session", it) }
+    /** Attaches, detaches and disconnects in order, off the render thread and the shared pool. Its idle thread must not keep the client. */
+    private val tasks = sessionTasks(tasksThread)
     private var packs: ClientPacks? = null
 
     /** Holds the selected account observer apart from the session observers, until [stop]. */
@@ -811,7 +811,7 @@ class Client(
         ignoreAll { applyPendingEnvironment() }
     }
 
-    private val waits get() = Thread.currentThread().let { it !== context.thread && it !== tasksThread }
+    private val waits get() = Thread.currentThread().let { it !== context.thread && it !== tasksThread.get() }
 
     fun stop() {
         // Fences pack callbacks before anything here can block.
@@ -867,6 +867,10 @@ class Client(
         private var instance: Client? = null
 
         val active: Client? get() = instance
+
+        private fun sessionTasks(thread: AtomicReference<Thread?>) = ThreadPoolExecutor(0, 1, 30, TimeUnit.SECONDS, LinkedBlockingQueue<Runnable>()) {
+            Thread(it, "Client session").apply { isDaemon = true; thread.set(this) }
+        }.also { ProfilingSources.orderedExecutor("Client session", it) }
 
         fun obtain(profiles: SelectedProfiles = SelectedProfiles(), audio: Boolean = true, boot: AbstractLatch? = null): Client {
             instance?.let { return it }

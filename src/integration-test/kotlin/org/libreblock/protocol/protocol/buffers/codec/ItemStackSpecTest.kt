@@ -47,11 +47,26 @@ import org.testng.Assert.assertNotEquals
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.Assert.assertThrows
+import org.testng.annotations.AfterMethod
 import org.testng.annotations.Test
 
 /** Slot, patch, length-prefixed slot and hashed slot vectors of protocol/item-components. */
 @Test(groups = ["network"])
 class ItemStackSpecTest {
+    /** The item-specific defaults are global: each test puts back the ones it replaced. */
+    private val replaced = LinkedHashMap<ResourceLocation, Map<ResourceLocation, Any?>?>()
+
+    private fun register(item: ResourceLocation, defaults: Map<ResourceLocation, Any?>) {
+        if (item !in replaced) replaced[item] = ItemDefaults.specific(item)
+        ItemDefaults.register(item, defaults)
+    }
+
+    @AfterMethod(alwaysRun = true)
+    fun restoreDefaults() {
+        for ((item, previous) in replaced) if (previous == null) ItemDefaults.unregister(item) else ItemDefaults.register(item, previous)
+        replaced.clear()
+    }
+
     private val session: PlaySession by lazy { newSession() }
 
     private fun newSession(): PlaySession {
@@ -305,7 +320,7 @@ class ItemStackSpecTest {
     @Test
     fun `apple defaults`() {
         val apple = item("minecraft:apple")
-        ItemDefaults.register(apple.identifier, mapOf(
+        register(apple.identifier, mapOf(
             ResourceLocation.of("minecraft:food") to linkedMapOf("nutrition" to 4, "saturation" to 2.4f, "can_always_eat" to false),
         ) + ItemDefaults.common(session.registries))
         val id = itemId("minecraft:apple")
@@ -322,7 +337,7 @@ class ItemStackSpecTest {
     @Test
     fun `iron sword defaults`() {
         val sword = item("minecraft:iron_sword")
-        ItemDefaults.register(sword.identifier, mapOf(
+        register(sword.identifier, mapOf(
             ResourceLocation.of("minecraft:weapon") to linkedMapOf("item_damage_per_attack" to 1, "disable_blocking_for_seconds" to 0.0f),
         ) + ItemDefaults.common(session.registries))
         val id = hex(varInt(itemId("minecraft:iron_sword")))
@@ -333,7 +348,7 @@ class ItemStackSpecTest {
     @Test
     fun `nether star defaults`() {
         val star = item("minecraft:nether_star")
-        ItemDefaults.register(star.identifier, mapOf(
+        register(star.identifier, mapOf(
             ResourceLocation.of("minecraft:damage_resistant") to mapOf("types" to Codecs.IdSet("minecraft:is_explosion", null)),
         ) + ItemDefaults.common(session.registries))
         val id = hex(varInt(itemId("minecraft:nether_star")))
@@ -347,7 +362,7 @@ class ItemStackSpecTest {
     @Test
     fun `totem defaults ignore hidden effects`() {
         val totem = item("minecraft:totem_of_undying")
-        ItemDefaults.register(totem.identifier, mapOf(
+        register(totem.identifier, mapOf(
             ResourceLocation.of("minecraft:death_protection") to mapOf("death_effects" to listOf(
                 mapOf("type" to 2),
                 mapOf(

@@ -19,9 +19,11 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.factory.ItemFactory
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.test.IT
+import org.libreblock.test.TestInstanceRelease
 import org.testng.Assert
 import org.testng.Assert.assertEquals
 
+@TestInstanceRelease.Shared // subclasses publish their instance for other tests
 abstract class ItemTest<T : Item> {
     var item: T = unsafeNull()
 

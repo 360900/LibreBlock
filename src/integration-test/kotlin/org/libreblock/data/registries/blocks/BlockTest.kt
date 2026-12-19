@@ -20,10 +20,12 @@ import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.test.IT
+import org.libreblock.test.TestInstanceRelease
 import org.testng.Assert
 import org.testng.Assert.assertEquals
 import org.testng.annotations.Test
 
+@TestInstanceRelease.Shared // subclasses publish their instance for other tests
 abstract class BlockTest<T : Block> {
     private var _block: T? = null
     private var _state: BlockState? = null

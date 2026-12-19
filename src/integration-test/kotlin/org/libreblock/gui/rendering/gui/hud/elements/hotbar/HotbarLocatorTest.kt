@@ -49,6 +49,7 @@ import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.models.loader.ModelLoader
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTexture
+import org.libreblock.gui.rendering.tint.TintManager
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.tick.TickTimer
@@ -119,6 +120,8 @@ class HotbarLocatorTest {
         val renderer = GuiRenderTestUtil.create(Vec2f(960.0f, 512.0f))
         renderer.context.session = session
         renderer.context::models.forceSet(ModelLoader(renderer.context))
+        // items of the shared registries can carry a model another test loaded, which draws with the tints
+        renderer.context::tints.forceSet(TintManager(renderer.context))
         renderer.context.camera = Camera(renderer.context)
         HudSprites.register(renderer)
         renderer.atlas.load()

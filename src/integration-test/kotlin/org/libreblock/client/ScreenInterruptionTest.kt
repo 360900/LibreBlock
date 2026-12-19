@@ -147,15 +147,21 @@ class ScreenInterruptionTest {
     }
 
     fun `a remote client keeps ticking under the pause screen`() = play {
+        // the test sessions share their profiles
+        val delay = play.profiles.gui.chat.delay
         play.profiles.gui.chat.delay = 2.0
-        run { it.gui.pause() }
-        assertTrue((screens.single() as PauseMenu).showMenu)
-        val queue = play.chat.queue
-        repeat(3) { queue.add(play.chat.delay, null) { true } }
-        await { queue.size == 2 }
-        val first = queue.released
-        await { queue.size == 1 }
-        assertTrue(queue.released - first >= 2000)
+        try {
+            run { it.gui.pause() }
+            assertTrue((screens.single() as PauseMenu).showMenu)
+            val queue = play.chat.queue
+            repeat(3) { queue.add(play.chat.delay, null) { true } }
+            await { queue.size == 2 }
+            val first = queue.released
+            await { queue.size == 1 }
+            assertTrue(queue.released - first >= 2000)
+        } finally {
+            play.profiles.gui.chat.delay = delay
+        }
     }
 
     fun `focus loss with the inventory open cancels item use without pausing`() = play {

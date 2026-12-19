@@ -40,6 +40,11 @@ object ItemDefaults {
         overrides[item] = defaults
     }
 
+    /** Drops the item-specific defaults [register] added for [item]. */
+    fun unregister(item: ResourceLocation) {
+        overrides -= item
+    }
+
     /** The bound defaults of [item]; without [registries] ids resolve in the built-in tables. */
     fun of(item: Item, registries: Registries?): Map<ResourceLocation, Any?> {
         val bound = cache(registries)

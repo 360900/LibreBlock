@@ -28,6 +28,7 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.NbtComponents
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
+import java.lang.ref.WeakReference
 import java.util.Collections
 import java.util.WeakHashMap
 
@@ -96,7 +97,7 @@ class CommandBlockEditor(val session: PlaySession, val entity: CommandBlockEntit
     private var seen = 0
 
     init {
-        OPEN[session] = this
+        OPEN[session] = WeakReference(this)
         trackOutput = entity.trackOutput
         previousOutput = if (entity.trackOutput) entity.lastOutput?.message ?: "" else "-"
         mode = CommandBlockEntity.Mode.IMPULSE
@@ -125,7 +126,7 @@ class CommandBlockEditor(val session: PlaySession, val entity: CommandBlockEntit
     }
 
     fun close() {
-        if (OPEN[session] === this) OPEN.remove(session)
+        if (OPEN[session]?.get() === this) OPEN.remove(session)
     }
 
     fun done() {
@@ -135,12 +136,13 @@ class CommandBlockEditor(val session: PlaySession, val entity: CommandBlockEntit
     }
 
     companion object {
-        private val OPEN = Collections.synchronizedMap(WeakHashMap<PlaySession, CommandBlockEditor>())
+        /** Weak values: a strong one would keep its session key, and with it the session, reachable. */
+        private val OPEN = Collections.synchronizedMap(WeakHashMap<PlaySession, WeakReference<CommandBlockEditor>>())
 
         fun open(session: PlaySession, entity: CommandBlockEntity) = CommandBlockEditor(session, entity)
 
         fun refresh(session: PlaySession, loaded: CommandBlockEntity) {
-            OPEN[session]?.refresh()
+            OPEN[session]?.get()?.refresh()
         }
     }
 }
