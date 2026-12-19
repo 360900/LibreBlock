@@ -476,10 +476,10 @@ class GameOptionsManagerTest {
             GameOptionsManager.boot(newProfiles()) { saves++ }
             val options = GameOptionsManager.options
             val before = saves
-            options.applyPreset(GameOptions.FAST)
+            options.applyPreset(GameOptions.FAST, anisotropyQuirk = false)
             assertEquals(GameOptions.FAST, options.graphicsPreset.value)
             assertFalse(options.cutoutLeaves.value)
-            options.applyPreset(GameOptions.CUSTOM)
+            options.applyPreset(GameOptions.CUSTOM, anisotropyQuirk = false)
             assertEquals(GameOptions.CUSTOM, options.graphicsPreset.value)
             assertEquals(before, saves)
             options.cutoutLeaves.set(true)
@@ -748,7 +748,7 @@ class GameOptionsManagerTest {
     @Test
     fun `fast preset overwrites the quality options the renderer reads`() {
         val options = attach("graphicsPreset:\"fast\"", "renderDistance:4", "menuBackgroundBlurriness:9")
-        options.applyPreset()
+        options.applyPreset(anisotropyQuirk = false)
         assertEquals(8, profiles.block.viewDistance)
         assertEquals(2, profiles.gui.menuBackgroundBlur)
         assertEquals(0, profiles.rendering.performance.chunkUpdatePriority)
@@ -774,7 +774,7 @@ class GameOptionsManagerTest {
 
     @Test
     fun `fabulous preset selects anisotropic filtering at 4x`() {
-        attach("graphicsPreset:\"fabulous\"").applyPreset()
+        attach("graphicsPreset:\"fabulous\"").applyPreset(anisotropyQuirk = false)
         assertEquals(1, profiles.rendering.performance.chunkUpdatePriority)
         assertEquals(5, profiles.gui.menuBackgroundBlur)
         assertEquals(TextureFiltering.ANISOTROPIC, profiles.rendering.textures.filtering)

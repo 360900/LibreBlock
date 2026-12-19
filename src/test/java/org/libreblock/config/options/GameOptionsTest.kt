@@ -247,7 +247,7 @@ class GameOptionsTest {
     fun `startup preset overwrites the quality options`() {
         val options = loaded("graphicsPreset:\"fancy\"", "renderDistance:4")
         assertEquals(4, options.renderDistance.value)
-        options.applyPreset()
+        options.applyPreset(anisotropyQuirk = false)
         assertEquals(16, options.renderDistance.value)
         assertEquals("fancy", options.graphicsPreset.value)
         assertEquals(1, options.textureFiltering.value)

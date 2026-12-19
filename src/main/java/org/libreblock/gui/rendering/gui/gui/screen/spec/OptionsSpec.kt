@@ -39,8 +39,9 @@ object OptionsSpec {
 
         companion object {
             private val ENGLISH = mapOf(
-                "options.generic_value" to "%s: %s", "options.percent_value" to "%s: %s%%", "options.pixel_value" to "%s: %spx", "options.on" to "ON", "options.off" to "OFF",
+                "options.generic_value" to "%s: %s", "options.percent_value" to "%s: %s%%", "options.pixel_value" to "%s: %spx", "options.on" to "On", "options.off" to "Off",
                 "options.gamma" to "Brightness", "options.gamma.min" to "Moody", "options.gamma.default" to "Default", "options.gamma.max" to "Bright",
+                "options.chunkFade.none" to "Off", "options.chunkFade.seconds" to "%1${'$'}s s",
             )
             val ENGLISH_LABELS = Labels { key, data -> (ENGLISH[key] ?: key).format(*data) }
         }
@@ -98,7 +99,7 @@ object OptionsSpec {
 
     fun chatOpacity(value: Double) = percent("Chat Text Opacity", 0.9 * value + 0.1)
     fun chatDelay(seconds: Double) = if (seconds == 0.0) "Chat Delay: None" else "Chat Delay: ${decimals(seconds, 1)} second(s)"
-    fun chunkFade(seconds: Double) = if (seconds == 0.0) "Chunk Fade: None" else "Chunk Fade: ${decimals(seconds, 2)} second(s)"
+    fun chunkFade(caption: String, seconds: Double, labels: Labels = Labels.ENGLISH_LABELS) = generic(caption, if (seconds == 0.0) labels.tr("options.chunkFade.none") else labels.tr("options.chunkFade.seconds", decimals(seconds, 2)), labels)
     fun notificationTime(value: Double) = generic("Notification Time", "${decimals(value, 1)}x")
     fun anisotropic(value: Int) = generic("Anisotropic Filtering", "${1 shl value}x")
     fun guiScale(value: Int) = generic("GUI Scale", if (value == 0) "Auto" else value)

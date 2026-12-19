@@ -115,6 +115,7 @@ class DummyRenderSystem(
     override val version: String = "dummy"
     override val gpuType: String = "dummy"
     override var clearColor = Colors.TRANSPARENT
+    override var anisotropyQuirk = false
 
     override fun readPixels(start: Vec2i, size: Vec2i): TextureBuffer = org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer(size)
 

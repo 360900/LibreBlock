@@ -54,6 +54,7 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.input.key.DefaultKeyBindings
+import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.client.resourcepack.PackService
@@ -401,6 +402,28 @@ class OptionScreenRowsTest {
         val next = reloaded()
         assertEquals(next.preferredGraphicsBackend.value, "opengl")
         assertFalse(next.showAutosaveIndicator.value)
+    }
+
+    /** Video settings: off values read `options.off` or the fade key, and Fabulous picks RGSS on a GPU with anisotropy quirks. */
+    fun `video settings off labels and fabulous with an anisotropy quirk`() = run { _ ->
+        options.renderClouds.set("false")
+        options.attackIndicator.set(0)
+        options.chunkSectionFadeInTime.set(0.0)
+        val system = context.system as DummyRenderSystem
+        system.anisotropyQuirk = true
+        try {
+            val screen = open { VideoSettingsMenu(gui) }
+            val rows = rows(screen)
+            assertTrue(rows.containsAll(listOf(choice("options.renderClouds", "options.off"), choice("options.attackIndicator", "options.off"), choice("options.chunkFade", "options.chunkFade.none"))))
+            val preset = screen.widgets.first { label(it).startsWith(t("options.graphics.preset")) } as SliderElement
+            fire { preset.value = OptionsSpec.toEnumSlider(2, 4).toDouble() }
+            awaitFrames(1)
+            assertEquals(options.graphicsPreset.value, GameOptions.FABULOUS)
+            assertEquals(options.textureFiltering.value, 1)
+            assertEquals(options.maxAnisotropyBit.value, 2)
+        } finally {
+            system.anisotropyQuirk = false
+        }
     }
 
     /** ui/widgets statement 39: each drag event sets the value from the mouse, also beyond the slider's bounds. */

@@ -189,7 +189,7 @@ class GameOptions(
     }
 
     /** Selects [preset] and overwrites the 18 preset-controlled options with its values, without saving; `custom` changes nothing else. */
-    fun applyPreset(preset: String = graphicsPreset.value, anisotropyQuirk: Boolean = false) {
+    fun applyPreset(preset: String = graphicsPreset.value, anisotropyQuirk: Boolean) {
         applyingPreset = true
         try {
             graphicsPreset.set(preset)

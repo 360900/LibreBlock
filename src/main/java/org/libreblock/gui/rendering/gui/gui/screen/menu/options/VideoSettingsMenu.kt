@@ -79,7 +79,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
             cycle("options.prioritizeChunkUpdates", options.prioritizeChunkUpdates, listOf(0, 1, 2)) { tr("options.prioritizeChunkUpdates.${CHUNK_BUILDER[it]}").message },
             mapped("options.simulationDistance", options.simulationDistance.min, options.maxDistance, { options.simulationDistance.value }, { options.simulationDistance.set(it) }, true, label = ::chunks),
             toggle("options.ao", options.ao),
-            cycle("options.renderClouds", options.renderClouds, listOf("false", "fast", "true")) { if (it == "false") "OFF" else tr(if (it == "fast") "options.clouds.fast" else "options.clouds.fancy").message },
+            cycle("options.renderClouds", options.renderClouds, listOf("false", "fast", "true")) { tr(when (it) { "false" -> "options.off"; "fast" -> "options.clouds.fast"; else -> "options.clouds.fancy" }).message },
             cycle("options.particles", options.particles, listOf(0, 1, 2)) { tr("options.particles.${PARTICLES[it]}").message },
             mapped("options.mipmapLevels", 0, 4, { options.mipmapLevels.value }, { options.mipmapLevels.set(it) }, off = true) { "$it" },
             toggle("options.entityShadows", options.entityShadows),
@@ -97,7 +97,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
         small(
             toggle("options.autosaveIndicator", options.showAutosaveIndicator),
             toggle("options.vignette", options.vignette),
-            cycle("options.attackIndicator", options.attackIndicator, listOf(0, 1, 2)) { if (it == 0) "OFF" else tr(if (it == 1) "options.attack.crosshair" else "options.attack.hotbar").message },
+            cycle("options.attackIndicator", options.attackIndicator, listOf(0, 1, 2)) { tr(when (it) { 0 -> "options.off"; 1 -> "options.attack.crosshair"; else -> "options.attack.hotbar" }).message },
             chunkFade(),
             ButtonElement(guiRenderer, tr("menu.options.video.gui")) { guiRenderer.gui.push(GUISettingsMenu(guiRenderer)) },
             ButtonElement(guiRenderer, tr("menu.options.video.clouds")) { guiRenderer.gui.push(CloudSettingsMenu(guiRenderer)) },
@@ -190,9 +190,10 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
 
     /** Chunk Fade, whole twentieths of a second over 0..2 s, applied at once and snapped back on release. */
     private fun chunkFade(): SliderElement {
+        val caption = tr("options.chunkFade").message
         fun current() = Math.round(options.chunkSectionFadeInTime.value * 20.0).toInt()
         lateinit var slider: SliderElement
-        slider = intSlider("", 0, 40, current(), { OptionsSpec.chunkFade(it / 20.0) }, { current() }) {
+        slider = intSlider(caption, 0, 40, current(), { OptionsSpec.chunkFade(caption, it / 20.0, optionLabels) }, { current() }) {
             if (!refreshing) changed(slider) { options.chunkSectionFadeInTime.set(it / 20.0) }
         }
         refreshers += Pair(slider) { slider.value = current().let { VideoOptionsSpec.sliderPosition(it.coerceIn(0, 40), 0, 40) * 40 } }
@@ -235,7 +236,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
         slider = SliderElement(guiRenderer, caption, 0.0, 1.0, OptionsSpec.toEnumSlider(index(), PRESETS.size).toDouble(), { OptionsSpec.generic(caption, tr("options.graphics.${PRESETS[OptionsSpec.fromEnumSlider(it.toFloat(), PRESETS.size)]}").message, optionLabels) }) {
             val preset = PRESETS[OptionsSpec.fromEnumSlider(it.toFloat(), PRESETS.size)]
             if (preset == options.graphicsPreset.value) return@SliderElement
-            changed(slider) { options.applyPreset(preset) }
+            changed(slider) { options.applyPreset(preset, guiRenderer.context.system.anisotropyQuirk) }
         }
         refreshers += Pair(slider) { slider.value = OptionsSpec.toEnumSlider(index(), PRESETS.size).toDouble() }
         slider.discreteStep = { value, forward -> OptionsSpec.stepEnum(value, PRESETS.size, forward) }

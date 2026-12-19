@@ -33,8 +33,8 @@ class OptionsSpecTest {
         assertEquals("Narrator: OFF", OptionsSpec.generic("Narrator", OptionsSpec.narrator(NarratorModes.OFF, true) { names[it]!! }))
         assertEquals("Narrator: Everything", OptionsSpec.generic("Narrator", OptionsSpec.narrator(NarratorModes.ALL, true) { names[it]!! }))
         assertEquals("Narrator: Unavailable", OptionsSpec.generic("Narrator", OptionsSpec.narrator(NarratorModes.OFF, false) { names[it]!! }))
-        assertEquals("Subtitles: OFF", OptionsSpec.onOff("Subtitles", false))
-        assertEquals("View Bobbing: ON", OptionsSpec.onOff("View Bobbing", true))
+        assertEquals("Subtitles: Off", OptionsSpec.onOff("Subtitles", false))
+        assertEquals("View Bobbing: On", OptionsSpec.onOff("View Bobbing", true))
     }
 
     @Test
@@ -62,16 +62,16 @@ class OptionsSpecTest {
         assertEquals("Chat Text Opacity: 10%", OptionsSpec.chatOpacity(0.0))
         assertEquals("Chat Delay: None", OptionsSpec.chatDelay(0.0))
         assertEquals("Chat Delay: 1.5 second(s)", OptionsSpec.chatDelay(1.5))
-        assertEquals("Chunk Fade: 0.75 second(s)", OptionsSpec.chunkFade(0.75))
-        assertEquals("Chunk Fade: None", OptionsSpec.chunkFade(0.0))
+        assertEquals("Chunk Fade-In: 0.75 s", OptionsSpec.chunkFade("Chunk Fade-In", 0.75))
+        assertEquals("Chunk Fade-In: Off", OptionsSpec.chunkFade("Chunk Fade-In", 0.0))
         assertEquals("Notification Time: 1.0x", OptionsSpec.notificationTime(1.0))
         assertEquals("Anisotropic Filtering: 4x", OptionsSpec.anisotropic(2))
         assertEquals("GUI Scale: Auto", OptionsSpec.guiScale(0))
         assertEquals("GUI Scale: 3", OptionsSpec.guiScale(3))
         assertEquals("Scroll Sensitivity: 1.00", OptionsSpec.scrollSensitivity(1.0))
-        assertEquals("Master Volume: OFF", OptionsSpec.percentOrOff("Master Volume", 0.0))
+        assertEquals("Master Volume: Off", OptionsSpec.percentOrOff("Master Volume", 0.0))
         assertEquals("Master Volume: 50%", OptionsSpec.percentOrOff("Master Volume", 0.5))
-        assertEquals("Fullscreen: ON", OptionsSpec.onOff("Fullscreen", true))
+        assertEquals("Fullscreen: On", OptionsSpec.onOff("Fullscreen", true))
     }
 
     /** Statement 34: the label formats and on and off are looked up, so a language changes them (texts of the ja_jp and de_de language files). */
