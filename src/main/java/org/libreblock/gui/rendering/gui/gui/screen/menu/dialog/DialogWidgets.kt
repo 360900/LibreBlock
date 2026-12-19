@@ -46,6 +46,7 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.CheckboxLayout
 import org.libreblock.gui.rendering.gui.widgets.GlyphWidths
+import org.libreblock.gui.rendering.gui.widgets.WidgetSound
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 
@@ -302,13 +303,16 @@ class DialogCheckbox(guiRenderer: GUIRenderer, private val content: ChatComponen
         cacheUpToDate = false
     }
 
+    private fun labelOffset() = Vec2f(BOX + GAP, (8 - label.size.y / 2).toInt())
+
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val name = (if (checked) "widget/checkbox_selected" else "widget/checkbox") + if (hovered) "_highlighted" else ""
         DialogSprites[guiRenderer, name]?.let { AtlasImageElement(guiRenderer, it, Vec2f(BOX, BOX)).render(offset, consumer, options) }
-        label.render(offset + Vec2f(BOX + GAP, (8 - label.size.y / 2).toInt()), consumer, options)
+        label.render(offset + labelOffset(), consumer, options)
     }
 
     private fun toggle() {
+        WidgetSound.playClick(guiRenderer)
         checked = !checked
     }
 
@@ -324,12 +328,22 @@ class DialogCheckbox(guiRenderer: GUIRenderer, private val content: ChatComponen
 
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
         hovered = true
+        label.onMouseEnter(position - labelOffset(), absolute)
+        guiRenderer.requestCursor(this, CursorShapes.HAND)
         return true
     }
 
+    override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean = label.onMouseMove(position - labelOffset(), absolute)
+
     override fun onMouseLeave(): Boolean {
         hovered = false
+        label.onMouseLeave()
+        guiRenderer.releaseCursor(this)
         return true
+    }
+
+    override fun onClose() {
+        onMouseLeave()
     }
 
     private companion object {

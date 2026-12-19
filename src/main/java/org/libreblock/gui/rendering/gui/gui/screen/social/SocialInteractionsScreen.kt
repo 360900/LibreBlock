@@ -39,7 +39,6 @@ import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.ScreenCanvas
 import org.libreblock.gui.rendering.gui.gui.screen.spec.IconButtonElement
-import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
@@ -122,18 +121,13 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val background
         rows = shown.map { entry -> add(SocialEntryElement(guiRenderer, entry, { status(entry) }, ::openOptions)) }
         sortButton.sprite = sort.sprite
         val empty = SocialList.emptyState(tab, source.isEmpty(), shown.isEmpty())
-        notice = when {
-            empty == "gui.player_interactions.empty_blocked" -> tr(empty, link())
-            empty != null -> tr(empty)
-            else -> null
-        }
-        footer = if (empty == null && tab == Tabs.BLOCKED && query.isEmpty()) tr("gui.player_interactions.manage_account_footer", link()) else null
+        notice = empty?.let { tr(shownKey(it)) }
+        footer = if (empty == null && tab == Tabs.BLOCKED && query.isEmpty()) tr(BLOCKING_HINT) else null
         forceSilentApply()
         rows.find { it.entry.uuid == focused }?.let { focus(it) }
     }
 
-    // the underline goes in the parent style: the text is built again when the language changes
-    private fun link() = ScreenText.tr(context, "gui.player_interactions.empty_blocked.link", parent = TextComponent("").underline()).apply { setFallbackColor(ChatColors.GRAY) }
+    private fun shownKey(key: String) = if (key == BLOCKED_EMPTY) BLOCKED_EMPTY_TEXT else key
 
     private fun status(entry: SocialList.Entry): ChatComponent {
         val (presence, wrapper) = SocialList.status(entry, manager.isMuted(entry.uuid), social.isAccountBlocked(entry.uuid))
@@ -143,8 +137,7 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val background
     private fun narrateEmpty() {
         val blockedEmpty = session.tabList.uuid.keys.none { social.isAccountBlocked(it) }
         val key = SocialList.emptyNarration(tab, search.value, shown.isEmpty(), focusedElement === search, manager.muted.isEmpty(), blockedEmpty) ?: return
-        val text = if (key == "gui.player_interactions.empty_blocked") tr(key, link()) else tr(key)
-        context.narrator.say(NarratorChannels.SYSTEM_NOW, text.plain)
+        context.narrator.say(NarratorChannels.SYSTEM_NOW, tr(shownKey(key)).plain)
     }
 
     private fun update(event: TabListEntryChangeEvent) {
@@ -413,6 +406,9 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val background
         const val NOTICE_TOP = 6
         const val BAR_GAP = 0
         private const val OUTSIDE = 8
+        private const val BLOCKED_EMPTY = "gui.player_interactions.empty_blocked"
+        private const val BLOCKED_EMPTY_TEXT = "gui.socialInteractions.empty_blocked"
+        private const val BLOCKING_HINT = "gui.socialInteractions.blocking_hint"
         val BINDING = libreblock("social_interactions")
 
         fun tabSprite(selected: Boolean, highlighted: Boolean) = "friends/" + when {
