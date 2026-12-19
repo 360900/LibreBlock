@@ -19,6 +19,8 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.biomes.GrassColorModifiers
+import org.libreblock.data.chat.ChatTextPositions
+import org.libreblock.data.registries.chat.ChatMessageType
 import org.libreblock.data.registries.chat.ChatParameter
 import org.libreblock.data.registries.chat.TypeProperties
 import org.libreblock.data.registries.enchantment.EnchantmentValues
@@ -150,6 +152,18 @@ class SyncedRegistriesTest {
         val registry = registries.syncedRegistry(trimPattern)!!
         assertEquals((0..2).map { (registry.getOrNull(it) as RegistryItem).identifier }, listOf(rl("a"), rl("b"), rl("c")))
         assertEquals(registry.size, 3)
+    }
+
+    fun `chat type ids are only the synchronized entries`() {
+        val registries = registries()
+        val own = Registry(codec = ChatMessageType).apply { add(1, ChatMessageType(rl("own"), TypeProperties("%s", listOf(ChatParameter.CONTENT), emptyMap()), null, ChatTextPositions.CHAT)) }
+        registries.messageType.parent = own
+        val decoration = mapOf("translation_key" to "chat.type.text", "parameters" to listOf("sender", "content"))
+        collector().apply { addEntries(rl("chat_type"), listOf(rl("say") to mapOf("chat" to decoration, "narration" to decoration))) }.finish(registries)
+        assertEquals(registries.messageType.getOrNull(0)?.identifier, rl("say"))
+        assertNull(registries.messageType.getOrNull(1))
+        assertEquals(registries.messageType.size, 1)
+        assertEquals(registries.messageType[rl("own")]?.identifier, rl("own"))
     }
 
     fun `duplicate registry entries fail`() {

@@ -156,7 +156,11 @@ class Registries(
     val attribute: ResourceLocationRegistry = ResourceLocationRegistry()
     val worldClock: ResourceLocationRegistry = register("world_clock", ResourceLocationRegistry())
     val bannerPattern: ResourceLocationRegistry = register("banner_pattern", ResourceLocationRegistry())
-    val messageType: Registry<ChatMessageType> = register("chat_type", Registry(codec = ChatMessageType))
+    /** Numeric ids are only the received entries; names also find the client's own chat, system and game types. */
+    val messageType: Registry<ChatMessageType> = register("chat_type", object : Registry<ChatMessageType>(codec = ChatMessageType) {
+        override val size get() = valueIdMap.size
+        override fun getOrNull(id: Int): ChatMessageType? = idValueMap[id]
+    })
     val potion: ResourceLocationRegistry = register("potion", ResourceLocationRegistry())
 
     /** Entries of every received synchronized registry, in registry id order: entry name and its element. */
