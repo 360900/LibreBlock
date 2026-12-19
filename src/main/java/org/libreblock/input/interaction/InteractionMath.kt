@@ -15,6 +15,7 @@ package org.libreblock.input.interaction
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.direction.Directions
+import org.libreblock.util.math.DirectionMath
 import org.libreblock.util.math.SineTable
 import kotlin.math.abs
 import kotlin.math.floor
@@ -22,7 +23,6 @@ import kotlin.math.floor
 /** Directions and vectors of combat/interaction (Terms, Placing blocks). */
 object InteractionMath {
     const val RADIANS = 0.017453292f
-    private val APPROXIMATE = arrayOf(Directions.DOWN, Directions.UP, Directions.NORTH, Directions.SOUTH, Directions.WEST, Directions.EAST)
 
     private fun sin(value: Float) = SineTable.sin(value.toDouble())
     private fun cos(value: Float) = SineTable.cos(value.toDouble())
@@ -34,24 +34,9 @@ object InteractionMath {
         return Vec3d((sin(b) * c).toDouble(), (-sin(a)).toDouble(), (cos(b) * c).toDouble())
     }
 
-    fun approximate(x: Double, y: Double, z: Double): Directions {
-        val fx = x.toFloat()
-        val fy = y.toFloat()
-        val fz = z.toFloat()
-        if (fx.isNaN() || fy.isNaN() || fz.isNaN()) return Directions.NORTH
-        var best = Directions.DOWN
-        var max = Float.NEGATIVE_INFINITY
-        for (direction in APPROXIMATE) {
-            val dot = fx * direction.x + fy * direction.y + fz * direction.z
-            if (dot > max) {
-                max = dot
-                best = direction
-            }
-        }
-        return best
-    }
+    fun approximate(x: Double, y: Double, z: Double): Directions = DirectionMath.approximate(x, y, z)
 
-    fun approximate(vector: Vec3d) = approximate(vector.x, vector.y, vector.z)
+    fun approximate(vector: Vec3d) = DirectionMath.approximate(vector)
 
     fun horizontal(yaw: Float): Directions = when (Math.floorMod(floor(yaw / 90.0 + 0.5).toInt(), 4)) {
         0 -> Directions.SOUTH

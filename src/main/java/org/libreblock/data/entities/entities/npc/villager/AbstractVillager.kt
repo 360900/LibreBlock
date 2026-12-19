@@ -31,8 +31,11 @@ abstract class AbstractVillager(session: PlaySession, entityType: EntityType, da
     }
 
     @get:SynchronizedEntityData
-    val unhappyTimer: Int
+    var unhappyTimer: Int
         get() = data.get(UNHAPPY_TIMER_DATA, 0)
+        set(value) {
+            data[UNHAPPY_TIMER_DATA] = value
+        }
 
     companion object {
         private val UNHAPPY_TIMER_DATA = EntityDataField("ABSTRACT_VILLAGER_UNHAPPY_TIMER")

@@ -41,6 +41,8 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.iterator.WorldIterator
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
+import org.libreblock.physics.ShapeClip
 import org.libreblock.protocol.network.session.play.PlaySession
 import kotlin.math.PI
 import kotlin.math.abs
@@ -113,12 +115,10 @@ object ProjectileMotion {
         }
     }
 
-    /** Point where the segment from [start] along [delta] enters the box. */
+    /** Point where the segment from [start] along [delta] enters the box (face clip; starts inside or on the box do not hit). */
     fun AABB.segment(start: Vec3d, delta: Vec3d): Vec3d? {
-        if (start in this) return start
-        val hit = raycast(start, delta) ?: return null
-        if (hit.distance > 1.0) return null
-        return start + delta * hit.distance
+        if (delta.length2() < 1.0E-7) return null
+        return ShapeClip.clip(this, start, start + delta, false)?.point
     }
 
     fun near(age: Int, distance2: Double) = age < 2 && distance2 < 12.25
@@ -164,16 +164,19 @@ object ProjectileMotion {
         val end = start + delta
         val area = AABB(min(start.x, end.x) - MARGIN, min(start.y, end.y) - MARGIN, min(start.z, end.z) - MARGIN, max(start.x, end.x) + MARGIN, max(start.y, end.y) + MARGIN, max(start.z, end.z) + MARGIN)
         var best = Double.POSITIVE_INFINITY
+        var point: Vec3d? = null
         var block: BlockPosition? = null
         var axis: Axes? = null
         WorldIterator(area, session.world, physics.positionInfo.chunk).forEachCollision(EntityCollisionContext(this, aabb = area)) { position, shape ->
-            val hit = (shape + position).raycast(start, delta) ?: return@forEachCollision
-            if (hit.inside || hit.distance < 0.0 || hit.distance > 1.0 || hit.distance >= best) return@forEachCollision
-            best = hit.distance
+            val hit = ShapeClip.clip(shape + position, start, end) ?: return@forEachCollision
+            val distance = Vec3dUtil.distance2(start, hit.point)
+            if (distance >= best) return@forEachCollision
+            best = distance
+            point = hit.point
             block = position
-            axis = hit.direction.axis
+            axis = hit.face.axis
         }
-        val hit = if (best == Double.POSITIVE_INFINITY) null else BlockHit(start + delta * best, block, axis)
+        val hit = point?.let { BlockHit(it, block, axis) }
         if (border) session.world.border.clip(start, hit?.position ?: end)?.let { return BlockHit(it.position, it.blockPosition, it.direction.axis, true) }
         return hit
     }

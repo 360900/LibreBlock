@@ -15,7 +15,9 @@ package org.libreblock.data.entities.entities
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.bit.BitByte.isBitMask
 import de.bixilon.kutil.primitive.IntUtil.toInt
+import org.libreblock.data.entities.EntityEffects.entitySound
 import org.libreblock.data.entities.EntityEffects.poof
+import org.libreblock.data.entities.EntityEffects.voicePitch
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
@@ -65,8 +67,7 @@ abstract class Mob(session: PlaySession, entityType: EntityType, data: EntityDat
     var ambientSoundTime = 0
     protected open val ambientSoundInterval: Int get() = 80
 
-    /** Ambient sound hook; ordinary mob sounds are silent on the client. */
-    protected open fun playAmbientSound() = Unit
+    protected open fun playAmbientSound() = entitySound(null, 1.0f, voicePitch())
 
     /** Ambient-sound timer (entity/mob-client-ticks, Notation). */
     override fun baseTick() {

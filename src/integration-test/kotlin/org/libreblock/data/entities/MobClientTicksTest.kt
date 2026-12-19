@@ -744,9 +744,9 @@ class MobClientTicksTest {
     fun `villager unhappy counter`() {
         val (session, _) = session()
         val villager = spawn<Villager>(session, "villager")
-        villager.unhappyCounter = 2
+        villager.unhappyTimer = 2
         repeat(3) { villager.tick() }
-        assertEquals(villager.unhappyCounter, 0)
+        assertEquals(villager.unhappyTimer, 0)
     }
 
     fun `creeper swell follows the fuse state`() {
@@ -1072,20 +1072,20 @@ class MobClientTicksTest {
         val water = IT.REGISTRIES.block[WaterFluid]!!.unsafeCast<FluidBlock>().states.withProperties(FluidBlock.LEVEL to 0)
         session.world.fill(BlockPosition(-5, 0, -5), BlockPosition(5, 8, 5), water)
         val squid = spawn<Squid>(session, "squid", Vec3d(0.5, 4.0, 0.5))
-        squid.physics.velocity.put(Vec3d(1.0, 0.2, 0.7))
+        squid.physics.velocity.put(Vec3d(1.0, 0.2, 0.5))
         squid.tick()
         val velocity = squid.physics.velocity
-        val heading = -ApproxMath.atan2(velocity.x, velocity.z).toFloat() * (180.0 / Math.PI).toFloat()
+        val heading = -ApproxMath.atan2(velocity.x, velocity.z).toFloat() * 180.0f / VanillaMath.PI
         val yaw = heading * 0.1f
         val pitch = (-ApproxMath.atan2(sqrt(velocity.x * velocity.x + velocity.z * velocity.z), velocity.y).toFloat() * 180.0f / VanillaMath.PI) * 0.1f
-        assertNotEquals((-ApproxMath.atan2(velocity.x, velocity.z).toFloat() * 180.0f / VanillaMath.PI) * 0.1f, yaw)
+        assertNotEquals((-ApproxMath.atan2(velocity.x, velocity.z).toFloat() * (180.0 / Math.PI).toFloat()) * 0.1f, yaw)
         assertEquals(squid.bodyYaw, yaw, 0.0f)
         assertEquals(squid.physics.rotation.yaw, yaw, 0.0f)
         assertEquals(squid.bodyPitch, pitch, 0.0f)
 
         squid.bodyYaw = 1000.0f
         squid.tick()
-        val turned = 1000.0f + (-ApproxMath.atan2(squid.physics.velocity.x, squid.physics.velocity.z).toFloat() * (180.0 / Math.PI).toFloat() - 1000.0f) * 0.1f
+        val turned = 1000.0f + (-ApproxMath.atan2(squid.physics.velocity.x, squid.physics.velocity.z).toFloat() * 180.0f / VanillaMath.PI - 1000.0f) * 0.1f
         assertEquals(squid.bodyYaw, turned, 0.0f)
         assertEquals(squid.physics.rotation.yaw, turned, 0.0f)
     }
@@ -1338,4 +1338,95 @@ class MobClientTicksTest {
         assertEquals(trail.size, 4)
         assertEquals(trail[0].position.z + trail[1].position.z, trail[2].position.z + trail[3].position.z, 1.0E-9)
     }
+
+    fun `muted ambient sound draws voice pitch`() {
+        val (session, _) = session()
+        val pig = spawn<Mob>(session, "pig")
+        var floats = 0
+        pig.force("random", object : Random() {
+            override fun nextInt(bound: Int) = 0
+            override fun nextFloat(): Float {
+                floats++
+                return 0.5f
+            }
+
+            override fun nextDouble() = 0.5
+            override fun nextGaussian() = 0.0
+        })
+        pig.tick()
+        assertEquals(floats, 0)
+        pig.tick()
+        assertEquals(floats, 2)
+    }
+
+    fun `fish out of water hop draws voice pitch`() {
+        val (session, _) = session()
+        val cod = spawn<Entity>(session, "cod")
+        cod.physics.onGround = true
+        cod.physics.force("verticalCollision", true)
+        val values = floatArrayOf(0.25f, 0.75f, 0.0f, 0.5f)
+        var draws = 0
+        cod.force("random", object : Random() {
+            override fun nextFloat() = values[draws++ % values.size]
+            override fun nextInt(bound: Int) = 0
+            override fun nextDouble() = 0.5
+            override fun nextGaussian() = 0.0
+        })
+        cod.tick()
+        assertEquals(draws, 4)
+        assertEquals(cod.physics.velocity.x, -0.025f.toDouble() * 0.98, 1.0E-12)
+        assertEquals(cod.physics.velocity.z, 0.025f.toDouble() * 0.98, 1.0E-12)
+    }
+
+    fun `projectile hits ender dragon parts`() {
+        val (session, _) = session()
+        val dragon = spawn<EnderDragon>(session, "ender_dragon", Vec3d(0.0, 70.0, 0.0), 40)
+        dragon.set("ENDER_DRAGON_PHASE", 0)
+        dragon.tick()
+        val arrow = spawn<AbstractArrow>(session, "arrow", Vec3d(0.0, 70.5, -10.0))
+        arrow.physics.velocity.put(Vec3d(0.0, 0.0, 4.0))
+        arrow.tick()
+        assertEquals(arrow.physics.position.z, dragon.head.physics.aabb!!.min.z, 1.0E-6)
+    }
+
+    fun `projectile starting inside a block runs the block hook`() {
+        val (session, _) = session(1)
+        val target = BlockPosition(10, 64, 5)
+        session.world[target] = IT.REGISTRIES.block[MinecraftBlocks.TARGET]!!.states.default
+        val snowball = spawn<Projectile>(session, "snowball", Vec3d(10.5, 64.5, 5.5))
+        snowball.physics.velocity.put(Vec3d(0.5, 0.0, 0.0))
+        snowball.tick()
+        assertEquals(session.world[target]!![BlockProperties.REDSTONE_POWER], 15)
+        assertEquals(snowball.physics.position.x, 10.500495, 1.0E-6)
+    }
+
+    fun `ender dragon breath uses the normalized look vector`() {
+        val (session, recorder) = session()
+        val dragon = spawn<EnderDragon>(session, "ender_dragon")
+        dragon.set("ENDER_DRAGON_PHASE", 5)
+        dragon.tick()
+        dragon.tick()
+        val breath = recorder.spawns.filter { it.type == minecraft("dragon_breath") }
+        assertEquals(breath.size, 48)
+        val raw = EntityEffects.viewVector(-45.0f, dragon.physics.headYaw)
+        val length = raw.length()
+        val velocity = breath[1].velocity
+        assertEquals(velocity.x, -raw.x / length * 0.08f, 1.0E-12)
+        assertEquals(velocity.y, -raw.y / length * 0.6f, 1.0E-12)
+        assertEquals(velocity.z, -raw.z / length * 0.08f, 1.0E-12)
+    }
+
+    fun `ender dragon tail y keeps double history precision`() {
+        val (session, _) = session()
+        val dragon = spawn<EnderDragon>(session, "ender_dragon", Vec3d(0.0, 70.1, 0.0))
+        dragon.set("ENDER_DRAGON_PHASE", 0)
+        repeat(13) {
+            if (it > 0) dragon.physics.forceTeleport(Vec3d(0.0, 70.0, 0.0))
+            dragon.tick()
+        }
+        val st = VanillaMath.sin((dragon.historyY(5) - dragon.historyY(10)).toFloat() * 10.0f * VanillaMath.DEGREES_TO_RADIANS)
+        val expected = dragon.physics.position.y + (dragon.historyY(12) - dragon.historyY(5) - ((2.0f + 1.5f) * st).toDouble() + 1.5)
+        assertEquals(dragon.tail[0].position.y, expected, 1.0E-12)
+    }
+
 }

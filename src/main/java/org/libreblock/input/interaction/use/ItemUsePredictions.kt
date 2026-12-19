@@ -73,6 +73,7 @@ import org.libreblock.data.registries.registries.synced.SyncedData
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.aabb.AABBList
 import org.libreblock.data.registries.shapes.shape.Shape
+import org.libreblock.physics.ShapeClip
 import org.libreblock.input.interaction.breaking.DestroyReactions
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
@@ -383,7 +384,7 @@ class ItemUsePredictions(private val use: UseHandler) {
             val eye = targets.eye(player)
             val delta = click - eye
             val end = click + delta * (0.001 / delta.length())
-            WorldIterator(AABB.BLOCK + position, world).getCollisionShape(position, target.state, null)?.let { TargetHandler.clip(it + position, eye, end) }?.let {
+            WorldIterator(AABB.BLOCK + position, world).getCollisionShape(position, target.state, null)?.let { ShapeClip.clip(it + position, eye, end) }?.let {
                 face = it.face
                 click = it.point
             }

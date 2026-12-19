@@ -53,7 +53,13 @@ class MobClientTicksUnitTest {
         assertEquals(Vec3d(1.0, 0.5, 0.0), box.segment(Vec3d(0.0, 0.5, 0.0), Vec3d(4.0, 0.0, 0.0)))
         assertNull(box.segment(Vec3d(0.0, 0.5, 0.0), Vec3d(0.5, 0.0, 0.0)))
         assertNull(box.segment(Vec3d(0.0, 2.5, 0.0), Vec3d(4.0, 0.0, 0.0)))
-        assertEquals(Vec3d(1.5, 0.5, 0.0), box.segment(Vec3d(1.5, 0.5, 0.0), Vec3d(4.0, 0.0, 0.0)))
+        assertNull(box.segment(Vec3d(1.5, 0.5, 0.0), Vec3d(4.0, 0.0, 0.0)))
+        assertNull(box.segment(Vec3d(1.0, 0.5, 0.0), Vec3d(4.0, 0.0, 0.0)))
+        assertNull(box.segment(Vec3d(1.0, 0.5, 0.0), Vec3d(-4.0, 0.0, 0.0)))
+        assertNull(box.segment(Vec3d(0.0, 0.5, 0.0), Vec3d(1.0, 0.0, 0.0)))
+        assertNull(box.segment(Vec3d(0.0, 0.5, 0.0), Vec3d(0.0001, 0.0, 0.0)))
+        assertEquals(Vec3d(1.0, 0.5, 0.50000005), box.segment(Vec3d(0.0, 0.5, 0.50000005), Vec3d(4.0, 0.0, 0.0)))
+        assertNull(box.segment(Vec3d(0.0, 0.5, 0.5000002), Vec3d(4.0, 0.0, 0.0)))
     }
 
     @Test

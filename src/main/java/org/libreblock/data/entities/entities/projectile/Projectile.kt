@@ -85,16 +85,19 @@ abstract class Projectile(session: PlaySession, entityType: EntityType, data: En
         val area = physics.aabb?.extend(delta)?.grow(1.0) ?: return emptyList()
         val margin = hitMargin.toDouble()
         val hits = ArrayList<EntityHit>()
-        for (entity in session.world.entities) {
-            val box = entity.physics.aabb ?: continue
-            if (!box.intersects(area) || !canHit(entity)) continue
+        val entities = session.world.entities
+        fun test(entity: Entity) {
+            val box = entity.physics.aabb ?: return
+            if (!box.intersects(area) || !canHit(entity)) return
             val position = when {
                 !exact -> box.grow(margin).segment(start, delta)
                 margin <= 0.0 -> box.segment(start, delta)
                 else -> box.segment(start, delta) ?: box.grow(margin).segment(start, delta)?.takeIf { clip((box.min + box.max) * 0.5 - it, it, false) == null }
             }
-            hits += EntityHit(entity, position ?: continue)
+            hits += EntityHit(entity, position ?: return)
         }
+        for (entity in entities.snapshot()) test(entity)
+        for (entity in entities.dragonParts) test(entity)
         hits.sortBy { Vec3dUtil.distance2(start, if (exact) it.entity.physics.position else it.position) }
         return hits
     }

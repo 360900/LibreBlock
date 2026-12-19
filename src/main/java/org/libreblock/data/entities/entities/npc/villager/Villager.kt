@@ -47,12 +47,9 @@ class Villager(session: PlaySession, entityType: EntityType, data: EntityData, p
 
     private val defaultVillagerData by lazy { VillagerData.default(session) }
 
-    var unhappyCounter = 0
-
-    /** Villager tick (entity/mob-client-ticks 44). */
     override fun tick() {
         super.tick()
-        if (unhappyCounter > 0) unhappyCounter--
+        if (unhappyTimer > 0) unhappyTimer--
     }
 
     companion object : EntityFactory<Villager> {

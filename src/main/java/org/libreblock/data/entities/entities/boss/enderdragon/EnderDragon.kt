@@ -160,7 +160,7 @@ class EnderDragon(session: PlaySession, entityType: EntityType, data: EntityData
     }
 
     private fun breath(pitch: Float, horizontal: Float, vertical: Float, streams: Int, base: Vec3d) {
-        val look = EntityEffects.viewVector(pitch, physics.headYaw)
+        val look = EntityEffects.viewVector(pitch, physics.headYaw).normalize()
         val data = session.registries.particleType[DRAGON_BREATH]?.let { CodecParticleData(it, mapOf("power" to 1.0f)) }
         val head = head.position
         repeat(8) {
@@ -193,21 +193,21 @@ class EnderDragon(session: PlaySession, entityType: EntityType, data: EntityData
         val c1 = VanillaMath.cos(r1)
         val hy = if (isSitting) -1.0f else (historyY(5) - historyY(0)).toFloat()
         val position = physics.position
-        fun EnderDragonPart.offset(x: Float, y: Float, z: Float) {
+        fun EnderDragonPart.offset(x: Float, y: Double, z: Float) {
             this.position = Vec3d(position.x + x, position.y + y, position.z + z)
         }
-        body.offset(s1 * 0.5f, 0.0f, -c1 * 0.5f)
-        wing1.offset(c1 * 4.5f, 2.0f, s1 * 4.5f)
-        wing2.offset(-c1 * 4.5f, 2.0f, -s1 * 4.5f)
-        head.offset(s1 * 6.5f * ct, hy + st * 6.5f, -c1 * 6.5f * ct)
-        neck.offset(s1 * 5.5f * ct, hy + st * 5.5f, -c1 * 5.5f * ct)
+        body.offset(s1 * 0.5f, 0.0, -c1 * 0.5f)
+        wing1.offset(c1 * 4.5f, 2.0, s1 * 4.5f)
+        wing2.offset(-c1 * 4.5f, 2.0, -s1 * 4.5f)
+        head.offset(s1 * 6.5f * ct, (hy + st * 6.5f).toDouble(), -c1 * 6.5f * ct)
+        neck.offset(s1 * 5.5f * ct, (hy + st * 5.5f).toDouble(), -c1 * 5.5f * ct)
         for (k in 0 until 3) {
             val index = 12 + k * 2
             val rotation = r1 + EntityAngles.wrap(historyYaw(index) - historyYaw(5)) * K
             val s = VanillaMath.sin(rotation)
             val c = VanillaMath.cos(rotation)
             val dd = (k + 1) * 2.0f
-            tail[k].offset(-(s1 * 1.5f + s * dd) * ct, (historyY(index) - historyY(5)).toFloat() - (dd + 1.5f) * st + 1.5f, (c1 * 1.5f + c * dd) * ct)
+            tail[k].offset(-(s1 * 1.5f + s * dd) * ct, historyY(index) - historyY(5) - ((dd + 1.5f) * st).toDouble() + 1.5, (c1 * 1.5f + c * dd) * ct)
         }
         for ((index, part) in parts.withIndex()) part.oldPosition = old[index]
     }

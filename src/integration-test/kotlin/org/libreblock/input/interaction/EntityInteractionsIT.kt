@@ -191,7 +191,7 @@ class EntityInteractionsIT {
         setup.hold("stick")
         setup.player.items.cooldown[minecraft("stick")] = 20
         assertEquals(setup.interact(villager), Results.PASS)
-        assertEquals(villager.unhappyCounter, 0)
+        assertEquals(villager.unhappyTimer, 0)
     }
 
     fun `a spawn egg is a no-swing success on every mob`() {
@@ -364,18 +364,18 @@ class EntityInteractionsIT {
         val setup = setup()
         val adult: Villager = setup.spawn("villager")
         assertEquals(setup.interact(adult), Results.SUCCESS)
-        assertEquals(adult.unhappyCounter, 0)
+        assertEquals(adult.unhappyTimer, 0)
         val baby: Villager = setup.spawn("villager", 11)
         baby.baby()
         assertEquals(setup.interact(baby), Results.SUCCESS)
-        assertEquals(baby.unhappyCounter, 40)
+        assertEquals(baby.unhappyTimer, 40)
 
-        baby.unhappyCounter = 0
+        baby.unhappyTimer = 0
         baby.set("LIVING_ENTITY_BED_POSITION", BlockPosition(0, 64, 0))
         setup.hold("golden_dandelion")
         assertEquals(setup.interact(baby), Results.PASS)
         assertFalse(baby.ageLocked)
-        assertEquals(baby.unhappyCounter, 0)
+        assertEquals(baby.unhappyTimer, 0)
         assertEquals(setup.hand!!.count, 1)
     }
 

@@ -290,7 +290,7 @@ class EntityInteractions(private val use: UseHandler) {
     /** Statement 23. */
     private fun villager(villager: Villager, hand: Hands, stack: ItemStack?): Results {
         if (villager.isSleeping) return dandelion(villager, hand, stack)
-        if (villager.isBaby) villager.unhappyCounter = 40
+        if (villager.isBaby) villager.unhappyTimer = 40
         return Results.SUCCESS
     }
 

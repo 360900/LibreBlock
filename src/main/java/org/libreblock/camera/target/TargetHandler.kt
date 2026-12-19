@@ -47,11 +47,12 @@ import org.libreblock.data.registries.fluid.Fluid
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.aabb.AABB
-import org.libreblock.data.registries.shapes.aabb.AABBList
 import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.input.interaction.InteractionComponents
 import org.libreblock.input.interaction.InteractionMath
+import org.libreblock.physics.ShapeClip
+import org.libreblock.physics.ShapeClip.Hit
 import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.tags.MinecraftTagTypes
 import kotlin.math.floor
@@ -228,10 +229,10 @@ class TargetHandler(
         if (y < dimension.minY || y > dimension.maxY || x !in BlockPosition.MIN_X..BlockPosition.MAX_X || z !in BlockPosition.MIN_Z..BlockPosition.MAX_Z) return null
         val position = BlockPosition(x, y, z)
         val state = session.world[position] ?: return null
-        var hit = shape(state, position)?.let { clip(it, start, end) }
+        var hit = shape(state, position)?.let { ShapeClip.clip(it, start, end) }
         val face = hit?.let { interaction(state, position, start, end, it) ?: it.face }
         if (hit != null && face != hit.face) hit = Hit(hit.point, face!!, hit.inside)
-        val fluid = fluid(state, position, mode)?.let { clip(it, start, end) }
+        val fluid = fluid(state, position, mode)?.let { ShapeClip.clip(it, start, end) }
         if (fluid != null && (hit == null || distance2(start, fluid.point) < distance2(start, hit.point))) hit = fluid
         hit ?: return null
         return BlockTarget(hit.point, sqrt(distance2(start, hit.point)), hit.face, state, session.world.getBlockEntity(position), position, hit.inside)
@@ -258,7 +259,7 @@ class TargetHandler(
     private fun interaction(state: BlockState, position: BlockPosition, start: Vec3d, end: Vec3d, hit: Hit): Directions? {
         if (hit.inside) return null
         val shape = BlockShapes[state.block.identifier]?.interaction(state.shapeProperties(), position)?.plus(position) ?: return null
-        val interaction = clip(shape, start, end) ?: return null
+        val interaction = ShapeClip.clip(shape, start, end) ?: return null
         return if (distance2(start, interaction.point) < distance2(start, hit.point)) interaction.face else null
     }
 
@@ -272,8 +273,6 @@ class TargetHandler(
         val shape = BlockShapes[state.block.identifier] ?: return outline(state, position)
         return shape.visual(state.shapeProperties(), position, context.with(session.world.getBlockEntity(position)))?.plus(position)
     }
-
-    class Hit(val point: Vec3d, val face: Directions, val inside: Boolean)
 
     private fun searchEntities(camera: Entity, eye: Vec3d, end: Vec3d, region: AABB, limit: Double): EntityTarget? {
         var best = limit
@@ -455,63 +454,8 @@ class TargetHandler(
 
         /** Statement 15 for a single box: the entry point of the segment into [box], if any. */
         fun entry(box: AABB, start: Vec3d, end: Vec3d): Vec3d? {
-            val hit = clip(box, start, end, false) ?: return null
+            val hit = ShapeClip.clip(box, start, end, false) ?: return null
             return hit.point
-        }
-
-        /** Statement 15: the shape test of one cell. */
-        fun clip(shape: Shape, start: Vec3d, end: Vec3d, inside: Boolean = true): Hit? {
-            val boxes: Iterable<AABB> = when (shape) {
-                is AABB -> listOf(shape)
-                is AABBList -> shape
-                else -> return null
-            }
-            val dx = end.x - start.x
-            val dy = end.y - start.y
-            val dz = end.z - start.z
-            if (inside) {
-                if (dx * dx + dy * dy + dz * dz < 1.0E-7) return null
-                val probe = Vec3d(start.x + 0.001 * dx, start.y + 0.001 * dy, start.z + 0.001 * dz)
-                if (boxes.any { contains(it, probe) }) return Hit(probe, InteractionMath.approximate(dx, dy, dz).inverted, true)
-            }
-            val best = doubleArrayOf(1.0)
-            var face: Directions? = null
-            for (box in boxes) {
-                face = clip(box, start, dx, dy, dz, best) ?: face
-            }
-            face ?: return null
-            return Hit(Vec3d(start.x + best[0] * dx, start.y + best[0] * dy, start.z + best[0] * dz), face, false)
-        }
-
-        private fun clip(box: AABB, s: Vec3d, dx: Double, dy: Double, dz: Double, best: DoubleArray): Directions? {
-            var face: Directions? = null
-            if (dx > 1.0E-7) {
-                face = plane(best, dx, dy, dz, box.min.x, box.min.y, box.max.y, box.min.z, box.max.z, Directions.WEST, s.x, s.y, s.z) ?: face
-            } else if (dx < -1.0E-7) {
-                face = plane(best, dx, dy, dz, box.max.x, box.min.y, box.max.y, box.min.z, box.max.z, Directions.EAST, s.x, s.y, s.z) ?: face
-            }
-            if (dy > 1.0E-7) {
-                face = plane(best, dy, dz, dx, box.min.y, box.min.z, box.max.z, box.min.x, box.max.x, Directions.DOWN, s.y, s.z, s.x) ?: face
-            } else if (dy < -1.0E-7) {
-                face = plane(best, dy, dz, dx, box.max.y, box.min.z, box.max.z, box.min.x, box.max.x, Directions.UP, s.y, s.z, s.x) ?: face
-            }
-            if (dz > 1.0E-7) {
-                face = plane(best, dz, dx, dy, box.min.z, box.min.x, box.max.x, box.min.y, box.max.y, Directions.NORTH, s.z, s.x, s.y) ?: face
-            } else if (dz < -1.0E-7) {
-                face = plane(best, dz, dx, dy, box.max.z, box.min.x, box.max.x, box.min.y, box.max.y, Directions.SOUTH, s.z, s.x, s.y) ?: face
-            }
-            return face
-        }
-
-        private fun plane(best: DoubleArray, d: Double, d1: Double, d2: Double, plane: Double, min1: Double, max1: Double, min2: Double, max2: Double, face: Directions, s: Double, s1: Double, s2: Double): Directions? {
-            val k = (plane - s) / d
-            val a = s1 + k * d1
-            val b = s2 + k * d2
-            if (k > 0.0 && k < best[0] && min1 - 1.0E-7 < a && a < max1 + 1.0E-7 && min2 - 1.0E-7 < b && b < max2 + 1.0E-7) {
-                best[0] = k
-                return face
-            }
-            return null
         }
     }
 }

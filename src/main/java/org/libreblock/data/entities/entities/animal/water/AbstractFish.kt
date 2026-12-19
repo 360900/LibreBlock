@@ -13,6 +13,8 @@
 package org.libreblock.data.entities.entities.animal.water
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.EntityEffects.entitySound
+import org.libreblock.data.entities.EntityEffects.voicePitch
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
@@ -32,6 +34,7 @@ abstract class AbstractFish(session: PlaySession, entityType: EntityType, data: 
         if (!inWater && physics.onGround && physics.verticalCollision) {
             physics.velocity += Vec3d(((random.nextFloat() * 2.0f - 1.0f) * 0.05f).toDouble(), 0.4, ((random.nextFloat() * 2.0f - 1.0f) * 0.05f).toDouble())
             setOnGround(false)
+            entitySound(null, 1.0f, voicePitch())
         }
         super.movementStep()
     }
