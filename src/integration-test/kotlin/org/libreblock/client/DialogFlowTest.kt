@@ -18,6 +18,7 @@ import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
+import org.libreblock.client.ClientTestUtil.asActive
 import org.libreblock.commands.arguments.CommandDispatcher
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
@@ -27,6 +28,7 @@ import org.libreblock.data.dialog.DialogCodec
 import org.libreblock.data.dialog.DialogHolder
 import org.libreblock.data.dialog.DialogNavigation
 import org.libreblock.data.dialog.DialogRegistry
+import org.libreblock.data.dialog.DialogType
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -56,16 +58,23 @@ import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
+import org.libreblock.protocol.network.session.play.ServerLink
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.packets.c2s.play.chat.CustomClickActionC2SP
+import org.libreblock.protocol.packets.s2c.common.ServerLinksS2CP
+import org.libreblock.protocol.packets.s2c.configuration.ShowDialogS2CP
+import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.system.SystemAPI
 import org.libreblock.util.system.SystemUtil
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.io.File
+import java.net.URI
 import java.net.URL
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -216,8 +225,8 @@ class DialogFlowTest {
                 run { DialogActions.run(gui.gui.screens.first() as DialogScreen, DialogAction.RunCommand("say hi"), after) }
                 return gui.gui.screens.first() as DialogConfirmScreen
             }
-            val cancel = confirm(DialogAfterAction.CLOSE)
-            assertEquals(cancel.buttons.last().textElement.chatComponent.message, ScreenText.tr(context, "gui.cancel").message)
+            val close = confirm(DialogAfterAction.CLOSE)
+            assertEquals(close.buttons.last().textElement.chatComponent.message, ScreenText.tr(context, "gui.back").message)
             run { gui.gui.pop() }
             run { DialogScreens.clear(gui) }
 
@@ -227,6 +236,34 @@ class DialogFlowTest {
             SystemUtil.api = previous
         }
     }
+
+    fun `configuration dialogs act for the session that showed them`() = withPlay { context, gui, play ->
+        val config = createPlaySession()
+        config.serverLinks = listOf(ServerLink(ServerLinksS2CP.Label.BuiltIn(0), URI("https://a.test/1")))
+        fun show(dialog: Map<String, Any?>) {
+            val body = PlayOutByteBuffer(config).apply { writeNBT(dialog) }.toArray()
+            ShowDialogS2CP(PlayInByteBuffer(body, config)).handle(config)
+            awaitFrames(context, 1)
+        }
+        fun top() = gui.gui.screens.first() as DialogScreen
+        try {
+            context.rendering.client!!.asActive {
+                show(mapOf("type" to "minecraft:server_links", "title" to "links", "pause" to 0.toByte()))
+                assertSame(top().session, config)
+                assertEquals(top().buttons.size, 1)
+                show(notice("custom") + ("action" to mapOf("label" to "go", "action" to mapOf("type" to "minecraft:custom", "id" to "a:b"))))
+            }
+            val network = config.connection as TestNetwork
+            while (network.take() != null) Unit
+            context.rendering.runOnRenderThread { top().dialog.let { DialogActions.run(top(), (it.type as DialogType.Notice).action.action, it.afterAction) } }
+            awaitFrames(context, 1)
+            assertEquals((network.take() as CustomClickActionC2SP).id, ResourceLocation.of("a:b"))
+            assertNull((play.connection as TestNetwork).take())
+        } finally {
+            config.assets.unload()
+        }
+    }
+
     fun `dialog narration names hidden labels and options`() = withPlay { context, gui, play ->
         val dialog = dialog(
             play,

@@ -626,15 +626,6 @@ class Client(
     private fun cancel(conn: Connection, server: Boolean) {
         conn.reason = ScreenText.tr(context, "connect.aborted")
         if (!returnToMenu(conn)) return
-        if (conn.transfer) {
-            rendering.runOnRenderThread {
-                val gui = gui() ?: return@runOnRenderThread
-                conn.screen?.let(gui.gui::remove)
-                gui.gui.ensureTitleScreen()
-                conn.screen = null
-            }
-            return
-        }
         if (server && !conn.toTitle) openMultiplayer(conn.parent) else openTitle()
     }
 

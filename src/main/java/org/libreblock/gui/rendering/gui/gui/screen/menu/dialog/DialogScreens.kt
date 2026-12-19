@@ -59,8 +59,8 @@ object DialogScreens {
 
     fun translate(guiRenderer: GUIRenderer, key: String, vararg args: Any?): ChatComponent = ScreenText.tr(guiRenderer.context, key, *args)
 
-    fun open(guiRenderer: GUIRenderer, dialog: Dialog) {
-        DialogNavigation.open(stack(guiRenderer), DialogScreen(guiRenderer, dialog))
+    fun open(guiRenderer: GUIRenderer, dialog: Dialog, session: PlaySession? = guiRenderer.context.session) {
+        DialogNavigation.open(stack(guiRenderer), DialogScreen(guiRenderer, dialog, session))
     }
 
     fun clear(guiRenderer: GUIRenderer) {
@@ -73,7 +73,7 @@ object DialogScreens {
     }
 
     fun replace(screen: DialogScreen, dialog: Dialog) {
-        DialogNavigation.replace(stack(screen.guiRenderer), screen, DialogScreen(screen.guiRenderer, dialog))
+        DialogNavigation.replace(stack(screen.guiRenderer), screen, DialogScreen(screen.guiRenderer, dialog, screen.session))
     }
 
     fun targetIsNone(screen: DialogScreen, target: DialogNavigation.Target) = DialogNavigation.targetIsNone(stack(screen.guiRenderer), screen, target)

@@ -19,6 +19,7 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
 import org.libreblock.client.Client
+import org.libreblock.client.ClientTestUtil.asActive
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.gui.rendering.RenderContext
@@ -166,9 +167,7 @@ class RemainingGameEventsTest {
     fun `event 5 zero opens the demo popup with only the later button`() {
         LibreBlockSIT.setup(); LibreBlockPropertiesLoader.load(); IntegratedLanguage.load("en_us")
         val client = Client(createProfiles().apply { controls.pauseOnLostFocus = false })
-        val instance = Client::class.java.getDeclaredField("instance").apply { isAccessible = true }
-        instance.set(null, client)
-        try {
+        client.asActive { try {
             client.start(audio = false, assets = false)
             val context = client.context; val gui = context.renderer[GUIRenderer]!!.gui
             val session = PlayPacketTestUtil.session()
@@ -187,7 +186,7 @@ class RemainingGameEventsTest {
             context.rendering.runOnRenderThread { popup.buttons.single().submit() }; awaitFrames(context, 2)
             context.rendering.runOnRenderThread { assertTrue(gui.screens.none { it is PopupScreen }) }
             assertEquals(context.window.cursorMode, CursorModes.DISABLED)
-        } finally { client.stop(); instance.set(null, null) }
+        } finally { client.stop() } }
     }
 
     private fun awaitFrames(context: RenderContext, frames: Int = 2) {

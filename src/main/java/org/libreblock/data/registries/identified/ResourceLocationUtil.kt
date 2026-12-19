@@ -61,7 +61,6 @@ object ResourceLocationUtil {
         val namespace = if (colon <= 0) Namespaces.DEFAULT else string.substring(0, colon)
         val path = if (colon < 0) string else string.substring(colon + 1)
         require(namespace != ".." && namespace.all { it in 'a'..'z' || it in '0'..'9' || it == '_' || it == '.' || it == '-' }) { "Invalid identifier namespace: $string" }
-        require(path.isNotEmpty()) { "Invalid identifier path: $string" }
         require(path.all { it in 'a'..'z' || it in '0'..'9' || it == '/' || it == '.' || it == '_' || it == '-' }) { "Invalid identifier path: $string" }
         return ResourceLocation(namespace, path)
     }

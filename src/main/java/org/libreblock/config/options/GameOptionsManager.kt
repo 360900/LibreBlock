@@ -24,6 +24,12 @@ import de.bixilon.kutil.observer.list.ListObserver
 import de.bixilon.kutil.observer.list.ListObserver.Companion.observeList
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.profile.SelectedProfiles
+import org.libreblock.config.profile.profiles.Profile
+import org.libreblock.config.profile.profiles.block.BlockProfile
+import org.libreblock.config.profile.profiles.eros.ErosProfile
+import org.libreblock.config.profile.profiles.gui.GUIProfile
+import org.libreblock.config.profile.profiles.particle.ParticleProfile
+import org.libreblock.config.profile.profiles.session.SessionProfile
 import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
 import org.libreblock.config.profile.profiles.gui.hud.HudC
 import org.libreblock.config.profile.profiles.rendering.textures.TextureFiltering
@@ -64,10 +70,18 @@ object GameOptionsManager : ObserverOwner {
     fun restartRequired() = options.preferredGraphicsBackend.value != startupBackend || options.preferDXGIPresent.value != startupDxgi
 
     /** Called after each save, for the client information broadcast. */
+    @Volatile
     private var onSave: () -> Unit = {}
+
+    /** Nesting depth of [holdSaves] on the current thread, whose cycle option changes then wait for the caller's save. */
+    private val held = ThreadLocal.withInitial { 0 }
+
+    /** Whether a cycle option changed while saves were held on the current thread. */
+    private val heldBack = ThreadLocal.withInitial { false }
 
     private val bindings = ArrayList<Binding>()
     private var syncing = false
+    @Volatile
     private var profiles: SelectedProfiles? = null
 
     private class Binding(
@@ -289,7 +303,51 @@ object GameOptionsManager : ObserverOwner {
 
     private fun changed(option: GameOption<*>) {
         if (!syncing) sync(only = option)
-        if (option.cycle && !options.applyingPreset) save()
+        if (!option.cycle || options.applyingPreset) return
+        if (held.get() > 0) heldBack.set(true) else save()
+    }
+
+    /** Runs [changes] without the save each changed cycle option makes at once; the caller saves when it is done, so the client information goes out once. */
+    fun <T> holdSaves(changes: () -> T): T {
+        held.set(held.get() + 1)
+        try {
+            return changes()
+        } finally {
+            held.set(held.get() - 1)
+        }
+    }
+
+    /**
+     * A profile reloaded from its file changes the options as a whole. When it is one that holds values the client information carries,
+     * the options are saved, and the information sent, once afterwards, if the reload changed such a value or a cycle option;
+     * other reloads apply as any change does.
+     */
+    fun reloaded(profile: Profile, changes: () -> Unit) {
+        if (!carriesClientInformation(profile)) return changes()
+        val before = clientInformation()
+        heldBack.set(false)
+        holdSaves(changes)
+        val cycled = heldBack.get()
+        heldBack.set(false)
+        if (cycled || clientInformation() != before) save()
+    }
+
+    private fun carriesClientInformation(profile: Profile) = profile is BlockProfile || profile is GUIProfile || profile is SessionProfile || profile is ParticleProfile || profile is ErosProfile
+
+    /** The option values of the attached profiles that the client information carries. */
+    private fun clientInformation(): List<Any?> {
+        val profiles = profiles ?: return emptyList()
+        val session = profiles.session
+        return listOf(
+            session.language ?: profiles.eros.general.language,
+            profiles.block.viewDistance,
+            profiles.gui.chat.chatMode,
+            profiles.gui.chat.chatColors,
+            session.skin.parts.toSet(),
+            session.mainArm,
+            session.playerListing,
+            profiles.particle.status,
+        )
     }
 
     /**

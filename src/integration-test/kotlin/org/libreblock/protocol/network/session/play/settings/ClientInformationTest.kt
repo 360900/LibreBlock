@@ -79,26 +79,34 @@ class ClientInformationTest {
         assertEquals(session.take()!!::class, SettingsC2SP::class)
     }
 
-    fun `skin parts changed in a batch go out in one packet`() {
+    fun `option changes are sent only when the options are saved`() {
         val session = createSession()
         val manager = ClientSettingsManager(session)
         val skin = session.profiles.session.skin
+        val blocks = session.profiles.block
+        val chat = session.profiles.gui.chat
+        val previous = blocks.viewDistance
         manager.initSkins()
         session.drain()
         manager.reset()
-        manager.batch {
-            skin.jacket = !skin.jacket
-            manager.sendClientSettings()
-            skin.hat = !skin.hat
-            assertNull(session.take())
-        }
         try {
+            for (distance in 3..6) blocks.viewDistance = distance
+            skin.jacket = !skin.jacket
+            skin.hat = !skin.hat
+            chat.chatColors = !chat.chatColors
+            session.profiles.session.playerListing = !session.profiles.session.playerListing
+            assertNull(session.take())
+            manager.sendClientSettings()
             val packet = session.take() as SettingsC2SP
+            assertEquals(packet.viewDistance, 6)
             assertEquals(packet.skinParts.toSet(), skin.parts)
             assertNull(session.take())
         } finally {
+            blocks.viewDistance = previous
             skin.jacket = !skin.jacket
             skin.hat = !skin.hat
+            chat.chatColors = !chat.chatColors
+            session.profiles.session.playerListing = !session.profiles.session.playerListing
         }
     }
 
@@ -125,7 +133,7 @@ class ClientInformationTest {
         assertFalse(manager.information().packet().textFiltering)
     }
 
-    /** ui/screens 50: a changed language is loaded and sent by the connected session; an ended one, whose assets are unloaded, leaves it alone instead of failing to load it. */
+    /** A changed language is loaded by the connected session and sent when the options are saved; an ended one, whose assets are unloaded, leaves it alone instead of failing to load it. */
     fun `an ended session ignores a language change`() {
         val live = createSession()
         val ended = createSession()
@@ -139,6 +147,9 @@ class ClientInformationTest {
         val language = ended.language
         general.language = if (previous == "de_de") "en_us" else "de_de"
         try {
+            assertNull(live.take())
+            connected.sendClientSettings()
+            closed.sendClientSettings()
             assertEquals((live.take() as SettingsC2SP).locale, general.language)
             assertEquals(connected.information().locale, general.language)
             assertNull(ended.take())

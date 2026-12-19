@@ -95,4 +95,17 @@ class ResourceLocationTest {
         assertThrows<IllegalArgumentException> { ResourceLocationUtil.validateNamespace("^minecraft") }
         assertThrows<IllegalArgumentException> { ResourceLocationUtil.validateNamespace("mine/craft") }
     }
+
+    /** The shared wire identifier grammar has no minimum path length: cookie keys, jigsaw names and command arguments all accept an empty path. */
+    @Test
+    fun identifierEmptyPath() {
+        assertEquals(ResourceLocation("minecraft", ""), ResourceLocationUtil.identifier(""))
+        assertEquals(ResourceLocation("minecraft", ""), ResourceLocationUtil.identifier(":"))
+        assertEquals(ResourceLocation("minecraft", ""), ResourceLocationUtil.identifier("minecraft:"))
+        assertEquals(ResourceLocation("foo", ""), ResourceLocationUtil.identifier("foo:"))
+        assertEquals(ResourceLocation("minecraft", "foo"), ResourceLocationUtil.identifier(":foo"))
+        assertThrows<IllegalArgumentException> { ResourceLocationUtil.identifier("..:") }
+        assertThrows<IllegalArgumentException> { ResourceLocationUtil.identifier("a:b:") }
+        assertThrows<IllegalArgumentException> { ResourceLocationUtil.identifier("A:") }
+    }
 }

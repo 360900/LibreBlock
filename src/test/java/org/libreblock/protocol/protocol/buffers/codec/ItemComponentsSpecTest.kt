@@ -524,10 +524,10 @@ class ItemComponentsSpecTest {
         assertThrows(IllegalArgumentException::class.java) { codec.read(InByteBuffer(bytes("05 53 74 6F 6E 65"))) }
         assertThrows(IllegalArgumentException::class.java) { ItemComponentCodecs["minecraft:tooltip_style"].read(InByteBuffer(bytes("03 61 3A 42"))) }
         assertThrows(IllegalArgumentException::class.java) { ItemComponentCodecs["minecraft:note_block_sound"].read(InByteBuffer(bytes("05 2E 2E 3A 61 62"))) }
-        assertThrows(IllegalArgumentException::class.java) { Codecs.IDENTIFIER.read(InByteBuffer(bytes("01 3A"))) }
-        assertThrows(IllegalArgumentException::class.java) { Codecs.IDENTIFIER.read(InByteBuffer(bytes("0A 6D 69 6E 65 63 72 61 66 74 3A"))) }
-        assertThrows(IllegalArgumentException::class.java) { Codecs.IDENTIFIER.write(OutByteBuffer(), ":") }
-        assertThrows(IllegalArgumentException::class.java) { Codecs.IDENTIFIER.write(OutByteBuffer(), "minecraft:") }
+        assertEquals("minecraft:", Codecs.IDENTIFIER.read(InByteBuffer(bytes("01 3A"))))
+        assertEquals("minecraft:", Codecs.IDENTIFIER.read(InByteBuffer(bytes("0A 6D 69 6E 65 63 72 61 66 74 3A"))))
+        assertArrayEquals(bytes("0A 6D 69 6E 65 63 72 61 66 74 3A"), OutByteBuffer().apply { Codecs.IDENTIFIER.write(this, ":") }.toArray())
+        assertArrayEquals(bytes("0A 6D 69 6E 65 63 72 61 66 74 3A"), OutByteBuffer().apply { Codecs.IDENTIFIER.write(this, "minecraft:") }.toArray())
 
         fun trimMaterial(palette: String) = InByteBuffer(OutByteBuffer().apply { writeVarInt(0); writeString(palette); writeNBTTag("T", true) }.toArray())
         val trim = ItemComponentCodecs["minecraft:provides_trim_material"].read(trimMaterial("bolt")) as Codecs.IdOr<*>

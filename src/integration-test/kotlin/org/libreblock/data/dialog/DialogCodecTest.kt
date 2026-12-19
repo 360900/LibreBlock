@@ -179,8 +179,8 @@ class DialogCodecTest {
         fails(action("custom", "id" to "Bad"))
         fails(action("custom", "id" to "a:B"))
         fails(action("custom", "id" to "..:a"))
-        fails(action("custom", "id" to ":"))
-        fails(action("custom", "id" to "minecraft:"))
+        assertEquals(decode(action("custom", "id" to ":")).action(), DialogAction.Custom(minecraft(""), null))
+        assertEquals(decode(action("custom", "id" to "minecraft:")).action(), DialogAction.Custom(minecraft(""), null))
         fails(notice("type" to "minecraft:NOTICE"))
     }
 

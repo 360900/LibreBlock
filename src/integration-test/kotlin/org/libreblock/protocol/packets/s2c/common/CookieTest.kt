@@ -87,6 +87,8 @@ class CookieTest {
         packet.handle(session)
         assertEquals(request(session, "minecraft:foo").payload, byteArrayOf(0xAA.toByte()))
         assertEquals(store(session, ":foo", byteArrayOf()).key, ResourceLocation.of("minecraft:foo"))
+        assertEquals(store(session, "foo:", byteArrayOf()).key, ResourceLocation("foo", ""))
+        assertEquals(store(session, ":", byteArrayOf()).key, ResourceLocation("minecraft", ""))
     }
 
     fun `invalid keys`() {

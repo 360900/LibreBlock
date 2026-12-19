@@ -945,8 +945,8 @@ class ConnectFlowTest {
         }
     }
 
-    /** Cancel on a transfer connecting screen returns to its parent and discards the transferred cookies. */
-    fun `a transfer cancel returns to its parent and discards cookies`() = withClient { client, gui ->
+    /** Cancel on a transfer connecting screen returns to the server list, where a disconnect would have gone, and discards the transferred cookies. */
+    fun `a transfer cancel returns to the server list and discards cookies`() = withClient { client, gui ->
         val first = createPlaySession().networked(ServerData("First", "127.0.0.1"))
         val key = minecraft("test")
         first.cookies[key] = byteArrayOf(1)
@@ -978,14 +978,13 @@ class ConnectFlowTest {
             assertSame(gui.gui.screens.last(), parent)
             client.rendering.runOnRenderThread { connecting.cancel() }
             awaitState(client, ClientStates.TITLE)
-            awaitFrames(client.context, 2)
-            assertSame(screen<PauseMenu>(gui), parent)
+            awaitScreen<MultiplayerScreen>(gui)
             assertNull(client.session)
             val next = created.get(30, SECONDS)
             release.countDown()
             until("cancelled replacement closed") { next.closed }
-            assertEquals(gui.gui.screens.size, 1)
-            assertSame(gui.gui.screens.single(), parent)
+            assertNotNull(screen<MultiplayerScreen>(gui))
+            assertTrue(gui.gui.screens.none { it === parent })
 
             val fresh = createPlaySession()
             client.connect(fresh, starter = {})
@@ -998,8 +997,8 @@ class ConnectFlowTest {
         }
     }
 
-    /** Without a screen behind it, a cancelled transfer returns to the title screen. */
-    fun `a transfer cancel without a parent returns to the title screen`() = withClient { client, gui ->
+    /** A quick play join, whose disconnect returns to the title screen, also returns there from a cancelled transfer. */
+    fun `a transfer cancel of a quick play join returns to the title screen`() = withClient { client, gui ->
         val first = createPlaySession().networked(ServerData("First", "127.0.0.1"))
         val entered = CountDownLatch(1)
         val release = CountDownLatch(1)
@@ -1011,7 +1010,7 @@ class ConnectFlowTest {
             check(release.await(30, SECONDS))
         }
         try {
-            client.connect(first, starter = {})
+            client.connect(first, starter = {}, quickPlay = true)
             first.network.state = ProtocolStates.PLAY
             first.state = PlaySessionStates.PLAYING
             awaitState(client, ClientStates.PLAYING)
@@ -1062,7 +1061,7 @@ class ConnectFlowTest {
             assertNull(next.world.particle)
             assertNull(client.session)
             assertEquals(client.state, ClientStates.TITLE)
-            assertNotNull(screen<TitleScreen>(gui))
+            assertNotNull(screen<MultiplayerScreen>(gui))
         } finally {
             release.countDown()
             GlobalEventMaster.unregister(listener)

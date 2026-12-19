@@ -26,7 +26,7 @@ class ShowDialogS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val dialog = DialogCodec.decode(buffer.readNbt(Int.MAX_VALUE, 512, accounted = false), buffer.session.registries, buffer.session.languageView, registryAccess = false)
 
     override fun handle(session: PlaySession) {
-        Client.active?.openScreen { DialogScreens.open(it, dialog) }
+        Client.active?.openScreen { DialogScreens.open(it, dialog, session) }
     }
 
     override fun log(reducedLog: Boolean) {

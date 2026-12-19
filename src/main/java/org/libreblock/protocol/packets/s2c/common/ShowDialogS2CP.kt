@@ -33,7 +33,7 @@ class ShowDialogS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     }
 
     override fun handle(session: PlaySession) {
-        Client.active?.openScreen { DialogScreens.open(it, dialog) }
+        Client.active?.openScreen { DialogScreens.open(it, dialog, session) }
     }
 
     override fun log(reducedLog: Boolean) {

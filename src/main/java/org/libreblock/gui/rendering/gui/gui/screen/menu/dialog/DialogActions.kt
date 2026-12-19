@@ -150,7 +150,7 @@ object DialogActions {
             guiRenderer,
             DialogScreens.translate(guiRenderer, "multiplayer.confirm_command.title"),
             DialogScreens.translate(guiRenderer, key, TextComponent(command).color(ChatColors.YELLOW)),
-            listOf(accept, DialogScreens.translate(guiRenderer, if (DialogScreens.targetIsNone(screen, target)) "gui.cancel" else "gui.back") to back),
+            listOf(accept, DialogScreens.translate(guiRenderer, "gui.back") to back),
             onEscape = back,
         )
         DialogScreens.push(guiRenderer, confirm)

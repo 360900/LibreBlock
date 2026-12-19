@@ -29,6 +29,7 @@ import org.libreblock.test.ITUtil.allocate
 import org.libreblock.test.testGamemode
 import java.util.concurrent.CopyOnWriteArrayList
 import org.libreblock.assets.AssetsLoader
+import org.libreblock.client.ClientTestUtil.asActive
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.entities.event.EntityEventHandler
@@ -91,33 +92,32 @@ class WorldOptionsScreensTest {
         IntegratedLanguage.load("en_us")
         val profiles = createProfiles().apply { controls.pauseOnLostFocus = false }
         val client = Client(profiles)
-        val instance = Client::class.java.getDeclaredField("instance").apply { isAccessible = true }
-        instance.set(null, client)
-        try {
-            client.context.window.size = Vec2i(854, 480)
-            client.start(audio = false, assets = false)
-            context = client.context
-            gui = context.renderer[GUIRenderer]!!
-            session = createSession().apply {
-                this::assets.forceSet(AssetsLoader.create(profiles.resources, version))
-                assets.load()
-                this::error.forceSet(DataObserver(null))
-                features = setOf(minecraft("vanilla"))
-                state = PlaySessionStates.LOADING
+        client.asActive {
+            try {
+                client.context.window.size = Vec2i(854, 480)
+                client.start(audio = false, assets = false)
+                context = client.context
+                gui = context.renderer[GUIRenderer]!!
+                session = createSession().apply {
+                    this::assets.forceSet(AssetsLoader.create(profiles.resources, version))
+                    assets.load()
+                    this::error.forceSet(DataObserver(null))
+                    features = setOf(minecraft("vanilla"))
+                    state = PlaySessionStates.LOADING
+                }
+                client.connect({ session }, starter = {})
+                session.state = PlaySessionStates.PLAYING
+                awaitState(client, ClientStates.PLAYING)
+                frames()
+                assertEquals(gui.scaledSize, Vec2f(427, 240))
+                sent()
+                session.player.permissionLevel = 2
+                session.world.difficulty = WorldDifficulty(Difficulties.NORMAL, false)
+                session.world.hardcore = false
+                test()
+            } finally {
+                client.stop()
             }
-            client.connect({ session }, starter = {})
-            session.state = PlaySessionStates.PLAYING
-            awaitState(client, ClientStates.PLAYING)
-            frames()
-            assertEquals(gui.scaledSize, Vec2f(427, 240))
-            sent()
-            session.player.permissionLevel = 2
-            session.world.difficulty = WorldDifficulty(Difficulties.NORMAL, false)
-            session.world.hardcore = false
-            test()
-        } finally {
-            client.stop()
-            instance.set(null, null)
         }
     }
 
@@ -508,8 +508,9 @@ class WorldOptionsScreensTest {
     ) : WorldHost {
         val calls = CopyOnWriteArrayList<String>()
         val scopes = CopyOnWriteArrayList<HostOptionsSpec.Scope>()
+        var onDifficulty: () -> Unit = {}
         override val hostName = "Player"
-        override fun setDifficulty(difficulty: Difficulties) { calls += "difficulty ${difficulty.name.lowercase()}" }
+        override fun setDifficulty(difficulty: Difficulties) { calls += "difficulty ${difficulty.name.lowercase()}"; onDifficulty() }
         override fun setAllowCommands(allow: Boolean) { calls += "allow commands $allow" }
         override fun setForcedGameMode(forced: Boolean) { calls += "forced game mode $forced" }
         override fun setDefaultGameMode(mode: Gamemodes) { calls += "default ${mode.name.lowercase()}" }
@@ -702,6 +703,21 @@ class WorldOptionsScreensTest {
         assertTrue(top() is PauseMenu)
     }
 
+    fun `hosted world options send the lock after the host sets the difficulty`() = run {
+        val host = FakeHost(allowCommands = true)
+        val screen = hosted(host)
+        sent()
+        host.onDifficulty = { host.calls += "sent ${sent()}" }
+        press(screen.difficulty)
+        press(screen.lock)
+        press(screen.apply)
+        press((top() as PopupScreen).buttons[0])
+        val lock = mutableListOf<String>()
+        await { lock.addAll(sent()); lock.isNotEmpty() }
+        assertEquals(host.calls, listOf("difficulty hard", "sent []"))
+        assertEquals(lock, listOf("1D 01"))
+    }
+
     fun `low disk warning shows and replaces one system toast`() = run {
         val packet = LowDiskSpaceWarningS2CP(PlayInByteBuffer(ByteArray(0), session))
         packet.handle(session)
@@ -723,12 +739,14 @@ class WorldOptionsScreensTest {
         assertEquals(fetches, 1)
     }
 
-    fun `already published scope change keeps social state`() = run {
+    fun `unpublishing keeps social state and a port change restarts it`() = run {
         val manager = SingleplayerManager::class.java.allocate()
         val id = session.player.uuid
         session.social.seen[id] = "Player"
-        fire { HostedWorld.changeScope(gui, manager, HostOptionsSpec.Scope(true, 12345)) }
+        fire { HostedWorld.changeScope(gui, manager, HostOptionsSpec.Scope(true, null)) }
         assertEquals(session.social.seen[id], "Player")
+        fire { HostedWorld.changeScope(gui, manager, HostOptionsSpec.Scope(true, 12345)) }
+        assertNull(session.social.seen[id])
     }
 
     fun `hosted world options host notices`() = run {

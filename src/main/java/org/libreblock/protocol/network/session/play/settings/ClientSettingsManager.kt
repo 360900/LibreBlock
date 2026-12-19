@@ -42,9 +42,6 @@ class ClientSettingsManager(
     @Volatile
     private var sent: Information? = null
 
-    @Volatile
-    private var held = 0
-
     data class Information(
         val locale: String,
         val viewDistance: Int,
@@ -61,32 +58,19 @@ class ClientSettingsManager(
 
     init {
         val blocks = session.profiles.block
-        blocks::viewDistance.observe(this) {
-            session.world.view.viewDistance = it
-            sendClientSettings()
-        }
+        blocks::viewDistance.observe(this) { session.world.view.viewDistance = it }
         session.connection.nullCast<NetworkConnection>()?.let { connection ->
             connection::state.observe(this) { if (it == ProtocolStates.PLAY) reset() }
         }
 
         blocks::simulationDistance.observe(this) { session.world.view.simulationDistance = it }
 
-
-        val hud = session.profiles.gui
-        val chat = hud.chat
-        chat::chatMode.observe(this) { sendClientSettings() }
-        chat::chatColors.observe(this) { sendClientSettings() }
-
-        profile::mainArm.observe(this) { sendClientSettings() }
-        profile::playerListing.observe(this) { sendClientSettings() }
-
         profile::language.observe(this) { sendLanguage() }
         session.profiles.eros.general::language.observe(this) { sendLanguage() }
-        session.profiles.particle::status.observe(this) { sendClientSettings() }
     }
 
     fun initSkins() {
-        session.profiles.session.skin::parts.observeSet(this, true) { session.player.skinParts += it.adds; session.player.skinParts -= it.removes; sendClientSettings() }
+        session.profiles.session.skin::parts.observeSet(this, true) { session.player.skinParts += it.adds; session.player.skinParts -= it.removes }
     }
 
     /** The profiles outlive the session and its observers last until it is collected: an ended session, whose assets are unloaded, ignores option changes */
@@ -101,7 +85,6 @@ class ClientSettingsManager(
         }
         this.language = language
         LanguageUtil.reload(language, session.assets) { code -> Client.active?.openScreen { LanguageErrorMenu.open(it, session.language, code) } }?.let { session.language = it }
-        sendClientSettings()
     }
 
     fun information() = Information(
@@ -126,27 +109,15 @@ class ClientSettingsManager(
         session.connection.send(information().packet())
     }
 
-    /** Called whenever options change; only play sends, and only when the information differs from what this play phase last sent */
+    /** Called whenever options are saved; only play sends, and only when the information differs from what this play phase last sent */
     fun sendClientSettings() {
-        if (held > 0 || ended()) return
+        if (ended()) return
         val state = session.connection.nullCast<NetworkConnection>()?.state
         if (session.connection is NetworkConnection && state != ProtocolStates.PLAY) return
         val information = information()
         if (information == sent) return
         sent = information
         session.connection.send(information.packet())
-    }
-
-    /** Runs [changes] without sending, then sends the resulting information once (ui/screens statement 47: skin parts are sent when their screen closes). */
-    @Synchronized
-    fun batch(changes: () -> Unit) {
-        held++
-        try {
-            changes()
-        } finally {
-            held--
-        }
-        sendClientSettings()
     }
 
     companion object {

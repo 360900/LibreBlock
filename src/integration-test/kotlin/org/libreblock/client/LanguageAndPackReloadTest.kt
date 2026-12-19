@@ -18,6 +18,7 @@ import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.MemoryAssetsManager
 import org.libreblock.assets.multi.PriorityAssetsManager
+import org.libreblock.client.ClientTestUtil.asActive
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.options.GameOptions
@@ -61,19 +62,20 @@ class LanguageAndPackReloadTest {
         LibreBlockPropertiesLoader.load()
         IntegratedLanguage.load("en_us")
         val client = Client(createProfiles())
-        val active = Client::class.java.getDeclaredField("instance").apply { isAccessible = true }
-        val previousActive = active.get(null)
-        active.set(null, client)
         val listeners = PackService.reloadListeners.toList()
         try {
-            client.context.window.size = Vec2i(854, 480)
-            client.start(audio = false, assets = false)
-            val guiRenderer = client.context.renderer[GUIRenderer]!!
-            awaitFrames(client.context, 2)
-            test(client.context, guiRenderer, client)
+            client.asActive {
+                try {
+                    client.context.window.size = Vec2i(854, 480)
+                    client.start(audio = false, assets = false)
+                    val guiRenderer = client.context.renderer[GUIRenderer]!!
+                    awaitFrames(client.context, 2)
+                    test(client.context, guiRenderer, client)
+                } finally {
+                    client.stop()
+                }
+            }
         } finally {
-            client.stop()
-            active.set(null, previousActive)
             PackService.reloadListeners.clear()
             PackService.reloadListeners += listeners
         }

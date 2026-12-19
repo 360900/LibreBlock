@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 
 import org.libreblock.config.options.GameOptions
+import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.gui.narrator.CycleNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -49,10 +50,9 @@ class SkinCustomizationMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRen
         return button
     }
 
-    /** Writes the changed parts; with a connection they go out in one client information packet. */
-    fun applyParts() {
-        val write = { for ((index, part) in parts.withIndex()) if (part.get() != mask[index]) part.set(mask[index]) }
-        guiRenderer.context.session?.settingsManager?.batch(write) ?: write()
+    /** Writes the changed parts without saving each one; the save on close sends them in one client information packet. */
+    fun applyParts() = GameOptionsManager.holdSaves {
+        for ((index, part) in parts.withIndex()) if (part.get() != mask[index]) part.set(mask[index])
     }
 
     override fun onClose() {

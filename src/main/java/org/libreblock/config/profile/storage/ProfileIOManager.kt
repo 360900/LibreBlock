@@ -19,6 +19,7 @@ import de.bixilon.kutil.concurrent.lock.Lock
 import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.time.TimeUtil.sleep
+import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.config.profile.profiles.Profile
 import org.libreblock.util.json.Jackson
@@ -95,7 +96,7 @@ object ProfileIOManager {
             val content = FileInputStream(storage.path).use { stream ->
                 Jackson.MAPPER.readTree(stream).unsafeCast<ObjectNode>()
             }
-            manager.update(profile, content)
+            GameOptionsManager.reloaded(profile) { manager.update(profile, content) }
         }
     }
 
