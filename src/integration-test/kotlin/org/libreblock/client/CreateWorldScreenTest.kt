@@ -23,6 +23,7 @@ import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.gamerule.GameRules
 import org.libreblock.gui.narrator.NarrationCollector
 import org.libreblock.gui.narrator.NarrationOutput
@@ -33,6 +34,7 @@ import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.world.GameRulesScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ConfirmScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.CreateWorldScreen
@@ -44,12 +46,17 @@ import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.FlatWorldS
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.SingleBiomeScreen
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.InputType
 import org.libreblock.gui.rendering.system.window.CursorShapes
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.singleplayer.SingleplayerProfileManager
 import org.libreblock.singleplayer.SingleplayerWorld
+import org.libreblock.singleplayer.WorldRecreation
 import org.libreblock.singleplayer.WorldStore
 import org.libreblock.singleplayer.creation.CreationPacks
 import org.libreblock.singleplayer.creation.WorldCreation
@@ -279,7 +286,13 @@ class CreateWorldScreenTest {
         assertEquals(pos(screen, screen.use), Vec2f(58, 212))
         assertEquals(pos(screen, screen.cancel), Vec2f(218, 212))
         assertEquals(screen.box.value, "minecraft:bedrock,2*minecraft:dirt,minecraft:grass_block;minecraft:plains")
-        fire { screen.list.select(3) }
+        val default = screen.box.value
+        fire { screen.focus(screen.list); screen.onKey(KeyCodes.KEY_DOWN, KeyChangeTypes.PRESS); screen.onKey(KeyCodes.KEY_DOWN, KeyChangeTypes.PRESS) }
+        assertEquals(screen.list.selected, 1)
+        assertEquals(screen.box.value, default)
+        fire { screen.onKey(KeyCodes.KEY_ENTER, KeyChangeTypes.PRESS) }
+        assertEquals(screen.box.value, screen.presets[1].settings.write())
+        fire { screen.list.onMouseAction(Vec2f(150, screen.list.top(3) + 2), MouseButtons.LEFT, MouseActions.PRESS, 1) }
         assertEquals(screen.box.value, "minecraft:bedrock,59*minecraft:stone,3*minecraft:dirt,minecraft:grass_block;minecraft:plains")
         fire { screen.box.value = "minecraft:stone" }
         fire { screen.use() }
@@ -340,6 +353,38 @@ class CreateWorldScreenTest {
         assertEquals(world.seed, screen.state.seed.toString())
         assertNotNull(world.creation)
         assertEquals(world.creation!!.levelType, "minecraft:normal")
+    }
+
+    fun `a recreated world with an unstable folder pack warns without opening the pack screens`() = run {
+        val pack = Files.createDirectories(temporary.resolve("biomes/data/test/worldgen/biome"))
+        Files.writeString(pack.resolve("odd.json"), "{}")
+        Files.writeString(temporary.resolve("biomes/pack.mcmeta"), """{"pack": {"description": "test", "min_format": 129, "max_format": 129}}""")
+        var created: SingleplayerWorld? = null
+        val recreation = WorldRecreation("Old", false, "normal", "survival", "1", temporary, listOf("minecraft:vanilla"), enabledPacks = listOf("vanilla", "file/biomes"))
+        val screen = open(CreateWorldScreen(gui, store, recreation, { created = it }) {})
+        fire { screen.create() }
+        awaitFrames(2)
+        assertTrue(top() is ConfirmScreen)
+        assertNull(created)
+    }
+
+    fun `name and seed labels are white`() = run {
+        val screen = open(CreateWorldScreen(gui, store))
+        val tints = HashSet<RGBAColor>()
+        var row = 0
+        val recorder = object : GuiVertexConsumer {
+            override fun addQuad(startX: Float, startY: Float, endX: Float, endY: Float, texture: ShaderTexture, uvStartX: Float, uvStartY: Float, uvEndX: Float, uvEndY: Float, tint: RGBAColor, options: GUIVertexOptions?) = Unit
+            override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?, glintUV: FloatArray?) = Unit
+            override fun addQuad(start: Vec2f, end: Vec2f, tint: RGBAColor, options: GUIVertexOptions?) = Unit
+            override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) {
+                if (start.y >= row && start.y < row + 8) tints += tint
+            }
+        }
+        for ((tab, top) in listOf(CreateWorldScreen.Tab.GAME to 35, CreateWorldScreen.Tab.WORLD to 63)) {
+            fire { row = top; screen.selectTab(tab, false); screen.forceRender(Vec2f.EMPTY, recorder, null) }
+        }
+        assertTrue(RGBAColor(0xFF, 0xFF, 0xFF) in tints)
+        assertFalse(RGBAColor(0xA0, 0xA0, 0xA0) in tints)
     }
 
     private fun fire(action: () -> Unit) = context.rendering.runOnRenderThread(action)

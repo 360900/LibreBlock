@@ -156,7 +156,7 @@ class FlatPresetsScreen(guiRenderer: GUIRenderer, private val flat: FlatWorldScr
     val presets = FlatSettings.PRESETS.filter { preset -> preset.settings.layers.all { FlatSettings.block(it.block) } }
     private var base = flat.settings
     val box = add(TextBoxElement(guiRenderer, flat.settings.write(), maxLength = MAX_LENGTH))
-    val list = add(RowList(guiRenderer, ROW_WIDTH, { presets.size }, { ROW }, ::drawRow) { output, index -> RowNarration.select(output, output.tr(presets[index].key)) }.apply { onSelect = { picked(it) } })
+    val list = add(RowList(guiRenderer, ROW_WIDTH, { presets.size }, { ROW }, ::drawRow) { output, index -> RowNarration.select(output, output.tr(presets[index].key)) }.apply { onSelect = { updateUse() }; onPick = ::picked })
     val use = button(tr("createWorld.customize.presets.select")) { use() }
     val cancel = button(tr("gui.cancel")) { close() }
 
@@ -164,8 +164,8 @@ class FlatPresetsScreen(guiRenderer: GUIRenderer, private val flat: FlatWorldScr
     override val narratesOnResize get() = true
 
     /** Statement 44. */
-    private fun picked(index: Int?) {
-        val preset = presets.getOrNull(index ?: return) ?: return
+    private fun picked(index: Int) {
+        val preset = presets.getOrNull(index) ?: return
         base = preset.settings
         box.value = preset.settings.write()
         box.moveCursorToStart()

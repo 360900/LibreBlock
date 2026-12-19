@@ -34,7 +34,6 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.ConfirmScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
-import org.libreblock.gui.rendering.gui.gui.screen.spec.WorldListSpec
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
@@ -220,7 +219,7 @@ class CreateWorldScreen(
 
     /** Statement 79 to 83: the warning, then the world folder, its packs and the store entry; the world then starts. */
     fun create() {
-        val unstable = packs?.unstable(state.configuration.enabled) ?: false
+        val unstable = (packs ?: CreationPacks(packFolder)).unstable(state.configuration.enabled)
         if (!state.warns(unstable)) return createWorld()
         lateinit var confirm: ConfirmScreen
         confirm = ConfirmScreen(guiRenderer, tr("selectWorld.warning.experimental.title"), tr("selectWorld.warning.experimental.question"), tr("gui.yes"), tr("gui.no")) { yes ->
@@ -368,9 +367,9 @@ class CreateWorldScreen(
         ScreenBackground.tile(canvas, ScreenSprites.FOOTER_SEPARATOR, 0, height - FOOTER_SEPARATOR, width, 2, ScreenSpec.MENU_TILE)
         val grid = grid(width, height, tab)
         when (tab) {
-            Tab.GAME -> canvas.text(colored(tr("selectWorld.enterName"), WorldListSpec.GRAY), grid.first + (COLUMN - NAME_WIDTH) / 2, grid.second)
+            Tab.GAME -> canvas.text(tr("selectWorld.enterName"), grid.first + (COLUMN - NAME_WIDTH) / 2, grid.second)
             Tab.WORLD -> {
-                canvas.text(colored(tr("selectWorld.enterSeed"), WorldListSpec.GRAY), grid.first, grid.second + ScreenSpec.BUTTON_HEIGHT + ROW_GAP)
+                canvas.text(tr("selectWorld.enterSeed"), grid.first, grid.second + ScreenSpec.BUTTON_HEIGHT + ROW_GAP)
                 val switches = switchTop(grid.second)
                 canvas.text(tr("selectWorld.mapFeatures"), grid.first, switches + SWITCH_LABEL)
                 canvas.text(tr("selectWorld.bonusItems"), grid.first, switches + ScreenSpec.BUTTON_HEIGHT + SWITCH_GAP + SWITCH_LABEL)

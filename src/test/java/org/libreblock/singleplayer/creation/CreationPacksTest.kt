@@ -102,6 +102,9 @@ class CreationPacksTest {
         assertTrue(packs.unstable(listOf("vanilla", "file/biomes")))
         assertFalse(packs.unstable(listOf("vanilla", "file/functions")))
         assertFalse(packs.unstable(listOf("vanilla", "trade_rebalance")))
+        CreationFiles.biomePack(root, minecraft("desert"))
+        assertFalse(CreationPacks(root).unstable(listOf("vanilla", "file/libreblock_single_biome")))
+        assertTrue(CreationPacks(root).unstable(listOf("vanilla", "file/libreblock_single_biome", "file/biomes")))
     }
 
     @Test

@@ -113,6 +113,10 @@ class WorldStoreTest {
         assertTrue(store(TestWorldProfileManager()).worlds.isEmpty())
     }
 
+    fun `level names keep characters above U+0020`() {
+        assertEquals(" Castle ", store().create(SingleplayerWorld(name = "  Castle \t", directory = "Castle")).name)
+    }
+
     private fun writeLevel(save: Path, name: String) {
         val buffer = OutByteBuffer()
         buffer.writeNBT(mapOf("Data" to mapOf("version" to 19133, "DataVersion" to 5136, "LevelName" to name)), false, true)

@@ -155,6 +155,18 @@ class WorldCreationTest {
     }
 
     @Test
+    fun `a pack reload renews the shared superflat settings`() {
+        val state = creation()
+        state.selectWorldType(FLAT)
+        state.flatSettings().layers.removeAt(1)
+        state.reloaded(WorldCreation.DEFAULT_CONFIGURATION)
+        assertEquals(listOf("bedrock", "grass_block"), state.flatSettings().layers.map { it.block.path })
+        state.selectWorldType(LARGE_BIOMES)
+        state.selectWorldType(FLAT)
+        assertEquals(FlatSettings.default().write(), state.flatSettings().write())
+    }
+
+    @Test
     fun `an untouched screen creates the default world`() {
         val world = creation().world("New World")
         assertEquals("New World", world.name)

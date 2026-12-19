@@ -57,7 +57,8 @@ class WorldCreation(defaultName: String, recreation: WorldRecreation? = null, pr
     var bonusChest = recreation?.bonusChest ?: false
 
     /** The loaded `minecraft:flat` preset's own settings object, shared by every choice of Superflat (statement 39). */
-    val flatPreset = FlatSettings.default()
+    var flatPreset = FlatSettings.default()
+        private set
     var worldType: ResourceLocation? = NORMAL
         private set
     var worldTypeIndex = 0
@@ -173,6 +174,7 @@ class WorldCreation(defaultName: String, recreation: WorldRecreation? = null, pr
     /** Statement 63: the world type after a pack reload; flat, single biome and custom keep their dimensions. */
     fun reloaded(configuration: DataConfiguration) {
         this.configuration = configuration
+        flatPreset = FlatSettings.default()
         rules = adjustedRules()
     }
 

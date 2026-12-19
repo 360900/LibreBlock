@@ -139,6 +139,7 @@ class RowList(guiRenderer: GUIRenderer, var rowWidth: Int, private val count: ()
             cacheUpToDate = false
         }
     var onSelect: (Int?) -> Unit = {}
+    var onPick: ((Int) -> Unit)? = null
     private var focused = false
     private var hovered: Int? = null
     override val canFocus get() = true
@@ -205,7 +206,7 @@ class RowList(guiRenderer: GUIRenderer, var rowWidth: Int, private val count: ()
     /** Statement 75: a left click focuses and selects the row; other buttons do nothing. */
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
         if (button != MouseButtons.LEFT || action != MouseActions.PRESS) return true
-        rowAt(position.x.toInt(), position.y.toInt())?.let { select(it) }
+        rowAt(position.x.toInt(), position.y.toInt())?.let { select(it); onPick?.invoke(it) }
         return true
     }
 
@@ -240,6 +241,11 @@ class RowList(guiRenderer: GUIRenderer, var rowWidth: Int, private val count: ()
         val next = when (key) {
             KeyCodes.KEY_DOWN -> (selected ?: -1) + 1
             KeyCodes.KEY_UP -> (selected ?: count()) - 1
+            KeyCodes.KEY_ENTER, KeyCodes.KEY_KP_ENTER, KeyCodes.KEY_SPACE -> {
+                val pick = onPick ?: return false
+                pick(selected ?: return false)
+                return true
+            }
             else -> return false
         }
         if (next !in 0 until count()) return false

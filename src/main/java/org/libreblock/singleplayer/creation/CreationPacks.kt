@@ -78,7 +78,7 @@ class CreationPacks(val folder: Path?, detector: PackDetector? = null) {
     }
 
     /** Statement 77, as far as the client can tell without loading the packs: an enabled folder pack adds entries to a data-driven registry. */
-    fun unstable(enabled: List<String>) = enabled.any { id -> id.startsWith(PackSources.FOLDER_PREFIX) && folder != null && registryEntries(folder.resolve(id.removePrefix(PackSources.FOLDER_PREFIX))) }
+    fun unstable(enabled: List<String>) = enabled.any { id -> id.startsWith(PackSources.FOLDER_PREFIX) && id != PackSources.FOLDER_PREFIX + CreationFiles.BIOME_PACK && folder != null && registryEntries(folder.resolve(id.removePrefix(PackSources.FOLDER_PREFIX))) }
 
     companion object {
         private val REGISTRIES = SyncedRegistries.IDS.map { it.path }.toSet() + setOf("dimension", "dimension_type")
