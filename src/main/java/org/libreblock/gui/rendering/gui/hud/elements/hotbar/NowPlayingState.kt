@@ -24,7 +24,7 @@ class NowPlayingState {
 
     val active get() = remaining > 0.ticks
     val alpha get() = (remaining.ticks * 255 / FADE_OUT_TICKS).coerceIn(0, 255) / 255.0f
-    val color get() = color(remaining)
+    fun color(partial: Float): RGBColor = Companion.color(remaining.ticks - partial)
 
     fun show() {
         remaining = DURATION
@@ -47,8 +47,8 @@ class NowPlayingState {
         const val SATURATION = 0.7f
         const val VALUE = 0.6f
 
-        fun color(remaining: Ticks): RGBColor {
-            return hsv((remaining.ticks / HUE_CYCLE_TICKS) % 1.0f, SATURATION, VALUE)
+        fun color(time: Float): RGBColor {
+            return hsv((time / HUE_CYCLE_TICKS) % 1.0f, SATURATION, VALUE)
         }
 
         fun hsv(hue: Float, saturation: Float, value: Float): RGBColor {

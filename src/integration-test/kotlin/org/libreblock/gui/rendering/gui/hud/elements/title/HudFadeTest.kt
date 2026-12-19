@@ -1,0 +1,133 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+package org.libreblock.gui.rendering.gui.hud.elements.title
+
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.gui.rendering.font.manager.FontManager
+import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
+import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
+import org.libreblock.gui.rendering.font.types.FontType
+import org.libreblock.gui.rendering.gui.elements.Element
+import org.libreblock.gui.rendering.gui.hud.elements.hotbar.NowPlayingElement
+import org.libreblock.gui.rendering.gui.hud.elements.hotbar.NowPlayingState
+import org.libreblock.gui.rendering.gui.mesh.DummyGuiVertexConsumer
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
+import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.system.dummy.texture.DummyTexture
+import org.libreblock.modding.event.events.title.TitleSetEvent
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.network.session.play.tick.TickTimer
+import org.libreblock.util.MonotonicClock
+import org.testng.Assert.assertEquals
+import org.testng.annotations.Test
+import kotlin.math.roundToInt
+
+/** Title and action-bar fades use the timer minus the game-time partial tick. */
+@Test(groups = ["gui", "hud"])
+class HudFadeTest {
+
+    private class Recorder : DummyGuiVertexConsumer() {
+        val tints = ArrayList<Pair<Int, Int>>()
+
+        override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) {
+            tints += Pair(((options?.alpha ?: 1.0f) * 255.0f).roundToInt(), tint.rgb)
+        }
+    }
+
+    private class Sizing(recorder: Recorder) : GuiVertexConsumer by recorder {
+        override fun ensureSize(primitives: Int) = Unit
+    }
+
+    private fun font(): FontManager {
+        val texture = DummyTexture()
+        val glyph = object : CodePointRenderer {
+            override val advance = 5.0f
+            override val quadWidth = 5.0f
+            override val quadHeight = 8.0f
+            override val topOffset = 0.0f
+
+            override fun render(position: Vec2f, properties: TextRenderProperties, color: RGBAColor, shadow: RGBAColor?, bold: Boolean, italic: Boolean, scale: Float, consumer: CharVertexConsumer, options: GUIVertexOptions?) {
+                consumer.addChar(position, Vec2f(position.x + quadWidth, position.y + quadHeight), texture, Vec2f.EMPTY, Vec2f.ONE, 0.0f, 0.0f, color, options)
+            }
+        }
+        return FontManager(object : FontType {
+            override fun get(codePoint: Int) = glyph
+        })
+    }
+
+    private fun tint(element: Element): Pair<Int, Int> {
+        val recorder = Recorder()
+        element.forceRender(Vec2f.EMPTY, Sizing(recorder), null)
+        return recorder.tints.first()
+    }
+
+    private fun atPartial(partial: Float, block: () -> Unit) {
+        val timer = TickTimer.GAME
+        val paused = timer.paused
+        val frozen = timer.frozen
+        MonotonicClock.freeze()
+        try {
+            timer.paused = false
+            timer.frozen = false
+            val millis = TickTimer.millis()
+            timer.advance(millis - 1L, TickTimer.BASE)
+            timer.advance(millis, 1.0f / (1.0f + partial - timer.residual))
+            timer.advance(millis, TickTimer.BASE)
+            assertEquals(timer.residual, partial, 1.0E-5f)
+            block()
+        } finally {
+            MonotonicClock.unfreeze()
+            timer.frozen = frozen
+            timer.paused = paused
+        }
+    }
+
+    fun `title fade out at timer 10`() {
+        val session = createSession()
+        val renderer = GuiRenderTestUtil.create(session, Vec2f(960.0f, 540.0f))
+        renderer.context.font = font()
+        val title = TitleElement(renderer)
+        title.postInit()
+        renderer.context.events.fire(TitleSetEvent(session, TextComponent("ab")))
+        repeat(90) { title.tick() }
+
+        atPartial(0.0f) { assertEquals(tint(title).first, 127) }
+        atPartial(0.5f) { assertEquals(tint(title).first, 121) }
+    }
+
+    fun `animated action bar fade and hue at timer 10`() {
+        val session = createSession()
+        val renderer = GuiRenderTestUtil.create(session, Vec2f(960.0f, 540.0f))
+        renderer.context.font = font()
+        val bar = NowPlayingElement(renderer)
+        NowPlayingElement::class.java.getDeclaredMethod("show", ChatComponent::class.java, Boolean::class.javaPrimitiveType).apply { isAccessible = true }.invoke(bar, TextComponent("disc"), true)
+        repeat(50) { bar.tick() }
+
+        atPartial(0.0f) {
+            val (alpha, rgb) = tint(bar)
+            assertEquals(alpha, 127)
+            assertEquals(rgb, NowPlayingState.color(10.0f).rgb)
+        }
+        atPartial(0.5f) {
+            val (alpha, rgb) = tint(bar)
+            assertEquals(alpha, 121)
+            assertEquals(rgb, NowPlayingState.color(9.5f).rgb)
+        }
+    }
+}

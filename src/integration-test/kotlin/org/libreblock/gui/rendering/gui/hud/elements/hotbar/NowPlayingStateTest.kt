@@ -63,10 +63,10 @@ class NowPlayingStateTest {
 
     fun `color cycles every fifty ticks`() {
         for (tick in 0..10) {
-            assertEquals(NowPlayingState.color(tick.ticks), NowPlayingState.color((tick + 50).ticks))
+            assertEquals(NowPlayingState.color(tick.toFloat()), NowPlayingState.color((tick + 50).toFloat()))
         }
-        assertTrue(NowPlayingState.color(0.ticks) != NowPlayingState.color(25.ticks))
-        assertTrue(NowPlayingState.color(10.ticks) != NowPlayingState.color(35.ticks))
+        assertTrue(NowPlayingState.color(0.0f) != NowPlayingState.color(25.0f))
+        assertTrue(NowPlayingState.color(10.0f) != NowPlayingState.color(35.0f))
     }
 
     fun `hsv primaries`() {

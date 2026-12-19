@@ -114,6 +114,9 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
 
     @Volatile
     private var queueLine: QueueLine? = null
+
+    @Volatile
+    private var restricted: QueueLine? = null
     private var draft: String? = null
     private var restored = false
     private var setting = false
@@ -174,6 +177,16 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         val text = queueText(size)
         val pieces = visual(ChatWrapper.flatten(text))
         return QueueLine(size, fonts, text, pieces, measure(pieces)).also { queueLine = it }
+    }
+
+    /** The restricted prompt, chosen when the chat screen is laid out; clipped prompts show the full text on hover. */
+    private fun restrictedPrompt(): QueueLine? {
+        val key = ChatLayout.restrictedPrompt(chatProfile.chatMode) ?: return null
+        val style = TextComponent("").color(ChatColors.RED).underline()
+        var text = translate(key, style)
+        if (TextLayout.width(text, context.font) > maxWidth) text = TextLayout.ellipsis(translate(key, style.hoverEvent(TextHoverEvent(TextComponent(text.plain)))), maxWidth.toFloat(), context.font)
+        val pieces = visual(ChatWrapper.flatten(text))
+        return QueueLine(0, context.fontRevision, text, pieces, measure(pieces))
     }
 
     private fun advance(codePoint: Int, style: TextComponent) = TextLayout.wrapAdvance(context.font, style, codePoint)
@@ -342,14 +355,17 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
 
         val page = synchronized(log) { (0 until linesPerPage).mapNotNull { index -> log.lines.getOrNull(log.scroll + index)?.let { Pair(index, it) } } }
         val visible = page.mapNotNull { (index, line) -> (if (active) 1.0f else ChatLayout.fade(tick - line.entry.tick)).takeIf { it > ChatLayout.VISIBLE }?.let { Triple(index, line, it) } }.reversed()
+        val restricted = if (active) restricted else null
+        val above = bottom - (visible.size + 1) * entry
         val queue = session?.chat?.queue?.size ?: 0
-        val showQueue = queue > 0 && log.lines.isNotEmpty()
+        val showQueue = queue > 0 && (log.lines.isNotEmpty() || restricted != null)
 
         for ((index, _, alpha) in visible) {
             val entryBottom = bottom - index * entry
             canvas.fill(-4, entryBottom - entry, maxWidth + 8, entryBottom, ChatLayout.alpha(alpha, backgroundOpacity) shl 24)
         }
         if (showQueue) canvas.fill(-2, bottom, maxWidth + 4, bottom + 9, ChatLayout.alpha(1.0f, backgroundOpacity) shl 24)
+        if (restricted != null) canvas.fill(-2, above, maxWidth + 8, above + entry, ChatLayout.alpha(1.0f, backgroundOpacity) shl 24)
 
         var hoveringMessage = false
         for ((index, line, alpha) in visible) {
@@ -376,6 +392,11 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
             val queueLine = queueLine(queue)
             canvas.text(queueLine.text, 0, bottom + 1, HudCanvas.alpha(ChatLayout.queueAlpha(textOpacity)))
             hover(queueLine.pieces, { queueLine.bounds }, bottom + 1)
+        }
+        if (restricted != null) {
+            val top = above + entry - textOffset - 1
+            canvas.text(restricted.text, 0, top, HudCanvas.alpha(ChatLayout.alpha(1.0f, textOpacity)))
+            hover(restricted.pieces, { restricted.bounds }, top)
         }
         val suggestion = if (active) this.mouse?.let { input.rowAt(it, INPUT_LEFT) } else null
         updateCursor(pointed, suggestion != null)
@@ -419,7 +440,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         val page = synchronized(log) { (0 until linesPerPage).mapNotNull { log.lines.getOrNull(log.scroll + it) } }
         for (index in page.indices.reversed()) page[index].content.let { hits(it.pieces, lineBounds(it), x, y - (bottom - index * entry - textOffset), accept) }
         val queue = session?.chat?.queue?.size ?: 0
-        if (queue > 0 && page.isNotEmpty()) queueLine(queue).let { hits(it.pieces, it.bounds, x, y - bottom - 1, accept) }
+        if (queue > 0 && (page.isNotEmpty() || restricted != null)) queueLine(queue).let { hits(it.pieces, it.bounds, x, y - bottom - 1, accept) }
         return style
     }
 
@@ -458,7 +479,10 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
     }
 
     override fun forceSilentApply() {
-        if (active && laidOut != guiRenderer.scaledSize) history.layout()
+        if (active && laidOut != guiRenderer.scaledSize) {
+            history.layout()
+            restricted = restrictedPrompt()
+        }
         laidOut = guiRenderer.scaledSize
         _size = guiRenderer.scaledSize
         if (active) {
@@ -489,6 +513,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
 
     override fun onOpen() {
         input.textInput(true)
+        restricted = restrictedPrompt()
         if (covered) {
             covered = false
             return

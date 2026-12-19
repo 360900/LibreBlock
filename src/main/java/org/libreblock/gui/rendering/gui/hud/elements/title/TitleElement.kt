@@ -25,12 +25,13 @@ import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
 import org.libreblock.modding.event.events.title.*
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.util.Initializable
 
 /** Title and subtitle (spec ui/hud statements 58 and 59). */
-class TitleElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, Initializable {
+class TitleElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, Initializable, AsyncDrawable {
     private val state = HudSpec.TitleState<ChatComponent>()
 
     override val layoutOffset: Vec2f get() = Vec2f.EMPTY
@@ -40,14 +41,17 @@ class TitleElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEle
         cacheUpToDate = false
     }
 
-    override fun tick() {
+    override fun drawAsync() {
         if (state.timer > 0) cacheUpToDate = false
+    }
+
+    override fun tick() {
         state.tick()
     }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val title = state.title ?: return
-        val alpha = state.alpha(0.0f)
+        val alpha = state.alpha(context.session?.world?.environment?.partial ?: 0.0f)
         if (alpha <= 0) return
         val color = HudCanvas.alpha(alpha)
         val centre = offset + guiRenderer.scaledSize.let { Vec2f(it.x.toInt() / 2, it.y.toInt() / 2) }

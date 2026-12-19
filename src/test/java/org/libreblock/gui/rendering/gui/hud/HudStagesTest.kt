@@ -160,4 +160,9 @@ class HudStagesTest {
         assertEquals(emptyList(), hidden[2])
     }
 
+    @Test
+    fun `while paused the charts do not tick, so no ping request is sent`() {
+        assertEquals(listOf(ChatElement, SavingIndicatorElement, DebugHUDElement).map { it.identifier }, ids.filter { HUDManager.ticks(it, paused = true) })
+        assertEquals(ids, ids.filter { HUDManager.ticks(it, paused = false) })
+    }
 }

@@ -14,6 +14,12 @@
 package org.libreblock.gui.rendering.framebuffer.world.overlay
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.observer.DataObserver
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.physics.PhysicsTestUtil.createPlayer
 import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
@@ -23,6 +29,7 @@ import org.libreblock.protocol.network.session.play.SessionTestUtil.createSessio
 import org.libreblock.protocol.network.session.play.tick.TickTimerTestUtil.withResidual
 import org.testng.Assert.assertEquals
 import org.testng.annotations.Test
+import kotlin.math.floor
 
 @Test(groups = ["entities"])
 class BorderVignetteTest {
@@ -53,5 +60,15 @@ class BorderVignetteTest {
         assertEquals(view.eyePosition.x, 47.5, 1.0e-9)
         assertEquals(HudSpec.borderStrength(border.getDistanceTo(view.eyePosition), border.warningDistance()), 0.5f, 1.0e-6f)
         assertEquals(VignetteOverlay.borderStrength(session), 0.6f, 1.0e-6f)
+    }
+
+    fun `the vignette samples light at the camera entity's eye`() {
+        val player = createPlayer()
+        val session = player.session
+        player.forceTeleport(Vec3d(0.5, 70.0, 0.5))
+        val zombie = session.registries.entityType[minecraft("zombie")]!!.build(session, Vec3d(10.3, 64.0, -5.7), EntityRotation.EMPTY, null, null)!!
+        zombie.init()
+        session.camera::entity.forceSet(DataObserver<Entity>(zombie))
+        assertEquals(VignetteOverlay.eye(session), BlockPosition(10, floor(zombie.physics.eyeY).toInt(), -6))
     }
 }

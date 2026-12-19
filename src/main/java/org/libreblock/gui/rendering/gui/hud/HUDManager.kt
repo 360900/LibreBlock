@@ -149,7 +149,7 @@ class HUDManager(
         val elements = sorted.associate { it.key to it.value }
         hudElements.lock.release()
 
-        val tick = if (context.paused) sorted.filter { it.key in PAUSED_TICK } else sorted
+        val tick = sorted.filter { ticks(it.key, context.paused) }
         tickElements(tick.map { it.value }) {
             guiRenderer.hudHidden = toggled(pendingToggles.getAndSet(0), top != null, context.overlayActive, guiRenderer.hudHidden)
         }
@@ -228,7 +228,10 @@ class HUDManager(
     companion object {
         private val DEBUG = setOf(DebugHUDElement.identifier, DebugChartsElement.identifier)
         private val CAPTIONS = SoundCaptionsElement.identifier
-        private val PAUSED_TICK = setOf(SavingIndicatorElement.identifier, DebugHUDElement.identifier, DebugChartsElement.identifier, ChatElement.identifier)
+        private val PAUSED_TICK = setOf(SavingIndicatorElement.identifier, DebugHUDElement.identifier, ChatElement.identifier)
+
+        /** Chart pings and debug subscriptions go out on connection ticks, which pausing stops. */
+        fun ticks(id: ResourceLocation, paused: Boolean) = !paused || id in PAUSED_TICK
 
         /**
          * Splits the HUD into three stages: the HUD block before the screen, the saving indicator after the screen, and the debug stage after the toasts.

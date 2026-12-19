@@ -28,13 +28,14 @@ import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
 import org.libreblock.modding.event.events.NowPlayingEvent
 import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.util.Initializable
 
 /** The action bar (spec ui/hud statement 60), fed by action-bar messages and the jukebox Now Playing message. */
-class NowPlayingElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, Initializable {
+class NowPlayingElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, Initializable, AsyncDrawable {
     private val state = NowPlayingState()
     private var text: ChatComponent? = null
     private var animated = false
@@ -68,12 +69,17 @@ class NowPlayingElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layout
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val text = text ?: return
         if (!state.active) return
-        val alpha = HudSpec.actionBarAlpha(state.remaining.ticks.toFloat(), 0.0f)
+        val partial = context.session?.world?.environment?.partial ?: 0.0f
+        val alpha = HudSpec.actionBarAlpha(state.remaining.ticks.toFloat(), partial)
         if (alpha <= 0) return
         val canvas = HudCanvas(guiRenderer, offset, consumer, options)
-        val color = if (animated) state.color.rgb else 0xFFFFFF
+        val color = if (animated) state.color(partial).rgb else 0xFFFFFF
         val width = canvas.width(text)
         canvas.textWithBackdrop(text, canvas.width / 2 - width / 2, canvas.height - ACTION_BAR_TOP, width, HudCanvas.alpha(alpha, color))
+    }
+
+    override fun drawAsync() {
+        if (state.active) cacheUpToDate = false
     }
 
     override fun tick() {

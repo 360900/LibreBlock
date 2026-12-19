@@ -30,6 +30,11 @@ class DefaultOverlaysTest {
     }
 
     @Test
+    fun `camera overlays draw vignette, equipment, spyglass, powder snow, portal, then nausea`() {
+        assertEquals(listOf(VignetteOverlay, EquippableOverlay, SpyglassOverlay, PowderSnowOverlay, PortalOverlay, NauseaOverlay), DefaultOverlays.OVERLAYS.drop(4))
+    }
+
+    @Test
     fun `block, water and fire overlays stay with the hud hidden`() {
         assertEquals(listOf(WallOverlay, WaterOverlay, FireOverlay), DefaultOverlays.OVERLAYS.filter { it !in DefaultOverlays.HUD })
         assertTrue(DefaultOverlays.OVERLAYS.containsAll(DefaultOverlays.HUD))

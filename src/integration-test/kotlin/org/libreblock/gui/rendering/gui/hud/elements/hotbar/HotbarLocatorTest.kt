@@ -297,4 +297,32 @@ class HotbarLocatorTest {
         assertTrue(survival.quads.any { it.y == hearts && it.width == 9.0f && it.height == 9.0f })
         assertTrue(survival.chars.contains("gui.experience.level"))
     }
+
+    fun `a camera that is not a player draws no hotbar, health or food`() {
+        val session = createSession()
+        session.player.localGamemode = Gamemodes.SURVIVAL
+        val (_, hotbar) = renderer(session)
+        val hotbarY = HudSpec.hotbarY(512).toFloat()
+        val hearts = 512.0f - 39.0f
+        val player = render(hotbar)
+        assertEquals(player.count { it.y == hotbarY && it.width == 182.0f && it.height == 22.0f }, 1)
+        assertTrue(player.any { it.y == hearts && it.width == 9.0f && it.height == 9.0f })
+
+        session.camera::entity.forceSet(DataObserver<Entity?>(spawn(session, "zombie", UUID(1, 4), Vec3d(1.0, 64.0, 1.0), Vec3d(1.0, 64.0, 1.0))))
+        val zombie = render(hotbar)
+        assertTrue(zombie.none { it.y == hotbarY && it.width == 182.0f && it.height == 22.0f })
+        assertTrue(zombie.none { it.y == hearts && it.width == 9.0f && it.height == 9.0f })
+    }
+
+    fun `a camera that is not a player draws no mount health from the local player's vehicle`() {
+        val session = createSession()
+        session.player.localGamemode = Gamemodes.CREATIVE
+        val (_, hotbar) = renderer(session)
+        val hearts = 512.0f - 39.0f
+        session.player.attachment.vehicle = spawn(session, "horse", UUID(1, 5), Vec3d(1.0, 64.0, 1.0), Vec3d(1.0, 64.0, 1.0))
+        assertTrue(render(hotbar).any { it.y == hearts && it.width == 9.0f && it.height == 9.0f })
+
+        session.camera::entity.forceSet(DataObserver<Entity?>(spawn(session, "zombie", UUID(1, 6), Vec3d(3.0, 64.0, 3.0), Vec3d(3.0, 64.0, 3.0))))
+        assertTrue(render(hotbar).none { it.y == hearts && it.width == 9.0f && it.height == 9.0f })
+    }
 }

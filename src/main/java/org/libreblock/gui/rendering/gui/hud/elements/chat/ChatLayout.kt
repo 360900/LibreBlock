@@ -27,6 +27,7 @@ import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
 import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec.ChatTag
+import org.libreblock.protocol.packets.c2s.common.SettingsC2SP.ChatModes
 import kotlin.math.floor
 
 /** Chat sizes and alphas (spec ui/chat statements 17, 21, 22, 25 and 30). */
@@ -46,6 +47,9 @@ object ChatLayout {
     fun alpha(alpha: Float, opacity: Float) = floor(alpha * opacity * 255.0f).toInt().coerceIn(0, 255)
 
     fun queueAlpha(textOpacity: Float) = alpha(0.5f, textOpacity)
+
+    /** Only the player's own chat visibility option (hidden or commands only) shows the prompt; LibreBlock never limits chat by account or parental settings. */
+    fun restrictedPrompt(mode: ChatModes) = if (mode == ChatModes.EVERYTHING) null else "chat_screen.restricted"
 
     fun tooltipWidth(guiWidth: Int) = maxOf(guiWidth / 2, TOOLTIP_MIN_WIDTH)
 

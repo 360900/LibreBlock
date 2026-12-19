@@ -92,7 +92,7 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
 
     override fun tick() {
         guiTick++
-        health.tick(guiTick, ceil(player.healthCondition.hp).toInt(), player.damageCooldown > 0, System.currentTimeMillis())
+        if (cameraPlayer) health.tick(guiTick, ceil(player.healthCondition.hp).toInt(), player.damageCooldown > 0, System.currentTimeMillis())
         val tooltip = tooltipContext()
         selectedName.tick(player.items.inventory.getHotbarSlot(), { a, b ->
             a.item == b.item && ItemTooltipGenerator.styledHoverName(a, tooltip) == ItemTooltipGenerator.styledHoverName(b, tooltip)
@@ -113,17 +113,21 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val canvas = HudCanvas(guiRenderer, offset, consumer, options)
         val gamemode = player.localGamemode
-        val mountHearts = mountHearts()
-        if (gamemode.survival) drawPlayerHealth(canvas, mountHearts)
+        val cameraPlayer = cameraPlayer
+        val mountHearts = if (cameraPlayer) mountHearts() else 0
+        if (cameraPlayer && gamemode.survival) drawPlayerHealth(canvas, mountHearts)
         drawMountHealth(canvas, mountHearts)
         drawBarBackground(canvas)
         drawLevel(canvas)
         drawBarForeground(canvas)
         if (session.camera.interactions.spectatorMenu.displayed) return spectator.draw(canvas)
-        drawItemHotbar(canvas)
+        if (cameraPlayer) drawItemHotbar(canvas)
         drawSelectedName(canvas)
     }
 
+    private val cameraPlayer get() = session.camera.entity is PlayerEntity
+
+    /** Hearts of the camera player's living vehicle; a camera that is not a player has none. */
     private fun mountHearts(): Int {
         val vehicle = player.attachment.vehicle as? LivingEntity ?: return 0
         return HudSpec.mountHearts(vehicle.attributes[MinecraftAttributes.MAX_HEALTH].toFloat())

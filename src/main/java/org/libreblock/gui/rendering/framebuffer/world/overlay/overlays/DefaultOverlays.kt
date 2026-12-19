@@ -22,10 +22,10 @@ object DefaultOverlays {
         WaterOverlay,
         FireOverlay,
         TotemOverlay,
+        VignetteOverlay,
         EquippableOverlay,
         SpyglassOverlay,
         PowderSnowOverlay,
-        VignetteOverlay,
         PortalOverlay,
         NauseaOverlay,
     )

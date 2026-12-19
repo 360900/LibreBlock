@@ -41,9 +41,7 @@ class VignetteOverlay(context: RenderContext) : SimpleOverlay(context) {
     /** One unpaused HUD tick (spec ui/hud statements 2c and 6). */
     private fun tick() {
         val session = context.session ?: return
-        val physics = session.player.physics
-        val eye = BlockPosition(floor(physics.position.x).toInt(), floor(physics.eyeY).toInt(), floor(physics.position.z).toInt())
-        value = HudSpec.vignetteNext(value, session.world.getBrightness(eye))
+        value = HudSpec.vignetteNext(value, session.world.getBrightness(eye(session)))
     }
 
     override fun update() {
@@ -69,6 +67,11 @@ class VignetteOverlay(context: RenderContext) : SimpleOverlay(context) {
 
     companion object : OverlayFactory<VignetteOverlay> {
         private val OVERLAY_TEXTURE = "misc/vignette".toResourceLocation().texture()
+
+        fun eye(session: PlaySession): BlockPosition {
+            val physics = session.camera.entity.physics
+            return BlockPosition(floor(physics.position.x).toInt(), floor(physics.eyeY).toInt(), floor(physics.position.z).toInt())
+        }
 
         fun borderStrength(session: PlaySession): Float {
             val border = session.world.border
