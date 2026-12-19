@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.spec
 
 import org.libreblock.assets.AssetsManager
 import org.libreblock.client.Client
+import org.libreblock.data.language.ClientLanguage
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.LanguageUtil
 import org.libreblock.data.language.translate.Translator
@@ -34,6 +35,10 @@ object ScreenText {
 
     @Volatile
     private var loaded: Loaded? = null
+        set(value) {
+            field = value
+            ClientLanguage.current = value?.language
+        }
 
     /** Counts the resource reloads, for screens that keep translated labels */
     @Volatile

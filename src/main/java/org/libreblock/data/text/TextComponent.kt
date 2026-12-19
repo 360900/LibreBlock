@@ -45,6 +45,9 @@ open class TextComponent(
     var raw: String? = null
     var rawParent: TextComponent? = null
 
+    /** Shares the budget slot of the piece right before it in the same parts list, as a later part of one source piece */
+    var continuation = false
+
     override val plain: String get() = (raw ?: message).take(TextVisit.MAX_PLAIN_LENGTH)
 
     override fun obfuscate(): TextComponent {
@@ -178,7 +181,7 @@ open class TextComponent(
     }
 
     override fun copy(): ChatComponent {
-        return TextComponent(message, color, formatting.copy(), font, clickEvent, hoverEvent, shadowColor, insertion).also { it.raw = raw; it.rawParent = rawParent }
+        return TextComponent(message, color, formatting.copy(), font, clickEvent, hoverEvent, shadowColor, insertion).also { it.raw = raw; it.rawParent = rawParent; it.continuation = continuation }
     }
 
     override fun hashCode(): Int {

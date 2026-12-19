@@ -13,6 +13,7 @@
 
 package org.libreblock.protocol.status
 
+import org.libreblock.data.language.ClientLanguage
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponentDecoder
 import java.util.Base64
@@ -59,7 +60,7 @@ class ServerStatus(
             slots = max
             usedSlots = online
         }
-        data["description"]?.let { description -> motd = runCatching { ChatComponent.ofTree(TextComponentDecoder.decode(sanitize(description), registries = false), null, null, restricted = true) }.getOrDefault(ChatComponent.EMPTY) }
+        data["description"]?.let { description -> motd = runCatching { ChatComponent.ofTree(TextComponentDecoder.decode(sanitize(description), registries = false), ClientLanguage.view, null, restricted = true) }.getOrDefault(ChatComponent.EMPTY) }
         favicon = (data["favicon"] as? String)?.let(::decodeFavicon)
         enforcesSecureChat = data["enforcesSecureChat"] as? Boolean ?: false
         contact = data["contact"] as? String

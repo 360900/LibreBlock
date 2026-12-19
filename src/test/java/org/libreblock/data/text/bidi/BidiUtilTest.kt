@@ -77,6 +77,22 @@ class BidiUtilTest {
     fun `pre reload skips bidi`() = assertEquals("א(", text(BidiUtil.logical(listOf("א(" to Unit))))
 
     @Test
+    fun `visual and logical read at most the piece budget`() {
+        val pieces = List(BidiUtil.MAX_PIECES + 1) { "a" to it }
+        assertEquals(BidiUtil.MAX_PIECES, BidiUtil.visual(pieces, true).size)
+        assertEquals(BidiUtil.MAX_PIECES, BidiUtil.logical(pieces).size)
+    }
+
+    @Test
+    fun `continuation pieces take no budget slot`() {
+        val pieces = List(BidiUtil.MAX_PIECES) { "a" to TextComponent("a") } + ("b" to TextComponent("b").apply { continuation = true }) + ("c" to TextComponent("c"))
+        assertEquals("a".repeat(BidiUtil.MAX_PIECES) + "b", text(BidiUtil.visual(pieces, false)))
+        assertEquals("a".repeat(BidiUtil.MAX_PIECES) + "b", text(BidiUtil.logical(pieces)))
+        val leading = listOf("x" to TextComponent("x").apply { continuation = true }) + List(BidiUtil.MAX_PIECES) { "a" to TextComponent("a") }
+        assertEquals(BidiUtil.MAX_PIECES, BidiUtil.visual(leading, false).size)
+    }
+
+    @Test
     fun `raw strings`() {
         assertEquals("א(", BidiUtil.reorder("א(", false))
         assertEquals("لا", BidiUtil.reorder("لا", false))

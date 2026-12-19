@@ -23,6 +23,9 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.EmptyComponent
 import org.libreblock.data.text.ObjectComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.TextVisit
+import java.util.Collections
+import java.util.IdentityHashMap
 
 object BidiUtil {
     const val MAX_PIECES = 65536
@@ -47,10 +50,21 @@ object BidiUtil {
         }
     }
 
+    /** The leading [pieces] that fit in [MAX_PIECES] visit budget slots; a continuation piece right after another piece takes no slot */
+    private fun <S> bounded(pieces: List<Pair<String, S>>): List<Pair<String, S>> {
+        var slots = 0
+        for ((index, piece) in pieces.withIndex()) {
+            val style = piece.second
+            if (index > 0 && style is TextComponent && style.continuation) continue
+            if (++slots > MAX_PIECES) return pieces.subList(0, index)
+        }
+        return pieces
+    }
+
     /** Pieces in visual order, before the first language load */
     fun <S> logical(pieces: List<Pair<String, S>>): List<VisualChar<S>> {
         val output: MutableList<VisualChar<S>> = ArrayList()
-        for ((text, style) in pieces.take(MAX_PIECES)) {
+        for ((text, style) in bounded(pieces)) {
             var index = 0
             while (index < text.length) {
                 val codePoint = text.codePointAt(index)
@@ -78,7 +92,7 @@ object BidiUtil {
         val buffer = StringBuilder()
         val styles: MutableList<S> = ArrayList()
         val codePoints: MutableList<Int> = ArrayList()
-        for ((text, style) in pieces.take(MAX_PIECES)) {
+        for ((text, style) in bounded(pieces)) {
             codePoints.clear(); codePoints.decompose(text)
             for (codePoint in codePoints) {
                 buffer.appendCodePoint(codePoint)
@@ -150,17 +164,10 @@ object BidiUtil {
         return false
     }
 
-    private fun ChatComponent.flatten(output: MutableList<Pair<String, TextComponent>>) {
-        when (this) {
-            is ObjectComponent -> output += ObjectComponent.PLACEHOLDER.toString() to this
-            is TextComponent -> output += message to this
-            is BaseComponent -> for (part in parts) part.flatten(output)
-        }
-    }
-
-    /** [pieces] in visual order, split into pieces of one style and direction whose position indices start at 0 */
+    /** [pieces] in visual order, split into pieces of one style and direction whose position indices start at 0; they use no more visit budget slots than [pieces] */
     fun visualPieces(pieces: List<TextComponent>, rightToLeft: Boolean): List<TextComponent> {
         val output: MutableList<TextComponent> = ArrayList()
+        val sources: MutableList<TextComponent> = ArrayList()
         val builder = StringBuilder()
         var style: TextComponent? = null
         var reversed = false
@@ -168,6 +175,7 @@ object BidiUtil {
         fun push() {
             val previous = style ?: return
             output += if (previous is ObjectComponent) previous else VisualTextComponent(builder.toString(), previous.color, previous.formatting, previous.font, previous.clickEvent, previous.hoverEvent, previous.shadowColor, previous.insertion, reversed)
+            sources += previous
             builder.clear()
             style = null
         }
@@ -180,14 +188,18 @@ object BidiUtil {
             builder.appendCodePoint(char.codePoint)
         }
         push()
+        // The first piece made from a counted source takes its slot, moved to the first piece so that no continuation leads
+        val seen: MutableSet<TextComponent> = Collections.newSetFromMap(IdentityHashMap())
+        val counted = BooleanArray(output.size) { !sources[it].continuation && seen.add(sources[it]) }
+        if (output.isNotEmpty() && !counted[0]) counted.indices.firstOrNull { counted[it] && output[it] !is ObjectComponent }?.let { counted[it] = false; counted[0] = true }
+        for ((index, piece) in output.withIndex()) if (!counted[index] && piece !is ObjectComponent) piece.continuation = true
         return output
     }
 
     /** The component in visual order; text without right to left characters stays as it is in a left to right language */
     fun visual(text: ChatComponent, rightToLeft: Boolean): ChatComponent {
         if (text is EmptyComponent) return text
-        val pieces: MutableList<Pair<String, TextComponent>> = ArrayList()
-        text.flatten(pieces)
+        val pieces = TextVisit.styledPieces(text).map { (if (it is ObjectComponent) ObjectComponent.PLACEHOLDER.toString() else it.message) to it }
         if (pieces.all { it.second is VisualTextComponent || it.second is ObjectComponent }) return text
         if (!rightToLeft && pieces.none { needsBidi(it.first) }) return text
         return BaseComponent(visualPieces(pieces.map { it.second }, rightToLeft).toMutableList<ChatComponent>()).trim() ?: EmptyComponent

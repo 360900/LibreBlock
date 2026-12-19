@@ -87,7 +87,7 @@ class AltFontTest {
     /** The space provider gives the zero-width non-joiner no advance, so it never falls through to unifont */
     fun `zero-width non-joiner is an empty glyph without advance`() {
         val fonts = load().second
-        for (font in listOf("minecraft:default", "minecraft:alt")) {
+        for (font in listOf("minecraft:default", "minecraft:alt", "minecraft:illageralt")) {
             val renderer = fonts[font.toResourceLocation()]!![0x200C]
             assertTrue(renderer is EmptyCodeRenderer, font)
             assertEquals((renderer as EmptyCodeRenderer).advance, 0.0f, font)
@@ -104,12 +104,17 @@ class AltFontTest {
         assertTrue(renderer is TextureGlyph && renderer.oversample == 2.0f, "uniform should resolve to unifont")
     }
 
+    fun `uniform takes the space from the space font`() {
+        val renderer = load().second["minecraft:uniform".toResourceLocation()]!![' '.code]
+        assertTrue(renderer is EmptyCodeRenderer)
+        assertEquals((renderer as EmptyCodeRenderer).advance, 3.0f)
+    }
+
     companion object {
         private val PACK_FILES = listOf(
             "font/alt.json",
             "font/illageralt.json",
             "font/include/default.json",
-            "font/include/space.json",
             "font/uniform.json",
             "textures/font/accented.png",
             "textures/font/ascii_sga.png",

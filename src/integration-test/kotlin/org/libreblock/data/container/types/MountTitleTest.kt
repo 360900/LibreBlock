@@ -110,8 +110,8 @@ class MountTitleTest {
             val hover = part.hoverEvent as EntityHoverEvent
             assertEquals(hover.uuid, uuid)
             assertEquals(hover.type, minecraft("horse"))
-            assertEquals(hover.name.message, s.translated("horse"))
-            assertNull(hover.name.texts().single().color)
+            assertEquals(hover.name?.message, s.translated("horse"))
+            assertNull(hover.name!!.texts().single().color)
             assertEquals(part.insertion, uuid.toString())
         }
     }

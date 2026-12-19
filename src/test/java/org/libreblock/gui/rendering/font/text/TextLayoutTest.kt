@@ -205,7 +205,8 @@ class TextLayoutTest {
         val uuid = UUID(0x0123456789ABCDEFL, 0x0FEDCBA987654321L)
         val event = EntityHoverEvent(uuid, minecraft("pig"), TextComponent("Bob"))
         assertEquals("Bob\nType: Pig\n01234567-89ab-cdef-0fed-cba987654321", event.tooltip(lang).message)
-        assertEquals("01234567-89ab-cdef-0fed-cba987654321", EntityHoverEvent(uuid, null, TextComponent("")).tooltip(lang).message)
+        assertEquals("01234567-89ab-cdef-0fed-cba987654321", EntityHoverEvent(uuid, null, null).tooltip(lang).message)
+        assertEquals("\nType: Pig\n01234567-89ab-cdef-0fed-cba987654321", EntityHoverEvent(uuid, minecraft("pig"), TextComponent("")).tooltip(lang).message)
     }
 
     @Test

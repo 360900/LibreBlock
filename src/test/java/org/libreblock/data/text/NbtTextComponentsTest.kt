@@ -22,6 +22,7 @@ import org.libreblock.data.language.placeholder.PlaceholderUtil
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.bidi.BidiUtil
 import org.libreblock.data.text.events.hover.EntityHoverEvent
 import org.libreblock.data.text.events.hover.TextHoverEvent
 import org.libreblock.data.text.formatting.FormattingCodes
@@ -253,6 +254,13 @@ class NbtTextComponentsTest {
     }
 
     @Test
+    fun `nbt block source uses the block position syntax`() {
+        for (block in listOf("1 2 3", "~ ~1 -5", "^ ^ ^.5", "~1.5 2 3")) assertTrue(TextSyntax.isBlockPosition(block), block)
+        for (block in listOf("+1 2 3", "1e5 2 3", "1d 2 3", "~NaN 2 3", "~Infinity 2 3", "0x1p3 2 3", "1.5 2 3", "1 2", "1 ^ 3")) assertFalse(TextSyntax.isBlockPosition(block), block)
+        assertThrows<IllegalArgumentException> { TextComponentDecoder.decode(mapOf("nbt" to "a.b", "block" to "+1 2 3")) }
+    }
+
+    @Test
     fun `fuzzy matching falls through`() {
         val decoded = TextComponentDecoder.decode(mapOf("selector" to "@p extra", "nbt" to "a.b", "storage" to "t:s"))
         assertEquals("nbt", (decoded as Map<*, *>)["type"])
@@ -272,6 +280,47 @@ class NbtTextComponentsTest {
     fun `empty root text uses no budget`() {
         val component = decode(mapOf("text" to "", "extra" to List(TextVisit.MAX_PIECES) { "a" }))
         assertEquals(TextVisit.MAX_PIECES, component.message.length)
+    }
+
+    @Test
+    fun `a piece with legacy codes uses one slot of the budget`() {
+        val component = decode(mapOf("text" to "", "extra" to List(TextVisit.MAX_PIECES - 1) { "a" } + "§cx§ly" + "z"))
+        assertEquals("a".repeat(TextVisit.MAX_PIECES - 1) + "xy", component.message)
+        assertEquals("a".repeat(TextVisit.MAX_PIECES - 1) + "§cx§ly", component.plain)
+        assertEquals(TextVisit.MAX_PIECES + 1, TextVisit.styledPieces(component).size)
+        assertEquals("a".repeat(TextVisit.MAX_PIECES - 1) + "xy", BidiUtil.visual(component, rightToLeft = true).message)
+    }
+
+    @Test
+    fun `continuation pieces cannot pass the budget`() {
+        fun continuation(text: String) = TextComponent(text).apply { continuation = true }
+        fun styled(text: ChatComponent, limit: Int) = TextVisit.styledPieces(text, limit).joinToString("") { it.message }
+        fun plain(text: ChatComponent, limit: Int) = StringBuilder().also { builder -> TextVisit.plain(text, limit) { builder.append(it); true } }.toString()
+        val only = BaseComponent(mutableListOf<ChatComponent>(continuation("x"), continuation("y")))
+        assertEquals("", styled(only, 0))
+        assertEquals("", plain(only, 0))
+        val leading = BaseComponent(mutableListOf<ChatComponent>(continuation("x"), TextComponent("a")))
+        assertEquals("x", styled(leading, 1))
+        assertEquals("x", plain(leading, 1))
+        val detached = BaseComponent(mutableListOf<ChatComponent>(TextComponent("a"), BaseComponent(mutableListOf<ChatComponent>(continuation("y")))))
+        assertEquals("a", styled(detached, 1))
+        assertEquals("a", plain(detached, 1))
+        val afterEmpty = BaseComponent(mutableListOf<ChatComponent>(TextComponent("a"), EmptyComponent, continuation("y")))
+        assertEquals("a", styled(afterEmpty, 1))
+        val legacy = BaseComponent(mutableListOf<ChatComponent>(TextComponent("a"), continuation("y"), TextComponent("b")))
+        assertEquals("ay", styled(legacy, 1))
+        assertEquals("ay", plain(legacy, 1))
+        val budget = BaseComponent((List<ChatComponent>(TextVisit.MAX_PIECES) { TextComponent("a") } + listOf(BaseComponent(mutableListOf<ChatComponent>(continuation("y"))))).toMutableList())
+        assertEquals("a".repeat(TextVisit.MAX_PIECES), budget.message)
+    }
+
+    @Test
+    fun `visual order keeps the budget of its source pieces`() {
+        val pieces = List(TextVisit.MAX_PIECES - 2) { mapOf("text" to "a", "color" to if (it % 2 == 0) "red" else "blue") }
+        val component = decode(mapOf("text" to "", "extra" to listOf("\u05d0") + pieces + "§c\u05d2§l\u05d3"))
+        val visual = BidiUtil.visual(component, rightToLeft = true)
+        assertEquals("\u05d3\u05d2" + "a".repeat(TextVisit.MAX_PIECES - 2) + "\u05d0", visual.message)
+        assertEquals(TextVisit.MAX_PIECES, TextVisit.styledPieces(visual).count { !it.continuation })
     }
 
     @Test
@@ -680,7 +729,7 @@ class NbtTextComponentsTest {
         val language = LanguageFile("en_us", Namespaces.MINECRAFT, mutableMapOf("a.b" to "Translated"))
         fun hover(event: Map<String, Any>) = (ChatComponent.ofTree(TextComponentDecoder.decode(mapOf("text" to "x", "hover_event" to event)), language, null, true) as TextComponent).hoverEvent
         assertEquals("Translated", assertIs<TextHoverEvent>(hover(mapOf("action" to "show_text", "value" to mapOf("translate" to "a.b", "fallback" to "f")))).text.message)
-        assertEquals("Translated", assertIs<EntityHoverEvent>(hover(mapOf("action" to "show_entity", "id" to "minecraft:pig", "uuid" to intArrayOf(0, 0, 0, 1), "name" to mapOf("translate" to "a.b")))).name.message)
+        assertEquals("Translated", assertIs<EntityHoverEvent>(hover(mapOf("action" to "show_entity", "id" to "minecraft:pig", "uuid" to intArrayOf(0, 0, 0, 1), "name" to mapOf("translate" to "a.b")))).name?.message)
     }
     @Test
     fun `text containing a url is one piece without a click event`() {
@@ -708,8 +757,8 @@ class NbtTextComponentsTest {
             assertTrue(texts.all { it.clickEvent == null }, value)
         }
         val entity = assertIs<EntityHoverEvent>(hover(mapOf("action" to "show_entity", "id" to "minecraft:pig", "uuid" to intArrayOf(0, 0, 0, 1), "name" to "https://example.org")))
-        assertEquals("https://example.org", entity.name.message)
-        assertTrue(entity.name.texts().all { it.clickEvent == null })
+        assertEquals("https://example.org", entity.name?.message)
+        assertTrue(entity.name!!.texts().all { it.clickEvent == null })
     }
     @Test
     fun `chat without colors keeps network text free of links`() {

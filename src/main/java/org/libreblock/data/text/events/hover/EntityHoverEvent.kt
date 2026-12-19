@@ -37,14 +37,14 @@ import java.util.*
 data class EntityHoverEvent(
     val uuid: UUID,
     val type: ResourceLocation?,
-    val name: ChatComponent,
+    val name: ChatComponent?,
 ) : HoverEvent {
     private var popper: TextPopper? = null
 
     /** Advanced tooltip lines: name, entity type and UUID (spec rendering/text statement 50). */
     fun tooltip(translator: Translator?): ChatComponent {
         val lines = BaseComponent()
-        if (name.message.isNotEmpty()) lines += name
+        name?.let { lines += it }
         type?.let {
             if (lines.parts.isNotEmpty()) lines += TextComponent("\n")
             val type = translator?.forceTranslate(it.translation("entity")) ?: TextComponent(it.translation("entity").toString())
@@ -59,7 +59,7 @@ data class EntityHoverEvent(
         val uuid = intArrayOf((uuid.mostSignificantBits shr 32).toInt(), uuid.mostSignificantBits.toInt(), (uuid.leastSignificantBits shr 32).toInt(), uuid.leastSignificantBits.toInt())
         val map = mutableMapOf<String, Any>("action" to Companion.name, "uuid" to if (json) uuid.toList() else uuid)
         type?.let { map["id"] = it.toString() }
-        if (name.message.isNotEmpty()) map["name"] = if (json) name.toJson() else name.toNbt()
+        name?.let { map["name"] = if (json) it.toJson() else it.toNbt() }
         return map
     }
 
@@ -102,7 +102,7 @@ data class EntityHoverEvent(
             val rawUUID = if (modern) json["uuid"] else json["id"]
             val uuid = if (rawUUID is IntArray) InByteBuffer(OutByteBuffer().apply { writeBareIntArray(rawUUID) }.toArray()).readUUID() else rawUUID.toString().toUUID()
 
-            return EntityHoverEvent(uuid, type, ChatComponent.of(json["name"], translator, restricted = restricted))
+            return EntityHoverEvent(uuid, type, json["name"]?.let { ChatComponent.of(it, translator, restricted = restricted) })
         }
     }
 }

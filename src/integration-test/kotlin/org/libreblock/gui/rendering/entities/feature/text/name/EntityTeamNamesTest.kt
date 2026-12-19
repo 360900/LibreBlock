@@ -479,7 +479,7 @@ class EntityTeamNamesTest {
         val hover = root.hoverEvent as EntityHoverEvent
         assertEquals(hover.uuid, pig.entity.uuid)
         assertEquals(hover.type, minecraft("pig"))
-        assertEquals(hover.name.message, "Nx")
+        assertEquals(hover.name?.message, "Nx")
     }
 
     fun `empty custom name retains precisely the supplied uncolored affixes`() = with(Scene()) {

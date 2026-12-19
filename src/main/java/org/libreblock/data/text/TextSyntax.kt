@@ -14,6 +14,7 @@ package org.libreblock.data.text
 
 import org.libreblock.commands.arguments.BrigadierReader
 import org.libreblock.commands.arguments.CommandSyntaxError
+import org.libreblock.commands.arguments.CoordinateReader
 import org.libreblock.commands.arguments.NbtPathParser
 import org.libreblock.commands.parser.minecraft.target.TargetParser
 import org.libreblock.commands.util.CommandReader
@@ -45,27 +46,13 @@ object TextSyntax {
     }
 
     fun isBlockPosition(text: String): Boolean {
-        var index = 0
-        val local = text.startsWith("^")
-        for (axis in 0 until 3) {
-            if (axis > 0) {
-                if (index >= text.length || text[index] != ' ') return false
-                index++
-            }
-            if (index >= text.length) return false
-            when {
-                text[index] == '^' -> if (!local) return false else index++
-                local -> return false
-                text[index] == '~' -> index++
-            }
-            val start = index
-            while (index < text.length && text[index] != ' ') index++
-            if (index == start) continue
-            val number = text.substring(start, index)
-            val relative = start > 0 && (text[start - 1] == '~' || text[start - 1] == '^')
-            if (if (relative) number.toDoubleOrNull() == null else number.toIntOrNull() == null) return false
+        val reader = BrigadierReader(text)
+        return try {
+            CoordinateReader.read3D(reader, integer = true, autoCenter = false)
+            reader.cursor == text.length
+        } catch (_: CommandSyntaxError) {
+            false
         }
-        return index == text.length
     }
 
     fun isNbtPath(text: String): Boolean {

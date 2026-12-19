@@ -203,8 +203,8 @@ class FontLoaderTest {
     /** data/translations-fonts 24 and 26: Force Unicode Font turns the bitmap sheets of `minecraft:default` off, so every glyph falls through to the unifont */
     @Test
     fun `force unicode font replaces our default bitmap sheets with the unifont`() {
-        val default = FontLoaderTest::class.java.getResourceAsStream("/assets_defaults/minecraft/font/default.json")!!.readBytes().decodeToString()
-        val assets = PriorityAssetsManager().apply { this += pack("minecraft:default" to default, "minecraft:include/unifont" to providers(space("A" to 9, "Ж" to 9))) }
+        fun file(name: String) = FontLoaderTest::class.java.getResourceAsStream("/assets_defaults/minecraft/font/$name.json")!!.readBytes().decodeToString()
+        val assets = PriorityAssetsManager().apply { this += pack("minecraft:default" to file("default"), "minecraft:include/space" to file("include/space"), "minecraft:include/default" to file("include/default"), "minecraft:include/unifont" to providers(space("A" to 9, "Ж" to 9))) }
         val providers = FontLoader.resolve(FontLoader.definitions(assets), null) { entry ->
             if (entry.factory !== BitmapFontType) return@resolve build(entry)
             val chars = (entry.data["chars"] as List<*>).joinToString("")

@@ -21,6 +21,7 @@ import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.lang.GameLanguageTest.MemoryPack
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.protocol.status.ServerStatus
 import kotlin.test.assertEquals
 import kotlin.test.assertNotSame
 import kotlin.test.assertSame
@@ -84,6 +85,21 @@ class ScreenTextTest {
             assertEquals("???", ServerPinger.translate("multiplayer.status.unknown").message)
         } finally {
             ScreenText.client(assets("minecraft:lang/en_us.json" to "{}"), "en_us")
+        }
+    }
+
+    /** A translatable message of the day is looked up in the client language, again after a switch. */
+    @Test
+    fun `a translatable message of the day follows the client language`() {
+        ScreenText.invalidate()
+        try {
+            ScreenText.client(assets("minecraft:lang/en_us.json" to """{"motd.key":"Hello %s"}"""), "en_us")
+            val motd = ServerStatus(mapOf("description" to mapOf("translate" to "motd.key", "fallback" to "Fallback", "with" to listOf("there")))).motd
+            assertEquals("Hello there", motd.message)
+            ScreenText.client(assets("minecraft:lang/en_us.json" to """{"motd.key":"Hi %s"}"""), "en_us")
+            assertEquals("Hi there", motd.message)
+        } finally {
+            ScreenText.invalidate()
         }
     }
 

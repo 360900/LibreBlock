@@ -15,33 +15,45 @@ package org.libreblock.data.text
 
 /**
  * Bounded component visits: every emitted piece (including the empty arguments) counts until the limit.
+ * A [TextComponent.continuation] piece is free only right after an emitted sibling; anywhere else it counts like any piece.
  */
 object TextVisit {
     const val MAX_PIECES = 65536
     const val MAX_PLAIN_LENGTH = 1048576
 
+    private inline fun BaseComponent.visitParts(visit: (ChatComponent, Boolean) -> Boolean): Boolean {
+        var chained = false
+        for (part in parts) {
+            if (!visit(part, chained)) return false
+            chained = part is TextComponent
+        }
+        return true
+    }
+
     fun styled(text: ChatComponent, limit: Int = MAX_PIECES, action: (TextComponent) -> Boolean) {
         var remaining = limit
-        fun visit(component: ChatComponent): Boolean = when {
+        fun visit(component: ChatComponent, chained: Boolean): Boolean = when {
+            chained && component is TextComponent && component.continuation -> action(component)
             remaining <= 0 -> false
             component is EmptyComponent -> true
-            component is BaseComponent -> component.parts.all(::visit)
+            component is BaseComponent -> component.visitParts(::visit)
             component is TextComponent -> {
                 remaining--
                 action(component)
             }
             else -> true
         }
-        visit(text)
+        visit(text, false)
     }
 
     fun plain(text: ChatComponent, limit: Int = MAX_PIECES, action: (String) -> Boolean) {
         var remaining = limit
-        fun visit(component: ChatComponent): Boolean = when {
+        fun visit(component: ChatComponent, chained: Boolean): Boolean = when {
+            chained && component is TextComponent && component.continuation -> action(component.raw ?: component.message)
             remaining <= 0 -> false
             component is EmptyComponent -> true
-            component is BaseComponent -> component.parts.all(::visit)
-            component is ObjectComponent -> component.fallbackComponent?.let(::visit) ?: run {
+            component is BaseComponent -> component.visitParts(::visit)
+            component is ObjectComponent -> component.fallbackComponent?.let { visit(it, false) } ?: run {
                 remaining--
                 action(component.fallbackText)
             }
@@ -54,7 +66,7 @@ object TextVisit {
                 action(component.plain)
             }
         }
-        visit(text)
+        visit(text, false)
     }
 
     fun styledPieces(text: ChatComponent, limit: Int = MAX_PIECES) = ArrayList<TextComponent>().also { pieces ->

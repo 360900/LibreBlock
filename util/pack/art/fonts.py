@@ -3,7 +3,8 @@
 
 The SGA and illageralt alphabets are drawn here. The accented and non-Latin
 European sheets rasterize GNU Unifont's 1 bpp strike (already in the repo) to
-the pack's bitmap font grid.
+the pack's bitmap font grid. The pack's include/default only adds these two
+sheets: the Galmuri7 sheets and include/space stay in the built-in assets.
 """
 
 import json
@@ -14,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 PACK = ROOT / "pack/assets/minecraft"
-DEFAULT_JSON = ROOT / "src/main/resources/assets_defaults/minecraft/font/default.json"
+DEFAULT_JSON = ROOT / "src/main/resources/assets_defaults/minecraft/font/include/default.json"
 UNIFONT = ROOT / "src/main/resources/assets_defaults/minecraft/font/unifont.zip"
 
 ROW = 16
@@ -173,7 +174,6 @@ def write_json(path, data):
 def main():
     default = json.loads(DEFAULT_JSON.read_text())
     galmuri = {char for provider in default["providers"] if provider["type"] == "bitmap" for row in provider["chars"] for char in row}
-    space = next(provider for provider in default["providers"] if provider["type"] == "space")["advances"]
 
     data = {}
     with zipfile.ZipFile(UNIFONT) as archive:
@@ -193,11 +193,9 @@ def main():
 
     write_json(PACK / "font/alt.json", {"providers": [bitmap("ascii_sga.png", NORMAL, letters), {"type": "reference", "id": "minecraft:include/space"}]})
     write_json(PACK / "font/illageralt.json", {"providers": [bitmap("asciillager.png", NORMAL, runes), {"type": "reference", "id": "minecraft:include/space"}]})
-    providers = [{key: value for key, value in provider.items() if key != "filter"} for provider in default["providers"] if provider["type"] == "bitmap" and provider["file"].startswith("minecraft:font/galmuri7")]
-    providers += [bitmap("accented.png", ACCENTED, accented), bitmap("nonlatin_european.png", NORMAL, nonlatin)]
-    write_json(PACK / "font/include/default.json", {"providers": providers})
-    write_json(PACK / "font/include/space.json", {"providers": [{"type": "space", "advances": space}]})
-    write_json(PACK / "font/uniform.json", {"providers": [{"type": "reference", "id": "minecraft:include/unifont"}]})
+    # Font definitions of every pack are merged, so the Galmuri7 sheets and include/space come from the built-in assets only.
+    write_json(PACK / "font/include/default.json", {"providers": [bitmap("accented.png", ACCENTED, accented), bitmap("nonlatin_european.png", NORMAL, nonlatin)]})
+    write_json(PACK / "font/uniform.json", {"providers": [{"type": "reference", "id": "minecraft:include/space"}, {"type": "reference", "id": "minecraft:include/unifont"}]})
 
     print(f"accented {len(latin)}, nonlatin {len(european)}")
 

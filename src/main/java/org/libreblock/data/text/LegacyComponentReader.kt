@@ -140,6 +140,7 @@ object LegacyComponentReader {
             parts.last().unsafeCast<TextComponent>().let { it.raw = (it.raw ?: it.message) + sequence.raw }
         }
 
+        for (index in 1 until parts.size) parts[index].unsafeCast<TextComponent>().continuation = true
         return when {
             parts.isEmpty() -> EmptyComponent
             parts.size == 1 -> parts.first()

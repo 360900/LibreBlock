@@ -38,11 +38,12 @@ import org.testng.annotations.Test
 @Test(groups = ["font"])
 class Galmuri7FontTest {
 
-    private fun load(): FontManager {
+    private fun load(pack: MemoryAssetsManager? = null): FontManager {
         if (!IntegratedAssets.DEFAULTS.loaded) IntegratedAssets.DEFAULTS.load(null)
 
         val session = SessionTestUtil.createSession()
         val assets = SessionAssetsManager(AssetsManagerProperties(PackProperties(session.version.packFormat)))
+        pack?.let { assets += it }
         assets += IntegratedAssets.DEFAULTS
         assets += MemoryAssetsManager().apply { push("font/glyph_sizes.bin".toResourceLocation(), ByteArray(0)) }
         session::assets.forceSet(assets)
@@ -104,5 +105,14 @@ class Galmuri7FontTest {
     fun `shadow width`() {
         val renderer = load().default['A'.code] as TextureGlyph
         assertEquals(renderer.advance, 5.0f)
+    }
+
+    fun `pack overrides of the included fonts reach default text`() {
+        val font = load(MemoryAssetsManager().apply {
+            push("font/include/space.json".toResourceLocation(), """{"providers":[{"type":"space","advances":{" ":7}}]}""")
+            push("font/include/default.json".toResourceLocation(), """{"providers":[{"type":"space","advances":{"A":9}}]}""")
+        })
+        assertEquals((font.default[' '.code] as EmptyCodeRenderer).advance, 7.0f)
+        assertEquals((font.default['A'.code] as EmptyCodeRenderer).advance, 9.0f)
     }
 }
