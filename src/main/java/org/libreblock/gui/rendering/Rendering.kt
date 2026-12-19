@@ -51,6 +51,9 @@ class Rendering(
     val client: Client? = null,
 ) {
     val context: RenderContext = RenderContext(this, environment)
+
+    /** The client's sound; null without one, also after the sound engine failed to start (such as without the OpenAL library): the client then runs silent. */
+    @Volatile
     var audioPlayer: AudioPlayer? = null
 
     var loop: RenderLoop? = null
@@ -89,6 +92,8 @@ class Rendering(
             } catch (error: Throwable) {
                 Log.log(LogMessageType.AUDIO, LogLevels.WARN) { "Audio unavailable, playing without sound: $error" }
                 ignoreAll { audioPlayer.exit() }
+                // Nothing works the player's queue any more: dropping it keeps the per-frame listener updates from piling up there.
+                if (this.audioPlayer === audioPlayer) this.audioPlayer = null
                 audioLatch.minus(audioLatch.count)
                 return@Thread
             } finally {

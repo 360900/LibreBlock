@@ -99,6 +99,20 @@ class TrimTexturesReloadTest {
         assertEquals(first.texture.argb(third.slot!!.x, third.slot!!.y), red)
     }
 
+    fun `the texture dump gets the shared sheets without overflow textures`() {
+        val wide = minecraft("textures/trims/entity/humanoid/wide.png")
+        val context = context(mutableMapOf(present to png(64, 32, red), wide to png(600, 32, blue)))
+        val trims = TrimTextures(context)
+        val placed = trims[present, null]
+        assertEquals(trims[wide, null].slot!!.texture, minecraft("paletted/overflow_0"))
+        context.queue.work()
+        val sheets = trims.sheets()
+        assertEquals(sheets.keys, setOf(minecraft("paletted/atlas_0")))
+        val sheet = sheets.getValue(minecraft("paletted/atlas_0"))
+        assertEquals(sheet.getR(placed.slot!!.x, placed.slot!!.y), 0xFF)
+        assertEquals(sheet.getA(511, 511), 0)
+    }
+
     fun `a session unload drops the freed sheets and new trims get new ones`() {
         val context = context(mutableMapOf(present to png(64, 32, red), other to png(64, 32, blue)))
         val trims = TrimTextures(context)

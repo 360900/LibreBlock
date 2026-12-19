@@ -121,6 +121,12 @@ class TrimTextures(private val context: RenderContext) {
         }
     }
 
+    /**
+     * Copies of the shared sheets as they were last written, by id; overflow textures are left out. The lock guards the map, which [get] and
+     * [reload] also change from other threads; call this on the render thread, the only one writing the sheets' pixels, so a copy is never torn.
+     */
+    fun sheets(): Map<ResourceLocation, RGBA8Buffer> = synchronized(trims) { sheets.filterKeys { it.path.startsWith("paletted/atlas_") }.mapValues { it.value.buffer.copy() } }
+
     /** The trim texture in place of the [layer] texture its model was built with; null until both hold a layer. */
     fun override(trim: MountEquipment.TrimTexture): SkeletalInstance.TextureOverride? {
         val prepared = this[trim.base, trim.palette]

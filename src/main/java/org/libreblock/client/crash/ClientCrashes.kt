@@ -28,7 +28,7 @@ import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.options.OptionsSpec
 import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
 import org.libreblock.data.entities.entities.player.PlayerEntity
-import org.libreblock.gui.rendering.sound.AudioPlayer
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.system.opengl.GlDebugMessages
 import org.libreblock.gui.rendering.system.window.SurfaceState
 import org.libreblock.modding.loader.ModLoader
@@ -365,7 +365,7 @@ object ClientCrashes {
         }
         section.detail("Chunk stats") { "${world.chunks.capacity}, ${world.chunks.chunks.size}" }
         section.detail("Level dimension") { world.name ?: world.dimension.effects }
-        section.detail("Level time") { "${world.time.age} game time, ${world.time.clock} day time" }
+        section.detail("Level time") { "${world.time.age} game time, ${session.clocks.total(minecraft("overworld"))} day time" }
         spawn(section) {
             val position = session.player.compass.position
             location(position.x, position.y, position.z, world.dimension.minY, world.dimension.maxY)
@@ -487,7 +487,7 @@ object ClientCrashes {
                 val incompatible = options.incompatibleResourcePacks.value.toSet()
                 options.resourcePacks.value.joinToString(", ") { if (it in incompatible) "$it (incompatible)" else it }
             }
-            section.detail("Sound Cache") { ((client.session?.world?.audio as? AudioPlayer)?.cacheStats() ?: (0 to 0L)).let { "${it.second} bytes in ${it.first} buffers" } }
+            section.detail("Sound Cache") { (client.rendering.audioPlayer?.cacheStats() ?: (0 to 0L)).let { "${it.second} bytes in ${it.first} buffers" } }
         }
         if (language != null) section["Current Language"] = language
         section["Locale"] = Locale.getDefault()
@@ -496,10 +496,9 @@ object ClientCrashes {
         section["CPU"] = CPU
     }
 
-    private fun selectedLanguage(client: Client?): String? {
-        val session = client?.session ?: return null
-        if (session.languageOrNull == null) return null
-        return session.settingsManager.language
+    private fun selectedLanguage(client: Client?): String? = catchAll {
+        val session = client?.session?.takeIf { it.languageOrNull != null } ?: return@catchAll client?.profiles?.eros?.general?.language
+        session.settingsManager.language
     }
 
     private val CPU: String by lazy {
@@ -572,7 +571,7 @@ object ClientCrashes {
     }
 
     private fun stop(client: Client?) {
-        catchAll { (client?.session?.world?.audio as? AudioPlayer)?.stopAll() }
+        catchAll { client?.rendering?.audioPlayer?.stopAll() }
         catchAll { client?.session?.let { SingleplayerSessions.manager(it)?.stop() } }
         catchAll { client?.session?.terminate() }
     }

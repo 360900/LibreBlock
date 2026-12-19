@@ -19,9 +19,11 @@ import org.junit.jupiter.api.Test
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
+import org.libreblock.gui.rendering.textures.atlas.AnimationFrameEntry
 import org.libreblock.gui.rendering.textures.atlas.AtlasSprite
 import org.libreblock.gui.rendering.textures.atlas.BuiltTextureAtlas
 import org.libreblock.gui.rendering.textures.atlas.MissingTexture
+import org.libreblock.gui.rendering.textures.atlas.SpriteAnimationSpec
 import org.libreblock.gui.rendering.textures.atlas.SpriteMetadata
 import org.libreblock.gui.rendering.textures.atlas.SpriteTransparency
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
@@ -65,5 +67,26 @@ class TextureDumpTest {
         assertEquals(0x11, image.getR(20, 4))
         assertEquals(0xFF, image.getR(4, 4))
         assertEquals(0, image.getA(40, 40))
+    }
+
+    @Test
+    fun `atlas image shows the current frame`() {
+        val id = minecraft("block/fire")
+        val sheet = RGBA8Buffer(Vec2i(16, 32)).apply { for (i in 0 until 16) for (j in 0 until 32) setRGBA(i, j, if (j < 16) 0x10 else 0x20, 0, 0, 0xFF) }
+        val animation = SpriteAnimationSpec(listOf(AnimationFrameEntry(0, 1), AnimationFrameEntry(1, 1)), 1, 2, false)
+        val fire = AtlasSprite(id, id, 0, 0, 16, 16, 0, 16, 16, SpriteMetadata.DEFAULT, SpriteTransparency.OPAQUE, animation, arrayOf(sheet))
+        val atlas = BuiltTextureAtlas(TextureAtlasType.BLOCKS, 16, 16, 0, 0, emptyArray(), linkedMapOf(MissingTexture.ID to fire, id to fire), emptyList())
+        assertEquals(0x10, TextureDump.compose(atlas).getR(4, 4))
+        fire.animationState!!.step()
+        assertEquals(0x20, TextureDump.compose(atlas).getR(4, 4))
+    }
+
+    @Test
+    fun `palette sheet transparent texels are opaque black`() {
+        val sheet = RGBA8Buffer(Vec2i(2, 1)).apply { setRGBA(0, 0, 0x40, 0x50, 0x60, 0); setRGBA(1, 0, 0x40, 0x50, 0x60, 0x80) }
+        val image = TextureDump.opaque(sheet)
+        assertEquals(listOf(0, 0, 0, 0xFF), listOf(image.getR(0, 0), image.getG(0, 0), image.getB(0, 0), image.getA(0, 0)))
+        assertEquals(listOf(0x40, 0x50, 0x60, 0x80), listOf(image.getR(1, 0), image.getG(1, 0), image.getB(1, 0), image.getA(1, 0)))
+        assertEquals(0, sheet.getA(0, 0))
     }
 }

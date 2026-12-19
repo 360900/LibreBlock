@@ -29,7 +29,7 @@ import org.libreblock.util.logging.LogMessageType
 import java.io.File
 import java.nio.charset.StandardCharsets
 
-/** The F3 + S dump of the sprite atlases and their sprite lists (spec other/gaps-9 Part 4). */
+/** The F3 + S dump of the sprite atlases, their sprite lists and the palette sheets. */
 object TextureDump {
     const val FOLDER = "screenshots/debug"
 
@@ -43,15 +43,27 @@ object TextureDump {
         }
     }
 
-    /** Mip level 0 of [atlas], each sprite at its first frame. */
+    /** Mip level 0 of [atlas] as drawn now, each animated sprite at its current frame. */
     fun compose(atlas: BuiltTextureAtlas): RGBA8Buffer {
         val level = AtlasBlitter.createAtlasLevels(atlas.width, atlas.height, 0)
-        for (sprite in atlas.sprites.values.toSet()) AtlasBlitter.blitCell(level, sprite.mipChain, sprite.x, sprite.y, sprite.width, sprite.height, sprite.padding)
+        for (sprite in atlas.sprites.values.toSet()) {
+            val state = sprite.animationState
+            if (state != null) BuiltTextureAtlas.AnimatedAtlasEntry(sprite, state).redraw(level) else AtlasBlitter.blitCell(level, sprite.mipChain, sprite.x, sprite.y, sprite.width, sprite.height, sprite.padding)
+        }
         return level[0]
     }
 
-    /** Writes the sprite lists now and the images in the background; [created] is false when the folder could not be made. */
-    fun dump(atlases: TextureAtlasRegistry, folder: File, created: Boolean) {
+    /** A palette sheet's image: every texel of alpha 0 becomes opaque black. */
+    fun opaque(sheet: RGBA8Buffer): RGBA8Buffer {
+        val image = sheet.copy()
+        for (y in 0 until image.size.y) for (x in 0 until image.size.x) {
+            if (image.getA(x, y) == 0) image.setRGBA(x, y, 0, 0, 0, 0xFF)
+        }
+        return image
+    }
+
+    /** Writes the sprite lists now and the images of the atlases as shown now and of the palette [sheets] in the background; [created] is false when the folder could not be made. */
+    fun dump(atlases: TextureAtlasRegistry, sheets: Map<ResourceLocation, RGBA8Buffer>, folder: File, created: Boolean) {
         for (type in TextureAtlasType.ALL) {
             val atlas = atlases[type] ?: continue
             try {
@@ -61,13 +73,22 @@ object TextureDump {
             }
         }
         if (!created) return
+        val images = LinkedHashMap<ResourceLocation, RGBA8Buffer>()
+        for (type in TextureAtlasType.ALL) {
+            val atlas = atlases[type] ?: continue
+            try {
+                images[type.textureId] = compose(atlas)
+            } catch (error: Exception) {
+                Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not write ${type.textureId}: $error" }
+            }
+        }
         DefaultIOPool += ThreadPoolRunnable(forcePool = true) {
-            for (type in TextureAtlasType.ALL) {
-                val atlas = atlases[type] ?: continue
+            for ((id, sheet) in sheets) images[id] = opaque(sheet)
+            for ((id, image) in images) {
                 try {
-                    TextureUtil.dump(File(folder, "${name(type.textureId)}_0.png"), compose(atlas), alpha = true, flipY = false)
+                    TextureUtil.dump(File(folder, "${name(id)}_0.png"), image, alpha = true, flipY = false)
                 } catch (error: Exception) {
-                    Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not write ${type.textureId}: $error" }
+                    Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not write $id: $error" }
                 }
             }
         }

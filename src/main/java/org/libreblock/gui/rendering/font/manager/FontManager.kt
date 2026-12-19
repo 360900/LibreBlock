@@ -17,6 +17,7 @@ package org.libreblock.gui.rendering.font.manager
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.profiler.stack.StackedProfiler.Companion.invoke
 import org.libreblock.assets.AssetsManager
 import org.libreblock.data.language.translate.Translator
@@ -40,7 +41,9 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
-class FontManager(default: FontType? = null) {
+/** Holds the observers it puts on the profiles, so profiles outliving a render context do not keep its fonts alive. */
+class FontManager(default: FontType? = null) : ObserverOwner {
+    override val heldObservers = ObserverOwner.holder()
     private var fonts: Map<ResourceLocation, FontType> = if (default == null) emptyMap() else mapOf(FontLoader.DEFAULT to default)
     var default: FontType = default ?: EmptyFont
         private set

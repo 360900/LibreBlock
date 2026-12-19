@@ -47,6 +47,8 @@ Each start writes into `server.properties` (protocol/server-management 70): `ser
 
 When the server logs `Json-RPC Management connection listening on 127.0.0.1:<port>`, the client connects to `ws://127.0.0.1:<port>/` with `Authorization: Bearer <secret>` and the world is ready at `server/started` (or `server/status` reporting `started`); world upgrade notifications show as progress. Without the API it falls back to the `Done (` log line. Difficulty, game rules and saving use the API (`serversettings/difficulty/set`, `gamerules`, `gamerules/update`, `server/save`) with the console commands as fallback. Stopping calls `server/stop`, or sends `stop` on stdin when the API fails, waits up to 60 seconds, then ends that process.
 
+A world that cannot be started, loaded or upgraded does not crash the client, as a failing integrated server would: the error screen names the reason (with the server's crash report when it wrote one) and the client keeps running. A saves folder that cannot be read shows the world list's error screen (ui/world-list 13) instead of a crash, too.
+
 ## Updates
 
 Runtime update checks are off by default (`updater.runtimes` in the `other` profile). When enabled, LibreBlock resolves the newest versions at most once a day and downloads them next to the old ones; a failed check or download keeps the previous runtime.

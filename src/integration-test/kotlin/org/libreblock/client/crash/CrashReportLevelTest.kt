@@ -18,6 +18,8 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.registries.dimension.DimensionProperties
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
@@ -40,6 +42,19 @@ class CrashReportLevelTest {
         val updated = CrashReportSection("Affected level")
         ClientCrashes.level(updated, session)
         assertTrue(updated["Players in level"]!!.contains("mode=CREATIVE"))
+    }
+
+    fun `level time shows the overworld clock in every dimension`() {
+        for (clock in listOf(minecraft("the_end"), null)) {
+            val session = createSession(dimension = DimensionProperties(defaultClock = clock))
+            session.world.loaded = true
+            session.clocks[minecraft("overworld")].total = 6000L
+            session.clocks[minecraft("the_end")].total = 100L
+            session.world.updateTime(1234L)
+            val section = CrashReportSection("Affected level")
+            ClientCrashes.level(section, session)
+            assertEquals(section["Level time"], "1234 game time, 6000 day time")
+        }
     }
 
     fun `unreadable level data replaces the spawn location`() {

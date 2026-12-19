@@ -38,6 +38,7 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.events.click.OpenFileClickEvent
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.ChunkRenderer
+import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.GameModeSwitcherScreen
@@ -360,7 +361,7 @@ class DebugShortcuts(
         val dir = File(home, TextureDump.FOLDER)
         val created = dir.mkdirs() || dir.isDirectory
         feedback("debug.dump_dynamic_textures", TextComponent(home.toPath().relativize(dir.toPath()).toString()).underline().clickEvent(OpenFileClickEvent(dir.absolutePath)))
-        context.textures.atlases?.let { TextureDump.dump(it, dir, created) }
+        context.textures.atlases?.let { TextureDump.dump(it, context.renderer[EntitiesRenderer]?.trims?.sheets() ?: emptyMap(), dir, created) }
     }
 
     private fun blocked() = context.reducedDebugInfo
