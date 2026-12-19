@@ -18,10 +18,12 @@ import de.bixilon.kutil.collections.map.SynchronizedMap
 import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.observer.map.MapObserver.Companion.observeMap
 import org.libreblock.config.key.InputKey
+import org.libreblock.config.key.InputKey.Companion.toCode
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.options.GameOptionsManager
+import org.libreblock.config.options.OptionKeys
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
@@ -403,6 +405,13 @@ class BindingsManager(
     /** The non-modifier key [name] is bound to. */
     fun key(name: ResourceLocation): KeyCodes? = keyOf(profile.bindings[name])
 
+    /** The key of [name]: from its registered binding, else the key the options file sets for a binding the client lists without handling. */
+    fun boundKey(name: ResourceLocation): KeyCodes? {
+        if (name in bindings) return key(name)
+        val option = GameOptionsManager.options.keys[OptionKeys.id(name) ?: return null] ?: return null
+        return InputKey.parse(option.value).toCode()
+    }
+
     /** Sets the toggle-capable bindings up without marking them for restore. */
     fun releaseToggles() {
         for (name in TOGGLE_CAPABLE) set(name, bindings[name] ?: continue, false)
@@ -417,6 +426,12 @@ class BindingsManager(
         val DEBUG_OVERLAY = libreblock("toggle_debug_hud")
         val DEBUG_MODIFIER = libreblock("debug_modifier")
         val DEBUG_CRASH = libreblock("debug_crash")
+        val DEBUG_CHART_PROFILER = libreblock("debug_chart_profiler")
+        val DEBUG_CHART_FPS = libreblock("debug_chart_fps")
+        val DEBUG_CHART_NETWORK = libreblock("debug_chart_network")
+        val DEBUG_LIGHTMAP = libreblock("debug_lightmap")
+        val DEBUG_ENVIRONMENT_ATTRIBUTES = libreblock("debug_environment_attributes")
+        val DEBUG_OPTIONS = libreblock("debug_options")
         val SPECTATOR_OUTLINES = libreblock("spectator_outlines")
         val REPEAT_RECIPE_OR_TRADE = libreblock("repeat_recipe_or_trade")
     }

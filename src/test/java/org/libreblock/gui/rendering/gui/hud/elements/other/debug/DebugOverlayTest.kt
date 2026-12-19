@@ -14,6 +14,7 @@
 
 package org.libreblock.gui.rendering.gui.hud.elements.other.debug
 
+import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.libreblock.config.profile.profiles.rendering.textures.TextureFiltering
@@ -440,6 +441,19 @@ class DebugOverlayTest {
         val unbound = HudSpec.debugHelpLines(null, toggles, integratedServer = false, localServer = true, lightmap = true, environmentAttributes = true)
         assertEquals("[5] Environment attributes", unbound[2])
         assertTrue(unbound[1].contains("[3] Ping hidden; [4] Lightmap visible"))
+    }
+
+    @Test
+    fun `help lines name the bound keys`() {
+        val lines = HudSpec.debugHelpLines("F3", HudSpec.ChartToggles(), integratedServer = false, localServer = false, lightmap = false, environmentAttributes = true, keys = listOf("Q", "W", "E", "R", "T", "Y"))
+        assertEquals(listOf("Debug charts: [F3+Q] Profiler hidden; [F3+W] fps hidden;", "[F3+E] Bandwidth + Ping hidden; [F3+R] Lightmap hidden", "[F3+T] Environment attributes", "To edit: press [F3+Y]"), lines)
+    }
+
+    @Test
+    fun `system specs display and window sizes`() {
+        assertEquals(Pair("2880x1800 (Vendor)", "1440x900 (2.00x pixel density)"), DebugFormat.displaySizes(Vec2i(2880, 1800), Vec2i(1440, 900), 2.0f, "Vendor"))
+        assertEquals(Pair("2560x1440 (Vendor)", "1707x960 (1.50x pixel density)"), DebugFormat.displaySizes(Vec2i(2560, 1440), Vec2i(1707, 960), 1.5f, "Vendor"))
+        assertEquals(Pair("1920x1080 (Vendor)", "1920x1080 (1.00x pixel density)"), DebugFormat.displaySizes(Vec2i(1920, 1080), Vec2i(1920, 1080), 1.0f, "Vendor"))
     }
 
     @Test

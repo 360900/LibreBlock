@@ -16,17 +16,22 @@ package org.libreblock.gui.rendering.debug
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.container.creative.CreativeTestUtil
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.entities.EntityTestUtil
+import org.libreblock.data.entities.entities.animal.Sheep
 import org.libreblock.data.physics.PhysicsTestUtil.createPlayer
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.manager.PropertyStateManager
+import org.libreblock.data.registries.fluid.Fluid
+import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
 import org.testng.annotations.Test
 
-/** Solid faces and supporting block visualizers. */
+/** Solid faces, supporting block and water level visualizers. */
 @Test(groups = ["gui"])
 class WorldDebugRendererTest {
 
@@ -57,5 +62,30 @@ class WorldDebugRendererTest {
         val (position, shape) = WorldDebugRenderer.supportShape(session.world, player)!!
         assertEquals(position, BlockPosition(1, 64, 0))
         assertEquals(shape, WorldDebugRenderer.collisionShape(slab))
+    }
+
+    fun `supporting blocks are red for the player and green for other entities`() {
+        val session = createSession(1)
+        session.registries.parent = CreativeTestUtil.vanilla
+        val player = createPlayer(session)
+        val sheep = EntityTestUtil.createEntity(session, Sheep)!!.apply { init() }
+        session.world.entities.add(2, null, sheep)
+        session.world[BlockPosition(0, 63, 0)] = s("stone")
+        session.world[BlockPosition(4, 63, 0)] = s("stone")
+        player.physics::supportingBlock.forceSet(BlockPosition(0, 63, 0))
+        sheep.physics::supportingBlock.forceSet(BlockPosition(4, 63, 0))
+        val shapes = WorldDebugRenderer.supportShapes(session.world, player).associate { it.first to it.third }
+        assertEquals(shapes, mapOf(BlockPosition(0, 63, 0) to 0xFFFF0000.toInt(), BlockPosition(4, 63, 0) to 0xFF00FF00.toInt()))
+    }
+
+    fun `water levels include waterlogged blocks`() {
+        val water = CreativeTestUtil.vanilla.fluid[WaterFluid]!!
+        val slab = s("oak_slab", "waterlogged" to "true")
+        assertFalse(slab.properties.keys.any { it.name == "level" })
+        assertEquals(WorldDebugRenderer.fluid(slab, water), water)
+        assertEquals(water.getHeight(slab), Fluid.MAX_LEVEL)
+        assertEquals(water.getHeight(s("water", "level" to "3")), (Fluid.LEVELS - 3) / Fluid.DIVIDER)
+        assertEquals(WorldDebugRenderer.fluid(s("water"), water), water)
+        assertNull(WorldDebugRenderer.fluid(s("oak_slab"), water))
     }
 }

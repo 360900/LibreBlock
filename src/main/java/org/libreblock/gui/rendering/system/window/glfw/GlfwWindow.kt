@@ -125,6 +125,11 @@ class GlfwWindow(
 
     private var _size = DEFAULT_WINDOW_SIZE
     override var size by observed(_size)
+    override val windowSize: Vec2i get() = _size
+
+    @Volatile
+    override var framebufferSize: Vec2i = DEFAULT_WINDOW_SIZE
+        private set
     private var windowedPos = Vec2i.EMPTY
     private var windowedSize = DEFAULT_WINDOW_SIZE
     private var hasWindowedPos = false
@@ -389,6 +394,7 @@ class GlfwWindow(
         glfwSetCursorPosCallback(window, this::onMouseMove)
 
         glfwSetWindowSizeCallback(window, this::onResize)
+        glfwSetFramebufferSizeCallback(window, this::onFramebufferResize)
         glfwSetWindowPosCallback(window, this::onMove)
         glfwSetCursorEnterCallback(window, this::onCursorEnter)
         glfwSetDropCallback(window, this::onDrop)
@@ -475,6 +481,8 @@ class GlfwWindow(
             val y = IntArray(1)
             glfwGetWindowSize(window, x, y)
             onResize(window, x[0], y[0])
+            glfwGetFramebufferSize(window, x, y)
+            onFramebufferResize(window, x[0], y[0])
         }
         apply {
             val x = DoubleArray(1)
@@ -541,6 +549,11 @@ class GlfwWindow(
         if (window != this.window) return
         context.input.input()
         fire(FileDropEvent.of(context, List(count) { GLFWDropCallback.getName(names, it) }))
+    }
+
+    private fun onFramebufferResize(window: Long, width: Int, height: Int) {
+        if (window != this.window || width <= 0 || height <= 0) return
+        framebufferSize = Vec2i(width, height)
     }
 
     private fun onResize(window: Long, width: Int, height: Int) {

@@ -223,7 +223,8 @@ class DebugShortcuts(
                     }
                     session.connection.send(BlockNbtC2SP(tx, pos))
                 } else {
-                    SystemUtil.api?.setClipboard(DebugFormat.setblockCommand(pos.x, pos.y, pos.z, id, props))
+                    val tag = DebugFormat.clientBlockNbt(target.entity, hasPermission)
+                    SystemUtil.api?.setClipboard(DebugFormat.setblockCommand(pos.x, pos.y, pos.z, id, props, tag))
                     feedback("debug.inspect.client.block")
                 }
             }

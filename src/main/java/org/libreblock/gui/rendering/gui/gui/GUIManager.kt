@@ -65,6 +65,7 @@ import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
 import org.libreblock.gui.rendering.gui.input.DraggableHandler
 import org.libreblock.gui.rendering.gui.mesh.GuiMeshBuilder
 import org.libreblock.gui.rendering.input.InputHandler
+import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
 import org.libreblock.gui.rendering.renderer.drawable.Drawable
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
@@ -170,7 +171,7 @@ class GUIManager(
             if (context.input.isDebugModifierDown() && elementOrder.firstOrNull()?.pausesOnEscape() != false) context.input.markDebugUsed()
             popOrPause()
         }
-        context.input.bindings.register(libreblock("debug_options"), KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_F6), ignoreConsumer = true)) { debugOptions() }
+        context.input.bindings.register(BindingsManager.DEBUG_OPTIONS, KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_F6), ignoreConsumer = true)) { debugOptions() }
         SocialInteractionsScreen.register(guiRenderer)
         NarratorHotkey.register(guiRenderer)
 

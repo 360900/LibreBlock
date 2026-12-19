@@ -14,11 +14,14 @@
 
 package org.libreblock.gui.rendering.gui.hud.elements.other.debug
 
+import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.config.profile.profiles.rendering.textures.TextureFiltering
+import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.environment.Timeline
 import org.libreblock.data.world.environment.Timelines
 import org.libreblock.data.world.time.ClockManager
+import org.libreblock.util.json.Jackson
 import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -76,6 +79,9 @@ object DebugFormat {
         frozen -> " (frozen)"
         else -> ""
     }
+
+    /** The display line (framebuffer pixels and graphics vendor) and the window line (screen coordinates and pixel density). */
+    fun displaySizes(framebuffer: Vec2i, window: Vec2i, density: Float, vendor: String) = Pair("${framebuffer.x}x${framebuffer.y} ($vendor)", "${window.x}x${window.y} (${format("%.2f", density)}x pixel density)")
 
     fun packets(sent: Float, received: Float) = format("%.0f tx, %.0f rx", sent, received)
 
@@ -163,6 +169,9 @@ object DebugFormat {
         val tag = nbt?.takeIf { it.isNotEmpty() } ?: ""
         return "/setblock $x $y $z $id$props$tag"
     }
+
+    /** The client block entity data F3+I copies without a server query, left out without [permission]. */
+    fun clientBlockNbt(entity: BlockEntity?, permission: Boolean): String? = entity?.takeIf { permission }?.toNbt()?.let { Jackson.MAPPER.writeValueAsString(it) }
 
     /** Formats `/summon` for F3+I (Behavior 6.5). */
     fun summonCommand(id: String, x: Double, y: Double, z: Double, nbt: String? = null): String {

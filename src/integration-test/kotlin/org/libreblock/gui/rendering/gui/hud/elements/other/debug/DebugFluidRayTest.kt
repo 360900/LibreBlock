@@ -27,6 +27,7 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.util.json.Jackson
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNull
 import org.testng.annotations.Test
@@ -59,6 +60,17 @@ class DebugFluidRayTest {
         val builder = DebugGroupBuilder()
         DebugFluid.state(builder, hit.blockPosition, hit.fluid())
         return builder.build(null).single().facts.map { "${it.name}: ${it.value.message}" }
+    }
+
+    /** A client copy holds the block entity data only with permission. */
+    fun `client block copy keeps block entity data with permission`() {
+        val session = session()
+        val position = BlockPosition(1, 64, 1)
+        session.world[position] = s("chest")
+        val entity = session.world.getBlockEntity(position)!!
+        assertEquals(DebugFormat.clientBlockNbt(entity, permission = true), Jackson.MAPPER.writeValueAsString(entity.toNbt()))
+        assertNull(DebugFormat.clientBlockNbt(entity, permission = false))
+        assertNull(DebugFormat.clientBlockNbt(null, permission = true))
     }
 
     /** ui/debug-overlay 4.7, 6.5: the same serialized names as in a block command. */

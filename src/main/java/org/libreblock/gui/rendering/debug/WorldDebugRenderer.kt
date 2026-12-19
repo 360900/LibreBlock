@@ -19,8 +19,10 @@ import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
-import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
+import org.libreblock.data.registries.blocks.types.fluid.FluidHolder
 import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
+import org.libreblock.data.registries.fluid.Fluid
+import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.shape.Shape
@@ -84,12 +86,13 @@ class WorldDebugRenderer(
 
         if (water) {
             val tags = session.tags[MinecraftTagTypes.FLUID]
+            val waterFluid = session.registries.fluid[WaterFluid]
             for (dy in -10..10) for (dz in -10..10) for (dx in -10..10) {
                 val pos = BlockPosition(cameraBlock.x + dx, cameraBlock.y + dy, cameraBlock.z + dz)
                 val state = world[pos] ?: continue
-                val block = state.block as? FluidBlock ?: continue
-                if (tags != null && !tags.isIn(WATER_TAG, block.fluid)) continue
-                val height = block.fluid.getHeight(state).toDouble()
+                val fluid = fluid(state, waterFluid) ?: continue
+                if (tags != null && !tags.isIn(WATER_TAG, fluid)) continue
+                val height = fluid.getHeight(state).toDouble()
                 builder.add(argb(WATER_COLOR)) { drawFilledAABB(waterLevelBox(pos.x, pos.y, pos.z, height), offset, it) }
             }
         }
@@ -121,7 +124,9 @@ class WorldDebugRenderer(
         }
 
         if (supporting) {
-            supportShape(world, session.player)?.let { (pos, shape) -> builder.add(argb(0xFFFF0000.toInt())) { drawShape(shape, Vec3d(pos.x.toDouble(), pos.y.toDouble(), pos.z.toDouble()), RenderConstants.DEFAULT_LINE_WIDTH, it) } }
+            for ((pos, shape, color) in supportShapes(world, session.player)) {
+                builder.add(argb(color)) { drawShape(shape, Vec3d(pos.x.toDouble(), pos.y.toDouble(), pos.z.toDouble()), RenderConstants.DEFAULT_LINE_WIDTH, it) }
+            }
         }
 
         if (solid) {
@@ -216,9 +221,17 @@ class WorldDebugRenderer(
             return block.collisionShape ?: block.getCollisionShape(state)
         }
 
+        /** The fluid of [state]: its own, or [water] for a waterlogged block. */
+        fun fluid(state: BlockState, water: Fluid?): Fluid? = (state.block as? FluidHolder)?.fluid ?: water?.takeIf { it.matches(state) }
+
         fun supportShape(world: World, entity: Entity): Pair<BlockPosition, Shape>? {
             val pos = entity.physics.supportingBlock ?: return null
             return pos to (collisionShape(world[pos] ?: return null) ?: return null)
+        }
+
+        /** The supporting block shapes of all entities, red for [player] and green for the others. */
+        fun supportShapes(world: World, player: Entity) = world.entities.snapshot().mapNotNull { entity ->
+            supportShape(world, entity)?.let { (pos, shape) -> Triple(pos, shape, if (entity === player) 0xFFFF0000.toInt() else 0xFF00FF00.toInt()) }
         }
 
         fun solidFaces(state: BlockState) = Directions.VALUES.filter { state.stateFlags?.isFaceSturdy(it) ?: (BlockStateFlags.FULL_COLLISION in state.flags) }

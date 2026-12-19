@@ -38,6 +38,12 @@ interface Window : ObserverOwner {
     val surface: SurfaceState get() = SurfaceState(presentMode = if (swapInterval == 0) "IMMEDIATE" else "FIFO", width = size.x, height = size.y)
 
     var size: Vec2i
+
+    /** The size in screen coordinates, which differs from the framebuffer pixels on scaled displays. */
+    val windowSize: Vec2i get() = size
+
+    /** The size of the framebuffer in pixels. */
+    val framebufferSize: Vec2i get() = size
     var minSize: Vec2i
     var maxSize: Vec2i
 

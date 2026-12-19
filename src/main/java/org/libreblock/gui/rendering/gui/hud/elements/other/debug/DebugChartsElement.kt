@@ -21,6 +21,7 @@ import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.debug.DebugSamples
 import org.libreblock.data.debug.DebugSubscriber
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
@@ -33,6 +34,7 @@ import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
@@ -54,10 +56,10 @@ class DebugChartsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layou
     override val layoutOffset: Vec2f get() = Vec2f.EMPTY
 
     override fun postInit() {
-        register("debug_chart_profiler", KeyCodes.KEY_1) { toggles.press(HudSpec.Chart.PROFILER, overlayShown) }
-        register("debug_chart_fps", KeyCodes.KEY_2) { toggles.press(HudSpec.Chart.FPS, overlayShown) }
-        register("debug_chart_network", KeyCodes.KEY_3) { toggles.press(HudSpec.Chart.NETWORK, overlayShown) }
-        register("debug_lightmap", KeyCodes.KEY_4) { context.debug.toggleLightmap(); false }
+        register(BindingsManager.DEBUG_CHART_PROFILER, KeyCodes.KEY_1) { toggles.press(HudSpec.Chart.PROFILER, overlayShown) }
+        register(BindingsManager.DEBUG_CHART_FPS, KeyCodes.KEY_2) { toggles.press(HudSpec.Chart.FPS, overlayShown) }
+        register(BindingsManager.DEBUG_CHART_NETWORK, KeyCodes.KEY_3) { toggles.press(HudSpec.Chart.NETWORK, overlayShown) }
+        register(BindingsManager.DEBUG_LIGHTMAP, KeyCodes.KEY_4) { context.debug.toggleLightmap(); false }
         context.events.listen<KeyInputEvent> { event ->
             if (event.change != KeyChangeTypes.PRESS) return@listen
             if (!overlayShown || !toggles.profiler) return@listen
@@ -68,8 +70,8 @@ class DebugChartsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layou
         }
     }
 
-    private fun register(name: String, key: KeyCodes, press: () -> Boolean) {
-        context.input.bindings.register(libreblock(name), KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(key))) {
+    private fun register(name: ResourceLocation, key: KeyCodes, press: () -> Boolean) {
+        context.input.bindings.register(name, KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(key))) {
             if (context.debugShortcuts?.crashSuppressing() == true) return@register
             if (press()) context.debug.overlayVisible = true
         }

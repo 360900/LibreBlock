@@ -164,6 +164,7 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
             localServer = singleplayer,
             lightmap = debug.isEnabled(DebugEntries.LIGHTMAP_TEXTURE),
             environmentAttributes = debug.restricted && !context.reducedDebugInfo,
+            keys = HELP_BINDINGS.map { KeyDisplayNames.of(context, context.input.bindings.boundKey(it) ?: KeyCodes.UNKNOWN) },
         )
     }
 
@@ -201,12 +202,11 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
             }
 
             DebugEntries.SYSTEM_SPECS -> {
-                val framebuffer = Vec2f(context.window.size) / context.window.systemScale
-                val window = context.window.size
+                val (display, window) = DebugFormat.displaySizes(context.window.framebufferSize, context.window.windowSize, context.window.systemScale.x, context.system.vendorString)
                 builder.fact(DebugGroups.SYSTEM_SPECS, "Java", Runtime.version().toString())
                 builder.fact(DebugGroups.SYSTEM_SPECS, "CPU", SystemInformation.PROCESSOR_TEXT)
-                builder.fact(DebugGroups.SYSTEM_SPECS, "Display", "${framebuffer.x.toInt()}x${framebuffer.y.toInt()} (${context.system.vendorString})")
-                builder.fact(DebugGroups.SYSTEM_SPECS, "Window", "${window.x}x${window.y} (${DebugFormat.format("%.2f", context.window.systemScale.x)}x pixel density)")
+                builder.fact(DebugGroups.SYSTEM_SPECS, "Display", display)
+                builder.fact(DebugGroups.SYSTEM_SPECS, "Window", window)
                 builder.line(DebugGroups.SYSTEM_SPECS, context.system.gpuType)
                 builder.line(DebugGroups.SYSTEM_SPECS, "OpenGL ${context.system.version.lineSequence().first()}")
             }
@@ -404,6 +404,7 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
         override val identifier = libreblock("debug_hud")
         private val TOGGLE = BindingsManager.DEBUG_OVERLAY
         val MODIFIER = libreblock("debug_modifier")
+        private val HELP_BINDINGS = listOf(BindingsManager.DEBUG_CHART_PROFILER, BindingsManager.DEBUG_CHART_FPS, BindingsManager.DEBUG_CHART_NETWORK, BindingsManager.DEBUG_LIGHTMAP, BindingsManager.DEBUG_ENVIRONMENT_ATTRIBUTES, BindingsManager.DEBUG_OPTIONS)
         private const val RAYCAST = 20.0
         private val TIMELINE = minecraft("timeline")
 
