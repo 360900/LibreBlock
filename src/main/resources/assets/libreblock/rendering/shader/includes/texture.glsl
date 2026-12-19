@@ -17,13 +17,14 @@
 #define FIXED_MIPMAP_LEVEL 0
 #endif
 
-// texture handle: array (bits 0 to 4), sampler flags (bits 5 and 6), own edge wrapping (bit 10) and single mip level (bit 11) of a shader texture id (animation.glsl), see ShaderTextureIds
+// texture handle: array (bits 0 to 4), sampler flags (bits 5 and 6), own edge wrapping (bit 10), single mip level (bit 11) and item cutout (bit 23) of a shader texture id (animation.glsl), see ShaderTextureIds
 #define TEXTURE_ARRAY_MASK 31u
 #define TEXTURE_LINEAR 32u
 #define TEXTURE_CLAMP 64u
 #define TEXTURE_SAMPLER_MASK 96u
 #define TEXTURE_WRAP 1024u
 #define TEXTURE_SINGLE_LEVEL 2048u
+#define TEXTURE_CUTOUT 8388608u
 
 #ifndef DECLARED_TEXTURES
 #define DECLARED_TEXTURES
@@ -31,7 +32,7 @@ uniform sampler2DArray uTextures[TEXTURE_UNITS];
 #endif
 
 float texture_layer(uint id) {
-    return float((id >> 12u) & 0x7FFFu);
+    return float((id >> 12u) & 0x7FFu);
 }
 
 #ifdef UNIFORM_ARRAY_AS_ARRAY

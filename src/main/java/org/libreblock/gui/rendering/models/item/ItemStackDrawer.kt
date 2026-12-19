@@ -53,7 +53,7 @@ object ItemStackDrawer {
     private val IN_ORDER = intArrayOf(0, 1, 2, 3)
     private val REVERSED = intArrayOf(0, 3, 2, 1)
 
-    private class Quad(val positions: FloatArray, val uv: PackedUVArray, val texture: ShaderTexture, val color: Int, val depth: Float, val glint: Int, val glintUV: FloatArray?, val overlay: Boolean)
+    private class Quad(val positions: FloatArray, val uv: PackedUVArray, val texture: ShaderTexture, val color: Int, val depth: Float, val glint: Int, val glintUV: FloatArray?, val overlay: Boolean, val own: Boolean)
 
     /** Rules 38 and 39: the layers in a [size] cell at [offset], lit by the item's gui light and drawn back to front. */
     fun gui(context: RenderContext, state: ItemRenderState, stack: ItemStack, offset: Vec2f, size: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
@@ -64,7 +64,7 @@ object ItemStackDrawer {
             val diffuse = ItemLighting.diffuse(normal, lights)
             val overlay = glint and Foil.OVERLAY != 0
             val color = if (overlay) tint else shade(tint, diffuse)
-            quads += Quad(positions, uv, texture, color, (positions[2] + positions[5] + positions[8] + positions[11]) / 4.0f, glint, glintUV, overlay)
+            quads += Quad(positions, uv, texture, color, (positions[2] + positions[5] + positions[8] + positions[11]) / 4.0f, glint, glintUV, overlay, own)
         }
         quads.sortWith(compareBy<Quad> { it.overlay }.thenBy { it.depth })
         val clip = !state.oversizedInGui || ItemDecorations.oversized(state.bounds(), 0, 0) == null
@@ -77,7 +77,7 @@ object ItemStackDrawer {
             val color = quad.color
             val tint = RGBAColor((color shr 16) and 0xFF, (color shr 8) and 0xFF, color and 0xFF, (color ushr 24) and 0xFF)
             val glint = options.glint(quad.glint)
-            val texture = if (quad.overlay) GuiBlend.ADD.texture(GuiBlend.flat(quad.texture)) else quad.texture
+            val texture = if (quad.overlay) GuiBlend.ADD.texture(GuiBlend.flat(quad.texture)) else if (quad.own) quad.texture else GuiBlend.Cutout(quad.texture)
             fun emit(positions: FloatArray, uv: PackedUVArray, glintUV: FloatArray?) {
                 consumer.addQuad(positions, uv, texture, tint, glint, glintUV)
             }

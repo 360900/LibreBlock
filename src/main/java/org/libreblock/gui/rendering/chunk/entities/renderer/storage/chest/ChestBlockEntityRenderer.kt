@@ -15,7 +15,6 @@ package org.libreblock.gui.rendering.chunk.entities.renderer.storage.chest
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
-import de.bixilon.kutil.time.DateUtil
 import org.libreblock.data.entities.block.container.storage.StorageBlockEntity
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacing
@@ -40,7 +39,7 @@ class ChestBlockEntityRenderer(
         matrix.translateAssign(Vec3f(-0.5f, 0.0f, -0.5f))
     }
 
-    override fun texture() = SpecialModel.sprite(BlockEntityRenderLogic.chestSprite(material(entity), type(entity)))
+    override fun texture() = SpecialModel.sprite(BlockEntityRenderLogic.chestSprite(material(entity, context.models.christmas), type(entity)))
 
     override fun partPoses() = mapOf(
         "lid" to PartPose(rotation = Vec3f(BlockEntityRenderLogic.chestAngle(openness(), true), 0.0f, 0.0f)),
@@ -75,7 +74,7 @@ class ChestBlockEntityRenderer(
 
         fun type(entity: StorageBlockEntity): ChestTypes = entity.state.getOrNull(BlockProperties.CHEST_TYPE) ?: ChestTypes.SINGLE
 
-        fun material(entity: StorageBlockEntity): BlockEntityRenderLogic.ChestMaterial {
+        fun material(entity: StorageBlockEntity, christmas: Boolean): BlockEntityRenderLogic.ChestMaterial {
             val path = entity.state.block.identifier.path
             if (path == "ender_chest") return BlockEntityRenderLogic.ChestMaterial.ENDER
             if (path.contains("copper_chest")) {
@@ -87,11 +86,11 @@ class ChestBlockEntityRenderer(
                 }
                 return BlockEntityRenderLogic.chestMaterial(oxidation, false, false, false)
             }
-            return BlockEntityRenderLogic.chestMaterial(null, false, path == "trapped_chest", DateUtil.christmas)
+            return BlockEntityRenderLogic.chestMaterial(null, false, path == "trapped_chest", christmas)
         }
 
         fun model(context: RenderContext, entity: StorageBlockEntity): BakedSkeletalModel =
-            context.models.skeletal[BlockEntityModelRegistry.chest(material(entity), type(entity))]
+            context.models.skeletal[BlockEntityModelRegistry.chest(material(entity, context.models.christmas), type(entity))]
                 ?: throw IllegalStateException("Missing chest model for ${entity.state.block.identifier}")
     }
 }

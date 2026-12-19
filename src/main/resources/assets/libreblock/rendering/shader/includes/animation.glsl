@@ -61,6 +61,7 @@ vec4 texel = getTexture(finTextureArray, vec3(finTextureUV, finTextureLayer));
     #ifdef ALPHA_CUTOUT
     if (texel.a < ALPHA_CUTOUT) discard;
     #else
+if ((finTextureArray & TEXTURE_CUTOUT) != 0u && texel.a < 0.1f) discard;
 discard_if_0(texel.a);
     #endif
 
@@ -77,10 +78,10 @@ foutColor *= texel;
 
 // texture handle and layer of a shader texture id, see texture.glsl
 uint animation_extractArray(uint animation) {
-    return (animation >> 27u) | (animation & 3168u);
+    return (animation >> 27u) | (animation & 8391776u);
 }
 uint animation_extractLayer(uint animation) {
-    return (animation >> 12u) & 0x7FFFu;
+    return (animation >> 12u) & 0x7FFu;
 }
 void setTexture(uint animation) {
 textureArray = animation_extractArray(animation);

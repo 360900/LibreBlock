@@ -73,7 +73,7 @@ class GameTestHighlightRenderer(override val context: RenderContext) : WorldRend
     override fun prePrepareDraw() {
         val highlights = context.requireSession().debugSubscriber.highlights()
         val offset = context.camera.offset.offset
-        val key = Triple(highlights.map { it.absolute }, offset, context.fontRevision)
+        val key = Triple(highlights.map { it.absolute to it.text }, offset, context.fontRevision)
         if (key == this.key) return
         val fonts = key.third == this.fonts
         this.fonts = key.third

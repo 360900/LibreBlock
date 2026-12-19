@@ -153,4 +153,19 @@ class GuiBlendTest {
     fun `an empty selection draws nothing`() {
         assertEquals(0, highlight(Vec2f(0, 11)).size)
     }
+
+    /** rendering/items 30 and 36: a GUI item layer discards texels with alpha below 0.1 before its tint and glint, keeping its array and layer */
+    @Test
+    fun `item layers are cut out at alpha 0 point 1`() {
+        val cutout = GuiBlend.ADD.texture(GuiBlend.Cutout(Plain(ShaderTextureIds.of(5, ShaderTextureIds.MAX_LAYERS - 1, ShaderTextureIds.CLAMP)))).shaderId
+        assertEquals(5, ShaderTextureIds.array(cutout))
+        assertEquals(ShaderTextureIds.MAX_LAYERS - 1, ShaderTextureIds.layer(cutout))
+        assertEquals(ShaderTextureIds.CUTOUT or ShaderTextureIds.CLAMP or 5, ShaderTextureIds.handle(cutout))
+        assertEquals(GuiBlend.ADD, GuiBlend.of(cutout))
+        fun source(path: String) = GuiBlendTest::class.java.getResourceAsStream("/assets/libreblock/rendering/shader/includes/$path")!!.use { it.readAllBytes().decodeToString() }
+        assertTrue("#define TEXTURE_CUTOUT ${ShaderTextureIds.CUTOUT}u" in source("texture.glsl"))
+        val texel = source("animation.glsl").substringAfter("void applyTexel() {").substringBefore("\n}\n")
+        val discard = texel.indexOf("if ((finTextureArray & TEXTURE_CUTOUT) != 0u && texel.a < 0.1f) discard;")
+        assertTrue(discard in 0 until texel.indexOf("foutColor *= texel;"), texel)
+    }
 }

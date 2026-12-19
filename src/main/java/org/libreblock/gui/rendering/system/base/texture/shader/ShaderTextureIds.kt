@@ -15,12 +15,12 @@ package org.libreblock.gui.rendering.system.base.texture.shader
 
 /**
  * Layout of a shader texture id, mirrored in texture.glsl and animation.glsl:
- * texture array (bits 27 to 31), layer (bits 12 to 26), single mip level (bit 11), own edge wrapping (bit 10), GUI blend mode (bits 7 and 8), sampler flags (bits 5 and 6), glint mode (bits 0 to 4).
+ * texture array (bits 27 to 31), item cutout (bit 23), layer (bits 12 to 22), single mip level (bit 11), own edge wrapping (bit 10), GUI blend mode (bits 7 and 8), sampler flags (bits 5 and 6), glint mode (bits 0 to 4).
  */
 object ShaderTextureIds {
     const val ARRAY_SHIFT = 27
     const val LAYER_SHIFT = 12
-    const val LAYER_MASK = 0x7FFF
+    const val LAYER_MASK = 0x7FF
 
     /** Number of texture arrays an id can address, the size limit of the shaders' uTextures array */
     const val MAX_ARRAYS = 1 shl (Int.SIZE_BITS - ARRAY_SHIFT)
@@ -37,7 +37,10 @@ object ShaderTextureIds {
 
     /** A texture with only level 0, such as a standalone one: the shaders never sample the array's other levels of its layer */
     const val SINGLE_LEVEL = 1 shl 11
-    const val HANDLE_MASK = SAMPLER_MASK or WRAP or SINGLE_LEVEL
+
+    /** An item layer: the shaders discard its texels with alpha below 0.1, as the world item shader does */
+    const val CUTOUT = 1 shl 23
+    const val HANDLE_MASK = SAMPLER_MASK or WRAP or SINGLE_LEVEL or CUTOUT
 
     const val BLEND_SHIFT = 7
     const val BLEND_MASK = 3 shl BLEND_SHIFT

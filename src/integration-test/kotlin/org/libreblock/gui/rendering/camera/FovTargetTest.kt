@@ -1,0 +1,39 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.camera
+
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.entities.entities.player.RemotePlayerEntity
+import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.test.IT
+import org.testng.Assert.assertEquals
+import org.testng.annotations.Test
+
+@Test(groups = ["rendering"])
+class FovTargetTest {
+
+    @Test
+    fun `a spectated remote player gets the player modifier`() {
+        val session = createSession()
+        val player = RemotePlayerEntity(session, IT.REGISTRIES.entityType[PlayerEntity]!!, EntityData(session), Vec3d.EMPTY, EntityRotation.EMPTY, PlayerAdditional("Dummy")).apply { init() }
+        player.attributes.getOrCreate(MinecraftAttributes.MOVEMENT_SPEED).base = 0.13
+        assertEquals(MatrixHandler.fovTarget(player, true, 1.0f), 1.15f, 1e-5f)
+        assertEquals(MatrixHandler.fovTarget(player, true, 0.5f), 1.075f, 1e-5f)
+    }
+}

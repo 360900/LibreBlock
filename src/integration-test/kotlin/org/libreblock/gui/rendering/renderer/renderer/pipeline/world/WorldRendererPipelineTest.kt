@@ -862,6 +862,25 @@ class WorldRendererPipelineTest {
         scene.manager.unload()
     }
 
+    /** rendering/block-breaking-outline 24: a marker replaced at the same position draws the text of its new relative position. */
+    fun `a replaced game test highlight draws its new text`() {
+        lateinit var renderer: GameTestHighlightRenderer
+        val scene = gizmoScene(DebugEntries.CHUNK_BORDERS, extra = { scene, _ ->
+            renderer = scene.manager.register(GameTestHighlightRenderer(scene.context))
+            renderer.registerLayers()
+            (scene.context.font.missingGlyph as TextureGlyph).texture.renderData = DummyTextureRenderData
+        }) { ChunkBorderRenderer(it.session!!, it) }
+        val subscriber = scene.context.session!!.debugSubscriber
+        subscriber.highlight(BlockPosition(), BlockPosition(), Long.MAX_VALUE - GameTestHighlights.DURATION)
+        renderer.prePrepareDraw()
+        subscriber.highlight(BlockPosition(), BlockPosition(1, 2, 3), Long.MAX_VALUE - GameTestHighlights.DURATION)
+        renderer.prePrepareDraw()
+        @Suppress("UNCHECKED_CAST")
+        val drawn = GameTestHighlightRenderer::class.java.getFieldOrNull("highlights")!!.get(renderer) as List<GameTestHighlights.Highlight>
+        assertEquals(drawn.map { it.text }, listOf("1, 2, 3"))
+        scene.manager.unload()
+    }
+
     private inner class GizmoScene(val context: RenderContext, val manager: RendererManager, val layers: List<RenderLayer>) {
         val events = mutableListOf<String>()
         val records = mutableListOf<GizmoDraw>()

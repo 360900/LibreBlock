@@ -132,11 +132,19 @@ class FirstPersonMapTest {
         player.physics.oldRotation = EntityRotation(350.0f, 10.0f)
         player.physics.forceSetRotation(EntityRotation(10.0f, 30.0f))
         val view = ArmRenderer.viewRotation(player, 0.5f)
-        assertEquals(view.yaw, 0.0f, 1e-5f)
+        assertEquals(view.yaw, 360.0f, 1e-5f)
         assertEquals(view.pitch, 20.0f, 1e-5f)
         val atEnd = ArmRenderer.viewRotation(player, 1.0f)
         assertEquals(atEnd.yaw, 10.0f)
         assertEquals(atEnd.pitch, 30.0f)
+    }
+
+    @Test
+    fun `first person view yaw is not wrapped past half a turn`() {
+        val player = createPlayer()
+        player.physics.oldRotation = EntityRotation(270.0f, 0.0f)
+        player.physics.forceSetRotation(EntityRotation(270.0f, 0.0f))
+        for (partial in floatArrayOf(0.0f, 0.5f, 1.0f)) assertEquals(ArmRenderer.viewRotation(player, partial).yaw, 270.0f, 1e-5f)
     }
 
     @Test

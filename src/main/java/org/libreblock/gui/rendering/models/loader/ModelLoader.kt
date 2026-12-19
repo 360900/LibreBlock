@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.models.loader
 
 import de.bixilon.kutil.latch.AbstractLatch
+import de.bixilon.kutil.time.DateUtil
 import de.bixilon.kutil.time.TimeUtil.now
 import de.bixilon.kutil.unit.UnitFormatter.format
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -36,9 +37,14 @@ class ModelLoader(
     val skeletal = SkeletalLoader(this)
     private var cleanupPending = false
 
+    /** Whether chests take their Christmas look, chosen when the models load and kept until the next resource reload. */
+    var christmas = DateUtil.christmas
+        private set
+
     fun loadRegistry(latch: AbstractLatch) {
         val start = now()
         cleanupPending = true
+        christmas = DateUtil.christmas
         block.version = context.requireSession().version
 
         fluids.load(latch)
@@ -80,6 +86,7 @@ class ModelLoader(
 
     /** Rebakes block and item models from the current assets, after their textures were rebuilt. */
     fun reload() {
+        christmas = DateUtil.christmas
         try {
             block.load(null)
             item.load(null)

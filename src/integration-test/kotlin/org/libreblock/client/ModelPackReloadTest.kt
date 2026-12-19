@@ -38,6 +38,7 @@ import org.libreblock.gui.rendering.chunk.mesh.cache.ChunkMeshCache
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
 import org.libreblock.gui.rendering.gui.mesh.DummyGuiVertexConsumer
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.GuiBlend
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.models.block.state.DirectBlockModel
 import org.libreblock.gui.rendering.models.block.state.baked.BakedModel
@@ -146,7 +147,8 @@ class ModelPackReloadTest {
             val quads = ArrayList<Quad>()
             val consumer = object : GuiVertexConsumer by DummyGuiVertexConsumer() {
                 override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?, glintUV: FloatArray?) {
-                    val sprite = (texture as Texture).sprite!!
+                    val texture = (texture as GuiBlend.Cutout).texture as Texture
+                    val sprite = texture.sprite!!
                     assertTrue(texture.uploaded)
                     quads += Quad(tint.rgb, sprite.mipChain[0].getRGB(0, 0).rgb, positions.toList(), uv.raw.toList())
                 }

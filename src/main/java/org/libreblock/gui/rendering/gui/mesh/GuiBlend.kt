@@ -44,6 +44,11 @@ enum class GuiBlend(
 
     fun texture(texture: ShaderTexture): ShaderTexture = if (this == NORMAL) texture else Texture(texture, this)
 
+    /** [texture] as an item layer, whose texels with alpha below 0.1 are discarded. */
+    class Cutout(val texture: ShaderTexture) : ShaderTexture by texture {
+        override val shaderId get() = texture.shaderId or ShaderTextureIds.CUTOUT
+    }
+
     private class Texture(val texture: ShaderTexture, val blend: GuiBlend) : ShaderTexture by texture {
         override val shaderId get() = (texture.shaderId and ShaderTextureIds.BLEND_MASK.inv()) or (blend.ordinal shl ShaderTextureIds.BLEND_SHIFT)
     }

@@ -20,7 +20,10 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.primitive.FloatUtil.rad
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.entities.entities.player.local.Abilities
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -99,15 +102,7 @@ class MatrixHandler(
     }
 
     /** Rule 23, the target of the renderer tick. */
-    fun fovTarget(): Float {
-        val entity = session.camera.entity as? LocalPlayerEntity ?: return 1.0f
-        val abilities = entity.abilities
-        val using = entity.using
-        val item = using?.let { entity.items.inventory[it.hand] }?.item?.identifier
-        val bow = if (item == BOW) using.tick else null
-        val scoping = item == SPYGLASS && camera.view.view is FirstPersonView
-        return FieldOfView.playerModifier(abilities.flying, abilities.walkingSpeed, entity.attributes[MinecraftAttributes.MOVEMENT_SPEED].toFloat(), bow, scoping, profile.fovEffects)
-    }
+    fun fovTarget() = fovTarget(session.camera.entity, camera.view.view is FirstPersonView, profile.fovEffects)
 
     private fun updateViewMatrix(position: Vec3f, front: Vec3f, up: Vec3f) {
         this.viewMatrix = CameraUtil.lookAt(position, position + front, up)
@@ -199,6 +194,15 @@ class MatrixHandler(
     companion object {
         private val BOW = minecraft("bow")
         private val SPYGLASS = minecraft("spyglass")
+
+        fun fovTarget(entity: Entity, firstPerson: Boolean, effects: Float): Float {
+            if (entity !is PlayerEntity) return 1.0f
+            val abilities = (entity as? LocalPlayerEntity)?.abilities ?: Abilities()
+            val item = entity.usingItem?.item?.identifier
+            val bow = if (item == BOW) entity.usingTicks else null
+            val scoping = item == SPYGLASS && firstPerson
+            return FieldOfView.playerModifier(abilities.flying, abilities.walkingSpeed, entity.attributes[MinecraftAttributes.MOVEMENT_SPEED].toFloat(), bow, scoping, effects)
+        }
 
         fun farPlane(renderDistance: Int, cloudRange: Int) = maxOf(renderDistance * 64.0f, cloudRange * 16.0f)
 

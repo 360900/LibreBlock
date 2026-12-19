@@ -53,8 +53,9 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
     private class Unbaked(val model: BlockModel, val generated: Boolean, val layers: List<Texture>, val apply: SingleBlockStateApply?, val particle: Texture?, val faces: List<List<GeneratedItemModel.Face>> = emptyList(), val translucent: Boolean = false)
 
     fun load(assets: AssetsManager, registries: Registries) {
-        for (item in registries.item) {
-            val id = item.identifier
+        val ids = registries.item.mapTo(linkedSetOf()) { it.identifier }
+        for (path in assets.listAssets("items/", ".json")) ids += ResourceLocation(path.namespace, path.path.removePrefix("items/").removeSuffix(".json"))
+        for (id in ids) {
             val data = assets.getOrNull(ResourceLocation(id.namespace, "items/${id.path}.json"))?.readJsonObject() ?: continue
             val definition = try {
                 ItemDefinition.parse(data)

@@ -30,7 +30,7 @@ out vec2 finGlintSpecialUV;
 
 void glint_set(uint mode, uint texture, vec2 uv, vec2 specialUV) {
     finGlint = mode & GLINT_MASK;
-    finGlintTexture = uvec2(texture >> 27u, (texture >> 12u) & 0x7FFFu);
+    finGlintTexture = uvec2(texture >> 27u, (texture >> 12u) & 0x7FFu);
     finGlintUV = uv;
     finGlintSpecialUV = specialUV;
 }

@@ -21,7 +21,6 @@ import de.bixilon.kutil.exception.Broken
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.primitive.FloatUtil.rad
 import org.libreblock.data.container.stack.ItemStack
-import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.Arms
@@ -35,6 +34,7 @@ import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.camera.view.person.CameraPlacement
 import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerModelMeshBuilder
@@ -359,7 +359,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
             val old = player.physics.oldRotation
             val current = player.physics.rotation
             return ViewRotation(
-                yaw = EntityRotation.interpolateYaw(partial, old.yaw, current.yaw),
+                yaw = CameraPlacement.rotation(partial, old, current).yaw,
                 pitch = FirstPersonMapLayout.interpolatedPitch(old.pitch, current.pitch, partial),
             )
         }

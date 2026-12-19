@@ -30,11 +30,13 @@ import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.chunk.entities.model.BlockStateForms
 import org.libreblock.gui.rendering.chunk.entities.model.CodeModelRenderer
+import org.libreblock.gui.rendering.chunk.entities.model.SpecialModel
 import org.libreblock.gui.rendering.chunk.entities.renderer.banner.BannerBlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.skull.ProfileSkins
 import org.libreblock.gui.rendering.chunk.entities.renderer.skull.SkullBlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.storage.chest.ChestBlockEntityRenderer
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
+import org.libreblock.gui.rendering.models.loader.ModelLoader
 import org.libreblock.gui.rendering.models.loader.SkeletalLoader
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalModel
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalTransform
@@ -80,6 +82,28 @@ class BlockEntityCrumblingTest {
         assertMatrix(crumbling.matrix, BlockStateForms.chestMatrix(state.getFacing()))
         assertEquals(crumbling.poses["lid"]!!.rotation!!.x, BlockEntityRenderLogic.chestAngle(0.5f, true), 1.0E-6f)
         assertFalse(crumbling.blending)
+    }
+
+    /** rendering/block-entity-models 10: the Christmas chest choice is the one cached at the last resource load, not today's date. */
+    fun `chest crumbling uses the cached christmas choice`() {
+        val state = session.registries.block[minecraft("chest")]!!.states.default
+        val chest = ChestBlockEntity(session, BlockPosition(4, 5, 6), state)
+        val renderer = ChestBlockEntityRenderer::class.java.allocate()
+        renderer.set(ChestBlockEntityRenderer::class.java, "entity", chest)
+        renderer.set(CodeModelRenderer::class.java, "entity", chest)
+        renderer.set(CodeModelRenderer::class.java, "context", context)
+        CodeModelRenderer::class.java.getDeclaredField("position").apply { isAccessible = true }.setLong(renderer, chest.position.raw)
+        renderer.set(CodeModelRenderer::class.java, "definition", BlockEntityRenderLogic.chestModel(ChestBlockEntityRenderer.type(chest)))
+        val christmas = ModelLoader::class.java.getDeclaredField("christmas").apply { isAccessible = true }
+        val cached = christmas.getBoolean(context.models)
+        try {
+            for (value in listOf(true, false)) {
+                christmas.setBoolean(context.models, value)
+                assertEquals(renderer.crumbling().single().texture, SpecialModel.sprite(if (value) "entity/chest/christmas" else "entity/chest/normal"))
+            }
+        } finally {
+            christmas.setBoolean(context.models, cached)
+        }
     }
 
     private fun skull(profiled: Boolean): SkullBlockEntityRenderer {
