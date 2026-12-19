@@ -28,6 +28,7 @@ import org.libreblock.data.entities.entities.player.properties.textures.PlayerTe
 import org.libreblock.data.entities.entities.player.properties.textures.SkinPlayerTexture
 import org.libreblock.data.entities.entities.player.properties.textures.metadata.SkinMetadata
 import org.libreblock.data.entities.entities.player.properties.textures.metadata.SkinModel
+import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBAColor.Companion.rgba
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.system.base.texture.TextureSampler
@@ -60,10 +61,9 @@ class SkinManagerTest {
         return readSkin.invoke(skin, this) as TextureBuffer
     }
 
-    @Test(enabled = false)
     fun `automatically detect and fix legacy skin`() {
-        val old = SkinManager::class.java.getResourceAsStream("/skins/7af7c07d1ded61b1d3312685b32e4568ffdda762ec8d808895cc329a93d606e0.png")!!.readAll().readSkin()
-        val expected = SkinManager::class.java.getResourceAsStream("/skins/7af7c07d1ded61b1d3312685b32e4568ffdda762ec8d808895cc329a93d606e0_fixed.png")!!.readTexture()
+        val old = SkinManager::class.java.getResourceAsStream("/skins/cf1c6e60de960d052521889ef26b2838d14c026302e56009aae0057a95ed3257.png")!!.readAll().readSkin()
+        val expected = SkinManager::class.java.getResourceAsStream("/skins/cf1c6e60de960d052521889ef26b2838d14c026302e56009aae0057a95ed3257_fixed.png")!!.readTexture()
 
         assertEquals(old.size, Vec2i(64, 64)) // fixed size
         assertEquals(expected.size, Vec2i(64, 64))
@@ -76,13 +76,19 @@ class SkinManagerTest {
     }
 
     fun `check if skin is really wide on a slim skin`() {
-        val slim = SkinManager::class.java.getResourceAsStream("/skins/5065405b55a729be5a442832b895d4352b3fdcc61c8c57f4b8abad64344194d3.png")!!.readAll().readSkin()
+        val slim = SkinManager::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readAll().readSkin()
         assertFalse(isReallyWide.invoke(SkinManager, slim) as Boolean)
     }
 
     fun `check if skin is really wide on a wide skin`() {
-        val slim = SkinManager::class.java.getResourceAsStream("/skins/180fce54ab949a1eada68bea6be02633a4c15fd0915f097a93fa6d3ca1e04623.png")!!.readAll().readSkin()
-        assertTrue(isReallyWide.invoke(SkinManager, slim) as Boolean)
+        val wide = SkinManager::class.java.getResourceAsStream("/skins/71b5284b19b6abe4a2fa55bbdb59329d339e0e2e0220b4b4e3fa5153cd0e1f9d.png")!!.readAll().readSkin()
+        assertEquals(wide.size, Vec2i(64, 64))
+        assertEquals(wide.getRGBA(9, 0), RGBAColor(0xEC, 0xEF, 0xF4)) // hair
+        assertEquals(wide.getRGBA(20, 20), RGBAColor(0x6B, 0x3F, 0xA6)) // top
+        assertEquals(wide.getRGBA(20, 31), RGBAColor(0xF2, 0xC2, 0x30)) // hem
+        assertEquals(wide.getRGBA(50, 16), RGBAColor(0x8A, 0x5A, 0x44)) // left arm, wide column
+        assertEquals(wide.getRGBA(42, 48), RGBAColor(0x8A, 0x5A, 0x44)) // right arm, wide column
+        assertTrue(isReallyWide.invoke(SkinManager, wide) as Boolean)
     }
 
     fun `profiles cache reuses lookups without the default override`() {
@@ -130,7 +136,7 @@ class SkinManagerTest {
         player.session.world.entities.add(null, UUID(1L, 2L), player)
         player::additional.forceSet(PlayerAdditional("name_him"))
 
-        val data = SkinManager::class.java.getResourceAsStream("/skins/5065405b55a729be5a442832b895d4352b3fdcc61c8c57f4b8abad64344194d3.png")!!.readAll()
+        val data = SkinManager::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readAll()
 
         val properties = PlayerProperties(PlayerTextures(skin = SkinPlayerTexture("https://skins.example/abcdef".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) }))
 
@@ -138,8 +144,8 @@ class SkinManagerTest {
         assertEquals(skin?.model, SkinModel.SLIM)
         assertEquals(skin?.texture?.state, DynamicTextureState.LOADED)
         val buffer = skin?.texture?.data?.buffer!!
-        // assertEquals(buffer.getRGBA(9, 0), 0x0F00FA_FF)
-        assertEquals(buffer.getRGBA(9, 0), 0x0D00FA_FF.rgba()) // TODO: wrong? should be the value above
+        assertEquals(buffer.getRGBA(9, 0), 0x1E1E1E_FF.rgba())
+        assertEquals(buffer.getRGBA(10, 12), 0x3B7D3B_FF.rgba())
     }
 
     /** A live player's skin comes from its player list entry, the UUID's default skin while that is missing */
@@ -156,7 +162,7 @@ class SkinManagerTest {
             val player = RemotePlayerEntity::class.java.allocate()
             player::session.forceSet(createSession())
             player.session.world.entities.add(null, uuid, player)
-            val data = SkinManager::class.java.getResourceAsStream("/skins/5065405b55a729be5a442832b895d4352b3fdcc61c8c57f4b8abad64344194d3.png")!!.readAll()
+            val data = SkinManager::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readAll()
             val properties = PlayerProperties(PlayerTextures(skin = SkinPlayerTexture("https://skins.example/entry".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) }))
             val custom = skins.getSkin(uuid, properties, async = false)!!.texture
             player::additional.forceSet(PlayerAdditional("name_him", properties = properties))
@@ -181,7 +187,7 @@ class SkinManagerTest {
             val textures = DummyTextureManager(context, initialSize = 4)
             val skins = SkinManager(textures)
             skins::default.forceSet(DefaultSkinProvider(textures.dynamic, MemoryAssetsManager()))
-            val data = SkinManager::class.java.getResourceAsStream("/skins/5065405b55a729be5a442832b895d4352b3fdcc61c8c57f4b8abad64344194d3.png")!!.readAll()
+            val data = SkinManager::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readAll()
             fun properties(path: String) = PlayerProperties(PlayerTextures(skin = SkinPlayerTexture("https://skins.example/$path".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) }, secure = false))
 
             val session = createSession()
@@ -225,7 +231,7 @@ class SkinManagerTest {
             val textures = DummyTextureManager(context, initialSize = 4)
             val skins = SkinManager(textures)
             skins::default.forceSet(DefaultSkinProvider(textures.dynamic, MemoryAssetsManager()))
-            val data = SkinManager::class.java.getResourceAsStream("/skins/5065405b55a729be5a442832b895d4352b3fdcc61c8c57f4b8abad64344194d3.png")!!.readAll()
+            val data = SkinManager::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readAll()
             fun properties(path: String) = PlayerProperties(PlayerTextures(skin = SkinPlayerTexture("https://skins.example/$path".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) }, secure = false))
 
             val account = OfflineAccount("LocalTester", null)
@@ -294,7 +300,7 @@ class SkinManagerTest {
         val textures = DummyTextureManager(context, mipmaps = 4, initialSize = 8)
         val skins = SkinManager(textures)
         skins::default.forceSet(DefaultSkinProvider(textures.dynamic, MemoryAssetsManager()))
-        val data = SkinManager::class.java.getResourceAsStream("/skins/5065405b55a729be5a442832b895d4352b3fdcc61c8c57f4b8abad64344194d3.png")!!.readAll()
+        val data = SkinManager::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readAll()
         fun texture(path: String) = PlayerTexture("https://skins.example/$path".toURL()).apply { this::data.forceSet(data) }
         val properties = PlayerProperties(PlayerTextures(
             skin = SkinPlayerTexture("https://skins.example/skin".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) },

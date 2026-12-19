@@ -67,7 +67,7 @@ class TabListElementTest {
         gui.context::queue.forceSet(Queue())
         val skins = SkinManager(textures)
         val assets = MemoryAssetsManager()
-        val image = TabListElementTest::class.java.getResourceAsStream("/skins/5065405b55a729be5a442832b895d4352b3fdcc61c8c57f4b8abad64344194d3.png")!!.readBytes()
+        val image = TabListElementTest::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readBytes()
         for (index in 0 until DefaultSkins.SIZE) assets.push(DefaultSkins.texture(index), image)
         skins::default.forceSet(DefaultSkinProvider(textures.dynamic, assets).apply { initialize() })
         textures::skins.forceSet(skins)
