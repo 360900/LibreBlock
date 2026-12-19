@@ -22,6 +22,7 @@ import org.libreblock.data.registries.blocks.handler.entity.StepHandler
 import org.libreblock.data.registries.blocks.shapes.BlockShapes
 import org.libreblock.data.registries.blocks.shapes.shapeProperties
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.types.pixlyzer.snow.PowderSnowBlock
 import org.libreblock.data.registries.fluid.fluids.LavaFluid
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.aabb.AABB
@@ -137,6 +138,7 @@ object InsideBlocksPhysics {
             if (!visited.add(cell)) return
             if (!long && !end.intersects(AABB(cell.x.toDouble(), cell.y.toDouble(), cell.z.toDouble(), cell.x + 1.0, cell.y + 1.0, cell.z + 1.0))) return
             val state = world[cell] ?: return
+            if (state.block is PowderSnowBlock && !state.block.isInside(entity, cell, state, end)) return
             if (fluids.water?.matches(state) == true) water = true
             burning.visit(state, cell, end)
             if (state.block is EntityCollisionHandler) state.block.onEntityCollision(entity, this, cell, state)

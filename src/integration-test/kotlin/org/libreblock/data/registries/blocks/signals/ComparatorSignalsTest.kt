@@ -31,6 +31,7 @@ import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.decoration.ItemFrame
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.physics.PhysicsTestUtil.createPlayer
+import org.libreblock.data.registries.blocks.BlockStateTestUtil.state
 import org.libreblock.data.registries.blocks.signals.AnalogOutputs.analog
 import org.libreblock.data.registries.blocks.signals.ComparatorSignals.input
 import org.libreblock.data.registries.blocks.signals.ComparatorSignals.side
@@ -75,14 +76,7 @@ class ComparatorSignalsTest {
         return Setup(session, audio)
     }
 
-    private fun s(name: String, vararg properties: Pair<String, String>): BlockState {
-        var state = registries.block[minecraft(name)]!!.states.default
-        for ((key, value) in properties) {
-            val property = state.properties.keys.first { it.name == key }
-            state = state.withProperties(property to (state.block.states as PropertyStateManager).value(property, value)!!)
-        }
-        return state
-    }
+    private fun s(name: String, vararg properties: Pair<String, String>) = registries.state(name, *properties)
 
     private fun comparator(mode: String = "compare", powered: Boolean = false) = s("comparator", "facing" to "north", "mode" to mode, "powered" to powered.toString())
     private fun PlaySession.value(name: String): String {

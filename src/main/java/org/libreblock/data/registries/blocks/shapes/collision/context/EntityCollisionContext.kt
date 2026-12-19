@@ -27,6 +27,7 @@ class EntityCollisionContext(
     override val aabb: AABB,
     val descending: Boolean = entity.isSneaking,
 ) : CollisionContext {
+    override val entityBottom: Double get() = physics.position.y
     private val minecartBlocked: Pair<BlockPosition?, BlockPosition?> by lazy {
         val cart = entity as? AbstractMinecart
         val minecart = physics as? MinecartPhysics

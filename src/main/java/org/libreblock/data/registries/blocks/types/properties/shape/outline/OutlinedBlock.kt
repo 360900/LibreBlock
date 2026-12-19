@@ -48,10 +48,7 @@ interface OutlinedBlock {
     companion object {
 
         /** The camera entity's context of the cursor outline. */
-        private fun context(session: PlaySession): ShapeContext {
-            val entity = camera(session) ?: return ShapeContext.EMPTY
-            return ShapeContext(item = held(entity)?.item?.identifier, entityBottom = entity.physics.aabb?.min?.y ?: ShapeContext.EMPTY_BOTTOM)
-        }
+        fun context(session: PlaySession) = ShapeContext.of(camera(session))
 
         fun held(session: PlaySession) = camera(session)?.let { held(it) }
 

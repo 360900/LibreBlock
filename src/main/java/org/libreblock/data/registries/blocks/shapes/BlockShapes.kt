@@ -15,9 +15,12 @@ package org.libreblock.data.registries.blocks.shapes
 
 import org.libreblock.assets.IntegratedAssets
 import org.libreblock.assets.util.InputStreamUtil.readJson
+import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.block.container.storage.ShulkerBoxBlockEntity
 import org.libreblock.data.entities.block.redstone.piston.PistonBlockEntity
+import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.registries.blocks.base.BlockBases
 import org.libreblock.data.registries.blocks.shapes.collision.context.CollisionContext
 import org.libreblock.data.registries.blocks.shapes.collision.context.EntityCollisionContext
@@ -31,7 +34,7 @@ import org.libreblock.util.KUtil.toResourceLocation
 
 /** Context of a shape query, see spec `block/shapes` section "Contexts". */
 data class ShapeContext(
-    /** Bottom of the entity box, compared against shape tops. */
+    /** The entity's y, compared against shape tops. */
     val entityBottom: Double = EMPTY_BOTTOM,
     val sneaking: Boolean = false,
     val item: ResourceLocation? = null,
@@ -75,9 +78,17 @@ data class ShapeContext(
         val EMPTY = ShapeContext()
 
         fun of(context: CollisionContext): ShapeContext = when (context) {
-            is EntityCollisionContext -> ShapeContext(entityBottom = context.aabb.min.y, sneaking = context.descending, entityContext = true, minecartBelow = context.minecartBelow, minecartNeighbour = context.minecartNeighbour)
-            is PlacementCollisionContext -> ShapeContext(entityBottom = context.aabb.min.y, sneaking = context.sneaking, item = context.item, placement = true)
-            else -> ShapeContext(entityBottom = context.aabb.min.y)
+            is EntityCollisionContext -> ShapeContext(entityBottom = context.entityBottom, sneaking = context.descending, entityContext = true, minecartBelow = context.minecartBelow, minecartNeighbour = context.minecartNeighbour)
+            is PlacementCollisionContext -> ShapeContext(entityBottom = context.entityBottom, sneaking = context.sneaking, item = context.item, placement = true)
+            else -> ShapeContext(entityBottom = context.entityBottom)
+        }
+
+        /** The entity context of [entity], or the empty context without one. */
+        fun of(entity: Entity?): ShapeContext {
+            if (entity == null) return EMPTY
+            val item = (entity as? LivingEntity)?.equipment?.get(EquipmentSlots.MAIN_HAND)?.item?.identifier
+            val context = EntityCollisionContext.of(entity) ?: return ShapeContext(entityBottom = entity.physics.position.y, sneaking = entity.isSneaking, item = item, entityContext = true)
+            return of(context).copy(item = item)
         }
     }
 }
@@ -112,7 +123,7 @@ class BlockShape internal constructor(
         rule.interaction(this, properties, position, context).shape()
 
     fun visual(properties: StateProperties, position: BlockPosition = BlockPosition.EMPTY, context: ShapeContext = ShapeContext.EMPTY): Shape? =
-        rule.visual(this, properties, position, context).shape()
+        rule.visual(this, properties, position, context).maybeOffset(position, true)
 
     fun support(properties: StateProperties, position: BlockPosition = BlockPosition.EMPTY, context: ShapeContext = ShapeContext.EMPTY, offset: Boolean = false): Shape? =
         rule.support(this, properties, position, context).maybeOffset(position, offset)

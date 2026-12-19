@@ -18,8 +18,9 @@ import org.libreblock.data.world.positions.BlockPosition
 
 interface CollisionContext {
     val aabb: AABB
+    val entityBottom: Double get() = aabb.min.y
 
     fun isAbove(offset: Double, position: BlockPosition): Boolean {
-        return aabb.min.y > position.y + offset - 9.999999747378752E-6
+        return entityBottom > position.y + offset - 9.999999747378752E-6
     }
 }

@@ -24,11 +24,18 @@ import org.libreblock.data.physics.PhysicsTestUtil.assertVelocity
 import org.libreblock.data.physics.PhysicsTestUtil.createPlayer
 import org.libreblock.data.physics.PhysicsTestUtil.runTicks
 import org.libreblock.data.registries.blocks.MinecraftBlocks
+import org.libreblock.data.registries.blocks.shapes.collision.context.EntityCollisionContext
+import org.libreblock.data.registries.blocks.types.pixlyzer.snow.PowderSnowBlock
 import org.libreblock.data.registries.item.items.armor.materials.LeatherArmor
+import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.input.camera.PlayerMovementInput
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.test.IT
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNull
+import org.testng.Assert.assertTrue
 import org.testng.SkipException
 import org.testng.annotations.Test
 
@@ -102,9 +109,40 @@ class PowderSnowIT : SlowMovementIT() {
         player.session.world[BlockPosition(5, 10, 5)] = block
         player.runTicks(20)
 
-        player.assertPosition(5.0, 7.0703936080893826, 5.0)
-        player.assertVelocity(0.0, -0.6517088341626173, 0.0)
+        player.assertPosition(5.0, 9.883151954124456, 5.0)
+        player.assertVelocity(0.0, -0.0784000015258789, 0.0)
         player.assertGround(false)
+    }
+
+    private fun LocalPlayerEntity.snowCollision(position: BlockPosition): Shape? {
+        val state = block!!
+        return (state.block as PowderSnowBlock).getCollisionShape(session, EntityCollisionContext.of(this), position, state)
+    }
+
+    fun powderSnowPlayerCollision() {
+        val position = BlockPosition(5, 10, 5)
+        val player = createPlayer(createSession(3))
+        player.session.world[position] = block
+        player.forceTeleport(Vec3d(5.5, 11.0, 5.5))
+        assertNull(player.snowCollision(position))
+
+        player.addLeatherBoots()
+        assertEquals(player.snowCollision(position), Shape.FULL)
+
+        player.input = PlayerMovementInput(sneak = true)
+        assertNull(player.snowCollision(position))
+        val box = AABB(5.25, 10.25, 5.25, 5.75, 10.75, 5.75)
+        assertTrue((block!!.block as PowderSnowBlock).isInside(player, position, block!!, box))
+    }
+
+    fun powderSnowFallingPlayerCollision() {
+        val position = BlockPosition(5, 10, 5)
+        val player = createPlayer(createSession(3))
+        player.session.world[position] = block
+        player.forceTeleport(Vec3d(5.5, 12.0, 5.5))
+        player.physics.fallDistance = 3.0f
+
+        assertEquals(player.snowCollision(position), AABB(0.0, 0.0, 0.0, 1.0, 0.9f.toDouble(), 1.0))
     }
 
     fun powderSnowFallingForwardsMovement() {

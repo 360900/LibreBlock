@@ -22,35 +22,37 @@ import org.libreblock.camera.target.targets.GenericTarget
 import org.libreblock.camera.target.targets.MissTarget
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.equipment.EquipmentSlots
-import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.Entity
-import org.libreblock.data.entities.entities.boss.enderdragon.EnderDragonPart
 import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.boss.enderdragon.EnderDragonPart
 import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.projectile.Projectile
 import org.libreblock.data.entities.entities.projectile.ShulkerBullet
+import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.shapes.BlockShapes
+import org.libreblock.data.registries.blocks.shapes.ShapeContext
 import org.libreblock.data.registries.blocks.shapes.shapeProperties
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
-import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.types.fluid.FluidHolder
-import org.libreblock.data.registries.fluid.Fluid
-import org.libreblock.data.registries.fluid.fluids.WaterFluid
+import org.libreblock.data.registries.blocks.types.properties.shape.outline.OutlinedBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.outline.resolveOutlineShape
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
+import org.libreblock.data.registries.fluid.Fluid
+import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.aabb.AABBList
 import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.input.interaction.InteractionComponents
-import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.input.interaction.InteractionMath
+import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.tags.MinecraftTagTypes
 import kotlin.math.floor
 import kotlin.math.sign
@@ -173,7 +175,13 @@ class TargetHandler(
         return Pair(traverse(origin, end, FluidModes.NONE).target as? BlockTarget, traverse(origin, end, FluidModes.ANY).target as? BlockTarget)
     }
 
-    private fun traverse(start: Vec3d, end: Vec3d, mode: FluidModes): Ray {
+    /** The first block visual shape hit, ignoring fluids. */
+    fun visualRay(origin: Vec3d, front: Vec3d, maxDistance: Double): BlockTarget? {
+        val context = OutlinedBlock.context(session)
+        return traverse(origin, origin + front * maxDistance, FluidModes.NONE) { state, position -> visual(state, position, context) }.target as? BlockTarget
+    }
+
+    private fun traverse(start: Vec3d, end: Vec3d, mode: FluidModes, shape: (BlockState, BlockPosition) -> Shape? = ::outline): Ray {
         val miss = Ray(miss(end, sqrt(distance2(start, end)), InteractionMath.approximate(start - end)))
         if (start == end) return miss
         val ex = end.x + -1.0E-7 * (start.x - end.x)
@@ -185,7 +193,7 @@ class TargetHandler(
         var x = floor(sx).toInt()
         var y = floor(sy).toInt()
         var z = floor(sz).toInt()
-        test(start, end, x, y, z, mode)?.let { return Ray(it) }
+        test(start, end, x, y, z, mode, shape)?.let { return Ray(it) }
         val dx = ex - sx
         val dy = ey - sy
         val dz = ez - sz
@@ -210,17 +218,17 @@ class TargetHandler(
             } else {
                 z += stepZ; tz += deltaZ
             }
-            test(start, end, x, y, z, mode)?.let { return Ray(it) }
+            test(start, end, x, y, z, mode, shape)?.let { return Ray(it) }
         }
         return miss
     }
 
-    private fun test(start: Vec3d, end: Vec3d, x: Int, y: Int, z: Int, mode: FluidModes): BlockTarget? {
+    private fun test(start: Vec3d, end: Vec3d, x: Int, y: Int, z: Int, mode: FluidModes, shape: (BlockState, BlockPosition) -> Shape?): BlockTarget? {
         val dimension = session.world.dimension
         if (y < dimension.minY || y > dimension.maxY || x !in BlockPosition.MIN_X..BlockPosition.MAX_X || z !in BlockPosition.MIN_Z..BlockPosition.MAX_Z) return null
         val position = BlockPosition(x, y, z)
         val state = session.world[position] ?: return null
-        var hit = outline(state, position)?.let { clip(it, start, end) }
+        var hit = shape(state, position)?.let { clip(it, start, end) }
         val face = hit?.let { interaction(state, position, start, end, it) ?: it.face }
         if (hit != null && face != hit.face) hit = Hit(hit.point, face!!, hit.inside)
         val fluid = fluid(state, position, mode)?.let { clip(it, start, end) }
@@ -258,6 +266,11 @@ class TargetHandler(
     fun outline(state: BlockState, position: BlockPosition): Shape? {
         val shape = state.resolveOutlineShape(session, position, session.world.getBlockEntity(position)) ?: return null
         return shape + position
+    }
+
+    private fun visual(state: BlockState, position: BlockPosition, context: ShapeContext): Shape? {
+        val shape = BlockShapes[state.block.identifier] ?: return outline(state, position)
+        return shape.visual(state.shapeProperties(), position, context.with(session.world.getBlockEntity(position)))?.plus(position)
     }
 
     class Hit(val point: Vec3d, val face: Directions, val inside: Boolean)

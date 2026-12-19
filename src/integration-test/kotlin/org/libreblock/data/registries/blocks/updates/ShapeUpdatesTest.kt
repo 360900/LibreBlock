@@ -21,6 +21,7 @@ import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.BeehiveBlockEntity
 import org.libreblock.data.entities.block.redstone.piston.PistonBlockEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.registries.blocks.BlockStateTestUtil.state
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.manager.PropertyStateManager
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -68,14 +69,7 @@ class ShapeUpdatesTest {
         }
     }
 
-    private fun s(name: String, vararg properties: Pair<String, String>): BlockState {
-        var state = registries.block[minecraft(name)]!!.states.default
-        for ((key, value) in properties) {
-            val property = state.properties.keys.first { it.name == key }
-            state = state.withProperties(property to (state.block.states as PropertyStateManager).value(property, value)!!)
-        }
-        return state
-    }
+    private fun s(name: String, vararg properties: Pair<String, String>) = registries.state(name, *properties)
 
     private fun BlockState.value(name: String): String? {
         val (property, value) = properties.entries.firstOrNull { it.key.name == name } ?: return null

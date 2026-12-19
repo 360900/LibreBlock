@@ -64,6 +64,10 @@ open class PowderSnowBlock(identifier: ResourceLocation = PowderSnowBlock.identi
         return null
     }
 
+    fun isInside(entity: Entity, position: BlockPosition, state: BlockState, box: AABB): Boolean {
+        val shape = getCollisionShape(entity.session, EntityCollisionContext.of(entity), position, state) ?: Shape.FULL
+        return (shape + position).intersects(box)
+    }
 
     companion object : BlockFactory<PowderSnowBlock> {
         override val identifier = minecraft("powder_snow")

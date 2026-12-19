@@ -19,13 +19,13 @@ import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.data.container.creative.CreativeTestUtil
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
-import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.registries.blocks.BlockStateTestUtil.state
 import org.libreblock.data.registries.blocks.placement.BlockPlacement
 import org.libreblock.data.registries.blocks.shapes.ShapeContext
 import org.libreblock.data.registries.blocks.state.BlockState
-import org.libreblock.data.registries.blocks.state.manager.PropertyStateManager
 import org.libreblock.data.registries.blocks.updates.ShapeUpdates
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.behavior.BlockPredicates
@@ -67,14 +67,7 @@ class BlockSurvivalTest {
         override fun obstructed(box: AABB) = false
     }
 
-    private fun s(name: String, vararg properties: Pair<String, String>): BlockState {
-        var state = registries.block[minecraft(name)]!!.states.default
-        for ((key, value) in properties) {
-            val property = state.properties.keys.first { it.name == key }
-            state = state.withProperties(property to (state.block.states as PropertyStateManager).value(property, value)!!)
-        }
-        return state
-    }
+    private fun s(name: String, vararg properties: Pair<String, String>) = registries.state(name, *properties)
 
     private fun level(vararg blocks: Pair<BlockPosition, BlockState>, tags: TagManager? = vanilla, sky: Int = 15, light: Int = 0, lid: Double = 0.0) = Level(registries, tags).also {
         it.blocks += blocks
