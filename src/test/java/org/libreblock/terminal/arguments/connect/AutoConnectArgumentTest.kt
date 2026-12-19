@@ -14,13 +14,41 @@
 
 package org.libreblock.terminal.arguments.connect
 
+import de.bixilon.kutil.latch.AbstractLatch
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import org.libreblock.client.account.AccountRefresh
+import org.libreblock.config.profile.profiles.account.AccountProfile
+import org.libreblock.data.accounts.Account
+import org.libreblock.data.accounts.AccountCapabilities
 import org.libreblock.data.accounts.types.offline.OfflineAccount
+import org.libreblock.data.entities.entities.player.properties.PlayerProperties
+import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.gui.rendering.RenderingOptions
+import java.util.Collections
+import java.util.UUID
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Instant
 
 class AutoConnectArgumentTest {
+    private val disabled = RenderingOptions.disabled
+    private val executor = RecordingExecutor()
+    private val argument = AutoConnectArgument(AccountRefresh(executor)) { null }
+
+    @AfterEach
+    fun restore() {
+        RenderingOptions.disabled = disabled
+        executor.shutdownNow()
+    }
 
     @Test
     fun `a stored account is used by its id`() {
@@ -35,5 +63,90 @@ class AutoConnectArgumentTest {
 
         assertIs<OfflineAccount>(account)
         assertEquals("Tester", account.username)
+    }
+
+    /** Records every call that would reach the account service. */
+    private class ServiceAccount(name: String = "Service") : Account(name, null) {
+        val calls: MutableList<String> = Collections.synchronizedList(mutableListOf())
+        override val id = name
+        override val type = libreblock("service_account")
+        override val properties: PlayerProperties? = null
+        override val uuid = UUID(0, 4)
+        override val capabilities = AccountCapabilities.setOfAll()
+        override val sessionExpires: Instant = Clock.System.now() + 2.hours
+
+        override fun join(serverId: String) {
+            calls += "join"
+        }
+
+        override fun logout() = Unit
+
+        override fun check(latch: AbstractLatch?) {
+            calls += "check"
+        }
+
+        override fun tryCheck(latch: AbstractLatch?) {
+            calls += "tryCheck"
+        }
+
+        override fun refreshSession(): Boolean {
+            calls += "refresh"
+            return true
+        }
+    }
+
+    /** Holds every scheduled refresh instead of running it. */
+    private class RecordingExecutor : ScheduledThreadPoolExecutor(1) {
+        val scheduled: MutableList<ScheduledFuture<*>> = Collections.synchronizedList(mutableListOf())
+
+        val live get() = scheduled.count { !it.isCancelled }
+
+        override fun schedule(command: Runnable, delay: Long, unit: TimeUnit): ScheduledFuture<*> {
+            assertTrue(delay > 0)
+            return super.schedule({}, 1, TimeUnit.DAYS).also { scheduled += it }
+        }
+    }
+
+    @Test
+    fun `without a window the command-line account is refreshed in the background and nothing waits on the account service`() {
+        RenderingOptions.disabled = true
+        val account = ServiceAccount()
+        val profile = AccountProfile().apply { entries[account.id] = account; selected = account }
+
+        argument.watch(account, profile)
+
+        assertEquals(1, executor.live)
+        assertEquals(emptyList(), account.calls.toList())
+    }
+
+    @Test
+    fun `with a window a command-line account that is not the selected one is refreshed in the background`() {
+        RenderingOptions.disabled = false
+        val account = ServiceAccount()
+        val profile = AccountProfile().apply { selected = ServiceAccount("Selected") }
+
+        argument.watch(account, profile)
+
+        assertEquals(1, executor.live)
+        assertEquals(emptyList(), account.calls.toList())
+    }
+
+    @Test
+    fun `with a window the selected account is left to the client and watched again once another is selected`() {
+        RenderingOptions.disabled = false
+        val account = ServiceAccount()
+        val other = ServiceAccount("Other")
+        val profile = AccountProfile().apply { entries[account.id] = account; entries[other.id] = other; selected = account }
+
+        argument.watch(account, profile)
+        assertEquals(0, executor.live)
+
+        profile.selected = other
+        assertEquals(1, executor.live)
+
+        profile.selected = account
+        assertEquals(0, executor.live)
+        assertFalse(executor.scheduled.isEmpty())
+        assertEquals(emptyList(), account.calls.toList())
     }
 }

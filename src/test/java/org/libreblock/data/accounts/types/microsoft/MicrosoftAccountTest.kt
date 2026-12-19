@@ -19,9 +19,16 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.libreblock.data.entities.entities.player.properties.PlayerProperties
+import org.libreblock.util.account.microsoft.MicrosoftAPIException
+import org.libreblock.util.account.microsoft.minecraft.MinecraftAPIException
+import org.libreblock.util.account.microsoft.xbox.XboxAPIException
 import org.libreblock.util.account.minecraft.MinecraftTokens
+import org.libreblock.util.http.exceptions.AuthenticationException
+import org.libreblock.util.http.exceptions.HTTPException
 import org.libreblock.util.json.Jackson
+import java.io.IOException
 import java.lang.reflect.Modifier
+import java.net.http.HttpTimeoutException
 import java.util.*
 import kotlin.time.Instant
 
@@ -54,5 +61,28 @@ class MicrosoftAccountTest {
         assertFalse(tree.has("sessionExpires"))
         assertTrue(tree.has("minecraft"))
         assertTrue(tree.has("msa"))
+    }
+
+    @Test
+    fun `only the account service refusing the tokens asks to sign in again`() {
+        for (status in listOf(400, 401, 403)) {
+            assertTrue(MicrosoftAccount.isRejection(MicrosoftAPIException(status, null)), "microsoft $status")
+            assertTrue(MicrosoftAccount.isRejection(XboxAPIException(status, null)), "xbox $status")
+            assertTrue(MicrosoftAccount.isRejection(MinecraftAPIException(status, null)), "minecraft $status")
+        }
+        assertTrue(MicrosoftAccount.isRejection(AuthenticationException(401)))
+    }
+
+    @Test
+    fun `server errors, rate limits and network failures keep the account`() {
+        for (status in listOf(408, 429, 500, 502, 503, 504)) {
+            assertFalse(MicrosoftAccount.isRejection(MicrosoftAPIException(status, null)), "microsoft $status")
+            assertFalse(MicrosoftAccount.isRejection(XboxAPIException(status, null)), "xbox $status")
+            assertFalse(MicrosoftAccount.isRejection(MinecraftAPIException(status, null)), "minecraft $status")
+            assertFalse(MicrosoftAccount.isRejection(HTTPException(status)), "http $status")
+        }
+        assertFalse(MicrosoftAccount.isRejection(IOException("unreachable")))
+        assertFalse(MicrosoftAccount.isRejection(HttpTimeoutException("timed out")))
+        assertFalse(MicrosoftAccount.isRejection(IllegalArgumentException("unexpected body")))
     }
 }

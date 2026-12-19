@@ -50,7 +50,7 @@ enum class AccountStates : Translatable {
     ERRORED,
 
     /**
-     * Could not check account state, because we are offline
+     * Could not check account state, because we are offline or the account service failed; it is tried again later
      */
     OFFLINE,
     ;

@@ -21,7 +21,9 @@ import de.bixilon.kutil.shutdown.AbstractShutdownReason
 import de.bixilon.kutil.shutdown.ShutdownManager
 import de.bixilon.kutil.string.WhitespaceUtil.removeWhitespaces
 import org.libreblock.client.Client
+import org.libreblock.client.account.AccountRefresh
 import org.libreblock.config.profile.SelectedProfiles
+import org.libreblock.config.profile.profiles.account.AccountProfile
 import org.libreblock.config.profile.profiles.account.AccountProfileManager
 import org.libreblock.data.accounts.Account
 import org.libreblock.data.accounts.types.offline.OfflineAccount
@@ -33,14 +35,17 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
-class AutoConnectArgument(val connect: () -> AutoConnectFactory?) : OptionGroup() {
+/** [refresh] keeps the command-line account's token fresh while no client watches it as the selected account. */
+class AutoConnectArgument(
+    private val refresh: AccountRefresh = AccountRefresh(),
+    val connect: () -> AutoConnectFactory?,
+) : OptionGroup() {
     val version by option("--protocol-version").default(Versions.AUTOMATIC.name) // Versions might not be loaded yet
     val account by option("--account")
 
     val requested: Boolean get() = connect.invoke() != null
 
-    private fun getAccount(): Account {
-        val profile = AccountProfileManager.selected
+    private fun getAccount(profile: AccountProfile): Account {
         val account = this.account
         if (account == null) {
             profile.selected?.let { return it }
@@ -56,18 +61,14 @@ class AutoConnectArgument(val connect: () -> AutoConnectFactory?) : OptionGroup(
     }
 
 
+    /** Starts the join right away with the account's cached token: login never waits on the account service. */
     fun connect() {
         val version = Versions[version] ?: throw IllegalArgumentException("No such protocol version: $version")
 
         val connect = connect.invoke() ?: return
-        val account = getAccount()
-
-        Log.log(LogMessageType.AUTO_CONNECT, LogLevels.INFO) { "Checking account $account..." }
-        try {
-            account.tryCheck(null)
-        } catch (error: Throwable) { // only a server that authenticates needs a working account
-            Log.log(LogMessageType.AUTO_CONNECT, LogLevels.WARN) { "Could not check account $account: $error" }
-        }
+        val profile = AccountProfileManager.selected
+        val account = getAccount(profile)
+        watch(account, profile)
 
         fun create(): PlaySession {
             val session = connect.create(version, account)
@@ -93,6 +94,18 @@ class AutoConnectArgument(val connect: () -> AutoConnectFactory?) : OptionGroup(
             return
         }
         Client.obtain(SelectedProfiles()).connect(::create, quickPlay = true)
+    }
+
+    /**
+     * Keeps [account]'s token fresh in the background for as long as it plays.
+     * A window's client watches only the account selected in [profile], so this watches [account] whenever it is not that one, and always without a window.
+     */
+    internal fun watch(account: Account, profile: AccountProfile) {
+        if (RenderingOptions.disabled) {
+            refresh.watch(account)
+            return
+        }
+        profile::selected.observe(this, instant = true) { selected -> refresh.watch(account.takeUnless { it === selected }) }
     }
 
     companion object {

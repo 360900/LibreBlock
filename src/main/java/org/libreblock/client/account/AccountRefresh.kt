@@ -75,8 +75,8 @@ class AccountRefresh(
     /** Stops watching; a refresh already running finishes. */
     fun stop() = watch(null)
 
+    /** The caller has already claimed [account] in [running]; this releases it. */
     private fun refresh(account: Account): Boolean {
-        synchronized(lock) { running += account }
         try {
             return account.refreshSession()
         } catch (error: Exception) {
@@ -100,7 +100,7 @@ class AccountRefresh(
 
     private fun background(account: Account) {
         synchronized(lock) {
-            if (account !== watched || account in running) return
+            if (account !== watched || !running.add(account)) return
         }
         val working = refresh(account)
         synchronized(lock) {

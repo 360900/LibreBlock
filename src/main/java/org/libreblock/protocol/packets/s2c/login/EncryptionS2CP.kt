@@ -167,7 +167,7 @@ class EncryptionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
                 Log.log(LogMessageType.AUTHENTICATION, LogLevels.WARN) { "Could not authenticate with the session service, going on with the LAN world: $error" }
                 return true
             }
-            session.events.fire(KickEvent(session, IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("disconnect.loginFailedInfo"), authFailure(error))))
+            session.events.fire(KickEvent(session, IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("disconnect.loginFailedInfo"), authFailure(error)), sessionExpired = error is SessionExpiredException))
             session.terminate()
             return false
         }

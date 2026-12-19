@@ -106,6 +106,7 @@ import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit.SECONDS
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -232,7 +233,8 @@ class ConnectFlowTest {
         assertSame(context.window, window)
     }
 
-    private class ExpiringAccount(private val renews: Boolean) : Account("Test", null) {
+    /** [result]: the state a refresh leaves; [gate]: held open until counted down. */
+    private class ExpiringAccount(private val result: AccountStates, private val gate: CountDownLatch? = null) : Account("Test", null) {
         val refreshes = AtomicInteger()
         override val id = "expiring"
         override val type = libreblock("expiring_account")
@@ -245,17 +247,20 @@ class ConnectFlowTest {
 
         override fun refreshSession(): Boolean {
             refreshes.incrementAndGet()
-            state = if (renews) AccountStates.WORKING else AccountStates.EXPIRED
-            return renews
+            gate?.await(30, SECONDS)
+            state = result
+            return result == AccountStates.WORKING
         }
     }
 
-    /** A join whose session join found [account]'s token refused, ending on the disconnected screen. */
-    private fun expiredJoin(client: Client, gui: GUIRenderer, account: Account, joins: AtomicInteger): DisconnectedScreen {
+    /** A join with [account] that the session join kicked for a refused token ([refused]) or the server kicked otherwise, ending on the disconnected screen. */
+    private fun expiredJoin(client: Client, gui: GUIRenderer, account: Account, joins: AtomicInteger, refused: Boolean = true): DisconnectedScreen {
         val session = createPlaySession()
         PlaySession::account.field.set(session, account)
         account.state = AccountStates.EXPIRED
         client.connect({ if (joins.incrementAndGet() == 1) session else createPlaySession() }, starter = {})
+        until("the session") { client.session === session }
+        session.events.fire(KickEvent(session, ChatComponent.of("Kicked"), sessionExpired = refused))
         session.state = PlaySessionStates.DISCONNECTED
         awaitState(client, ClientStates.DISCONNECTED)
         awaitScreen<DisconnectedScreen>(gui)
@@ -263,7 +268,7 @@ class ConnectFlowTest {
     }
 
     fun `Sign in again reconnects after a quiet refresh`() = withClient { client, gui ->
-        val account = ExpiringAccount(renews = true)
+        val account = ExpiringAccount(AccountStates.WORKING)
         val joins = AtomicInteger()
         val disconnected = expiredJoin(client, gui, account, joins)
         assertEquals(menuButtons(disconnected).take(2), listOf("Reconnect", "Sign in again"))
@@ -277,7 +282,7 @@ class ConnectFlowTest {
     }
 
     fun `Sign in again opens the sign-in screen when the quiet refresh fails`() = withClient { client, gui ->
-        val account = ExpiringAccount(renews = false)
+        val account = ExpiringAccount(AccountStates.EXPIRED)
         val joins = AtomicInteger()
         val disconnected = expiredJoin(client, gui, account, joins)
 
@@ -297,6 +302,57 @@ class ConnectFlowTest {
         awaitScreen<DisconnectedScreen>(gui)
 
         assertNull(screen<DisconnectedScreen>(gui)!!.signIn)
+    }
+
+    /** A failed background refresh also marks the account expired; a kick from a LAN or offline-mode server still offers no Sign in again. */
+    fun `an expired account kicked for another reason is not offered Sign in again`() = withClient { client, gui ->
+        val account = ExpiringAccount(AccountStates.WORKING)
+        val disconnected = expiredJoin(client, gui, account, AtomicInteger(), refused = false)
+
+        assertNull(disconnected.signIn)
+        assertEquals(account.refreshes.get(), 0)
+    }
+
+    fun `Sign in again keeps the account and the screen when the account service is unreachable`() = withClient { client, gui ->
+        val account = ExpiringAccount(AccountStates.OFFLINE)
+        val joins = AtomicInteger()
+        val disconnected = expiredJoin(client, gui, account, joins)
+
+        disconnected.signIn!!.submit()
+
+        until("the offline toast") { "Could not reach the account service" in systemToasts(gui) }
+        assertEquals(account.refreshes.get(), 1)
+        assertEquals(account.state, AccountStates.OFFLINE)
+        assertEquals(client.state, ClientStates.DISCONNECTED)
+        assertSame(screen<DisconnectedScreen>(gui), disconnected)
+        assertNull(screen<MicrosoftAccountScreen>(gui))
+        assertEquals(joins.get(), 1)
+    }
+
+    fun `Sign in again while a refresh runs says so`() {
+        val gate = CountDownLatch(1)
+        val executor = Executors.newSingleThreadScheduledExecutor()
+        try {
+            withClient(AccountRefresh(executor)) { client, gui ->
+                val account = ExpiringAccount(AccountStates.WORKING, gate)
+                val joins = AtomicInteger()
+                val disconnected = expiredJoin(client, gui, account, joins)
+
+                disconnected.signIn!!.submit()
+                until("the refresh") { account.refreshes.get() == 1 }
+                disconnected.signIn!!.submit()
+
+                until("the busy toast") { "Already signing in" in systemToasts(gui) }
+                assertEquals(account.refreshes.get(), 1)
+                assertEquals(client.state, ClientStates.DISCONNECTED)
+                gate.countDown()
+                until("the reconnect") { joins.get() == 2 }
+                assertEquals(account.refreshes.get(), 1)
+            }
+        } finally {
+            gate.countDown()
+            executor.shutdownNow()
+        }
     }
 
     /** Cancel returns to the parent, unless another join has already taken its place. */
@@ -2059,9 +2115,7 @@ class ConnectFlowTest {
         }
     }
 
-    private fun withClient(test: (Client, GUIRenderer) -> Unit) = withClient(AccountRefresh(), test)
-
-    private fun withClient(refresh: AccountRefresh, test: (Client, GUIRenderer) -> Unit) {
+    private fun withClient(refresh: AccountRefresh = AccountRefresh(), test: (Client, GUIRenderer) -> Unit) {
         LibreBlockSIT.setup()
         LibreBlockPropertiesLoader.load()
         IntegratedLanguage.load("en_us")
@@ -2208,6 +2262,8 @@ class ConnectFlowTest {
         })
         return result.get()
     }
+
+    private fun systemToasts(gui: GUIRenderer): List<String> = packToasts(gui).filterIsInstance<ToastsElement.SystemToast>().map { it.title.message }
 
     private fun toastDismissed(gui: GUIRenderer, toast: Any): Boolean {
         val result = AtomicBoolean()

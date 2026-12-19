@@ -16,7 +16,9 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.modding.event.events.session.play.PlaySessionEvent
 import org.libreblock.protocol.network.session.play.PlaySession
 
+/** [sessionExpired]: the session join at login refused the account's cached token, so the player may sign in again. */
 open class KickEvent(
     session: PlaySession,
     val reason: ChatComponent,
+    val sessionExpired: Boolean = false,
 ) : PlaySessionEvent(session)

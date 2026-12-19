@@ -55,6 +55,7 @@ class AccountRefreshTest {
 
     private class TokenAccount(var expires: Instant?, val renewed: Instant?, val result: AccountStates = AccountStates.WORKING) : Account("Test", null) {
         var refreshes = 0
+        var onRefresh: () -> Unit = {}
         override val id = "token"
         override val type = libreblock("token_account")
         override val properties: PlayerProperties? = null
@@ -67,6 +68,7 @@ class AccountRefreshTest {
 
         override fun refreshSession(): Boolean {
             refreshes++
+            onRefresh()
             state = result
             if (result != AccountStates.WORKING) return false
             expires = renewed
@@ -179,5 +181,35 @@ class AccountRefreshTest {
 
         assertTrue(pending.isCancelled)
         assertEquals(listOf((24.hours - 10.minutes).inWholeMilliseconds), executor.scheduled.map { it.first })
+    }
+
+    @Test
+    fun `a refresh asked for during a background refresh is refused until it ends`() {
+        val account = TokenAccount(now - 1.hours, now + 24.hours)
+        val during = mutableListOf<Boolean>()
+        account.onRefresh = { during += refresh.refreshNow(account) {} }
+        refresh.watch(account)
+
+        executor.runScheduled()
+
+        assertEquals(listOf(false), during)
+        assertTrue(executor.queued.isEmpty())
+        account.onRefresh = {}
+        assertTrue(refresh.refreshNow(account) {})
+    }
+
+    @Test
+    fun `a background refresh waits out a refresh asked for and the account is released after it`() {
+        val account = TokenAccount(now - 1.hours, now + 24.hours)
+        refresh.watch(account)
+        val background = executor.scheduled.removeLast().second
+
+        assertTrue(refresh.refreshNow(account) {})
+        background.run()
+        assertEquals(0, account.refreshes)
+
+        executor.queued.removeFirst().run()
+        assertEquals(1, account.refreshes)
+        assertTrue(refresh.refreshNow(account) {})
     }
 }

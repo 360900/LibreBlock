@@ -325,7 +325,10 @@ class Client(
         rendering.hold(session)
         session.chat.narrator.speaker = ChatNarrator.Speaker(context.narrator::speak)
         // Hooked before publication, so a release always finds the hooks; until then they ignore the session.
-        conn.kickListener = session.events.listen<KickEvent> { conn.reason = it.reason }
+        conn.kickListener = session.events.listen<KickEvent> {
+            conn.reason = it.reason
+            conn.sessionExpired = it.sessionExpired
+        }
         val transfer: (String, Int, Map<String, String>) -> Unit = { host, port, properties ->
             val keep = (session.connection as? NetworkConnection)?.lastState == ProtocolStates.PLAY
             withdraw(conn, keep)?.let { tasks.execute { transfer(conn, it, host, port, properties) } }
@@ -591,8 +594,8 @@ class Client(
         val title = DisconnectMessages.title(transfer, conn.configured, conn.quickPlay && !conn.connected, context)
         val realm = session.server?.isRealm == true
         // A Realm's disconnect screen offers Back instead of the server list button. The report buttons appear only with a report, and report() writes none before configuration, so a failed Realm transfer during login gets none.
-        // A session join that refused the cached token marked the account expired; its screen offers Sign in again.
-        val expired = session.account.takeIf { it.state == AccountStates.EXPIRED }
+        // Only a kick for a refused session token offers Sign in again, not the account's expired state, which a failed background refresh also sets.
+        val expired = session.account.takeIf { error == null && conn.sessionExpired }
         showDisconnected(conn, title, reason, session.server != null, report, realm, expired)
     }
 
@@ -614,18 +617,28 @@ class Client(
         }
     }
 
-    /** Sign in again on the disconnected screen: a quiet token refresh first, which reconnects (or goes back) when it works; the sign-in screen only when it does not. */
+    /**
+     * Sign in again on the disconnected screen: a quiet token refresh first, which reconnects (or goes back) when it works; the sign-in screen only when the account service refused it.
+     * An unreachable account service keeps the account and the screen, and the background refresh tries again later.
+     */
     private fun signInAgain(conn: Connection, account: Account, toList: Boolean) {
-        accountRefresh.refreshNow(account) { working ->
+        val started = accountRefresh.refreshNow(account) { working ->
+            val offline = !working && account.state == AccountStates.OFFLINE
             rendering.runOnRenderThread {
                 if (current !== conn || state != ClientStates.DISCONNECTED) return@runOnRenderThread
                 when {
+                    offline -> accountToast("account.refresh.offline")
                     !working -> if (returnToMenu(conn)) openSignIn()
                     conn.retry != null -> retry(conn)
                     returnToMenu(conn) -> if (toList) openMultiplayer(conn.parent) else openTitle()
                 }
             }
         }
+        if (!started) rendering.runOnRenderThread { accountToast("account.refresh.running") }
+    }
+
+    private fun accountToast(key: String) {
+        gui()?.systemToast(ScreenText.tr(context, "$key.title"), ScreenText.tr(context, "$key.message"))
     }
 
     private fun fail(conn: Connection, error: Throwable, transfer: Boolean = false, server: Boolean = true, realm: Boolean = false) {
@@ -841,6 +854,7 @@ class Client(
         @Volatile var parent = false
         @Volatile var screen: ConnectScreen? = null
         @Volatile var reason: ChatComponent? = null
+        @Volatile var sessionExpired = false
         var kickListener: CallbackEventListener<KickEvent>? = null
         var transferHandler: ((String, Int, Map<String, String>) -> Unit)? = null
         val toTitle get() = quickPlay && !serverList

@@ -27,8 +27,12 @@ import org.libreblock.data.entities.entities.player.properties.PlayerProperties
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.util.account.AccountUtil
+import org.libreblock.util.account.microsoft.MicrosoftAPIException
 import org.libreblock.util.account.microsoft.MicrosoftOAuthUtils
+import org.libreblock.util.account.microsoft.minecraft.MinecraftAPIException
+import org.libreblock.util.account.microsoft.xbox.XboxAPIException
 import org.libreblock.util.account.minecraft.MinecraftTokens
+import org.libreblock.util.http.exceptions.HTTPException
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -62,13 +66,15 @@ class MicrosoftAccount(
             refreshMinecraftToken(null)
             state = AccountStates.WORKING
             return true
-        } catch (exception: IOException) {
-            Log.log(LogMessageType.AUTHENTICATION, LogLevels.INFO) { "Could not refresh account ($this), we are probably offline" }
-            Log.log(LogMessageType.AUTHENTICATION, LogLevels.VERBOSE) { exception }
-            state = AccountStates.OFFLINE
         } catch (exception: Exception) {
-            Log.log(LogMessageType.AUTHENTICATION, LogLevels.INFO) { "Could not refresh account ($this), it has to sign in again" }
             Log.log(LogMessageType.AUTHENTICATION, LogLevels.VERBOSE) { exception }
+            if (!isRejection(exception)) {
+                // Unreachable or failing on its side: the account is kept and the refresh tried again later.
+                Log.log(LogMessageType.AUTHENTICATION, LogLevels.INFO) { "Could not refresh account ($this), the account service is unreachable or failing: $exception" }
+                state = AccountStates.OFFLINE
+                return false
+            }
+            Log.log(LogMessageType.AUTHENTICATION, LogLevels.INFO) { "Could not refresh account ($this), it has to sign in again" }
             error = exception
             state = AccountStates.EXPIRED
         }
@@ -183,5 +189,17 @@ class MicrosoftAccount(
 
     companion object : Identified {
         override val identifier = libreblock("microsoft_account")
+
+        /** Whether [error] is the account service refusing the account's tokens, so it has to sign in again; network failures, server errors and rate limits are not. */
+        fun isRejection(error: Throwable): Boolean {
+            val status = when (error) {
+                is MicrosoftAPIException -> error.errorCode
+                is XboxAPIException -> error.errorCode
+                is MinecraftAPIException -> error.errorCode
+                is HTTPException -> error.statusCode
+                else -> return false
+            }
+            return status in 400 until 500 && status != 408 && status != 429
+        }
     }
 }
