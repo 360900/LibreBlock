@@ -38,6 +38,8 @@ import org.libreblock.gui.rendering.font.renderer.component.DummyComponentConsum
 import org.libreblock.gui.rendering.font.renderer.properties.FontProperties
 import org.libreblock.gui.rendering.gui.gui.screen.CreditsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.credits.CreditsAndAttributionScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.IconButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
@@ -418,6 +420,20 @@ class TitleScreenTest {
         assertEquals(screen.friends.tooltip?.message, "Friends list (not available in LibreBlock)")
         assertEquals(screen.language.tooltip?.message, "Language Settings")
         assertEquals(screen.accessibility.tooltip?.message, "Accessibility Settings")
+    }
+
+    /** The pause menu's Friends button is the title screen's one: a 16 by 16 icon in a 20 by 20 button. */
+    fun `the pause friends button is the title one`() {
+        val title = screen()
+        val pause = PauseMenu(title.guiRenderer).widgets.filterIsInstance<IconButtonElement>().first()
+        fun icon(button: IconButtonElement) = listOf("iconWidth", "iconHeight").map { IconButtonElement::class.java.getDeclaredField(it).apply { isAccessible = true }.get(button) }
+        for (button in listOf(title.friends, pause)) {
+            assertEquals(button.sprite, "friends/friends")
+            assertEquals(icon(button), listOf(16, 16))
+            assertEquals(button.size, Vec2f(20, 20))
+            assertTrue(button.disabled)
+            assertEquals(button.tooltip?.message, "Friends list (not available in LibreBlock)")
+        }
     }
 
     fun `the reload overlay checks for completion once per client tick`() {
