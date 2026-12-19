@@ -219,7 +219,6 @@ class FirstPersonLightTest {
     fun `first person state is built during extraction and cleared when skipped`() {
         val context = EntityRendererTestUtil.createContext()
         context.advancingGameTime = true
-        context::reloadDone.forceSet(true)
         val session = context.requireSession()
         session.world.loaded = true
         val player = session.player

@@ -74,6 +74,8 @@ object EntityRendererTestUtil {
         context::skeletal.forceSet(SkeletalManager(context))
         context::models.forceSet(ModelLoader(context))
         context::debug.forceSet(DebugEntryOptions().apply { this[DebugEntries.ENTITY_HITBOXES] = DebugEntryStatus.ALWAYS_ON })
+        // allocate() skips the constructor: no reload is outstanding on a fresh context
+        context::reloadDone.forceSet(true)
 
 
         return context
