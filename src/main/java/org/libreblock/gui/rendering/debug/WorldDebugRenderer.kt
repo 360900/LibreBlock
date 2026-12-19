@@ -16,14 +16,19 @@ package org.libreblock.gui.rendering.debug
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.data.world.World
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
+import org.libreblock.gui.rendering.RenderConstants
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
 import org.libreblock.gui.rendering.models.util.CuboidUtil
@@ -110,26 +115,22 @@ class WorldDebugRenderer(
         if (collision) {
             for (dy in -6..6) for (dz in -6..6) for (dx in -6..6) {
                 val pos = BlockPosition(cameraBlock.x + dx, cameraBlock.y + dy, cameraBlock.z + dz)
-                val state = world[pos] ?: continue
-                val block = state.block as? CollidableBlock ?: continue
-                val shape = block.collisionShape ?: block.getCollisionShape(state) ?: continue
+                val shape = collisionShape(world[pos] ?: continue) ?: continue
                 builder.add(argb(0xFFFFFFFF.toInt())) { drawShape(shape, Vec3d(pos.x.toDouble(), pos.y.toDouble(), pos.z.toDouble()), 0.004f, it) }
             }
         }
 
         if (supporting) {
-            val playerPos = session.player.physics.positionInfo.position + Directions.DOWN
-            if (world[playerPos] != null) builder.add(argb(0xFFFF0000.toInt())) { drawShape(AABB.BLOCK + playerPos, color = it) }
+            supportShape(world, session.player)?.let { (pos, shape) -> builder.add(argb(0xFFFF0000.toInt())) { drawShape(shape, Vec3d(pos.x.toDouble(), pos.y.toDouble(), pos.z.toDouble()), RenderConstants.DEFAULT_LINE_WIDTH, it) } }
         }
 
         if (solid) {
             val color = argb(0x60FF0000)
             for (dy in -6..6) for (dz in -6..6) for (dx in -6..6) {
                 val pos = BlockPosition(cameraBlock.x + dx, cameraBlock.y + dy, cameraBlock.z + dz)
-                val state = world[pos] ?: continue
-                if (BlockStateFlags.FULL_OPAQUE !in state.flags) continue
+                val faces = solidFaces(world[pos] ?: continue).ifEmpty { continue }
                 val box = AABB(Vec3d(pos.x - 0.002, pos.y - 0.002, pos.z - 0.002), Vec3d(pos.x + 1.002, pos.y + 1.002, pos.z + 1.002))
-                builder.add(color) { drawFilledAABB(box, offset, it) }
+                builder.add(color) { drawFilledAABB(box, offset, it, faces) }
             }
         }
 
@@ -150,10 +151,10 @@ class WorldDebugRenderer(
         nextMesh = builder.bake()
     }
 
-    private fun LineMeshBuilder.drawFilledAABB(aabb: AABB, offset: BlockPosition, color: RGBAColor) {
+    private fun LineMeshBuilder.drawFilledAABB(aabb: AABB, offset: BlockPosition, color: RGBAColor, faces: List<Directions> = Directions.VALUES.asList()) {
         val from = Vec3f(aabb.min - offset)
         val to = Vec3f(aabb.max - offset)
-        for (direction in Directions.VALUES) {
+        for (direction in faces) {
             val positions = CuboidUtil.positions(direction, from, to)
             iterate { addVertex(positions, it * Vec3f.LENGTH, color) }
             addIndexQuad()
@@ -209,6 +210,18 @@ class WorldDebugRenderer(
             val y = height + ordinal * HEIGHTMAP_STEP
             return AABB(Vec3d(x + 0.25, y, z + 0.25), Vec3d(x + 0.75, y + HEIGHTMAP_STEP, z + 0.75))
         }
+
+        fun collisionShape(state: BlockState): Shape? {
+            val block = state.block as? CollidableBlock ?: return null
+            return block.collisionShape ?: block.getCollisionShape(state)
+        }
+
+        fun supportShape(world: World, entity: Entity): Pair<BlockPosition, Shape>? {
+            val pos = entity.physics.supportingBlock ?: return null
+            return pos to (collisionShape(world[pos] ?: return null) ?: return null)
+        }
+
+        fun solidFaces(state: BlockState) = Directions.VALUES.filter { state.stateFlags?.isFaceSturdy(it) ?: (BlockStateFlags.FULL_COLLISION in state.flags) }
 
         fun intersectionColor(id: Int): Int = when (id) {
             0 -> 0x6000FF00

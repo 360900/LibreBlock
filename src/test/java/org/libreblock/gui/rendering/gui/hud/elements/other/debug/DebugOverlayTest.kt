@@ -20,6 +20,9 @@ import org.libreblock.config.profile.profiles.rendering.textures.TextureFilterin
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.environment.Timeline
 import org.libreblock.data.world.environment.Timelines
+import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.ChunkPosition
+import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.data.world.time.ClockManager
 import org.libreblock.gui.rendering.gui.hud.HUDManager
 import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
@@ -77,10 +80,10 @@ class DebugOverlayTest {
     fun `chunk render stats show culling off only without smart culling`() {
         for (smart in listOf(true, false)) {
             val builder = DebugGroupBuilder()
-            DebugHUDElement.chunkRenderStats(builder, 12, 40, smart, 8, 3)
+            DebugHUDElement.chunkRenderStats(builder, 12, 40, smart, 8, 3, 2)
             val facts = builder[DebugGroups.CHUNK_RENDERING].facts.map { it.name to it.value.message }
             val culling = if (smart) emptyList() else listOf("Culling" to "off")
-            assertEquals(listOf("Chunk Sections" to "12 / 40") + culling + listOf("View Distance" to "8", "Queued" to "3"), facts)
+            assertEquals(listOf("Chunk Sections" to "12 / 40") + culling + listOf("View Distance" to "8", "Queued" to "3", "Avail Buffers" to "2"), facts)
         }
     }
 
@@ -197,6 +200,9 @@ class DebugOverlayTest {
         both.read(mapOf("profile" to "default", "custom" to mapOf("minecraft:fps" to "never")))
         assertEquals("default", both.profile)
         assertEquals(DebugEntryStatus.IN_OVERLAY, both[DebugEntries.FPS])
+
+        both.read(mapOf("profile" to "unknown", "custom" to mapOf("minecraft:fps" to "never")))
+        assertNull(both[DebugEntries.FPS])
     }
 
     @Test
@@ -302,6 +308,16 @@ class DebugOverlayTest {
         assertEquals("43%", DebugFormat.gpuUtilization(42.5))
         assertEquals("64 (client), 70 (server)", DebugFormat.heightmap(64, 70))
         assertEquals("64", DebugFormat.heightmap(64, 64))
+    }
+
+    @Test
+    fun `server run status, client entities and visible columns`() {
+        assertEquals("\"vanilla\"", DebugFormat.server("vanilla", frozen = false, stepping = false))
+        assertEquals("\"vanilla\" (frozen)", DebugFormat.server("vanilla", frozen = true, stepping = false))
+        assertEquals("\"vanilla\" (frozen - stepping)", DebugFormat.server("vanilla", frozen = true, stepping = true))
+        val positions = listOf(BlockPosition(1, 64, 1), BlockPosition(15, 79, 15), BlockPosition(16, 64, 0), BlockPosition(0, 80, 0))
+        assertEquals("4 in 3 sections (25 ticking chunks)", DebugHUDElement.clientEntities(positions, 25))
+        assertEquals(setOf(ChunkPosition(1, 2), ChunkPosition(-1, 0)), DebugHUDElement.visibleColumns(listOf(SectionPosition(1, 0, 2), SectionPosition(1, 5, 2), SectionPosition(-1, -4, 0))))
     }
 
     @Test

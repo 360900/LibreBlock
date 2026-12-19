@@ -51,6 +51,9 @@ interface Window : ObserverOwner {
     /** The monitor the window is on, 0 for none. */
     val monitor: Long get() = 0L
 
+    /** Refresh rate of the active display mode, 0 when unavailable. */
+    val refreshRate: Int get() = 0
+
     /** Applies changed exclusive fullscreen and fullscreen resolution options while fullscreen. */
     fun refreshFullscreen() = Unit
 

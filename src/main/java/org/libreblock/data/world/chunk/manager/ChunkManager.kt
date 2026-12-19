@@ -57,6 +57,8 @@ class ChunkManager(
     /** Storage slots holding a chunk, stale ones outside the window included (other/gaps-11 statement 20). */
     val held get() = storage?.slots?.count { it != null } ?: chunks.unsafe.size
 
+    val tickingCount get() = ticking.size
+
     @Volatile var center = ChunkPosition.EMPTY
         private set
 

@@ -41,8 +41,10 @@ object BrandHandler {
         connection.send(ChannelC2SP(channel, buffer))
     }
 
+    val PlaySession.clientBrand get() = if (profiles.session.fakeBrand) VANILLA else LIBREBLOCK
+
     fun PlaySession.sendBrand() {
-        sendBrand(getBrandChannel(), if (profiles.session.fakeBrand) VANILLA else LIBREBLOCK)
+        sendBrand(getBrandChannel(), clientBrand)
     }
 
 

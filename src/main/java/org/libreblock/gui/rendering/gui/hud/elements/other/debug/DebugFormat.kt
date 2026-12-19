@@ -71,12 +71,19 @@ object DebugFormat {
 
     fun light(sky: Int, block: Int) = "${maxOf(sky, block)} ($sky sky, $block block)"
 
+    fun server(brand: String, frozen: Boolean, stepping: Boolean) = "\"$brand\"" + when {
+        frozen && stepping -> " (frozen - stepping)"
+        frozen -> " (frozen)"
+        else -> ""
+    }
+
     fun packets(sent: Float, received: Float) = format("%.0f tx, %.0f rx", sent, received)
 
     /** Exponential moving average of Constants and formulas, updated every 20 ticks. */
     fun average(count: Int, previous: Float) = 0.25f * count + 0.75f * previous
 
-    fun gameVersion(application: String, gameVersion: String) = "$application ($gameVersion)"
+    /** [application] is the application name followed by its version, [launched] the game version the session runs. */
+    fun gameVersion(application: String, launched: String, brand: String) = "$application ($launched/$brand)"
 
     fun fps(fps: Int, limit: Int, presentMode: String, refresh: Int) = "$fps fps T: ${if (limit == 260) "inf" else limit}$presentMode @${refresh}Hz"
 

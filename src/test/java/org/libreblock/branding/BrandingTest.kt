@@ -85,8 +85,8 @@ class BrandingTest {
 
     @Test
     fun `f3 overlay header shows libreblock version and protocol game version`() {
-        val line = DebugFormat.gameVersion("LibreBlock 0.1-pre", "26.4")
-        assertEquals("LibreBlock 0.1-pre (26.4)", line)
+        val line = DebugFormat.gameVersion("LibreBlock 0.1-pre", "26.4", "libreblock")
+        assertEquals("LibreBlock 0.1-pre (26.4/libreblock)", line)
         assertFalse(line.startsWith("Minecraft"))
     }
 

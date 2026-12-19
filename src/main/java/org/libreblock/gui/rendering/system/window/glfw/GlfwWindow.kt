@@ -226,6 +226,8 @@ class GlfwWindow(
 
     override val monitor: Long get() = currentMonitor()
 
+    override val refreshRate: Int get() = trackedMode?.refreshRate ?: 0
+
     private fun GLFWVidMode.toVideoMode() = WindowStartup.VideoMode(width(), height(), redBits(), greenBits(), blueBits(), refreshRate())
 
     private fun currentMonitor(): Long {

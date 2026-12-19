@@ -35,6 +35,7 @@ import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.chunk.manager.ChunkManager
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
+import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.gui.rendering.RenderConstants
 import org.libreblock.gui.rendering.chunk.ChunkRenderer
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
@@ -51,6 +52,8 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.input.key.KeyDisplayNames
 import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.gui.rendering.particle.ParticleRenderer
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.channel.vanila.BrandHandler.clientBrand
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.terminal.RunConfiguration
@@ -174,10 +177,10 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
         val world = session.world
         val hud = context.environment.profiles.gui.hud
         when (entry) {
-            DebugEntries.GAME_VERSION -> builder.priority(DebugFormat.gameVersion(RunConfiguration.APPLICATION_NAME, session.version.name))
-            DebugEntries.FPS -> builder.priority(DebugFormat.fps(context.renderStats.smoothAvgFPS.toInt(), context.framerateLimit, if (context.window.swapInterval == 0) " (immediate)" else " (fifo)", 0))
+            DebugEntries.GAME_VERSION -> builder.priority(gameVersion(session))
+            DebugEntries.FPS -> builder.priority(DebugFormat.fps(context.renderStats.smoothAvgFPS.toInt(), context.framerateLimit, if (context.window.swapInterval == 0) " (immediate)" else " (fifo)", context.window.refreshRate))
             DebugEntries.TPS -> {
-                builder.fact(DebugGroups.MISCELLANEOUS, "Server", "\"${session.serverInfo.brand ?: ""}\"" + if (world.ticks.frozen) " (frozen)" else "")
+                builder.fact(DebugGroups.MISCELLANEOUS, "Server", DebugFormat.server(session.serverInfo.brand ?: "", world.ticks.frozen, world.ticks.stepping))
                 val samples = session.debugSamples
                 builder.fact(DebugGroups.MISCELLANEOUS, "Packets", DebugFormat.packets(samples.sentAverage, samples.receivedAverage))
             }
@@ -242,7 +245,7 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
             DebugEntries.CHUNK_RENDER_STATS -> {
                 val renderer = context.renderer[ChunkRenderer] ?: return
                 val smartCulling = RenderConstants.CPU_OCCLUSION_CULLING && context.environment.profiles.rendering.performance.smartCulling
-                chunkRenderStats(builder, renderer.meshes.meshes.maxOf { it.size }, renderer.loaded.sections, smartCulling, world.view.viewDistance, renderer.sections.queue.size)
+                chunkRenderStats(builder, renderer.meshes.meshes.maxOf { it.size }, renderer.loaded.sections, smartCulling, world.view.viewDistance, renderer.sections.queue.size, renderer.sections.freeWorkers)
             }
 
             DebugEntries.CHUNK_SECTION_STATUS -> {
@@ -252,7 +255,7 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
 
             DebugEntries.CHUNK_SOURCE_STATS -> {
                 builder.fact(DebugGroups.PERFORMANCE_IMPACTORS, "Client Chunks", clientChunks(world.chunks))
-                builder.fact(DebugGroups.PERFORMANCE_IMPACTORS, "Client Entities", "${world.entities.size} in ${world.chunks.chunks.size} sections (${world.chunks.chunks.size} ticking chunks)")
+                builder.fact(DebugGroups.PERFORMANCE_IMPACTORS, "Client Entities", clientEntities(world.entities.snapshot().map { it.physics.positionInfo.position }, world.chunks.tickingCount))
             }
 
             DebugEntries.ENTITY_RENDER_STATS -> {
@@ -365,13 +368,14 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
 
         override fun render(canvas: HudCanvas, x: Int, y: Int) {
             val chunks = renderer.world.chunks
+            val visible = visibleColumns(renderer.sections.visible)
             for (dz in -radius..radius) {
                 for (dx in -radius..radius) {
                     val pos = ChunkPosition(center.x + dx, center.z + dz)
                     val cx = x + (dx + radius) * 5
                     val cy = y + (dz + radius) * 5
                     val color = chunkSectionCellColor(chunks[pos], renderer.loaded.hasColumn(pos), renderer.sections.queue.hasColumn(pos))
-                    if (pos in renderer.context.camera.frustum) {
+                    if (pos in visible) {
                         canvas.fill(cx - 1, cy - 1, cx + 4, cy + 4, HudCanvas.WHITE)
                     }
                     canvas.fill(cx, cy, cx + 3, cy + 3, color)
@@ -403,12 +407,17 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
         private const val RAYCAST = 20.0
         private val TIMELINE = minecraft("timeline")
 
-        fun chunkRenderStats(builder: DebugGroupBuilder, rendered: Int, total: Int, smartCulling: Boolean, viewDistance: Int, queued: Int) {
+        fun gameVersion(session: PlaySession) = DebugFormat.gameVersion(RunConfiguration.APPLICATION_NAME, session.version.name, session.clientBrand)
+
+        fun chunkRenderStats(builder: DebugGroupBuilder, rendered: Int, total: Int, smartCulling: Boolean, viewDistance: Int, queued: Int, buffers: Int) {
             builder.fact(DebugGroups.CHUNK_RENDERING, "Chunk Sections", "$rendered / $total")
             if (!smartCulling) builder.fact(DebugGroups.CHUNK_RENDERING, "Culling", "off")
             builder.fact(DebugGroups.CHUNK_RENDERING, "View Distance", viewDistance.toString())
             builder.fact(DebugGroups.CHUNK_RENDERING, "Queued", queued.toString())
+            builder.fact(DebugGroups.CHUNK_RENDERING, "Avail Buffers", buffers.toString())
         }
+
+        fun visibleColumns(sections: List<SectionPosition>) = sections.mapTo(HashSet()) { it.chunkPosition }
 
         fun chunkSectionCellColor(chunk: Chunk?, compiled: Boolean, queued: Boolean): Int {
             val empty = chunk == null || chunk.sections.sections.all { it == null || it.blocks.isEmpty }
@@ -417,6 +426,8 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
 
         /** ui/debug-overlay 12: the storage slots holding a chunk and the slot count (other/gaps-11 statements 18 to 20). */
         fun clientChunks(chunks: ChunkManager) = "${chunks.held} loaded (${chunks.capacity} max)"
+
+        fun clientEntities(positions: List<BlockPosition>, ticking: Int) = "${positions.size} in ${positions.distinctBy { it.sectionPosition }.size} sections ($ticking ticking chunks)"
 
         fun blockProperties(builder: DebugGroupBuilder, state: BlockState) {
             for ((name, value) in BlockStateDataCodec.properties(state)) {

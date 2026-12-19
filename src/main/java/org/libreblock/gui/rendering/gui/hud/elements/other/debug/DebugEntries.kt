@@ -188,7 +188,7 @@ class DebugEntryOptions(private val file: File? = null) {
             return
         }
         this.profile = null
-        for ((key, value) in json["custom"] as? Map<*, *> ?: emptyMap<Any, Any>()) {
+        if (json["profile"] == null) for ((key, value) in json["custom"] as? Map<*, *> ?: emptyMap<Any, Any>()) {
             statuses[key.toString().toResourceLocation()] = DebugEntryStatus.of(value.toString()) ?: continue
         }
         changed(false)
