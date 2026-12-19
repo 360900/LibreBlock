@@ -26,4 +26,6 @@ data class KeyBindingState(
 
     /** Presses not yet taken by a per-tick action (ui/controls statements 6 and 7). */
     var presses = 0
+
+    var debugAction: () -> Boolean = { true }
 }

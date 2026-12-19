@@ -159,7 +159,7 @@ class DebugShortcuts(
                 context.input.markDebugUsed()
             }
         }
-        chord("debug_copy_location", KeyCodes.KEY_C) {
+        chord("debug_copy_location", KeyCodes.KEY_C, condition = { !blocked() }) {
             if (blocked()) return@chord
             val physics = session.player.physics
             val position = physics.position
@@ -171,7 +171,7 @@ class DebugShortcuts(
             feedback(if (ContainerGUIManager.advancedTooltips) "debug.advanced_tooltips.on" else "debug.advanced_tooltips.off")
         }
         chord("debug_inspect", KeyCodes.KEY_I) { inspect() }
-        chord("debug_profiling", KeyCodes.KEY_L) { toggleProfiling() }
+        chord(PROFILING.path, KeyCodes.KEY_L) { toggleProfiling() }
         chord("debug_spectate", KeyCodes.KEY_N) {
             if (session.player.permissionLevel < GameModeSwitcherScreen.GAME_MASTER) return@chord feedback("debug.creative_spectator.error")
             session.connection.send(ChangeGameModeC2SP(DebugActions.spectatorSwitch(session.player.localGamemode, session.player.previousGamemode)))
@@ -197,7 +197,7 @@ class DebugShortcuts(
             GameOptionsManager.save()
             feedback(if (option.value) "debug.improvedTransparency.on" else "debug.improvedTransparency.off")
         }
-        chord("debug_gamemode_switcher", KeyCodes.KEY_F4) {
+        chord(GameModeSwitcherScreen.SWITCH.path, KeyCodes.KEY_F4, condition = { context.renderer[GUIRenderer]?.gui?.elementOrder?.isEmpty() == true }) {
             val renderer = context.renderer[GUIRenderer] ?: return@chord
             if (renderer.gui.elementOrder.isNotEmpty()) return@chord
             if (session.player.permissionLevel < GameModeSwitcherScreen.GAME_MASTER) return@chord feedback("debug.gamemodes.error")
@@ -268,7 +268,7 @@ class DebugShortcuts(
         cpuLoad = DoubleArray(0)
         cpuRead = Long.MIN_VALUE
         this.capture = capture
-        feedback("debug.profiling.start", PROFILING_DURATION_MS / 1000, KeyDisplayNames.of(context, BindingsManager.DEBUG_MODIFIER), KeyDisplayNames.of(context, KeyCodes.KEY_L))
+        feedback("debug.profiling.start", PROFILING_DURATION_MS / 1000, KeyDisplayNames.of(context, BindingsManager.DEBUG_MODIFIER), KeyDisplayNames.of(context, context.input.bindings.key(PROFILING) ?: KeyCodes.UNKNOWN))
     }
 
     /** Statements 31 and 33: a new frame, or a cancel once the level is gone. */
@@ -366,8 +366,8 @@ class DebugShortcuts(
 
     private fun now() = clock()
 
-    private fun chord(name: String, key: KeyCodes, ignoreConsumer: Boolean = false, action: () -> Unit) {
-        context.input.bindings.register(libreblock(name), KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(key), ignoreConsumer = ignoreConsumer)) {
+    private fun chord(name: String, key: KeyCodes, ignoreConsumer: Boolean = false, condition: (() -> Boolean)? = null, action: () -> Unit) {
+        context.input.bindings.register(libreblock(name), KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(key), ignoreConsumer = ignoreConsumer), debugAction = condition) {
             if (crash.suppressing(now())) return@register
             action()
         }
@@ -405,6 +405,7 @@ class DebugShortcuts(
         const val MANUAL_CRASH = "Manually triggered debug crash"
         const val HEAP = "heap MiB"
         const val CPU_REREAD_MS = 501L
+        val PROFILING = libreblock("debug_profiling")
         val PROCESSOR: CentralProcessor by lazy { SystemInfo().hardware.processor }
 
         val IDLE_TICKS = CentralProcessor.TickType.IDLE.index

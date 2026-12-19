@@ -149,9 +149,11 @@ class ControlsScreensTest {
         assertSame(screen<KeyBindsScreen>(gui), binds)
         assertNull(binds.selected)
         assertEquals(binds.key("key.jump"), "key.keyboard.unknown")
+        val keyboardCapture = context.input.lastKeybindSelectionMs
         click(context, gui, binds, jump.change)
         key(context, KeyCodes.MOUSE_BUTTON_4)
         assertEquals(binds.key("key.jump"), "key.mouse.4")
+        assertEquals(context.input.lastKeybindSelectionMs, keyboardCapture)
         fire(context) { context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F3, KeyChangeTypes.PRESS)) }
         click(context, gui, binds, jump.change)
         key(context, KeyCodes.KEY_F2)

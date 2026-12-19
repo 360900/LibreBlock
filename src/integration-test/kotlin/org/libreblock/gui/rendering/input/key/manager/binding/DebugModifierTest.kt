@@ -13,10 +13,14 @@
 
 package org.libreblock.gui.rendering.input.key.manager.binding
 
+import de.bixilon.kutil.concurrent.queue.Queue
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.gui.rendering.input.InputHandler
+import org.libreblock.gui.rendering.input.key.DefaultKeyBindings
 import org.libreblock.gui.rendering.input.key.manager.InputManager
 import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.controlsProfile
 import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.create
@@ -143,5 +147,38 @@ class DebugModifierTest {
         input.simulate(KeyCodes.KEY_F4, KeyChangeTypes.PRESS)
         input.simulate(KeyCodes.KEY_B, KeyChangeTypes.PRESS)
         assertEquals(hitboxes, 1)
+    }
+
+    fun `a chord whose condition fails does not stop the overlay toggle`() {
+        val input = input()
+        var copies = 0
+        input.bindings.register(libreblock("debug_copy_location"), KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_C)), debugAction = { false }) { copies++ }
+        input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
+        input.tap(KeyCodes.KEY_C)
+        input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
+        assertEquals(copies, 1)
+        assertEquals(overlay, 1)
+    }
+
+    fun `a handled global key reaches neither the screen nor other bindings`() {
+        val input = create()
+        input.context::input.forceSet(input)
+        input.context::queue.forceSet(Queue())
+        DefaultKeyBindings.register(input.context)
+        var other = 0
+        var screen = 0
+        input.bindings.register(libreblock("on_f2"), KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_F2), ignoreConsumer = true)) { other++ }
+        input.handler.handler = object : InputHandler {
+            override fun onKey(code: KeyCodes, change: KeyChangeTypes): Boolean {
+                if (code == KeyCodes.KEY_F2) screen++
+                return false
+            }
+        }
+        input.tap(KeyCodes.KEY_F2)
+        assertEquals(other, 0)
+        assertEquals(screen, 1)
+        input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
+        input.tap(KeyCodes.KEY_F2)
+        assertEquals(other, 1)
     }
 }

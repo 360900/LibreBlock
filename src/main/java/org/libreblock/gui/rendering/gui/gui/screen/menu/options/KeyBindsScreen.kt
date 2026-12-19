@@ -182,10 +182,12 @@ class KeyBindsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), Escape
         refresh()
     }
 
-    private fun capture(key: String) {
+    private fun capture(key: String, keyboard: Boolean = true) {
         val row = selected ?: return
-        lastCapture = MonotonicClock.millis
-        context.input.lastKeybindSelectionMs = lastCapture
+        if (keyboard) {
+            lastCapture = MonotonicClock.millis
+            context.input.lastKeybindSelectionMs = lastCapture
+        }
         set(row.entry.id, key)
         selected = null
     }
@@ -233,7 +235,7 @@ class KeyBindsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), Escape
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
         if (selected == null || action != MouseActions.PRESS) return super.onMouseAction(position, button, action, count)
         val code = MOUSE_KEYS[button] ?: return true
-        if (!global(code, true)) capture(InputKey.of(code).name)
+        if (!global(code, true)) capture(InputKey.of(code).name, keyboard = false)
         return true
     }
 

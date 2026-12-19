@@ -61,6 +61,7 @@ object DefaultKeyBindings {
             ignoreConsumer = true,
         )) {
             if (!canTriggerGlobal(context)) return@register
+            context.input.globalKeyHandled = true
             context.queue += { context.screenshotTaker.takeScreenshot() }
         }
 
@@ -69,7 +70,9 @@ object DefaultKeyBindings {
             KeyActions.PRESS to setOf(KeyCodes.KEY_F11),
             ignoreConsumer = true,
         )) {
-            if (canTriggerGlobal(context)) toggleFullscreen(context)
+            if (!canTriggerGlobal(context)) return@register
+            context.input.globalKeyHandled = true
+            toggleFullscreen(context)
         }
 
         bindings.register(FRIENDS, KeyBinding(

@@ -44,7 +44,7 @@ class HitboxManager(private val renderer: EntitiesRenderer) : FeatureRegister, O
         renderer.context.input.bindings.register(TOGGLE, KeyBinding(
             KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3),
             KeyActions.PRESS to setOf(KeyCodes.KEY_B),
-        )) {
+        ), debugAction = { !renderer.context.reducedDebugInfo }) {
             if (renderer.context.debugShortcuts?.crashSuppressing() == true) return@register
             if (renderer.context.reducedDebugInfo) return@register
             renderer.session.debugFeedback(if (renderer.context.debug.toggle(DebugEntries.ENTITY_HITBOXES)) "debug.show_hitboxes.on" else "debug.show_hitboxes.off")

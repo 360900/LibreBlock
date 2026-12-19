@@ -138,7 +138,9 @@ class CreditsRollScreen(
         super.onClose()
         context.session?.world?.environment?.suppressEndFlashAudio = false
         music(false)
-        if (poem) context.session?.connection?.send(ClientActionC2SP(ClientActionC2SP.ClientActions.PERFORM_RESPAWN))
+        if (!poem) return
+        context.input.bindings.releaseToggles()
+        context.session?.connection?.send(ClientActionC2SP(ClientActionC2SP.ClientActions.PERFORM_RESPAWN))
     }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {

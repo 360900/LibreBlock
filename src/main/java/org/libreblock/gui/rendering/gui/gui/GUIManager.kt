@@ -167,7 +167,7 @@ class GUIManager(
                 escapeTaken = false
                 return@register
             }
-            if (context.input.isDebugModifierDown()) context.input.markDebugUsed()
+            if (context.input.isDebugModifierDown() && elementOrder.firstOrNull()?.pausesOnEscape() != false) context.input.markDebugUsed()
             popOrPause()
         }
         context.input.bindings.register(libreblock("debug_options"), KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_F6), ignoreConsumer = true)) { debugOptions() }

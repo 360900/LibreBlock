@@ -37,7 +37,6 @@ class CameraInput(
     private var changeFly = false
 
     private val turn = MouseTurn()
-    private var smooth = false
     private var dx = 0.0
     private var dy = 0.0
 
@@ -85,7 +84,7 @@ class CameraInput(
             )
         ) { matrixHandler.zoom = if (it) 2.0f else 0.0f }
 
-        context.input.bindings.register(SMOOTH_CAMERA_KEYBINDING, KeyBinding()) { if (it) smooth = !smooth }
+        context.input.bindings.register(SMOOTH_CAMERA_KEYBINDING, KeyBinding()) { if (it) context.input.smoothCamera = !context.input.smoothCamera }
     }
 
     fun init() {
@@ -132,7 +131,7 @@ class CameraInput(
         if (!context.window.focused || !captured) return
         val session = context.session ?: return
         val mouse = controlsProfile.mouse
-        val turn = turn.turn(dx, dy, time, mouse.sensitivity, smooth, SpyglassOverlay.scoping(context, session.player), mouse.invertX, mouse.invertY)
+        val turn = turn.turn(dx, dy, time, mouse.sensitivity, context.input.smoothCamera, SpyglassOverlay.scoping(context, session.player), mouse.invertX, mouse.invertY)
         Tutorial.instance.mouse(turn[0], turn[1])
         if (turn[0] == 0.0 && turn[1] == 0.0) return
         context.camera.view.view.onMouse(Vec2f(turn[0].toFloat(), turn[1].toFloat()))

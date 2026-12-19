@@ -28,6 +28,7 @@ import org.libreblock.data.entities.entities.player.compass.CompassPosition
 import org.libreblock.data.entities.entities.player.local.ExperienceCondition
 import org.libreblock.data.entities.entities.player.local.HealthCondition
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.modding.event.events.chat.ChatMessageSendEvent
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -125,6 +126,7 @@ class SessionUtil(
     }
 
     fun respawn() {
+        Rendering.current?.let { context -> context.queue += { if (context.session === session) context.input.bindings.releaseToggles() } }
         session.connection.send(ClientActionC2SP(ClientActionC2SP.ClientActions.PERFORM_RESPAWN))
     }
 }

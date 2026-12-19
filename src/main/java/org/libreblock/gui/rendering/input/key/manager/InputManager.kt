@@ -76,6 +76,12 @@ class InputManager(
     /** A debug action ran while the debug modifier (F3) was held since it was pressed */
     var debugModifierUsed = false
 
+    /** Set by a global key that handled the current press, which then reaches nothing else. */
+    var globalKeyHandled = false
+
+    /** Not saved and kept across worlds, so it resets only at launch. */
+    var smoothCamera = false
+
     private val debugOverlay = DebugOverlayToggle()
     var onDebugOverlayToggle: (() -> Unit)? = null
 
@@ -152,7 +158,14 @@ class InputManager(
         val handler = this.handler.handler
         if (handler == null && MouseButtons[code] != null) widgetInput()?.onMouseButton()
         // The global hotkeys run before the screen sees the key, so a focused text field can not swallow them.
-        if (change == KeyChangeTypes.PRESS) bindings.onKey(code, true, null, now(), only = DefaultKeyBindings.HOTKEYS)
+        if (change == KeyChangeTypes.PRESS) {
+            globalKeyHandled = false
+            bindings.onKey(code, true, null, now(), only = DefaultKeyBindings.HOTKEYS)
+            if (globalKeyHandled) {
+                this.pressed += code
+                return
+            }
+        }
         val consumed = this.handler.onKey(code, change)
 
         val pressed = when (change) {

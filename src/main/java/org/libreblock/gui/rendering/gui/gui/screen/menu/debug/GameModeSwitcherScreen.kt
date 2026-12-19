@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
@@ -46,6 +47,7 @@ class GameModeSwitcherScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Na
     private var drawn = Frame(state.highlighted, emptyList())
     private val icons = ICONS.map { id -> session.registries.item[minecraft(id)]?.let { ScreenCanvas.item(guiRenderer, ItemStack(it)) } }
     val selected: Gamemodes get() = state.highlighted
+    private val switchKey get() = context.input.bindings.key(SWITCH) ?: KeyCodes.UNKNOWN
 
     override val narrationTitle get() = ScreenText.tr(context, "gameMode.${state.highlighted.name.lowercase()}").plain
     override val narrateNavigation get() = false
@@ -55,7 +57,7 @@ class GameModeSwitcherScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Na
     /** The hovered mode's name and the switch key usage; no widget, position or screen usage (ui/narration 53). */
     override fun narrateTitle(output: NarrationOutput) {
         output.add(NarrationElements.TITLE, narrationTitle)
-        output.add(NarrationElements.USAGE, output.tr("debug.gamemodes.select_next", KeyDisplayNames.of(context, KeyCodes.KEY_F4)))
+        output.add(NarrationElements.USAGE, output.tr("debug.gamemodes.select_next", KeyDisplayNames.of(context, switchKey)))
     }
 
     /** What one frame draws: the mode name and the slots showing the selection sprite. */
@@ -108,7 +110,7 @@ class GameModeSwitcherScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Na
     override fun onMouseMove(position: Vec2f, absolute: Vec2f) = true
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
-        if (key == KeyCodes.KEY_F4 && type == KeyChangeTypes.PRESS) {
+        if (key == switchKey && type == KeyChangeTypes.PRESS) {
             state.next()
             return true
         }
@@ -133,7 +135,7 @@ class GameModeSwitcherScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Na
         canvas.texture(BACKGROUND, panelX(width), panelY(height), PANEL_WIDTH, PANEL_HEIGHT)
         val name = ScreenText.tr(context, "gameMode.${frame.name.name.lowercase()}")
         canvas.text(name, ScreenSpec.centeredLeft(width / 2, canvas.width(name)), height / 2 - 51)
-        val hint = ScreenText.tr(context, "debug.gamemodes.select_next", TextComponent(KeyDisplayNames.of(context, KeyCodes.KEY_F4)).color(ChatColors.AQUA))
+        val hint = ScreenText.tr(context, "debug.gamemodes.select_next", TextComponent(KeyDisplayNames.of(context, switchKey)).color(ChatColors.AQUA))
         canvas.text(hint, ScreenSpec.centeredLeft(width / 2, canvas.width(hint)), height / 2 + 5)
         for (index in ORDER.indices) {
             val x = slotX(width, index)
@@ -155,6 +157,7 @@ class GameModeSwitcherScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Na
         const val PANEL_WIDTH = 125
         const val PANEL_HEIGHT = 75
         const val GAME_MASTER = 2
+        val SWITCH = libreblock("debug_gamemode_switcher")
 
         fun defaultSelection(current: Gamemodes, previous: Gamemodes?): Gamemodes {
             if (previous != null) return previous

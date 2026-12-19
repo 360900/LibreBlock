@@ -75,7 +75,8 @@ class ChunkBorderRenderer(
             KeyBinding(
                 KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3),
                 KeyActions.PRESS to setOf(KeyCodes.KEY_G),
-            )
+            ),
+            debugAction = { !context.reducedDebugInfo },
         ) {
             if (context.debugShortcuts?.crashSuppressing() == true) return@register
             if (context.reducedDebugInfo) return@register

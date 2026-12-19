@@ -29,7 +29,7 @@ object GlobalHotkeyGuard {
     ): Boolean {
         if (f3Down) return false
         if (isMouse && overlayOpen) return false
-        if (controlsScreenOpen && lastSelectionMs > nowMs - KEYBIND_GRACE_MS) return false
+        if (!isMouse && controlsScreenOpen && lastSelectionMs > nowMs - KEYBIND_GRACE_MS) return false
         return true
     }
 

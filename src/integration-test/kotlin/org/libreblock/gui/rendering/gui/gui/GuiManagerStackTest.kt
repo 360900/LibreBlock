@@ -21,18 +21,23 @@ import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
 import org.libreblock.client.Client
 import org.libreblock.client.ClientStates
+import org.libreblock.config.key.KeyActions
+import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.entities.entities.player.local.HealthCondition
 import org.libreblock.gui.rendering.ClientAssets
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
+import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.TerrainScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.GameModeSwitcherScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.RespawnMenu
 import org.libreblock.gui.rendering.gui.gui.screen.credits.CreditsRollScreen
@@ -47,6 +52,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.tick.TickTimer
+import org.libreblock.protocol.network.session.play.util.SessionUtil
 import org.libreblock.protocol.packets.c2s.play.entity.player.ClientActionC2SP
 import org.libreblock.singleplayer.SingleplayerManager
 import org.libreblock.singleplayer.SingleplayerSessions
@@ -468,6 +474,101 @@ class GuiManagerStackTest {
         } finally {
             SingleplayerSessions.detach(session)
             TickTimer.GAME.paused = false
+            client.stop()
+        }
+    }
+
+    @Test(timeOut = 30_000)
+    fun `F3 and Escape closing an ordinary screen is not a debug action`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles().apply { controls.pauseOnLostFocus = false })
+        try {
+            client.start(audio = false, assets = false)
+            client.enterPlay(createPlaySession())
+            val context = client.context
+            val renderer = context.renderer[GUIRenderer]!!
+            runOnRenderThread(context) {
+                renderer.gui.push(TestScreen(renderer))
+                context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F3, KeyChangeTypes.PRESS))
+                context.events.fire(KeyInputEvent(context, KeyCodes.KEY_ESCAPE, KeyChangeTypes.PRESS))
+            }
+            awaitFrames(context)
+            assertTrue(renderer.gui.elementOrder.isEmpty())
+            assertFalse(context.input.debugModifierUsed)
+        } finally {
+            client.stop()
+        }
+    }
+
+    @Test(timeOut = 30_000)
+    fun `respawning releases a toggled sneak`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles().apply { controls.pauseOnLostFocus = false; controls.toggle.sneak = true })
+        try {
+            client.start(audio = false, assets = false)
+            val session = createPlaySession()
+            session::util.forceSet(SessionUtil(session))
+            client.enterPlay(session)
+            val context = client.context
+            runOnRenderThread(context) {
+                context.events.fire(KeyInputEvent(context, KeyCodes.KEY_LEFT_SHIFT, KeyChangeTypes.PRESS))
+                context.events.fire(KeyInputEvent(context, KeyCodes.KEY_LEFT_SHIFT, KeyChangeTypes.RELEASE))
+            }
+            assertTrue(BindingsManager.SNEAK in context.input.bindings)
+            session.util.respawn()
+            awaitFrames(context, 2)
+            assertFalse(BindingsManager.SNEAK in context.input.bindings)
+        } finally {
+            client.stop()
+        }
+    }
+
+    @Test(timeOut = 30_000)
+    fun `the smooth camera stays on in the next world`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val smooth = libreblock("smooth_camera")
+        val client = Client(createProfiles().apply { controls.pauseOnLostFocus = false; controls.bindings[smooth] = KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_F7)) })
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            val tap = { runOnRenderThread(context) {
+                context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F7, KeyChangeTypes.PRESS))
+                context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F7, KeyChangeTypes.RELEASE))
+            } }
+            client.enterPlay(createPlaySession())
+            tap()
+            assertTrue(context.input.smoothCamera)
+            client.leavePlay()
+            client.enterPlay(createPlaySession())
+            assertTrue(context.input.smoothCamera)
+            tap()
+            assertFalse(context.input.smoothCamera)
+        } finally {
+            client.stop()
+        }
+    }
+
+    @Test(timeOut = 30_000)
+    fun `the game mode switcher cycles with the bound switch key`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles().apply { controls.pauseOnLostFocus = false; controls.bindings[GameModeSwitcherScreen.SWITCH] = KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_F7)) })
+        try {
+            client.start(audio = false, assets = false)
+            client.enterPlay(createPlaySession())
+            val context = client.context
+            val renderer = context.renderer[GUIRenderer]!!
+            val switcher = GameModeSwitcherScreen(renderer)
+            runOnRenderThread(context) { renderer.gui.push(switcher) }
+            val initial = switcher.selected
+            runOnRenderThread(context) { context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F4, KeyChangeTypes.PRESS)) }
+            assertEquals(switcher.selected, initial)
+            runOnRenderThread(context) { context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F7, KeyChangeTypes.PRESS)) }
+            assertEquals(switcher.selected, GameModeSwitcherScreen.nextMode(initial))
+        } finally {
             client.stop()
         }
     }

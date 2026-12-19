@@ -16,7 +16,6 @@ import de.bixilon.kutil.math.simple.FloatMath.clamp
 import de.bixilon.kutil.math.simple.IntMath.clamp
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
-import org.libreblock.protocol.packets.c2s.play.entity.player.ClientActionC2SP
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
@@ -42,7 +41,7 @@ class HealthS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             }
 
             if (session.profiles.session.autoRespawn) {
-                session.connection.send(ClientActionC2SP(ClientActionC2SP.ClientActions.PERFORM_RESPAWN))
+                session.util.respawn()
             }
         }
     }

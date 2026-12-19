@@ -204,7 +204,7 @@ class BindingsManager(
             return
         }
 
-        if (pressed && debugModifier != null && binding.action[KeyActions.MODIFIER]?.contains(debugModifier) == true) input.markDebugUsed()
+        if (pressed && debugModifier != null && binding.action[KeyActions.MODIFIER]?.contains(debugModifier) == true && state.debugAction()) input.markDebugUsed()
         for (callback in state.callback) {
             callback(filterState.result)
         }
@@ -341,12 +341,14 @@ class BindingsManager(
         }
     }
 
-    fun register(name: ResourceLocation, default: KeyBinding, pressed: Boolean = false, callback: KeyBindingCallback) {
+    /** [debugAction] tells whether a press with the debug modifier counts as a debug action. */
+    fun register(name: ResourceLocation, default: KeyBinding, pressed: Boolean = false, debugAction: (() -> Boolean)? = null, callback: KeyBindingCallback) {
         val keyBinding = profile.bindings.getOrPut(name) { default }
         if (GameOptionsManager.syncKey(name, keyBinding)) profile.storage?.invalidate()
         if (name == DEBUG_MODIFIER) updateDebugModifier() else trackDebugChord(name, default)
         val callbackPair = bindings.synchronizedGetOrPut(name) { KeyBindingState(runtimeBinding(name, keyBinding), default, pressed) }
         callbackPair.callback += callback
+        debugAction?.let { callbackPair.debugAction = it }
 
         if (keyBinding.action.containsKey(KeyActions.STICKY) && pressed) {
             this.pressed += name
@@ -395,6 +397,14 @@ class BindingsManager(
     }
 
     operator fun minusAssign(name: ResourceLocation) = unregister(name)
+
+    /** The non-modifier key [name] is bound to. */
+    fun key(name: ResourceLocation): KeyCodes? = keyOf(profile.bindings[name])
+
+    /** Sets the toggle-capable bindings up without marking them for restore. */
+    fun releaseToggles() {
+        for (name in TOGGLE_CAPABLE) set(name, bindings[name] ?: continue, false)
+    }
 
     companion object {
         val ATTACK = libreblock("attack")
