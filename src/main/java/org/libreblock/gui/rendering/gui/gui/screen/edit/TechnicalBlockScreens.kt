@@ -39,10 +39,15 @@ import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.screen.ScreenCanvas
 import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreenSpec.Rect
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
+import org.libreblock.gui.rendering.gui.input.MouseCapturing
+import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer.Companion.scissor
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.InputType
 import org.libreblock.gui.rendering.gui.widgets.ScrollArea
+import org.libreblock.gui.rendering.gui.widgets.WidgetKeys
 import org.libreblock.protocol.packets.c2s.play.block.GenerateStructureC2SP
 import org.libreblock.protocol.packets.c2s.play.block.JigsawBlockC2SP
 import org.libreblock.protocol.packets.c2s.play.block.SetTestBlockC2SP
@@ -345,6 +350,20 @@ class TestInstanceScreen(guiRenderer: GUIRenderer, val entity: TestInstanceBlock
     private var statusLines: List<ChatComponent> = emptyList()
     private val statusArea = ScrollArea(0, STATUS_TOP, EditScreenSpec.TEST_WIDTH, STATUS_HEIGHT, step = EditScreenSpec.LINE_HEIGHT.toDouble())
     private var statusPanel: Widget? = null
+    private var statusHovered = false
+        set(value) {
+            if (field == value) return
+            field = value
+            cacheUpToDate = false
+        }
+
+    /** Hovered in mouse mode, focused in a keyboard mode, never with no input type. */
+    private val statusHighlighted: Boolean
+        get() {
+            val type = guiRenderer.widgetInput.inputType
+            return if (type.isKeyboard) focused != null && focused === statusPanel else type == InputType.MOUSE && statusHovered
+        }
+    private var drawnHighlighted = false
     private var pendingSize: Vec3i? = null
 
     override fun layout(width: Int, height: Int, resize: Boolean) {
@@ -360,7 +379,10 @@ class TestInstanceScreen(guiRenderer: GUIRenderer, val entity: TestInstanceBlock
         include = !entity.ignoreEntities
         val idBox = add(id, Rect(left, 40, EditScreenSpec.TEST_WIDTH, 20), bordered = true)
         status = ChatComponent.EMPTY
-        statusPanel = add(StatusPanel(), Rect(left, STATUS_TOP, EditScreenSpec.TEST_WIDTH, STATUS_HEIGHT))
+        statusArea.release()
+        statusArea.x = left
+        statusArea.barX = left + EditScreenSpec.TEST_WIDTH
+        statusPanel = add(StatusPanel(), Rect(left, STATUS_TOP, EditScreenSpec.TEST_WIDTH + ScrollArea.BAR_WIDTH, STATUS_HEIGHT))
         fun row(count: Int, index: Int, y: Int) = Rect(EditScreenSpec.testRowX(width, count, index), y, EditScreenSpec.testRowWidth(count), 20)
         for ((index, size) in sizes.withIndex()) add(size, row(5, index, 160), bordered = true)
         rotation = button("", row(5, 3, 160)) { rotationValue = (rotationValue + 1) % 4; update() }.element as ButtonElement
@@ -416,6 +438,11 @@ class TestInstanceScreen(guiRenderer: GUIRenderer, val entity: TestInstanceBlock
         cacheUpToDate = false
     }
 
+    override fun tick() {
+        if (statusHighlighted != drawnHighlighted) cacheUpToDate = false
+        super.tick()
+    }
+
     private fun wrapStatus(status: ChatComponent): List<ChatComponent> {
         val element = TextElement(guiRenderer, status, background = null, properties = STATUS_TEXT)
         element.ignoreDisplaySize = true
@@ -423,25 +450,13 @@ class TestInstanceScreen(guiRenderer: GUIRenderer, val entity: TestInstanceBlock
         return element.info.lines.map { it.text }
     }
 
-    override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
-        val left = EditScreenSpec.testLeft(width)
-        val x = position.x.toInt()
-        val y = position.y.toInt()
-        if (x in left until left + EditScreenSpec.TEST_WIDTH && y in STATUS_TOP until STATUS_TOP + STATUS_HEIGHT) {
-            if (statusArea.wheel(scrollOffset.y.toDouble())) {
-                cacheUpToDate = false
-                return true
-            }
-        }
-        return super.onScroll(position, scrollOffset)
-    }
-
     override fun drawForeground(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val left = EditScreenSpec.testLeft(width)
         drawCentered(translate("block.minecraft.test_instance_block"), width / 2, 10, EditScreenSpec.TITLE_COLOR, consumer, options, offset)
         label("test_instance_block.test_id", left, 30, offset, consumer, options)
-        fill(left - 1, STATUS_TOP - 1, EditScreenSpec.TEST_WIDTH + 2, STATUS_HEIGHT + 2, if (focused === statusPanel) -1 else EditScreenSpec.LABEL_COLOR, consumer, options, offset)
-        fill(left, STATUS_TOP, EditScreenSpec.TEST_WIDTH, STATUS_HEIGHT, 0xFF000000.toInt(), consumer, options, offset)
+        val canvas = ScreenCanvas(guiRenderer, offset, consumer, options)
+        drawnHighlighted = statusHighlighted
+        canvas.sprite(if (drawnHighlighted) "widget/text_field_highlighted" else "widget/text_field", left, STATUS_TOP, EditScreenSpec.TEST_WIDTH, STATUS_HEIGHT)
         val scroll = statusArea.amount.toFloat()
         val clipped = consumer.scissor(offset.x + left + 1, offset.y + STATUS_TOP + 1, offset.x + left + EditScreenSpec.TEST_WIDTH - 1, offset.y + STATUS_TOP + STATUS_HEIGHT - 1)
         for ((i, line) in statusLines.withIndex()) {
@@ -449,7 +464,6 @@ class TestInstanceScreen(guiRenderer: GUIRenderer, val entity: TestInstanceBlock
             if (top + EditScreenSpec.LINE_HEIGHT > 1 && top < STATUS_HEIGHT - 1) drawText(line, left + 4, STATUS_TOP + 4 + i * EditScreenSpec.LINE_HEIGHT, -1, clipped, options, offset - Vec2f(0.0f, scroll), shadow = true)
         }
         if (statusArea.canScroll) {
-            val canvas = ScreenCanvas(guiRenderer, offset, consumer, options)
             canvas.sprite("widget/scroller_background", left + EditScreenSpec.TEST_WIDTH, STATUS_TOP, ScrollArea.BAR_WIDTH, STATUS_HEIGHT)
             canvas.sprite("widget/scroller", left + EditScreenSpec.TEST_WIDTH, statusArea.handleTop, ScrollArea.BAR_WIDTH, statusArea.handleHeight)
         }
@@ -458,10 +472,61 @@ class TestInstanceScreen(guiRenderer: GUIRenderer, val entity: TestInstanceBlock
         label("test_instance_block.entities", EditScreenSpec.testRowX(width, 5, 4), 150, offset, consumer, options)
     }
 
-    /** The status panel as a focusable text area narrating its current text; the screen draws it. */
-    private inner class StatusPanel : Element(guiRenderer), NarratableWidget {
+    /**
+     * The status panel as a focusable text area narrating its current text; the screen draws it.
+     * Its mouse area includes the scroll bar column right of the box. It takes the wheel and drags the bar itself,
+     * so focusing it on a click loses neither. Only the box itself counts as hovered.
+     */
+    private inner class StatusPanel : Element(guiRenderer), NarratableWidget, MouseCapturing {
+        private var lastY = 0.0
         override val canFocus get() = true
+        override val isCapturingMouse get() = statusArea.dragging
         override fun narrate(output: NarrationOutput, focused: Boolean) = WidgetNarration.text(output, status.plain)
+
+        override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
+            statusHovered = position.x < EditScreenSpec.TEST_WIDTH
+            return true
+        }
+
+        override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
+            statusHovered = position.x < EditScreenSpec.TEST_WIDTH
+            return true
+        }
+
+        override fun onMouseLeave(): Boolean {
+            statusHovered = false
+            return true
+        }
+
+        private fun screenX(position: Vec2f) = statusArea.x + position.x.toDouble()
+        private fun screenY(position: Vec2f) = STATUS_TOP + position.y.toDouble()
+
+        override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
+            if (!statusArea.wheel(scrollOffset.y.toDouble())) return false
+            this@TestInstanceScreen.cacheUpToDate = false
+            return true
+        }
+
+        override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
+            if (action != MouseActions.PRESS || button != MouseButtons.LEFT) return false
+            lastY = screenY(position)
+            return statusArea.press(screenX(position), lastY, WidgetKeys.MOUSE_LEFT)
+        }
+
+        override fun onMouseMoveOutside(position: Vec2f): Boolean {
+            val y = screenY(position)
+            val dy = y - lastY
+            lastY = y
+            if (!statusArea.drag(y, dy)) return false
+            this@TestInstanceScreen.cacheUpToDate = false
+            return true
+        }
+
+        override fun onMouseActionOutside(position: Vec2f, button: MouseButtons, action: MouseActions): Boolean {
+            if (action != MouseActions.RELEASE || button != MouseButtons.LEFT) return false
+            statusArea.release()
+            return true
+        }
         override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) = Unit
         override fun forceSilentApply() = Unit
     }

@@ -26,8 +26,14 @@ import org.libreblock.gui.narrator.NarrationTriggers
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.GUIManager
 import org.libreblock.gui.rendering.gui.gui.PreeditLayer
+import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
+import org.libreblock.gui.rendering.gui.test.ScreenSpriteTestUtil
+import org.libreblock.gui.rendering.gui.widgets.InputType
+import org.libreblock.gui.rendering.gui.widgets.ScrollArea
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertTrue
@@ -36,8 +42,7 @@ import org.testng.annotations.Test
 @Test(groups = ["gui"])
 class TestInstanceScreenTest {
 
-    private fun screen(renderer: GUIRenderer = GuiRenderTestUtil.create()): TestInstanceScreen {
-        val session = SessionTestUtil.createSession()
+    private fun screen(renderer: GUIRenderer = GuiRenderTestUtil.create(), session: PlaySession = SessionTestUtil.createSession()): TestInstanceScreen {
         renderer.context.session = session
         renderer::gui.forceSet(GUIManager(renderer))
         renderer::preedit.forceSet(PreeditLayer(renderer))
@@ -83,5 +88,106 @@ class TestInstanceScreenTest {
         val chars = consumer.chars.map { it.start.y to it.end.y }.filter { it.first >= 60.0f && it.first < 145.0f }
         assertTrue(chars.all { it.first >= 71.0f && it.second <= 141.0f }, chars.toString())
         assertEquals(chars.map { ((it.first - 69.5f) / 9.0f).toInt() }.distinct().size, 8, chars.toString())
+    }
+
+    private fun click(screen: TestInstanceScreen, position: Vec2f) {
+        screen.onMouseAction(position, MouseButtons.LEFT, MouseActions.PRESS, 1)
+        screen.onMouseAction(position, MouseButtons.LEFT, MouseActions.RELEASE, 1)
+    }
+
+    /** Twenty status lines, line i holding i + 1 letters, so each drawn row tells which line it is. */
+    private fun TestInstanceScreen.staircase() = status(TextComponent((1..20).joinToString("\n") { "H".repeat(it) }), null)
+
+    /**
+     * The scroll amount as drawn: line i has its top at 74 + 9i − scroll. Rows are the whole (unclipped, 8 high) glyphs drawn
+     * inside the box, grouped by top; a shadow row lies one lower and gives one less, so the largest value is the scroll.
+     */
+    private fun assertScroll(screen: TestInstanceScreen, expected: Float) {
+        val consumer = RecordingGuiConsumer()
+        screen.forceRender(Vec2f.EMPTY, consumer, null)
+        val left = EditScreenSpec.testLeft(screen.width)
+        val rows = consumer.chars.filter { it.start.x >= left && it.end.x <= left + EditScreenSpec.TEST_WIDTH && it.start.y >= 70.0f && it.end.y <= 142.0f && it.end.y - it.start.y == 8.0f }.groupBy { it.start.y }
+        assertTrue(rows.isNotEmpty(), consumer.chars.toString())
+        assertEquals(rows.maxOf { (top, chars) -> 74.0f + 9.0f * (chars.size - 1) - top }, expected, rows.entries.joinToString("\n") { (top, chars) -> "$top: ${chars.size} $chars" })
+    }
+
+    /** A click focuses the status panel; the wheel over it still scrolls by 9 pixels a step. */
+    fun `focused status panel still takes the wheel`() {
+        val screen = screen()
+        screen.staircase()
+        assertScroll(screen, 0.0f)
+        val position = Vec2f(EditScreenSpec.testLeft(screen.width) + 10, 80)
+        click(screen, position)
+        assertEquals(screen.focused?.element, screen.narratables()[1].element)
+        screen.onScroll(position, Vec2f(0.0f, -1.0f))
+        assertScroll(screen, 9.0f)
+        screen.onScroll(position, Vec2f(0.0f, -2.0f))
+        assertScroll(screen, 27.0f)
+        screen.onScroll(position, Vec2f(0.0f, 3.0f))
+        assertScroll(screen, 0.0f)
+    }
+
+    /** Pressing the scroll bar right of the box focuses the panel and drags: 188 content, 72 high, handle 32, so 10 pixels move 29. */
+    fun `status panel drags its scroll bar`() {
+        val screen = screen()
+        screen.staircase()
+        val bar = EditScreenSpec.testLeft(screen.width) + EditScreenSpec.TEST_WIDTH + ScrollArea.BAR_WIDTH / 2
+        screen.onMouseAction(Vec2f(bar, 75), MouseButtons.LEFT, MouseActions.PRESS, 1)
+        screen.onMouseMove(Vec2f(bar, 85), Vec2f(bar, 85))
+        assertScroll(screen, 29.0f)
+        assertEquals(screen.focused?.element, screen.narratables()[1].element)
+        screen.onMouseMove(Vec2f(bar + 40, 1000), Vec2f(bar + 40, 1000))
+        assertScroll(screen, 116.0f)
+        screen.onMouseAction(Vec2f(bar + 40, 1000), MouseButtons.LEFT, MouseActions.RELEASE, 1)
+        screen.onMouseMove(Vec2f(bar, 70), Vec2f(bar, 70))
+        assertScroll(screen, 116.0f)
+    }
+
+    /** The text field sprite drawn as the status box, (left, 70) to (left + 316, 142). */
+    private fun statusSprite(screen: TestInstanceScreen): String? {
+        val recording = RecordingGuiConsumer()
+        screen.forceRender(Vec2f.EMPTY, recording, null)
+        val left = EditScreenSpec.testLeft(screen.width).toFloat()
+        val box = ScreenSpriteTestUtil.drawn(screen.guiRenderer, recording, FIELD, HIGHLIGHTED)
+        assertTrue(box.isNotEmpty(), recording.quads.toString())
+        assertEquals(Vec2f(box.minOf { it.second.start.x }, box.minOf { it.second.start.y }), Vec2f(left, 70.0f), box.toString())
+        assertEquals(Vec2f(box.maxOf { it.second.end.x }, box.maxOf { it.second.end.y }), Vec2f(left + EditScreenSpec.TEST_WIDTH, 142.0f), box.toString())
+        return box.map { it.first }.distinct().single()
+    }
+
+    /** The status panel is a text area: highlighted sprite while hovered in mouse mode or focused in a keyboard mode, never in mode none. */
+    fun `status panel highlights like a text area`() {
+        val session = SessionTestUtil.createSession()
+        val renderer = GuiRenderTestUtil.create(session, Vec2f(1920.0f, 1080.0f))
+        ScreenSpriteTestUtil.load(session, renderer, FIELD, HIGHLIGHTED)
+        val screen = screen(renderer, session)
+        val left = EditScreenSpec.testLeft(screen.width)
+        val inside = Vec2f(left + 10, 80)
+        val away = Vec2f(left + 10, 20)
+
+        renderer.widgetInput.setType(InputType.MOUSE)
+        assertEquals(statusSprite(screen), FIELD)
+        screen.onMouseMove(inside, inside)
+        assertEquals(statusSprite(screen), HIGHLIGHTED)
+        screen.onMouseMove(Vec2f(left + EditScreenSpec.TEST_WIDTH + 3, 80), Vec2f(left + EditScreenSpec.TEST_WIDTH + 3, 80))
+        assertEquals(statusSprite(screen), FIELD)
+        screen.onMouseMove(inside, inside)
+        renderer.widgetInput.setType(InputType.NONE)
+        assertEquals(statusSprite(screen), FIELD)
+
+        renderer.widgetInput.setType(InputType.MOUSE)
+        click(screen, inside)
+        screen.onMouseMove(away, away)
+        assertEquals(screen.focused?.element, screen.narratables()[1].element)
+        assertEquals(statusSprite(screen), FIELD)
+        renderer.widgetInput.setType(InputType.KEYBOARD_TAB)
+        assertEquals(statusSprite(screen), HIGHLIGHTED)
+        screen.focus(null)
+        assertEquals(statusSprite(screen), FIELD)
+    }
+
+    private companion object {
+        const val FIELD = "widget/text_field"
+        const val HIGHLIGHTED = "widget/text_field_highlighted"
     }
 }

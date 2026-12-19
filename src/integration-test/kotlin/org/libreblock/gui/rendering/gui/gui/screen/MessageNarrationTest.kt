@@ -65,4 +65,13 @@ class MessageNarrationTest {
         val screen = PopupScreen(GuiRenderTestUtil.create(), null, TextComponent("Title"), TextComponent("A\nB"), listOf(TextComponent("Done") to {}))
         assertEquals(screen.narrationTitle, "Title. A\nB")
     }
+
+    /** Popup narration takes the message's own line feeds, not the lines it wraps into on screen. */
+    fun `popup narrates the message unwrapped`() {
+        val long = (1..40).joinToString(" ") { "word" }
+        val screen = PopupScreen(GuiRenderTestUtil.create(), null, TextComponent("Title"), TextComponent(long + "\nEnd"), listOf(TextComponent("Done") to {}))
+        screen.forceSilentApply()
+        assertTrue(screen.message.info.lines.size > 2, screen.message.info.lines.size.toString())
+        assertEquals(screen.narrationTitle, "Title. $long\nEnd")
+    }
 }
