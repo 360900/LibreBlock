@@ -96,13 +96,13 @@ class SkeletalInstance(
      * render type: lit and blended as given, without cardinal lighting and with the texture translated by [scroll]. [eyes] and [emissive] are the
      * emissive render types: eyes additionally has no cardinal light and no overlay and culls back faces.
      */
-    fun draw(light: LightLevel, tint: RGBColor, blending: Boolean = false, alpha: Float = 1.0f, overlay: Int = OverlayTexture.NO_OVERLAY, glint: Int = 0, texture: TextureOverride? = null, decal: Boolean = false, dissolve: TextureOverride? = null, swirl: Vec2f? = null, scroll: Vec2f? = null, eyes: Boolean = false, emissive: Boolean = false) {
+    fun draw(light: LightLevel, tint: RGBColor, blending: Boolean = false, alpha: Float = 1.0f, overlay: Int = OverlayTexture.NO_OVERLAY, glint: Int = 0, texture: TextureOverride? = null, decal: Boolean = false, dissolve: TextureOverride? = null, swirl: Vec2f? = null, scroll: Vec2f? = null, eyes: Boolean = false, emissive: Boolean = false, culled: Boolean = false) {
         when {
             eyes -> context.system.set(EYES)
             swirl != null -> context.system.set(ADDITIVE)
             glint and ItemGlint.OVERLAY != 0 -> context.system.reset(faceCulling = false, blending = true, sourceRGB = BlendingFunctions.SOURCE_COLOR, destinationRGB = BlendingFunctions.ONE, sourceAlpha = BlendingFunctions.ZERO, destinationAlpha = BlendingFunctions.ONE, depth = DepthFunctions.EQUAL, depthMask = false)
             decal -> context.system.reset(faceCulling = false, blending = blending, depth = DepthFunctions.EQUAL, depthMask = false)
-            else -> context.system.set(settings(blending))
+            else -> context.system.set(if (culled && !blending) CULLED else settings(blending))
         }
         val shader = if (swirl != null) context.skeletal.swirlShader else context.skeletal.lightmapShader
         shader.use()
@@ -181,6 +181,7 @@ class SkeletalInstance(
     companion object {
         private val BLOCK_PIVOT = Vec3f(0.0f, 0.5f, 0.0f)
         private val OPAQUE = RenderSettings(faceCulling = false)
+        private val CULLED = RenderSettings(faceCulling = true)
 
         /** rendering/shaders-core, Blend functions: the entity translucent pipelines blend translucent with culling off. */
         val TRANSLUCENT = DefaultSettings.TRANSLUCENT.copy(faceCulling = false)

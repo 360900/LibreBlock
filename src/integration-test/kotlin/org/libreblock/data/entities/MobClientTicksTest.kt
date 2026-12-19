@@ -90,6 +90,7 @@ import org.libreblock.data.world.chunk.chunk.ChunkData
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.gui.rendering.entities.renderer.boss.EnderDragonModel
+import org.libreblock.gui.rendering.entities.renderer.boss.EnderDragonRenderer
 import org.libreblock.physics.VanillaMath
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
@@ -186,6 +187,43 @@ class MobClientTicksTest {
         dragon.tick()
         assertEquals(dragon.oldFlap, 0.0f)
         assertEquals(dragon.flap, 0.06666667f, 1.0E-7f)
+    }
+
+    fun `ender dragon flap speed falls with horizontal speed and rises with vertical speed`() {
+        val (session, _) = session()
+        for ((velocity, flap) in listOf(Vec3d(0.0, 0.0, 0.0) to 0.2f, Vec3d(0.4, -1.0, 0.0) to 0.02f)) {
+            val dragon = spawn<EnderDragon>(session, "ender_dragon", Vec3d(0.0, 70.0, 0.0))
+            dragon.set("ENDER_DRAGON_PHASE", 0)
+            dragon.physics.velocity.put(velocity)
+            dragon.tick()
+            assertEquals(dragon.flap, flap, 1.0E-6f)
+        }
+    }
+
+    fun `ender dragon without ai holds the flap at a half`() {
+        val (session, _) = session()
+        val dragon = spawn<EnderDragon>(session, "ender_dragon", Vec3d(0.0, 70.0, 0.0))
+        dragon.set("ENDER_DRAGON_PHASE", 0)
+        dragon.set("MOB_FLAGS", 0x01.toByte())
+        dragon.tick()
+        assertEquals(dragon.flap, 0.5f)
+        assertEquals(EnderDragonRenderer.EntityFlight(dragon).flap(1.0f), 0.5f)
+    }
+
+    fun `ender dragon model flight reads the entity history`() {
+        val (session, _) = session()
+        val dragon = spawn<EnderDragon>(session, "ender_dragon", Vec3d(0.0, 70.0, 0.0))
+        dragon.set("ENDER_DRAGON_PHASE", 0)
+        dragon.tick()
+        dragon.physics.forceTeleport(Vec3d(0.0, 72.0, 0.0))
+        dragon.tick()
+        val flight = EnderDragonRenderer.EntityFlight(dragon)
+        assertEquals(flight.y(0, 1.0f), 72.0, 1.0E-9)
+        assertEquals(flight.y(0, 0.5f), 71.0, 1.0E-9)
+        assertEquals(flight.y(1, 0.5f), 70.0, 1.0E-9)
+        assertEquals(flight.y(5, 0.0f), 70.0, 1.0E-9)
+        assertEquals(flight.yaw(0, 0.5f), 0.0f)
+        assertEquals(flight.flap(0.5f), dragon.oldFlap + 0.5f * (dragon.flap - dragon.oldFlap), 1.0E-6f)
     }
 
     fun `ender dragon sub parts`() {

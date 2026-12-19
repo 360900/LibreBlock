@@ -30,6 +30,7 @@ import org.libreblock.gui.rendering.entities.factory.RegisteredEntityModelFactor
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh.retexture
 import org.libreblock.gui.rendering.entities.model.code.EntityModels
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Textured
+import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
 import org.libreblock.gui.rendering.entities.model.code.EquipmentLayers
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
@@ -195,16 +196,13 @@ object MountEquipment {
      */
     fun LivingModelRenderer<*>.submit(draw: Draw, mesh: BlockEntityModel, pose: ModelPose?, base: MMat4f, translucent: Boolean = state.ghost) {
         val texture = draw.trim?.let { renderer.trims.override(it) ?: return }
-        submit(draw.name, mesh, pose, layer(base, Z_OFFSET), tint = draw.tint, translucent = translucent, glint = draw.glint, texture = texture, decal = draw.decal, outline = draw.outline, order = draw.order)
+        submit(draw.name, mesh, pose, layer(base, EntityRenderLogic.Z_OFFSET), tint = draw.tint, translucent = translucent, glint = draw.glint, texture = texture, decal = draw.decal, outline = draw.outline, order = draw.order)
     }
 
     private val PATTERNS = minecraft("trim_pattern")
     private val MATERIALS = minecraft("trim_material")
     private val INLINE = ResourceLocation("libreblock", "inline")
     private val WHITE = RGBColor(0xFFFFFF)
-
-    /** The standard Z-offset layering bias of every equipment pass. */
-    const val Z_OFFSET = 1.0f
 
     /** The inline armor glint (rendering/item-glint-dye rules 4 and 6). */
     const val GLINT = ItemGlint.STANDARD or ItemGlint.ARMOR

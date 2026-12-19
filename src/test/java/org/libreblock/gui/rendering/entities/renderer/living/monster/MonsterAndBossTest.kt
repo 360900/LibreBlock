@@ -213,9 +213,8 @@ class MonsterAndBossTest {
     }
 
     @Test
-    fun enderDragonAnimationHistoryDeathAndTick() {
-        val flight = EnderDragonModel.Flight()
-        flight.record(70.0, 30.0f)
+    fun enderDragonAnimationHistoryAndDeath() {
+        val flight = UniformFlight(70.0, 30.0f)
         val pose = ModelPose(EnderDragonModel.MESH)
         EnderDragonModel.animate(pose, 0.0f, flight, 0.0f, 0, 0.0)
         assertEquals(0.2f, pose["jaw"].pitch, 1e-5f)
@@ -248,18 +247,6 @@ class MonsterAndBossTest {
         assertEquals(0.5f, d180.originAlpha, 1e-5f)
         assertEquals(10.0f, d180.length(0.0f), 1e-5f)
         assertEquals(2.0f, d180.width(0.0f), 1e-5f)
-
-        val t1 = EnderDragonModel.Flight()
-        t1.tickFlap(dying = false, sitting = false, ai = true, horizontal = 0.0, vertical = 0.0)
-        assertEquals(0.2f, t1.flap, 1e-5f)
-
-        val t2 = EnderDragonModel.Flight()
-        t2.tickFlap(dying = false, sitting = false, ai = true, horizontal = 0.4, vertical = -1.0)
-        assertEquals(0.02f, t2.flap, 1e-5f)
-
-        val t3 = EnderDragonModel.Flight()
-        t3.tickFlap(dying = false, sitting = false, ai = false, horizontal = 0.0, vertical = 0.0)
-        assertEquals(0.5f, t3.flap, 1e-5f)
     }
 
     @Test

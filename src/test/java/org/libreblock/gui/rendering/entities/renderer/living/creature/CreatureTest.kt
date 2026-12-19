@@ -316,7 +316,7 @@ class CreatureTest {
         // Catmull-Rom between the equal 1.28 s and 1.64 s keyframes overshoots slightly (≈45.87 degrees).
         assertEquals(45.5f * deg, pose["left_gills"].yaw, 0.5f * deg)
 
-        val states = CreatureAnimation.AxolotlStates(AnimationState(), AnimationState(), AnimationState(), AnimationState(), AnimationState(), AnimationState(), AnimationState())
+        val states = CreatureAnimation.AxolotlStates(AnimationState(), AnimationState(), AnimationState(), AnimationState(), AnimationState(), AnimationState())
         states.idleFloor.start(0)
         val driven = ModelPose(CreatureMeshes.babyAxolotl())
         CreatureAnimation.babyAxolotl(driven, states, 28.0f, 0.0f, 0.0f, false)

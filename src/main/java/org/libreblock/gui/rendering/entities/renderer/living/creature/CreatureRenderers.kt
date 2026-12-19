@@ -53,7 +53,7 @@ class BatRenderer(renderer: EntitiesRenderer, entity: Bat) : LivingModelRenderer
     override fun submit(state: LivingRenderState, base: MMat4f) {
         pose.reset()
         CreatureAnimation.bat(pose, state.headYaw, state.age, entity.flying, entity.resting)
-        submitBase(MODEL.name, MODEL.mesh, pose, base)
+        submitBase(MODEL.name, MODEL.mesh, pose, base, culled = true)
     }
 
     companion object {
@@ -200,7 +200,7 @@ class TurtleRenderer(renderer: EntitiesRenderer, entity: Turtle) : LivingModelRe
         val pose = poses[model]
         val onLand = !entity.physics.inWater && entity.physics.onGround
         CreatureAnimation.turtle(pose, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed, onLand, entity.isLayingEgg, if (state.baby) null else entity.hasEgg)
-        submitBase(model.name, model.mesh, pose, base)
+        submitBase(model.name, model.mesh, pose, base, culled = state.baby)
     }
 
     companion object {
@@ -261,7 +261,6 @@ class AxolotlRenderer(renderer: EntitiesRenderer, entity: Axolotl) : LivingModel
         idleWater = entity.idleUnderwaterAnimation,
         idleFloorWater = entity.idleUnderwaterOnGroundAnimation,
         playDead = entity.playDeadAnimation,
-        walkUnderwater = entity.walkUnderwaterAnimation,
     )
 
     override fun submit(state: LivingRenderState, base: MMat4f) {

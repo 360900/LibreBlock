@@ -119,11 +119,11 @@ object PetAnimations {
         fun blend(x: Float, t: Float, y: Float): Float = x + t * EntityRenderLogic.wrapDegrees(y - x)
 
         fun catLieTransform(lieDown: Float, onSleepingPlayer: Boolean): FloatArray {
-            val x = 0.4f * lieDown + if (onSleepingPlayer) 0.15f * lieDown else 0.0f
+            val x = 0.4f * lieDown
             val y = 0.15f * lieDown
             val z = 0.1f * lieDown
             val rollDeg = blend(0.0f, lieDown, 90.0f)
-            return floatArrayOf(x, y, z, rollDeg)
+            return floatArrayOf(x, y, z, rollDeg, if (onSleepingPlayer) 0.15f * lieDown else 0.0f)
         }
 
         fun animate(

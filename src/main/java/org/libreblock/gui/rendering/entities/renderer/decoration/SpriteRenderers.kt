@@ -50,9 +50,9 @@ import kotlin.time.Duration
 /** Camera-facing single quads of behaviors 83 and 84, built as code models with one front face. */
 object SpriteQuad {
 
-    /** A 1 by 1 block quad from [x],[y] (blocks, Y up, seen from the camera) textured by the 16 by 16 region at [u],[v] of a [width] by [height] texture. */
+    /** A 1 by 1 block quad from [x],[y] (blocks, Y up, seen from the camera) textured by the 16 by 16 region at [u],[v] of a [width] by [height] texture, with the up normal. */
     fun mesh(width: Int, height: Int, u: Int, v: Int, x: Float, y: Float): BlockEntityModel = EntityMesh.mesh(width, height) {
-        box(u, v, x * 16.0f, -(y + 1.0f) * 16.0f, 0, 16, 16, 0, faces = setOf(Directions.NORTH))
+        box(u, v, x * 16.0f, -(y + 1.0f) * 16.0f, 0, 16, 16, 0, faces = setOf(Directions.NORTH), normal = Vec3f(0.0f, -1.0f, 0.0f))
     }
 
     /** Scales by [scale] and turns to the camera orientation; the quad's front then faces the camera. */

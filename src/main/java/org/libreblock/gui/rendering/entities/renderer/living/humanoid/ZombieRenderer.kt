@@ -56,7 +56,7 @@ class ZombieRenderer<E : Zombie>(renderer: EntitiesRenderer, entity: E, private 
         if (entity is Drowned && state.swimming) {
             val pivot = state.height * 0.5f / state.scale
             matrix.translateAssign(Vec3f(0.0f, pivot, 0.0f))
-            matrix.rotateXAssign(rad(-10.0f - state.headPitch))
+            matrix.rotateXAssign(rad(state.swimAmount * (-10.0f - state.headPitch)))
             matrix.translateAssign(Vec3f(0.0f, -pivot, 0.0f))
         }
     }
@@ -81,7 +81,7 @@ class ZombieRenderer<E : Zombie>(renderer: EntitiesRenderer, entity: E, private 
             if (state.mainArm == Arms.RIGHT) input.rightArm = ArmPose.THROW_TRIDENT else input.leftArm = ArmPose.THROW_TRIDENT
         }
         zombie(pose, state, input, entity.isAggressive, !state.baby || main == null)
-        if (entity is Drowned && state.swimming) drownedSwim(pose, state.age, 1.0f)
+        if (entity is Drowned && state.swimming) drownedSwim(pose, state.age, state.swimAmount)
     }
 
     /** The adult and baby models of one zombie type, with the optional outer layers. */

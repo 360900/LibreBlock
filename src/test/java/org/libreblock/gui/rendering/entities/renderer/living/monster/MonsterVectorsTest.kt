@@ -109,8 +109,7 @@ class MonsterVectorsTest {
 
     @Test
     fun enderDragonWithAUniformHistory() {
-        val flight = EnderDragonModel.Flight()
-        repeat(64) { flight.record(70.0, 30.0f) }
+        val flight = UniformFlight(70.0, 30.0f)
         val pose = ModelPose(EnderDragonModel.MESH)
         EnderDragonModel.animate(pose, 0.0f, flight, 0.0f, 0, 0.0)
         for (i in 0 until 5) {

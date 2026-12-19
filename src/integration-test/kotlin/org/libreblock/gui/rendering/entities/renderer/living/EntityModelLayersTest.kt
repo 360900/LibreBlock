@@ -1,0 +1,266 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.entities.renderer.living
+
+import de.bixilon.kmath.mat.mat4.f.MMat4f
+import de.bixilon.kmath.mat.mat4.f.Mat4f
+import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kmath.vec.vec4.f.Vec4f
+import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.container.stack.ItemComponents
+import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.Poses
+import org.libreblock.data.entities.entities.AgeableMob
+import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.ambient.Bat
+import org.libreblock.data.entities.entities.animal.Fox
+import org.libreblock.data.entities.entities.animal.Pig
+import org.libreblock.data.entities.entities.animal.Strider
+import org.libreblock.data.entities.entities.animal.Turtle
+import org.libreblock.data.entities.entities.animal.Wolf
+import org.libreblock.data.entities.entities.animation.AnimationState
+import org.libreblock.data.entities.entities.boss.enderdragon.EnderDragon
+import org.libreblock.data.entities.entities.monster.Drowned
+import org.libreblock.data.entities.entities.monster.Giant
+import org.libreblock.data.entities.entities.monster.Shulker
+import org.libreblock.data.entities.entities.monster.raid.Witch
+import org.libreblock.data.entities.entities.player.RemotePlayerEntity
+import org.libreblock.data.registries.entities.EntityFactory
+import org.libreblock.data.registries.entities.variants.MobVariant
+import org.libreblock.data.registries.entities.variants.WolfVariant
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.item.items.Item
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.setInvisible
+import org.libreblock.gui.rendering.entities.OverlayTexture
+import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
+import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
+import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
+import org.libreblock.gui.rendering.entities.model.code.ModelDrawFeature
+import org.libreblock.gui.rendering.entities.model.code.ModelEntityRenderer
+import org.libreblock.gui.rendering.entities.model.code.ModelPose
+import org.libreblock.gui.rendering.entities.renderer.living.creature.CreatureAnimation
+import org.libreblock.gui.rendering.entities.renderer.living.creature.CreatureMeshes
+import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment
+import org.libreblock.gui.rendering.entities.renderer.living.quadruped.FarmSkins
+import org.libreblock.gui.rendering.entities.renderer.living.quadruped.FoxRenderer
+import org.libreblock.gui.rendering.entities.renderer.living.quadruped.PetAnimations
+import org.libreblock.gui.rendering.entities.renderer.living.quadruped.PetMeshes
+import org.libreblock.gui.rendering.entities.renderer.living.quadruped.StriderRenderer
+import org.libreblock.gui.rendering.entities.renderer.living.quadruped.WolfRenderer
+import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
+import org.libreblock.protocol.network.session.play.tick.TickTimer
+import org.libreblock.protocol.network.session.play.tick.TickTimerTestUtil.withResidual
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotEquals
+import org.testng.Assert.assertNotNull
+import org.testng.Assert.assertTrue
+import org.testng.annotations.Test
+import java.util.UUID
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
+import kotlin.reflect.full.declaredMemberFunctions
+import kotlin.reflect.jvm.isAccessible
+import kotlin.time.Duration
+import kotlin.time.TimeSource
+
+/** Entity model layers, held items and pose details of the living, dragon and shulker renderers. */
+@Test(groups = ["entity_renderer", "rendering"])
+class EntityModelLayersTest {
+    private val deg = (PI / 180.0).toFloat()
+    private val renderer by lazy { EntityRendererTestUtil.create() }
+
+    private fun ModelEntityRenderer<*>.draws(partial: Float = 0.0f): List<ModelDrawFeature.Draw> {
+        TickTimer.GAME.withResidual(partial) { update(TimeSource.Monotonic.markNow(), Duration.ZERO) }
+        return opaque.draws + translucent.draws
+    }
+
+    private fun LivingModelRenderer<*>.draws(partial: Float = 0.0f): List<ModelDrawFeature.Draw> {
+        TickTimer.GAME.withResidual(partial) { update(TimeSource.Monotonic.markNow(), Duration.ZERO) }
+        return opaque.draws + translucent.draws
+    }
+
+    private fun ModelDrawFeature.Draw.part(name: String) = poses.entries.first { it.key == name || it.key.endsWith(".$name") }.value
+
+    private fun <E : LivingEntity> living(factory: EntityFactory<E>) = renderer.create(factory).unsafeCast<LivingModelRenderer<E>>()
+
+    private fun item(name: String) = ItemStack(object : Item(minecraft(name)) {})
+
+    private fun ItemFeature.origin() = transform!! * Vec4f(0.0f, 0.0f, 0.0f, 1.0f)
+
+    fun `fox draws its main-hand item at the head at the ground display context, also when invisible`() {
+        val fox = living(Fox)
+        val item = fox.features.filterIsInstance<ItemFeature>().single()
+        fox.draws()
+        assertEquals(item.stack, null)
+        fox.entity.equipment[EquipmentSlots.MAIN_HAND] = item("sweet_berries")
+        fox.draws()
+        assertNotNull(item.stack)
+        assertEquals(item.display, DisplayPositions.GROUND)
+        assertNotNull(item.transform)
+
+        // the held-item layer does not test invisibility
+        fox.entity.setInvisible(true)
+        fox.draws()
+        assertNotNull(item.stack)
+    }
+
+    fun `fox item offset follows the head pivot and the awake adult offset`() {
+        val head = ModelPose(PetMeshes.fox()).apply { reset() }["head"]
+        val origin = FoxRenderer.itemTransform(MMat4f(), head, baby = false, sleeping = false, roll = 0.0f, headYaw = 0.0f, headPitch = 0.0f) * Vec4f(0.0f, 0.0f, 0.0f, 1.0f)
+        assertEquals(origin.x, -1.0f / 16.0f + 0.06f, 1.0E-5f)
+        assertEquals(origin.y, 16.5f / 16.0f + 0.27f, 1.0E-5f)
+        assertEquals(origin.z, -3.0f / 16.0f - 0.5f, 1.0E-5f)
+        val sleeping = FoxRenderer.itemTransform(MMat4f(), head, baby = false, sleeping = true, roll = 0.0f, headYaw = 0.0f, headPitch = 0.0f)
+        val up = sleeping * Vec4f(0.0f, 1.0f, 0.0f, 0.0f)
+        assertEquals(up.x, -1.0f, 1.0E-5f)
+    }
+
+    fun `witch draws a potion from the nose and other items on the crossed arms`() {
+        val witch = living(Witch)
+        val item = witch.features.filterIsInstance<ItemFeature>().single()
+        witch.entity.equipment[EquipmentSlots.MAIN_HAND] = item("stick")
+        witch.draws()
+        assertEquals(item.display, DisplayPositions.GROUND)
+        val crossed = item.origin()
+        witch.entity.equipment[EquipmentSlots.MAIN_HAND] = item("potion")
+        val draw = witch.draws().first()
+        assertNotEquals(item.origin(), crossed)
+        val head = draw.part("head").rotation!!
+        val expected = MMat4f(draw.matrix).apply {
+            // root: mesh scale 0.9375 about the pivot Y 1.501 pixels
+            translateAssign(Vec3f(0.0f, 1.501f / 16.0f, 0.0f))
+            scaleAssign(Vec3f(0.9375f))
+            rotateYAssign(head.y)
+            rotateXAssign(head.x)
+            // the nose while holding an item: at 0, 1, minus 1.5 pitched minus 0.9
+            translateAssign(Vec3f(0.0f, 1.0f / 16.0f, -1.5f / 16.0f))
+            rotateXAssign(-0.9f)
+            translateAssign(Vec3f(0.0625f, 0.25f, 0.0f))
+            rotateZAssign(180.0f * deg)
+            rotateXAssign(140.0f * deg)
+            rotateZAssign(10.0f * deg)
+            rotateXAssign(180.0f * deg)
+        }
+        val actual = item.transform!!
+        for (row in 0 until 4) for (column in 0 until 4) assertEquals(actual[row, column], expected[row, column], 1.0E-5f, "[$row, $column]")
+    }
+
+    fun `pig and strider saddles come from the equipment asset without overlay, also when invisible`() {
+        val saddle = MountEquipment.Layer(minecraft("saddle"), false, null)
+        MountEquipment.applyReload(MountEquipment.Reloaded(mapOf(minecraft("saddle") to mapOf("pig_saddle" to listOf(saddle), "strider_saddle" to listOf(saddle))), emptyMap()))
+        try {
+            renderer.session.registries.pigVariants.add(null, MobVariant(minecraft("temperate"), mapOf("asset_id" to "minecraft:entity/pig/temperate_pig")))
+            for ((factory, use) in listOf(Pig to FarmSkins.PIG_SADDLE, Strider to StriderRenderer.SADDLE)) {
+                val mob = living(factory)
+                mob.entity.equipment[EquipmentSlots.SADDLE] = item("saddle")
+                mob.entity.hurtTime = 10
+                mob.entity.setInvisible(true)
+                val draw = mob.draws().single { it.name == MountEquipment.name(use.model, use.type, minecraft("saddle")) }
+                assertEquals(draw.overlay, OverlayTexture.NO_OVERLAY)
+            }
+        } finally {
+            MountEquipment.applyReload(MountEquipment.Reloaded(emptyMap(), emptyMap()))
+        }
+    }
+
+    fun `drowned swim tilt and pose blend by the swim amount`() {
+        val drowned = living(Drowned)
+        drowned.entity.data[Entity.POSE_DATA] = Poses.SWIMMING
+        drowned.entity::swimAmount.forceSet(0.0f)
+        drowned.entity::oldSwimAmount.forceSet(0.0f)
+        val still = drowned.draws().first()
+        assertTrue(abs(still.part("right_arm").rotation!!.x + 0.8f * PI.toFloat()) > 0.5f)
+        drowned.entity::swimAmount.forceSet(1.0f)
+        drowned.entity::oldSwimAmount.forceSet(1.0f)
+        val swimming = drowned.draws().first()
+        assertEquals(swimming.part("right_arm").rotation!!.x, EntityRenderLogic.rotlerp(1.0f, 0.0f, -0.8f * PI.toFloat()) + 0.35f * sin(0.1f * drowned.state.age), 1.0E-4f)
+    }
+
+    fun `giant keeps its arms raised while holding an item`() {
+        val giant = living(Giant)
+        giant.entity.equipment[EquipmentSlots.MAIN_HAND] = item("stick")
+        assertEquals(giant.draws().first().part("right_arm").rotation!!.y, -0.1f, 1.0E-5f)
+    }
+
+    fun `wolf collar has no hurt overlay and armor stays on an invisible wolf`() {
+        val assets = mapOf("wild" to "minecraft:entity/wolf/wolf", "tame" to "minecraft:entity/wolf/wolf_tame", "angry" to "minecraft:entity/wolf/wolf_angry")
+        renderer.session.registries.wolfVariants.add(null, WolfVariant(minecraft("pale"), mapOf("assets" to assets, "baby_assets" to assets)))
+        val wolf = living(Wolf)
+        wolf.entity.loadOwner(UUID(1, 2))
+        wolf.entity.hurtTime = 10
+        assertEquals(wolf.draws().single { it.name == WolfRenderer.COLLAR[false].name }.overlay, OverlayTexture.NO_OVERLAY)
+
+        wolf.entity.setInvisible(true)
+        wolf.entity.equipment[EquipmentSlots.BODY] = ItemStack(object : Item(minecraft("wolf_armor")) {}, components = ItemComponents(added = mapOf(
+            minecraft("equippable") to mapOf("slot" to "body", "asset_id" to "minecraft:armadillo_scute"),
+            minecraft("max_damage") to 64,
+            minecraft("damage") to 50,
+        )))
+        assertTrue(wolf.draws().any { it.name == WolfRenderer.CRACK_HIGH.name })
+    }
+
+    fun `dragon flaps with the entity flap time`() {
+        val dragon = renderer.create(EnderDragon).unsafeCast<ModelEntityRenderer<EnderDragon>>()
+        dragon.entity::oldFlap.forceSet(0.3f)
+        dragon.entity.flap = 0.3f
+        val jaw = dragon.draws(0.5f).first().part("jaw").rotation!!.x
+        assertEquals(jaw, (sin(0.3f * 2.0f * PI.toFloat()) + 1.0f) * 0.2f, 1.0E-5f)
+    }
+
+    fun `cat on a sleeping player shifts after the roll`() {
+        val t = PetAnimations.Feline.catLieTransform(1.0f, true)
+        assertEquals(t.toList(), listOf(0.4f, 0.15f, 0.1f, 90.0f, 0.15f))
+    }
+
+    fun `baby axolotl underwater walk is driven by the walk state`() {
+        val states = CreatureAnimation.AxolotlStates(AnimationState(), AnimationState(), AnimationState(), AnimationState(), AnimationState(), AnimationState())
+        states.walk.start(0)
+        val pose = ModelPose(CreatureMeshes.babyAxolotl())
+        CreatureAnimation.babyAxolotl(pose, states, 0.0f, 0.0f, 0.0f, true)
+        assertEquals(pose["top_gills"].pitch, -34.0f * deg, 1.0E-4f)
+    }
+
+    fun `shulker is drawn with the standard z offset`() {
+        val shulker = living(Shulker)
+        val m: Mat4f = shulker.draws().first().matrix
+        val det = m[0, 0] * (m[1, 1] * m[2, 2] - m[1, 2] * m[2, 1]) - m[0, 1] * (m[1, 0] * m[2, 2] - m[1, 2] * m[2, 0]) + m[0, 2] * (m[1, 0] * m[2, 1] - m[1, 1] * m[2, 0])
+        val scale = 1.0f - 1.0f / 4096.0f
+        assertEquals(abs(det), scale * scale * scale, 1.0E-6f)
+    }
+
+    fun `dying player keeps the swim tilt`() {
+        val player = renderer.create(RemotePlayerEntity).unsafeCast<LivingModelRenderer<*>>()
+        player.state.swimAmount = 1.0f
+        val placement = EntityRenderLogic.Placement(bodyRotation = 0.0f, deathTime = 5.0f)
+        val rotations = LivingModelRenderer::class.declaredMemberFunctions.single { it.name == "rotations" }.apply { isAccessible = true }
+        val actual = MMat4f().also { rotations.call(player, it, placement) }
+        val expected = MMat4f().also { EntityRenderLogic.rotations(it, placement); it.rotateXAssign(-90.0f * deg) }
+        for (row in 0 until 4) for (column in 0 until 4) assertEquals(actual[row, column], expected[row, column], 1.0E-5f)
+    }
+
+    fun `bat and baby turtle are culled cutout, the adult turtle is not`() {
+        assertTrue(living(Bat).draws().first().culled)
+        val turtle = living(Turtle)
+        assertFalse(turtle.draws().first().culled)
+        turtle.entity.data[AgeableMob.BABY] = true
+        assertTrue(turtle.draws().first().culled)
+    }
+}

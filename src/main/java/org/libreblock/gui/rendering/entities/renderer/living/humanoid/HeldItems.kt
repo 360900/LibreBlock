@@ -101,6 +101,16 @@ object HeldItems {
         matrix.rotateXAssign(PI_F)
     }
 
+    /** A witch's potion, drawn from the nose. */
+    fun witchPotion(matrix: MMat4f, pose: ModelPose) {
+        chain(matrix, pose, "nose")
+        matrix.translateAssign(Vec3f(0.0625f, 0.25f, 0.0f))
+        matrix.rotateZAssign(PI_F)
+        matrix.rotateXAssign(rad(140.0f))
+        matrix.rotateZAssign(rad(10.0f))
+        matrix.rotateXAssign(PI_F)
+    }
+
     /** A used spyglass at the head display context: root, head with its pitch clamped to −π/6..π/2, head item turn, then the eye offset. */
     fun spyglass(matrix: MMat4f, pose: ModelPose, arm: Arms) {
         val path = pose["head"].path.split('.')
@@ -177,10 +187,10 @@ object HeldItems {
     class CrossedArms(renderer: EntityRenderer<*>) {
         private val feature = ItemFeature(renderer, null, DisplayPositions.GROUND, many = false).also { renderer.features += it }
 
-        fun submit(entity: LivingEntity, base: MMat4f, pose: ModelPose) {
+        fun submit(entity: LivingEntity, base: MMat4f, pose: ModelPose, transform: (MMat4f) -> Unit = { crossedArms(it, pose) }) {
             val stack = entity.equipment[EquipmentSlots.MAIN_HAND]
             feature.stack = stack
-            if (stack != null) feature.transform = MMat4f(base).apply { crossedArms(this, pose) }
+            if (stack != null) feature.transform = MMat4f(base).apply(transform)
         }
     }
 

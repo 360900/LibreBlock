@@ -21,6 +21,7 @@ import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.sin
 import org.libreblock.data.colors.DyeColors
+import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.animal.Chicken
 import org.libreblock.data.entities.entities.animal.Cow
@@ -41,6 +42,8 @@ import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
 import org.libreblock.gui.rendering.entities.model.code.ModelDrawFeature
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HeldItems
+import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment
+import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment.submit
 import org.libreblock.gui.rendering.models.loader.ModelLoader
 
 /** An adult and a baby textured model; poses are kept per mesh. */
@@ -97,9 +100,7 @@ class FarmAnimalRenderer<E : LivingEntity>(renderer: EntitiesRenderer, entity: E
         val pose = poses[model]
         QuadrupedAnimation.animate(pose, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed)
         submitBase(model.name, model.mesh, pose, base)
-        if (entity is Pig && !state.baby && !state.invisible && entity.isSaddled) {
-            submit(FarmSkins.PIG_SADDLE.name, FarmSkins.PIG_SADDLE.mesh, pose, base)
-        }
+        if (entity is Pig && !state.baby) for (draw in MountEquipment.draws(entity.equipment[EquipmentSlots.SADDLE], FarmSkins.PIG_SADDLE, entity.session.registries, start = 0)) submit(draw, FarmSkins.PIG_SADDLE.mesh, pose, base)
     }
 }
 
@@ -265,7 +266,7 @@ object FarmSkins {
     /** Skins by synced variant (data/synced-registries 5.7): the model type selects the adult mesh, babies use the normal baby mesh. */
     val COW_SKINS = AgedSkin.variants({ it.cowVariants }) { AgedSkin.of("cow_${it.model}", COWS[it.model] ?: COW, BABY_COW, it) }
     val PIG_SKINS = AgedSkin.variants({ it.pigVariants }) { AgedSkin.of("pig_${it.model}", if (it.model == "cold") COLD_PIG else PIG, BABY_PIG, it) }
-    val PIG_SADDLE = Textured("pig_saddle", FarmMeshes.pig(g = 0.5f), "equipment/pig_saddle/saddle")
+    val PIG_SADDLE = MountEquipment.Use("pig_saddle", "pig_saddle", FarmMeshes.pig(g = 0.5f))
     val CHICKEN_SKINS = AgedSkin.variants({ it.chickenVariants }) { AgedSkin.of("chicken_${it.model}", if (it.model == "cold") COLD_CHICKEN else CHICKEN, BABY_CHICKEN, it) }
     val MOOSHROOM = Mooshroom.MooshroomVariants.VALUES.associateWith {
         val name = it.name.lowercase()
@@ -280,7 +281,7 @@ object FarmSkins {
 
     val COW_FACTORY = Factory<Cow>(Cow.identifier, extra = COW_SKINS::register) { renderer, entity -> FarmAnimalRenderer(renderer, entity) { cow(it) } }
     val MOOSHROOM_FACTORY = Factory<Mooshroom>(Mooshroom.identifier, { MOOSHROOM.values.flatMap { it.models } }) { renderer, entity -> MooshroomRenderer(renderer, entity) }
-    val PIG_FACTORY = Factory<Pig>(Pig.identifier, { listOf(PIG_SADDLE) }, PIG_SKINS::register) { renderer, entity -> FarmAnimalRenderer(renderer, entity) { pig(it) } }
+    val PIG_FACTORY = Factory<Pig>(Pig.identifier, extra = { PIG_SKINS.register(it); MountEquipment.register(it, listOf(PIG_SADDLE)) }) { renderer, entity -> FarmAnimalRenderer(renderer, entity) { pig(it) } }
     val SHEEP_FACTORY = Factory<Sheep>(Sheep.identifier, { SheepRenderer.SHEEP.models + SheepRenderer.WOOL.models + SheepRenderer.UNDERCOAT }) { renderer, entity -> SheepRenderer(renderer, entity) }
     val CHICKEN_FACTORY = Factory<Chicken>(Chicken.identifier, extra = CHICKEN_SKINS::register) { renderer, entity -> ChickenRenderer(renderer, entity) }
 }

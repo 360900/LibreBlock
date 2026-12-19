@@ -83,8 +83,8 @@ open class PlayerRenderer<E : PlayerEntity>(renderer: EntitiesRenderer, entity: 
 
     override fun rotations(matrix: MMat4f, placement: EntityRenderLogic.Placement) {
         EntityRenderLogic.rotations(matrix, placement)
-        if (placement.deathTime > 0.0f || placement.sleeping || placement.autoSpin) return
         if (state.fallFlying) {
+            if (placement.autoSpin) return
             val vel = entity.physics.velocity
             val front = entity.renderInfo.rotation.front
             PlayerMeshes.fallFlying(matrix, PlayerMeshes.flyingScale(flyingTicks + state.partial), state.headPitch, PlayerMeshes.flyingYaw(vel.x.toFloat(), vel.z.toFloat(), front.x, front.z))

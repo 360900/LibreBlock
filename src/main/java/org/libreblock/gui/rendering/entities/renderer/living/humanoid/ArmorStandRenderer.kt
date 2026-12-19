@@ -15,7 +15,6 @@ package org.libreblock.gui.rendering.entities.renderer.living.humanoid
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
-import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
 import org.libreblock.data.entities.entities.monster.Giant
 import org.libreblock.data.entities.entities.player.Arms
@@ -120,7 +119,7 @@ class GiantRenderer(renderer: EntitiesRenderer, entity: Giant) : LivingModelRend
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
         HumanoidAnimation.setup(pose, state, bob = false)
-        HumanoidAnimation.zombieArms(pose, false, entity.equipment[EquipmentSlots.MAIN_HAND] == null, state.swing)
+        HumanoidAnimation.zombieArms(pose, false, true, state.swing)
         HumanoidAnimation.bob(pose, Arms.RIGHT, state.age)
         HumanoidAnimation.bob(pose, Arms.LEFT, state.age)
         submitBase(MODEL.name, MODEL.mesh, pose, base)

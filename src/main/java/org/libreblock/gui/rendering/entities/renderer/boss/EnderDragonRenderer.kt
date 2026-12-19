@@ -19,6 +19,7 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.entities.entities.boss.enderdragon.EndCrystal
 import org.libreblock.data.entities.entities.boss.enderdragon.EnderDragon
+import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.OverlayTexture
@@ -35,7 +36,6 @@ import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import kotlin.math.PI
 import kotlin.math.floor
-import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
@@ -46,17 +46,10 @@ class EnderDragonRenderer(renderer: EntitiesRenderer, entity: EnderDragon) : Mod
     private val rays = RaysFeature(this).register()
     private val healing = BeamFeature(this, BeamRegister.CRYSTAL, false).register()
     private val pose = ModelPose(EnderDragonModel.MESH)
-    private val flight = EnderDragonModel.Flight()
-    private var lastAge = -1
+    private val flight = EntityFlight(entity)
 
     override fun submit(base: MMat4f) {
         val dying = entity.health <= 0.0 || entity.phase == EnderDragon.DragonPhases.DEATH
-        if (entity.age != lastAge) {
-            lastAge = entity.age
-            val vel = entity.physics.velocity
-            flight.tickFlap(dying, EnderDragonModel.sitting(entity.phase.ordinal), entity.hasAi, hypot(vel.x, vel.z), vel.y)
-            if (!dying && entity.hasAi) flight.record(entity.renderInfo.position.y, entity.renderInfo.rotation.yaw)
-        }
         val p = if (dying) 0.0f else partial
         pose.reset()
         EnderDragonModel.animate(pose, flight.flap(p), flight, p, entity.phase.ordinal, entity.podiumDistanceSquared())
@@ -93,6 +86,13 @@ class EnderDragonRenderer(renderer: EntitiesRenderer, entity: EnderDragon) : Mod
         val matrix = MMat4f(base)
         val length = EndCrystalRenderer.tube(matrix, (to.x - from.x).toFloat(), (to.y + h - from.y).toFloat(), (to.z - from.z).toFloat())
         return EndCrystalRenderer.beamVertices(matrix.unsafe, length, age)
+    }
+
+    /** The dragon's own flap time and (Y, yaw) history as the model's flight input. */
+    class EntityFlight(private val dragon: EnderDragon) : EnderDragonModel.Flight {
+        override fun y(k: Int, partial: Float) = dragon.historyY(k, partial)
+        override fun yaw(k: Int, partial: Float) = dragon.historyYaw(k, partial)
+        override fun flap(partial: Float) = EntityAngles.lerp(partial, dragon.oldFlap, dragon.flap)
     }
 
     companion object {

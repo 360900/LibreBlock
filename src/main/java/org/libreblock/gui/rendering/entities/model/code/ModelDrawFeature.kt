@@ -47,7 +47,7 @@ class ModelDrawFeature(renderer: EntityRenderer<*>, val layer: EntityLayer = Ent
     class Draw(
         val name: ResourceLocation, val definition: BlockEntityModel, val poses: PoseMap, val matrix: Mat4f, val tint: RGBColor, val light: LightLevel, val alpha: Float = 1.0f, val mode: Mode = Mode.DRAW, val overlay: Int = OverlayTexture.NO_OVERLAY,
         val glint: Int = 0, val texture: SkeletalInstance.TextureOverride? = null, val decal: Boolean = false, outline: Boolean = true, val dissolve: SkeletalInstance.TextureOverride? = null,
-        val swirl: Vec2f? = null, val scroll: Vec2f? = null, val order: Int = 0, val eyes: Boolean = false, val emissive: Boolean = false,
+        val swirl: Vec2f? = null, val scroll: Vec2f? = null, val order: Int = 0, val eyes: Boolean = false, val emissive: Boolean = false, val culled: Boolean = false,
     ) {
         val separate = separate(mode, glint)
         val outline = outline && !separate
@@ -169,7 +169,7 @@ class ModelDrawFeature(renderer: EntityRenderer<*>, val layer: EntityLayer = Ent
             for (draw in draws) {
                 val instance = instance(draw, used) ?: continue
                 when (draw.mode) {
-                    Mode.DRAW -> instance.draw(draw.light, draw.tint, translucent, draw.alpha, draw.overlay, draw.glint, draw.texture, draw.decal, draw.dissolve, draw.swirl, draw.scroll, draw.eyes, draw.emissive)
+                    Mode.DRAW -> instance.draw(draw.light, draw.tint, translucent, draw.alpha, draw.overlay, draw.glint, draw.texture, draw.decal, draw.dissolve, draw.swirl, draw.scroll, draw.eyes, draw.emissive, draw.culled)
                     Mode.OUTLINE -> Unit
                     Mode.DEPTH -> {
                         if (!masked) drawDepth(instance, draw)

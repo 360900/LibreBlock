@@ -31,6 +31,9 @@ object EntityRenderLogic {
     const val NAME_TAG_STEP = 9 * 1.15f * 0.025f
     const val INVISIBLE_TINT = 654311423
 
+    /** The standard Z-offset layering bias of every pass drawn over another, such as equipment, wolf armor cracks and the shulker. */
+    const val Z_OFFSET = 1.0f
+
     fun rad(degrees: Float) = Math.toRadians(degrees.toDouble()).toFloat()
     fun deg(radians: Float) = Math.toDegrees(radians.toDouble()).toFloat()
 

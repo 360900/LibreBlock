@@ -19,6 +19,7 @@ import org.libreblock.data.entities.entities.monster.ZombieVillager
 import org.libreblock.data.entities.entities.monster.raid.Witch
 import org.libreblock.data.entities.entities.npc.villager.Villager
 import org.libreblock.data.entities.entities.npc.villager.WanderingTrader
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Factory
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Textured
@@ -164,14 +165,18 @@ class ZombieVillagerRenderer(renderer: EntitiesRenderer, entity: ZombieVillager)
 /** Behavior 102: witch. */
 class WitchRenderer(renderer: EntitiesRenderer, entity: Witch) : LivingModelRenderer<Witch>(renderer, entity) {
     private val pose = ModelPose(MODEL.mesh)
+    private val item = HeldItems.CrossedArms(this)
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
-        val holding = entity.equipment[EquipmentSlots.MAIN_HAND] != null || entity.isDrinkingPotion
+        val main = entity.equipment[EquipmentSlots.MAIN_HAND]
+        val holding = main != null || entity.isDrinkingPotion
         VillagerAnimation.witch(pose, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed, state.age, entity.id ?: 0, holding)
         submitBase(MODEL.name, MODEL.mesh, pose, base)
+        if (main?.item?.identifier == POTION) item.submit(entity, base, pose) { HeldItems.witchPotion(it, pose) } else item.submit(entity, base, pose)
     }
 
     companion object {
+        private val POTION = minecraft("potion")
         val MODEL = Textured("witch", HumanoidMeshes.witch(), "witch/witch")
         val WITCH = Factory<Witch>(Witch.identifier, { listOf(MODEL) }) { renderer, entity -> WitchRenderer(renderer, entity) }
     }

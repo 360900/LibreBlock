@@ -38,23 +38,24 @@ import org.libreblock.gui.rendering.skeletal.SkeletalManager
  */
 class PaintingRenderer(renderer: EntitiesRenderer, entity: Painting) : ModelEntityRenderer<Painting>(renderer, entity) {
     override val showsName get() = entity.motif != null
-    private var pose: ModelPose? = null
+    private var poses: List<ModelPose>? = null
 
     override fun submit(base: MMat4f) {
         val motif = entity.motif ?: return
         val model = model(motif)
-        val pose = this.pose?.takeIf { it.model === model.mesh } ?: ModelPose(model.mesh).also { this.pose = it }
+        val poses = this.poses?.takeIf { it.first().model === model.meshes.first() } ?: model.meshes.map(::ModelPose).also { this.poses = it }
         val matrix = transform(layer(base, FORWARD), entity.direction)
-        if (!cells(motif.width, motif.height)) return submit(model.name, model.mesh, pose, matrix)
         val world = entity.session.world
-        for (j in 0 until motif.height) for (i in 0 until motif.width) {
+        for ((page, pose) in poses.withIndex()) for (index in cells(page, motif.width, motif.height)) {
+            val i = index % motif.width
+            val j = index / motif.width
             for (name in pose.names) pose[name].visible = name == EntityMesh.ROOT || name == cell(i, j)
             val light = world.getLight(SpriteEntityLogic.Painting.light(entity.physics.position, entity.direction, i, j, motif.width, motif.height))
-            submit(model.name, model.mesh, pose, matrix, light = light)
+            submit(model.names[page], model.meshes[page], pose, matrix, light = light)
         }
     }
 
-    class Model(val name: ResourceLocation, val mesh: BlockEntityModel)
+    class Model(val names: List<ResourceLocation>, val meshes: List<BlockEntityModel>)
 
     companion object {
         /** The forward Z offset of the painting's solid draw (rendering/shaders-core 5). */
@@ -64,8 +65,13 @@ class PaintingRenderer(renderer: EntitiesRenderer, entity: Painting) : ModelEnti
 
         fun cell(i: Int, j: Int) = "cell_${i}_$j"
 
-        /** Whether each cell gets a part of its own: the skeletal transforms hold the root and at most 63 cells, every vanilla variant included. */
-        fun cells(width: Int, height: Int) = width * height < SkeletalManager.MAX_TRANSFORMS
+        /** The cells of one mesh: the skeletal transforms hold the root and at most this many cells. */
+        const val PAGE = SkeletalManager.MAX_TRANSFORMS - 1
+
+        fun pages(width: Int, height: Int) = (width * height + PAGE - 1) / PAGE
+
+        /** The row-major indices of the cells of mesh [page]. */
+        fun cells(page: Int, width: Int, height: Int) = page * PAGE until minOf((page + 1) * PAGE, width * height)
 
         private fun cube(texture: ResourceLocation, size: Vec2i, u: Int, v: Int, x: Number, y: Number, z: Number, w: Number, h: Number, d: Number, face: Directions) =
             ModelCube(texture, size, Vec2i(u, v), Vec3f(x.toFloat(), y.toFloat(), z.toFloat()), Vec3f(w.toFloat(), h.toFloat(), d.toFloat()), faces = setOf(face))
@@ -73,17 +79,15 @@ class PaintingRenderer(renderer: EntitiesRenderer, entity: Painting) : ModelEnti
         /**
          * The cells of a [width] by [height] painting in model pixels (X and Y flipped by [transform]): cell (i, j) holds its part of the [front]
          * sprite facing −Z, the whole back sprite facing +Z, and on the outer cells the top, bottom and side strips spanning the painting's depth.
-         * A larger painting is one front and one back quad on the root, drawn with the entity light.
+         * A painting of more cells than [PAGE] is split into several meshes, [page] selecting one.
          */
-        fun mesh(width: Int, height: Int, front: ResourceLocation = EntityMesh.PLACEHOLDER): BlockEntityModel {
+        fun mesh(width: Int, height: Int, front: ResourceLocation = EntityMesh.PLACEHOLDER, page: Int = 0): BlockEntityModel {
             val frontSize = Vec2i(width * 16, height * 16)
-            if (!cells(width, height)) return BlockEntityModel(mapOf(EntityMesh.ROOT to ModelPart(cubes = listOf(
-                cube(front, frontSize, 0, 0, -width * 8, -height * 8, -0.5f, width * 16, height * 16, 0, Directions.NORTH),
-                cube(BACK, frontSize, -width * 16, 0, -width * 8, -height * 8, 0.5f, width * 16, height * 16, 0, Directions.SOUTH),
-            ))))
             val backSize = Vec2i(16, 16)
             val cells = LinkedHashMap<String, ModelPart>()
-            for (j in 0 until height) for (i in 0 until width) {
+            for (index in cells(page, width, height)) {
+                val i = index % width
+                val j = index / width
                 val x = width * 8 - 16 * (i + 1)
                 val y = height * 8 - 16 * (j + 1)
                 val cubes = ArrayList<ModelCube>(6)
@@ -107,12 +111,14 @@ class PaintingRenderer(renderer: EntitiesRenderer, entity: Painting) : ModelEnti
         fun model(motif: Motif): Model = synchronized(MODELS) {
             MODELS.getOrPut(motif) {
                 val front = ResourceLocation(motif.asset.namespace, "painting/${motif.asset.path}")
-                Model(EntityModels.name("painting_${motif.width}x${motif.height}", "${front.namespace}/${front.path}"), mesh(motif.width, motif.height, front))
+                val pages = 0 until pages(motif.width, motif.height)
+                val names = pages.map { EntityModels.name("painting_${motif.width}x${motif.height}" + if (it == 0) "" else "_$it", "${front.namespace}/${front.path}") }
+                Model(names, pages.map { mesh(motif.width, motif.height, front, it) })
             }
         }
 
         private fun register(loader: ModelLoader) {
-            for (motif in loader.context.requireSession().registries.motif) model(motif).let { EntityModels.register(loader, it.name, it.mesh) }
+            for (motif in loader.context.requireSession().registries.motif) model(motif).let { for ((name, mesh) in it.names.zip(it.meshes)) EntityModels.register(loader, name, mesh) }
         }
 
         val FACTORY = Factory<Painting>(Painting.identifier, extra = ::register) { r, e -> PaintingRenderer(r, e) }

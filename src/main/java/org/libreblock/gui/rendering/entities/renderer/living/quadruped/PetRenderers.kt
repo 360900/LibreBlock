@@ -41,6 +41,7 @@ import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.feature.block.BlockFeature
+import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Factory
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Textured
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
@@ -51,6 +52,7 @@ import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HeldItems
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HumanoidArmor
 import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment
 import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment.submit
+import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 
 /** Behavior 64 and 134: rabbit renderer. */
 class RabbitRenderer(renderer: EntitiesRenderer, entity: Rabbit) : QuadrupedRenderer<Rabbit>(renderer, entity) {
@@ -94,10 +96,10 @@ class WolfRenderer(renderer: EntitiesRenderer, entity: Wolf) : QuadrupedRenderer
         val shake = EntityAngles.lerp(state.partial, entity.oldShake, entity.shake)
         PetAnimations.Wolf.animate(pose, state.baby, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed, state.ageScale, angry, entity.isSitting, entity.tailAngle, entity.headRoll(state.partial), shake)
         submitBase(model.name, model.mesh, pose, base, PetAnimations.Wolf.wetTint(entity.wetShade(state.partial)))
-        if (!state.baby && !state.invisible) armor(pose, base)
+        if (!state.baby) armor(pose, base)
         if (entity.isTamed && !state.invisible) {
             val collar = COLLAR[state.baby]
-            submit(collar.name, collar.mesh, pose, base, entity.collarColor, overlay = layerOverlay, order = 1)
+            submit(collar.name, collar.mesh, pose, base, entity.collarColor, order = 1)
         }
     }
 
@@ -108,7 +110,7 @@ class WolfRenderer(renderer: EntitiesRenderer, entity: Wolf) : QuadrupedRenderer
         val draws = MountEquipment.draws(stack, ARMOR, entity.session.registries, asset)
         for (draw in draws) submit(draw, ARMOR.mesh, pose, base)
         val crack = crack(stack) ?: return
-        submit(crack.name, crack.mesh, pose, layer(base, MountEquipment.Z_OFFSET), ChatColors.WHITE.rgb(), order = draws.lastOrNull()?.order?.plus(1) ?: 1)
+        submit(crack.name, crack.mesh, pose, layer(base, EntityRenderLogic.Z_OFFSET), ChatColors.WHITE.rgb(), order = draws.lastOrNull()?.order?.plus(1) ?: 1)
     }
 
     companion object {
@@ -165,6 +167,7 @@ class CatRenderer(renderer: EntitiesRenderer, entity: Cat) : QuadrupedRenderer<C
             val t = PetAnimations.Feline.catLieTransform(l, entity.lyingOnSleepingPlayer)
             matrix.translateAssign(Vec3f(t[0], t[1], t[2]))
             matrix.rotateZAssign(t[3] * DEG)
+            if (t[4] != 0.0f) matrix.translateAssign(Vec3f(t[4], 0.0f, 0.0f))
         }
     }
 
@@ -216,6 +219,7 @@ class OcelotRenderer(renderer: EntitiesRenderer, entity: Ocelot) : QuadrupedRend
 /** Behaviors 92 and 136: fox renderer. */
 class FoxRenderer(renderer: EntitiesRenderer, entity: Fox) : QuadrupedRenderer<Fox>(renderer, entity) {
     private val poses = PoseCache()
+    private val item = ItemFeature(this, null, DisplayPositions.GROUND, many = false).register()
 
     override fun rotations(matrix: MMat4f, placement: EntityRenderLogic.Placement) {
         super.rotations(matrix, placement)
@@ -231,12 +235,16 @@ class FoxRenderer(renderer: EntitiesRenderer, entity: Fox) : QuadrupedRenderer<F
         }
         val model = skin[state.baby]
         val pose = poses[model]
+        val roll = entity.headRoll(state.partial)
         PetAnimations.Fox.animate(
             pose, state.baby, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed, state.age, state.ageScale,
-            entity.headRoll(state.partial), EntityAngles.lerp(state.partial, entity.oldCrouch, entity.crouch), entity.isSneaking, entity.isSleeping, entity.isSitting, entity.isPouncing,
+            roll, EntityAngles.lerp(state.partial, entity.oldCrouch, entity.crouch), entity.isSneaking, entity.isSleeping, entity.isSitting, entity.isPouncing,
             faceplanted = entity.isFaceplanted, faceplant = faceplant(model.mesh),
         )
         submitBase(model.name, model.mesh, pose, base)
+        val stack = entity.equipment[EquipmentSlots.MAIN_HAND]
+        item.stack = stack
+        if (stack != null) item.transform = itemTransform(MMat4f(base), pose["head"], state.baby, entity.isSleeping, roll, state.headYaw, state.headPitch)
     }
 
     companion object {
@@ -247,6 +255,25 @@ class FoxRenderer(renderer: EntitiesRenderer, entity: Fox) : QuadrupedRenderer<F
 
         /** One faceplant counter per fox model, shared by every fox drawn with that model. */
         private fun faceplant(model: BlockEntityModel) = FACEPLANTS.getOrPut(model) { PetAnimations.Fox.FaceplantCounter() }
+
+        /** The held item at the head pivot: baby scale, head roll, yaw and pitch, the awake or sleeping offset, then X 90 and, sleeping, Z 90 degrees. */
+        fun itemTransform(matrix: MMat4f, head: ModelPose.Part, baby: Boolean, sleeping: Boolean, roll: Float, headYaw: Float, headPitch: Float) = matrix.apply {
+            translateAssign(Vec3f(head.x / 16.0f, head.y / 16.0f, head.z / 16.0f))
+            if (baby) scaleAssign(Vec3f(0.75f))
+            rotateZAssign(roll)
+            rotateYAssign(headYaw * DEG)
+            rotateXAssign(headPitch * DEG)
+            translateAssign(
+                when {
+                    sleeping && baby -> Vec3f(0.4f, 0.26f, 0.15f)
+                    sleeping -> Vec3f(0.46f, 0.26f, 0.22f)
+                    baby -> Vec3f(0.06f, 0.26f, -0.5f)
+                    else -> Vec3f(0.06f, 0.27f, -0.5f)
+                }
+            )
+            rotateXAssign(90.0f * DEG)
+            if (sleeping) rotateZAssign(90.0f * DEG)
+        }
 
         private fun skin(name: String) = AgedSkin(Textured("fox", ADULT, "fox/$name"), Textured("baby_fox", BABY, "fox/${name}_baby"))
         val RED = skin("fox")
@@ -339,9 +366,7 @@ class StriderRenderer(renderer: EntitiesRenderer, entity: Strider) : QuadrupedRe
         val pose = poses[model]
         PetAnimations.strider(pose, state.baby, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed, state.age, entity.attachment.passengers.isNotEmpty())
         submitBase(model.name, model.mesh, pose, base)
-        if (!state.baby && !state.invisible && entity.isSaddled) {
-            submit(SADDLE.name, SADDLE.mesh, pose, base)
-        }
+        if (!state.baby) for (draw in MountEquipment.draws(entity.equipment[EquipmentSlots.SADDLE], SADDLE, entity.session.registries, start = 0)) submit(draw, SADDLE.mesh, pose, base)
     }
 
     companion object {
@@ -349,8 +374,8 @@ class StriderRenderer(renderer: EntitiesRenderer, entity: Strider) : QuadrupedRe
         private val BABY = PetMeshes.babyStrider()
         val WARM = AgedSkin(Textured("strider", ADULT, "strider/strider"), Textured("baby_strider", BABY, "strider/strider_baby"))
         val COLD = AgedSkin(Textured("strider", ADULT, "strider/strider_cold"), Textured("baby_strider", BABY, "strider/strider_cold_baby"))
-        val SADDLE = Textured("strider_saddle", PetMeshes.strider(), "equipment/strider_saddle/saddle")
-        val FACTORY = Factory<Strider>(Strider.identifier, { WARM.models + COLD.models + SADDLE }) { r, e -> StriderRenderer(r, e) }
+        val SADDLE = MountEquipment.Use("strider_saddle", "strider_saddle", PetMeshes.strider())
+        val FACTORY = Factory<Strider>(Strider.identifier, { WARM.models + COLD.models }, { MountEquipment.register(it, listOf(SADDLE)) }) { r, e -> StriderRenderer(r, e) }
     }
 }
 

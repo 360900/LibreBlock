@@ -28,6 +28,7 @@ import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.chunk.entities.model.ModelCube
 import org.libreblock.gui.rendering.chunk.entities.model.ModelPart
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh.find
+import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
 import org.libreblock.gui.rendering.entities.model.code.EquipmentLayers
 import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
@@ -399,9 +400,9 @@ class HumanoidLayersTest {
 
     @Test
     fun `equipment passes use the standard Z offset layering`() {
-        assertEquals(1.0f, MountEquipment.Z_OFFSET)
+        assertEquals(1.0f, EntityRenderLogic.Z_OFFSET)
         val camera = Vec3f(3, 4, 5)
-        val layered = CameraUtil.layering(MountEquipment.Z_OFFSET, camera) * Vec3f(3.0f, 4.0f, 5.0f + 4096.0f)
+        val layered = CameraUtil.layering(EntityRenderLogic.Z_OFFSET, camera) * Vec3f(3.0f, 4.0f, 5.0f + 4096.0f)
         assertEquals(5.0f + 4095.0f, layered.z, 1e-3f)
         assertEquals(3.0f, layered.x, 1e-4f)
     }

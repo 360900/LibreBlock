@@ -269,14 +269,13 @@ object CreatureAnimation {
         val idleWater: TrackerState,
         val idleFloorWater: TrackerState,
         val playDead: TrackerState,
-        val walkUnderwater: TrackerState,
     )
 
-    /** The baby axolotl; the walk state drives the floor walk on land and the underwater walk state drives underwater. */
+    /** The baby axolotl; the walk state drives the floor walk on land and the underwater walk. */
     fun babyAxolotl(pose: ModelPose, states: AxolotlStates, age: Float, p: Float, v: Float, inWater: Boolean) {
         if (states.walk.started && !inWater) BABY_AXOLOTL_WALK_FLOOR.walk(pose, p, v, 15.0f, 30.0f)
         BABY_AXOLOTL_SWIM.apply(pose, states.swim, age)
-        BABY_AXOLOTL_WALK_WATER.apply(pose, states.walkUnderwater, age)
+        BABY_AXOLOTL_WALK_WATER.apply(pose, states.walk, age)
         BABY_AXOLOTL_IDLE_FLOOR.apply(pose, states.idleFloor, age)
         BABY_AXOLOTL_IDLE_WATER.apply(pose, states.idleWater, age)
         BABY_AXOLOTL_IDLE_FLOOR_WATER.apply(pose, states.idleFloorWater, age)

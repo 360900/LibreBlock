@@ -37,6 +37,8 @@ data class ModelCube(
     val vScale: Float = 1.0f,
     /** Inflation per axis, replacing [inflate] when set. */
     val inflateAxes: Vec3f? = null,
+    /** The normal of every face, replacing the face direction when set. */
+    val normal: Vec3f? = null,
 ) {
     fun quads(): List<ModelQuad> {
         val grow = inflateAxes ?: Vec3f(inflate)
@@ -102,7 +104,7 @@ data class ModelCube(
             }
             if (area <= 0.0f) continue
 
-            val normal = MVec3f(direction.vectorf)
+            val normal = MVec3f(this.normal ?: direction.vectorf)
             if (mirror) {
                 swap(positions, uvs, 0, 3)
                 swap(positions, uvs, 1, 2)

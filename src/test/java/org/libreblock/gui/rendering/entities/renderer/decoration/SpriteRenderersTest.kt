@@ -22,14 +22,14 @@ import org.libreblock.gui.rendering.entities.model.code.EntityMesh
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh.find
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
+import org.libreblock.gui.rendering.skeletal.SkeletalManager
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** Dragon fireball, experience orb and fishing bobber quads and the fishing line of rendering/entity-models behaviors 83 and 84. */
+/** Dragon fireball, experience orb and fishing bobber quads, the fishing line and painting meshes. */
 class SpriteRenderersTest {
 
     private fun assertClose(expected: Double, actual: Double) = assertEquals(expected, actual, 1e-6)
@@ -45,6 +45,14 @@ class SpriteRenderersTest {
         assertEquals(-8.0f, xs.min()); assertEquals(8.0f, xs.max())
         assertEquals(-12.0f, ys.min()); assertEquals(4.0f, ys.max())
         assertEquals(0.0f, quad.uvs.min()); assertEquals(1.0f, quad.uvs.max())
+    }
+
+    /** The sprite quads have the normal (0, 1, 0) in the billboard frame. */
+    @Test
+    fun quadNormalIsUpInTheBillboardFrame() {
+        val normal = SpriteQuad.mesh(64, 64, 0, 0, -0.5f, -0.25f).find("root")!!.cubes.single().quads().single().normal
+        val turned = SpriteQuad.billboard(MMat4f(), 1.0f, 180.0f, 0.0f) * Vec4f(normal.x, normal.y, normal.z, 0.0f)
+        assertClose(0.0f, turned.x); assertClose(1.0f, turned.y); assertClose(0.0f, turned.z)
     }
 
     @Test
@@ -150,17 +158,17 @@ class SpriteRenderersTest {
     }
 
     @Test
-    fun paintingsBeyondTheTransformLimitAreOneQuadEachSide() {
-        assertTrue(PaintingRenderer.cells(4, 4))
-        assertTrue(PaintingRenderer.cells(7, 9))
-        assertFalse(PaintingRenderer.cells(8, 8))
-        val root = PaintingRenderer.mesh(16, 16).find(EntityMesh.ROOT)!!
-        assertTrue(root.children.isEmpty())
-        val (front, back) = root.cubes.map { it.quads().single() }
-        assertEquals(Directions.NORTH, front.direction); assertEquals(Directions.SOUTH, back.direction)
-        assertEquals(setOf(-128.0f, 128.0f), front.vertices().map { it[0] * 16.0f }.toSet())
-        assertEquals(setOf(0.0f, 1.0f), front.vertices().map { it[3] }.toSet())
-        assertEquals(setOf(0.0f, 1.0f), back.vertices().map { it[4] }.toSet())
+    fun paintingsBeyondTheTransformLimitKeepOneCellPerBlockAcrossMeshes() {
+        assertEquals(1, PaintingRenderer.pages(7, 9))
+        assertEquals(2, PaintingRenderer.pages(8, 8))
+        assertEquals(5, PaintingRenderer.pages(16, 16))
+        val meshes = (0 until PaintingRenderer.pages(16, 16)).map { PaintingRenderer.mesh(16, 16, page = it) }
+        for (mesh in meshes) assertTrue(mesh.find(EntityMesh.ROOT)!!.children.size < SkeletalManager.MAX_TRANSFORMS)
+        for (j in 0 until 16) for (i in 0 until 16) {
+            val cubes = meshes.mapNotNull { it.find(PaintingRenderer.cell(i, j)) }.single().cubes
+            val strips = (if (j == 15) 1 else 0) + (if (j == 0) 1 else 0) + (if (i == 15) 1 else 0) + (if (i == 0) 1 else 0)
+            assertEquals(2 + strips, cubes.size)
+        }
     }
 
     @Test

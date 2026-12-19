@@ -692,7 +692,7 @@ class ShulkerRenderer(renderer: EntitiesRenderer, entity: Shulker) : LivingModel
         val peek = lerp(state.partial, entity.oldPeekAmount, entity.peekAmount)
         MonsterAnimation.shulker(pose, peek, state.age, headYaw, state.headPitch)
         val model = colorModel(entity)
-        submitBase(model.name, model.mesh, pose, base)
+        submitBase(model.name, model.mesh, pose, layer(base, EntityRenderLogic.Z_OFFSET))
     }
 
     /** The span from the render start to the current block, both bottom centres lifted by half the type height and grown by half the type size. */

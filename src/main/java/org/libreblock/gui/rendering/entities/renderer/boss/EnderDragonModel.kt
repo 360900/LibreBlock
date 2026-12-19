@@ -21,7 +21,6 @@ import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
-import kotlin.math.pow
 import kotlin.math.sin
 
 /** The ender dragon mesh, flight history and animation (rendering/entity-models behaviors 69 and 103). */
@@ -87,48 +86,11 @@ object EnderDragonModel {
 
     fun sitting(phase: Int) = phase in SITTING
 
-    /** The flap time and the 64-sample ring of (Y, yaw) records of behavior 103. */
-    class Flight {
-        private val ys = DoubleArray(64)
-        private val yaws = FloatArray(64)
-        private var newest = 0
-        private var recorded = false
-        var previousFlap = 0.0f
-        var flap = 0.0f
-
-        /** One dragon tick of the flap time; [horizontal] and [vertical] are the movement in blocks per tick. */
-        fun tickFlap(dying: Boolean, sitting: Boolean, ai: Boolean, horizontal: Double, vertical: Double) {
-            previousFlap = flap
-            if (dying) return
-            val speed = (0.2 / (horizontal * 10.0 + 1.0) * 2.0.pow(vertical)).toFloat()
-            flap += if (sitting) 0.1f else speed
-            if (!ai) flap = 0.5f
-        }
-
-        fun record(y: Double, yaw: Float) {
-            val wrapped = wrapDegrees(yaw)
-            if (!recorded) {
-                ys.fill(y); yaws.fill(wrapped)
-                recorded = true
-                return
-            }
-            newest = (newest + 1) and 63
-            ys[newest] = y; yaws[newest] = wrapped
-        }
-
-        private fun index(k: Int) = (newest - k) and 63
-
-        fun y(k: Int, partial: Float): Double {
-            val older = ys[index(k + 1)]
-            return older + partial * (ys[index(k)] - older)
-        }
-
-        fun yaw(k: Int, partial: Float): Float {
-            val older = yaws[index(k + 1)]
-            return older + partial * wrapDegrees(yaws[index(k)] - older)
-        }
-
-        fun flap(partial: Float) = previousFlap + partial * (flap - previousFlap)
+    /** The flap time and the (Y, yaw) history, [k] ticks back, interpolated by [partial]. */
+    interface Flight {
+        fun y(k: Int, partial: Float): Double
+        fun yaw(k: Int, partial: Float): Float
+        fun flap(partial: Float): Float
     }
 
     /** The offset g(i, S, P) in degrees; [egg] is the squared distance to the egg position centre. */

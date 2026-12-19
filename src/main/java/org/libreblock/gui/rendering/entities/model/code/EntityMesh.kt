@@ -87,8 +87,8 @@ object EntityMesh {
         private val children = LinkedHashMap<String, ModelPart>()
 
         /** A box at texture offset [u],[v] from [x],[y],[z] with size [w],[h],[d], inflated by [inflate] (the layer inflation unless given). */
-        fun box(u: Number, v: Number, x: Number, y: Number, z: Number, w: Number, h: Number, d: Number, inflate: Number = g, mirror: Boolean = false, uScale: Float = 1.0f, vScale: Float = 1.0f, faces: Set<Directions> = Directions.VALUES.toSet()) {
-            cubes += ModelCube(PLACEHOLDER, textureSize, Vec2i(u.toInt(), v.toInt()), Vec3f(x.toFloat(), y.toFloat(), z.toFloat()), Vec3f(w.toFloat(), h.toFloat(), d.toFloat()), inflate.toFloat(), mirror, faces, uScale = uScale, vScale = vScale)
+        fun box(u: Number, v: Number, x: Number, y: Number, z: Number, w: Number, h: Number, d: Number, inflate: Number = g, mirror: Boolean = false, uScale: Float = 1.0f, vScale: Float = 1.0f, faces: Set<Directions> = Directions.VALUES.toSet(), normal: Vec3f? = null) {
+            cubes += ModelCube(PLACEHOLDER, textureSize, Vec2i(u.toInt(), v.toInt()), Vec3f(x.toFloat(), y.toFloat(), z.toFloat()), Vec3f(w.toFloat(), h.toFloat(), d.toFloat()), inflate.toFloat(), mirror, faces, uScale = uScale, vScale = vScale, normal = normal)
         }
 
         /** A box with a separate inflation per axis. */
