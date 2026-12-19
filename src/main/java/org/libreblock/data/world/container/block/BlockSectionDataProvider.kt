@@ -172,12 +172,14 @@ class BlockSectionDataProvider(
         if (emptyOverride) {
             if (value == null) return null
             val fluid = fluidCount
-            super.unsafeSet(position, value)
-            emptyOverride = false
-            recalculate()
-            setCount(1)
-            fluidCount = if (value.isFluid()) fluid + 1 else fluid
-            return null
+            val previous = super.unsafeSet(position, value)
+            if (previous == null) {
+                emptyOverride = false
+                recalculate()
+                setCount(1)
+            }
+            fluidCount = fluid + (if (value.isFluid()) 1 else 0) - (if (previous.isFluid()) 1 else 0)
+            return previous
         }
         val nonAir = count
         val previous = super.unsafeSet(position, value)

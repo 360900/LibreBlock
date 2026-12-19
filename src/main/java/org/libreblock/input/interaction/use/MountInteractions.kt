@@ -57,7 +57,7 @@ class MountInteractions(private val use: UseHandler, private val entities: Entit
     private fun consume(mount: AgeableMob, hand: Hands, stack: ItemStack) {
         if (mount !is AbstractNautilus || !tagged(NAUTILUS_BUCKET_FOOD, stack)) {
             shrink(hand, stack)
-            return use.remainder(hand, stack)
+            return use.remainder(hand, stack, true)
         }
         val bucket = session.registries.item[WATER_BUCKET]?.let { ItemStack(it, 1) } ?: return
         inventory[hand] = ItemBehaviorHelpers.filledResult(stack, bucket, player.abilities.infiniteMaterials, PlayerInventoryOps(inventory), use.predictions::swingMainHand)

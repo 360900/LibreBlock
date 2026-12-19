@@ -57,6 +57,7 @@ import org.libreblock.input.interaction.use.EntityInteractions
 import org.libreblock.input.interaction.use.UseHandler.Results
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
@@ -560,6 +561,21 @@ class EntityInteractionsIT {
         val bogged: Entity = setup.spawn("bogged", 12)
         bogged.set("BOGGED_SHEARED", true)
         assertEquals(setup.interact(bogged), Results.PASS)
+    }
+
+    fun `feeding adds the use remainder of a stack that does not run out`() {
+        val setup = setup()
+        val cow: AgeableMob = setup.spawn("cow")
+        cow.baby()
+        val bowl = mapOf("use_remainder" to ItemStackTemplate(registries.item.getId(registries.item[minecraft("bowl")]!!), 1, ItemComponents.EMPTY))
+        setup.hold("wheat", 2, components = bowl)
+        assertEquals(setup.interact(cow), Results.SUCCESS)
+        assertEquals(setup.hand!!.count, 1)
+        assertEquals(setup.count("bowl"), 1)
+
+        assertEquals(setup.interact(cow), Results.SUCCESS)
+        assertEquals(setup.hand!!.item.identifier, minecraft("bowl"))
+        assertEquals(setup.count("bowl"), 2)
     }
 
     fun `milking cows`() {

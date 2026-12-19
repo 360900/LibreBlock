@@ -253,14 +253,14 @@ class UseHandler(
         }
     }
 
-    /** `minecraft:use_remainder` of the pre-use [stack] once its count shrank (block/client-prediction 20.4 and 21.4). */
-    internal fun remainder(hand: Hands, stack: ItemStack) {
+    /** `minecraft:use_remainder` of the pre-use [stack] once its count shrank; an [extra] remainder of a stack that did not run out is inserted locally. */
+    internal fun remainder(hand: Hands, stack: ItemStack, extra: Boolean = false) {
         if (player.abilities.infiniteMaterials) return
         val template = InteractionComponents[stack, InteractionComponents.USE_REMAINDER] as ItemStackTemplate? ?: return
         val current = inventory[hand]
-        if (current != null || stack.count <= 0) return
+        if (stack.count <= 0 || (current != null && (!extra || current.item != stack.item || current.count >= stack.count))) return
         val remainder = ItemStackUtil.of(session.registries.item[template.item] ?: return, template.count, session, template.components) ?: return
-        inventory[hand] = remainder
+        if (current == null) inventory[hand] = remainder else inventory.add(remainder)
     }
 
     /** Statement 64; item/client-behavior statement 13. */

@@ -76,23 +76,27 @@ class ChunkSectionFormatTest {
         assertEquals(SectionOcclusionTracer.calculateVisibility(blocks), FaceVisibility.ALL)
     }
 
-    fun `block change in a hidden section makes its count nonzero`() {
+    fun `block change in a hidden section compares with the stored state`() {
         val stone = session.registries.blockState.forceGet(1)!!
         val granite = session.registries.blockState.forceGet(2)!!
         val hidden = bytes("00 00 00 00 00 01 00 00")
 
         val same = session.world.chunks.update(ChunkPosition(4, 0), ChunkData(sections = arrayOf(read(hidden))), false).sections[0]!!
         assertFalse(same.setBlock(InSectionPosition(0, 0, 0), null))
+        assertFalse(same.setBlock(InSectionPosition(0, 0, 0), stone))
         assertEquals(same.blocks.count, 0)
-        assertTrue(same.setBlock(InSectionPosition(0, 0, 0), stone))
-        assertEquals(same.blocks.count, 1)
-        assertFalse(same.blocks.isEmpty)
-        assertEquals(same.blocks[InSectionPosition(5, 5, 5)], stone)
+        assertTrue(same.blocks.isEmpty)
+        assertNull(same.blocks[InSectionPosition(5, 5, 5)])
 
         val other = session.world.chunks.update(ChunkPosition(5, 0), ChunkData(sections = arrayOf(read(hidden))), false).sections[0]!!
-        assertTrue(other.setBlock(InSectionPosition(0, 0, 0), granite))
-        assertEquals(other.blocks.count, 1)
-        assertEquals(other.blocks[InSectionPosition(0, 0, 0)], granite)
+        assertEquals(other.blocks.set(InSectionPosition(0, 0, 0), granite), stone)
+        assertEquals(other.blocks.count, 0)
+        assertNull(other.blocks[InSectionPosition(0, 0, 0)])
+
+        val empty = session.world.chunks.update(ChunkPosition(11, 0), ChunkData(sections = arrayOf(read(bytes("00 00 00 00 00 00 00 00")))), false).sections[0]!!
+        assertTrue(empty.setBlock(InSectionPosition(0, 0, 0), granite))
+        assertEquals(empty.blocks.count, 1)
+        assertEquals(empty.blocks[InSectionPosition(0, 0, 0)], granite)
     }
 
     fun `block changes adjust the sent counts by one`() {
@@ -102,7 +106,7 @@ class ChunkSectionFormatTest {
         val hidden = session.world.chunks.update(ChunkPosition(8, 0), ChunkData(sections = arrayOf(read(bytes("00 00 00 05 00 01 00 00")))), false).sections[0]!!.blocks
         assertEquals(hidden.fluidCount, 5)
         hidden[InSectionPosition(0, 0, 0)] = water
-        assertEquals(hidden.count, 1)
+        assertEquals(hidden.count, 0)
         assertEquals(hidden.fluidCount, 6)
 
         val negative = session.world.chunks.update(ChunkPosition(9, 0), ChunkData(sections = arrayOf(read(bytes("FF FF 00 00 00 00 00 00")))), false).sections[0]!!.blocks

@@ -132,7 +132,7 @@ class EntityInteractions(private val use: UseHandler) {
     /** U. */
     private fun consume(hand: Hands, stack: ItemStack) {
         shrink(hand, stack)
-        use.remainder(hand, stack)
+        use.remainder(hand, stack, true)
     }
 
     /** Voice pitch draws, or any pitch of two entity `f`. */
