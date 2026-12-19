@@ -33,8 +33,16 @@ import kotlin.test.assertTrue
 class WorldCreationTest {
     private fun creation(recreation: WorldRecreation? = null) = WorldCreation("New World", recreation) { 99L }
 
-    private fun recreation(gameMode: String? = null, generator: Map<*, *>? = null, features: List<String> = listOf("minecraft:vanilla")) =
-        WorldRecreation("Old", false, "easy", gameMode, "77", null, features, generator = generator)
+    private fun recreation(gameMode: String? = null, generator: Map<*, *>? = null, features: List<String> = listOf("minecraft:vanilla"), dimensions: Map<String, Map<*, *>> = emptyMap()) =
+        WorldRecreation("Old", false, "easy", gameMode, "77", null, features, generator = generator, dimensions = dimensions)
+
+    private fun noise(type: String, settings: String, source: Map<*, *>) = mapOf("type" to type, "generator" to mapOf("type" to "minecraft:noise", "settings" to settings, "biome_source" to source))
+
+    private fun vanillaDimensions() = linkedMapOf(
+        WorldCreation.OVERWORLD to noise("minecraft:overworld", "minecraft:overworld", mapOf("type" to "minecraft:multi_noise", "preset" to "minecraft:overworld")),
+        WorldCreation.NETHER to noise("minecraft:the_nether", "minecraft:nether", mapOf("type" to "minecraft:multi_noise", "preset" to "minecraft:nether")),
+        WorldCreation.END to noise("minecraft:the_end", "minecraft:end", mapOf("type" to "minecraft:the_end")),
+    )
 
     @Test
     fun `allow commands follows creative until pressed`() {
@@ -182,6 +190,7 @@ class WorldCreationTest {
         assertTrue(settings.generateStructures)
         assertFalse(settings.bonusChest)
         assertEquals(emptyMap(), settings.gameRules)
+        assertEquals(emptyMap(), settings.dimensions)
         assertEquals(58, creation().rules.size)
         assertEquals(setOf(minecraft("vanilla")), creation().configuration.features)
     }
@@ -248,5 +257,94 @@ class WorldCreationTest {
         fresh.configuration = WorldCreation.DataConfiguration(listOf("vanilla", "trade_rebalance"), emptyList(), setOf(minecraft("vanilla"), minecraft("trade_rebalance")))
         assertFalse(fresh.warns(false))
         assertTrue(creation(recreation(features = listOf("minecraft:vanilla", "minecraft:trade_rebalance"))).warns(false))
+    }
+
+    @Test
+    fun `saved dimensions are ordered and flat and single biome update the overworld generator`() {
+        val valid = vanillaDimensions()
+        val saved = linkedMapOf<String, Map<*, *>>(
+            "custom:dimension" to mapOf("type" to "custom:type", "generator" to mapOf("type" to "custom:generator")),
+            WorldCreation.END to valid[WorldCreation.END]!!,
+            WorldCreation.OVERWORLD to mapOf("type" to "minecraft:overworld", "generator" to mapOf("type" to "minecraft:noise", "settings" to "minecraft:overworld")),
+            WorldCreation.NETHER to valid[WorldCreation.NETHER]!!,
+        )
+        val flatSettings = mapOf("layers" to listOf(mapOf("block" to "minecraft:stone", "height" to 3)), "biome" to "minecraft:desert")
+        val flat = creation(recreation(generator = mapOf("type" to "minecraft:flat", "settings" to flatSettings), dimensions = saved))
+        assertEquals(listOf(WorldCreation.OVERWORLD, WorldCreation.NETHER, WorldCreation.END, "custom:dimension"), flat.dimensions.keys.toList())
+        val flatGenerator = flat.dimensions[WorldCreation.OVERWORLD]!!["generator"] as Map<*, *>
+        assertEquals("minecraft:flat", flatGenerator["type"])
+        assertEquals(flat.flatSettings().data(), flatGenerator["settings"])
+        assertTrue(WorldCreation.vanillaLike(valid))
+
+        flat.overworld = WorldCreation.Overworld.Fixed(minecraft("desert"))
+        val fixedGenerator = flat.dimensions[WorldCreation.OVERWORLD]!!["generator"] as Map<*, *>
+        assertEquals("minecraft:noise", fixedGenerator["type"])
+        assertEquals("minecraft:overworld", fixedGenerator["settings"])
+        assertEquals(mapOf("type" to "minecraft:fixed", "biome" to "minecraft:desert"), fixedGenerator["biome_source"])
+        assertEquals(saved[WorldCreation.NETHER], flat.dimensions[WorldCreation.NETHER])
+        assertTrue(creation().dimensions.isEmpty())
+        assertTrue(creation().also { it.selectWorldType(FLAT) }.dimensions.isEmpty())
+    }
+
+    @Test
+    fun `vanilla-like dimensions`() {
+        val valid = vanillaDimensions()
+        assertTrue(WorldCreation.vanillaLike(valid))
+        assertFalse(WorldCreation.vanillaLike(valid - WorldCreation.OVERWORLD))
+        assertFalse(WorldCreation.vanillaLike(valid - WorldCreation.NETHER))
+        assertFalse(WorldCreation.vanillaLike(valid - WorldCreation.END))
+        assertFalse(WorldCreation.vanillaLike(valid + ("custom:dimension" to valid[WorldCreation.OVERWORLD]!!)))
+        val caves = valid + (WorldCreation.OVERWORLD to valid[WorldCreation.OVERWORLD]!!.toMutableMap().also { it["type"] = "minecraft:overworld_caves" })
+        assertTrue(WorldCreation.vanillaLike(caves))
+        val badOverworld = valid + (WorldCreation.OVERWORLD to noise("minecraft:overworld", "minecraft:overworld", mapOf("type" to "minecraft:multi_noise", "preset" to "minecraft:large_biomes")))
+        assertFalse(WorldCreation.vanillaLike(badOverworld))
+        val badNether = valid + (WorldCreation.NETHER to noise("minecraft:the_nether", "minecraft:overworld", mapOf("type" to "minecraft:multi_noise", "preset" to "minecraft:nether")))
+        assertFalse(WorldCreation.vanillaLike(badNether))
+        val badEnd = valid + (WorldCreation.END to noise("minecraft:the_end", "minecraft:end", mapOf("type" to "minecraft:fixed", "biome" to "minecraft:plains")))
+        assertFalse(WorldCreation.vanillaLike(badEnd))
+    }
+
+    @Test
+    fun `recreation keeps custom dimensions only where the world type allows it`() {
+        val saved = LinkedHashMap<String, Map<*, *>>()
+        saved.putAll(vanillaDimensions())
+        saved[WorldCreation.NETHER] = noise("minecraft:the_nether", "minecraft:custom_nether", mapOf("type" to "minecraft:multi_noise", "preset" to "minecraft:custom"))
+        saved["custom:dimension"] = mapOf("type" to "custom:type", "generator" to mapOf("type" to "custom:generator"))
+
+        val flatSettings = mapOf("layers" to listOf(mapOf("block" to "minecraft:stone", "height" to 3)), "biome" to "minecraft:desert")
+        val flat = creation(recreation(generator = mapOf("type" to "minecraft:flat", "settings" to flatSettings), dimensions = saved))
+        assertEquals(FLAT, flat.worldType)
+        assertEquals("3*minecraft:stone;minecraft:desert", flat.flatSettings().write())
+        assertEquals(saved[WorldCreation.NETHER], flat.dimensions[WorldCreation.NETHER])
+        assertEquals(saved["custom:dimension"], flat.dimensions["custom:dimension"])
+        assertEquals("minecraft:flat", ((flat.dimensions[WorldCreation.OVERWORLD]!!["generator"]) as Map<*, *>)["type"])
+
+        val custom = creation(recreation(generator = mapOf("type" to "custom:generator"), dimensions = saved))
+        assertNull(custom.worldType)
+        assertEquals(saved, custom.dimensions)
+
+        val amplified = creation(recreation(generator = mapOf("type" to "minecraft:noise", "settings" to "minecraft:amplified"), dimensions = saved))
+        assertEquals(NORMAL, amplified.worldType)
+        assertTrue(amplified.dimensions.isEmpty())
+
+        val reset = creation(recreation(generator = mapOf("type" to "custom:generator"), dimensions = saved))
+        reset.selectWorldType(FLAT)
+        assertTrue(reset.dimensions.isEmpty())
+    }
+
+    @Test
+    fun `creation settings carry the dimensions to a fresh recreation`() {
+        val saved = vanillaDimensions()
+        val state = creation(recreation(generator = mapOf("type" to "custom:generator"), dimensions = saved))
+        val world = state.world("Saved")
+        assertEquals(saved, world.creation!!.dimensions)
+        val fresh = WorldRecreation.fresh(world)
+        assertEquals(saved, fresh.dimensions)
+        assertEquals("minecraft:noise", fresh.generator!!["type"])
+
+        val flatState = creation(recreation(generator = mapOf("type" to "minecraft:flat", "settings" to mapOf("layers" to listOf(mapOf("block" to "minecraft:stone", "height" to 2)), "biome" to "minecraft:plains")), dimensions = saved))
+        val flatWorld = flatState.world("Flat")
+        assertEquals(flatState.dimensions, flatWorld.creation!!.dimensions)
+        assertEquals("minecraft:flat", WorldRecreation.fresh(flatWorld).generator!!["type"])
     }
 }

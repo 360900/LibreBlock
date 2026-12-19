@@ -87,7 +87,20 @@ class WorldFolderTest {
     }
 
     @Test
-    fun `a saves folder whose parent is missing fails`() {
-        assertFailsWith<java.io.IOException> { WorldFolder.proposal(root.resolve("missing/saves"), "New World", "New World") }
+    fun `a saves folder whose parent is missing crashes with the save folder message`() {
+        val error = assertFailsWith<java.io.IOException> { WorldFolder.proposal(root.resolve("missing/saves"), "New World", "New World") }
+        assertEquals("Could not create save folder", error.message)
+    }
+
+    @Test
+    fun `a failing world folder probe crashes with the world folder message`() {
+        Files.createDirectories(saves)
+        saves.toFile().setWritable(false)
+        try {
+            val error = assertFailsWith<java.io.IOException> { proposal("New World") }
+            assertEquals("Could not create world folder", error.message)
+        } finally {
+            saves.toFile().setWritable(true)
+        }
     }
 }

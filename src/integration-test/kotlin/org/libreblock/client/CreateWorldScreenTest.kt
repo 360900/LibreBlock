@@ -58,6 +58,7 @@ import org.libreblock.singleplayer.SingleplayerProfileManager
 import org.libreblock.singleplayer.SingleplayerWorld
 import org.libreblock.singleplayer.WorldRecreation
 import org.libreblock.singleplayer.WorldStore
+import org.libreblock.singleplayer.creation.CreationFiles
 import org.libreblock.singleplayer.creation.CreationPacks
 import org.libreblock.singleplayer.creation.WorldCreation
 import org.testng.Assert.assertEquals
@@ -147,6 +148,24 @@ class CreateWorldScreenTest {
     }
 
     private fun CreateWorldScreen.trText(key: String, vararg data: Any?) = org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText.tr(context, key, *data).message
+
+    fun `a failing folder proposal falls back gracefully`() = run {
+        Files.writeString(store.saves, "file")
+        val screen = open(CreateWorldScreen(gui, store))
+        assertEquals(screen.proposal, screen.trText("selectWorld.newWorld"))
+        fire { screen.name.value = "a/b:c" }
+        assertEquals(screen.proposal, "a_b_c")
+    }
+
+    fun `debug worlds create without the experimental warning`() = run {
+        var created: SingleplayerWorld? = null
+        val screen = open(CreateWorldScreen(gui, store, null, { created = it }) {})
+        fire { screen.state.selectWorldType(WorldCreation.DEBUG); screen.refresh(); screen.create() }
+        awaitFrames(2)
+        assertFalse(top() is ConfirmScreen)
+        await { created != null }
+        assertEquals("Spectator", created!!.gameMode)
+    }
 
     fun `world and more tabs`() = run {
         val screen = open(CreateWorldScreen(gui, store))
@@ -366,6 +385,40 @@ class CreateWorldScreenTest {
         awaitFrames(2)
         assertTrue(top() is ConfirmScreen)
         assertNull(created)
+    }
+
+    fun `a recreated world with non-vanilla-like dimensions warns`() = run {
+        var created: SingleplayerWorld? = null
+        val dimensions = linkedMapOf(
+            "minecraft:overworld" to mapOf("type" to "minecraft:overworld", "generator" to mapOf("type" to "minecraft:noise", "settings" to "minecraft:overworld", "biome_source" to mapOf("type" to "minecraft:multi_noise", "preset" to "minecraft:overworld"))),
+            "minecraft:the_nether" to mapOf("type" to "minecraft:the_nether", "generator" to mapOf("type" to "minecraft:noise", "settings" to "minecraft:nether", "biome_source" to mapOf("type" to "minecraft:multi_noise", "preset" to "minecraft:nether"))),
+        )
+        val recreation = WorldRecreation("Old", false, "normal", "survival", "1", null, listOf("minecraft:vanilla"), generator = mapOf("type" to "custom:generator"), dimensions = dimensions)
+        val screen = open(CreateWorldScreen(gui, store, recreation, { created = it }) {})
+        fire { screen.create() }
+        awaitFrames(2)
+        assertTrue(top() is ConfirmScreen)
+        assertNull(created)
+    }
+
+    fun `recreating a single-biome world does not warn`() = run {
+        CreationFiles.biomePack(temporary, minecraft("desert"))
+        var created: SingleplayerWorld? = null
+        val dimensions = linkedMapOf(
+            WorldCreation.OVERWORLD to mapOf("type" to "minecraft:overworld", "generator" to mapOf("type" to "minecraft:noise", "settings" to "minecraft:overworld", "biome_source" to mapOf("type" to "minecraft:fixed", "biome" to "minecraft:desert"))),
+            WorldCreation.NETHER to mapOf("type" to "minecraft:the_nether", "generator" to mapOf("type" to "minecraft:noise", "settings" to "minecraft:nether", "biome_source" to mapOf("type" to "minecraft:multi_noise", "preset" to "minecraft:nether"))),
+            WorldCreation.END to mapOf("type" to "minecraft:the_end", "generator" to mapOf("type" to "minecraft:noise", "settings" to "minecraft:end", "biome_source" to mapOf("type" to "minecraft:the_end"))),
+        )
+        val recreation = WorldRecreation(
+            "Old", false, "normal", "survival", "1", temporary, listOf("minecraft:vanilla"),
+            generator = mapOf("type" to "minecraft:noise", "settings" to "minecraft:overworld", "biome_source" to mapOf("type" to "minecraft:fixed", "biome" to "minecraft:desert")),
+            enabledPacks = listOf("vanilla", "file/libreblock_single_biome"), dimensions = dimensions,
+        )
+        val screen = open(CreateWorldScreen(gui, store, recreation, { created = it }) {})
+        fire { screen.create() }
+        awaitFrames(2)
+        assertFalse(top() is ConfirmScreen)
+        await { created != null }
     }
 
     fun `name and seed labels are white`() = run {

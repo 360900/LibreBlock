@@ -55,6 +55,7 @@ data class CreationSettings(
     val enabledPacks: List<String> = listOf("vanilla"),
     val disabledPacks: List<String> = emptyList(),
     val gameRules: Map<String, Any> = emptyMap(),
+    val dimensions: Map<String, Map<*, *>> = emptyMap(),
 )
 
 data class ExitRecord(

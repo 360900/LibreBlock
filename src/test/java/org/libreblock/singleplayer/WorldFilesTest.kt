@@ -743,6 +743,7 @@ class WorldFilesTest {
         assertEquals("Base", named.name)
         assertEquals("-42", named.seed)
         assertEquals(mapOf<String, Any>("minecraft:fall_damage" to 0.toByte()), named.gameRules)
+        assertEquals(worldGen(-42L)["dimensions"], named.dimensions)
         named.dataPacks?.toFile()?.deleteRecursively()
     }
 

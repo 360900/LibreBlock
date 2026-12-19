@@ -50,6 +50,15 @@ class CreationPacksTest {
         for (file in files) Files.createDirectories(pack.resolve(file).parent).also { Files.writeString(pack.resolve(file), "{}") }
     }
 
+    private fun noise(type: String, settings: String, source: Map<*, *>) =
+        mapOf("type" to type, "generator" to mapOf("type" to "minecraft:noise", "settings" to settings, "biome_source" to source))
+
+    private fun vanillaDimensions() = linkedMapOf(
+        WorldCreation.OVERWORLD to noise("minecraft:overworld", "minecraft:overworld", mapOf("type" to "minecraft:multi_noise", "preset" to "minecraft:overworld")),
+        WorldCreation.NETHER to noise("minecraft:the_nether", "minecraft:nether", mapOf("type" to "minecraft:multi_noise", "preset" to "minecraft:nether")),
+        WorldCreation.END to noise("minecraft:the_end", "minecraft:end", mapOf("type" to "minecraft:the_end")),
+    )
+
     @Test
     fun `the repository lists vanilla, the feature packs and folder packs`() {
         folderPack("biomes", "data/test/worldgen/biome/odd.json")
@@ -105,6 +114,25 @@ class CreationPacksTest {
         CreationFiles.biomePack(root, minecraft("desert"))
         assertFalse(CreationPacks(root).unstable(listOf("vanilla", "file/libreblock_single_biome")))
         assertTrue(CreationPacks(root).unstable(listOf("vanilla", "file/libreblock_single_biome", "file/biomes")))
+    }
+
+    @Test
+    fun `non-vanilla-like dimensions make the registries unstable`() {
+        val packs = packs()
+        val valid = vanillaDimensions()
+        assertFalse(packs.unstable(listOf("vanilla"), valid))
+        assertTrue(packs.unstable(listOf("vanilla"), valid - WorldCreation.END))
+        assertTrue(packs.unstable(listOf("vanilla", "trade_rebalance"), valid - WorldCreation.NETHER))
+    }
+
+    @Test
+    fun `data pack dimensions override the selected dimensions`() {
+        folderPack("dims", "data/test/worldgen/dimension/custom.json")
+        Files.writeString(root.resolve("dims/data/test/worldgen/dimension/custom.json"), """{"type":"test:type","generator":{"type":"minecraft:noise"}}""")
+        val packs = packs()
+        val dimensions = packs.dimensions(listOf("vanilla", "file/dims"))
+        assertEquals(setOf("test:custom"), dimensions.keys)
+        assertEquals("test:type", dimensions["test:custom"]!!["type"])
     }
 
     @Test

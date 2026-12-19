@@ -82,7 +82,10 @@ class WorldFlows(private val list: SelectWorldScreen) {
 
     /** Statements 19 and 28; the creation screen is part 2 (spec ui/world-create), whose new world starts at once (its statement 83). */
     fun create(toTitle: Boolean = false, recreation: WorldRecreation? = null) {
-        list.show(CreateWorldScreen(gui, store, recreation, { world -> start(world, open = false) }) { if (toTitle) toTitle() else list.back(true) })
+        list.show(WorldMessageScreen(gui, tr("createWorld.preparing")))
+        later {
+            list.show(CreateWorldScreen(gui, store, recreation, { world -> start(world, open = false) }) { if (toTitle) toTitle() else list.back(true) })
+        }
     }
 
     /** Statements 30 and 31. */

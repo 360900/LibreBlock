@@ -37,14 +37,17 @@ class FlatSettings(
     /** Statement 43. */
     fun write() = layers.joinToString(",") { if (it.height == 1) it.block.toString() else "${it.height}*${it.block}" } + ";" + biome
 
-    /** The `generator-settings` JSON of the dedicated server for a flat world. */
-    fun json(): String = Jackson.MAPPER.writeValueAsString(linkedMapOf(
+    /** The flat generator settings data of a world dimension. */
+    fun data(): Map<String, Any?> = linkedMapOf(
         "layers" to layers.map { linkedMapOf("block" to it.block.toString(), "height" to it.height) },
         "biome" to biome.toString(),
         "features" to features,
         "lakes" to lakes,
         "structure_overrides" to structureSets.map { minecraft(it).toString() },
-    ))
+    )
+
+    /** The `generator-settings` JSON of the dedicated server for a flat world. */
+    fun json(): String = Jackson.MAPPER.writeValueAsString(data())
 
     override fun toString() = write()
 

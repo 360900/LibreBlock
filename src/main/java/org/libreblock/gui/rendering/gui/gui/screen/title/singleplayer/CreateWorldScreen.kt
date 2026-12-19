@@ -219,7 +219,9 @@ class CreateWorldScreen(
 
     /** Statement 79 to 83: the warning, then the world folder, its packs and the store entry; the world then starts. */
     fun create() {
-        val unstable = (packs ?: CreationPacks(packFolder)).unstable(state.configuration.enabled)
+        val packs = this.packs ?: CreationPacks(packFolder)
+        val dimensions = state.finalDimensions(packs).takeUnless { state.debug || it.isEmpty() }
+        val unstable = packs.unstable(state.configuration.enabled, dimensions)
         if (!state.warns(unstable)) return createWorld()
         lateinit var confirm: ConfirmScreen
         confirm = ConfirmScreen(guiRenderer, tr("selectWorld.warning.experimental.title"), tr("selectWorld.warning.experimental.question"), tr("gui.yes"), tr("gui.no")) { yes ->

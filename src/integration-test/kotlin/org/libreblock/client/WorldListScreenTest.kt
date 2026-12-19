@@ -223,6 +223,20 @@ class WorldListScreenTest {
         await { screen<TitleScreen>(gui) != null }
     }
 
+    fun `world creation shows the preparing message before the screen`() = run { context, gui, store ->
+        world(store, "Alpha", 100)
+        val list = open(context, gui, SelectWorldScreen(gui, store))
+        await { !list.model.loading }
+        var message: WorldMessageScreen? = null
+        fire(context) {
+            list.flows.create()
+            message = screen<WorldMessageScreen>(gui)
+        }
+        assertNotNull(message)
+        assertEquals(message!!.text.message, text(context, "createWorld.preparing"))
+        await { screen<CreateWorldScreen>(gui) != null }
+    }
+
     fun `worlds are listed sorted, searched and their buttons follow the selection`() = run { context, gui, store ->
         world(store, "Alpha", 100)
         world(store, "Beta", 200, gameType = 1, allowCommands = true)

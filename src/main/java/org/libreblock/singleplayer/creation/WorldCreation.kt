@@ -63,7 +63,27 @@ class WorldCreation(defaultName: String, recreation: WorldRecreation? = null, pr
         private set
     var worldTypeIndex = 0
         private set
+    private var storedDimensions: Map<String, Map<*, *>> = emptyMap()
     var overworld: Overworld = Overworld.Noise(NORMAL)
+
+    /** The selected dimensions, ordered overworld, nether, end, then others. */
+    val dimensions: Map<String, Map<*, *>>
+        get() {
+            val current = overworld
+            if (current is Overworld.Custom) return ordered(storedDimensions)
+            val existing = storedDimensions[OVERWORLD] ?: return ordered(storedDimensions)
+            val result = LinkedHashMap(storedDimensions)
+            when (current) {
+                is Overworld.Flat -> result[OVERWORLD] = existing + ("generator" to mapOf("type" to "minecraft:flat", "settings" to current.settings.data()))
+                is Overworld.Fixed -> result[OVERWORLD] = existing + ("generator" to mapOf(
+                    "type" to "minecraft:noise",
+                    "settings" to "minecraft:overworld",
+                    "biome_source" to mapOf("type" to "minecraft:fixed", "biome" to current.biome.toString()),
+                ))
+                else -> return ordered(storedDimensions)
+            }
+            return ordered(result)
+        }
 
     var configuration = recreation?.let { DataConfiguration(it.enabledPacks, it.disabledPacks, it.features.map { feature -> ResourceLocation.of(feature) }.toSet().ifEmpty { setOf(FeatureFlags.VANILLA) }) } ?: DEFAULT_CONFIGURATION
 
@@ -76,15 +96,18 @@ class WorldCreation(defaultName: String, recreation: WorldRecreation? = null, pr
 
     private fun applyRecreation(recreation: WorldRecreation) {
         val generator = recreation.generator
+        val saved = recreation.dimensions
         when (generator?.get("type")) {
             "minecraft:flat" -> {
                 worldType = FLAT
+                storedDimensions = saved
                 overworld = Overworld.Flat(flat(generator["settings"] as? Map<*, *>))
             }
             "minecraft:debug" -> selectWorldType(DEBUG)
             "minecraft:noise" -> selectWorldType(NORMAL)
             else -> {
                 worldType = null
+                storedDimensions = saved
                 overworld = Overworld.Custom
             }
         }
@@ -154,6 +177,7 @@ class WorldCreation(defaultName: String, recreation: WorldRecreation? = null, pr
     /** Statement 21. */
     fun selectWorldType(type: ResourceLocation) {
         worldType = type
+        storedDimensions = emptyMap()
         overworld = when (type) {
             FLAT -> Overworld.Flat(flatPreset)
             SINGLE_BIOME -> Overworld.Fixed(FlatSettings.PLAINS)
@@ -176,6 +200,14 @@ class WorldCreation(defaultName: String, recreation: WorldRecreation? = null, pr
         this.configuration = configuration
         flatPreset = FlatSettings.default()
         rules = adjustedRules()
+        if (worldType != null && worldType != FLAT && worldType != SINGLE_BIOME) storedDimensions = emptyMap()
+    }
+
+    /** The selected dimensions with the enabled data packs' own dimension definitions overriding them. */
+    fun finalDimensions(packs: CreationPacks?): Map<String, Map<*, *>> {
+        val merged = LinkedHashMap(dimensions)
+        packs?.dimensions(configuration.enabled)?.let { merged.putAll(it) }
+        return ordered(merged)
     }
 
     /** Statement 78. */
@@ -186,7 +218,7 @@ class WorldCreation(defaultName: String, recreation: WorldRecreation? = null, pr
         val level = name.trim { it <= ' ' }
         if (debug) return SingleplayerWorld(
             name = level, seed = seed.toString(), gameMode = "Spectator", difficulty = "Peaceful", hardcore = false, allowCommands = true, directory = directory,
-            creation = CreationSettings(DEBUG.toString(), "", false, false, listOf(VANILLA), emptyList(), mapOf(ADVANCE_TIME to false)),
+            creation = CreationSettings(DEBUG.toString(), "", false, false, listOf(VANILLA), emptyList(), mapOf(ADVANCE_TIME to false), dimensions),
         )
         val (type, generator) = when (val overworld = overworld) {
             is Overworld.Noise -> overworld.preset.toString() to ""
@@ -198,12 +230,15 @@ class WorldCreation(defaultName: String, recreation: WorldRecreation? = null, pr
         return SingleplayerWorld(
             name = level, seed = seed.toString(), gameMode = if (mode == Mode.CREATIVE) "Creative" else "Survival", difficulty = effectiveDifficulty.replaceFirstChar { it.uppercase() },
             hardcore = hardcore, allowCommands = allowCommands, directory = directory,
-            creation = CreationSettings(type, generator, effectiveStructures, effectiveBonusChest, configuration.enabled + extraPacks, configuration.disabled, rules),
+            creation = CreationSettings(type, generator, effectiveStructures, effectiveBonusChest, configuration.enabled + extraPacks, configuration.disabled, rules, dimensions),
         )
     }
 
     companion object {
         const val VANILLA = "vanilla"
+        const val OVERWORLD = "minecraft:overworld"
+        const val NETHER = "minecraft:the_nether"
+        const val END = "minecraft:the_end"
         val NORMAL = minecraft("normal")
         val FLAT = minecraft("flat")
         val LARGE_BIOMES = minecraft("large_biomes")
@@ -222,6 +257,37 @@ class WorldCreation(defaultName: String, recreation: WorldRecreation? = null, pr
 
         /** Statement 20. */
         fun typeKey(type: ResourceLocation?) = if (type == null) "generator.custom" else "generator.${type.namespace}.${type.path}"
+
+        /** The dimensions ordered overworld, nether, end, then others. */
+        private fun ordered(dimensions: Map<String, Map<*, *>>): Map<String, Map<*, *>> {
+            val result = LinkedHashMap<String, Map<*, *>>()
+            for (key in listOf(OVERWORLD, NETHER, END)) dimensions[key]?.let { result[key] = it }
+            for ((key, value) in dimensions) if (key !in result) result[key] = value
+            return result
+        }
+
+        /** Whether the dimensions are vanilla-like; any other key is never vanilla-like. */
+        fun vanillaLike(dimensions: Map<String, Map<*, *>>): Boolean {
+            if (dimensions.keys.any { it !in setOf(OVERWORLD, NETHER, END) }) return false
+            val overworld = dimensions[OVERWORLD] ?: return false
+            val type = overworld["type"]
+            if (type != "minecraft:overworld" && type != "minecraft:overworld_caves") return false
+            val overworldGenerator = overworld["generator"] as? Map<*, *> ?: return false
+            val overworldSource = overworldGenerator["biome_source"] as? Map<*, *>
+            if (overworldSource?.get("type") == "minecraft:multi_noise" && overworldSource["preset"] != "minecraft:overworld") return false
+            val nether = dimensions[NETHER] ?: return false
+            if (nether["type"] != "minecraft:the_nether") return false
+            val netherGenerator = nether["generator"] as? Map<*, *> ?: return false
+            if (netherGenerator["type"] != "minecraft:noise" || netherGenerator["settings"] != "minecraft:nether") return false
+            val netherSource = netherGenerator["biome_source"] as? Map<*, *> ?: return false
+            if (netherSource["type"] != "minecraft:multi_noise" || netherSource["preset"] != "minecraft:nether") return false
+            val end = dimensions[END] ?: return false
+            if (end["type"] != "minecraft:the_end") return false
+            val endGenerator = end["generator"] as? Map<*, *> ?: return false
+            if (endGenerator["type"] != "minecraft:noise" || endGenerator["settings"] != "minecraft:end") return false
+            val endSource = endGenerator["biome_source"] as? Map<*, *> ?: return false
+            return endSource["type"] == "minecraft:the_end"
+        }
 
         /** A saved flat generator's settings (statement 85), the default for missing parts. */
         fun flat(settings: Map<*, *>?): FlatSettings {

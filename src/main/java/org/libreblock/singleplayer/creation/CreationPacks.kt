@@ -31,10 +31,12 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.synced.SyncedRegistries
 import org.libreblock.singleplayer.creation.WorldCreation.DataConfiguration
+import org.libreblock.util.json.Jackson
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.zip.ZipFile
 import kotlin.io.path.isDirectory
+import kotlin.io.path.isRegularFile
 
 /** The data pack repository of world creation (spec ui/world-create statements 52, 57 to 63 and 77): vanilla, the feature packs and the temporary folder's packs. */
 class CreationPacks(val folder: Path?, detector: PackDetector? = null) {
@@ -77,8 +79,29 @@ class CreationPacks(val folder: Path?, detector: PackDetector? = null) {
         return DataConfiguration(enabled, ids.filter { it !in enabled }, enabled.flatMapTo(LinkedHashSet()) { features(it) })
     }
 
-    /** Statement 77, as far as the client can tell without loading the packs: an enabled folder pack adds entries to a data-driven registry. */
-    fun unstable(enabled: List<String>) = enabled.any { id -> id.startsWith(PackSources.FOLDER_PREFIX) && id != PackSources.FOLDER_PREFIX + CreationFiles.BIOME_PACK && folder != null && registryEntries(folder.resolve(id.removePrefix(PackSources.FOLDER_PREFIX))) }
+    /** The dimension definitions of the enabled packs, later packs overriding earlier ones. */
+    fun dimensions(enabled: List<String>): Map<String, Map<*, *>> {
+        val result = LinkedHashMap<String, Map<*, *>>()
+        for (pack in folderPacks(enabled)) readDimensions(pack)?.let { result.putAll(it) }
+        return result
+    }
+
+    /** A data-driven registry entry from a non-vanilla/non-feature pack, or dimensions that are not vanilla-like. */
+    fun unstable(enabled: List<String>, dimensions: Map<String, Map<*, *>>? = null): Boolean {
+        val registry = folderPacks(enabled, skipBiomePack = true).any(::registryEntries)
+        return registry || (dimensions != null && !WorldCreation.vanillaLike(dimensions))
+    }
+
+    private fun folderPacks(enabled: List<String>, skipBiomePack: Boolean = false): Sequence<Path> {
+        val root = folder ?: return emptySequence()
+        return enabled.asSequence().mapNotNull { id ->
+            if (!id.startsWith(PackSources.FOLDER_PREFIX)) return@mapNotNull null
+            val source = repository[id]?.source
+            if (source == PackSource.BUILT_IN || source == PackSource.FEATURE) return@mapNotNull null
+            if (skipBiomePack && id == PackSources.FOLDER_PREFIX + CreationFiles.BIOME_PACK) return@mapNotNull null
+            root.resolve(id.removePrefix(PackSources.FOLDER_PREFIX))
+        }
+    }
 
     companion object {
         private val REGISTRIES = SyncedRegistries.IDS.map { it.path }.toSet() + setOf("dimension", "dimension_type")
@@ -101,11 +124,42 @@ class CreationPacks(val folder: Path?, detector: PackDetector? = null) {
             return parts[2] == "worldgen" || parts[2] in REGISTRIES
         }
 
-        fun registryEntries(pack: Path): Boolean = try {
-            if (pack.isDirectory()) Files.walk(pack).use { files -> files.anyMatch { registryEntry(pack.relativize(it).toString().replace('\\', '/')) } }
-            else ZipFile(pack.toFile()).use { zip -> zip.entries().asSequence().any { registryEntry(it.name) } }
+        fun registryEntries(pack: Path): Boolean = scanPack(pack) { name, _ -> registryEntry(name) }?.any { it } ?: false
+
+        private fun <T> scanPack(pack: Path, read: (name: String, bytes: () -> ByteArray) -> T): List<T>? = try {
+            if (pack.isDirectory()) {
+                Files.walk(pack).use { files ->
+                    files.filter { it.isRegularFile() }.map { file ->
+                        read(pack.relativize(file).toString().replace('\\', '/')) { Files.readAllBytes(file) }
+                    }.toList()
+                }
+            } else if (Files.isRegularFile(pack)) {
+                ZipFile(pack.toFile()).use { zip ->
+                    zip.entries().asSequence().filter { !it.isDirectory }.map { entry ->
+                        read(entry.name) { zip.getInputStream(entry).readBytes() }
+                    }.toList()
+                }
+            } else {
+                emptyList()
+            }
         } catch (_: Exception) {
-            false
+            null
+        }
+
+        private fun dimensionId(path: String): String? {
+            val parts = path.removePrefix("/").split('/')
+            if (parts.size != 5 || parts[0] != "data" || parts[2] != "worldgen" || parts[3] != "dimension" || !parts[4].endsWith(".json")) return null
+            return "${parts[1]}:${parts[4].removeSuffix(".json")}"
+        }
+
+        private fun readDimensions(pack: Path): Map<String, Map<*, *>>? = scanPack(pack) { name, bytes ->
+            val id = dimensionId(name) ?: return@scanPack null
+            val value = Jackson.MAPPER.readValue(bytes(), Map::class.java) as? Map<*, *> ?: return@scanPack null
+            id to value
+        }?.let { entries ->
+            val result = LinkedHashMap<String, Map<*, *>>()
+            for (entry in entries) if (entry != null) result[entry.first] = entry.second
+            result
         }
     }
 }

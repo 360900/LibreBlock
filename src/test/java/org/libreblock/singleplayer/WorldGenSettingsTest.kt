@@ -88,6 +88,7 @@ class WorldGenSettingsTest {
         assertTrue(recreation.bonusChest)
         assertFalse(recreation.customized)
         assertEquals(mapOf("type" to "minecraft:noise"), recreation.generator)
+        assertEquals(vanilla, recreation.dimensions)
     }
 
     @Test

@@ -54,12 +54,15 @@ object WorldFolder {
         }
     }
 
-    /**
-     * Statements 25 to 31. Where 26.4 crashes (the saves folder or both probes fail) LibreBlock throws an [IOException]; the screen then
-     * proposes the sanitised name unprobed and Create reports the failure.
-     */
+    /** The folder proposal; failures carry the crash messages of 26.4. */
     fun proposal(saves: Path, name: String, fallback: String): String {
-        if (!Files.isDirectory(saves)) Files.createDirectory(saves)
+        if (!Files.isDirectory(saves)) {
+            try {
+                Files.createDirectory(saves)
+            } catch (error: Exception) {
+                throw IOException("Could not create save folder", error)
+            }
+        }
         return try {
             probe(saves, sanitize(base(name, fallback)))
         } catch (_: Exception) {

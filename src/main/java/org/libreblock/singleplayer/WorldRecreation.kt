@@ -40,6 +40,7 @@ data class WorldRecreation(
     val enabledPacks: List<String> = listOf("vanilla"),
     val disabledPacks: List<String> = emptyList(),
     val customized: Boolean = false,
+    val dimensions: Map<String, Map<*, *>> = emptyMap(),
 ) {
     companion object {
         const val DATA_PACKS = "datapacks"
@@ -58,7 +59,7 @@ data class WorldRecreation(
         /** The settings of a store world the server has not created yet, from its creation settings. */
         fun fresh(world: SingleplayerWorld): WorldRecreation {
             val creation = world.creation ?: CreationSettings()
-            val generator = when (creation.levelType) {
+            val generator = (creation.dimensions["minecraft:overworld"]?.get("generator") as? Map<*, *>) ?: when (creation.levelType) {
                 "minecraft:flat" -> mapOf("type" to "minecraft:flat", "settings" to runCatching { Jackson.MAPPER.readValue(creation.generatorSettings, Map::class.java) }.getOrNull())
                 "minecraft:debug_all_block_states" -> mapOf("type" to "minecraft:debug")
                 else -> mapOf("type" to "minecraft:noise")
@@ -66,7 +67,7 @@ data class WorldRecreation(
             val features = creation.enabledPacks.mapNotNull { if (it == "vanilla") "minecraft:vanilla" else if ('/' in it) null else "minecraft:$it" }
             return WorldRecreation(
                 world.name, world.allowCommands, world.difficulty.lowercase(), gameMode(world.hardcore, WorldSummary.GAME_TYPES.indexOf(world.gameMode.lowercase())), world.seed, null, features,
-                creation.gameRules, creation.generateStructures, creation.bonusChest, generator, creation.enabledPacks, creation.disabledPacks,
+                creation.gameRules, creation.generateStructures, creation.bonusChest, generator, creation.enabledPacks, creation.disabledPacks, dimensions = creation.dimensions,
             )
         }
 
@@ -112,6 +113,7 @@ data class WorldRecreation(
                 enabledPacks = (packs?.get("Enabled") as? List<*>)?.filterIsInstance<String>()?.ifEmpty { null } ?: listOf("vanilla"),
                 disabledPacks = (packs?.get("Disabled") as? List<*>).orEmpty().filterIsInstance<String>(),
                 customized = worldGen.legacyCustomOptions != null,
+                dimensions = worldGen.dimensions,
             )
         }
 
