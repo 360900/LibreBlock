@@ -243,20 +243,22 @@ class DefaultComponentReader(val registries: Registries?, private val tags: TagM
         return ItemStackTemplate(id("item", map["id"]), int(map["count"] ?: 1), patch)
     }
 
-    private fun sound(value: Any?): Codecs.IdOr<Any?> = when (value) {
-        is String -> {
+    /**
+     * A sound event holder: a name is a reference into the session's `minecraft:sound_event`, else the built-in one, and an unknown name fails.
+     * A built-in entry the session's older registry lacks becomes the inline event it equals: its name as the location, without a fixed range.
+     */
+    fun sound(value: Any?): Codecs.IdOr<Any?> {
+        val builtin = BuiltinRegistries.find("sound_event")?.registry
+        val registry = registries?.soundEvent?.takeIf { it.size > 0 } ?: builtin
+        if (value is String) {
             val name = SoundEvents.identifier(value)
-            val id = id("sound_event", name)
-            when {
-                id >= 0 -> Codecs.IdOr<Any?>(id, null)
-                keepNames && registries == null -> Codecs.IdOr<Any?>(-1, name)
-                else -> Codecs.IdOr<Any?>(-1, null)
+            if (registry == null && keepNames) return Codecs.IdOr(-1, name)
+            if (registry != null && registry !== builtin && registry.getId(ResourceLocation.of(name)) < 0 && builtin != null && builtin.getId(ResourceLocation.of(name)) >= 0) {
+                return Codecs.IdOr(-1, linkedMapOf("sound_name" to name, "fixed_range" to null))
             }
         }
-        else -> {
-            val sound = SoundEvents.of(value, registries?.soundEvent ?: BuiltinRegistries.find("sound_event")?.registry)
-            Codecs.IdOr<Any?>(sound.id, sound.value)
-        }
+        val sound = SoundEvents.of(value, registry)
+        return Codecs.IdOr(sound.id, sound.value)
     }
 
     private fun holderSet(value: Any?, registry: String): Codecs.IdSet {

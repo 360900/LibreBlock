@@ -309,7 +309,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
             } else {
                 matrix.translateAssign(-0.5f, -0.5f, -0.5f)
             }
-            mesh(hand, stack) { builder -> model.render(Vec3f.EMPTY, builder.glint(model.glint(stack)), stack, context.tints.getItemTint(stack, player)) }
+            mesh(hand, stack) { builder -> model.render(Vec3f.EMPTY, builder.glint(model.glint(stack, context.session?.tags)), stack, context.tints.getItemTint(stack, player)) }
         } ?: return
 
         context.system.reset(faceCulling = false, depthTest = true, blending = blending, depthMask = true)

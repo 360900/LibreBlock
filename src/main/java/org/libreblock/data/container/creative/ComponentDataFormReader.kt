@@ -154,18 +154,6 @@ object ComponentDataFormReader {
         else -> throw IllegalArgumentException("Invalid $registry holder $value")
     }
 
-    private fun sound(value: Any?, reader: DefaultComponentReader): Codecs.IdOr<Any?> = when (value) {
-        is String -> {
-            val id = reader.id("sound_event", value)
-            if (id >= 0) return Codecs.IdOr(id, null)
-            if (reader.registries == null) Codecs.IdOr(-1, DataFormCodec.identifier(value)) else Codecs.IdOr(-1, null)
-        }
-        is Map<*, *> -> Codecs.IdOr(-1, linkedMapOf(
-            "sound_name" to DataFormCodec.identifier(value["sound_id"]),
-            "fixed_range" to (value["range"] as? Number)?.toFloat(),
-        ))
-        else -> throw IllegalArgumentException("Invalid sound $value")
-    }
 
     private fun trim(registry: String, raw: Map<*, *>, reader: DefaultComponentReader): Map<String, Any?> {
         val description = text(raw["description"], reader)
@@ -174,7 +162,7 @@ object ComponentDataFormReader {
     }
 
     private fun instrument(raw: Map<*, *>, reader: DefaultComponentReader) = linkedMapOf(
-        "sound_event" to sound(raw["sound_event"], reader), "use_duration" to DataFormCodec.float(raw["use_duration"]), "range" to DataFormCodec.float(raw["range"]),
+        "sound_event" to reader.sound(raw["sound_event"]), "use_duration" to DataFormCodec.float(raw["use_duration"]), "range" to DataFormCodec.float(raw["range"]),
         "durability_damage" to DataFormCodec.int(raw["durability_damage"] ?: 0), "description" to text(raw["description"], reader),
     )
 

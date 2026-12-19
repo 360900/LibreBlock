@@ -20,7 +20,10 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.item.items.Item
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
+import org.libreblock.tags.MinecraftTagTypes
+import org.libreblock.tags.TagManager
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
@@ -52,7 +55,8 @@ object ItemGlint {
     private val BASE_COLOR = minecraft("base_color")
     private val TRIM = minecraft("trim")
     private val COMPASS = minecraft("compass")
-    private val SPECIAL_FOIL = setOf(COMPASS, minecraft("recovery_compass"), minecraft("clock"))
+    private val CLOCK = minecraft("clock")
+    private val COMPASSES = minecraft("compasses")
     private val GLINT_ITEMS = setOf(
         minecraft("enchanted_golden_apple"), minecraft("experience_bottle"), minecraft("written_book"), minecraft("nether_star"),
         minecraft("enchanted_book"), minecraft("debug_stick"), minecraft("end_crystal"),
@@ -67,10 +71,10 @@ object ItemGlint {
         return item == COMPASS && LODESTONE_TRACKER in components.added
     }
 
-    /** The glint mode of a cuboid item model: special foil for compasses and the clock. */
-    fun cuboidMode(item: ResourceLocation) = if (item in SPECIAL_FOIL) SPECIAL else STANDARD
+    /** The glint mode of a cuboid item model: special foil for #compasses and the clock. */
+    fun cuboidMode(item: Item, tags: TagManager?) = if (item.identifier == CLOCK || tags?.isIn(MinecraftTagTypes.ITEM, COMPASSES, item) == true) SPECIAL else STANDARD
 
-    fun mode(stack: ItemStack): Int = if (hasFoil(stack)) cuboidMode(stack.item.identifier) else 0
+    fun mode(stack: ItemStack, tags: TagManager?): Int = if (hasFoil(stack)) cuboidMode(stack.item, tags) else 0
 
     /** Special item glint mode: only shield and trident render glint, at entity scale; patterned shields use separate-pass overlay. */
     fun specialMode(types: Iterable<String>, stack: ItemStack): Int {

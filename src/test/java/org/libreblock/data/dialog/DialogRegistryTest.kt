@@ -56,10 +56,10 @@ class DialogRegistryTest {
         val builtIn = arrayOf("minecraft:server_links", "minecraft:custom_options", "minecraft:quick_actions", "minecraft:x", "minecraft:y")
         assertEquals(minecraft("x"), registry(*builtIn, tags = mapOf("minecraft:pause_screen_additions" to intArrayOf(3))).pauseScreenDialog(false))
         assertEquals(minecraft("custom_options"), registry(*builtIn, tags = mapOf("minecraft:pause_screen_additions" to intArrayOf(3, 4))).pauseScreenDialog(true))
-        assertEquals(minecraft("custom_options"), registry("minecraft:x", "minecraft:y", tags = mapOf("minecraft:pause_screen_additions" to intArrayOf(0, 1))).pauseScreenDialog(true))
+        assertNull(registry("minecraft:x", "minecraft:y", tags = mapOf("minecraft:pause_screen_additions" to intArrayOf(0, 1))).pauseScreenDialog(true))
         assertEquals(minecraft("server_links"), registry(*builtIn, tags = mapOf("minecraft:pause_screen_additions" to intArrayOf())).pauseScreenDialog(true))
         assertNull(registry(*builtIn).pauseScreenDialog(false))
-        assertEquals(minecraft("server_links"), registry("minecraft:x").pauseScreenDialog(true))
+        assertNull(registry("minecraft:x").pauseScreenDialog(true))
     }
 
     @Test
@@ -69,6 +69,8 @@ class DialogRegistryTest {
         assertNull(registry(*builtIn, tags = mapOf("minecraft:quick_actions" to intArrayOf())).quickActionsDialog())
         assertEquals(minecraft("y"), registry(*builtIn, tags = mapOf("minecraft:quick_actions" to intArrayOf(4))).quickActionsDialog())
         assertEquals(minecraft("quick_actions"), registry(*builtIn, tags = mapOf("minecraft:quick_actions" to intArrayOf(3, 4))).quickActionsDialog())
+        assertNull(registry("minecraft:x", "minecraft:y", tags = mapOf("minecraft:quick_actions" to intArrayOf(0, 1))).quickActionsDialog())
+        assertNull(registry("minecraft:x")[minecraft("quick_actions")])
     }
 
     @Test

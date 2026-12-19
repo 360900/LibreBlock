@@ -391,7 +391,7 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         if (models.loaded) {
             ItemStackDrawer.gui(context, models.resolve(stack, DisplayContext.GUI, player, seed), stack, offset, size, canvas.consumer, canvas.options)
         } else {
-            stack.item.getModel(session)?.let { it.render(guiRenderer, offset, canvas.consumer, canvas.options.glint(it.glint(stack)), size, stack, context.tints.getItemTint(stack, player)) }
+            stack.item.getModel(session)?.let { it.render(guiRenderer, offset, canvas.consumer, canvas.options.glint(it.glint(stack, session.tags)), size, stack, context.tints.getItemTint(stack, player)) }
         }
 
         val bar = ItemBarCalculator.evaluate(stack, session.registries)

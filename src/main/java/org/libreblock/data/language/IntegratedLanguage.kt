@@ -17,14 +17,23 @@ import org.libreblock.assets.IntegratedAssets
 import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.data.language.lang.LanguageFile
 import org.libreblock.data.language.manager.LanguageManager
+import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.TextComponent
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 object IntegratedLanguage {
     val LANGUAGE = LanguageManager()
+
+    /** LibreBlock's own texts without its bundled game strings, behind a game language that holds those. */
+    val OWN = object : Translator {
+        override fun translate(key: ResourceLocation?, parent: TextComponent?, restricted: Boolean, vararg data: Any?) = if (key?.namespace == Namespaces.MINECRAFT) null else LANGUAGE.translate(key, parent, restricted, *data)
+        override fun template(key: ResourceLocation?) = if (key?.namespace == Namespaces.MINECRAFT) null else LANGUAGE.template(key)
+    }
 
 
     fun load(name: String) {

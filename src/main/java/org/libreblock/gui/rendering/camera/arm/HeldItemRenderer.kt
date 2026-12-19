@@ -58,7 +58,7 @@ class HeldItemRenderer(private val context: RenderContext) {
         }
         val model = stack.item.getModel(context.requireSession()) ?: return null
         val builder = BlockMeshBuilder(context)
-        model.render(Vec3f.EMPTY, builder.glint(model.glint(stack)), stack, context.tints.getItemTint(stack, context.session?.player))
+        model.render(Vec3f.EMPTY, builder.glint(model.glint(stack, context.session?.tags)), stack, context.tints.getItemTint(stack, context.session?.player))
         if (builder.data.isEmpty) return builder.drop().let { null }
         val mesh = builder.bake().apply { load() }
         meshes[arm] = Pair(key, mesh)

@@ -34,9 +34,12 @@ import org.libreblock.assets.pack.PackStackAssetsManager
 import org.libreblock.assets.properties.manager.AssetsManagerProperties
 import org.libreblock.assets.properties.manager.pack.PackProperties
 import org.libreblock.assets.session.SessionAssetsManager
+import org.libreblock.assets.IntegratedAssets
+import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.LanguageUtil
 import org.libreblock.data.language.LanguageUtil.applyDeprecations
 import org.libreblock.data.language.LanguageUtil.languages
+import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import java.io.ByteArrayInputStream
@@ -88,6 +91,17 @@ class GameLanguageTest {
         assertEquals("DE", language.forceTranslate(minecraft("a")).message)
         assertEquals("EN2", language.forceTranslate(minecraft("b")).message)
         assertEquals("c", language.forceTranslate(minecraft("c")).message)
+    }
+
+    @Test
+    fun `a missing game key uses the fallback or the key, never LibreBlock's bundled strings`() {
+        if (!IntegratedAssets.DEFAULT.loaded) IntegratedAssets.DEFAULT.load()
+        IntegratedLanguage.load("en_us")
+        val language = LanguageUtil.loadSession("en_us", assets(MemoryPack(mapOf("minecraft:lang/en_us.json" to """{"a":"A"}"""))))
+        assertNull(language.template(minecraft("addServer.add")))
+        assertEquals("F", language.forceTranslate(minecraft("addServer.add"), fallback = "F").message)
+        assertEquals("addServer.add", language.forceTranslate(minecraft("addServer.add")).message)
+        assertEquals("Play Multiplayer", language.forceTranslate(libreblock("multiplayer.title")).message)
     }
 
     @Test

@@ -203,7 +203,7 @@ object LanguageUtil {
         return GameLanguage(data, preReload = true)
     }
 
-    fun loadSession(code: String, assets: AssetsManager): Translator = Language(arrayOf(loadGame(code, assets), IntegratedLanguage.LANGUAGE))
+    fun loadSession(code: String, assets: AssetsManager): Translator = Language(arrayOf(loadGame(code, assets), IntegratedLanguage.OWN))
 
     /** Loads [code] as a resource reload does; null keeps the previous language, [missing] gets the code without any translation file */
     fun reload(code: String, assets: AssetsManager, missing: (String) -> Unit = {}): Translator? {
@@ -219,7 +219,7 @@ object LanguageUtil {
         }
     }
 
-    fun loadBuiltin(assets: AssetsManager): Translator = Language(arrayOf(builtin(assets.jar()), IntegratedLanguage.LANGUAGE))
+    fun loadBuiltin(assets: AssetsManager): Translator = Language(arrayOf(builtin(assets.jar()), IntegratedLanguage.OWN))
 
     fun loadJsonLanguage(json: JsonObject): LanguageData {
         val data: LanguageData = HashMap(json.size)

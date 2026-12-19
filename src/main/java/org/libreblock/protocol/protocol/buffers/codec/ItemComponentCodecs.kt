@@ -42,15 +42,9 @@ object ItemComponentCodecs {
     const val BOOK_TITLE_LIMIT = 32
     val FIREWORK_SHAPES = listOf("small_ball", "large_ball", "star", "creeper", "burst")
 
-    /** An optional sound range is lenient: a value that fails to decode is absent. */
     private val SOUND_EVENT = Codecs.of<Map<String, Any?>>({
         val name = readResourceLocation().toString()
-        val range = try {
-            if (readBoolean()) readFloat() else null
-        } catch (_: Throwable) {
-            null
-        }
-        linkedMapOf("sound_name" to name, "fixed_range" to range)
+        linkedMapOf("sound_name" to name, "fixed_range" to if (readBoolean()) readFloat() else null)
     }, {
         writeString(it["sound_name"] as String)
         val range = it["fixed_range"] as Float?

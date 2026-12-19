@@ -42,6 +42,7 @@ import org.libreblock.gui.rendering.models.raw.display.ModelDisplay
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
+import org.libreblock.tags.TagManager
 
 /** An item drawn by special models (item forms); placement comes from the base model's display and the definition's transformation. */
 class SpecialItemRender(
@@ -77,7 +78,7 @@ class SpecialItemRender(
     override fun getDisplay(position: DisplayPositions) = display?.get(position)
 
     /** Only shields and tridents draw glint, at the entity scale; patterned shields add it like their separate glint pass. */
-    override fun glint(stack: ItemStack): Int = ItemGlint.specialMode(node.resolve(stack).map { it.type }, stack)
+    override fun glint(stack: ItemStack, tags: TagManager?): Int = ItemGlint.specialMode(node.resolve(stack).map { it.type }, stack)
 
     private fun skin(stack: ItemStack) = stack.components[PROFILE]?.let { ProfileSkins.resolve(context, it) }?.takeIf { it.state == DynamicTextureState.LOADED }
 

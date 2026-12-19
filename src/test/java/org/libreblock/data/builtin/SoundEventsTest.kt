@@ -16,7 +16,9 @@ package org.libreblock.data.builtin
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.libreblock.assets.IntegratedAssets
+import org.libreblock.data.container.creative.ComponentDataFormReader
 import org.libreblock.data.registries.identified.Namespaces
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.sound.SoundEvents
 import org.libreblock.data.world.audio.SoundInstance
@@ -230,6 +232,25 @@ class SoundEventsTest {
             val sound = read(OutByteBuffer().apply { writeVarInt(0); writeString("minecraft:custom.ping"); writeBoolean(true); writeFloat(range) }.toArray())
             assertEquals(range, sound.value!!["fixed_range"])
         }
+    }
+
+    @Test
+    fun `a truncated inline range fails`() {
+        assertFails { read(bytes("$PING 01 42 00")) }
+    }
+
+    @Test
+    fun `item data rejects unknown sound events`() {
+        fun patch(type: String, value: Any) = ComponentDataFormReader.patch(mapOf(type to value), null).added[ResourceLocation.of(type)]
+        assertEquals(reference(1145), patch("minecraft:break_sound", "minecraft:ui.button.click"))
+        assertFails { patch("minecraft:break_sound", "minecraft:nonexistent") }
+        assertFails { patch("minecraft:equippable", mapOf("slot" to "head", "equip_sound" to "minecraft:nonexistent")) }
+        fun instrument(sound: Any) = mapOf("sound_event" to sound, "use_duration" to 1.0f, "range" to 16.0f, "description" to "horn")
+        assertFails { patch("minecraft:instrument", instrument("minecraft:nonexistent")) }
+        val bad = patch("minecraft:instrument", instrument(mapOf("sound_id" to "minecraft:custom.bell", "range" to "bad"))) as Codecs.IdOr<*>
+        assertEquals(inline("minecraft:custom.bell"), (bad.value as Map<*, *>)["sound_event"])
+        val zero = patch("minecraft:instrument", instrument(mapOf("sound_id" to "minecraft:custom.bell", "range" to -0.0f))) as Codecs.IdOr<*>
+        assertEquals(0.0f.toBits(), ((((zero.value as Map<*, *>)["sound_event"] as Codecs.IdOr<*>).value as Map<*, *>)["fixed_range"] as Float).toBits())
     }
 
     @Test

@@ -77,9 +77,6 @@ libreblock:multiplayer.confirm_command.permissions_required=The server wants to 
 libreblock:multiplayer.confirm_command.signature_required=The server wants to run a command that would carry your signature:
 libreblock:multiplayer.confirm_command.run_command=Run command
 libreblock:multiplayer.confirm_command.copy=Copy to clipboard
-libreblock:menu.server_links=Server links...
-libreblock:menu.custom_options=Server options...
-libreblock:menu.quick_actions=Quick actions
 
 libreblock:session.status.state.waiting=Waiting...
 libreblock:session.status.state.resolving=Resolving hostname...
@@ -344,7 +341,6 @@ libreblock:manageServer.resourcePack=Server Resource Packs
 libreblock:manageServer.resourcePack.disabled=Off
 libreblock:manageServer.resourcePack.enabled=On
 libreblock:manageServer.resourcePack.prompt=Ask
-libreblock:menu.server_links.title=Server Links
 libreblock:menu.custom_screen_info.tooltip=This screen comes from the server you are playing on.
 libreblock:multiplayer.codeOfConduct.check=I agree to the Code of Conduct
 libreblock:multiplayer.codeOfConduct.title=Community Rules

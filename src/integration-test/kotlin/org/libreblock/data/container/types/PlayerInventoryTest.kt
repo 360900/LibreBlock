@@ -24,6 +24,7 @@ import org.libreblock.protocol.network.session.play.SessionTestUtil.createSessio
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.registries.item.behavior.ItemUseOutcome
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotEquals
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
@@ -95,5 +96,26 @@ class PlayerInventoryTest {
         assertNull(inventory.add(damaged))
         assertEquals(inventory.getInventoryItem(0)?.count, 1)
         assertEquals(inventory.getInventoryItem(1), damaged)
+    }
+
+    fun `an armour slot locks by the prevent_armor_change effect, by Curse of Binding without enchantment data`() {
+        val session = createSession()
+        val inventory = createInventory(session) as PlayerInventory
+        val slot = inventory.slots[PlayerInventory.ARMOR_OFFSET + 1]
+        fun enchanted(id: String) = ItemStack(session.registries.item[minecraft("iron_chestplate")]!!, components = ItemComponents(added = mapOf(minecraft("enchantments") to mapOf("minecraft:$id" to 1))))
+        session.registries.syncedData.remove(minecraft("enchantment"))
+        inventory.items[6] = enchanted("binding_curse")
+        assertFalse(slot.mayPickup())
+        inventory.items[6] = enchanted("sticky")
+        assertTrue(slot.mayPickup())
+
+        session.registries.syncedData[minecraft("enchantment")] = mapOf(
+            minecraft("binding_curse") to mapOf("effects" to emptyMap<String, Any>()),
+            minecraft("sticky") to mapOf("effects" to mapOf("minecraft:prevent_armor_change" to emptyMap<String, Any>())),
+        )
+        inventory.items[6] = enchanted("binding_curse")
+        assertTrue(slot.mayPickup())
+        inventory.items[6] = enchanted("sticky")
+        assertFalse(slot.mayPickup())
     }
 }

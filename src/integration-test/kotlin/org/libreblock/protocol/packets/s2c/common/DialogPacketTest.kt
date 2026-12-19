@@ -14,6 +14,7 @@
 package org.libreblock.protocol.packets.s2c.common
 
 import de.bixilon.kutil.buffer.arbitrary.ArbitraryByteArray
+import org.libreblock.data.builtin.CorePackTable
 import org.libreblock.data.dialog.Dialog
 import org.libreblock.data.dialog.DialogAction
 import org.libreblock.data.dialog.DialogAfterAction
@@ -22,6 +23,7 @@ import org.libreblock.data.dialog.DialogInputControl
 import org.libreblock.data.dialog.DialogLogic
 import org.libreblock.data.dialog.DialogRegistry
 import org.libreblock.data.dialog.DialogType
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.events.click.ClickEvents
 import org.libreblock.data.text.events.click.CustomClickEvent
@@ -140,6 +142,8 @@ class DialogPacketTest {
         val session = session()
         assertNull(session.pause())
         session.serverLinks = listOf(ServerLink(ServerLinksS2CP.Label.BuiltIn(0), URI("https://a.test")))
+        assertNull(session.pause())
+        session.dialogs.entries = session.dialogs.entries + CorePackTable.entries("dialog").map { (path, data) -> minecraft(path) to data }
         assertTrue(session.pause()!!.type is DialogType.ServerLinks)
         session.dialogs.tags = mapOf(DialogRegistry.PAUSE_SCREEN_ADDITIONS_TAG to intArrayOf(1))
         assertEquals(session.pause()!!.title.message, "second")

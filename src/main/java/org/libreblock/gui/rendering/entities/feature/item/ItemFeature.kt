@@ -148,7 +148,7 @@ open class ItemFeature(
         translucent = true
         endCubes = emptyList()
         clearOutline()
-        val consumer = mesh.glint(model.glint(stack))
+        val consumer = mesh.glint(model.glint(stack, session.tags))
         val tint = renderer.renderer.context.tints.getItemTint(stack, renderer.entity as? LivingEntity)
 
         val bounds = Bounds(null, base.unsafe)

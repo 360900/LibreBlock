@@ -1068,6 +1068,19 @@ class VehiclesSpecIT {
         assertEquals(ghast.physics().fallDistance, 0.0f)
     }
 
+    /** A ridden mount floats in the fluids of #entity_floatable, not in water by itself. */
+    fun `5 ridden mount floats in entity_floatable fluids`() {
+        fun rise(floatable: String): Double {
+            val session = world(floor = false)
+            session.world.fill(BlockPosition(-3, 60, -3), BlockPosition(3, 65, 3), session.state("water"))
+            session.tags = TagManager(mapOf(MinecraftTagTypes.FLUID to TagList(mapOf(minecraft("entity_floatable") to Tag<RegistryItem>(setOf(session.registries.fluid[minecraft(floatable)]!!))))))
+            val horse = session.riddenHorse(61.0)
+            horse.forceTick()
+            return horse.physics().velocity.y
+        }
+        assertEquals(rise("water") - rise("lava"), 0.04f.toDouble(), 1.0E-9)
+    }
+
     /** physics/movement 75 and 76: a controlled mount bounces with the block restitution. */
     fun `controlled mount bounces on a bed`() {
         val session = world(floor = false)

@@ -26,6 +26,7 @@ import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.ServerLink
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.network.session.play.SessionTestUtil.coreDialogs
 import org.libreblock.protocol.packets.c2s.C2SPacket
 import org.libreblock.protocol.packets.c2s.configuration.AcceptCodeOfConductC2SP
 import org.libreblock.protocol.packets.s2c.common.ServerLinksS2CP
@@ -119,8 +120,12 @@ class MultiplayerSessionTest {
         assertNull(stalledReason)
     }
 
-    fun `built-in server links dialog`() {
+    fun `core pack server links dialog`() {
         val session = createSession()
+        session.serverLinks = listOfNotNull(ServerLink.of(ServerLinksS2CP.Link(ServerLinksS2CP.Label.BuiltIn(0), "https://a.example")))
+        assertNull(session.dialogs.pauseScreenDialog(true))
+        session.serverLinks = emptyList()
+        session.coreDialogs()
         assertNull(session.dialogs.pauseScreenDialog(session.serverLinks.isNotEmpty()))
         session.serverLinks = listOfNotNull(ServerLink.of(ServerLinksS2CP.Link(ServerLinksS2CP.Label.BuiltIn(0), "https://a.example")))
         val id = session.dialogs.pauseScreenDialog(session.serverLinks.isNotEmpty())
@@ -131,8 +136,8 @@ class MultiplayerSessionTest {
         assertEquals(type.buttonWidth, 310)
         assertTrue(dialog.canCloseWithEscape)
         assertEquals(type.exit!!.width, 200)
-        assertEquals(type.exit!!.label.message, IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("gui.back")).message)
-        assertEquals(dialog.title.message, IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("menu.server_links.title")).message)
+        assertEquals(type.exit!!.label.message, session.language.forceTranslate(minecraft("gui.back")).message)
+        assertEquals(dialog.title.message, session.language.forceTranslate(minecraft("menu.server_links.title")).message)
         assertNull(session.server)
     }
 }

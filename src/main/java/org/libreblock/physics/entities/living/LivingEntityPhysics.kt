@@ -45,6 +45,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.physics.entities.living.player.PlayerPhysics
 import org.libreblock.physics.parts.InsideBlocksPhysics.applyInsideBlocks
 import org.libreblock.physics.parts.climbing.ClimbingPhysics.isClimbing
+import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.block.MinecraftBlockTags.isIn
 import kotlin.math.abs
 
@@ -158,7 +159,7 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
         when {
             canJumpOrSwim && !canWalkOn && primaryFluid != null -> {
                 primaryFluid.travel(this, input, gravity, falling)
-                if (entity.attachment.passengers.isNotEmpty() && canFloatWhileRidden() && submersion[WaterFluid] > swimHeight) {
+                if (entity.attachment.passengers.isNotEmpty() && canFloatWhileRidden() && floatableHeight() > swimHeight) {
                     velocity.y += SWIM_UPWARDS
                 }
             }
@@ -171,6 +172,8 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
             else -> travelNormal(input)
         }
     }
+
+    private fun floatableHeight() = entity.session.tags.tag(MinecraftTagTypes.FLUID, ENTITY_FLOATABLE)?.maxOfOrNull { submersion[it] } ?: 0.0
 
     protected fun tryJump() {
         if (!input.jumping || !canJumpOrSwim) {
@@ -255,5 +258,6 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
     private companion object {
         val SWIM_UPWARDS = 0.04f.d
         val SUPPRESSES_BOUNCE = minecraft("suppresses_bounce")
+        val ENTITY_FLOATABLE = minecraft("entity_floatable")
     }
 }

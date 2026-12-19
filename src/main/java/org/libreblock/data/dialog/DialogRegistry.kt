@@ -12,8 +12,6 @@
  */
 package org.libreblock.data.dialog
 
-import org.libreblock.data.language.IntegratedLanguage
-import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 
@@ -33,7 +31,7 @@ class DialogRegistry(private val decoder: (Any?, DialogCodec.DialogLookup) -> Di
     @Volatile
     var tags: Map<ResourceLocation, IntArray> = emptyMap()
 
-    override fun contains(id: ResourceLocation) = id in index || id in BUILT_IN
+    override fun contains(id: ResourceLocation) = id in index
 
     fun id(index: Int): ResourceLocation? = entries.getOrNull(index)?.first
 
@@ -42,11 +40,10 @@ class DialogRegistry(private val decoder: (Any?, DialogCodec.DialogLookup) -> Di
         return tags[id]?.asList()?.mapNotNull { entries.getOrNull(it)?.first }
     }
 
-    /** A registry entry, else the built-in definition of spec ui/dialogs statement 41 when the server sent none. */
     @Synchronized
     operator fun get(id: ResourceLocation): Dialog? {
         cache[id]?.let { return it }
-        val data = index[id]?.let { entries[it].second } ?: builtIn(id) ?: return null
+        val data = entries[index[id] ?: return null].second
         return decoder(data, this).also { cache[id] = it }
     }
 
@@ -88,28 +85,5 @@ class DialogRegistry(private val decoder: (Any?, DialogCodec.DialogLookup) -> Di
         val QUICK_ACTIONS = minecraft("quick_actions")
         val PAUSE_SCREEN_ADDITIONS_TAG = minecraft("pause_screen_additions")
         val QUICK_ACTIONS_TAG = minecraft("quick_actions")
-        const val BUILT_IN_BUTTON_WIDTH = 310
-        const val BUILT_IN_EXIT_WIDTH = 200
-
-        private val BUILT_IN = mapOf(
-            SERVER_LINKS to Pair("minecraft:server_links", null),
-            CUSTOM_OPTIONS to Pair("minecraft:dialog_list", "#minecraft:pause_screen_additions"),
-            QUICK_ACTIONS to Pair("minecraft:dialog_list", "#minecraft:quick_actions"),
-        )
-
-        private fun text(key: String) = mapOf("translate" to key) + (IntegratedLanguage.LANGUAGE.translate(libreblock(key), null, false)?.let { mapOf("fallback" to it.message) } ?: emptyMap())
-
-        /** The built-in definitions of spec ui/dialogs statement 41, falling back to LibreBlock's own texts. */
-        private fun builtIn(id: ResourceLocation): Map<String, Any>? {
-            val (type, dialogs) = BUILT_IN[id] ?: return null
-            return mapOf(
-                "type" to type,
-                "title" to text("menu.${id.path}.title"),
-                "external_title" to text("menu.${id.path}"),
-                "columns" to 1,
-                "button_width" to BUILT_IN_BUTTON_WIDTH,
-                "exit_action" to mapOf("label" to text("gui.back"), "width" to BUILT_IN_EXIT_WIDTH),
-            ) + (dialogs?.let { mapOf("dialogs" to it) } ?: emptyMap())
-        }
     }
 }

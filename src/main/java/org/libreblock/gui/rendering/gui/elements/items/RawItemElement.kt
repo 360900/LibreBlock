@@ -90,7 +90,7 @@ class RawItemElement(
             val model = stack.item.getModel(session)
             if (model != null) {
                 val tints = context.tints.getItemTint(stack, if (holder) session?.player else null)
-                model.render(guiRenderer, offset, consumer, options.glint(model.glint(stack)), textureSize, stack, tints)
+                model.render(guiRenderer, offset, consumer, options.glint(model.glint(stack, session?.tags)), textureSize, stack, tints)
             } else {
                 ColorElement(guiRenderer, textureSize, ChatColors.WHITE).render(offset, consumer, options)
             }

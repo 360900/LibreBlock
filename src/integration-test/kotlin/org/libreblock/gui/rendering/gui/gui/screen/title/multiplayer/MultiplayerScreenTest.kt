@@ -78,6 +78,7 @@ import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.protocol.network.session.play.PacketTestUtil.assertPacket
 import org.libreblock.protocol.network.session.play.ServerLink
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.network.session.play.SessionTestUtil.coreDialogs
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.tick.DeferredPackets
 import org.libreblock.protocol.packets.c2s.C2SPacket
@@ -576,7 +577,7 @@ class MultiplayerScreenTest {
         assertEquals(back.textElement.chatComponent.message, text("gui.back"))
     }
 
-    private fun linksSession(vararg urls: String) = createSession().apply {
+    private fun linksSession(vararg urls: String) = createSession().coreDialogs().apply {
         server = ServerData("A", "a")
         serverLinks = urls.withIndex().mapNotNull { (index, url) -> ServerLink.of(ServerLinksS2CP.Link(ServerLinksS2CP.Label.BuiltIn(index), url)) }
     }
@@ -584,7 +585,7 @@ class MultiplayerScreenTest {
     fun `session screens build and render`() = withRendering(environment()) { guiRenderer, context ->
         val session = linksSession(*Array(5) { "https://example.org/$it" })
         val links = DialogScreen(guiRenderer, session.dialogs[DialogRegistry.SERVER_LINKS]!!, session)
-        assertEquals(links.buttons.map { it.textElement.chatComponent.message }, session.serverLinks.map { it.name(session.language).message } + text("gui.back"))
+        assertEquals(links.buttons.map { it.textElement.chatComponent.message }, session.serverLinks.map { it.name(session.language).message } + session.language.forceTranslate(minecraft("gui.back")).message)
         guiRenderer.gui.push(links)
         render(context)
         CodeOfConductScreen.open(guiRenderer, session, "Be nice")

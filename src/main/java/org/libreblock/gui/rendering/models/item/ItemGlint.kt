@@ -29,7 +29,7 @@ object ItemGlint {
     val TEXTURE: ResourceLocation = minecraft("textures/misc/enchanted_glint_item.png")
     val CLOCK: ResourceLocation = minecraft("clock")
     val COMPASS: ResourceLocation = minecraft("compass")
-    val RECOVERY_COMPASS: ResourceLocation = minecraft("recovery_compass")
+    val COMPASSES: ResourceLocation = minecraft("compasses")
     val SHIELD: ResourceLocation = minecraft("shield")
     val TRIDENT: ResourceLocation = minecraft("trident")
 

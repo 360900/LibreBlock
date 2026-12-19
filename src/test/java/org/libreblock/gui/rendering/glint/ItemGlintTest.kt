@@ -20,8 +20,13 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.items.Item
+import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.gui.rendering.models.item.ItemStackDrawer
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
+import org.libreblock.tags.MinecraftTagTypes
+import org.libreblock.tags.Tag
+import org.libreblock.tags.TagList
+import org.libreblock.tags.TagManager
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -63,12 +68,15 @@ class ItemGlintTest {
     }
 
     @Test
-    fun `special foil for compasses and clock`() {
-        assertEquals(ItemGlint.SPECIAL, ItemGlint.cuboidMode(minecraft("compass")))
-        assertEquals(ItemGlint.SPECIAL, ItemGlint.cuboidMode(minecraft("recovery_compass")))
-        assertEquals(ItemGlint.SPECIAL, ItemGlint.cuboidMode(minecraft("clock")))
-        assertEquals(ItemGlint.STANDARD, ItemGlint.cuboidMode(minecraft("diamond_sword")))
-        assertEquals(0, ItemGlint.mode(stack("diamond_sword")))
+    fun `special foil for the compasses tag and clock`() {
+        val compass = stack("compass").item
+        val custom = stack("diamond_sword").item
+        val tags = TagManager(mapOf(MinecraftTagTypes.ITEM to TagList(mapOf(minecraft("compasses") to Tag(setOf<RegistryItem>(custom))))))
+        assertEquals(ItemGlint.SPECIAL, ItemGlint.cuboidMode(custom, tags))
+        assertEquals(ItemGlint.STANDARD, ItemGlint.cuboidMode(compass, tags))
+        assertEquals(ItemGlint.STANDARD, ItemGlint.cuboidMode(compass, null))
+        assertEquals(ItemGlint.SPECIAL, ItemGlint.cuboidMode(stack("clock").item, null))
+        assertEquals(0, ItemGlint.mode(stack("diamond_sword"), tags))
     }
 
     @Test

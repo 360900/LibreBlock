@@ -29,6 +29,7 @@ import org.libreblock.data.chat.SessionChat
 import org.libreblock.data.chat.signature.SecureChat
 import org.libreblock.data.debug.DebugSamples
 import org.libreblock.data.debug.DebugSubscriber
+import org.libreblock.data.builtin.CorePackTable
 import org.libreblock.data.dialog.DialogCodec
 import org.libreblock.data.dialog.DialogRegistry
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
@@ -66,6 +67,9 @@ import org.libreblock.util.KUtil.startInit
 
 
 object SessionTestUtil {
+
+    /** The core pack's dialog entries, as a server sends them. */
+    fun PlaySession.coreDialogs() = apply { dialogs.entries = CorePackTable.entries("dialog").map { (path, data) -> minecraft(path) to data } }
     private val profiles = createProfiles()
 
     private val LANGUAGE = PlaySession::language.field

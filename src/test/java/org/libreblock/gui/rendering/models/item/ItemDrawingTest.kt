@@ -22,6 +22,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels
 import org.libreblock.gui.rendering.chunk.entities.model.CodeModelEmitter
 import org.libreblock.gui.rendering.models.block.element.FaceBaker
@@ -30,6 +32,10 @@ import org.libreblock.gui.rendering.models.item.ItemTestUtil.stack
 import org.libreblock.gui.rendering.models.raw.light.GUILights
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
+import org.libreblock.tags.MinecraftTagTypes
+import org.libreblock.tags.Tag
+import org.libreblock.tags.TagList
+import org.libreblock.tags.TagManager
 
 class ItemDrawingTest {
 
@@ -209,6 +215,14 @@ class ItemDrawingTest {
         assertEquals(GlintKind.STANDARD, ItemGlint.kindForModel(stack("stick", components = glint), compasses))
         assertEquals(GlintKind.STANDARD, ItemGlint.kindForSpecial(stack("shield", components = glint), minecraft("shield"), compasses))
         assertEquals(GlintKind.NONE, ItemGlint.kindForSpecial(stack("chest", components = glint), minecraft("chest"), compasses))
+        val tagged = stack("stick")
+        val environment = object : ItemModelEnvironment {
+            override val missing = TestEnvironment().missing
+            override fun definition(id: ResourceLocation) = null
+            override val tags = TagManager(mapOf(MinecraftTagTypes.ITEM to TagList(mapOf(ItemGlint.COMPASSES to Tag(setOf<RegistryItem>(tagged.item))))))
+        }
+        assertTrue(environment.compass(tagged))
+        assertFalse(environment.compass(stack("compass")))
     }
 
     @Test

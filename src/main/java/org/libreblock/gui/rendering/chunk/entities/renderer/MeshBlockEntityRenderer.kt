@@ -103,7 +103,7 @@ abstract class MeshBlockEntityRenderer<E : BlockEntity>(
             val model = stack.item.getModel(context.requireSession()) ?: return@mesh null
             val builder = BlockMeshBuilder(context)
             val bounds = BoundsConsumer(builder)
-            model.render(Vec3f.EMPTY, bounds.glint(model.glint(stack)), stack, context.tints.getItemTint(stack))
+            model.render(Vec3f.EMPTY, bounds.glint(model.glint(stack, context.session?.tags)), stack, context.tints.getItemTint(stack))
             if (bounds.empty) return@mesh builder.drop().let { null }
             val placement = itemPlacement(model.getDisplay(display)?.let { Triple(it.translation, it.rotation, it.scale) })
             item = ItemMesh(builder.bake(), placement, bounds.transformed(placement))

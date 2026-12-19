@@ -25,6 +25,7 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 import org.libreblock.gui.rendering.models.raw.display.ModelDisplay
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+import org.libreblock.tags.TagManager
 
 interface ItemRender {
     val particle: Texture? get() = null
@@ -33,7 +34,7 @@ interface ItemRender {
     fun render(offset: Vec3f, consumer: BlockVertexConsumer, stack: ItemStack, tints: RGBArray?)
 
     /** The glint mode bits of [stack] drawn by this model. */
-    fun glint(stack: ItemStack): Int = ItemGlint.mode(stack)
+    fun glint(stack: ItemStack, tags: TagManager?): Int = ItemGlint.mode(stack, tags)
 
     // TODO: is that really a property of ItemRender? not BlockRender
     fun getDisplay(position: DisplayPositions): ModelDisplay? = null

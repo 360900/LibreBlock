@@ -155,7 +155,7 @@ class ItemFrameRenderer<E : ItemFrame>(
                         itemDisplayMatrix = itemPlacement(model.getDisplay(DisplayPositions.FIXED))
                         val builder = BlockMeshBuilder(frameRenderer.renderer.context)
                         val tint = frameRenderer.renderer.context.tints.getItemTint(itemStack)
-                        model.render(Vec3f.EMPTY, builder.glint(model.glint(itemStack)), itemStack, tint)
+                        model.render(Vec3f.EMPTY, builder.glint(model.glint(itemStack, frameRenderer.renderer.session.tags)), itemStack, tint)
                         itemMesh = builder.bake()
                         itemEndCubes = builder.endCubes.toList()
                     }
