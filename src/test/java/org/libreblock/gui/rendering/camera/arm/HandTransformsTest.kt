@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.entities.animation.BinaryAnimator
 import org.libreblock.data.entities.entities.swing.SwingTypes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.items.Item
@@ -176,5 +177,12 @@ class HandTransformsTest {
         assertMatrix(matrix { translateAssign(-5.0f / 16.0f, 2.0f / 16.0f, 0.0f); rotateZAssign(0.1f); translateAssign(5.0f / 16.0f, -2.0f / 16.0f, 0.0f) }, right, 1e-6f)
         val left = MMat4f().apply { HandTransforms.armRoll(this, -1.0f) }.unsafe
         assertMatrix(matrix { translateAssign(5.0f / 16.0f, 2.0f / 16.0f, 0.0f); rotateZAssign(-0.1f); translateAssign(-5.0f / 16.0f, -2.0f / 16.0f, 0.0f) }, left, 1e-6f)
+    }
+
+    @Test
+    fun `ease in out sine uses the table cosine`() {
+        assertEquals(0.20609185f, BinaryAnimator.inOutSine(0.3f))
+        assertEquals(0.7939081f, BinaryAnimator.inOutSine(0.7f))
+        assertEquals(1.0f, BinaryAnimator.inOutSine(1.0f))
     }
 }

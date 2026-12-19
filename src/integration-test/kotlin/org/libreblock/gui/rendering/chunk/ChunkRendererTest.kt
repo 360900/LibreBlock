@@ -31,6 +31,7 @@ import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.accounts.types.test.TestAccount
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
+import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.player.tab.TabList
 import org.libreblock.data.registries.blocks.state.BlockState
@@ -132,6 +133,7 @@ class ChunkRendererTest {
         session::tabList.forceSet(TabList())
 
         player::session.forceSet(session)
+        player::type.forceSet(IT.REGISTRIES.entityType[PlayerEntity]!!)
         player::attributes.forceSet(EntityAttributes())
         player::additional.forceSet(PlayerAdditional("Dummy"))
         player::class.java.getFieldOrNull("physics")!!.field[player] = PlayerPhysics(player)

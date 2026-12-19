@@ -17,13 +17,13 @@ import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kutil.primitive.FloatUtil.rad
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.entities.animation.BinaryAnimator
 import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.entities.entities.player.Arms.Companion.opposite
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.world.map.WorldMaps
 import org.libreblock.util.math.SineTable
 import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.sqrt
 
@@ -117,7 +117,7 @@ object FirstPersonMapLayout {
     }
 
     fun applySpearAttack(matrix: MMat4f, animation: Float, side: Float, translation: Float, rotate: Boolean) {
-        val starting = inOutSine(invLerp(animation, 0.0f, 0.05f))
+        val starting = BinaryAnimator.inOutSine(invLerp(animation, 0.0f, 0.05f))
         val middle = outBack(invLerp(animation, 0.05f, 0.2f))
         val ending = inOutExpo(invLerp(animation, 0.4f, 1.0f))
 
@@ -250,8 +250,6 @@ object FirstPersonMapLayout {
     }
 
     private fun invLerp(value: Float, a: Float, b: Float): Float = ((value - a) / (b - a)).coerceIn(0.0f, 1.0f)
-
-    private fun inOutSine(x: Float): Float = (-(cos(PI * x) - 1.0) / 2.0).toFloat()
 
     private fun outBack(x: Float): Float {
         val xm1 = (x - 1.0)

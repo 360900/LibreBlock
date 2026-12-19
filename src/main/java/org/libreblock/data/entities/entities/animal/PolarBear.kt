@@ -15,6 +15,7 @@ package org.libreblock.data.entities.entities.animal
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
@@ -42,10 +43,10 @@ class PolarBear(session: PlaySession, entityType: EntityType, data: EntityData, 
     val heightFactor get() = 1.0f + sizeAmount / 6.0f
 
     override val dimensions: Vec2f
-        get() = Vec2f(super.dimensions.x, super.dimensions.y * heightFactor)
+        get() = if (pose == Poses.SLEEPING) super.dimensions else unscaledSize.let { Vec2f(it.x, it.y * heightFactor) } * sizeScale
 
     override val eyeHeight: Float
-        get() = super.eyeHeight * heightFactor
+        get() = if (pose == Poses.SLEEPING) super.eyeHeight else unscaledEyeHeight * heightFactor * sizeScale
 
     override fun passengerPoint(index: Int) = super.passengerPoint(index).let { if (isBabyForSize) it.plus(y = it.y * (sizeAmount / 6.0f).toDouble()) else it }
 

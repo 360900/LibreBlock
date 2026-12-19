@@ -30,10 +30,6 @@
       "3": "minecraft:death",
       "29": "minecraft:shield_block",
       "30": "minecraft:shield_break",
-      "33": "minecraft:thorns_damage",
-      "37": "minecraft:fire_damage",
-      "36": "minecraft:drowning_damage",
-      "44": "minecraft:sweet_berry_bush_damage",
       "46": "minecraft:portal_particles",
       "47": "minecraft:main_hand_break",
       "48": "minecraft:off_hand_break",
@@ -43,7 +39,6 @@
       "52": "minecraft:boots_break",
       "54": "minecraft:honey_block_particles",
       "55": "minecraft:swap_hands",
-      "57": "minecraft:freeze_damage",
       "60": "minecraft:death_particles"
     }
   },

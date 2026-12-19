@@ -16,13 +16,13 @@ package org.libreblock.gui.rendering.camera.arm
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kutil.primitive.FloatUtil.rad
+import org.libreblock.data.entities.entities.animation.BinaryAnimator.Companion.inOutSine
 import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** First-person spear poses of spec rendering/entity-models statement 154, as cited by rendering/camera rules 46, 55 and 62. */
+/** First-person spear poses. */
 object SpearAnimation {
 
     fun inverseLerp(value: Float, a: Float, b: Float): Float {
@@ -31,7 +31,6 @@ object SpearAnimation {
         return t.coerceIn(0.0f, 1.0f)
     }
 
-    fun inOutSine(x: Float) = (-(cos(PI * x) - 1.0) / 2.0).toFloat()
     fun outBack(x: Float): Float = 1.0f + 2.70158f * (x - 1.0f).pow(3) + 1.70158f * (x - 1.0f).pow(2)
     fun inOutExpo(x: Float): Float = when {
         x <= 0.0f -> 0.0f
@@ -43,7 +42,7 @@ object SpearAnimation {
     fun outCubic(x: Float) = 1.0f - (1.0f - x).pow(3)
     fun outQuart(x: Float) = 1.0f - (1.0f - x).pow(4)
 
-    /** Spear hit feedback of entity/combat-visuals 30 (event 2), [t] ticks after the last kinetic hit. */
+    /** Spear hit feedback, [t] ticks after the last kinetic hit. */
     fun hitFeedback(t: Float) = 0.4f * (outQuart(((t - 1.0f) / 2.0f).coerceIn(0.0f, 1.0f)) - inOutSine(((t - 3.0f) / 7.0f).coerceIn(0.0f, 1.0f)))
     fun inOutElastic(x: Float): Float {
         if (x <= 0.0f) return 0.0f

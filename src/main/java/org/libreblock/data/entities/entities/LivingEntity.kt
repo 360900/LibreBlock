@@ -115,33 +115,32 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
             val babyForSize = isBabyForSize
             val scale = sizeScale
             sizeCache?.let { if (it.baby == babyForSize && it.scale == scale) return it.size }
-            val baby = type.babySize
-            var size = if (babyForSize && baby != null) Vec2f(baby.width, baby.height) else Vec2f(type.width, type.height)
-            if (babyForSize && baby == null) size *= 0.5f
-            size *= scale
+            val size = unscaledSize * scale
             sizeCache = SizeCache(babyForSize, scale, size)
             return size
         }
 
     private class SizeCache(val baby: Boolean, val scale: Float, val size: Vec2f)
 
-    override val eyeHeight: Float
+    /** The default size before scaling: the baby size, or the type size. */
+    protected val unscaledSize: Vec2f
         get() {
-            if (pose == Poses.SLEEPING) return SLEEPING_SIZE.y
-            val baby = type.babySize
-            if (isBabyForSize && baby != null) return baby.eyeHeight * sizeScale
-            if (isBabyForSize) return type.eyeHeight * 0.5f * sizeScale
-            return type.eyeHeight * sizeScale
+            if (!isBabyForSize) return Vec2f(type.width, type.height)
+            val baby = type.babySize ?: return Vec2f(type.width, type.height) * 0.5f
+            return Vec2f(baby.width, baby.height)
         }
 
-    /** The standing-pose eye height, which places a sleeping entity in its bed (rendering/entity-models 9). */
-    val standingEyeHeight: Float
+    protected val unscaledEyeHeight: Float
         get() {
-            val baby = type.babySize
-            if (isBabyForSize && baby != null) return baby.eyeHeight * sizeScale
-            if (isBabyForSize) return type.eyeHeight * 0.5f * sizeScale
-            return type.eyeHeight * sizeScale
+            if (!isBabyForSize) return type.eyeHeight
+            return type.babySize?.eyeHeight ?: (type.eyeHeight * 0.5f)
         }
+
+    override val eyeHeight: Float
+        get() = if (pose == Poses.SLEEPING) SLEEPING_SIZE.y else standingEyeHeight
+
+    /** The standing-pose eye height, which places a sleeping entity in its bed. */
+    val standingEyeHeight: Float get() = unscaledEyeHeight * sizeScale
 
     override val canRaycast: Boolean get() = super.canRaycast && health > 0.0
     override val name: ChatComponent? get() = super.name

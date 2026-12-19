@@ -64,13 +64,10 @@ class Goat(session: PlaySession, entityType: EntityType, data: EntityData, posit
         get() = data.getBoolean(RIGHT_HORN_DATA, true)
 
     override val dimensions: Vec2f
-        get() = if (pose == Poses.LONG_JUMPING) super.dimensions * 0.7f else super.dimensions
+        get() = if (pose == Poses.LONG_JUMPING) unscaledSize * 0.7f * sizeScale else super.dimensions
 
     override val eyeHeight: Float
-        get() {
-            val base = if (isBabyForSize) type.babySize?.eyeHeight ?: type.eyeHeight * 0.5f else type.eyeHeight
-            return base * (if (pose == Poses.LONG_JUMPING) 0.7f else 1.0f) * sizeScale
-        }
+        get() = if (pose == Poses.LONG_JUMPING) unscaledEyeHeight * 0.7f * sizeScale else super.eyeHeight
 
     var lowerTick = 0
         private set

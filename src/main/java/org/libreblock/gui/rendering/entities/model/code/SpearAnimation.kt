@@ -16,16 +16,16 @@ package org.libreblock.gui.rendering.entities.model.code
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.data.entities.entities.animation.BinaryAnimator.Companion.inOutSine
 import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.deg
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.rad
 import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** The spear animation of rendering/entity-models behavior 154. */
+/** The third-person spear arm and item poses. */
 object SpearAnimation {
     private const val PI_F = PI.toFloat()
     private const val C2 = 2.5949094f
@@ -34,7 +34,6 @@ object SpearAnimation {
 
     fun quadraticIn(x: Float) = x * x
     fun outBack(x: Float) = 1.0f + 2.70158f * (x - 1.0f).pow(3) + 1.70158f * (x - 1.0f).pow(2)
-    fun inOutSine(x: Float) = -(cos(PI_F * x) - 1.0f) / 2.0f
     fun inOutExpo(x: Float) = when {
         x <= 0.0f -> 0.0f
         x >= 1.0f -> 1.0f
@@ -102,7 +101,7 @@ object SpearAnimation {
     fun attack(animation: Float) = quadraticIn(inverseLerp(animation, 0.05f, 0.2f))
     fun retract(animation: Float) = inOutExpo(inverseLerp(animation, 0.4f, 1.0f))
 
-    /** The stab swing: after behavior 23, undo the body yaw on the arms and add the stab pitch to the swinging arm. */
+    /** The stab swing: after the swing pose, undo the body yaw on the arms and add the stab pitch to the swinging arm. */
     fun stab(pose: ModelPose, swinging: ModelPose.Part, animation: Float) {
         val yaw = pose["body"].yaw
         pose["right_arm"].yaw -= yaw

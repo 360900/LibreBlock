@@ -31,7 +31,7 @@ import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.integrated.ScreenLineMeshBuilder
 import kotlin.time.Duration
 
-/** Debug entity hitboxes of spec rendering/camera, rules 63 to 70. */
+/** Debug entity hitboxes. */
 class HitboxFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer), FeatureDrawable {
     private val manager = renderer.renderer.features.hitbox
 
@@ -40,6 +40,8 @@ class HitboxFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
     private var offset = Vec3d.EMPTY
     private var rotation = EntityRotation.EMPTY
     private var vehicle: Vec3d? = null
+    private var aabb: AABB? = null
+    private var eyeHeight = 0.0f
 
     override fun update(delta: Duration) {
         super.update(delta)
@@ -60,12 +62,16 @@ class HitboxFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
         val offset = Vec3d(renderer.renderer.context.camera.offset.offset)
         val rotation = info.rotation
         val vehicle = entity.attachment.vehicle?.physics?.position
-        if (position == this.position && current == this.current && offset == this.offset && rotation == this.rotation && vehicle == this.vehicle) return false
+        val aabb = entity.physics.aabb
+        val eyeHeight = entity.eyeHeight
+        if (position == this.position && current == this.current && offset == this.offset && rotation == this.rotation && vehicle == this.vehicle && aabb == this.aabb && eyeHeight == this.eyeHeight) return false
         this.position = position
         this.current = current
         this.offset = offset
         this.rotation = rotation
         this.vehicle = vehicle
+        this.aabb = aabb
+        this.eyeHeight = eyeHeight
         return true
     }
 
@@ -128,16 +134,16 @@ class HitboxFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
         const val LOOK_LENGTH = 2.0f
         const val WING = 0.70710677f
         const val PASSENGER_BOX_HEIGHT = 0.0625
-        /** Rule 70: lines are 2.5 pixels wide. */
+        /** Lines are 2.5 pixels wide. */
         const val LINE_WIDTH = 2.5f
         /** The feet point is 2 pixels wide. */
         private const val POINT_WIDTH = 2.0f / LINE_WIDTH
         private const val FEET_POINT = 0.02
 
-        /** Entity hitbox exclusion of Behavior 8.3 and Edge case 7. */
+        /** Whether an entity's hitbox is left out: invisible, or the camera entity in first person. */
         fun shouldSkip(invisible: Boolean, isCameraEntity: Boolean, firstPerson: Boolean) = invisible || (isCameraEntity && firstPerson)
 
-        /** Yellow passenger riding box of Behavior 8.3. */
+        /** The yellow passenger riding box. */
         fun passengerBox(x: Double, y: Double, z: Double, vehicleWidth: Double, riderWidth: Double): AABB {
             val half = minOf(vehicleWidth, riderWidth) / 2.0
             return AABB(Vec3d(x - half, y, z - half), Vec3d(x + half, y + PASSENGER_BOX_HEIGHT, z + half))

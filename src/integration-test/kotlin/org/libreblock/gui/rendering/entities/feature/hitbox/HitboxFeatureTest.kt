@@ -17,7 +17,9 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.reflection.ReflectionUtil.field
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
+import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.setInvisible
@@ -95,6 +97,20 @@ class HitboxFeatureTest {
         val mesh = hitbox.mesh
         hitbox.renderer.entity.physics.forceMove(Vec3d(0.5))
         hitbox.renderer.entity.draw()
+        hitbox.update(1.0.seconds)
+        assertNotSame(mesh, hitbox.mesh)
+    }
+
+    fun `update hitbox of a still player after a scale change`() {
+        val hitbox = create(RemotePlayerEntity)
+        val player = hitbox.renderer.entity as PlayerEntity
+        hitbox.update(0.0.seconds)
+        val mesh = hitbox.mesh
+        val height = player.physics.aabb!!.let { it.max.y - it.min.y }
+        player.attributes.getOrCreate(MinecraftAttributes.SCALE).base = 2.0
+        player.tick()
+        assertEquals(player.physics.aabb!!.let { it.max.y - it.min.y }, height * 2.0, 1.0E-6)
+        player.draw()
         hitbox.update(1.0.seconds)
         assertNotSame(mesh, hitbox.mesh)
     }

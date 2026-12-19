@@ -112,12 +112,15 @@ abstract class PlayerEntity(
         get() = data.get(SCORE_DATA, 0)
 
     protected var aabbPose = pose
-    override var defaultAABB: AABB? = createDefaultAABB()
+    private var aabbScale = Float.NaN
+    override var defaultAABB: AABB? = null
         get() {
             val pose = pose
-            if (aabbPose == pose) return field
+            val scale = sizeScale
+            if (aabbPose == pose && aabbScale == scale) return field
             field = createDefaultAABB()
             aabbPose = pose
+            aabbScale = scale
             return field
         }
 

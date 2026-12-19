@@ -21,7 +21,7 @@ import org.libreblock.assets.util.InputStreamUtil.readJson
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.event.events.FireworkExplosionEvent
 import org.libreblock.data.entities.event.events.TotemParticleEvent
-import org.libreblock.data.entities.event.events.damage.*
+import org.libreblock.data.entities.event.events.damage.GenericDamageEvent
 import org.libreblock.data.entities.event.events.player.DebugScreenEvent
 import org.libreblock.data.entities.event.events.player.OpPermissionEvent
 import org.libreblock.data.registries.entities.DefaultEntityFactories
@@ -38,11 +38,6 @@ import kotlin.reflect.full.companionObject
 
 object EntityEvents : DefaultFactory<EntityEvent<*>>(
     GenericDamageEvent,
-    ThornsDamageEvent,
-    FireDamageEvent,
-    DrowningDamageEvent,
-    SweetBerryBushDamageEvent,
-    FreezeDamageEvent,
     DebugScreenEvent.Reduced,
     DebugScreenEvent.Extended,
     OpPermissionEvent.Level0,

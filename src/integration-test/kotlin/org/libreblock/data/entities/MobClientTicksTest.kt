@@ -20,6 +20,7 @@ import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.damage.DamageSource
 import org.libreblock.data.entities.entities.AgeableMob
@@ -563,6 +564,30 @@ class MobClientTicksTest {
         repeat(9) { bear.tick() }
         assertEquals(bear.stand, 0)
         assertEquals(bear.dimensions.y, height)
+    }
+
+    fun `scale applies after the goat long jump and polar bear stand factors`() {
+        val (session, _) = session()
+        val goat = spawn<Goat>(session, "goat")
+        goat.attributes.getOrCreate(MinecraftAttributes.SCALE).base = 1.3
+        goat.data[Entity.POSE_DATA] = Poses.LONG_JUMPING
+        assertEquals(goat.dimensions.y, 1.183f)
+        assertEquals(goat.eyeHeight, 1.00555f)
+        val bear = spawn<PolarBear>(session, "polar_bear")
+        bear.attributes.getOrCreate(MinecraftAttributes.SCALE).base = 1.3
+        bear.set("POLAR_BEAR_STANDING", true)
+        repeat(3) { bear.tick() }
+        assertEquals(bear.dimensions.y, 2.4266665f)
+    }
+
+    fun `player box follows the scale attribute`() {
+        val (session, _) = session()
+        val player = player(session)
+        player.attributes.getOrCreate(MinecraftAttributes.SCALE).base = 2.0
+        player.tick()
+        val box = player.physics.aabb!!
+        assertEquals(box.max.y - box.min.y, 3.6, 1.0E-6)
+        assertEquals(box.max.x - box.min.x, 1.2, 1.0E-6)
     }
 
     fun `cat lie down amounts`() {

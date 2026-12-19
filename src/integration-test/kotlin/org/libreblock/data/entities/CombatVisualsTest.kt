@@ -51,6 +51,7 @@ import org.libreblock.data.entities.entities.vehicle.Minecart
 import org.libreblock.data.entities.entities.vehicle.SpawnerMinecart
 import org.libreblock.data.entities.entities.vehicle.boat.Boat
 import org.libreblock.data.entities.event.EntityEventHandler
+import org.libreblock.data.entities.event.EntityEvents
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.entities.damage.DamageType
 import org.libreblock.data.registries.effects.mining.MiningEffect
@@ -358,6 +359,18 @@ class CombatVisualsTest {
         assertEquals(first.velocity.x, 0.0, 1.0E-5)
         assertEquals(first.velocity.y, 0.05, 1.0E-5)
         assertEquals(first.velocity.z, 0.15, 1.0E-5)
+    }
+
+    /** Entity event ids that no longer carry a damage event hurt neither a mob nor a player. */
+    fun `unassigned entity events leave the hurt state alone`() {
+        EntityEvents.load()
+        val (session, _) = prepareSession()
+        val pig = spawn(session, Pig(session, entityType(session, "pig"), EntityData(session), Vec3d.EMPTY, EntityRotation.EMPTY))
+        val player = spawn(session, RemotePlayerEntity(session, entityType(session, "player"), EntityData(session), Vec3d.EMPTY, EntityRotation.EMPTY, PlayerAdditional("Dummy")))
+        for (entity in listOf(pig, player)) for (id in intArrayOf(29, 30, 33, 36, 37, 43, 44, 57)) {
+            EntityEventHandler.handle(session, entity, id)
+            assertEquals(entity.hurtTime, 0, "event $id on ${entity.type.identifier}")
+        }
     }
 
     /** A totem used while the session's rendering is still being prepared: its emitter and sound are held and handed over on attaching, not dropped. */
