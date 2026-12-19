@@ -115,6 +115,17 @@ class RecipeBookFixesTest {
         session.player.items.containers[1] = menu
         return Pair(CraftingScreen(gui, menu).also { it.onOpen() }, gui)
     }
+    fun `only the current recipe-book screen takes a ghost reply`() {
+        val s = createSession()
+        val (screen, _) = openCrafting(s)
+        assertSame(s.player.recipeBook.screen, screen.container)
+        screen.onHide()
+        assertNull(s.player.recipeBook.screen)
+        screen.onOpen()
+        assertSame(s.player.recipeBook.screen, screen.container)
+        screen.onClose()
+        assertNull(s.player.recipeBook.screen)
+    }
     fun `tick show keeps the wide layout and refreshes the filter button`() {
         val s = createSession()
         val furnace = ContainerTestUtil.createFurnace(s)

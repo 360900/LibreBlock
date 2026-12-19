@@ -28,7 +28,9 @@ class CraftingRecipeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     override fun handle(session: PlaySession) {
         val container = session.player.items.opened ?: return
         if (container.id != containerId) return
-        session.player.recipeBook.ghost = GhostRecipe.of(session, container, display) ?: return
+        val ghost = GhostRecipe.of(session, container, display) ?: return
+        if (session.player.recipeBook.screen !== container) return
+        session.player.recipeBook.ghost = ghost
     }
 
     override fun log(reducedLog: Boolean) {

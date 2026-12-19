@@ -29,6 +29,7 @@ import org.libreblock.protocol.protocol.buffers.play.SlotDisplay
 import org.libreblock.protocol.protocol.buffers.play.StonecutterRecipeDisplay
 import org.libreblock.recipes.book.RecipeBookTestUtil.stack
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNull
 import org.testng.Assert.assertThrows
 import org.testng.annotations.Test
 
@@ -100,6 +101,7 @@ class GhostRecipeTest {
         val furnace = ContainerTestUtil.createFurnace(session)
         furnace.items[1] = session.stack("coal")
         session.player.items.opened = furnace
+        session.player.recipeBook.screen = furnace
         readVector(session, "41 09 02 04 01 04 02 04 03 00 ${varInt(200)} 00 00 00 00", ::CraftingRecipeS2CP).handle(session)
         val ghost = session.player.recipeBook.ghost!!
         assertEquals(ghost.windowId, 9)
@@ -110,11 +112,25 @@ class GhostRecipeTest {
         assertEquals(session.player.recipeBook.ghost!!.windowId, 9)
     }
 
+    fun `reply needs the recipe-book screen to be current`() {
+        val session = PlayPacketTestUtil.session()
+        val furnace = ContainerTestUtil.createFurnace(session)
+        session.player.items.opened = furnace
+        val reply = "41 09 02 04 01 04 02 04 03 00 ${varInt(200)} 00 00 00 00"
+        readVector(session, reply, ::CraftingRecipeS2CP).handle(session)
+        assertNull(session.player.recipeBook.ghost)
+
+        session.player.recipeBook.screen = furnace
+        readVector(session, reply, ::CraftingRecipeS2CP).handle(session)
+        assertEquals(session.player.recipeBook.ghost!!.windowId, 9)
+    }
+
     fun `reply crashing the grid is a handling error`() {
         val session = PlayPacketTestUtil.session()
         val crafting = CraftingMenu(session, ContainerTestUtil.menuType("crafting"), null, 1)
         session.player.items.containers[1] = crafting
         session.player.items.opened = crafting
+        session.player.recipeBook.screen = crafting
         val packet = readVector(session, "41 01 01 03 ${varInt(-1431655764)} 04 ${repeat("04 01", 4)} 04 02 00", ::CraftingRecipeS2CP)
         assertThrows(IllegalStateException::class.java) { packet.handle(session) }
 

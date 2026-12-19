@@ -13,6 +13,7 @@
  */
 package org.libreblock.recipes.book
 
+import org.libreblock.data.container.Container
 import java.util.EnumMap
 import java.util.concurrent.ConcurrentLinkedQueue
 
@@ -35,6 +36,10 @@ class ClientRecipeBook {
     /** The last place-ghost-recipe reply (rules 38 to 40). */
     @Volatile
     var ghost: GhostRecipe? = null
+
+    /** The menu of the recipe-book screen that is the current screen, if any. */
+    @Volatile
+    var screen: Container? = null
 
     /** Entries flagged for the recipe toast, waiting for the toast layer (rule 31). */
     val toasts = ConcurrentLinkedQueue<RecipeBookEntry>()

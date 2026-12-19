@@ -168,6 +168,7 @@ abstract class ContainerScreen<C : Container>(
 
     override fun onOpen() {
         session.player.items.opened = container
+        if (recipeBook != null) session.player.recipeBook.screen = container
         container.onOpen()
         if (!initialized) {
             initialized = true
@@ -184,6 +185,7 @@ abstract class ContainerScreen<C : Container>(
     /** Another screen opened over this one: a recipe book search box capturing text input loses focus. */
     override fun onHide() {
         super.onHide()
+        leaveRecipeBookScreen()
         val book = recipeBook ?: return
         if (!book.searchFocused) return
         val previous = tabOrder.focused
@@ -191,8 +193,13 @@ abstract class ContainerScreen<C : Container>(
         book.onFocusChanged(previous, null)
     }
 
+    private fun leaveRecipeBookScreen() {
+        if (session.player.recipeBook.screen === container) session.player.recipeBook.screen = null
+    }
+
     override fun onClose() {
         super.onClose()
+        leaveRecipeBookScreen()
         if (closed) return
         closed = true
         guiRenderer.releaseCursor(this)
