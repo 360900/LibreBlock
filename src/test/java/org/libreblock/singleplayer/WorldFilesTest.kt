@@ -747,6 +747,19 @@ class WorldFilesTest {
     }
 
     @Test
+    fun `re-create reads game rules above the level data quota`() {
+        level()
+        Files.createDirectories(save / "data" / "minecraft")
+        saved(WorldGenSettings.FILE, worldGen(1L))
+        val buffer = OutByteBuffer()
+        buffer.writeNBT(mapOf("data" to mapOf("minecraft:fall_damage" to 0.toByte()), "padding" to ByteArray(WorldFiles.READ_QUOTA)), false, true)
+        GZIPOutputStream(Files.newOutputStream(save / WorldRecreation.GAME_RULES)).use { it.write(buffer.toArray()) }
+        val recreation = WorldRecreation.read(save) {}
+        assertEquals(mapOf<String, Any>("minecraft:fall_damage" to 0.toByte()), recreation.gameRules)
+        recreation.dataPacks?.toFile()?.deleteRecursively()
+    }
+
+    @Test
     fun `re-create without a datapacks folder reports the copy failure`() {
         level()
         Files.createDirectories(save / "data" / "minecraft")

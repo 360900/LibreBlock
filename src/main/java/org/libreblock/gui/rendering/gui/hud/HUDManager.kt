@@ -54,7 +54,7 @@ import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
 import org.libreblock.gui.rendering.renderer.drawable.Drawable
 import org.libreblock.protocol.network.session.play.tick.FrameTicks
 import org.libreblock.util.Initializable
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 class HUDManager(
     override val guiRenderer: GUIRenderer,
@@ -77,7 +77,7 @@ class HUDManager(
     private var previewText: Collection<HUDElement> = emptyList()
     private var previewCharts: Collection<HUDElement> = emptyList()
     private var toasts: Collection<HUDElement> = emptyList()
-    private val pendingToggle = AtomicBoolean(false)
+    private val pendingToggles = AtomicInteger(0)
     private var backgroundCaptions = false
 
     fun register(hudBuilder: HUDBuilder<*>) {
@@ -127,7 +127,7 @@ class HUDManager(
             libreblock("enable_hud"), KeyBinding(
                 KeyActions.STICKY to setOf(KeyCodes.KEY_F1),
             ), pressed = enabled
-        ) { _ -> pendingToggle.set(true) }
+        ) { _ -> pendingToggles.incrementAndGet() }
     }
 
     override fun postInit() {
@@ -151,9 +151,7 @@ class HUDManager(
 
         val tick = if (context.paused) sorted.filter { it.key in PAUSED_TICK } else sorted
         tickElements(tick.map { it.value }) {
-            if (pendingToggle.getAndSet(false)) {
-                guiRenderer.hudHidden = toggled(true, top != null, context.overlayActive, guiRenderer.hudHidden)
-            }
+            guiRenderer.hudHidden = toggled(pendingToggles.getAndSet(0), top != null, context.overlayActive, guiRenderer.hudHidden)
         }
 
         val hidden = guiRenderer.hudHidden
@@ -253,8 +251,8 @@ class HUDManager(
             return listOf(block, ids.filter { it == SavingIndicatorElement.identifier }, debug.sortedBy { it == CAPTIONS }, background)
         }
 
-        /** A pending hide-HUD press is applied on a client tick only with no screen and no overlay open. */
-        fun toggled(press: Boolean, screen: Boolean, overlay: Boolean, current: Boolean) = if (!press || screen || overlay) current else !current
+        /** Pending hide-HUD presses are applied on a client tick only with no screen and no overlay open, each press flipping the flag. */
+        fun toggled(presses: Int, screen: Boolean, overlay: Boolean, current: Boolean) = if (presses % 2 == 0 || screen || overlay) current else !current
 
         /** The debug overlay the Debug Options screen previews behind its menu blur. */
         fun preview(ids: List<ResourceLocation>, debugOptions: Boolean): List<ResourceLocation> = if (debugOptions) ids.filter { it in DEBUG } else emptyList()

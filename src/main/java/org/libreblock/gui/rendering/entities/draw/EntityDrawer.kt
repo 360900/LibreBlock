@@ -22,6 +22,7 @@ import org.libreblock.gui.rendering.entities.feature.EntityRenderFeature
 import org.libreblock.gui.rendering.entities.feature.FeatureDrawable
 import org.libreblock.gui.rendering.entities.feature.OutlinedFeature
 import org.libreblock.gui.rendering.entities.feature.OutlinedMeshFeature
+import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.post.EntityOutline
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
@@ -56,9 +57,9 @@ class EntityDrawer(
 
     private val FeatureDrawable.sequence get() = (this as? EntityRenderFeature)?.renderer?.sequence ?: 0L
 
-    /** Every translucent drawable of a pickup animation copy, whatever its entity, draws in [EntityLayer.Pickup], after the particle billboards. */
+    /** Every translucent drawable of a pickup animation copy, whatever its entity, draws in [EntityLayer.Pickup], after the particle billboards; its name tags keep the world text phases. */
     private fun EntityLayer.forPickup(drawable: FeatureDrawable): EntityLayer {
-        if (this != EntityLayer.Translucent && this != EntityLayer.TranslucentBelow) return this
+        if (this != EntityLayer.Translucent && this != EntityLayer.TranslucentBelow || drawable is BillboardTextFeature.Pass) return this
         return if ((drawable as? EntityRenderFeature)?.renderer?.pickup == true) EntityLayer.Pickup else this
     }
 

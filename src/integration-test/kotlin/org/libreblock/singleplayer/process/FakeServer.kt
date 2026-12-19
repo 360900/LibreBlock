@@ -149,6 +149,7 @@ object FakeServer {
                 "minecraft:serversettings/force_game_mode" -> answer(if ("--forced" in options) "true" else "false")
                 "minecraft:serversettings/force_game_mode/set" -> answer(if ("--forced" in options) "true" else "false")
                 "minecraft:serversettings/operator_user_permission_level" -> answer("4")
+                "minecraft:serversettings/view_distance/set" -> answer("12")
                 "minecraft:operators" -> answer(operators)
                 "minecraft:operators/add" -> answer(operators)
                 "minecraft:operators/remove" -> answer("[]")

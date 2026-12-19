@@ -73,12 +73,20 @@ class HudHiddenTest {
     }
     @Test
     fun `hide hud toggles only on a tick with no screen or overlay`() {
-        assertTrue(HUDManager.toggled(true, screen = false, overlay = false, current = false))
-        assertFalse(HUDManager.toggled(true, screen = false, overlay = false, current = true))
-        assertTrue(HUDManager.toggled(true, screen = true, overlay = false, current = true))
-        assertFalse(HUDManager.toggled(true, screen = false, overlay = true, current = false))
-        assertTrue(HUDManager.toggled(false, screen = false, overlay = false, current = true))
-        assertFalse(HUDManager.toggled(false, screen = false, overlay = false, current = false))
+        assertTrue(HUDManager.toggled(1, screen = false, overlay = false, current = false))
+        assertFalse(HUDManager.toggled(1, screen = false, overlay = false, current = true))
+        assertTrue(HUDManager.toggled(1, screen = true, overlay = false, current = true))
+        assertFalse(HUDManager.toggled(1, screen = false, overlay = true, current = false))
+        assertTrue(HUDManager.toggled(0, screen = false, overlay = false, current = true))
+        assertFalse(HUDManager.toggled(0, screen = false, overlay = false, current = false))
+    }
+
+    @Test
+    fun `every press between ticks flips the flag`() {
+        assertFalse(HUDManager.toggled(2, screen = false, overlay = false, current = false))
+        assertTrue(HUDManager.toggled(2, screen = false, overlay = false, current = true))
+        assertTrue(HUDManager.toggled(3, screen = false, overlay = false, current = false))
+        assertFalse(HUDManager.toggled(3, screen = true, overlay = false, current = false))
     }
 
 }

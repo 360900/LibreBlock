@@ -28,6 +28,7 @@ import org.libreblock.gui.rendering.Rendering
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.ticking
 import org.libreblock.protocol.packets.c2s.play.ClientTickEndC2SP
+import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.util.MonotonicClock
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -87,6 +88,7 @@ class SessionTicker(private val session: PlaySession) {
             AmbientDisplay.tick(session)
         }))
         tasks += skipPaused(Runnable { session.debugSamples.connectionTick() })
+        tasks += skipPaused(Runnable { SingleplayerSessions.manager(session)?.followViewDistance(session.profiles.block.viewDistance) })
         tasks += Runnable {
             session.debugSubscriber.tick()
             if (!timer.paused) session.deferred.tick()

@@ -234,6 +234,24 @@ class SingleplayerManagerTest {
         assertFalse(alive(runtime.server!!.pid))
     }
 
+    fun `the view distance follows the render distance option, at least 2`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "View"))
+        val runtime = TestRuntime { fake("--management") }
+        val manager = manager(store, runtime)
+        try {
+            manager.start(world, "Player")
+            manager.followViewDistance(8)
+            manager.followViewDistance(12)
+            manager.followViewDistance(12)
+            manager.followViewDistance(1)
+            val log = runtime.server!!.logTail.filter { it.contains("Management minecraft:serversettings/view_distance/set") }
+            assertEquals(listOf("""{"distance":12}""", """{"distance":2}"""), log.map { it.substringAfter("view_distance/set ") })
+        } finally {
+            manager.stop()
+        }
+    }
+
     fun `falls back to the console when the api answers an error`() {
         val store = store()
         val world = store.create(SingleplayerWorld(name = "Rule"))

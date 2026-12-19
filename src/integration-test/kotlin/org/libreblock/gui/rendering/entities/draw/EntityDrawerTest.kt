@@ -174,6 +174,16 @@ class EntityDrawerTest {
         assertEquals(pickups.subList(2, 4).toSet(), setOf(item, block))
     }
 
+    fun `a pickup copy's discrete name tag stays with the world name tags`() {
+        val drawer = create()
+        val copy = drawer.feature(EntityLayer.Translucent, collect = false).apply { pickup = true }
+        val tag = BillboardTextFeature(copy, null).apply { capturedDiscrete = true }
+        drawer += tag.faded
+        drawer.prepare()
+        assertEquals(drawer[EntityLayer.Translucent], listOf(tag.faded))
+        assertEquals(drawer[EntityLayer.Pickup], emptyList<FeatureDrawable>())
+    }
+
     fun `tied drawables keep the creation order of their entities whatever the collection order`() {
         val drawer = create()
         val first = drawer.feature(EntityLayer.Translucent, priority = BillboardTextFeature.PRIORITY, collect = false)

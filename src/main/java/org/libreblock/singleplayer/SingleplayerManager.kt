@@ -100,6 +100,7 @@ class SingleplayerManager(
     private var watchdog: Thread? = null
     private var hook: Thread? = null
     private var startedAt = 0L
+    private var viewDistance = 0
     private var usedPorts = mutableSetOf<Int>()
     private var installed: InstalledRuntime? = null
 
@@ -267,6 +268,14 @@ class SingleplayerManager(
     fun difficulty(difficulty: String) {
         require(difficulty in LevelData.DIFFICULTIES) { "Invalid difficulty: $difficulty" }
         api(Setting.DIFFICULTY.setter) { it.set(Setting.DIFFICULTY, difficulty) } ?: console("difficulty $difficulty")
+    }
+
+    /** Called after each unpaused tick: the server's view distance follows the render distance option, at least 2. */
+    fun followViewDistance(option: Int) {
+        val distance = maxOf(2, option)
+        if (distance == viewDistance || server == null) return
+        viewDistance = distance
+        api(Setting.VIEW_DISTANCE.setter) { it.set(Setting.VIEW_DISTANCE, distance) }
     }
 
     override fun setDifficulty(difficulty: Difficulties) = difficulty(difficulty.name.lowercase())
@@ -599,6 +608,7 @@ class SingleplayerManager(
         set(SingleplayerState.STARTING_SERVER, "Starting the server")
         val server = runtime.server(directory, config, installed)
         this.server = server
+        viewDistance = config.viewDistance
         saving = false
         server.listen(::notification)
         server.upgrades { upgrade = it }
