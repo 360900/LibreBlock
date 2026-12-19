@@ -63,7 +63,7 @@ object DialogActions {
             }
 
             is DialogAction.CopyToClipboard -> {
-                SystemUtil.api?.setClipboard(resolved.value)
+                if (resolved.value.isNotEmpty()) SystemUtil.api?.setClipboard(resolved.value)
                 if (target != Target.CURRENT) DialogScreens.switch(screen, target)
             }
 

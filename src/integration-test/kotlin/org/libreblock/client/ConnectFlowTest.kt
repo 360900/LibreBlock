@@ -1652,6 +1652,38 @@ class ConnectFlowTest {
         assertNull(screen<DisconnectedScreen>(guiRenderer))
     }
 
+    /** Cancel and the disconnected screen's back return to the server list the join was made from, with its selection and LAN listener. */
+    fun `cancel and back return to the same server list`() = withClient { client, gui ->
+        val server = ServerData("Local", "127.0.0.1:25565")
+        val lan = MultiplayerScreen::class.java.getDeclaredField("lan").apply { isAccessible = true }
+        MultiplayerScreen.open(gui)
+        val list = screen<MultiplayerScreen>(gui)!!
+        val selected = list.entries.last()
+        list.select(selected)
+        val listener = lan.get(list)
+        for (cancel in listOf(true, false)) {
+            val session = createPlaySession()
+            ServerConnector.connect(gui, server, starter = {}, fromList = true) { session }
+            awaitScreen<ConnectScreen>(gui)
+            if (cancel) {
+                screen<ConnectScreen>(gui)!!.cancel()
+            } else {
+                session.state = PlaySessionStates.DISCONNECTED
+                awaitScreen<DisconnectedScreen>(gui)
+                screen<DisconnectedScreen>(gui)!!.back.submit()
+            }
+            awaitState(client, ClientStates.TITLE)
+            awaitScreen<MultiplayerScreen>(gui)
+            assertSame(screen<MultiplayerScreen>(gui), list)
+            assertSame(list.selected, selected)
+            assertSame(lan.get(list), listener)
+        }
+        gui.gui.pop()
+        MultiplayerScreen.open(gui)
+        assertNull(list.selected)
+        assertNotSame(lan.get(list), listener)
+    }
+
     fun `a server that fails to build shows the reason`() {
         LibreBlockSIT.setup()
         LibreBlockPropertiesLoader.load()

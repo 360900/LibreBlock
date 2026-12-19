@@ -196,6 +196,7 @@ class MultiplayerScreenTest {
         val reconfigure = ReconfigureScreen(guiRenderer, session)
         guiRenderer.gui.push(reconfigure)
         assertEquals(labels(reconfigure), listOf("de:connect.reconfiguring", "de:menu.disconnect"))
+        assertEquals(menuElements(reconfigure).filterIsInstance<TextElement>().single().properties.scale, 1.0f)
         render(context)
     }
 

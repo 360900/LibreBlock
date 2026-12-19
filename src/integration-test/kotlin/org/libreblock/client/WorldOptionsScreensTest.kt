@@ -235,6 +235,20 @@ class WorldOptionsScreensTest {
         assertFalse(screen.gameRules.disabled)
     }
 
+    fun `world options difficulty lock narrates its state after the title`() = run {
+        val screen = options()
+        val narration = Recorder()
+        fire { screen.lock.narrate(narration, true) }
+        press(screen.lock)
+        fire { screen.lock.narrate(narration, false) }
+        assertEquals(narration.parts, listOf(
+            "TITLE gui.narrate.button(narrator.button.difficulty_lock). narrator.button.difficulty_lock.unlocked",
+            "USAGE narration.button.usage.focused",
+            "TITLE gui.narrate.button(narrator.button.difficulty_lock). narrator.button.difficulty_lock.locked",
+            "USAGE narration.button.usage.hovered",
+        ))
+    }
+
     fun `world options difficulty button is a cycle button`() = run {
         val screen = options()
         val narration = Recorder()
@@ -577,6 +591,21 @@ class WorldOptionsScreensTest {
         assertTrue(screen.access!!.disabled)
         assertTrue(screen.force!!.disabled)
         assertEquals(tip(screen.force!!), t("options.worldOptions.guest.force_game_mode.off.scope.tooltip"))
+        val narration = Recorder()
+        fire {
+            screen.defaultMode!!.narrate(narration, true)
+            screen.lan!!.narrate(narration, true)
+        }
+        val gameMode = t("options.worldOptions.game_mode")
+        val lan = t("menu.multiplayerOptions.lan")
+        assertEquals(narration.parts, listOf(
+            "TITLE gui.narrate.button(options.generic_value($gameMode, ${t("selectWorld.gameMode.creative")}))",
+            "HINT ${tip(screen.defaultMode!!)}",
+            "USAGE narration.cycle_button.usage.focused(options.generic_value($gameMode, ${t("selectWorld.gameMode.adventure")}))",
+            "TITLE gui.narrate.button(options.generic_value($lan, ${t("options.off")}))",
+            "HINT ${tip(screen.lan!!)}",
+            "USAGE narration.cycle_button.usage.focused(options.generic_value($lan, ${t("options.on")}))",
+        ))
         assertFalse(screen.port!!.active)
         assertEquals(screen.port!!.placeholder, t("lanServer.port"))
         assertFalse(screen.difficulty.disabled)

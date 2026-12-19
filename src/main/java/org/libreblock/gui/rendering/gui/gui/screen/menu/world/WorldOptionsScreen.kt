@@ -15,11 +15,11 @@ package org.libreblock.gui.rendering.gui.gui.screen.menu.world
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.abilities.Gamemodes
-import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.world.difficulty.Difficulties
 import org.libreblock.gui.narrator.CycleNarration
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageSettingsMenu
@@ -70,7 +70,9 @@ class WorldOptionsScreen(
         previousStep = { cycleDifficulty(true) }
         cycle = { CycleNarration(tr("options.difficulty").plain, name(state.shown).plain, name(state.next()).plain) }
     })
-    val lock = add(LockButtonElement(guiRenderer, { BaseComponent(tr("narrator.button.difficulty_lock"), TextComponent(", "), tr(if (it) "narrator.button.difficulty_lock.locked" else "narrator.button.difficulty_lock.unlocked")) }) { toggleLock() })
+    val lock = add(LockButtonElement(guiRenderer, { tr("narrator.button.difficulty_lock") }) { toggleLock() }.apply {
+        narrationTitle = { WidgetNarration.join(WidgetNarration.buttonTitle(it, it.tr("narrator.button.difficulty_lock")), it.tr(if (locked) "narrator.button.difficulty_lock.locked" else "narrator.button.difficulty_lock.unlocked")) }
+    })
     val gameRules = add(TooltipButtonElement(guiRenderer, tr("editGamerule.inGame.button"), ScreenSpec.BUTTON_WIDTH) { GameRulesScreen.open(guiRenderer) })
     private val multiplayer = host?.let { add(OptionsListScreen.HeaderElement(guiRenderer, TextComponent(tr(Host.MULTIPLAYER_TITLE).message).bold().underline())) }
     val lan = host?.let { add(TipButton(guiRenderer, ScreenSpec.BUTTON_WIDTH, { tip(it.lan) }) { _ -> it.toggleLan(); changed() }) }
@@ -109,6 +111,13 @@ class WorldOptionsScreen(
     private fun label(button: TipButton?, name: String, control: Host.Control<*>?) {
         if (button == null || control == null) return
         button.update(TextComponent(OptionsSpec.generic(tr(name).message, value(control.value), optionLabels)), control.active)
+        button.cycle = { CycleNarration(tr(name).message, value(control.value), value(next(control.value))) }
+    }
+
+    private fun next(value: Any?): Any? = when (value) {
+        is Boolean -> !value
+        is Gamemodes -> Host.cycle(value)
+        else -> value
     }
 
     /** Shows the host part of the model on its widgets. */

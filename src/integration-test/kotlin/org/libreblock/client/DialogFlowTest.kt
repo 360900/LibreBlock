@@ -25,6 +25,7 @@ import org.libreblock.data.dialog.DialogAction
 import org.libreblock.data.dialog.DialogAfterAction
 import org.libreblock.data.dialog.DialogCodec
 import org.libreblock.data.dialog.DialogHolder
+import org.libreblock.data.dialog.DialogNavigation
 import org.libreblock.data.dialog.DialogRegistry
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -155,6 +156,12 @@ class DialogFlowTest {
         run { DialogScreens.clear(gui) }
         val check = open("inputs" to listOf(mapOf("type" to "minecraft:boolean", "key" to "b", "label" to "a\nb\nc")))
         assertEquals(bodyOf<DialogCheckbox>(check).single().size.y, 18.0f)
+        run {
+            check.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
+            check.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
+            DialogScreens.switch(check, DialogNavigation.Target.CURRENT)
+        }
+        assertTrue(field(check, "focused").get(check) === bodyOf<DialogCheckbox>(check).single())
         run { DialogScreens.clear(gui) }
         val widgets = open(
             "body" to mapOf("type" to "minecraft:item", "item" to mapOf("id" to "minecraft:stone", "count" to 5), "show_decorations" to 0.toByte()),
@@ -182,7 +189,7 @@ class DialogFlowTest {
         run { action.onCharPress('z'.code) }
         assertEquals(input.value, "hi")
     }
-    fun `dialog copy copies empty values and command confirmations label their dismissal`() = withPlay { context, gui, play ->
+    fun `dialog copy leaves the clipboard for empty values and command confirmations label their dismissal`() = withPlay { context, gui, play ->
         val previous = SystemUtil.api
         val clipboard = mutableListOf<String>()
         SystemUtil.api = object : SystemAPI {
@@ -198,7 +205,8 @@ class DialogFlowTest {
             }
             run { DialogScreens.open(gui, dialog(play, "title" to "copy")) }
             run { DialogActions.run(gui.gui.screens.first() as DialogScreen, DialogAction.CopyToClipboard(""), DialogAfterAction.NONE) }
-            assertEquals(clipboard, listOf(""))
+            run { DialogActions.run(gui.gui.screens.first() as DialogScreen, DialogAction.CopyToClipboard("x"), DialogAfterAction.NONE) }
+            assertEquals(clipboard, listOf("x"))
             assertEquals(kinds(gui), listOf("D:copy"))
             run { DialogScreens.clear(gui) }
 

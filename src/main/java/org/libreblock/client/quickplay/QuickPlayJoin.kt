@@ -60,8 +60,8 @@ object QuickPlayJoin {
             servers.save()
         }
         guiRenderer.gui.open(TitleScreen)
-        guiRenderer.gui.push(MultiplayerScreen)
-        ServerConnector.connect(guiRenderer, server, quickPlay = true)
+        MultiplayerScreen.open(guiRenderer)
+        ServerConnector.connect(guiRenderer, server, quickPlay = true, fromList = true)
     }
 
     /** Statement 29: a blank id picks the most recently played world; a missing folder shows the invalid identifier error. */

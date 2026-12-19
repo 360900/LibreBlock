@@ -16,6 +16,8 @@ package org.libreblock.gui.rendering.gui.gui.screen.container
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.gui.narrator.NarratableEntry
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.widgets.Composition
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.options.OptionKeys
@@ -430,6 +432,17 @@ class BeaconScreen(gui: GUIRenderer, container: BeaconMenu) : ContainerScreen<Be
         return true
     }
 
+    /** Effect and upgrade buttons are titled by the effect name alone; confirm and cancel are plain buttons with their tooltip as hint. */
+    override fun stopNarratable(id: Any, rank: Int): NarratableEntry? {
+        val button = state.buttons().firstOrNull { it.id == id } ?: return super.stopNarratable(id, rank)
+        val focused = keyboardInput && tabOrder.focused == id
+        val hovered = !keyboardInput && state.buttonAt(mouseX.toInt() - left, mouseY.toInt() - top)?.id == id
+        return NarratableEntry(id, focused, hovered, rank) { output ->
+            val name = state.tooltip(button)?.plain ?: return@NarratableEntry
+            if (button.effect != null) WidgetNarration.button(output, name, true, focused) else WidgetNarration.button(output, WidgetNarration.buttonTitle(output, name), true, focused, name)
+        }
+    }
+
     override fun onScreenMousePress(x: Double, y: Double, button: Int, mods: ContainerInput.Modifiers): Boolean {
         if (button != 0) return false
         val pressed = state.buttonAt(floor(x).toInt() - left, floor(y).toInt() - top) ?: return false
@@ -513,11 +526,9 @@ class EnchantmentScreen(gui: GUIRenderer, container: EnchantmentMenu) : Containe
         canvas.background("enchanting_table", left, top, 0, 0, imageWidth, imageHeight)
         drawBook(canvas)
         random.setSeed(container.seed.toLong())
+        val hovered = optionAt(mouseX, mouseY)
         for (i in 0 until 3) {
-            val bx = left + 60
-            val by = top + 14 + 19 * i
-            val hovered = mouseX in bx until (bx + 108) && mouseY in by until (by + 19)
-            drawPlan(canvas, optionPlan(container, i, left, top, hovered || tabOrder.focused == OptionFocus(i), random) { canvas.hud.width(it) })
+            drawPlan(canvas, optionPlan(container, i, left, top, hovered == i || tabOrder.focused == OptionFocus(i), random) { canvas.hud.width(it) })
         }
     }
 
@@ -537,31 +548,33 @@ class EnchantmentScreen(gui: GUIRenderer, container: EnchantmentMenu) : Containe
     }
 
     override fun drawExtraTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int): Boolean {
-        for (i in 0 until 3) {
-            val bx = left + 60
-            val by = top + 14 + 19 * i
-            if (mouseX in bx until (bx + 108) && mouseY in by until (by + 19)) {
-                val lines = optionTooltip(container, i)
-                if (lines.isNotEmpty()) {
-                    ContainerTooltips.drawLines(canvas, lines, mouseX, mouseY, titleLines = 0)
-                    return true
-                }
-            }
+        val lines = optionAt(mouseX, mouseY)?.let { optionTooltip(container, it) } ?: return false
+        if (lines.isEmpty()) return false
+        ContainerTooltips.drawLines(canvas, lines, mouseX, mouseY, titleLines = 0)
+        return true
+    }
+
+    /** The option button under ([x], [y]): 108 by 19 pixels each, stacked from (60, 14). */
+    private fun optionAt(x: Int, y: Int): Int? {
+        if (x !in (left + 60) until (left + 168) || y !in (top + 14) until (top + 14 + 19 * 3)) return null
+        return (y - (top + 14)) / 19
+    }
+
+    /** The option list: the clue as button title; the cost lines as hint, none with infinite materials, empty without a clue. */
+    override fun stopNarratable(id: Any, rank: Int): NarratableEntry? {
+        if (id !== OPTIONS_STOP) return super.stopNarratable(id, rank)
+        return groupNarratable(id, rank, 3, optionAt(mouseX.toInt(), mouseY.toInt()), (tabOrder.focused as? OptionFocus)?.index, { output, i -> WidgetNarration.listPosition(output, "narrator.position.list", 3, i) }, { WidgetNarration.groupUsage(it, "narration.group_navigation.usage.enchantment", WidgetNarration.Directions.VERTICAL, 3) }) { output, i, focused ->
+            val lines = optionTooltip(container, i).map { it.plain }
+            val hint = if (lines.isEmpty()) "" else if (container.infiniteMaterials) null else lines.drop(2).joinToString("\n")
+            WidgetNarration.button(output, WidgetNarration.buttonTitle(output, lines.firstOrNull() ?: ""), container.active(i), focused, hint)
         }
-        return false
     }
 
     override fun onScreenMousePress(x: Double, y: Double, button: Int, mods: ContainerInput.Modifiers): Boolean {
         if (button != 0) return false
-        for (i in 0 until 3) {
-            val bx = left + 60
-            val by = top + 14 + 19 * i
-            if (x >= bx && x < bx + 108 && y >= by && y < by + 19) {
-                if (container.active(i)) ContainerClicks.button(container, i)
-                return true
-            }
-        }
-        return false
+        val i = optionAt(floor(x).toInt(), floor(y).toInt()) ?: return false
+        if (container.active(i)) ContainerClicks.button(container, i)
+        return true
     }
 
     data class OptionFocus(val index: Int)
@@ -818,14 +831,14 @@ class LoomScreen(gui: GUIRenderer, container: LoomMenu) : ContainerScreen<LoomMe
         if (showButtons) {
             val shift = scrollAmount.toInt()
             val list = canvas.clipped(left + 60, top + 13, 56, 56)
+            val hovered = patternAt(mouseX, mouseY)
             for (i in container.selectable.indices) {
                 val bx = left + 60 + (i % 4) * 14
                 val by = top + 13 + (i / 4) * 14 - shift
                 if (by + 14 <= top + 13 || by >= top + 69) continue
-                val hovered = mouseX in bx until (bx + 14) && mouseY in by until (by + 14) && mouseY in (top + 13) until (top + 69)
                 val sprite = when {
                     i == container.selected -> "container/loom/pattern_selected"
-                    hovered -> "container/loom/pattern_highlighted"
+                    i == hovered -> "container/loom/pattern_highlighted"
                     else -> "container/loom/pattern"
                 }
                 list.sprite(sprite, bx, by, 14, 14)
@@ -843,10 +856,22 @@ class LoomScreen(gui: GUIRenderer, container: LoomMenu) : ContainerScreen<LoomMe
         }
     }
 
+    private fun patternAt(x: Int, y: Int): Int? {
+        if (!showButtons || x !in (left + 60) until (left + 116) || y !in (top + 13) until (top + 69)) return null
+        return (y - (top + 13) + scrollAmount.toInt()) / 14 * 4 + (x - (left + 60)) / 14
+    }
+
+    /** The pattern grid: each button titled by its pattern's colour name, "Selected: " while selected. */
+    override fun stopNarratable(id: Any, rank: Int): NarratableEntry? {
+        if (id !== LIST_STOP) return super.stopNarratable(id, rank)
+        val count = container.selectable.size
+        return groupNarratable(id, rank, count, patternAt(mouseX.toInt(), mouseY.toInt()), tabOrder.focused as? Int, { output, i -> WidgetNarration.gridPosition(output, 4, count, i) }, { WidgetNarration.groupUsage(it, "narration.group_navigation.usage.pattern", WidgetNarration.Directions.ANY, count) }) { output, i, focused ->
+            WidgetNarration.button(output, selectedTitle(output, i == container.selected, WidgetNarration.buttonTitle(output, patternTooltip(container, i)?.plain ?: "")), true, focused)
+        }
+    }
+
     override fun drawExtraTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int): Boolean {
-        if (!showButtons || mouseX !in (left + 60) until (left + 116) || mouseY !in (top + 13) until (top + 69)) return false
-        val index = (mouseY - (top + 13) + scrollAmount.toInt()) / 14 * 4 + (mouseX - (left + 60)) / 14
-        val line = patternTooltip(container, index) ?: return false
+        val line = patternAt(mouseX, mouseY)?.let { patternTooltip(container, it) } ?: return false
         ContainerTooltips.drawLines(canvas, listOf(line), mouseX, mouseY)
         return true
     }
@@ -859,17 +884,10 @@ class LoomScreen(gui: GUIRenderer, container: LoomMenu) : ContainerScreen<LoomMe
             lastDragY = y
             return true
         }
-        if (showButtons && x >= left + 60 && x < left + 116 && y >= top + 13 && y < top + 69) {
-            val col = ((x - (left + 60)).toInt()) / 14
-            val row = ((y - (top + 13) + scrollAmount.toInt()).toInt()) / 14
-            val idx = row * 4 + col
-            if (idx in container.selectable.indices) {
-                val wasSelected = container.selected == idx
-                if (ContainerClicks.button(container, idx) && !wasSelected) session.world.audio?.play2D(SELECT_PATTERN)
-                return true
-            }
-        }
-        return false
+        val idx = patternAt(floor(x).toInt(), floor(y).toInt())?.takeIf { it in container.selectable.indices } ?: return false
+        val wasSelected = container.selected == idx
+        if (ContainerClicks.button(container, idx) && !wasSelected) session.world.audio?.play2D(SELECT_PATTERN)
+        return true
     }
 
     override fun onScreenMouseMove(x: Double, y: Double) {
@@ -960,14 +978,14 @@ class StonecutterScreen(gui: GUIRenderer, container: StonecutterMenu) : Containe
         val list = recipes
         val clipped = canvas.clipped(left + 52, top + 15, 64, 54)
         val shift = scrollAmount.toInt()
+        val hovered = recipeAt(mouseX, mouseY)
         for ((i, recipe) in list.withIndex()) {
             val bx = left + 52 + (i % 4) * 16
             val by = top + 15 + (i / 4) * 18 - shift
             if (by + 18 <= top + 15 || by >= top + 69) continue
-            val hovered = mouseX in bx until (bx + 16) && mouseY in by until (by + 18) && mouseY in (top + 15) until (top + 69)
             val sprite = when {
                 i == container.selected -> "container/stonecutter/recipe_selected"
-                hovered -> "container/stonecutter/recipe_highlighted"
+                i == hovered -> "container/stonecutter/recipe_highlighted"
                 else -> "container/stonecutter/recipe"
             }
             clipped.sprite(sprite, bx, by, 16, 18)
@@ -976,11 +994,23 @@ class StonecutterScreen(gui: GUIRenderer, container: StonecutterMenu) : Containe
         }
     }
 
+    private fun recipeAt(x: Int, y: Int): Int? {
+        if (x !in (left + 52) until (left + 116) || y !in (top + 15) until (top + 69)) return null
+        return (y - (top + 15) + scrollAmount.toInt()) / 18 * 4 + (x - (left + 52)) / 16
+    }
+
+    /** The recipe grid: "Recipe for <result> button", "Selected: " while selected. */
+    override fun stopNarratable(id: Any, rank: Int): NarratableEntry? {
+        if (id !== LIST_STOP) return super.stopNarratable(id, rank)
+        val list = recipes
+        return groupNarratable(id, rank, list.size, recipeAt(mouseX.toInt(), mouseY.toInt()), tabOrder.focused as? Int, { output, i -> WidgetNarration.gridPosition(output, 4, list.size, i) }, { WidgetNarration.groupUsage(it, "narration.group_navigation.usage.recipe", WidgetNarration.Directions.ANY, list.size) }) { output, i, focused ->
+            val name = SlotDisplayResolver(session).first(list[i].result)?.let { ContainerTooltips.hoverName(session, it).plain } ?: ""
+            WidgetNarration.button(output, selectedTitle(output, i == container.selected, output.tr("narration.recipe", WidgetNarration.buttonTitle(output, name))), true, focused)
+        }
+    }
+
     override fun drawExtraTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int): Boolean {
-        if (mouseX !in (left + 52) until (left + 116) || mouseY !in (top + 15) until (top + 69)) return false
-        val col = (mouseX - (left + 52)) / 16
-        val row = (mouseY - (top + 15) + scrollAmount.toInt()) / 18
-        val recipe = recipes.getOrNull(row * 4 + col) ?: return false
+        val recipe = recipeAt(mouseX, mouseY)?.let { recipes.getOrNull(it) } ?: return false
         val stack = SlotDisplayResolver(session).first(recipe.result) ?: return false
         ContainerTooltips.drawItemTooltip(canvas, session, stack, mouseX, mouseY, advanced = ContainerGUIManager.advancedTooltips) { s, ix, iy -> drawItem(canvas, s, ix, iy) }
         return true
@@ -994,16 +1024,10 @@ class StonecutterScreen(gui: GUIRenderer, container: StonecutterMenu) : Containe
             lastDragY = y
             return true
         }
-        if (x >= left + 52 && x < left + 116 && y >= top + 15 && y < top + 69) {
-            val col = ((x - (left + 52)).toInt()) / 16
-            val row = ((y - (top + 15) + scrollAmount.toInt()).toInt()) / 18
-            val idx = row * 4 + col
-            if (idx in recipes.indices && ContainerClicks.button(container, idx)) {
-                session.world.audio?.play2D(SELECT_RECIPE)
-                return true
-            }
-        }
-        return false
+        val idx = recipeAt(floor(x).toInt(), floor(y).toInt())?.takeIf { it in recipes.indices } ?: return false
+        if (!ContainerClicks.button(container, idx)) return false
+        session.world.audio?.play2D(SELECT_RECIPE)
+        return true
     }
 
     override fun onScreenMouseMove(x: Double, y: Double) {
@@ -1206,6 +1230,18 @@ class MerchantScreen(gui: GUIRenderer, container: MerchantMenu) : ContainerScree
             return true
         }
         return false
+    }
+
+    /** The trade list: each button titled by its trade text, without "button". */
+    override fun stopNarratable(id: Any, rank: Int): NarratableEntry? {
+        if (id !== TRADES_STOP) return super.stopNarratable(id, rank)
+        val offers = container.offers
+        val x = mouseX.toInt() - left
+        val y = mouseY.toInt() - top
+        val hovered = if (x in 5 until 93 && y in 18 until 157) (y - 18 + scrollAmount.toInt()) / 20 else null
+        return groupNarratable(id, rank, offers.size, hovered, (tabOrder.focused as? TradeFocus)?.index, { output, i -> WidgetNarration.listPosition(output, "narrator.position.list", offers.size, i) }, { WidgetNarration.groupUsage(it, "narration.group_navigation.usage.trade", WidgetNarration.Directions.VERTICAL, offers.size) }) { output, i, focused ->
+            WidgetNarration.button(output, focusedTradeNarration(session, offers[i]).plain, true, focused)
+        }
     }
 
     override fun onScreenMousePress(x: Double, y: Double, button: Int, mods: ContainerInput.Modifiers): Boolean {

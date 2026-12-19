@@ -39,7 +39,7 @@ class ReconfigureScreen(
 
     init {
         canPop = false
-        this += TextElement(guiRenderer, ScreenText.tr(context, "connect.reconfiguring"), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 1.5f))
+        this += TextElement(guiRenderer, ScreenText.tr(context, "connect.reconfiguring"), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
         this += SpacerElement(guiRenderer, Vec2f(0.0f, PADDING))
         this += disconnect
         (session.connection as? NetworkConnection)?.let { connection ->

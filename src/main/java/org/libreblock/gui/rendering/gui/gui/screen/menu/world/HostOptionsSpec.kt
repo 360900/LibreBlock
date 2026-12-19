@@ -59,6 +59,9 @@ object HostOptionsSpec {
 
     fun gameModeKey(mode: Gamemodes) = "selectWorld.gameMode.${mode.name.lowercase()}"
 
+    /** The game mode a press on a game mode button moves to from [mode], the previous one when [reverse]. */
+    fun cycle(mode: Gamemodes, reverse: Boolean = false) = Gamemodes.VALUES[Math.floorMod(mode.ordinal + if (reverse) -1 else 1, Gamemodes.VALUES.size)]
+
     /** Statement 16: what the screen reads from the host when it is built; [port] is the published port, or any value when unpublished. */
     data class Initial(
         val defaultGameMode: Gamemodes,
@@ -362,6 +365,5 @@ object HostOptionsSpec {
             scope = if (pendingLan != initialLan || portChanged) Scope(initialLan, if (pendingLan) port else null) else null,
         )
 
-        private fun cycle(mode: Gamemodes, reverse: Boolean) = Gamemodes.VALUES[Math.floorMod(mode.ordinal + if (reverse) -1 else 1, Gamemodes.VALUES.size)]
     }
 }

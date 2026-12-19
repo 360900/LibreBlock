@@ -264,12 +264,13 @@ class Client(
         }
     }
 
-    /** [serverList]: a quick play join that returns to the server list. */
-    fun connect(supplier: () -> PlaySession, starter: (PlaySession) -> Unit = { it.connect() }, quickPlay: Boolean = false, serverList: Boolean = false) = resolve(supplier, starter, quickPlay, serverList, null)
+    /** [serverList]: a quick play join that returns to the server list. [fromList]: joined from the server list on the screen stack, which a return reopens as it was. */
+    fun connect(supplier: () -> PlaySession, starter: (PlaySession) -> Unit = { it.connect() }, quickPlay: Boolean = false, serverList: Boolean = false, fromList: Boolean = false) = resolve(supplier, starter, quickPlay, serverList, fromList, null)
 
-    private fun resolve(supplier: () -> PlaySession, starter: (PlaySession) -> Unit, quickPlay: Boolean, serverList: Boolean, after: Connection?) {
+    private fun resolve(supplier: () -> PlaySession, starter: (PlaySession) -> Unit, quickPlay: Boolean, serverList: Boolean, fromList: Boolean, after: Connection?) {
         val conn = Connection(quickPlay, serverList)
-        conn.retry = { resolve(supplier, starter, quickPlay, serverList, conn) }
+        conn.retry = { resolve(supplier, starter, quickPlay, serverList, fromList, conn) }
+        conn.parent = fromList
         if (!begin(conn, after)) return
         val session = try {
             supplier()
@@ -279,8 +280,9 @@ class Client(
         connect(conn, session, starter)
     }
 
-    fun connect(session: PlaySession, retry: (() -> Unit)? = null, starter: (PlaySession) -> Unit = { it.connect() }, quickPlay: Boolean = false, serverList: Boolean = false) {
+    fun connect(session: PlaySession, retry: (() -> Unit)? = null, starter: (PlaySession) -> Unit = { it.connect() }, quickPlay: Boolean = false, serverList: Boolean = false, fromList: Boolean = false) {
         val conn = Connection(quickPlay, serverList, retry)
+        conn.parent = fromList
         if (!begin(conn)) {
             // Ignored while another connection is in progress: the caller's session goes unused.
             ignoreAll { session.terminate() }
@@ -494,6 +496,7 @@ class Client(
         teardown(conn, session)
         val next = Connection(conn.quickPlay, conn.serverList)
         next.transfer = true
+        next.parent = conn.parent
         next.preparing = true
         if (!begin(next, conn)) return
         try {
@@ -590,7 +593,7 @@ class Client(
             if (current !== conn || state != ClientStates.DISCONNECTED || (gui.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout is OutOfMemoryScreen) return@screen
             DisconnectedScreen.open(gui, title, reason, ScreenText.tr(context, label), conn.retry?.let { { retry(conn) } }, report?.link, report?.file?.parentFile?.toPath()) {
                 if (returnToMenu(conn)) {
-                    if (toList) openMultiplayer() else openTitle()
+                    if (toList) openMultiplayer(conn.parent) else openTitle()
                 }
             }
         }
@@ -632,7 +635,7 @@ class Client(
             }
             return
         }
-        if (server && !conn.toTitle) openMultiplayer() else openTitle()
+        if (server && !conn.toTitle) openMultiplayer(conn.parent) else openTitle()
     }
 
     /** Leaves [conn] for a menu; false once a newer connection or the shutdown took over. */
@@ -727,12 +730,13 @@ class Client(
         rendering.runOnRenderThread { if (state == ClientStates.TITLE) gui()?.gui?.open(TitleScreen) }
     }
 
-    private fun openMultiplayer() {
+    /** [reopen]: back to the server list the join was made from. */
+    private fun openMultiplayer(reopen: Boolean = false) {
         rendering.runOnRenderThread {
             if (state != ClientStates.TITLE) return@runOnRenderThread
-            val gui = gui()?.gui ?: return@runOnRenderThread
-            gui.open(TitleScreen)
-            gui.push(MultiplayerScreen)
+            val gui = gui() ?: return@runOnRenderThread
+            gui.gui.open(TitleScreen)
+            MultiplayerScreen.open(gui, reopen)
         }
     }
 
@@ -803,6 +807,7 @@ class Client(
         @Volatile var configured = false
         @Volatile var preparing = false
         @Volatile var transfer = false
+        @Volatile var parent = false
         @Volatile var screen: ConnectScreen? = null
         @Volatile var reason: ChatComponent? = null
         var kickListener: CallbackEventListener<KickEvent>? = null

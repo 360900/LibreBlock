@@ -311,11 +311,17 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
         cacheUpToDate = false
     }
 
+    /** Shown again: drops only focus that captures text input, then repositions. */
     fun clearFocus() {
+        clearTextFocus()
+        forceSilentApply()
+    }
+
+    private fun clearTextFocus() {
+        if (focused?.capturesTextInput != true) return
         setFocus(null, false)
         capturing = null
         grab = null
-        forceSilentApply()
     }
 
     private fun refreshHover() {
@@ -441,11 +447,7 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
 
     override fun onHide() {
         onMouseLeave()
-        if (focused?.capturesTextInput == true) {
-            setFocus(null, false)
-            capturing = null
-            grab = null
-        }
+        clearTextFocus()
     }
 
     override fun onClose() {

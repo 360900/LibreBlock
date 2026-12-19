@@ -55,7 +55,7 @@ class MultiplayerScreen(
     var selected: ServerListEntry? = null
         private set
 
-    var join: (ServerData) -> Unit = { ServerConnector.connect(guiRenderer, it) }
+    var join: (ServerData) -> Unit = { ServerConnector.connect(guiRenderer, it, fromList = true) }
 
     private val relabels = ArrayList<() -> Unit>()
     private var labels = ScreenText.revision
@@ -105,7 +105,6 @@ class MultiplayerScreen(
     override fun onClose() {
         super.onClose()
         leave()
-        initialized = false
     }
 
     private fun tr(key: String) = ScreenText.tr(context, key)
@@ -280,7 +279,11 @@ class MultiplayerScreen(
             )
         }
 
-        fun open(guiRenderer: GUIRenderer) = guiRenderer.gui.push(this)
+        /** Opens a new server list; [reopen] the one a join left, as it was. */
+        fun open(guiRenderer: GUIRenderer, reopen: Boolean = false) {
+            if (!reopen) guiRenderer.gui[this].layout.initialized = false
+            guiRenderer.gui.push(this)
+        }
 
         override fun build(guiRenderer: GUIRenderer) = LayoutedGUIElement(MultiplayerScreen(guiRenderer))
     }

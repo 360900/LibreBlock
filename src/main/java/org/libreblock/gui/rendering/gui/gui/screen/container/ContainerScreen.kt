@@ -35,6 +35,7 @@ import org.libreblock.data.registries.item.behavior.ItemBarCalculator
 import org.libreblock.gui.narrator.NarratableEntry
 import org.libreblock.gui.narrator.NarratableScreen
 import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.NarrationTriggers
 import org.libreblock.gui.narrator.SlotNarration
 import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips.tr
@@ -359,6 +360,22 @@ abstract class ContainerScreen<C : Container>(
         val focused = keyboardInput && tabOrder.focused === id
         return recipeBook?.narratable(id, rank, focused, keyboardInput, mouseX.toInt(), mouseY.toInt()) ?: NarratableEntry(id, focused, false, rank) {}
     }
+
+    /**
+     * A group of [count] buttons: the [hovered] child unless the trigger is the keyboard, else the [focused] one, narrated one level
+     * deeper by [child] with whether it is the focused one, then the group's [position] and, while focused, its [usage].
+     */
+    protected fun groupNarratable(id: Any, rank: Int, count: Int, hovered: Int?, focused: Int?, position: (NarrationOutput, Int) -> String?, usage: (NarrationOutput) -> String?, child: (NarrationOutput, Int, Boolean) -> Unit): NarratableEntry {
+        val pointed = hovered?.takeIf { !keyboardInput && it in 0 until count }
+        val selected = focused?.takeIf { keyboardInput && it in 0 until count }
+        return NarratableEntry(id, selected != null, pointed != null, rank) { output ->
+            val index = WidgetNarration.narratedRow(output.trigger, pointed, selected) ?: return@NarratableEntry
+            WidgetNarration.group(output, { child(it, index, index == selected && (output.trigger == NarrationTriggers.KEYBOARD || pointed == null)) }, position(output, index), usage(output), selected != null)
+        }
+    }
+
+    /** [title] wrapped in `narrator.select` while [selected]. */
+    protected fun selectedTitle(output: NarrationOutput, selected: Boolean, title: String) = if (selected) output.tr("narrator.select", title) else title
 
     private fun slotGroup(section: SlotSection, slots: List<MenuSlot>, rank: Int): NarratableEntry {
         val members = slots.filter { it.active }
