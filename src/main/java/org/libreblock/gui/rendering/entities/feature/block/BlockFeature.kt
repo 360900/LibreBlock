@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.entities.feature.block
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kutil.time.DateUtil
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.positions.BlockPosition
@@ -71,10 +72,14 @@ open class BlockFeature(
     /** The pipeline of the main draw, which the outline pass follows in face culling. */
     val settings get() = if (moving) BlockEntityRenderLogic.pistonSettings(model) else layer.settings
 
+    private var christmas = false
+
     override fun update(delta: Duration) {
         super.update(delta)
+        val state = this.state
         if (this.mesh == null) {
-            val state = this.state ?: return
+            createMesh(state ?: return)
+        } else if (state != null && BlockStateForms.dated(state) && christmas != DateUtil.christmas) {
             createMesh(state)
         }
         updateMatrix()
@@ -84,7 +89,8 @@ open class BlockFeature(
         val context = renderer.renderer.context
         val mesh = BlockMeshBuilder(context)
         val model = state.block.model ?: state.model
-        val form = BlockStateForms.form(state)
+        christmas = DateUtil.christmas
+        val form = BlockStateForms.form(state, christmas)
         if (model == null && form == null && BlockStateForms.endCube(state) == null) return mesh.drop()
 
         val position = tintPosition
@@ -129,7 +135,7 @@ open class BlockFeature(
         }
         shader.use()
         shader.matrix = matrix.unsafe
-        shader.tint = BlockStateForms.light(light?.let { renderer.renderer.context.light.map.buffer[it.index] } ?: renderer.lightColor, state) { sky, block -> renderer.renderer.context.light.map.buffer[sky, block] }
+        shader.tint = renderer.renderer.context.light.map.buffer[BlockStateForms.light(light ?: renderer.light, state).index]
         super.draw(mesh)
         if (state == null) return
         val cube = BlockStateForms.endCube(state) ?: return

@@ -34,11 +34,13 @@ import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.entities.PickupAnimations
 import org.libreblock.gui.rendering.entities.factory.RegisteredEntityModelFactory
+import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.renderer.item.ItemEntityRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerMeshes
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
+import org.libreblock.gui.rendering.models.item.ItemOwnerView
 import org.libreblock.gui.rendering.particle.ParticleRenderer
 import org.libreblock.gui.rendering.glint.ItemGlint
 import org.libreblock.gui.rendering.particle.types.ItemPickupParticle
@@ -214,6 +216,17 @@ class LivingModelRendererTest {
         assertTrue(ParticleRenderer.PARTICLE_TRANSLUCENT.priority < EntityLayer.Pickup.priority)
         assertTrue(EntityLayer.Pickup.priority < ParticleRenderer.GUARDIANS.priority)
         assertTrue(EntityLayer.Pickup in EntityLayer.LAYERS)
+    }
+
+    fun `item entity visual yaw uses the whole age plus half a tick`() {
+        val renderer = EntityRendererTestUtil.create()
+        val session = renderer.session
+        val item = ItemEntity(session, session.registries.entityType[minecraft("item")]!!, EntityData(session), Vec3d(0.0, 64.0, 0.0), EntityRotation.EMPTY).apply { init() }
+        item.age = 10
+        val entityRenderer = ItemEntityRenderer(renderer, item)
+        ItemEntityRenderer::class.java.getDeclaredField("partial").apply { isAccessible = true }.setFloat(entityRenderer, 0.9f)
+        val owner = ItemFeature::class.java.getDeclaredMethod("owner").apply { isAccessible = true }.invoke(entityRenderer.item) as ItemOwnerView
+        assertEquals(owner.visualYaw, 180.0f - Math.toDegrees((10.5f / 20.0f + entityRenderer.bobOffset).toDouble()).toFloat(), 1.0E-3f)
     }
 
     fun `pickup copies the invisible flag so the shadow stays hidden`() {

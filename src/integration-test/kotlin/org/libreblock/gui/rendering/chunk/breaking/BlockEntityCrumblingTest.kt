@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.chunk.breaking
 
 import de.bixilon.kmath.mat.mat4.f.Mat4f
+import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.entities.block.banner.BannerBlockEntity
@@ -21,25 +22,39 @@ import org.libreblock.data.entities.block.container.storage.ChestBlockEntity
 import org.libreblock.data.entities.block.skull.SkullBlockEntity
 import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacing
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModelRegistry
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.chunk.entities.model.BlockStateForms
 import org.libreblock.gui.rendering.chunk.entities.model.CodeModelRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.banner.BannerBlockEntityRenderer
+import org.libreblock.gui.rendering.chunk.entities.renderer.skull.ProfileSkins
 import org.libreblock.gui.rendering.chunk.entities.renderer.skull.SkullBlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.storage.chest.ChestBlockEntityRenderer
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
+import org.libreblock.gui.rendering.models.loader.SkeletalLoader
+import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalModel
+import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalTransform
+import org.libreblock.gui.rendering.system.base.texture.skin.ExpiringCache
+import org.libreblock.gui.rendering.system.base.texture.skin.PlayerSkin
+import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
+import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
+import org.libreblock.gui.rendering.util.mesh.Mesh
+import org.libreblock.gui.rendering.util.mesh.integrated.PositionOnlyMeshStruct
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.util.concurrent.CompletableFuture
 import kotlin.math.PI
 import kotlin.math.abs
 
 /** rendering/block-entity-models: the crumbling overlay uses the model, transform and poses the renderer draws this frame. */
+@Suppress("UNCHECKED_CAST")
 @Test(groups = ["rendering"])
 class BlockEntityCrumblingTest {
     private val context: RenderContext = EntityRendererTestUtil.createContext()
@@ -74,8 +89,39 @@ class BlockEntityCrumblingTest {
         renderer.set(SkullBlockEntityRenderer::class.java, "context", context)
         renderer.set(SkullBlockEntityRenderer::class.java, "kind", "player")
         renderer.set(SkullBlockEntityRenderer::class.java, "definition", BlockEntityModels.HUMANOID_HEAD)
-        SkullBlockEntityRenderer::class.java.getDeclaredField("profiled").apply { isAccessible = true }.setBoolean(renderer, profiled)
+        if (profiled) profile(head)
         return renderer
+    }
+
+    /** Gives [head] a profile whose skin lookup has already finished with no skin. */
+    private fun profile(head: SkullBlockEntity) {
+        val profile = mapOf("id" to intArrayOf(0, 0, 0, 1))
+        val cache = ProfileSkins::class.java.getDeclaredField("cache").apply { isAccessible = true }.get(ProfileSkins) as ExpiringCache<Any, CompletableFuture<PlayerSkin?>?>
+        cache.getOrPut(profile) { CompletableFuture.completedFuture(null) }
+        head.profile = profile
+    }
+
+    fun `player head follows a profile that arrives after the renderer`() {
+        val renderer = skull(false)
+        assertFalse(renderer.crumbling().single().blending)
+        profile(renderer.entity)
+        assertTrue(renderer.crumbling().single().blending)
+    }
+
+    fun `banner follows patterns that arrive after the renderer`() {
+        val banner = BannerBlockEntity(session, BlockPosition(0, 0, 25), session.registries.block[minecraft("white_banner")]!!.states.default)
+        val renderer = BannerBlockEntityRenderer::class.java.allocate()
+        renderer.set(BannerBlockEntityRenderer::class.java, "entity", banner)
+        renderer.set(BannerBlockEntityRenderer::class.java, "context", context)
+        renderer.set(BannerBlockEntityRenderer::class.java, "wall", false)
+        renderer.set(BannerBlockEntityRenderer::class.java, "flagDefinition", BlockEntityModels.BANNER_FLAG_STANDING)
+        val baked = SkeletalLoader::class.java.getDeclaredField("baked").apply { isAccessible = true }.get(context.models.skeletal) as MutableMap<ResourceLocation, BakedSkeletalModel>
+        val mesh = Mesh(DummyVertexBuffer(context.system as DummyRenderSystem, PositionOnlyMeshStruct)).apply { load() }
+        baked[BlockEntityModelRegistry.bannerFlag(false, "minecraft:creeper")] = BakedSkeletalModel(mesh, BakedSkeletalTransform(0, Vec3f.EMPTY, emptyMap()), 1, emptyMap())
+        val layers = BannerBlockEntityRenderer::class.java.getDeclaredMethod("layers").apply { isAccessible = true }
+        assertEquals((layers.invoke(renderer) as List<*>).size, 0)
+        banner.patterns += BannerBlockEntity.Layer("minecraft:creeper", DyeColors.RED)
+        assertEquals((layers.invoke(renderer) as List<*>).size, 1)
     }
 
     /** The overlay is translucent exactly when the base render type blends: entity translucent for a profiled player head, cutout otherwise. */

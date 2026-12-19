@@ -44,10 +44,8 @@ class BannerBlockEntityRenderer(
     private val body = pass(BlockEntityModelRegistry.bannerBody(wall), bodyDefinition)
     private val flag = pass(BlockEntityModelRegistry.bannerFlagBase(wall), flagDefinition)
     private val baseLayer = pass(BlockEntityModelRegistry.bannerFlag(wall, "base"), flagDefinition)
-    private val layers = entity.patterns.take(16).mapNotNull { layer ->
-        val pass = passOrNull(BlockEntityModelRegistry.bannerFlag(wall, layer.pattern), flagDefinition) ?: return@mapNotNull null
-        TintedPass(pass, BlockEntityRenderLogic.rgb(BlockEntityRenderLogic.dyeTint(layer.color)))
-    }
+    private var patterns: List<BannerBlockEntity.Layer>? = null
+    private var layers = emptyList<TintedPass>()
 
     private var light = LightLevel.MAX
 
@@ -66,9 +64,21 @@ class BannerBlockEntityRenderer(
         draw(flag, matrix, poses, ChatColors.WHITE.rgb())
         val baseColor = BlockEntityRenderLogic.bannerColor(entity.state.block.identifier.path) ?: DyeColors.WHITE
         draw(baseLayer, matrix, poses, BlockEntityRenderLogic.rgb(BlockEntityRenderLogic.dyeTint(baseColor)))
-        for (layer in layers) {
+        for (layer in layers()) {
             draw(layer.pass, matrix, poses, layer.tint)
         }
+    }
+
+    /** Patterns can arrive in a block entity data update after the renderer was created. */
+    private fun layers(): List<TintedPass> {
+        val patterns = entity.patterns.take(16)
+        if (patterns == this.patterns) return layers
+        this.patterns = patterns
+        layers = patterns.mapNotNull { layer ->
+            val pass = passOrNull(BlockEntityModelRegistry.bannerFlag(wall, layer.pattern), flagDefinition) ?: return@mapNotNull null
+            TintedPass(pass, BlockEntityRenderLogic.rgb(BlockEntityRenderLogic.dyeTint(layer.color)))
+        }
+        return layers
     }
 
     /** The body and the flag, with the swaying flag of this frame. */

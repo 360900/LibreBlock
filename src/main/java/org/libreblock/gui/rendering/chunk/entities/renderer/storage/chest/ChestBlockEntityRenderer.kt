@@ -16,11 +16,11 @@ package org.libreblock.gui.rendering.chunk.entities.renderer.storage.chest
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.time.DateUtil
-import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.container.storage.StorageBlockEntity
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacing
 import org.libreblock.data.registries.blocks.properties.ChestTypes
+import org.libreblock.data.registries.item.behavior.BlockTransformerBehavior
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModelRegistry
@@ -47,7 +47,7 @@ class ChestBlockEntityRenderer(
     )
 
     override fun draw() {
-        val other = neighbour()
+        val other = neighbour(entity)
         val light = this.light
         if (other != null) this.light = BlockEntityRenderLogic.combineLight(light, BlockEntityRenderSystem.of(context).light(other.position))
         super.draw()
@@ -56,28 +56,23 @@ class ChestBlockEntityRenderer(
 
     private fun openness(): Float {
         val own = openness(entity)
-        return neighbour()?.let { maxOf(own, openness(it)) } ?: own
+        return neighbour(entity)?.let { maxOf(own, openness(it)) } ?: own
     }
 
     private fun openness(entity: StorageBlockEntity) = entity.previousOpenness + (entity.openness - entity.previousOpenness) * partial
 
-    /** The other half of a double chest: a horizontal neighbour of the same block, facing and the opposite type. */
-    private fun neighbour(): StorageBlockEntity? {
-        val type = type(entity)
-        if (type == ChestTypes.SINGLE) return null
-        val facing = entity.state.getFacing()
-        val world = entity.session.world
-        for (direction in Directions.SIDES) {
-            if (direction.axis == facing.axis) continue
-            val other = world.getBlockEntity(entity.position + direction) as? StorageBlockEntity ?: continue
-            if (other.state.block != entity.state.block || other.state.getFacing() != facing) continue
-            val otherType = type(other)
-            if (otherType != ChestTypes.SINGLE && otherType != type) return other
-        }
-        return null
-    }
-
     companion object {
+
+        /** The other half of a double chest: the block on the side its type connects to, of the same block, facing and the opposite type. */
+        fun neighbour(entity: StorageBlockEntity): StorageBlockEntity? {
+            val type = type(entity)
+            val position = BlockTransformerBehavior.connectedChest(entity.position, entity.state) ?: return null
+            val other = entity.session.world.getBlockEntity(position) as? StorageBlockEntity ?: return null
+            if (other.state.block != entity.state.block || other.state.getFacing() != entity.state.getFacing()) return null
+            val otherType = type(other)
+            return if (otherType != ChestTypes.SINGLE && otherType != type) other else null
+        }
+
         fun type(entity: StorageBlockEntity): ChestTypes = entity.state.getOrNull(BlockProperties.CHEST_TYPE) ?: ChestTypes.SINGLE
 
         fun material(entity: StorageBlockEntity): BlockEntityRenderLogic.ChestMaterial {

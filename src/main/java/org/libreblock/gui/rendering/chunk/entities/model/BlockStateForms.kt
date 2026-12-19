@@ -26,10 +26,11 @@ import org.libreblock.gui.rendering.chunk.entities.renderer.golem.CopperGolemSta
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.chunk.mesher.TerrainSeeds
+import org.libreblock.gui.rendering.particle.ParticleLight
 import org.libreblock.gui.rendering.system.base.texture.array.StaticTextureArray
 import java.util.Random
 
@@ -90,6 +91,9 @@ object BlockStateForms {
         }
     }
 
+    /** Whether the form of [state] follows the current date: the chest and trapped chest Christmas sprites. */
+    fun dated(state: BlockState) = state.block.identifier.namespace == Namespaces.MINECRAFT && state.block.identifier.path.let { it == "chest" || it == "trapped_chest" }
+
     /** The end portal transform: Y translated by 0.375 and scaled by 0.375. */
     val END_PORTAL: Mat4f = MMat4f().apply {
         translateAssign(Vec3f(0.0f, 0.375f, 0.0f))
@@ -106,12 +110,10 @@ object BlockStateForms {
         }
     }
 
-    /** The drawing entity's light combined with the model's own block light (the state's light emission, sky 0), channel by channel. */
-    fun light(entity: RGBColor, state: BlockState?, lightmap: (sky: Int, block: Int) -> RGBColor): RGBColor {
-        val emission = state?.luminance ?: 0
-        if (emission <= 0) return entity
-        val own = lightmap(0, emission)
-        return RGBColor(maxOf(entity.red, own.red), maxOf(entity.green, own.green), maxOf(entity.blue, own.blue))
+    /** The drawing entity's light combined with the model's own block light (full bright when emissive, else the state's light emission, sky 0), channel by channel. */
+    fun light(entity: LightLevel, state: BlockState?): LightLevel {
+        if (ParticleLight.emissive(state)) return LightLevel.MAX
+        return entity.max(LightLevel(state?.luminance ?: 0, 0))
     }
 
     fun enchantingTableMatrix(): Mat4f = MMat4f().apply {

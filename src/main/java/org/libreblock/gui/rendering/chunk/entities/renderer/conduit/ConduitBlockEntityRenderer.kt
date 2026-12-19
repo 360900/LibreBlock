@@ -70,16 +70,8 @@ class ConduitBlockEntityRenderer(
         secondWind.rotateZAssign(PI.toFloat())
         draw(if (phase == 1) windVertical else wind, secondWind)
 
-        val eyeMatrix = MMat4f()
-        eyeMatrix.translateAssign(cameraPosition + Vec3f(0.5f, height, 0.5f))
-        eyeMatrix.scaleAssign(0.5f)
         val cameraRotation = context.camera.view.view.rotation
-        eyeMatrix.rotateXAssign(Math.toRadians(cameraRotation.pitch.toDouble()).toFloat())
-        eyeMatrix.rotateYAssign(Math.toRadians(-cameraRotation.yaw.toDouble()).toFloat())
-        eyeMatrix.rotateZAssign(PI.toFloat())
-        eyeMatrix.rotateYAssign(PI.toFloat())
-        eyeMatrix.scaleAssign(4.0f / 3.0f)
-        draw(if (entity.hunting) eyeOpen else eyeClosed, eyeMatrix)
+        draw(if (entity.hunting) eyeOpen else eyeClosed, eyeMatrix(cameraPosition + Vec3f(0.5f, height, 0.5f), cameraRotation.yaw, cameraRotation.pitch))
     }
 
     /** The inactive shell or the active cage, as drawn this frame. */
@@ -117,4 +109,18 @@ class ConduitBlockEntityRenderer(
     }
 
     private data class Pass(val instance: SkeletalInstance, val definition: BlockEntityModel)
+
+    companion object {
+
+        /** The eye at [position], turned to the camera of [yaw] and [pitch] (degrees), then by pi around Z and Y. */
+        fun eyeMatrix(position: Vec3f, yaw: Float, pitch: Float) = MMat4f().apply {
+            translateAssign(position)
+            scaleAssign(0.5f)
+            rotateYAssign(Math.toRadians(180.0 - yaw).toFloat())
+            rotateXAssign(Math.toRadians(-pitch.toDouble()).toFloat())
+            rotateZAssign(PI.toFloat())
+            rotateYAssign(PI.toFloat())
+            scaleAssign(4.0f / 3.0f)
+        }
+    }
 }

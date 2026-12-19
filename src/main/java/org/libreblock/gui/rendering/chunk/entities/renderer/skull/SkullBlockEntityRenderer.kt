@@ -60,10 +60,12 @@ class SkullBlockEntityRenderer(
         "zombie", "player" -> BlockEntityModels.HUMANOID_HEAD
         else -> BlockEntityModels.SKULL
     }
-    private val profiled = kind == "player" && entity.profile != null
-    private val instance: SkeletalInstance = context.models.skeletal[if (kind == "player") BlockEntityModelRegistry.playerHead(if (profiled) BlockEntityRenderLogic.profileSkinIndex(entity.profile) else BlockEntityRenderLogic.DEFAULT_SKIN) else BlockEntityModelRegistry.skull(kind)]!!.createInstance(context)
+    private val profiled get() = kind == "player" && entity.profile != null
+    private var instanceName: ResourceLocation? = null
+    private var instance: SkeletalInstance? = null
     private val skin get() = if (profiled) ProfileSkins.resolve(context, entity.profile) else null
     private var mesh: Mesh? = null
+    private var meshSkin: DynamicTexture? = null
     private var light = LightLevel.MAX
 
     override fun update(light: LightLevel) {
@@ -86,6 +88,7 @@ class SkullBlockEntityRenderer(
         val matrix = MMat4f().apply { translateAssign(Vec3f(entity.position.x - camera.x, entity.position.y - camera.y, entity.position.z - camera.z)) } * blockMatrix()
         val skin = this.skin
         if (skin != null && skin.state == DynamicTextureState.LOADED) return drawSkin(matrix, skin)
+        val instance = instance()
         if (usesZOffset(kind, profiled)) {
             val view = context.camera
             val layer = MMat4f(CameraUtil.layering(1.0f, Vec3f(view.view.view.eyePosition - view.offset.offset)))
@@ -101,6 +104,14 @@ class SkullBlockEntityRenderer(
         val skin = this.skin?.takeIf { it.state == DynamicTextureState.LOADED }
         val texture = crumblingTexture(kind, if (profiled) entity.profile else null)
         return listOf(BlockEntityRenderer.Crumbling(definition, blockMatrix().unsafe, poses(), texture, skin, profiled))
+    }
+
+    /** The profile can arrive in a block entity data update after the renderer was created. */
+    private fun instance(): SkeletalInstance {
+        val name = if (kind == "player") BlockEntityModelRegistry.playerHead(if (profiled) BlockEntityRenderLogic.profileSkinIndex(entity.profile) else BlockEntityRenderLogic.DEFAULT_SKIN) else BlockEntityModelRegistry.skull(kind)
+        instance?.takeIf { name == instanceName }?.let { return it }
+        instanceName = name
+        return context.models.skeletal[name]!!.createInstance(context).also { instance = it }
     }
 
     private fun blockMatrix() = MMat4f().apply {
@@ -132,7 +143,8 @@ class SkullBlockEntityRenderer(
     private fun drawSkin(matrix: MMat4f, skin: DynamicTexture) {
         val system = BlockEntityRenderSystem.of(context)
         system.load()
-        val mesh = this.mesh ?: BlockMeshBuilder(context).apply { CodeModelEmitter.emit(BlockEntityModels.HUMANOID_HEAD, MMat4f().unsafe, this, skin) }.bake().also { it.load(); this.mesh = it }
+        if (meshSkin !== skin) unload()
+        val mesh = this.mesh ?: BlockMeshBuilder(context).apply { CodeModelEmitter.emit(BlockEntityModels.HUMANOID_HEAD, MMat4f().unsafe, this, skin) }.bake().also { it.load(); this.mesh = it; meshSkin = skin }
         context.system.reset(faceCulling = false, blending = true)
         val shader = system.block
         shader.use()

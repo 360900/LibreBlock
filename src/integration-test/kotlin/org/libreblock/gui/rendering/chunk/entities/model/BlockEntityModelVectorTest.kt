@@ -16,31 +16,44 @@ package org.libreblock.gui.rendering.chunk.entities.model
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import de.bixilon.kutil.time.DateUtil
 import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.BlockEntityRenderGate
 import org.libreblock.data.entities.block.DecoratedPotBlockEntity
 import org.libreblock.data.entities.block.banner.BannerBlockEntity
+import org.libreblock.data.entities.block.container.storage.StorageBlockEntity
+import org.libreblock.data.entities.entities.item.FallingBlockEntity
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.ChestTypes
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.chunk.entities.renderer.conduit.ConduitBlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.skull.SkullBlockEntityRenderer
+import org.libreblock.gui.rendering.chunk.entities.renderer.storage.chest.ChestBlockEntityRenderer
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
+import org.libreblock.gui.rendering.entities.feature.block.BlockFeature
+import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
 import org.libreblock.gui.rendering.models.item.special.ItemDefinitionNode
 import org.libreblock.gui.rendering.models.item.special.SpecialItemModels
+import org.libreblock.gui.rendering.tint.TintManager
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.test.IT
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.SkipException
 import org.testng.annotations.Test
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.time.Duration
 
 /** The test vectors of rendering/block-entity-models, run through the code-built models, transforms and item forms. */
 @Test(groups = ["block_entity_rendering"])
@@ -110,6 +123,51 @@ class BlockEntityModelVectorTest {
         assertEquals(BlockEntityRenderLogic.chestSprite(BlockStateForms.chestMaterial("waxed_exposed_copper_chest", true), ChestTypes.RIGHT), "entity/chest/copper_exposed_right")
         assertEquals(BlockEntityRenderLogic.chestSprite(BlockStateForms.chestMaterial("copper_chest", true), ChestTypes.SINGLE), "entity/chest/copper")
         assertEquals(BlockStateForms.chestMaterial("chest", false), BlockEntityRenderLogic.ChestMaterial.REGULAR)
+    }
+
+    fun `double chests pair with the half their type connects to`() {
+        val session = createSession(1)
+        fun chest(x: Int, type: ChestTypes): StorageBlockEntity {
+            val position = BlockPosition(x, 64, 0)
+            session.world[position] = state("chest", BlockProperties.FACING to Directions.NORTH, BlockProperties.CHEST_TYPE to type)
+            return session.world.getBlockEntity(position) as StorageBlockEntity
+        }
+        val first = listOf(chest(0, ChestTypes.LEFT), chest(1, ChestTypes.RIGHT))
+        val second = listOf(chest(2, ChestTypes.LEFT), chest(3, ChestTypes.RIGHT))
+        for ((left, right) in listOf(first, second)) {
+            assertSame(ChestBlockEntityRenderer.neighbour(left), right)
+            assertSame(ChestBlockEntityRenderer.neighbour(right), left)
+        }
+    }
+
+    fun `conduit eye faces the camera`() {
+        fun front(yaw: Float, pitch: Float): Vec3f {
+            val matrix = ConduitBlockEntityRenderer.eyeMatrix(Vec3f.EMPTY, yaw, pitch).unsafe
+            val scale = 1.0f / (0.5f * 4.0f / 3.0f)
+            return Vec3f(-matrix[0, 2] * scale, -matrix[1, 2] * scale, -matrix[2, 2] * scale)
+        }
+        fun assertFront(actual: Vec3f, x: Float, y: Float, z: Float) {
+            assertClose(x, actual.x, 0.0001f); assertClose(y, actual.y, 0.0001f); assertClose(z, actual.z, 0.0001f)
+        }
+        assertFront(front(0.0f, 0.0f), 0.0f, 0.0f, -1.0f)
+        assertFront(front(90.0f, 0.0f), 1.0f, 0.0f, 0.0f)
+        assertFront(front(0.0f, 90.0f), 0.0f, 1.0f, 0.0f)
+        assertFront(front(90.0f, 90.0f), 0.0f, 1.0f, 0.0f)
+    }
+
+    fun `block display chest checks the date every frame`() {
+        val renderer = EntityRendererTestUtil.create().create(FallingBlockEntity)
+        renderer.renderer.context.apply { this::tints.forceSet(TintManager(this)) }
+        val mesh = MeshedFeature::class.java.getDeclaredField("mesh").apply { isAccessible = true }
+        val christmas = BlockFeature::class.java.getDeclaredField("christmas").apply { isAccessible = true }
+        for ((id, rebuilt) in listOf("chest" to true, "ender_chest" to false)) {
+            val feature = BlockFeature(renderer, state(id))
+            feature.update(Duration.ZERO)
+            val built = mesh.get(feature) ?: throw AssertionError("No mesh for $id")
+            christmas.setBoolean(feature, !DateUtil.christmas)
+            feature.update(Duration.ZERO)
+            assertEquals(mesh.get(feature) !== built, rebuilt, id)
+        }
     }
 
     fun `chest lid angles item and block`() {
@@ -516,10 +574,11 @@ class BlockEntityModelVectorTest {
     }
 
     fun `block display light uses the state emission`() {
-        val lightmap = { sky: Int, block: Int -> org.libreblock.data.text.formatting.color.RGBColor(block * 16, sky * 16, 0) }
-        assertEquals(BlockStateForms.light(lightmap(15, 3), state("enchanting_table"), lightmap), lightmap(15, 7))
-        assertEquals(BlockStateForms.light(lightmap(10, 0), state("conduit"), lightmap), lightmap(10, 15))
-        assertEquals(BlockStateForms.light(lightmap(10, 0), state("chest"), lightmap), lightmap(10, 0))
+        fun light(block: Int, sky: Int, state: BlockState) = BlockEntityRenderLogic.packedLight(BlockStateForms.light(org.libreblock.data.world.chunk.light.types.LightLevel(block, sky), state))
+        assertEquals(light(3, 15, state("enchanting_table")), 15728752)
+        assertEquals(light(0, 10, state("conduit")), 10486000)
+        assertEquals(light(0, 10, state("chest")), 10485760)
+        assertEquals(light(0, 0, state("magma_block")), 15728880)
     }
 
     fun `block display end portal and gateway`() {

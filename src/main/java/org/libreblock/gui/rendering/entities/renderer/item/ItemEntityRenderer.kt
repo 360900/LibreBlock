@@ -29,7 +29,7 @@ import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 class ItemEntityRenderer(renderer: EntitiesRenderer, entity: ItemEntity) : EntityRenderer<ItemEntity>(renderer, entity) {
     val item = object : ItemFeature(this@ItemEntityRenderer, null, DisplayPositions.GROUND, lift = true) {
         override fun owner() = object : EntityItemOwner(entity) {
-            override val visualYaw get() = 180.0f - Math.toDegrees(ItemCluster.spin(entity.age + partial, bobOffset).toDouble()).toFloat()
+            override val visualYaw get() = 180.0f - Math.toDegrees(ItemCluster.spin(entity.age + 0.5f, bobOffset).toDouble()).toFloat()
         }
     }.register()
 
