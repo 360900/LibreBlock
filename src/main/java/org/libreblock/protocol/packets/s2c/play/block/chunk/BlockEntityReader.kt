@@ -14,6 +14,7 @@
 package org.libreblock.protocol.packets.s2c.play.block.chunk
 
 import de.bixilon.kutil.json.JsonUtil.toJsonObject
+import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.data.world.chunk.chunk.BlockEntityData
 import org.libreblock.data.world.positions.InChunkPosition
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -31,6 +32,7 @@ object BlockEntityReader {
             val type = buffer.readRegistryItem(buffer.session.registries.blockEntityType)
             val nbt = buffer.readNbt(MAX_NBT_BYTES, MAX_NBT_DEPTH, accounted = true)
             if (nbt != null && nbt !is Map<*, *>) throw IllegalArgumentException("Block entity data is not a compound")
+            if (y !in ChunkSize.CHUNK_MIN_Y until ChunkSize.CHUNK_MAX_Y) continue
 
             entities += BlockEntityData(InChunkPosition(xz shr 4, y, xz and 0x0F), type, nbt?.toJsonObject())
         }

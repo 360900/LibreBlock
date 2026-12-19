@@ -53,6 +53,12 @@ class DialogLogicTest {
     }
 
     @Test
+    fun `number range steps round the exact quotient`() {
+        assertEquals(Pair("0", 0.0f), range(0.0f, 1.0f, 0.0f, 1.0f).at(0.49999997f.toDouble()))
+        assertEquals(Pair("8388609", 8388609.0f), range(0.0f, 16777216.0f, 0.0f, 1.0f).at(8388609.0 / 16777216.0))
+    }
+
+    @Test
     fun `reversed number range`() {
         val range = range(10.0f, 0.0f, 8.0f, 3.0f)
         assertEquals(0.2f, DialogLogic.rangePosition(range, DialogLogic.rangeInitial(range)), 1.0E-6f)

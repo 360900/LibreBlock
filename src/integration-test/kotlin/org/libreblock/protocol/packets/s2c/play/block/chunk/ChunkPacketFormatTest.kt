@@ -133,6 +133,13 @@ class ChunkPacketFormatTest {
         assertEquals(-1 * 16 + entity.position.z, -16)
     }
 
+    fun `block entity far outside the world does not wrap into it`() {
+        val session = ChunkFormatTestUtil.session(small)
+        val entities = BlockEntityReader.read(ChunkFormatTestUtil.buffer(session, bytes("02 5D 10 46 01 00 5D F7 CC 01 00")))
+
+        assertEquals(entities.size, 0)
+    }
+
     fun `block entity nbt at the byte quota`() {
         val session = ChunkFormatTestUtil.session()
         val entities = readEntityNbt(session, compoundWithByteArray(BlockEntityReader.MAX_NBT_BYTES - 136))

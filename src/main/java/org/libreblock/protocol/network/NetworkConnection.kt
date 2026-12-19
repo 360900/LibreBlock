@@ -38,6 +38,8 @@ class NetworkConnection(
     val transferPort: Int = address.port,
     /** The protocol the server announced in its status; an older release than ours is joined through [org.libreblock.protocol.via.ViaTranslation]. */
     val serverProtocol: Int = ProtocolDefinition.PROTOCOL_VERSION,
+    /** To this client's own singleplayer server, which never times out a read. */
+    val local: Boolean = false,
 ) : ServerConnection {
     var client: ClientNetwork? = null
         private set

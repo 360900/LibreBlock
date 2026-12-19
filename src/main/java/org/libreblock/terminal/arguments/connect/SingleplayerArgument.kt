@@ -69,7 +69,7 @@ class SingleplayerArgument : OptionGroup(), AutoConnectFactory {
         }
         val play = try {
             PlaySession(
-                connection = NetworkConnection(ServerAddress(endpoint.host, endpoint.port), native = true),
+                connection = NetworkConnection(ServerAddress(endpoint.host, endpoint.port), native = true, local = true),
                 account = account,
                 version = preload.version,
                 profiles = profiles,

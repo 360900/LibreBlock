@@ -55,6 +55,15 @@ class BlockUpdateFormatTest {
         assertNotNull(chunk)
     }
 
+    fun `section block update far above the world does not wrap into it`() {
+        val chunk = session.world.chunks.update(ChunkPosition(0, 0), ChunkData(), false)
+        chunk[InChunkPosition(0, 0, 0)] = null
+        BlocksS2CP(ChunkFormatTestUtil.buffer(session, concat(long(256), varInt(1), varLong((1L shl 12) or 0)))).handle(session)
+        BlocksS2CP(ChunkFormatTestUtil.buffer(session, concat(long(256), varInt(1), varLong((37840L shl 12) or 0)))).handle(session)
+
+        assertEquals(chunk[InChunkPosition(0, 0, 0)], null)
+    }
+
     fun `section block update applies a known state`() {
         val chunk = session.world.chunks.update(ChunkPosition(0, 0), ChunkData(), false)
         val entry = (1L shl 12) or 0

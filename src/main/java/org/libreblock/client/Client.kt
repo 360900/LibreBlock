@@ -515,7 +515,8 @@ class Client(
             AddressBuilder.validateTransfer(host, port)
         } catch (error: Throwable) {
             next.preparing = false
-            return showDisconnected(next, DisconnectMessages.title(transfer = false, configured = true, context = context), ScreenText.tr(context, "disconnect.transfer"), session.server != null, report(conn, session, error), session.server?.isRealm == true)
+            report(conn, session, error)
+            return showDisconnected(next, DisconnectMessages.title(transfer = false, configured = true, context = context), ScreenText.tr(context, "disconnect.transfer"), session.server != null, realm = session.server?.isRealm == true)
         }
         val previous = session.connection as? NetworkConnection
         val native = previous?.native ?: false

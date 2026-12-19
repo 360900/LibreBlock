@@ -1969,6 +1969,27 @@ class ConnectFlowTest {
         assertEquals(menuButtons(disconnected).last(), ScreenText.tr(client.context, "gui.back").message)
     }
 
+    /** A transfer to an invalid address stays on the plain transfer disconnect screen. */
+    fun `a transfer to an invalid address shows no report buttons`() = withClient { client, gui ->
+        val first = createPlaySession().networked(ServerData("First", "127.0.0.1"))
+        first.network::client.forceSet(NettyClient(first.network, first))
+        first.serverLinks = listOfNotNull(ServerLink.of(ServerLinksS2CP.Link(ServerLinksS2CP.Label.BuiltIn(0), "https://bugs.example")))
+        try {
+            client.connect(first, starter = {})
+            first.network.state = ProtocolStates.PLAY
+            awaitScreen<ConnectScreen>(gui)
+            transfer(first)
+            awaitScreen<DisconnectedScreen>(gui)
+            awaitFrames(client.context, 2)
+            val disconnected = screen<DisconnectedScreen>(gui)!!
+            assertEquals(disconnected.reasonText.message, ScreenText.tr(client.context, "disconnect.transfer").message)
+            assertNull(disconnected.report)
+            assertNull(disconnected.openReports)
+        } finally {
+            client.leavePlay()
+        }
+    }
+
     /** A Realm transfer whose new connection disconnects during login goes back without report buttons. */
     fun `a realm transfer failing during login goes back without report buttons`() = withClient { client, gui ->
         val first = createPlaySession().networked(ServerData("Realm", "127.0.0.1", ServerData.Kinds.REALM))

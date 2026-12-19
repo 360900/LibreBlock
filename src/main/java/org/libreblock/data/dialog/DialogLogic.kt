@@ -58,7 +58,7 @@ object DialogLogic {
         val raw = range.start + slider.toFloat() * (range.end - range.start)
         val step = range.step ?: return raw
         val initial = rangeInitial(range)
-        val steps = floor((raw - initial) / step + 0.5f).toInt()
+        val steps = Math.round((raw - initial) / step)
         val candidate = initial + steps * step
         val position = rangePosition(range, candidate)
         if (position >= 0.0f && position <= 1.0f) return candidate

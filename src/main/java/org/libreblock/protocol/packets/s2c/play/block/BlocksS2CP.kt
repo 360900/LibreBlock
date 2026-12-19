@@ -13,7 +13,6 @@
 package org.libreblock.protocol.packets.s2c.play.block
 
 
-import de.bixilon.kutil.array.ArrayUtil.cast
 import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.data.world.chunk.update.block.ProposedBlockChange
 import org.libreblock.data.world.positions.BlockPosition
@@ -28,26 +27,25 @@ import org.libreblock.util.logging.LogMessageType
 
 class BlocksS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val chunkPosition: ChunkPosition
-    val updates: Array<ProposedBlockChange>
+    val updates: List<ProposedBlockChange>
 
     init {
         val raw = buffer.readLong()
         chunkPosition = ChunkPosition((raw shr 42).toInt(), (raw shl 22 shr 42).toInt())
         val yOffset = ((raw shl 44 shr 44) * ChunkSize.SECTION_HEIGHT_Y).toInt()
         val data = buffer.readWideVarLongArray()
-        updates = arrayOfNulls<ProposedBlockChange>(data.size).cast()
-        for ((index, entry) in data.withIndex()) {
-            val position = InChunkPosition(
-                (entry shr 8 and 0x0F).toInt(),
-                (entry and 0x0F).toInt() + yOffset,
-                (entry shr 4 and 0xF).toInt()
-            )
+        val updates = ArrayList<ProposedBlockChange>(data.size)
+        for (entry in data) {
+            val y = (entry and 0x0F).toInt() + yOffset
+            if (y !in ChunkSize.CHUNK_MIN_Y until ChunkSize.CHUNK_MAX_Y) continue
+            val position = InChunkPosition((entry shr 8 and 0x0F).toInt(), y, (entry shr 4 and 0xF).toInt())
             val id = (entry ushr 12).toInt()
             val registry = buffer.session.registries.blockState
             val unknown = !registry.contains(id)
 
-            updates[index] = ProposedBlockChange(position, if (unknown) null else registry.getOrNull(id), unknown)
+            updates += ProposedBlockChange(position, if (unknown) null else registry.getOrNull(id), unknown)
         }
+        this.updates = updates
     }
 
     /** Entries in order; an unknown state fails at its entry unless pending or out of bounds (block/client-prediction 26). */

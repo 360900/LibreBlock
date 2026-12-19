@@ -34,7 +34,7 @@ class NetworkPipeline(private val client: NettyClient) : ChannelInitializer<Sock
     override fun initChannel(channel: SocketChannel) {
         val pipeline = channel.pipeline()
 
-        pipeline.addLast("timeout", ReadTimeoutHandler(ProtocolDefinition.SOCKET_TIMEOUT.inWholeSeconds.toInt()))
+        if (!client.connection.local) pipeline.addLast("timeout", ReadTimeoutHandler(ProtocolDefinition.SOCKET_TIMEOUT.inWholeSeconds.toInt()))
 
 
         pipeline.addLast(LengthDecoder.NAME, LengthDecoder(maxLength) { (client.session as? PlaySession)?.debugSamples?.received?.addAndGet(it.toLong()) })

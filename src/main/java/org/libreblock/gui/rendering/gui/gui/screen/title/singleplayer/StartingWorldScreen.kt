@@ -175,7 +175,7 @@ class StartingWorldScreen(
                 } else {
                     // Built only now: a session registers itself as the command line's on creation.
                     val session = PlaySession(
-                        connection = NetworkConnection(ServerAddress(endpoint.host, endpoint.port), native = true),
+                        connection = NetworkConnection(ServerAddress(endpoint.host, endpoint.port), native = true, local = true),
                         account = account,
                         version = version,
                         profiles = profiles,
