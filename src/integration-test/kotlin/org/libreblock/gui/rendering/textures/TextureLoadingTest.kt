@@ -247,6 +247,29 @@ class TextureLoadingTest {
         assertEquals(static.animator.size, 1)
     }
 
+    /** A 24 texel wide sprite lowers the blocks atlas to 3 levels below 4, and no sprite gets a level 4. */
+    fun `the arrays keep no more mipmap levels than the blocks atlas`() {
+        val assets = SessionAssetsManager(AssetsManagerProperties(PackProperties(0)))
+        assets += Pack(mapOf(
+            minecraft("textures/block/stone.png") to png(16, 16, 0xFF7F7F7F.toInt()),
+            minecraft("textures/block/wide.png") to png(24, 24, 0xFF7F7F7F.toInt()),
+        ))
+        val context = context(assets, true)
+        val static = context.textures.static
+        val stone = static.model(minecraft("block/stone"))
+        static.load(null)
+        static.upload(null)
+        static.rebuild(4)
+
+        assertEquals(context.textures.atlases!![TextureAtlasType.BLOCKS]!!.mipLevel, 3)
+        assertEquals(static.mipmaps, 3)
+        assertEquals(stone.data.collect().map { it.size.x }, listOf(16, 8, 4, 2))
+
+        val sprite = stone.sprite
+        static.rebuild(4, reload = false)
+        assertSame(stone.sprite, sprite)
+    }
+
     private fun Texture.checkPixels(width: Int, height: Int, top: Int, bottom: Int = top) {
         assertEquals(size, Vec2i(width, height))
         val levels = data.collect()
@@ -308,7 +331,7 @@ class TextureLoadingTest {
         }
     }
 
-    /** rendering/textures 2, 21: without its metadata the whole sheet is one sprite, which needs a 32x32 layer. */
+    /** Without its metadata the whole sheet is one sprite, which needs a 32x32 layer. */
     fun `a reload that grows a sprite moves it to a fitting layer like a cold start`() = with(ParticlePacks()) {
         val live = cold(false)
         val static = live.textures.static

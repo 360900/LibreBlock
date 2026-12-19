@@ -319,11 +319,19 @@ abstract class StaticTextureArray(
     /** Uploads [slots] again, the arrays rebuilt with the current [mipmaps] */
     protected abstract fun reupload(slots: List<TextureArrayLayout.Slot>)
 
-    /** A resource reload: every uploaded or waiting texture is loaded again, from [atlases] (the current ones by default) and with [mipmaps] levels, and placed into a layer of the resolution it now needs; one too large for any array is dropped. */
-    fun rebuild(mipmaps: Int, atlases: TextureAtlasRegistry? = context.textures.atlases) {
+    /** The mipmap levels of the arrays for [requested] levels: no more than the blocks atlas of [atlases] has. */
+    fun levels(requested: Int, atlases: TextureAtlasRegistry?) = minOf(requested, atlases?.get(TextureAtlasType.BLOCKS)?.mipLevel ?: requested)
+
+    /**
+     * A resource reload: every uploaded or waiting texture is loaded again, from [atlases] (the current ones by default) and with the [levels] of [mipmaps], and placed into a layer of the resolution it now needs; one too large for any array is dropped.
+     * Unless [reload], nothing happens while the arrays already have those levels.
+     */
+    fun rebuild(mipmaps: Int, atlases: TextureAtlasRegistry? = context.textures.atlases, reload: Boolean = true) {
         if (state != TextureArrayStates.UPLOADED) return
+        val levels = levels(mipmaps, atlases)
+        if (!reload && levels == this.mipmaps) return
         val previousMipmaps = this.mipmaps
-        this.mipmaps = mipmaps
+        this.mipmaps = levels
         val uploaded = uploaded().toSet()
         val textures = uploaded + lock.locked { pending.filter { it.state != TextureStates.DECLARED } }
         val snapshots = IdentityHashMap<Texture, Texture.Snapshot>(textures.size)

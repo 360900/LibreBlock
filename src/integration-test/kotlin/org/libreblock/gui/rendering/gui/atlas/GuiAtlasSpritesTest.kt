@@ -26,7 +26,6 @@ import org.libreblock.gui.rendering.textures.TextureTestUtil.png
 import org.libreblock.gui.rendering.textures.TextureTestUtil.prepare
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType.GUI
 import org.testng.Assert.assertEquals
-import org.testng.Assert.assertFalse
 import org.testng.Assert.assertSame
 import org.libreblock.test.ITUtil.allocate
 import org.testng.annotations.Test
@@ -58,6 +57,5 @@ class GuiAtlasSpritesTest {
         assertSame(HudSprites[gui, "hud/crosshair"]!!.texture.sprite, atlas.missingSprite)
         assertSame(ScreenSprites[gui, "widget/absent"]!!.texture.sprite, atlas.missingSprite)
         assertSame(ContainerSprites[gui, "container/slot"]!!.texture.sprite, atlas.missingSprite)
-        assertFalse(ContainerSprites.contains(gui, "hud/crosshair"))
     }
 }

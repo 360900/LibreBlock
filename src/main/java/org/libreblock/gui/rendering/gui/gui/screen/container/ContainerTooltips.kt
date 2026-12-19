@@ -359,11 +359,9 @@ object ContainerTooltips {
             ContainerFormulas.tooltipAtMouse(mouseX, mouseY, w, h, hud.width, hud.height)
         }
 
-        // Background & frame (rule 9.6); fallback to default tooltip sprites when custom style isn't loaded
-        val bg = if (ContainerSprites.contains(hud.gui, style.first)) style.first else "tooltip/background"
-        val frame = if (ContainerSprites.contains(hud.gui, style.second)) style.second else "tooltip/frame"
-        canvas.sprite(bg, x - 12, y - 12, w + 24, h + 24)
-        canvas.sprite(frame, x - 12, y - 12, w + 24, h + 24)
+        // Background & frame; a style the GUI atlas lacks draws its missing sprite
+        canvas.sprite(style.first, x - 12, y - 12, w + 24, h + 24)
+        canvas.sprite(style.second, x - 12, y - 12, w + 24, h + 24)
 
         var cy = y
         for (line in titleLines) {

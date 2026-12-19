@@ -148,9 +148,6 @@ object ContainerSprites {
         return own?.get(path) ?: sprite
     }
 
-    /** Whether the GUI atlas has sprite [path], so that a tooltip style can fall back to the default sprites. */
-    fun contains(gui: GUIRenderer, path: String) = GuiAtlasSprites.contains(gui, ResourceLocation.of(path)) ?: (gui.atlas.getOrNull(ATLAS)?.get(path) != null)
-
     /** Draws sprites of this atlas onto a [HudCanvas]. */
     class Canvas(val hud: HudCanvas) {
         val gui get() = hud.gui

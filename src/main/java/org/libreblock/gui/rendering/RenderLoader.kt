@@ -155,6 +155,8 @@ object RenderLoader {
         val session = requireSession()
         val latch = SimpleLatch(1)
         joinStep(timings, "atlases") { textures.atlases = buildAtlases() }
+        // the arrays keep no more levels than the blocks atlas just built
+        gl { joinStep(timings, "texture levels") { textures.static.rebuild(profile.textures.mipmaps, reload = false) } }
         val prepared = joinStep(timings, "font build") { prepareFonts(session.assets, fonts) }
         // cancelled before the fonts step, or the render loop stopped: the build is not used
         prepared.use {

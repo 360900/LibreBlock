@@ -30,8 +30,6 @@ object GuiAtlasSprites {
 
     private val cache = WeakHashMap<GUIRenderer, Cache>()
 
-    fun contains(gui: GUIRenderer, id: ResourceLocation) = gui.context.textures.atlases?.get(TextureAtlasType.GUI)?.sprites?.containsKey(id)
-
     /** Sprite [id], or the atlas's missing sprite when it lacks [id], drawn as [size] (the sprite's own size when null); null before the atlases are built. Its texture may still be uploading. */
     operator fun get(gui: GUIRenderer, id: ResourceLocation, size: Vec2i? = null): AtlasElement? {
         val context = gui.context

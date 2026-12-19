@@ -17,21 +17,21 @@ import org.junit.jupiter.api.Test
 import org.libreblock.gui.rendering.gui.gui.screen.container.Draw
 import kotlin.test.assertEquals
 
-/** ui/widgets statement 99: a popup tooltip draws the background, then the frame, 12 pixels around its content. */
+/** A popup tooltip draws the background, then the frame, 12 pixels around its content. */
 class PopperTooltipTest {
 
     @Test
     fun `background then frame around the content`() {
         assertEquals(
             listOf(Draw.Sprite("tooltip/background", -12, -12, 104, 42), Draw.Sprite("tooltip/frame", -12, -12, 104, 42)),
-            Popper.tooltip(Popper.DEFAULT_SPRITES, 80, 18) { true },
+            Popper.tooltip(Popper.DEFAULT_SPRITES, 80, 18),
         )
     }
 
+    /** A style keeps its own sprites, which draw the GUI atlas's missing sprite when it lacks them. */
     @Test
-    fun `a style without loaded sprites falls back to the default ones`() {
+    fun `a style draws its own sprites`() {
         val style = Pair("tooltip/test_background", "tooltip/test_frame")
-        assertEquals(listOf("tooltip/test_background", "tooltip/test_frame"), Popper.tooltip(style, 8, 8) { true }.map { it.path })
-        assertEquals(listOf("tooltip/background", "tooltip/frame"), Popper.tooltip(style, 8, 8) { it.startsWith("tooltip/frame") || it == "tooltip/background" }.map { it.path })
+        assertEquals(listOf("tooltip/test_background", "tooltip/test_frame"), Popper.tooltip(style, 8, 8).map { it.path })
     }
 }

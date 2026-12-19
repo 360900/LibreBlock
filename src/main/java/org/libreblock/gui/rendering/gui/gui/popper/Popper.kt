@@ -57,7 +57,7 @@ abstract class Popper(
         if (!background) return
         val sprites = tooltipSprites ?: return backgroundElement.render(offset, consumer, options)
         val canvas = ContainerSprites.Canvas(HudCanvas(guiRenderer, offset, consumer, options))
-        for (sprite in tooltip(sprites, size.x.toInt(), size.y.toInt()) { ContainerSprites.contains(guiRenderer, it) }) canvas.draw(sprite)
+        for (sprite in tooltip(sprites, size.x.toInt(), size.y.toInt())) canvas.draw(sprite)
     }
 
     override fun forceSilentApply() {
@@ -98,10 +98,10 @@ abstract class Popper(
         private const val POSITION_OFFSET = 10.0f
         val DEFAULT_SPRITES = Pair("tooltip/background", "tooltip/frame")
 
-        /** ui/widgets statement 99: the background, then the frame, over content of [width] by [height] at the origin; a missing style sprite falls back to the default one. */
-        fun tooltip(sprites: Pair<String, String>, width: Int, height: Int, loaded: (String) -> Boolean): List<Draw.Sprite> {
+        /** The background, then the frame, over content of [width] by [height] at the origin; a style the GUI atlas lacks draws its missing sprite. */
+        fun tooltip(sprites: Pair<String, String>, width: Int, height: Int): List<Draw.Sprite> {
             val frame = TooltipLayout.frame(0, 0, width, height)
-            return listOf(sprites.first.takeIf(loaded) ?: DEFAULT_SPRITES.first, sprites.second.takeIf(loaded) ?: DEFAULT_SPRITES.second).map { Draw.Sprite(it, frame.x, frame.y, frame.width, frame.height) }
+            return sprites.toList().map { Draw.Sprite(it, frame.x, frame.y, frame.width, frame.height) }
         }
 
         /** Window rectangle of [element], hovered at [position] in its own space with the mouse at [absolute]. */
