@@ -34,7 +34,9 @@ import org.libreblock.data.entities.entities.projectile.AbstractArrow
 import org.libreblock.data.entities.entities.projectile.FishingBobber
 import org.libreblock.data.entities.entities.projectile.LlamaSpit
 import org.libreblock.data.entities.entities.projectile.ThrowableProjectile
+import org.libreblock.data.entities.entities.projectile.ThrownEyeOfEnder
 import org.libreblock.data.entities.entities.vehicle.boat.Boat
+import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.data.entities.interpolation.InterpolationPath
 import org.libreblock.data.entities.leash.Leash
 import org.libreblock.data.entities.leash.QuadLeash
@@ -202,6 +204,34 @@ class ClientEntitiesSimulationTest {
         arrow.physics.velocity.put(Vec3d(1.0, 0.0, 0.0))
         arrow.tick()
         assertEquals(arrow.physics.velocity.x, 0.6000000238418579)
+    }
+
+    fun `eye of ender in water makes bubbles`() {
+        val (session, recorder) = session(1)
+        val water = IT.REGISTRIES.block[WaterFluid]!!.unsafeCast<FluidBlock>().states.withProperties(FluidBlock.LEVEL to 0)
+        session.world.fill(BlockPosition(-5, 0, -5), BlockPosition(5, 5, 5), water)
+        val eye = spawn<ThrownEyeOfEnder>(session, "eye_of_ender", Vec3d(0.5, 2.0, 0.5))
+        eye.physics.velocity.put(Vec3d(0.4, 0.0, 0.0))
+        eye.tick()
+        val bubbles = recorder.spawns.filter { it.type == minecraft("bubble") }
+        assertEquals(bubbles.size, 4)
+        assertEquals(bubbles.first().position.x, 0.8, 1.0E-9)
+        assertEquals(eye.physics.position.x, 0.9, 1.0E-9)
+    }
+
+    fun `gliding rope point rolls by the view vector at the partial tick`() {
+        val (session, _) = session()
+        val player = player(session)
+        player.isFlyingWithElytra = true
+        player.physics.velocity.put(Vec3d(1.0, 0.0, 0.0))
+        player.physics.forceSetRotation(EntityRotation(90.0f, 0.0f))
+        player.physics.forceSetHeadYaw(90.0f)
+        player.oldHeadYaw = 0.0f
+        val expected = EntityAngles.rotateZ(Vec3d(-0.22, -0.11, 0.85), -90.0f)
+        val point = Leash.ropePoint(player, 0.0f)
+        assertEquals(point.x, expected.x, 1.0E-5)
+        assertEquals(point.y, expected.y, 1.0E-5)
+        assertEquals(point.z, expected.z, 1.0E-5)
     }
 
     fun `vector 31 area effect cloud count`() {

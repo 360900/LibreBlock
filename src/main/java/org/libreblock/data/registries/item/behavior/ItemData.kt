@@ -57,7 +57,18 @@ object ItemData {
     data class UseEffects(val canSprint: Boolean, val interactVibrations: Boolean, val speedMultiplier: Float)
     data class PiercingWeapon(val dealsKnockback: Boolean, val dismounts: Boolean, val sound: Any?, val hitSound: Any?)
     data class AttackRange(val minReach: Float, val maxReach: Float, val minCreativeReach: Float, val maxCreativeReach: Float, val hitboxMargin: Float, val mobFactor: Float)
-    data class Template(val item: Any, val count: Int, val components: ItemComponents = ItemComponents.EMPTY)
+    data class Template(val item: Any, val count: Int, val components: ItemComponents = ItemComponents.EMPTY) {
+
+        fun resolve(registries: Registries): ItemStack? {
+            val item = when (item) {
+                is Number -> registries.item.getOrNull(item.toInt())
+                is String -> registries.item[ResourceLocation.of(item)]
+                is ResourceLocation -> registries.item[item]
+                else -> null
+            } ?: return null
+            return ItemStack(item, count, components = components)
+        }
+    }
 
     fun sameItemAndComponents(a: ItemStack?, b: ItemStack?): Boolean {
         if (a == null || b == null) return false

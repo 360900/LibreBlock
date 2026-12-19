@@ -25,6 +25,7 @@ import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.entities.animal.Parrot
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
+import org.libreblock.data.entities.entities.player.properties.PlayerProperties
 import org.libreblock.data.entities.entities.projectile.FishingBobber
 import org.libreblock.data.entities.interpolation.EntityInterpolator
 import org.libreblock.data.entities.interpolation.SteppedInterpolator
@@ -32,6 +33,7 @@ import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.behavior.ItemData
+import org.libreblock.data.registries.item.behavior.ItemUseLifecycle
 import org.libreblock.data.registries.item.behavior.PerItemPredictions
 import org.libreblock.data.registries.item.items.dye.DyeableItem
 import org.libreblock.data.registries.shapes.aabb.AABB
@@ -54,12 +56,15 @@ abstract class PlayerEntity(
     private var resolvedAdditional: PlayerAdditional? = null
 
     /** Looks the player list entry up on demand and keeps the first entry it finds. */
-    protected fun resolveAdditional(): PlayerAdditional? {
+    fun resolveAdditional(): PlayerAdditional? {
         resolvedAdditional?.let { return it }
         val found = uuid?.let { session.tabList.uuid[it] } ?: return null
         resolvedAdditional = found
         return found
     }
+
+    /** The profile properties the skin is read from: the player list entry's. */
+    open val skinProperties: PlayerProperties? get() = resolveAdditional()?.properties
 
     /** Forgets the entry found so far, so the next ask looks it up again. */
     fun forgetListEntry() {
@@ -157,10 +162,7 @@ abstract class PlayerEntity(
 
     override fun createPhysics(): PlayerPhysics<*> = PlayerPhysics(this)
 
-    override fun tick() {
-        cloak.tick(physics.position, isFlyingWithElytra)
-        super.tick()
-    }
+    protected fun tickCloak() = cloak.tick(physics.position, isFlyingWithElytra)
 
     enum class ArmPose {
         EMPTY,
@@ -213,7 +215,7 @@ abstract class PlayerEntity(
 
     override fun handleEvent(id: Int): Boolean {
         when (id) {
-            9 -> Unit
+            9 -> if (tracksRemoteUse) ItemUseLifecycle.completeFromServer(RemoteUseCallbacks(this, remoteUse))
             22 -> reducedDebugInfo = true
             23 -> reducedDebugInfo = false
             else -> return super.handleEvent(id)

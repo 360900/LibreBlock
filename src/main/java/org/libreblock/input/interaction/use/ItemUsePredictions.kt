@@ -154,15 +154,7 @@ class ItemUsePredictions(private val use: UseHandler) {
             player.items.cooldown[group] = ticks
         }
 
-        override fun resolveTemplate(template: ItemData.Template): ItemStack? {
-            val item = when (val id = template.item) {
-                is Number -> session.registries.item.getOrNull(id.toInt())
-                is String -> session.registries.item[ResourceLocation.of(id)]
-                is ResourceLocation -> session.registries.item[id]
-                else -> null
-            } ?: return null
-            return ItemStack(item, template.count, components = template.components)
-        }
+        override fun resolveTemplate(template: ItemData.Template) = template.resolve(session.registries)
 
         override fun syncCarriedSlot() = use.interactions.hotbar.sync()
 

@@ -113,7 +113,7 @@ class EntityNameFeature(renderer: EntityRenderer<*>) : BillboardTextFeature(rend
         if (camera == null || !view.profile.features.name.enabled) return null
         val entity = renderer.entity
         if (entity is ItemFrame) return entity.getName()
-        if (entity is ArmorStand) return if (!view.hudHidden && entity.isNameVisible) entity.selectedName() else null
+        if (entity is ArmorStand) return if (entity.isNameVisible) entity.selectedName() else null
         if (!entity.isNameVisible && (entity.customName == null || !isTargeted())) return null
         if (entity is LivingEntity) {
             if (!livingAdmitted(entity, camera, view)) return null

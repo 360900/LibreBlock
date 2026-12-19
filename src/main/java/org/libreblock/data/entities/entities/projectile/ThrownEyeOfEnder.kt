@@ -33,6 +33,8 @@ class ThrownEyeOfEnder(session: PlaySession, entityType: EntityType, data: Entit
 
     /** Eye of ender client tick (entity/client-entities 46). */
     override fun tick() {
+        super.tick()
+        baseTickFire()
         val physics = physics
         val motion = Vec3d(physics.velocity.x, physics.velocity.y, physics.velocity.z)
         val next = physics.position + motion

@@ -1087,8 +1087,8 @@ class EntityTeamNamesTest {
         assertEquals(score.text?.message, secondary)
     }
 
-    fun `hidden HUD hides every living label except the team branch`() = with(Scene()) {
-        for ((type, label) in listOf("armor_stand" to "Stand", "ender_dragon" to "Drake")) {
+    fun `hidden HUD hides living labels except armor stands and the team branch`() = with(Scene()) {
+        for ((type, label) in listOf("ender_dragon" to "Drake")) {
             val renderer = world(type, label, team = null)
             score(renderer)
             renderer.updateVisibility(EntityVisibilityLevels.VISIBLE)
@@ -1098,7 +1098,7 @@ class EntityTeamNamesTest {
             renderer.labels(null, null)
             assertFalse(renderer.score.isVisible())
         }
-        for ((type, label) in listOf("interaction" to "Use", "area_effect_cloud" to "Cloud", "item_display" to "Display", "painting" to "Art")) {
+        for ((type, label) in listOf("armor_stand" to "Stand", "interaction" to "Use", "area_effect_cloud" to "Cloud", "item_display" to "Display", "painting" to "Art")) {
             val renderer = world(type, label, team = null)
             score(renderer)
             renderer.updateVisibility(EntityVisibilityLevels.VISIBLE)

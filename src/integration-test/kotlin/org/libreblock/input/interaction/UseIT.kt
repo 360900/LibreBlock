@@ -21,12 +21,18 @@ import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.Hands
+import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.entities.entities.player.RemotePlayerEntity
+import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.local.HealthCondition
 import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.registries.biomes.BiomePrecipitation
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.behavior.UseResultKind
+import org.libreblock.data.registries.misc.event.world.LevelEventTestUtil
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.biome.source.DummyBiomeSource
 import org.libreblock.data.world.positions.BlockPosition
@@ -58,6 +64,7 @@ import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.util.UUID
 
 /** combat/interaction, Use key, Using an item over time, Placing blocks, Picking: test vectors. */
 @Test(groups = ["interaction"])
@@ -197,6 +204,23 @@ class UseIT {
         session.camera.interactions.use.complete()
         assertNull(player.using)
         assertEquals(player.items.inventory[EquipmentSlots.MAIN_HAND]!!.count, 2)
+    }
+
+    fun `remote player finishes eating on entity event 9`() {
+        val session = create(floor = true).session
+        val (particles, _) = LevelEventTestUtil.setup(session)
+        val remote = RemotePlayerEntity(session, session.registries.entityType[PlayerEntity]!!, EntityData(session), Vec3d(0.5, 64.0, 0.5), EntityRotation.EMPTY, PlayerAdditional("Remote")).apply {
+            init()
+            session.world.entities.add(null, UUID.randomUUID(), this)
+        }
+        val consumable = linkedMapOf("consume_seconds" to 1.6f, "animation" to 1, "has_consume_particles" to true, "effects" to emptyList<Any>())
+        remote.equipment[EquipmentSlots.MAIN_HAND] = ItemStack(item(session, "sweet_berries"), 3, components = ItemComponents(mapOf(minecraft("consumable") to consumable)))
+        remote.data[LivingEntity.LIVING_FLAGS_DATA] = 0x01
+        assertEquals(remote.usingHand, Hands.MAIN)
+        remote.handleEvent(9)
+        assertNull(remote.usingHand)
+        assertEquals(remote.equipment[EquipmentSlots.MAIN_HAND]!!.count, 2)
+        assertEquals(particles.spawns.count { it.type == minecraft("item") }, 16)
     }
 
     fun `failed placement falling back to eating starts the use cooldown`() {

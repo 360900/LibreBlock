@@ -82,7 +82,7 @@ import kotlin.math.sqrt
 abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Entity(session, entityType, data, position, rotation), DamageListener {
 
     open val equipment = EntityEquipment(this)
-    private val remoteUse = ItemUseState()
+    protected val remoteUse = ItemUseState()
     val effects = StatusEffectProperty()
     val attributes = EntityAttributes(entityType.attributes)
 

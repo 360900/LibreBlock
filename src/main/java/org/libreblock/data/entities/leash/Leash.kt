@@ -14,6 +14,7 @@
 package org.libreblock.data.entities.leash
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.EntityEffects
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
@@ -109,9 +110,9 @@ object Leash {
         val body = player.oldBodyYaw + partial * (player.bodyYaw - player.oldBodyYaw)
         if (player.isFlyingWithElytra || player.isRiptideAttacking) {
             val velocity = player.physics.velocity
-            val look = rotation.front
+            val look = EntityEffects.viewVector(old.pitch + partial * (rotation.pitch - old.pitch), player.oldHeadYaw + partial * (player.physics.headYaw - player.oldHeadYaw))
             val velocityLength = velocity.x * velocity.x + velocity.z * velocity.z
-            val lookLength = (look.x * look.x + look.z * look.z).toDouble()
+            val lookLength = look.x * look.x + look.z * look.z
             val roll = if (velocityLength > 0.0 && lookLength > 0.0) {
                 val cos = (velocity.x * look.x + velocity.z * look.z) / sqrt(velocityLength * lookLength)
                 sign(velocity.x * look.z - velocity.z * look.x) * acos(cos)
