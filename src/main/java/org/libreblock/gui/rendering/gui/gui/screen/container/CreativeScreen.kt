@@ -537,7 +537,7 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
     override fun onTextFieldKey(key: KeyCodes, repeat: Boolean, mods: ContainerInput.Modifiers): Boolean {
         if (container.tab != CreativeTabs.SEARCH || !searchFocused) return false
         val swap = ContainerGUIManager.swapButton(guiRenderer, key)
-        if (swap != null && swap in 0 until 9) {
+        if (swap != null && swap in 0 until 9 && container.floating == null) {
             val slot = hoveredSlot
             if (slot != null && (slot !is CreativeMenu.CreativeGridSlot || slot.stack != null)) {
                 container.creativeClick(slot, swap, Container.SWAP, false)

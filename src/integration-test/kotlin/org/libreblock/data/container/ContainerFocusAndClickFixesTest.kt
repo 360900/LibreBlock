@@ -177,6 +177,15 @@ class ContainerFocusAndClickFixesTest {
         assertFalse(llama.slots[1].mayPlace(s.item("iron_horse_armor")))
     }
 
+    fun `player armour slots take only items the player may equip`() {
+        val s = createSession()
+        val inv = ContainerTestUtil.createInventory(s)
+        fun helmet(allowed: String) = s.item("iron_helmet", 1, ItemComponents(added = mapOf(ItemRules.EQUIPPABLE to mapOf("slot" to "head", "allowed_entities" to allowed))))
+        assertTrue(inv.slots[5].mayPlace(s.item("iron_helmet")))
+        assertTrue(inv.slots[5].mayPlace(helmet("minecraft:player")))
+        assertFalse(inv.slots[5].mayPlace(helmet("minecraft:horse")))
+    }
+
     fun `lectern book swap clamps the shown page, not data slot 0`() {
         val s = createSession()
         val lectern = LecternMenu(s, ContainerTestUtil.menuType("lectern"), null, 5).also { s.player.items.containers[5] = it }
@@ -285,6 +294,21 @@ class ContainerFocusAndClickFixesTest {
         menu.setItem(3, s.item("emerald", 5, ItemComponents(added = mapOf(ContainerTooltips.CUSTOM_NAME to TextComponent("Coin")))))
         menu.selectTrade(0)
         assertEquals(menu.slots[0].stack?.count, 5)
+    }
+
+    fun `a focused trade shows its tooltip unless the mouse hovers that trade`() {
+        val s = createSession()
+        val menu = MerchantMenu(s, ContainerTestUtil.menuType("merchant"), null, 6).also { s.player.items.containers[6] = it }
+        menu.update(List(2) { Trade(s.item("emerald"), s.item("bread"), null, true, 0, 12, 1, 0, 0.0f, 0) }, 1, 0, true, false)
+        val gui = gui(s)
+        val screen = MerchantScreen(gui, menu).apply { onOpen() }
+        screen.key(KeyCodes.KEY_TAB)
+        assertEquals(screen.tabOrder.focused, MerchantScreen.TradeFocus(0))
+        val canvas = ContainerSprites.Canvas(HudCanvas(gui, Vec2f.EMPTY, NoVertices, null))
+        fun shown(x: Int, y: Int) = invoke(screen, "drawExtraTooltip", canvas, screen.left + x, screen.top + y) as Boolean
+        assertTrue(shown(30, 43))
+        assertTrue(shown(30, 63))
+        assertFalse(shown(30, 23))
     }
 
     fun `recipe book keyboard, Tab leaves the search box, cycle runs on game ticks, overlay takes focus and keyboard clicks clear the ghost`() {

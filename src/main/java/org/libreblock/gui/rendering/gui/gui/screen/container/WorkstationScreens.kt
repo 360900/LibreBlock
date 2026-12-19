@@ -1269,21 +1269,16 @@ class MerchantScreen(gui: GUIRenderer, container: MerchantMenu) : ContainerScree
             ContainerTooltips.drawLines(canvas, listOf(session.language.tr("merchant.deprecated")), mouseX, mouseY, titleLines = 0)
             return true
         }
-        if (mouseX in (left + 5) until (left + 93) && mouseY in (top + 18) until (top + 157)) {
-            val stack = tradeTooltip(container, scrollAmount, mouseX - left, mouseY - top) ?: return false
+        tradeTooltip(container, scrollAmount, rx, ry)?.let { stack ->
             ContainerTooltips.drawItemTooltip(canvas, session, stack, mouseX, mouseY, advanced = ContainerGUIManager.advancedTooltips) { s, ix, iy -> drawItem(canvas, s, ix, iy) }
             return true
         }
-        val focused = (tabOrder.focused as? TradeFocus)?.takeIf { keyboardInput }
-        if (focused != null) {
-            val offer = container.offers.getOrNull(focused.index) ?: return false
-            val bx = left + 5
-            val by = top + buttonY(focused.index, scrollAmount)
-            val line = focusedTradeNarration(session, offer)
-            ContainerTooltips.drawLines(canvas, listOf(line), mouseX, mouseY, focusedCell = intArrayOf(bx, by, bx + 88, by + 20), titleLines = 0)
-            return true
-        }
-        return false
+        val focused = (tabOrder.focused as? TradeFocus)?.takeIf { keyboardInput && it.index != hoveredTrade(container, scrollAmount, rx, ry) } ?: return false
+        val offer = container.offers.getOrNull(focused.index) ?: return false
+        val bx = left + 5
+        val by = top + buttonY(focused.index, scrollAmount)
+        ContainerTooltips.drawLines(canvas, listOf(focusedTradeNarration(session, offer)), mouseX, mouseY, focusedCell = intArrayOf(bx, by, bx + 88, by + 20), titleLines = 0)
+        return true
     }
 
     /** The trade list: each button titled by its trade text, without "button". */
@@ -1414,10 +1409,15 @@ class MerchantScreen(gui: GUIRenderer, container: MerchantMenu) : ContainerScree
             return plan
         }
 
+        /** The index of the trade button under the image-relative mouse, or null outside the list area or below the last offer. */
+        fun hoveredTrade(menu: MerchantMenu, amount: Double, x: Int, y: Int): Int? {
+            if (x !in 5 until 93 || y !in 18 until 157) return null
+            return ((y - 18 + amount.toInt()) / 20).takeIf { it in menu.offers.indices }
+        }
+
         /** The item tooltip of the trade button under the image-relative mouse: cost A below x + 20, cost B strictly between x + 30 and x + 50, the result above x + 65. */
         fun tradeTooltip(menu: MerchantMenu, amount: Double, x: Int, y: Int): ItemStack? {
-            if (x !in 5 until 93 || y !in 18 until 157) return null
-            val offer = menu.offers.getOrNull((y - 18 + amount.toInt()) / 20) ?: return null
+            val offer = menu.offers.getOrNull(hoveredTrade(menu, amount, x, y) ?: return null) ?: return null
             val relative = x - 5
             return when {
                 relative < 20 -> MerchantMenu.discountedStack(offer)

@@ -86,6 +86,29 @@ class CreativeKeyDropTest {
         assertNull(session.player.items.inventory.items[37])
     }
 
+    fun `number key in the search tab types the digit while a stack is carried`() {
+        val session = CreativeTestUtil.session()
+        session.player.testGamemode(Gamemodes.CREATIVE)
+        session.withGui {
+            val bindings = context.environment.profiles.controls.bindings
+            val key = CreativeScreen.hotbarKey(0)
+            val saved = bindings[key]
+            try {
+                bindings[key] = KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_1))
+                val screen = CreativeScreen(this, session.player.items.inventory)
+                screen.onOpen()
+                screen.container.floating = session.registries.stack("stone")
+                screen.hover(screen.container.slots[0])
+                screen.onKey(KeyCodes.KEY_1, KeyChangeTypes.PRESS)
+                screen.onCharPress('1'.code)
+                assertNull(session.player.items.inventory.items[36])
+                assertEquals(screen.searchText, "1")
+            } finally {
+                if (saved == null) bindings.remove(key) else bindings[key] = saved
+            }
+        }
+    }
+
     fun `drop key still drops from the slot while a stack is carried`() = press(drop = true, pick = false) { screen, session ->
         val carried = session.registries.stack("stone").copy(count = 3)
         screen.container.floating = carried

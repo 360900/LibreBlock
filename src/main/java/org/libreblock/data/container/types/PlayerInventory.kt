@@ -37,6 +37,7 @@ import org.libreblock.data.registries.containers.ContainerFactory
 import org.libreblock.data.registries.containers.ContainerType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.behavior.ItemData
+import org.libreblock.data.registries.item.behavior.PerItemPredictions
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.protocol.network.session.play.PlaySession
 
@@ -196,7 +197,12 @@ class PlayerInventory(
         icon: String?,
         private val player: Boolean = true,
     ) : MenuSlot(items, storage, x, y, SlotSection.EQUIPMENT, icon, 1) {
-        override fun mayPlace(stack: ItemStack) = ItemRules.equipmentSlot(container.session, stack) == equipment
+        override fun mayPlace(stack: ItemStack): Boolean {
+            val session = container.session
+            if (ItemRules.equipmentSlot(session, stack) != equipment) return false
+            val allowed = (ItemRules.component(session, stack, ItemRules.EQUIPPABLE) as? Map<*, *>)?.get("allowed_entities")
+            return PerItemPredictions.isEntityAllowed(allowed, session.player.type.identifier, session.registries, session.tags)
+        }
         override fun mayPickup(): Boolean {
             val stack = stack ?: return true
             return container.infiniteMaterials || !ItemRules.preventsArmorChange(container.session, stack)
