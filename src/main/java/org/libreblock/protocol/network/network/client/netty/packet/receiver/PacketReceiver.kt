@@ -97,6 +97,7 @@ class PacketReceiver(
     }
 
     private fun handleInline(type: PacketType, packet: S2CPacket) {
+        if (type.immediate) return tryHandle(type, packet)
         if (!type.threadSafe && !type.arrival) world.drain()
         val ticker = (session as? PlaySession)?.ticker ?: return tryHandle(type, packet)
         ticker.exclusive { tryHandle(type, packet) }

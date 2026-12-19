@@ -85,10 +85,8 @@ import java.net.URL
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
-@Test(groups = ["rendering"])
-class DialogFlowTest {
-
-    private fun createPlaySession(): PlaySession {
+object DialogFlowHarness {
+    fun createPlaySession(): PlaySession {
         val session = createSession()
         session::assets.forceSet(AssetsLoader.create(session.profiles.resources, session.version))
         session.assets.load()
@@ -97,7 +95,7 @@ class DialogFlowTest {
         return session
     }
 
-    private fun awaitFrames(context: RenderContext, frames: Int = 2) {
+    fun awaitFrames(context: RenderContext, frames: Int = 2) {
         val start = context.renderStats.totalFrames
         val timeout = TimeSource.Monotonic.markNow() + 30.seconds
         while (context.renderStats.totalFrames < start + frames) {
@@ -106,7 +104,7 @@ class DialogFlowTest {
         }
     }
 
-    private fun awaitState(client: Client, state: ClientStates) {
+    fun awaitState(client: Client, state: ClientStates) {
         val timeout = TimeSource.Monotonic.markNow() + 30.seconds
         while (client.state != state) {
             check(!timeout.hasPassedNow()) { "Timed out waiting for $state, got ${client.state}" }
@@ -114,18 +112,7 @@ class DialogFlowTest {
         }
     }
 
-    private fun kinds(guiRenderer: GUIRenderer) = guiRenderer.gui.screens.map {
-        when (it) {
-            is DialogScreen -> "D:" + it.dialog.title.message
-            is WaitingScreen -> "S"
-            is DialogConfirmScreen -> if (it.warning) "W" else "C"
-            else -> it::class.simpleName
-        }
-    }
-
-    private fun notice(title: String, after: String = "close", escape: Boolean = true) = mapOf("type" to "minecraft:notice", "title" to title, "after_action" to after, "pause" to 0.toByte(), "can_close_with_escape" to (if (escape) 1 else 0).toByte())
-
-    private fun withPlay(test: (RenderContext, GUIRenderer, PlaySession) -> Unit) {
+    fun withPlay(test: (RenderContext, GUIRenderer, PlaySession) -> Unit) {
         LibreBlockSIT.setup()
         LibreBlockPropertiesLoader.load()
         IntegratedLanguage.load("en_us")
@@ -147,7 +134,28 @@ class DialogFlowTest {
         }
     }
 
-    private fun dialog(play: PlaySession, vararg fields: Pair<String, Any?>) = DialogCodec.decode(mapOf("type" to "minecraft:notice", "title" to "t", "pause" to 0.toByte(), "after_action" to "none") + fields, play.registries)
+    fun dialog(play: PlaySession, vararg fields: Pair<String, Any?>) = DialogCodec.decode(mapOf("type" to "minecraft:notice", "title" to "t", "pause" to 0.toByte(), "after_action" to "none") + fields, play.registries)
+}
+
+@Test(groups = ["rendering"])
+class DialogFlowTest {
+
+    private fun createPlaySession() = DialogFlowHarness.createPlaySession()
+    private fun awaitState(client: Client, state: ClientStates) = DialogFlowHarness.awaitState(client, state)
+    private fun withPlay(test: (RenderContext, GUIRenderer, PlaySession) -> Unit) = DialogFlowHarness.withPlay(test)
+    private fun awaitFrames(context: RenderContext, frames: Int = 2) = DialogFlowHarness.awaitFrames(context, frames)
+    private fun dialog(play: PlaySession, vararg fields: Pair<String, Any?>) = DialogFlowHarness.dialog(play, *fields)
+
+    private fun kinds(guiRenderer: GUIRenderer) = guiRenderer.gui.screens.map {
+        when (it) {
+            is DialogScreen -> "D:" + it.dialog.title.message
+            is WaitingScreen -> "S"
+            is DialogConfirmScreen -> if (it.warning) "W" else "C"
+            else -> it::class.simpleName
+        }
+    }
+
+    private fun notice(title: String, after: String = "close", escape: Boolean = true) = mapOf("type" to "minecraft:notice", "title" to title, "after_action" to after, "pause" to 0.toByte(), "can_close_with_escape" to (if (escape) 1 else 0).toByte())
     private inline fun <reified T> bodyOf(screen: DialogScreen) = (DialogScreen::class.java.getDeclaredField("body").apply { isAccessible = true }.get(screen) as List<*>).filterIsInstance<T>()
     private fun field(target: Any, name: String) = target.javaClass.getDeclaredField(name).apply { isAccessible = true }
     fun `dialog widgets and focus gaps`() = withPlay { context, gui, play ->
@@ -252,6 +260,18 @@ class DialogFlowTest {
         }
         assertDrawn("widget/text_field")
         assertDrawn("widget/text_field_highlighted", hover = true)
+    }
+
+    fun `dialog change page is unhandled and closes to the previous screen`() = withPlay { context, gui, play ->
+        context.rendering.runOnRenderThread { gui.gui.push(OptionsMenu(gui)) }
+        awaitFrames(context, 1)
+        context.rendering.runOnRenderThread { DialogScreens.open(gui, dialog(play, "title" to "page")) }
+        awaitFrames(context, 1)
+        assertEquals(kinds(gui), listOf("D:page", "OptionsMenu"))
+        val screen = gui.gui.screens.first() as DialogScreen
+        context.rendering.runOnRenderThread { DialogActions.run(screen, DialogAction.ChangePage(2), DialogAfterAction.CLOSE) }
+        awaitFrames(context, 1)
+        assertEquals(kinds(gui), listOf("OptionsMenu"))
     }
 
     fun `dialog copy leaves the clipboard for empty values and command confirmations label their dismissal`() = withPlay { context, gui, play ->

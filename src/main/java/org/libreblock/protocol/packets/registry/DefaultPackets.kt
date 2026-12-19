@@ -304,7 +304,7 @@ object DefaultPackets {
         ProtocolStates.CONFIGURATION to PacketRegistry(threadSafe = false, extra = PacketExtraHandler.Disconnect).apply {
             registerPlay("custom_payload", { org.libreblock.protocol.packets.s2c.common.ChannelS2CP(it) })
             registerPlay("update_enabled_features", ::FeaturesS2CP)
-            registerPlay("keep_alive", ::HeartbeatS2CP)
+            registerPlay("keep_alive", ::HeartbeatS2CP, immediate = true)
             registerPlay("disconnect", ::KickS2CP)
             registerPlay("ping", ::PingS2CP)
             registerPlay("resource_pack_pop", ::RemoveResourcepackS2CP)
@@ -328,7 +328,7 @@ object DefaultPackets {
         },
         ProtocolStates.PLAY to PacketRegistry(threadSafe = true).apply {
             registerPlay("custom_payload", { org.libreblock.protocol.packets.s2c.common.ChannelS2CP(it) }, threadSafe = false)
-            registerPlay("keep_alive", ::HeartbeatS2CP, threadSafe = false)
+            registerPlay("keep_alive", ::HeartbeatS2CP, threadSafe = false, immediate = true)
             registerPlay("disconnect", ::KickS2CP, threadSafe = false)
             registerPlay("cookie_request", ::CookieRequestS2CP, threadSafe = false)
             registerPlay("ping", ::PingS2CP, threadSafe = false)

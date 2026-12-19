@@ -55,6 +55,7 @@ import org.libreblock.data.scoreboard.team.Team
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.gui.rendering.RenderingOptions
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.particle.ParticleWorld
@@ -541,6 +542,11 @@ abstract class Entity(
         val type = session.registries.particleType[BLOCK_PARTICLE] ?: return
         val data = BlockParticleData(session.registries.block[HONEY_BLOCK]?.states?.default, type)
         repeat(count) { particle(BLOCK_PARTICLE, physics.position, data = data) }
+    }
+
+    internal fun rebaseChunk(old: Chunk, replacement: Chunk) {
+        if (!initialied) return
+        physics.replaceChunk(old, replacement)
     }
 
     override fun init() {

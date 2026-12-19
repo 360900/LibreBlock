@@ -25,6 +25,8 @@ import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.data.world.chunk.chunk.BlockEntityData
 import org.libreblock.data.world.chunk.chunk.ChunkData
 import org.libreblock.data.world.chunk.chunk.ChunkSectionData
+import org.libreblock.data.world.chunk.update.WorldUpdateTestUtil.collectUpdates
+import org.libreblock.data.world.chunk.update.chunk.NeighbourSetUpdate
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.InChunkPosition
@@ -39,6 +41,7 @@ import org.libreblock.test.IT
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
+import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
@@ -133,6 +136,53 @@ class ChunkStorageTest {
 
         chunks.setRadius(10) // r = 13 again
         assertNull(chunks[position])
+    }
+
+    fun `chunk resent after a radius change replaces the dropped column without unloading it`() {
+        val session = createSession(dimension = small)
+        val chunks = session.world.chunks
+        chunks.setRadius(10)
+        val position = ChunkPosition(12, 0)
+        val old = chunks.update(position, chestData(session), false)
+        old.light.enabled = true
+        chunks.setRadius(5)
+        chunks.setRadius(10)
+        assertNull(chunks[position])
+
+        val replacement = chunks.update(position, ChunkData(), false)
+
+        assertSame(chunks[position], replacement)
+        assertSame(chunks.stored(position), replacement)
+        assertNotSame(old, replacement)
+        assertEquals(old.light.enabled, true)
+        assertNotNull(old.getBlockEntity(InChunkPosition(1, 0, 1)))
+    }
+
+    fun `chunk resent after a radius change notifies neighbours and moves entities to the replacement`() {
+        val session = createSession(dimension = small)
+        val chunks = session.world.chunks
+        chunks.setRadius(10)
+        val position = ChunkPosition(12, 0)
+        val neighbourPosition = ChunkPosition(13, 0)
+        val old = chunks.update(position, chestData(session), false)
+        val neighbour = chunks.update(neighbourPosition, ChunkData(), false)
+        chunks.setRadius(5)
+        chunks.setRadius(10)
+        chunks.takeLoadingRecord()
+
+        val pig = Pig(session, session.registries.entityType[Pig]!!, EntityData(session), Vec3d(12 * 16 + 0.5, 64.0, 0.5), EntityRotation.EMPTY).apply { init() }
+        session.world.entities.add(1, null, pig)
+        assertSame(pig.physics.positionInfo.chunk, old)
+        val events = session.world.collectUpdates()
+
+        val replacement = chunks.update(position, ChunkData(), false)
+
+        val record = chunks.takeLoadingRecord()
+        assertEquals(record.columnsAdded, setOf(position))
+        assertTrue(record.columnsRemoved.isEmpty())
+        assertTrue(events.any { it is NeighbourSetUpdate && it.chunk === neighbour })
+        assertSame(pig.physics.positionInfo.chunk, replacement)
+        assertTrue(pig.isTicking)
     }
 
     /** Lookups run on other threads (light engine, mesher) while a radius packet replaces the storage: radius and slots change together. */

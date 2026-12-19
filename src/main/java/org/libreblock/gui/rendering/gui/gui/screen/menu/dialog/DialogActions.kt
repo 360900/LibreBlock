@@ -84,7 +84,7 @@ object DialogActions {
             }
 
             is DialogAction.ChangePage -> {
-                Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Unhandled dialog action: $resolved" }
+                Log.log(LogMessageType.GENERAL, LogLevels.ERROR) { "Unhandled dialog action: $resolved" }
                 if (target != Target.CURRENT) DialogScreens.switch(screen, target)
             }
 

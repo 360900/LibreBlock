@@ -36,6 +36,7 @@ class PacketType(
     var factory: PacketFactory?,
     val world: Boolean = false,
     val arrival: Boolean = false,
+    val immediate: Boolean = false,
 ) {
 
     fun create(data: ArbitraryByteArray, session: Session): Packet {

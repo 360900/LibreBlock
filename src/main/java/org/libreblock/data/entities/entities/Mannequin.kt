@@ -19,12 +19,16 @@ import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.player.Avatar
+import org.libreblock.data.entities.entities.player.properties.ResolvableProfile
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.gui.rendering.system.base.texture.skin.PlayerSkin
+import org.libreblock.gui.rendering.system.base.texture.skin.SkinManager
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
+import java.util.concurrent.CompletableFuture
 
 class Mannequin(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Avatar(session, entityType, data, position, rotation) {
 
@@ -42,12 +46,38 @@ class Mannequin(session: PlaySession, entityType: EntityType, data: EntityData, 
     private var descriptionCleared = false
 
     @Volatile
-    var profileRevision: Long = 0
+    var skin: PlayerSkin? = null
         private set
+    private var skins: SkinManager? = null
+    private var lookup: CompletableFuture<PlayerSkin?>? = null
+    private var lookupAge = 0
 
     init {
         data.observe<ChatComponent>(DESCRIPTION_DATA) { descriptionCleared = it == null }
-        data.observe<Any>(PROFILE_DATA) { profileRevision++ }
+        data.observe<Any>(PROFILE_DATA) { startLookup() }
+    }
+
+    @Synchronized
+    fun bindSkins(manager: SkinManager) {
+        if (skins === manager) return
+        skins = manager
+        if (skin == null) skin = manager.default[ResolvableProfile.NIL]
+        if (data.has(PROFILE_DATA)) startLookup()
+    }
+
+    @Synchronized
+    private fun startLookup() {
+        val manager = skins ?: return
+        lookupAge = age
+        lookup = manager.lookup(ResolvableProfile.of(profile ?: emptyMap()), session.tabList)
+    }
+
+    @Synchronized
+    private fun applyLookup() {
+        val lookup = lookup ?: return
+        if (lookupAge == age || !lookup.isDone) return
+        this.lookup = null
+        if (!lookup.isCancelled && !lookup.isCompletedExceptionally) lookup.getNow(null)?.let { skin = it }
     }
 
     @get:SynchronizedEntityData
@@ -56,6 +86,7 @@ class Mannequin(session: PlaySession, entityType: EntityType, data: EntityData, 
 
     override fun tick() {
         super.tick()
+        applyLookup()
         cloak.tick(physics.position, isFlyingWithElytra)
     }
 

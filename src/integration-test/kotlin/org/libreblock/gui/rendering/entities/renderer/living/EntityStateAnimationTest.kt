@@ -61,6 +61,7 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.chunk.entities.model.CodeModelRenderer
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.createEntity
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.setInvisible
 import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.entities.feature.FeatureDrawable
@@ -176,10 +177,42 @@ class EntityStateAnimationTest {
             val resolvedId = generateSequence(2L) { it + 1 }.map { UUID(0, it) }.first { DefaultSkins.index(it) != DefaultSkins.index(profileId) && DefaultSkins.index(it) != staleIndex }
             entity.session.tabList.uuid[resolvedId] = PlayerAdditional(username)
             entity.data[17] = dynamicData
-            renderer.update(time, Duration.ZERO)
             entity.forceTick()
             renderer.update(time, Duration.ZERO)
             assertEquals(renderer.skin?.texture?.identifier, DefaultSkins.texture(DefaultSkins.index(resolvedId)))
+            val recreated = MannequinRenderer(render, entity)
+            recreated.update(time, Duration.ZERO)
+            assertEquals(recreated.skin?.texture?.identifier, DefaultSkins.texture(DefaultSkins.index(resolvedId)))
+        } finally {
+            SkinManager.DEFAULT_OVERRIDE = false
+        }
+    }
+
+    fun `mannequin looks up a profile received before its renderer is created`() {
+        val render = EntityRendererTestUtil.create()
+        EntityDataLayout.load(render.session.registries)
+        val textures = render.context.textures
+        render.context::queue.forceSet(Queue())
+        val skins = SkinManager(textures)
+        val assets = MemoryAssetsManager()
+        val image = EntityStateAnimationTest::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readBytes()
+        for (index in 0 until DefaultSkins.SIZE) assets.push(DefaultSkins.texture(index), image)
+        val provider = DefaultSkinProvider(textures.dynamic, assets)
+        provider.initialize()
+        skins::default.forceSet(provider)
+        textures::skins.forceSet(skins)
+        SkinManager.DEFAULT_OVERRIDE = true
+        try {
+            val entity = render.createEntity(Mannequin)
+            val profileId = UUID(0, 1)
+            entity.data[17] = mapOf("profile_kind" to 0, "username" to "TestUser", "uuid" to profileId, "properties" to emptyList<Any>(), "body" to null, "cape" to null, "elytra" to null, "model" to null)
+            val time = TimeSource.Monotonic.markNow()
+            val renderer = MannequinRenderer(render, entity)
+            assertEquals(entity.skin?.texture?.identifier, DefaultSkins.texture(0))
+            entity.forceTick()
+            assertEquals(entity.skin?.texture?.identifier, DefaultSkins.texture(DefaultSkins.index(profileId)))
+            renderer.update(time, Duration.ZERO)
+            assertEquals(renderer.skin?.texture?.identifier, DefaultSkins.texture(DefaultSkins.index(profileId)))
         } finally {
             SkinManager.DEFAULT_OVERRIDE = false
         }

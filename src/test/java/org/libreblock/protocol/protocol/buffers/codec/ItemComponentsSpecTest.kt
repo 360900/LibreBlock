@@ -177,6 +177,16 @@ class ItemComponentsSpecTest {
     fun `custom model data float list`() = roundTrip("minecraft:custom_model_data", "01 7F C0 00 00 00 00 00")
 
     @Test
+    fun `not a number bits survive wire re-encoding`() {
+        roundTrip("minecraft:custom_model_data", "01 7F 80 00 01 00 00 00")
+        val out = OutByteBuffer().apply {
+            writeFloat(Float.fromBits(0x7F800001))
+            writeDouble(Double.fromBits(0x7FF8000000000001))
+        }
+        assertArrayEquals(bytes("7F 80 00 01 7F F8 00 00 00 00 00 01"), out.toArray())
+    }
+
+    @Test
     fun `block predicate present but empty fields`() {
         roundTrip("minecraft:can_break", "01 01 01 00 00 00 00")
         roundTrip("minecraft:can_break", "01 00 01 00 00 00 00")

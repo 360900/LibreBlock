@@ -20,13 +20,23 @@ import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.network.client.netty.NettyClient
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.network.session.play.SessionTestUtil.setDeferred
+import org.libreblock.protocol.network.session.play.tick.DeferredPackets
+import org.libreblock.protocol.packets.c2s.C2SPacket
+import org.libreblock.protocol.packets.c2s.common.HeartbeatC2SP
 import org.libreblock.protocol.packets.registry.DefaultPackets
+import org.libreblock.protocol.packets.registry.PacketType
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
+import org.libreblock.protocol.packets.s2c.common.HeartbeatS2CP
 import org.libreblock.protocol.protocol.ProtocolStates
+import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertTrue
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import org.testng.annotations.Test
 
@@ -89,5 +99,46 @@ class PacketReceiverOrderTest {
         release.countDown()
         frame.join(); network.join()
         assertEquals(events, listOf("ticks", "set_entity_data", "update_attributes"))
+    }
+
+    fun `keep alive replies at once while a world packet is queued and the ticks hold their lock`() {
+        val receiver = receiver()
+        val sent = LinkedBlockingQueue<C2SPacket>()
+        setDeferred(session, DeferredPackets({ false }) { sent += it })
+        val frameStarted = CountDownLatch(1)
+        val frameRelease = CountDownLatch(1)
+        val frame = thread { session.ticker.exclusive { frameStarted.countDown(); frameRelease.await(10, TimeUnit.SECONDS) } }
+        val worldStarted = CountDownLatch(1)
+        val worldRelease = CountDownLatch(1)
+        val worldDone = CountDownLatch(1)
+        val worldType = PacketType("test_world", threadSafe = false, lowPriority = false, extra = null, factory = null, world = true)
+        var keepAlive: Thread? = null
+        try {
+            assertTrue(frameStarted.await(10, TimeUnit.SECONDS))
+            receiver.onReceive(worldType, object : PlayS2CPacket {
+                override fun handle(session: PlaySession) {
+                    worldStarted.countDown()
+                    try {
+                        worldRelease.await(10, TimeUnit.SECONDS)
+                    } finally {
+                        worldDone.countDown()
+                    }
+                }
+
+                override fun log(reducedLog: Boolean) = Unit
+            })
+            assertTrue(worldStarted.await(10, TimeUnit.SECONDS))
+            val packet = HeartbeatS2CP(PlayInByteBuffer(PlayOutByteBuffer(session).apply { writeLong(42L) }.toArray(), session))
+            val type = DefaultPackets.S2C[ProtocolStates.PLAY]!!["keep_alive"]!!
+            keepAlive = thread { receiver.onReceive(type, packet) }
+            val reply = sent.poll(2, TimeUnit.SECONDS)
+            assertEquals((reply as? HeartbeatC2SP)?.id, 42L)
+        } finally {
+            frameRelease.countDown()
+            worldRelease.countDown()
+            worldDone.await(10, TimeUnit.SECONDS)
+            frame.join(10_000)
+            keepAlive?.join(10_000)
+        }
     }
 }

@@ -147,7 +147,14 @@ class ChunkManager(
             loadingRecord.recordAllSectionsEmpty(position, world.dimension.minSection, world.dimension.sections)
         }
         val updates = hashSetOf<AbstractWorldUpdate>(ChunkUnloadUpdate(chunk))
+        unlinkNeighbours(chunk, updates)
+        for (update in updates) {
+            world.session.events.fire(WorldUpdateEvent(world.session, update))
+        }
+        revision++
+    }
 
+    private fun unlinkNeighbours(chunk: Chunk, updates: MutableSet<AbstractWorldUpdate>) {
         val neighbours = chunk.neighbours
         for ((index, neighbour) in neighbours.array.withIndex()) {
             if (neighbour == null) continue
@@ -156,10 +163,27 @@ class ChunkManager(
             updates += NeighbourSetUpdate(neighbour)
             neighbours.array[index] = null
         }
+    }
+
+    /** Drops a stored column that holds no slot without an unload step; renderers still forget its block entities. */
+    private fun discard(position: ChunkPosition): Chunk? {
+        val chunk = world.lock.locked {
+            synchronized(world.light) {
+                val chunk = chunks.unsafe.remove(position) ?: return@locked null
+                storage?.let { if (it[position] === chunk) it[position] = null }
+                chunk
+            }
+        } ?: return null
+        synchronized(recordLock) {
+            loadingRecord.onColumnRemoved(position)
+            loadingRecord.recordAllSectionsEmpty(position, world.dimension.minSection, world.dimension.sections)
+        }
+        val updates = hashSetOf<AbstractWorldUpdate>(ChunkUnloadUpdate(chunk))
+        unlinkNeighbours(chunk, updates)
         for (update in updates) {
             world.session.events.fire(WorldUpdateEvent(world.session, update))
         }
-        revision++
+        return chunk
     }
 
     operator fun minusAssign(position: ChunkPosition) = unload(position)
@@ -198,6 +222,7 @@ class ChunkManager(
     fun update(position: ChunkPosition, data: ChunkData, replace: Boolean): Chunk {
         var created = false
         var occupant: Chunk? = null
+        var discarded: Chunk? = null
         val chunk = world.lock.locked {
             val storage = this.storage
             if (storage == null) {
@@ -209,7 +234,7 @@ class ChunkManager(
             null
         } ?: run {
             occupant?.let { remove(it.position) }
-            world.lock.locked { chunks.unsafe[position] }?.let { remove(it.position) }
+            discarded = discard(position)
             created = true
             world.lock.locked {
                 val created = create(position)
@@ -230,6 +255,11 @@ class ChunkManager(
         world.view.updateServerDistance()
 
         revision++
+        discarded?.let { old ->
+            for (entity in world.entities.snapshot()) {
+                entity.rebaseChunk(old, chunk)
+            }
+        }
         if (created || data.sections != null || data.blocks != null) chunk.loaded = revision
 
         if (affected.isNotEmpty()) {

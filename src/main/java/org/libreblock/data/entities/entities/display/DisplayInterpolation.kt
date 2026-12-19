@@ -69,22 +69,26 @@ data class DisplayTransformation(
     }
 }
 
-/** The shown state of a display: transformation, shadow radius and strength, text opacity (signed byte) and background colour (ARGB). */
+/** The shown state of a display: transformation, shadow radius and strength, text opacity (signed byte), background colour (ARGB), billboard and brightness. */
 data class DisplayState(
     val transformation: DisplayTransformation = DisplayTransformation(),
     val shadowRadius: Float = 0.0f,
     val shadowStrength: Float = 1.0f,
     val textOpacity: Int = -1,
     val background: Int = 0x40000000,
+    val billboard: Int = 0,
+    val brightness: Int = -1,
 ) {
 
-    /** protocol/entity-metadata display interpolation 7 and 8. */
+    /** Interpolates the state; billboard and brightness switch at once. */
     fun interpolate(target: DisplayState, progress: Float) = DisplayState(
         transformation.interpolate(target.transformation, progress),
         DisplayTransformation.lerp(progress, shadowRadius, target.shadowRadius),
         DisplayTransformation.lerp(progress, shadowStrength, target.shadowStrength),
         integer(progress, textOpacity, target.textOpacity).toByte().toInt(),
         color(progress, background, target.background),
+        target.billboard,
+        target.brightness,
     )
 
     companion object {

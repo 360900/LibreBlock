@@ -105,8 +105,8 @@ abstract class DisplayEntity(session: PlaySession, entityType: EntityType, data:
 
     override fun rendersAt(distance2: Double, viewScale: Double) = EntityDistanceGates.display(distance2, viewRange, viewScale)
 
-    /** The received values of the interpolated fields. */
-    open fun state() = DisplayState(DisplayTransformation(translation, leftRotation, scale, rightRotation), shadowRadius, shadowStrength)
+    /** The received values of the displayed fields. */
+    open fun state() = DisplayState(DisplayTransformation(translation, leftRotation, scale, rightRotation), shadowRadius, shadowStrength, billboard = billboard, brightness = brightness)
 
     override fun tick() {
         super.tick()

@@ -50,6 +50,14 @@ open class OutByteBuffer : de.bixilon.kutil.buffer.bytes.out.OutByteBuffer {
         writeBareByteArray(bytes)
     }
 
+    override fun writeFloat(float: Float) {
+        writeInt(float.toRawBits())
+    }
+
+    override fun writeDouble(double: Double) {
+        writeLong(double.toRawBits())
+    }
+
     protected fun writeNBTTagType(type: NBTTagTypes) {
         writeByte(type.ordinal)
     }

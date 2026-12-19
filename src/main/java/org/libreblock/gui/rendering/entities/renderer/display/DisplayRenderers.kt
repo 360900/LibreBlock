@@ -76,7 +76,7 @@ abstract class DisplayRenderer<E : DisplayEntity>(renderer: EntitiesRenderer, en
         if (state != null) {
             val rotation = entity.renderInfo.rotation
             val camera = renderer.context.camera.view.view.rotation
-            val angles = DisplayRenderLogic.billboard(DisplayRenderLogic.Billboard.of(entity.billboard), rotation.yaw, rotation.pitch, camera.yaw, camera.pitch)
+            val angles = DisplayRenderLogic.billboard(DisplayRenderLogic.Billboard.of(state.billboard), rotation.yaw, rotation.pitch, camera.yaw, camera.pitch)
             content = MMat4f(matrix).apply {
                 DisplayRenderLogic.billboard(this, angles)
                 DisplayRenderLogic.transformation(this, state.transformation)
@@ -88,7 +88,7 @@ abstract class DisplayRenderer<E : DisplayEntity>(renderer: EntitiesRenderer, en
     /** Updates the inner content for [state], hiding it when null. */
     protected abstract fun updateContent(state: DisplayState?)
 
-    override fun getCurrentLight(): LightLevel = EntityLight.display(entity.brightness, state != null) ?: super.getCurrentLight()
+    override fun getCurrentLight(): LightLevel = EntityLight.display(state?.brightness ?: -1, state != null) ?: super.getCurrentLight()
 
     class Factory<E : DisplayEntity>(override val identifier: ResourceLocation, val builder: (EntitiesRenderer, E) -> DisplayRenderer<E>) : RegisteredEntityModelFactory<E> {
         override fun create(renderer: EntitiesRenderer, entity: E) = builder(renderer, entity)
