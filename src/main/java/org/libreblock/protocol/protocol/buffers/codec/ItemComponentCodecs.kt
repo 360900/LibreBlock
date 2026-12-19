@@ -55,11 +55,20 @@ object ItemComponentCodecs {
     /** `Sound`: a registry id or an inline sound event. */
     val SOUND = Codecs.of({ readHolderOr(registry(this, "sound_event")) { SOUND_EVENT.read(this) } }, { Codecs.idOr(SOUND_EVENT).write(this, it) })
 
-    /** A text component: codec NBT, read into its canonical data form. */
-    val TEXT = Codecs.of<Any?>({ TextDataForm.of(TextComponentDecoder.decode(ItemNbt.read(this)), registries) }, { ItemNbt.write(this, TextDataForm.of(it, registries)) })
+    /**
+     * A text component: codec NBT, read into its canonical data form. Writing reads the data form back with the profile property checks, so a
+     * player object whose property map was read with more than 16 properties, or an overlong name, fails here.
+     */
+    val TEXT = Codecs.of<Any?>({ readText(ItemNbt.read(this)) }, { ItemNbt.write(this, TextDataForm.of(it, registries, check = true)) })
 
     /** A text component in the trusted NBT form, without the size quota. */
-    private val TRUSTED_TEXT = Codecs.of<Any?>({ TextDataForm.of(TextComponentDecoder.decode(ItemNbt.read(this, accounted = false)), registries) }, { ItemNbt.write(this, TextDataForm.of(it, registries)) })
+    private val TRUSTED_TEXT = Codecs.of<Any?>({ readText(ItemNbt.read(this, accounted = false)) }, { ItemNbt.write(this, TextDataForm.of(it, registries, check = true)) })
+
+    /**
+     * The decoder checks both profile property forms as read (a property list against its limits, a property map only by its name count) and
+     * expands a map into a list, so the canonical data form is built without checking that list again.
+     */
+    private fun InByteBuffer.readText(nbt: Any?): Any? = TextDataForm.of(TextComponentDecoder.decode(nbt), registries, check = false)
 
     private val InByteBuffer.registries get() = (this as? PlayInByteBuffer)?.session?.registries
     private val OutByteBuffer.registries get() = (this as? PlayOutByteBuffer)?.session?.registries
@@ -858,7 +867,7 @@ object ItemComponentCodecs {
         "minecraft:potion_duration_scale" to Codecs.FLOAT,
         "minecraft:suspicious_stew_effects" to Codecs.list(Codecs.record(
             "type_id" to MOB_EFFECT,
-            "duration" to Codecs.of({ try { readVarInt() } catch (_: Throwable) { 160 } }, { writeVarInt(it) }),
+            "duration" to Codecs.VAR_INT,
         )),
         "minecraft:writable_book_content" to Codecs.record("pages" to boundedList(STRING_FILTERABLE, 100)),
         "minecraft:written_book_content" to Codecs.of<Map<String, Any?>>({

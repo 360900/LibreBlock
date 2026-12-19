@@ -372,8 +372,7 @@ class PlayInByteBuffer : InByteBuffer {
     fun readMetadataChatComponent(): ChatComponent {
         val type = NBTTagTypes[readUnsignedByte()]
         require(type != NBTTagTypes.END) { "Empty text component" }
-        val nbt = readNbtTag(type, 1, Int.MAX_VALUE, NBT_MAX_DEPTH, false).first
-        return ChatComponent.of(ItemNbt.normalize(nbt), session.languageView, null, restricted = true)
+        return readNbtChatComponent(readNbtTag(type, 1, Int.MAX_VALUE, NBT_MAX_DEPTH, false).first, true)
     }
 }
 

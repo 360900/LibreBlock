@@ -36,16 +36,17 @@ import org.libreblock.tags.TagManager
  * Binds a default component in its data form (spec `data/item-defaults`) to the network value a received patch is compared with:
  * ids against [registries], tags against [tags]. Without registries only the built-in tables resolve; an entry that does not resolve is id -1,
  * which no received value equals. With [keepNames], a name that neither the session nor a built-in table can resolve is kept as its string.
- * With [contextFree], every registry-bound reference or reference set fails, even one into a built-in registry.
+ * With [contextFree], every registry-bound reference or reference set fails, even one into a built-in registry. Without [check], profile property
+ * lists are not checked against their limits, for a value that was already read and is only canonicalized again.
  */
-class DefaultComponentReader(val registries: Registries?, private val tags: TagManager? = null, private val keepNames: Boolean = false, val contextFree: Boolean = false) {
+class DefaultComponentReader(val registries: Registries?, private val tags: TagManager? = null, private val keepNames: Boolean = false, val contextFree: Boolean = false, val check: Boolean = true) {
 
     /** Fails a registry-bound reference into [registry] when reading without registry context. */
     fun requireRegistryContext(registry: String) {
         require(!contextFree) { "A $registry reference needs registry context" }
     }
 
-    private fun text(value: Any?) = TextDataForm.of(value, registries, !contextFree)
+    private fun text(value: Any?) = TextDataForm.of(value, registries, !contextFree, check)
 
     fun read(type: String, value: Any?): Any? = when (type) {
         "minecraft:max_stack_size", "minecraft:max_damage", "minecraft:damage", "minecraft:repair_cost", "minecraft:ominous_bottle_amplifier", "minecraft:map_id", "minecraft:dyed_color" -> int(value)

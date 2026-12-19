@@ -141,16 +141,27 @@ class EntityMetadataTest {
         assertEquals(entry("0A 11 00").value, emptyList<Any>())
     }
 
+    fun `string tag text is literal`() {
+        fun name(text: String) = text.toByteArray().let { utf -> entry("02 06 01 08 %04X".format(utf.size) + utf.joinToString("") { "%02X".format(it) }) }.value as ChatComponent
+        assertEquals(name("{\"text\":\"x\",\"color\":\"red\"}").toString(), TextComponent("{\"text\":\"x\",\"color\":\"red\"}").toString())
+        assertEquals(name("\"Bob\"").message, "\"Bob\"")
+        assertEquals(name("[\"a\"]").message, "[\"a\"]")
+        entryError("02 06 01 03 00 00 00 05")
+        entryError("02 06 01 01 01")
+    }
+
     fun `nbt depth`() {
-        // Root compound plus levels - 1 nested compounds, each nested one entered through an empty name.
-        fun entry(levels: Int): ByteArray {
-            val data = ArrayList<Byte>()
-            data += 0x02.toByte(); data += 0x06.toByte(); data += 0x01.toByte(); data += 0x0A.toByte()
-            repeat(levels - 1) { data += 0x0A.toByte(); data += 0x00.toByte(); data += 0x00.toByte() }
-            repeat(levels) { data += 0x00.toByte() }
-            data += 0xFF.toByte()
-            return data.toByteArray()
+        // Root compound plus levels - 1 nested containers: each compound holds `text` and an `extra` list of the next level.
+        fun compound(levels: Int): List<Byte> = buildList {
+            addAll(bytes("08 00 04 74 65 78 74 00 01 61").toList())
+            if (levels > 1) {
+                addAll(bytes("09 00 05 65 78 74 72 61").toList())
+                addAll(bytes(if (levels == 2) "08 00 00 00 01 00 01 61" else "0A 00 00 00 01").toList())
+                if (levels > 2) addAll(compound(levels - 2))
+            }
+            add(0)
         }
+        fun entry(levels: Int) = bytes("02 06 01 0A") + compound(levels).toByteArray() + bytes("FF")
         PlayInByteBuffer(entry(512), session).readEntityDataEntries()
         assertThrows(Throwable::class.java) { PlayInByteBuffer(entry(513), session).readEntityDataEntries() }
 

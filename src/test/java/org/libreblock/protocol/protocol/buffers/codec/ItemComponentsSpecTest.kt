@@ -24,6 +24,8 @@ import org.junit.jupiter.api.Test
 import org.libreblock.assets.IntegratedAssets
 import org.libreblock.data.builtin.BuiltinRegistries
 import org.libreblock.data.container.creative.ComponentDataFormReader
+import org.libreblock.data.container.stack.DefaultComponentReader
+import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
@@ -387,8 +389,8 @@ class ItemComponentsSpecTest {
                 "0A 08 00 04 74 65 78 74 00 02 48 69 09 00 0C 73 68 61 64 6F 77 5F 63 6F 6C 6F 72 05 00 00 00 03 3E 80 00 00 3F 80 00 00 00 00 00 00 00",
             )))
         }
-        assertThrows(IllegalArgumentException::class.java) { TextDataForm.color(listOf(1, 2, 3)) }
-        assertThrows(IllegalArgumentException::class.java) { TextDataForm.of(mapOf("text" to "x", "shadow_color" to listOf(1, 2, 3, 4))) }
+        assertThrows(IllegalArgumentException::class.java) { TextDataForm.color(listOf(1, 2)) }
+        assertThrows(IllegalArgumentException::class.java) { TextDataForm.of(mapOf("text" to "x", "shadow_color" to listOf(1, 2, 3))) }
     }
 
     @Test
@@ -579,10 +581,85 @@ class ItemComponentsSpecTest {
         for (bad in listOf(
             mapOf("text" to "Hi", "color" to "RED"), mapOf("text" to "Hi", "hover_event" to mapOf("action" to "show_item", "id" to "minecraft:air")),
             mapOf("text" to "Hi", "hover_event" to "minecraft:stone"), mapOf("text" to "Hi", "click_event" to mapOf("action" to "bogus")),
-            mapOf("text" to "Hi", "shadow_color" to listOf(1, 1, 1, 1)),
+            mapOf("text" to "Hi", "shadow_color" to listOf(1, 1, 1)),
         )) assertThrows(IllegalArgumentException::class.java) { text(bad) }
         assertEquals("Hi", text(mapOf("text" to "Hi")))
     }
+    @Test
+    fun `color float lists convert any numeric tag`() {
+        assertEquals(0xFFFF0000.toInt(), TextDataForm.color(listOf(1, 0.toByte(), 0L)))
+        assertEquals(mapOf("text" to "Hi", "shadow_color" to 0xFFFF0000.toInt()), text(mapOf("text" to "Hi", "shadow_color" to listOf(1, 0, 0, 1))))
+        assertEquals(mapOf("colors" to listOf(0xFFFF0000.toInt())), hoverComponents(mapOf("minecraft:custom_model_data" to mapOf("colors" to listOf(listOf(1, 0, 0)))))["minecraft:custom_model_data"])
+    }
+
+    @Test
+    fun `text profile property maps fail only on re-encode and hash`() {
+        val codec = ItemComponentCodecs["minecraft:custom_name"]
+        val many = mapOf("properties" to mapOf("a" to (1..17).map(Int::toString)))
+        fun show(profile: Any) = mapOf("text" to "x", "hover_event" to mapOf("action" to "show_item", "id" to "minecraft:stone", "components" to mapOf("minecraft:profile" to profile)))
+        for (value in listOf(mapOf("player" to many), mapOf("player" to mapOf("properties" to mapOf("x".repeat(65) to listOf("v")))), show(many))) {
+            val read = text(value)
+            assertThrows(IllegalArgumentException::class.java) { codec.write(OutByteBuffer(), read) }
+            assertThrows(IllegalArgumentException::class.java) { ComponentDataForm.of(ResourceLocation.of("minecraft:custom_name"), read, null) }
+        }
+        val lock = componentValue("minecraft:lock", mapOf("components" to mapOf("minecraft:profile" to many)))
+        assertThrows(IllegalArgumentException::class.java) { ComponentDataForm.of(ResourceLocation.of("minecraft:lock"), lock, null) }
+        val list = mapOf("properties" to (1..17).map { mapOf("name" to "a", "value" to "$it") })
+        assertThrows(IllegalArgumentException::class.java) { text(mapOf("player" to list)) }
+        assertThrows(IllegalArgumentException::class.java) { text(show(list)) }
+    }
+
+    @Test
+    fun `the property list a read value writes back is checked on re-encode and hash`() {
+        val many = mapOf("properties" to mapOf("a" to (1..17).map(Int::toString)))
+        val customName = ResourceLocation.of("minecraft:custom_name")
+
+        // A player object read from a property map stores the expanded property list; reading that list back with the check is what fails.
+        val player = text(mapOf("player" to many)) as Map<*, *>
+        val properties = (player["player"] as Map<*, *>)["properties"] as List<*>
+        assertEquals(17, properties.size)
+        assertThrows(IllegalArgumentException::class.java) { DataFormCodec.profileProperties(properties) }
+        assertEquals(properties, DataFormCodec.profileProperties(properties, check = false).map { property -> property.filterValues { it != null } })
+        assertThrows(IllegalArgumentException::class.java) { TextDataForm.of(player) }
+        assertEquals(player, TextDataForm.of(player, check = false))
+        assertThrows(IllegalArgumentException::class.java) { ComponentDataForm.of(customName, player, null) }
+        ComponentDataForm.of(customName, player, null, check = false)
+
+        // A show_item profile component read from a property map: the stored patch holds the list, and reading the patch back with the check fails.
+        val shown = text(mapOf("text" to "x", "hover_event" to mapOf("action" to "show_item", "id" to "minecraft:stone", "components" to mapOf("minecraft:profile" to many)))) as Map<*, *>
+        val components = (shown["hover_event"] as Map<*, *>)["components"]
+        assertThrows(IllegalArgumentException::class.java) { DataFormCodec.patch(components) }
+        assertEquals(components, DataFormCodec.patch(components, check = false))
+
+        // The profile component: the wire writer and the hash check the property list; writing it back to its data form does not.
+        val profileType = ResourceLocation.of("minecraft:profile")
+        val network = ComponentDataFormReader.read(profileType, many, DefaultComponentReader(null))
+        assertThrows(IllegalArgumentException::class.java) { ItemComponentCodecs["minecraft:profile"].write(OutByteBuffer(), network) }
+        assertThrows(IllegalArgumentException::class.java) { ComponentDataForm.of(profileType, network, null) }
+        ComponentDataForm.of(profileType, network, null, check = false)
+    }
+
+    @Test
+    fun `removed patch entries hash as the empty map`() {
+        val patch = ComponentDataForm.patch(ItemComponents(removed = setOf(ResourceLocation.of("minecraft:damage"))), null) as HashNode.MapNode
+        assertEquals(ItemComponentHash.crc32c(bytes("02 03")), ItemComponentHash.hashNode(patch.entries.single().second))
+    }
+
+    @Test
+    fun `a removal beats an add of the same type in a data form patch`() {
+        val removed = mapOf("!minecraft:damage" to emptyMap<String, Any>())
+        assertEquals(removed, DataFormCodec.patch(linkedMapOf("minecraft:damage" to 3, "!minecraft:damage" to emptyMap<String, Any>())))
+        assertEquals(removed, DataFormCodec.patch(linkedMapOf("!damage" to emptyMap<String, Any>(), "damage" to 3)))
+        assertEquals(removed, hoverComponents(linkedMapOf("minecraft:damage" to 3, "!minecraft:damage" to emptyMap<String, Any>())))
+    }
+
+    @Test
+    fun `suspicious stew duration is a strict varint`() {
+        roundTrip("minecraft:suspicious_stew_effects", "01 00 A0 01")
+        rejects("minecraft:suspicious_stew_effects", "01 00")
+        rejects("minecraft:suspicious_stew_effects", "01 00 FF FF FF FF FF 01")
+    }
+
     @Test
     fun `writable book pages are limited to 1024 characters`() {
         val codec = ItemComponentCodecs["minecraft:writable_book_content"]

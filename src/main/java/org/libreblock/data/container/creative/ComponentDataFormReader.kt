@@ -76,7 +76,7 @@ object ComponentDataFormReader {
     }
     private fun filterableString(value: Any?) = if (value is Map<*, *> && ("raw" in value || "filtered" in value)) Pair(value["raw"] as String, value["filtered"] as String?) else Pair(value as String, null)
     private fun pageText(value: Any?, reader: DefaultComponentReader) = text(value, reader).also { require(Jackson.MAPPER.writeValueAsString(it).length <= 32767) { "Book page JSON too long" } }
-    private fun text(value: Any?, reader: DefaultComponentReader) = TextDataForm.of(value, reader.registries, !reader.contextFree)
+    private fun text(value: Any?, reader: DefaultComponentReader) = TextDataForm.of(value, reader.registries, !reader.contextFree, reader.check)
     private fun compound(value: Any?, what: String): Map<*, *> = value as? Map<*, *> ?: throw IllegalArgumentException("Invalid $what $value")
     private fun withoutId(map: Map<*, *>) = map.entries.filter { it.key != "id" }.associateTo(LinkedHashMap()) { it.key.toString() to it.value }
     private fun componentId(name: Any?) = BuiltinRegistries["data_component_type"].id(DataFormCodec.identifier(name).toResourceLocation()).also { require(it >= 0) { "Unknown item component $name" } }
@@ -128,7 +128,7 @@ object ComponentDataFormReader {
     private fun partialPredicate(key: Any?, value: Any?, reader: DefaultComponentReader): Map<String, Any?> {
         val id = DataFormCodec.identifier(key.toString())
         val index = DataFormCodec.PREDICATE_TYPES.indexOf(id)
-        if (index >= 0) return linkedMapOf("direct" to true, "type" to index, "value" to DataFormCodec.partialPredicate(id, value ?: emptyMap<String, Any>(), reader.registries, !reader.contextFree))
+        if (index >= 0) return linkedMapOf("direct" to true, "type" to index, "value" to DataFormCodec.partialPredicate(id, value ?: emptyMap<String, Any>(), reader.registries, !reader.contextFree, reader.check))
         require(id in ItemComponentCodecs.CODECS) { "Unknown item component $id" }
         return linkedMapOf("direct" to false, "type" to componentId(id), "value" to DataFormCodec.presence(value))
     }
@@ -176,8 +176,8 @@ object ComponentDataFormReader {
     }
 
     /** A resolvable profile; property limits follow [DataFormCodec.profileProperties]. */
-    private fun profile(value: Any?): Map<String, Any?> {
-        val profile = DataFormCodec.profile(value)
+    private fun profile(value: Any?, reader: DefaultComponentReader): Map<String, Any?> {
+        val profile = DataFormCodec.profile(value, reader.check)
         return linkedMapOf(
             "complete" to (profile.name != null && profile.uuid != null),
             "name" to profile.name,
@@ -245,7 +245,7 @@ object ComponentDataFormReader {
             path == "map_decorations" -> DataFormCodec.mapDecorations(value)
             path == "recipes" -> DataFormCodec.recipes(value)
             path == "debug_stick_state" -> DataFormCodec.debugStickState(value, reader.registries)
-            path == "lock" -> DataFormCodec.itemPredicate(value, reader.registries, !reader.contextFree)
+            path == "lock" -> DataFormCodec.itemPredicate(value, reader.registries, !reader.contextFree, reader.check)
             path == "dispense_behavior" -> DataFormCodec.dispenseBehavior(value)
             path == "custom_data" || path == "bucket_entity_data" -> nbtCompound(value)
             path == "rarity" -> RARITIES.indexOf(value).also { require(it >= 0) }
@@ -286,7 +286,7 @@ object ComponentDataFormReader {
                     "resolved" to (map["resolved"]?.let(::bool) ?: false),
                 )
             }
-            path == "profile" -> profile(value)
+            path == "profile" -> profile(value, reader)
             path == "fireworks" -> {
                 val map = value as Map<String, Any?>
                 val explosions = ((map["explosions"] as List<*>?) ?: emptyList<Any>()).map(::fireworkExplosion)

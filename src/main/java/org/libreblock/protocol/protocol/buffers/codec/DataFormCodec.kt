@@ -131,16 +131,18 @@ object DataFormCodec {
     }
 
     /**
-     * Profile properties as the regrouped property list. The list form is checked on read. The map form (name to value list, ordered by
-     * hash-map bucket) checks only its name count on read; its produced properties are checked by [checkProfileProperties] on re-encode and hash.
+     * Profile properties as the regrouped property list. The list form is checked on read, unless [check] is false for a value that was already
+     * read. The map form (name to value list, ordered by hash-map bucket) checks only its name count on read; its produced properties are checked
+     * by [checkProfileProperties] on re-encode and hash, which read them back in the list form.
      */
-    fun profileProperties(value: Any?): List<Map<String, Any?>> {
+    fun profileProperties(value: Any?, check: Boolean = true): List<Map<String, Any?>> {
         if (value !is Map<*, *>) {
             val properties = list(value).map { raw ->
                 val property = map(raw)
                 linkedMapOf("name" to string(property["name"]), "value" to string(property["value"]), "signature" to property["signature"]?.let(::string))
             }
-            return checkProfileProperties(properties.groupBy { it["name"] }.values.flatten())
+            val regrouped = properties.groupBy { it["name"] }.values.flatten()
+            return if (check) checkProfileProperties(regrouped) else regrouped
         }
         require(value.size <= 16) { "Too many profile property names" }
         val buckets = if (value.size <= 12) 16 else 32
@@ -176,12 +178,12 @@ object DataFormCodec {
         val model: Boolean?,
     )
 
-    /** A resolvable profile read from its data form, before property limits are checked. */
-    fun profile(value: Any?): Profile {
+    /** A resolvable profile read from its data form; a property list is checked only with [check] (see [profileProperties]). */
+    fun profile(value: Any?, check: Boolean = true): Profile {
         val raw = if (value is String) mapOf("name" to value) else map(value)
         val name = raw["name"]?.let(::profileName)
         val uuid = raw["id"]?.let(::uuidValue)
-        val properties = profileProperties(raw["properties"] ?: emptyList<Any>())
+        val properties = profileProperties(raw["properties"] ?: emptyList<Any>(), check)
         val texture = raw["texture"]?.let(::identifier)
         val cape = raw["cape"]?.let(::identifier)
         val elytra = raw["elytra"]?.let(::identifier)
@@ -233,8 +235,8 @@ object DataFormCodec {
 
     private fun entries(value: Any?): List<Pair<Any?, Any?>> = map(value).entries.map { it.key to it.value }
 
-    /** Without [registryAccess], every registry-bound reference or reference set fails, as in [patch]. */
-    fun itemPredicate(value: Any?, registries: Registries?, registryAccess: Boolean = true): Map<String, Any?> = fields(
+    /** Without [registryAccess], every registry-bound reference or reference set fails, as in [patch]; [check] is as in [patch]. */
+    fun itemPredicate(value: Any?, registries: Registries?, registryAccess: Boolean = true, check: Boolean = true): Map<String, Any?> = fields(
         value,
         "items" to holderSets(registryAccess),
         "count" to ::intRange,
@@ -242,7 +244,7 @@ object DataFormCodec {
             val listed = entries(raw)
             val kept = listed.map { componentId(it.first) to it.second }.filter { ComponentDataForm.hasDataForm(it.first) }
             when {
-                kept.isNotEmpty() -> kept.associateTo(LinkedHashMap()) { (id, child) -> id to componentValue(id, child, registries, registryAccess) }
+                kept.isNotEmpty() -> kept.associateTo(LinkedHashMap()) { (id, child) -> id to componentValue(id, child, registries, registryAccess, check) }
                 raw === DroppedComponents || listed.isNotEmpty() -> DroppedComponents
                 else -> null
             }
@@ -250,7 +252,7 @@ object DataFormCodec {
         "predicates" to { raw ->
             entries(raw).map { (key, child) ->
                 val id = identifier(key.toString())
-                if (id in PREDICATE_TYPES) id to partialPredicate(id, child, registries, registryAccess) else componentId(id) to presence(child)
+                if (id in PREDICATE_TYPES) id to partialPredicate(id, child, registries, registryAccess, check) else componentId(id) to presence(child)
             }.also { requireDistinctPredicates(it.map { (id, _) -> id }) }.ifEmpty { null }?.let(::keyed)
         },
     )
@@ -284,8 +286,8 @@ object DataFormCodec {
 
     private fun enumName(value: Any?, names: Collection<String>, what: String) = string(value).removePrefix("minecraft:").also { require(it in names) { "Unknown $what $it" } }
 
-    /** Without [registryAccess], every registry-bound reference or reference set fails, as in [patch]. */
-    fun partialPredicate(name: String, value: Any?, registries: Registries?, registryAccess: Boolean = true): Any? {
+    /** Without [registryAccess], every registry-bound reference or reference set fails, as in [patch]; [check] is as in [patch]. */
+    fun partialPredicate(name: String, value: Any?, registries: Registries?, registryAccess: Boolean = true, check: Boolean = true): Any? {
         val holderSet = holderSets(registryAccess)
         return when (identifier(name).removePrefix("minecraft:")) {
             "damage" -> fields(value, "durability" to ::intRange, "damage" to ::intRange)
@@ -299,13 +301,13 @@ object DataFormCodec {
                 }
             })
             "custom_data" -> Snbt.write(ItemNbt.normalize(if (value is String) Snbt.read(value) as? Map<*, *> ?: throw IllegalArgumentException("custom_data SNBT is not a compound") else map(value))!!)
-            "container", "bundle_contents" -> fields(value, "items" to { raw -> collection(raw) { itemPredicate(it, registries, registryAccess) } })
+            "container", "bundle_contents" -> fields(value, "items" to { raw -> collection(raw) { itemPredicate(it, registries, registryAccess, check) } })
             "firework_explosion" -> explosion(value)
             "fireworks" -> fields(value, "explosions" to { collection(it, ::explosion) }, "flight_duration" to ::intRange)
             "writable_book_content" -> fields(value, "pages" to { collection(it, ::string) })
             "written_book_content" -> fields(
                 value,
-                "pages" to { raw -> collection(raw) { TextDataForm.of(it, registries, registryAccess) } },
+                "pages" to { raw -> collection(raw) { TextDataForm.of(it, registries, registryAccess, check) } },
                 "author" to ::string,
                 "title" to ::string,
                 "generation" to ::intRange,
@@ -326,31 +328,38 @@ object DataFormCodec {
         }
     }
 
-    /** Canonical data form of a component value: read through the shared schema, then written back from its hash tree. */
-    private fun componentValue(type: String, value: Any?, registries: Registries?, registryAccess: Boolean = true): Any? {
+    /**
+     * Canonical data form of a component value: read through the shared schema, then written back from its hash tree. The write-back does not check
+     * profile property limits: a property map read here passes, and its limits apply when the value is re-encoded or hashed.
+     */
+    private fun componentValue(type: String, value: Any?, registries: Registries?, registryAccess: Boolean, check: Boolean): Any? {
         val id = ResourceLocation.of(type)
-        val network = ComponentDataFormReader.read(id, value, DefaultComponentReader(registries, keepNames = registryAccess, contextFree = !registryAccess))
-        return ComponentDataForm.of(id, network, registries)?.toDataForm() ?: emptyMap<String, Any>()
+        val network = ComponentDataFormReader.read(id, value, DefaultComponentReader(registries, keepNames = registryAccess, contextFree = !registryAccess, check = check))
+        return ComponentDataForm.of(id, network, registries, check = false)?.toDataForm() ?: emptyMap<String, Any>()
     }
 
     /**
      * Canonical data form of a component patch; types without a data form are left out. Without [registryAccess], every registry-bound reference
-     * or reference set fails, even into a built-in registry, as in a text component decoded without registry context.
+     * or reference set fails, even into a built-in registry, as in a text component decoded without registry context. Without [check], profile
+     * property lists are not checked against their limits, for a value that was already read and is only canonicalized again.
      */
-    fun patch(value: Any?, registries: Registries? = null, registryAccess: Boolean = true): Map<String, Any?> {
-        val result = LinkedHashMap<String, Any?>()
+    fun patch(value: Any?, registries: Registries? = null, registryAccess: Boolean = true, check: Boolean = true): Map<String, Any?> {
+        val entries = LinkedHashMap<String, Any?>()
         for ((key, child) in map(value)) {
             val id = componentId(string(key).removePrefix("!"))
             if (!ComponentDataForm.hasDataForm(id)) continue
             if (string(key).startsWith("!")) {
                 require(map(child).isEmpty()) { "Removed component value must be empty" }
-                result["!$id"] = emptyMap<String, Any>()
+                entries[id] = REMOVED
             } else {
-                result[id] = componentValue(id, child, registries, registryAccess)
+                val parsed = componentValue(id, child, registries, registryAccess, check)
+                if (entries[id] !== REMOVED) entries[id] = parsed
             }
         }
-        return result
+        return entries.entries.associateTo(LinkedHashMap()) { (id, child) -> if (child === REMOVED) "!$id" to emptyMap<String, Any>() else id to child }
     }
+
+    private val REMOVED = Any()
 
     private fun HashNode.toDataForm(): Any = when (this) {
         HashNode.Empty -> emptyMap<String, Any>()
@@ -371,8 +380,8 @@ object DataFormCodec {
 
     /**
      * Canonical data form of an inline dialog: decoded and written back by [DialogCodec]. With registry access, dialog
-     * references are accepted without a lookup; without it, references and registry-backed values are rejected.
+     * references are accepted without a lookup; without it, references and registry-backed values are rejected. [check] is as in [patch].
      */
-    fun dialogDataForm(value: Any?, registries: Registries? = null, registryAccess: Boolean = true): Map<String, Any?> =
-        DialogCodec.encode(DialogCodec.decode(value, registries, lookup = if (registryAccess) DialogCodec.ANY else null, registryAccess = registryAccess), { TextDataForm.of(it.toNbt(), registries, registryAccess) }, { patch(it, registries, registryAccess) })
+    fun dialogDataForm(value: Any?, registries: Registries? = null, registryAccess: Boolean = true, check: Boolean = true): Map<String, Any?> =
+        DialogCodec.encode(DialogCodec.decode(value, registries, lookup = if (registryAccess) DialogCodec.ANY else null, registryAccess = registryAccess), { TextDataForm.of(it.toNbt(), registries, registryAccess, check) }, { patch(it, registries, registryAccess, check) })
 }

@@ -58,7 +58,7 @@ object TextComponentDecoder {
     fun shadowColor(value: Any?): Int = when (value) {
         is Number -> if (value is Float || value is Double) value.toInt() else value.toLong().toInt()
         is List<*> -> {
-            if (value.size != 4 || value.any { it !is Float && it !is Double }) fail("Shadow color needs four floats")
+            if (value.size != 4 || value.any { it !is Number }) fail("Shadow color needs four floats")
             val channels = value.map { channel((it as Number).toFloat()) }
             (channels[3] shl 24) or (channels[0] shl 16) or (channels[1] shl 8) or channels[2]
         }

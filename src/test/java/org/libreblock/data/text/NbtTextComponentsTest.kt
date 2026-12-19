@@ -297,7 +297,7 @@ class NbtTextComponentsTest {
 
     @Test
     fun `player object fallbacks`() {
-        assertEquals("[Steve head]", decode(mapOf("player" to "Steve")).plain)
+        assertEquals("[Tester head]", decode(mapOf("player" to "Tester")).plain)
         assertEquals("[ head]", decode(mapOf("player" to "")).plain)
         assertEquals("[unknown player head]", decode(mapOf("player" to mapOf("id" to intArrayOf(0, 0, 0, 0)))).plain)
     }
@@ -608,11 +608,11 @@ class NbtTextComponentsTest {
         assertEquals(1, TextVisit.styledPieces(single).size)
         assertIs<ObjectComponent>(TextVisit.styledPieces(single).single())
         val player = decode(mapOf("object" to "player", "hat" to false, "player" to mapOf(
-            "name" to "Steve", "id" to intArrayOf(1, 2, 3, 4), "texture" to "a:b", "cape" to "c:d", "elytra" to "e:f", "model" to "slim",
+            "name" to "Tester", "id" to intArrayOf(1, 2, 3, 4), "texture" to "a:b", "cape" to "c:d", "elytra" to "e:f", "model" to "slim",
             "properties" to listOf(mapOf("name" to "textures", "value" to "value", "signature" to "sig")),
         ))) as ObjectComponent
         val sprite = player.sprite as ObjectComponent.PlayerSprite
-        assertEquals("Steve", sprite.name); assertEquals(java.util.UUID((1L shl 32) or 2L, (3L shl 32) or 4L), sprite.id)
+        assertEquals("Tester", sprite.name); assertEquals(java.util.UUID((1L shl 32) or 2L, (3L shl 32) or 4L), sprite.id)
         assertEquals(ResourceLocation.of("a:b"), sprite.texture); assertEquals(ResourceLocation.of("c:d"), sprite.cape); assertEquals(ResourceLocation.of("e:f"), sprite.elytra)
         assertEquals(false, sprite.hat)
         val profile = sprite.profile()
@@ -645,21 +645,22 @@ class NbtTextComponentsTest {
     @Test
     fun `strict discriminators and field validation`() {
         assertThrows<IllegalArgumentException> { TextComponentDecoder.decode(mapOf("nbt" to "a.b", "source" to "bad", "object" to "atlas", "sprite" to "minecraft:block/stone")) }
-        assertThrows<IllegalArgumentException> { TextComponentDecoder.decode(mapOf("object" to "bad", "player" to "Steve")) }
+        assertThrows<IllegalArgumentException> { TextComponentDecoder.decode(mapOf("object" to "bad", "player" to "Tester")) }
         val decoded = TextComponentDecoder.decode(mapOf("selector" to "@p", "separator" to 1, "nbt" to "a.b", "storage" to "t:s")) as Map<*, *>
         assertEquals("nbt", decoded["type"]); assertTrue("selector" !in decoded && "separator" !in decoded)
-        for (bad in listOf(listOf(1, 1, 1, 1), listOf(1.toByte(), 1.toByte(), 1.toByte(), 1.toByte()), listOf(1L, 1L, 1L, 1L))) assertThrows<IllegalArgumentException> { TextComponentDecoder.shadowColor(bad) }
+        for (numbers in listOf(listOf(1, 0, 0, 1), listOf(1.toByte(), 0.toByte(), 0.toByte(), 1.toByte()), listOf(1L, 0L, 0L, 1L))) assertEquals(0xFFFF0000.toInt(), TextComponentDecoder.shadowColor(numbers))
+        for (bad in listOf(listOf(1, 1, 1), listOf(1, 1, 1, "1"))) assertThrows<IllegalArgumentException> { TextComponentDecoder.shadowColor(bad) }
         assertTrue(TextSyntax.isNbtPath("a.")); assertTrue(TextSyntax.isNbtPath("[]")); assertTrue(TextSyntax.isNbtPath("a.b[0].c"))
         assertFalse(TextSyntax.isNbtPath("a..b")); assertFalse(TextSyntax.isNbtPath("a.b extra"))
         assertThrows<IllegalArgumentException> { TextComponentDecoder.decode(mapOf("nbt" to "a..b", "storage" to "t:s")) }
         assertEquals("!", decode(mapOf("nbt" to "a.", "storage" to "t:s", "extra" to listOf("!"))).message)
-        val profile = TextComponentDecoder.decode(mapOf("object" to "player", "player" to mapOf("name" to "Steve", "properties" to mapOf("b" to listOf("2"), "a" to listOf("1", "3"))))) as Map<*, *>
+        val profile = TextComponentDecoder.decode(mapOf("object" to "player", "player" to mapOf("name" to "Tester", "properties" to mapOf("b" to listOf("2"), "a" to listOf("1", "3"))))) as Map<*, *>
         val properties = ((profile["player"] as Map<*, *>)["properties"] as List<*>).map { it as Map<*, *> }
         assertEquals(listOf("a" to "1", "a" to "3", "b" to "2"), properties.map { it["name"] to it["value"] })
     }
     @Test
     fun `player sprite properties reach the sprite profile in both data forms`() {
-        fun sprite(properties: Any) = (decode(mapOf("object" to "player", "player" to mapOf("name" to "Steve", "properties" to properties))) as ObjectComponent).sprite as ObjectComponent.PlayerSprite
+        fun sprite(properties: Any) = (decode(mapOf("object" to "player", "player" to mapOf("name" to "Tester", "properties" to properties))) as ObjectComponent).sprite as ObjectComponent.PlayerSprite
         val mapped = sprite(linkedMapOf("textures" to listOf("e30="), "b" to listOf("1"), "a" to listOf("2"))).profile()
         assertEquals(listOf("a" to "2", "b" to "1", "textures" to "e30="), mapped.properties.map { it["name"] to it["value"] })
         assertFalse(mapped.dynamic)
