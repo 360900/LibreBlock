@@ -57,6 +57,7 @@ import org.libreblock.physics.ItemUsing
 import org.libreblock.physics.entities.living.player.local.LocalPlayerPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.recipes.book.ClientRecipeBook
+import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.util.KUtil.startInit
 import java.util.*
 
@@ -337,8 +338,13 @@ class LocalPlayerEntity(
     override fun physics(): LocalPlayerPhysics = super.physics().unsafeCast()
     override fun create(renderer: EntitiesRenderer) = LocalPlayerRenderer(renderer, this)
 
-    /** The list entry's textures, or the account's own while there is no entry or it carries none (local worlds, offline-mode servers). */
-    override val skinProperties: PlayerProperties? get() = super.skinProperties?.takeIf { it.textures != null } ?: session.account.properties
+    /** Account textures fill in on local worlds and offline-mode servers. */
+    override val skinProperties: PlayerProperties?
+        get() {
+            val listed = super.skinProperties
+            if (session.onlineMode && SingleplayerSessions.manager(session) == null) return listed
+            return listed?.takeIf { it.textures != null } ?: session.account.properties
+        }
 
     private companion object {
         const val HEALTH_DEFAULT = 1.0f

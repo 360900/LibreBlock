@@ -16,7 +16,10 @@ package org.libreblock.gui.rendering.entities.renderer.living.player
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import de.bixilon.kutil.observer.ObserveUtil.observer
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.animal.Parrot
@@ -57,6 +60,7 @@ import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 open class PlayerRenderer<E : PlayerEntity>(renderer: EntitiesRenderer, entity: E) : AvatarRenderer<E>(renderer, entity) {
     private var lookup: SkinLookup? = null
     private var entry: PlayerAdditional? = null
+    private var observing = -1
     private val input = HumanoidAnimation.Input()
     private var flyingTicks = 0
     private var flyingAge = -1
@@ -69,9 +73,10 @@ open class PlayerRenderer<E : PlayerEntity>(renderer: EntitiesRenderer, entity: 
     override fun querySkin(): PlayerSkin? {
         val entry = entity.resolveAdditional()
         if (entry !== this.entry) {
+            this.entry?.let { it::properties.observer.unsafeCast<DataObserver<*>>() -= observing }
             this.entry = entry
             lookup = null
-            entry?.let { it::properties.observe(this) { lookup = null } }
+            observing = entry?.let { it::properties.observe(this) { lookup = null } } ?: -1
         }
         val lookup = this.lookup ?: renderer.context.textures.skins.lookup(entity).also { this.lookup = it }
         return lookup.get()
