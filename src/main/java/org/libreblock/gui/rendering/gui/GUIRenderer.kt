@@ -289,9 +289,12 @@ class GUIRenderer(
         if (rejected > 0) systemToast(ScreenText.tr(context, "gui.fileDropFailure.title"), ScreenText.tr(context, "gui.fileDropFailure.detail", rejected))
     }
 
+    /** The toasts drawn now: the HUD's in a world, else those shown over the menus. */
+    val toasts: ToastsElement? get() = hud?.get(ToastsElement)?.layout ?: menuToasts?.layout
+
     /** A system toast (spec ui/screens statement 70); outside a play session, where there is no HUD, a toast layer of its own shows it. */
     fun systemToast(title: ChatComponent, message: ChatComponent?, kind: ToastsElement.Kinds? = null, long: Boolean = false) {
-        val toasts = hud?.get(ToastsElement)?.layout ?: (menuToasts ?: LayoutedGUIElement(ToastsElement(this)).also { menuToasts = it }).layout
+        val toasts = this.toasts ?: LayoutedGUIElement(ToastsElement(this)).also { menuToasts = it }.layout
         toasts.add(toasts.SystemToast(kind, title, message, long))
     }
 

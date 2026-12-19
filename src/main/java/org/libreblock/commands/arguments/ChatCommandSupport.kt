@@ -601,7 +601,7 @@ class CommandBoxController(
             usageLines = emptyList()
             usageStart = 0
             submissionBlocked = !context.canSendMessages()
-            if (submissionBlocked) {
+            if (submissionBlocked && text.isNotBlank()) {
                 usageLines = listOf(translateRed("chat_screen.messages_not_allowed"))
             }
             val upToCursor = text.substring(0, minOf(cursor, text.length))

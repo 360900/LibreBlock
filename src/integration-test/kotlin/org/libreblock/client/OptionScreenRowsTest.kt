@@ -16,13 +16,16 @@ package org.libreblock.client
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.LibreBlockSIT
+import org.libreblock.assets.pack.PackReloads
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.options.GameOptions
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.options.OptionsSpec as VideoOptionsSpec
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.config.profile.SelectedProfiles
+import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
 import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.audio.MusicToasts
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
@@ -47,15 +50,22 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OptionsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.VideoSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsSpec
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.spec.TooltipButtonElement
+import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.MultiplayerWarningScreen
+import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.input.key.DefaultKeyBindings
-import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
+import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.client.resourcepack.PackService
 import org.testng.Assert.assertEquals
@@ -63,6 +73,7 @@ import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -147,6 +158,64 @@ class OptionScreenRowsTest {
         fire { options.preferredGraphicsBackend.set("opengl") }
         awaitFrames(2)
         assertEquals(scroll(screen), 0.0)
+    }
+
+    private class HeaderGlyphs : GuiVertexConsumer {
+        val tops = sortedSetOf<Float>()
+        override fun ensureSize(primitives: Int) = Unit
+        override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?, glintUV: FloatArray?) = Unit
+        override fun addQuad(startX: Float, startY: Float, endX: Float, endY: Float, texture: ShaderTexture, uvStartX: Float, uvStartY: Float, uvEndX: Float, uvEndY: Float, tint: RGBAColor, options: GUIVertexOptions?) = Unit
+        override fun addQuad(start: Vec2f, end: Vec2f, tint: RGBAColor, options: GUIVertexOptions?) = Unit
+        override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) {
+            if (start.y < ScreenSpec.HEADER) tops += start.y
+        }
+    }
+
+    /** The restart line sits 2 below the title and the two are centred in the 33 high header (y 7 and 18). */
+    fun `the restart line centres the video settings header`() = run { _ ->
+        val screen = open { VideoSettingsMenu(gui) }
+        fun header() = HeaderGlyphs().also { fire { screen.forceRender(Vec2f.EMPTY, it, null) } }.tops
+        val alone = header().first()
+        fire { options.preferredGraphicsBackend.set("opengl") }
+        awaitFrames(2)
+        val lines = header()
+        assertEquals(lines.first(), alone - 5.0f)
+        assertTrue(lines.first() + 11.0f in lines, "$lines")
+        assertFalse(lines.first() + 10.0f in lines, "$lines")
+    }
+
+    private fun shownToasts(): List<ToastsElement.Toast> {
+        val shown = AtomicReference<List<ToastsElement.Toast>>()
+        fire { shown.set(gui.toasts?.showing ?: emptyList()) }
+        awaitFrames(1)
+        return shown.get()
+    }
+
+    /** The narrator hotkey toast also shows outside a world, here over the title screen. */
+    fun `the narrator toast shows on the title screen`() = run { _ ->
+        val mode = context.narrator.mode
+        try {
+            if ((gui.gui.elementOrder.first() as LayoutedGUIElement<*>).layout !is TitleScreen) fire { gui.gui.push(TitleScreen(gui, "Player", "26.4")) }
+            awaitFrames(1)
+            assertTrue(top<Any>() is TitleScreen)
+            assertTrue(shownToasts().none { it.kind == ToastsElement.Kinds.NARRATOR })
+            fire { context.narrator.change(NarratorModes.ALL) }
+            awaitFrames(3)
+            val title = t(if (context.narrator.backend.active) "narrator.toast.enabled" else "narrator.toast.disabled")
+            val toast = shownToasts().filterIsInstance<ToastsElement.SystemToast>().single { it.kind == ToastsElement.Kinds.NARRATOR }
+            assertEquals(toast.title.message, title)
+            assertEquals(gui.hud, null)
+        } finally {
+            fire { context.narrator.change(mode) }
+        }
+    }
+
+    /** A pack load failure toast replaces the one already shown. */
+    fun `pack load failure toasts replace each other`() = run { _ ->
+        repeat(2) { PackService.toast(PackReloads.LOAD_FAIL, null) }
+        awaitFrames(3)
+        val toasts = gui.toasts!!
+        assertEquals(toasts.shown + toasts.waiting, 1)
     }
 
     fun `f11 refreshes video settings under a child screen and a failed change rolls it back`() = run { _ ->

@@ -57,7 +57,7 @@ class ClientPacks(private val client: Client) : ServerPackUi {
         PackService.fence = client.context.fence::exclusive
         client.context.reloadFailed = { error -> PackService.run { PackService.reloads.failed(error) } }
         PackService.progress = ::progress
-        PackService.toast = { title, message -> toast(ToastText(title, emptyList()), message?.let { ToastText(it, emptyList()) }) }
+        PackService.toast = { title, message -> toast(ToastText(title, emptyList()), message?.let { ToastText(it, emptyList()) }, ToastsElement.Kinds.PACK_LOAD_FAILURE) }
     }
 
     fun uninstall() {

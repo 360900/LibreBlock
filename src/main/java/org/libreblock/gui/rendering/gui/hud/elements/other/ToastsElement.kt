@@ -203,6 +203,9 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
     val shown get() = visible.size
     val waiting get() = queue.size
 
+    /** The toasts on screen, sliding ones included; read on the render thread. */
+    val showing: List<Toast> get() = visible.map { it.toast }
+
     /** One frame of toast updates, drawn or not: animations and visible times advance, finished toasts free their slots, the queue fills free slots and the toast sounds play (ui/gaps C2). */
     fun update(now: Long = System.currentTimeMillis()) {
         while (true) pending.poll()?.invoke() ?: break
@@ -300,7 +303,7 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         }
     }
 
-    enum class Kinds { NARRATOR, OTHER_PLAYERS, PACK_DOWNLOAD, LOW_DISK_SPACE }
+    enum class Kinds { NARRATOR, OTHER_PLAYERS, PACK_DOWNLOAD, PACK_LOAD_FAILURE, LOW_DISK_SPACE }
 
     inner class SystemToast(override val kind: Any?, title: ChatComponent, message: ChatComponent?, private val long: Boolean = false, private val duration: (() -> Long)? = null) : Toast() {
         var dismissed = false

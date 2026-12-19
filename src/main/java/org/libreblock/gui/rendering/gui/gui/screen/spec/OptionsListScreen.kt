@@ -65,6 +65,10 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
 
     override val narrationTitle get() = title.plain
 
+    /** Lines under the title, spacing 2 apart, centred with it in the header. */
+    protected open val headerLines get() = 0
+    protected val titleY get() = ScreenSpec.HeaderFooter(width, height).headerY(ScreenSpec.FONT_HEIGHT + headerLines * (ScreenSpec.FONT_HEIGHT + 2))
+
     protected fun header(text: ChatComponent) {
         rows += Header(add(HeaderElement(guiRenderer, text)))
     }
@@ -248,7 +252,7 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
 
     /** The title, then the list separators and scroll bar of ui/widgets statements 70 and 73. */
     override fun drawForeground(canvas: HudCanvas) {
-        canvas.text(title, ScreenSpec.centeredLeft(width / 2, canvas.width(title)), ScreenSpec.HeaderFooter(width, height).titleY)
+        canvas.text(title, ScreenSpec.centeredLeft(width / 2, canvas.width(title)), titleY)
         val top = ScreenSpec.HEADER
         val bottom = height - ScreenSpec.FOOTER
         val inWorld = context.session != null

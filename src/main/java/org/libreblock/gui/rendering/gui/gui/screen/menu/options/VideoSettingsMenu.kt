@@ -83,7 +83,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
             cycle("options.particles", options.particles, listOf(0, 1, 2)) { tr("options.particles.${PARTICLES[it]}").message },
             mapped("options.mipmapLevels", 0, 4, { options.mipmapLevels.value }, { options.mipmapLevels.set(it) }, off = true) { "$it" },
             toggle("options.entityShadows", options.entityShadows),
-            mapped("options.entityDistanceScaling", 2, 20, { (options.entityDistanceScaling.value * 4.0).toInt() }, { options.entityDistanceScaling.set(it / 4.0) }) { "${it * 25}%" },
+            mapped("options.entityDistanceScaling", 2, 20, { (options.entityDistanceScaling.value * 4.0).toInt() }, { options.entityDistanceScaling.set(it / 4.0) }, percent = true) { "${it * 25}" },
             mapped("options.accessibility.menu_background_blurriness", 0, 10, { options.menuBackgroundBlurriness.value }, { options.menuBackgroundBlurriness.set(it) }, off = true) { "$it" },
             mapped("options.renderCloudsDistance", 2, 128, { options.cloudRange.value }, { options.cloudRange.set(it) }, label = ::chunks),
             toggle("options.cutoutLeaves", options.cutoutLeaves),
@@ -110,6 +110,8 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
         refresh()
     }
 
+    override val headerLines get() = if (warning) 1 else 0
+
     override fun tick() {
         super.tick()
         val next = GameOptionsManager.restartRequired()
@@ -122,7 +124,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
         super.drawForeground(canvas)
         if (!warning) return
         val text = tr("options.restartRequired")
-        canvas.text(text, ScreenSpec.centeredLeft(width / 2, canvas.width(text)), ScreenSpec.HeaderFooter(width, height).titleY + ScreenSpec.FONT_HEIGHT + 2, ScreenSpec.WARNING_COLOR)
+        canvas.text(text, ScreenSpec.centeredLeft(width / 2, canvas.width(text)), titleY + ScreenSpec.FONT_HEIGHT + 2, ScreenSpec.WARNING_COLOR)
     }
 
     /** After the keep steps, a window now on another monitor applies the waiting sliders and rebuilds the list (spec ui/gaps A4). */
@@ -173,10 +175,16 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
     }
 
     /** An integer slider over `[min, max]`; [delay] applies 600 ms after the last change (statement 36), [off] reads OFF at 0. */
-    private fun mapped(key: String, min: Int, max: Int, get: () -> Int, set: (Int) -> Unit, delay: Boolean = false, off: Boolean = false, active: () -> Boolean = { true }, label: (Int) -> String): SliderElement {
+    private fun mapped(key: String, min: Int, max: Int, get: () -> Int, set: (Int) -> Unit, delay: Boolean = false, off: Boolean = false, percent: Boolean = false, active: () -> Boolean = { true }, label: (Int) -> String): SliderElement {
         val caption = tr(key).message
         lateinit var slider: SliderElement
-        slider = intSlider(caption, min, max, get(), { if (off && it == 0) OptionsSpec.off(caption, optionLabels) else OptionsSpec.generic(caption, label(it), optionLabels) }, stored = if (delay) null else get) {
+        slider = intSlider(caption, min, max, get(), {
+            when {
+                off && it == 0 -> OptionsSpec.off(caption, optionLabels)
+                percent -> optionLabels.tr("options.percent_value", caption, label(it))
+                else -> OptionsSpec.generic(caption, label(it), optionLabels)
+            }
+        }, stored = if (delay) null else get) {
             if (refreshing) return@intSlider
             if (delay) delayed(key) { set(it); refresh() } else changed(slider) { set(it) }
         }

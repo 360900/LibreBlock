@@ -14,10 +14,14 @@
 package org.libreblock.gui.rendering.gui.gui.screen.spec
 
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.data.language.lang.LanguageFile
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.gui.rendering.RenderLoader.followLanguage
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElement
+import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.VideoSettingsMenu
 import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.modding.event.master.EventMaster
@@ -83,6 +87,27 @@ class ScreenTextLanguageTest {
         val text = ScreenText.trOrNull(context, "menu.test", changed)!!
         session.language = language("second", "menu.test" to "Second %s")
         assertEquals(text.message, "Second c")
+    }
+
+    fun `video settings off and percent labels follow the session language`() {
+        val session = createSession()
+        session.language = language("fr", "options.generic_value" to "%s : %s", "options.percent_value" to "%s : %s %%", "options.off" to "NON", "options.renderClouds" to "Nuages", "options.attackIndicator" to "Viseur", "options.entityDistanceScaling" to "Entités")
+        val options = GameOptionsManager.options
+        val previous = Triple(options.renderClouds.value, options.attackIndicator.value, options.entityDistanceScaling.value)
+        try {
+            options.renderClouds.set("false")
+            options.attackIndicator.set(0)
+            options.entityDistanceScaling.set(1.0)
+            val gui = GuiRenderTestUtil.create(session).apply { context.profile = session.profiles.rendering }
+            val labels = VideoSettingsMenu(gui).widgets.mapNotNull { (it as? SliderElement)?.textElement?.chatComponent?.message ?: (it as? AbstractButtonElement)?.textElement?.chatComponent?.message }
+            assertTrue("Nuages : NON" in labels, "$labels")
+            assertTrue("Viseur : NON" in labels, "$labels")
+            assertTrue("Entités : 100 %" in labels, "$labels")
+        } finally {
+            options.renderClouds.set(previous.first)
+            options.attackIndicator.set(previous.second)
+            options.entityDistanceScaling.set(previous.third)
+        }
     }
 
     fun `toasts follow the session language`() {

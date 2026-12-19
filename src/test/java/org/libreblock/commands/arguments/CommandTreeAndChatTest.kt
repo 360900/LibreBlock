@@ -345,6 +345,12 @@ class CommandTreeAndChatTest {
         ctrl2.update("/say hi")
         assertTrue(ctrl2.submissionBlocked)
         assertTrue(ctrl2.usageLines.any { "chat_screen.messages_not_allowed" in it.message })
+        ctrl2.update("hi")
+        assertTrue(ctrl2.usageLines.any { "chat_screen.messages_not_allowed" in it.message })
+        ctrl2.update("  ")
+        assertTrue(ctrl2.usageLines.isEmpty())
+        ctrl2.update("")
+        assertTrue(ctrl2.usageLines.isEmpty())
     }
 
     /** Rule 31 and the ui/book-sign-edit command block vectors. */
