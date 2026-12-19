@@ -37,14 +37,20 @@ class CreditsContentTest {
 
     @Test
     fun `poem lines wrap and get one empty line each`() {
-        val lines = CreditsContent.poem("PLAYERNAME is here\n\n" + "word ".repeat(60).trim(), "Steve", wrap)
-        assertEquals(Line("Steve is here"), lines[0])
+        val lines = CreditsContent.poem("PLAYERNAME is here\n\n" + "word ".repeat(60).trim(), "Tester", wrap)
+        assertEquals(Line("Tester is here"), lines[0])
         assertEquals(Line.EMPTY, lines[1])
         assertEquals(Line.EMPTY, lines[2])
         val wrapped = lines.drop(3).takeWhile { it.text.isNotEmpty() }
         assertEquals(wrap("word ".repeat(60).trim()).size, wrapped.size)
         assertEquals(8, wrapped.size)
         assertEquals(3 + wrapped.size + 1 + 8, lines.size)
+    }
+
+    @Test
+    fun `a poem file's final line break adds no line`() {
+        assertEquals(listOf(Line("a"), Line.EMPTY, Line.EMPTY) + List(8) { Line.EMPTY }, CreditsContent.poem("a\n\n", "Tester Two", wrap))
+        assertEquals(CreditsContent.poem("a\r\nb", "Tester Two", wrap), CreditsContent.poem("a\nb\n", "Tester Two", wrap))
     }
 
     @Test

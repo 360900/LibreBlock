@@ -22,15 +22,10 @@ object SplashTexts {
     @Volatile
     private var cached: Cached? = null
 
-    @Volatile
-    var revision = 0
-        private set
-
     fun prepare(assets: AssetsManager, locale: String): List<String> = TitleScreen.loadSplashes(assets, locale)
 
     fun apply(assets: AssetsManager, locale: String, lines: List<String>) {
         cached = Cached(assets, locale, lines)
-        revision++
     }
 
     fun lines(assets: AssetsManager, locale: String): List<String> {

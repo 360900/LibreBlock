@@ -52,10 +52,8 @@ object Panorama {
         return value
     }
 
-    /** File suffix of each cube face: front (-Z), right (+X), back (+Z), left (-X), top (+Y), bottom (-Y). */
-    private val SUFFIXES = intArrayOf(2, 1, 0, 3, 5, 4)
-
-    fun suffix(face: Int) = SUFFIXES[face]
+    /** File suffix of each cube face: the view's X-axis inversion puts cubemap layer +Z (`_0`) in front, +X (`_1`) right, -Z (`_2`) behind, -X (`_3`) left, -Y (`_4`) on top and +Y (`_5`) below. */
+    fun suffix(face: Int) = face
 
     /** Cube point of face [face] at texture coordinates (u, v): 0 front (-Z), 1 right, 2 back, 3 left, 4 top, 5 bottom. */
     fun point(face: Int, u: Float, v: Float): FloatArray {

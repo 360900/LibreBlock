@@ -22,6 +22,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.protocol.network.session.play.tick.FrameTicks
 import kotlin.math.ceil
 
 /** The resource reload overlay on the title's dark background with LibreBlock's cube icon instead of the studio logo (spec ui/title-loading, statements 14 to 19). */
@@ -38,14 +39,15 @@ class ReloadOverlay(
     /** Runs once a frame of the overlay hiding the screen below was drawn. */
     var covered: (() -> Unit)? = null
     private var hidden = false
+    private val ticks = FrameTicks()
 
     /** If the screen below is not drawn this frame. */
     val hidesScreen get() = !state.frame(TitleSpec.millis()).screen
 
-    /** Advances the overlay by one rendered frame, returns false once it removed itself. */
+    /** Advances the overlay by one rendered frame and checks for completion when a client tick is due, returns false once it removed itself. */
     fun update(): Boolean {
         val now = TitleSpec.millis()
-        if (state.tick(now, complete())) finish()
+        if (ticks.due() > 0 && state.tick(now, complete())) finish()
         if (!state.update(now, progress())) return false
         if (hidesScreen) {
             if (hidden) covered?.let { covered = null; it() }

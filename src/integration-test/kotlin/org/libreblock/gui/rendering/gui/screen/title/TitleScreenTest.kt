@@ -210,7 +210,7 @@ class TitleScreenTest {
         ScreenText.invalidate()
     }
 
-    fun `a splash reload replaces the open title splash`() {
+    fun `a splash reload keeps the open title splash and feeds the next showing`() {
         LibreBlockSIT.setup()
         IntegratedLanguage.load("en_us")
         val renderer = GuiRenderTestUtil.create()
@@ -222,6 +222,12 @@ class TitleScreenTest {
         assertEquals(screen.splash, "First splash")
         SplashTexts.apply(assets, "en_us", listOf("Second splash"))
         screen.tick()
+        screen.forceSilentApply()
+        screen.onHide()
+        screen.onOpen()
+        assertEquals(screen.splash, "First splash")
+        screen.onClose()
+        screen.onOpen()
         assertEquals(screen.splash, "Second splash")
     }
 
@@ -412,6 +418,28 @@ class TitleScreenTest {
         assertEquals(screen.friends.tooltip?.message, "Friends list (not available in LibreBlock)")
         assertEquals(screen.language.tooltip?.message, "Language Settings")
         assertEquals(screen.accessibility.tooltip?.message, "Accessibility Settings")
+    }
+
+    fun `the reload overlay checks for completion once per client tick`() {
+        LibreBlockSIT.setup()
+        var checks = 0
+        val overlay = ReloadOverlay(GuiRenderTestUtil.create(), false, { 0.0f }, { checks++; false }) {}
+        val start = System.nanoTime()
+        repeat(200) { overlay.update() }
+        val ticks = (System.nanoTime() - start) / 50_000_000L + 1
+        assertTrue(checks in 1..ticks, "$checks checks in $ticks ticks")
+    }
+
+    fun `the focused copyright is underlined like text with a shadow copy`() {
+        val screen = screen()
+        screen.copyright.onFocusChange(true)
+        val quads = Glyphs().also { screen.copyright.forceRender(Vec2f.EMPTY, it, null) }.quads
+        val underline = quads.filter { it.first.y == 8.0f && it.second.y == 9.0f }
+        val shadow = quads.filter { it.first.y == 9.0f && it.second.y == 10.0f }
+        assertEquals(underline.minOf { it.first.x }, -1.0f)
+        assertTrue(underline.maxOf { it.second.x } >= screen.copyright.size.x)
+        assertEquals(shadow.minOf { it.first.x }, 0.0f)
+        assertEquals(shadow.maxOf { it.second.x }, underline.maxOf { it.second.x } + 1.0f)
     }
 
     fun `wordmark fits the logo group`() {

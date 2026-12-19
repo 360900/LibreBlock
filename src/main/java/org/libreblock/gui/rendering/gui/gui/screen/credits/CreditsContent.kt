@@ -49,7 +49,7 @@ object CreditsContent {
     fun poem(text: String, username: String, wrap: (String) -> List<String>): List<Line> {
         val random = Random(SEED)
         val lines = ArrayList<Line>()
-        for (input in text.lines()) {
+        for (input in text.reader().readLines()) {
             val line = obfuscate(input.replace(PLAYER_NAME, username), random)
             for (visual in wrap(line)) lines += Line(visual)
             lines += Line.EMPTY

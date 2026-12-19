@@ -31,8 +31,27 @@ import kotlin.test.assertTrue
 class TitleSpecTest {
 
     @Test
-    fun `panorama faces use the cubemap layer suffixes`() {
-        assertEquals(listOf(2, 1, 0, 3, 5, 4), (0 until 6).map { Panorama.suffix(it) })
+    fun `panorama faces sample the cubemap layers seen through the X-axis inversion`() {
+        for (face in 0 until 6) for ((u, v) in listOf(0.5f to 0.5f, 0.2f to 0.3f, 0.9f to 0.6f)) {
+            val point = Panorama.point(face, u, v)
+            val (suffix, s, t) = cubemap(point[0], -point[1], -point[2])
+            assertEquals(suffix, Panorama.suffix(face))
+            assertEquals(u, s, 1.0e-5f)
+            assertEquals(v, 1.0f - t, 1.0e-5f)
+        }
+    }
+
+    /** Layer file suffix and (s, t) sampled for direction (x, y, z), layers +X, -X, +Y, -Y, +Z, -Z holding `_1`, `_3`, `_5`, `_4`, `_0`, `_2`. */
+    private fun cubemap(x: Float, y: Float, z: Float): Triple<Int, Float, Float> {
+        val ax = kotlin.math.abs(x)
+        val ay = kotlin.math.abs(y)
+        val az = kotlin.math.abs(z)
+        val (suffix, sc, tc, ma) = when {
+            ax >= ay && ax >= az -> if (x > 0) listOf(1.0f, -z, -y, ax) else listOf(3.0f, z, -y, ax)
+            ay >= az -> if (y > 0) listOf(5.0f, x, z, ay) else listOf(4.0f, x, -z, ay)
+            else -> if (z > 0) listOf(0.0f, x, -y, az) else listOf(2.0f, -x, -y, az)
+        }
+        return Triple(suffix.toInt(), (sc / ma + 1.0f) / 2.0f, (tc / ma + 1.0f) / 2.0f)
     }
 
     @Test

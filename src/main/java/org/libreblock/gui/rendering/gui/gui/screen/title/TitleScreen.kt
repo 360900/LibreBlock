@@ -103,7 +103,6 @@ class TitleScreen(
     var splash: String? = null
         private set
     private var splashChosen = false
-    private var splashRevision = -1
     private var fadeStart = -1L
     private var fading = false
     private var logoOpaque = false
@@ -135,7 +134,14 @@ class TitleScreen(
         }
         Panorama.stopped = false
         relabel()
+        chooseSplash()
         super.onOpen()
+    }
+
+    /** Leaving the stack ends this showing: the next open picks a new splash, as a new title screen would. */
+    override fun onClose() {
+        super.onClose()
+        splashChosen = false
     }
 
     private var labels = ScreenText.revision
@@ -190,14 +196,12 @@ class TitleScreen(
         copyright.forceSilentApply()
         val corner = Title.copyright(width, height, copyright.size.x.toInt())
         move(copyright, corner.x, corner.y)
-        if (!splashChosen) {
-            splashChosen = true
-            chooseSplash()
-        }
+        chooseSplash()
     }
 
     private fun chooseSplash() {
-        splashRevision = SplashTexts.revision
+        if (splashChosen) return
+        splashChosen = true
         splash = Title.splash(LocalDate.now(), loadSplashes(), context.environmentOrNull?.profiles?.account?.selected?.username, SPLASH_RANDOM)
         cacheUpToDate = false
     }
@@ -222,7 +226,6 @@ class TitleScreen(
     override fun tick() {
         super.tick()
         if (labels != ScreenText.revision) relabel()
-        if (splashChosen && splashRevision != SplashTexts.revision) chooseSplash()
         val name = context.environmentOrNull?.profiles?.account?.selected?.username ?: "menu.no_account".i18n()
         if (accountLabel.text != name) {
             accountLabel.text = name
@@ -328,10 +331,7 @@ class TitleScreen(
 
         override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
             val canvas = HudCanvas(guiRenderer, offset, consumer, options)
-            val text = credits
-            val width = canvas.width(text)
-            canvas.text(text, 0.0f, 0.0f)
-            if (hovered || focused) canvas.fill(0.0f, 9.0f, width.toFloat(), 10.0f, HudCanvas.WHITE)
+            canvas.text(if (hovered || focused) credits.underline() else credits, 0.0f, 0.0f)
         }
     }
 
