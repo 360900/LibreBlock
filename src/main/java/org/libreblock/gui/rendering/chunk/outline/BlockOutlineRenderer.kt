@@ -21,7 +21,6 @@ import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
 import org.libreblock.camera.target.targets.BlockTarget
-import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.block.BeaconBlockEntity
 import org.libreblock.data.entities.block.BlockEntity
@@ -158,18 +157,9 @@ class BlockOutlineRenderer(
         return BlockOutlineLogic.visible(profile.enabled, camera is PlayerEntity, context.renderer[GUIRenderer]?.hudHidden != true, context.panoramic)
     }
 
-    private fun predicates(player: LocalPlayerEntity, target: BlockTarget): Boolean =
-        AdventurePredicates.outline(session, player.items.inventory[EquipmentSlots.MAIN_HAND], target.blockPosition)
-
-    private fun allowed(target: BlockTarget): Boolean {
-        val player = session.camera.entity.nullCast<LocalPlayerEntity>() ?: return true
-        val canBuild = player.abilities.mayBuild
-        return BlockOutlineLogic.allowed(canBuild, player.gamemode == Gamemodes.SPECTATOR, { spectatorInteractable(session.world.getBlockEntity(target.blockPosition), target.state) }, { predicates(player, target) })
-    }
-
     override fun prepareDrawAsync() {
         val target = session.camera.target.target.nullCast<BlockTarget>()
-        if (target == null || !visible() || BlockOutlineLogic.air(target.state.block.identifier) || session.world.border.isOutside(target.blockPosition) || target.distance >= session.player.reachDistance || !allowed(target)) return hide()
+        if (target == null || !visible() || BlockOutlineLogic.air(target.state.block.identifier) || session.world.border.isOutside(target.blockPosition) || target.distance >= session.player.reachDistance || !allowed(session, target)) return hide()
         val state = target.state
         val shape = state.resolveOutlineShape(session, target.blockPosition, target.entity) ?: return hide()
 
@@ -209,6 +199,13 @@ class BlockOutlineRenderer(
     data class Pass(val color: RGBAColor, val width: Float, val biased: Boolean = false)
 
     companion object : RendererBuilder<BlockOutlineRenderer> {
+
+        /** The build gate: build ability, else the spectator interactable test in the local game mode, else the adventure predicates. */
+        fun allowed(session: PlaySession, target: BlockTarget): Boolean {
+            val player = session.camera.entity.nullCast<LocalPlayerEntity>() ?: return true
+            val canBuild = player.abilities.mayBuild
+            return BlockOutlineLogic.allowed(canBuild, player.isSpectator, { spectatorInteractable(session.world.getBlockEntity(target.blockPosition), target.state) }, { AdventurePredicates.outline(session, player.items.inventory[EquipmentSlots.MAIN_HAND], target.blockPosition) })
+        }
 
         fun spectatorInteractable(entity: BlockEntity?, state: BlockState) = BlockOutlineLogic.spectatorInteractable(state.block.identifier, menu(entity, state))
 

@@ -20,7 +20,6 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.exception.Broken
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.primitive.FloatUtil.rad
-import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.Entity
@@ -403,7 +402,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
             if (!firstPerson) return false
             if (camera is LivingEntity && camera.isSleeping) return false
             if (!hud) return false
-            return player.gamemode != Gamemodes.SPECTATOR
+            return !player.isSpectator
         }
 
         override fun build(context: RenderContext) = ArmRenderer(context)

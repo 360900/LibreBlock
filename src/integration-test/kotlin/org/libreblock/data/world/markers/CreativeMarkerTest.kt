@@ -23,7 +23,7 @@ import org.libreblock.data.registries.particle.ParticleType
 import org.libreblock.data.registries.particle.data.BlockParticleData
 import org.libreblock.data.world.ambient.AmbientDisplay
 import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.test.testEntryGamemode
+import org.libreblock.test.testGamemode
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -33,11 +33,12 @@ import java.util.*
 @Test(groups = ["world"])
 class CreativeMarkerTest {
 
-    private fun spawns(gamemode: Gamemodes, held: String?, block: String = "barrier"): List<LevelEventTestUtil.Spawn> {
+    private fun spawns(gamemode: Gamemodes, held: String?, block: String = "barrier", entry: Gamemodes = gamemode): List<LevelEventTestUtil.Spawn> {
         val session = LevelEventTestUtil.session()
         val (particles, _) = LevelEventTestUtil.setup(session)
         session.registries.particleType.add(null, ParticleType(minecraft("block_marker")))
-        session.player.testEntryGamemode(gamemode)
+        session.player.testGamemode(entry)
+        session.player.localGamemode = gamemode
         session.player.equipment[EquipmentSlots.MAIN_HAND] = held?.let { ItemStack(session.registries.item[minecraft(it)]!!) }
         val position = BlockPosition(5, 64, -3)
         session.world[position] = session.registries.block[minecraft(block)]!!.states.default
@@ -61,5 +62,10 @@ class CreativeMarkerTest {
         assertTrue(spawns(Gamemodes.CREATIVE, "stone").isEmpty())
         assertTrue(spawns(Gamemodes.CREATIVE, null).isEmpty())
         assertTrue(spawns(Gamemodes.CREATIVE, "light").isEmpty())
+    }
+
+    fun `the marker game mode is the local one, not the list entry`() {
+        assertEquals(spawns(Gamemodes.CREATIVE, "barrier", entry = Gamemodes.SURVIVAL).size, 1)
+        assertTrue(spawns(Gamemodes.SURVIVAL, "barrier", entry = Gamemodes.CREATIVE).isEmpty())
     }
 }

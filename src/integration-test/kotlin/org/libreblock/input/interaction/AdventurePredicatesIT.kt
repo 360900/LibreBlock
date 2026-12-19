@@ -14,10 +14,13 @@
 package org.libreblock.input.interaction
 
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import org.libreblock.camera.target.targets.BlockTarget
+import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.builtin.BuiltinRegistries
 import org.libreblock.data.container.creative.CreativeTestUtil
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.block.BrushableBlockEntity
 import org.libreblock.data.entities.block.MobSpawnerBlockEntity
@@ -35,6 +38,8 @@ import org.libreblock.data.registries.blocks.state.manager.PropertyStateManager
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.BlockPositionUtil.center
+import org.libreblock.gui.rendering.chunk.outline.BlockOutlineRenderer
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.codec.ItemComponentCodecs
 import org.libreblock.protocol.protocol.buffers.codec.NetworkCodec
@@ -44,6 +49,8 @@ import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
 import org.libreblock.tags.TagManager
+import org.libreblock.test.testEntryGamemode
+import org.libreblock.test.testGamemode
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
@@ -805,5 +812,23 @@ class AdventurePredicatesIT {
                 mapOf("weight" to 1, "data" to mapOf("entity" to emptyMap<String, Any>())),
             )))
         }
+    }
+
+    fun `the outline spectator gate reads the local game mode, not the list entry`() {
+        val player = modern()
+        val session = player.session
+        session.camera.entity = player
+        session.world[target] = session.registries.block[minecraft("nether_portal")]!!.states.default
+        val hit = BlockTarget(target.center, 1.0, Directions.NORTH, session.world[target]!!, null, target)
+
+        player.testGamemode(Gamemodes.SURVIVAL)
+        player.localGamemode = Gamemodes.SPECTATOR
+        player.abilities = Gamemodes.SPECTATOR.rewrite(player.abilities)
+        assertTrue(BlockOutlineRenderer.allowed(session, hit))
+
+        player.testEntryGamemode(Gamemodes.SPECTATOR)
+        player.localGamemode = Gamemodes.ADVENTURE
+        player.abilities = Gamemodes.ADVENTURE.rewrite(player.abilities)
+        assertFalse(BlockOutlineRenderer.allowed(session, hit))
     }
 }

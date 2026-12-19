@@ -45,6 +45,7 @@ import org.libreblock.protocol.network.session.play.SessionTestUtil.createSessio
 import org.libreblock.protocol.network.session.play.tick.TickTimerTestUtil.withResidual
 import org.libreblock.protocol.network.session.play.tick.Ticks.Companion.ticks
 import org.libreblock.test.testEntryGamemode
+import org.libreblock.test.testGamemode
 import org.libreblock.util.KUtil.startInit
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -241,8 +242,18 @@ class FirstPersonLightTest {
         val session = createSession()
         val player = player(session = session)
         val zombie = spawn(session, "zombie", Vec3d(20.5, 64.0, 20.5))
-        player.testEntryGamemode(Gamemodes.SPECTATOR)
+        player.testGamemode(Gamemodes.SPECTATOR)
         assertFalse(ArmRenderer.shouldDraw(true, true, zombie, player))
+    }
+
+    fun `the hand test reads the local game mode, not the list entry`() {
+        val session = createSession()
+        val player = player(session = session)
+        player.testEntryGamemode(Gamemodes.SPECTATOR)
+        assertTrue(ArmRenderer.shouldDraw(true, true, player, player))
+        player.testEntryGamemode(Gamemodes.SURVIVAL)
+        player.localGamemode = Gamemodes.SPECTATOR
+        assertFalse(ArmRenderer.shouldDraw(true, true, player, player))
     }
 
     fun `camera on another entity uses the local player's light`() {

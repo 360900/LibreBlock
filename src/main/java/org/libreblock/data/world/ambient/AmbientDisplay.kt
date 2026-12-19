@@ -57,7 +57,7 @@ object AmbientDisplay {
     /** The block the creative main hand marks this tick, tested once before the visits (other/gaps-11 statement 8). */
     fun marker(session: PlaySession): ResourceLocation? {
         val player = session.player
-        if (player.gamemode != Gamemodes.CREATIVE) return null
+        if (player.localGamemode != Gamemodes.CREATIVE) return null
         return player.equipment[EquipmentSlots.MAIN_HAND]?.item?.identifier?.takeIf { it in MARKER_ITEMS }
     }
 
