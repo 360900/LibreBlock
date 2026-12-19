@@ -284,11 +284,13 @@ class ModelPackReloadTest {
     /** The reload starts once the join prepares and reaches the fence while it runs; it must not apply before the join ended, attached ([cancel] false) or undone. */
     private fun Client.reloadDuringJoin(cancel: Boolean): (PlaySession) -> Unit = { session ->
         PackService.repository.select(changed)
+        val awaitOverlay = PackService.awaitOverlay
         val overlay = PackService.overlay
         val fence = PackService.fence
         val reached = CountDownLatch(1)
         val joining = AtomicBoolean(true)
         var overlapped = false
+        PackService.awaitOverlay = {}
         PackService.overlay = { {} }
         PackService.fence = { action -> reached.countDown(); fence { overlapped = joining.get(); action() } }
         val reload = Thread { PackService.reloads.reload() }
@@ -306,6 +308,7 @@ class ModelPackReloadTest {
             reload.join()
             assertFalse(overlapped, "the reload applied during the join")
         } finally {
+            PackService.awaitOverlay = awaitOverlay
             PackService.overlay = overlay
             PackService.fence = fence
         }

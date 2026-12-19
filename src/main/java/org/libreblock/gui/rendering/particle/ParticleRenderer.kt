@@ -133,14 +133,14 @@ class ParticleRenderer(
     }
 
     fun tick() {
-        if (!session.state.ticking || !enabled || !context.state.running || !session.world.runsNormally) return
+        if (!session.state.ticking || !enabled || !context.state.active || !session.world.runsNormally) return
         engine.tick()
     }
 
     override val camera: Vec3d? get() = context.cameraOrNull?.view?.view?.eyePosition
 
     override fun add(particle: Particle) {
-        if (!context.state.running || !enabled) return
+        if (!context.state.active || !enabled) return
         engine.add(particle)
     }
 

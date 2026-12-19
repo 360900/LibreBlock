@@ -13,12 +13,24 @@
 
 package org.libreblock.protocol.network.session.play.tick
 
+import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.client.crash.ClientCrashes
+import org.libreblock.config.options.GameOptionsManager
+import org.libreblock.data.SoundCategories
 import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.misc.event.world.LevelEventTestUtil
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.tutorial.Tutorial
+import org.libreblock.data.world.audio.AbstractAudioPlayer
+import org.libreblock.data.world.audio.SoundAttenuation
+import org.libreblock.data.world.audio.SoundInstance
+import org.libreblock.data.world.border.WorldBorder
+import org.libreblock.data.world.border.area.BorderArea
+import org.libreblock.data.world.border.area.StaticBorderArea
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.TutorialHost
@@ -27,6 +39,7 @@ import org.libreblock.input.interaction.InteractionManager.Keys
 import org.libreblock.input.interaction.InteractionSpecUtil.create
 import org.libreblock.input.interaction.InteractionSpecUtil.packets
 import org.libreblock.input.interaction.InteractionSpecUtil.stone
+import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.setDeferred
 import org.libreblock.protocol.network.session.play.load.WorldLoadReasons
@@ -37,8 +50,8 @@ import org.libreblock.tags.TagList
 import org.libreblock.tags.TagManager
 import org.libreblock.test.testEntryGamemode
 import org.testng.Assert.assertEquals
-import org.testng.Assert.assertNull
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.concurrent.CountDownLatch
@@ -69,6 +82,88 @@ class SessionTickerTest {
             TickTimer.GAME.paused = previous
             session.world.ticks.state(20.0f, false)
             runMethod.invoke(ticker)
+        }
+    }
+
+    fun `client ticks are driven 10 ticks after the session starts ticking`() {
+        val session = createSession()
+        session.state = PlaySessionStates.SPAWNING
+        val ticker = SessionTicker(session)
+        ticker.init()
+        try {
+            val start = System.nanoTime()
+            session.state = PlaySessionStates.PLAYING
+            assertFalse(ticker.driving)
+            while (!ticker.driving && System.nanoTime() - start < 5_000_000_000L) Thread.sleep(5)
+            assertTrue(ticker.driving)
+            assertTrue(System.nanoTime() - start >= 450_000_000L, "driven after ${(System.nanoTime() - start) / 1_000_000} ms")
+        } finally {
+            session.state = PlaySessionStates.DISCONNECTED
+        }
+        assertFalse(ticker.driving)
+    }
+
+    fun `a session that stops ticking within the delay is never driven`() {
+        val session = createSession()
+        session.state = PlaySessionStates.SPAWNING
+        val ticker = SessionTicker(session)
+        ticker.init()
+        session.state = PlaySessionStates.PLAYING
+        session.state = PlaySessionStates.DISCONNECTED
+        Thread.sleep(1000)
+        assertFalse(ticker.driving)
+    }
+
+    /** One client tick runs entities and block entities, then the music and sound engine, then the tutorial and the level. */
+    fun `music and sound engine tick between the block entities and the tutorial and level tick`() {
+        val session = createSession(1)
+        val world = session.world
+        world.loaded = true
+        val tutorial = Tutorial.instance
+        val joined = GameOptionsManager.options.joinedFirstServer
+        val wasJoined = joined.value
+        val ticker = SessionTicker(session).apply { init() }
+        val previous = TickTimer.GAME.paused
+        try {
+            joined.set(true)
+            tutorial.host = TutorialHost(session, ToastsElement(GuiRenderTestUtil.create()))
+            tutorial.set(Tutorial.Steps.MOVEMENT, false)
+            val movement = tutorial.step as Tutorial.Movement
+            val order = mutableListOf<String>()
+            world.audio = object : AbstractAudioPlayer {
+                override fun play(sound: ResourceLocation, position: Vec3d?, volume: Float, pitch: Float, category: SoundCategories, seed: Long?) = Unit
+                override fun playLevel(sound: ResourceLocation, position: Vec3d?, category: SoundCategories, volume: Float, pitch: Float, attenuation: SoundAttenuation, delay: Int, seed: Long?) = Unit
+                override fun play(sound: SoundInstance) = Unit
+                override fun tick(paused: Boolean) {
+                    order += if (movement.waiting == 0) "engine" else "engine after the tutorial"
+                }
+
+                override fun stopAll() = Unit
+                override fun stop(sound: ResourceLocation) = Unit
+            }
+            val position = BlockPosition(0, 64, 0)
+            val state = LevelEventTestUtil.state(session, "stone")
+            world[position] = state
+            world.chunks[position.chunkPosition]!![position.sectionHeight]!!.entities[position.inSectionPosition] = object : BlockEntity(session, position, state) {
+                override fun tick() {
+                    order += "block entity"
+                }
+            }
+            world.border.area = object : BorderArea by StaticBorderArea(world.border, WorldBorder.DEFAULT_SIZE) {
+                override fun tick(): BorderArea {
+                    order += "level"
+                    return this
+                }
+            }
+            TickTimer.GAME.paused = false
+            tick(ticker)
+            assertEquals(order, listOf("block entity", "engine", "level"))
+            assertEquals(movement.waiting, 1)
+        } finally {
+            TickTimer.GAME.paused = previous
+            tutorial.host = null
+            tutorial.set(Tutorial.Steps.NONE, false)
+            joined.set(wasJoined)
         }
     }
 

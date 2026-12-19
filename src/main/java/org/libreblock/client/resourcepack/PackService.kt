@@ -107,6 +107,9 @@ object PackService {
     /** Leaves any world and opens the title screen (failed recovery) */
     var abort: () -> Unit = {}
 
+    /** See [ReloadHooks.awaitOverlay] */
+    var awaitOverlay: () -> Unit = {}
+
     /** Shows the loading overlay for a reload, see [ReloadHooks.started] */
     var overlay: (recovery: Boolean) -> () -> Unit = { {} }
     var headers: () -> Map<String, String> = { emptyMap() }
@@ -125,6 +128,7 @@ object PackService {
     val reloads: PackReloads = PackReloads(repository, object : ReloadHooks {
         // A reload a pack task was queued for by a client that is gone does nothing (data/resource-packs 40-42).
         override fun active() = Thread.currentThread() !== thread || owner === ui
+        override fun awaitOverlay() = this@PackService.awaitOverlay()
         override fun started(recovery: Boolean): () -> Unit {
             reloadProgress.reset()
             return overlay(recovery).also { if (!recovery) pendingReload.set(null) }

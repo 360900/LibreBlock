@@ -13,11 +13,14 @@
 
 package org.libreblock.client
 
+import de.bixilon.kutil.concurrent.pool.io.DefaultIOPool
+import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -70,6 +73,43 @@ class ShutdownWatchdogTest {
             ShutdownWatchdog.enabled = false
         }
         assertTrue(exited)
+    }
+
+    @Test
+    fun `a closed client lets a queued io write finish before it exits`() {
+        val written = AtomicBoolean()
+        var exited: Boolean? = null
+        ShutdownWatchdog.enabled = true
+        try {
+            DefaultIOPool += ThreadPoolRunnable(forcePool = true) {
+                Thread.sleep(300)
+                written.set(true)
+            }
+            val watchdog = ShutdownWatchdog.closed { exited = written.get() }!!
+            watchdog.interrupt()
+            watchdog.join(5000)
+        } finally {
+            ShutdownWatchdog.enabled = false
+        }
+        assertEquals(true, exited)
+    }
+
+    @Test
+    fun `the halt watchdog already runs while the pools finish their tasks`() {
+        val watching = AtomicBoolean()
+        ShutdownWatchdog.enabled = true
+        try {
+            DefaultIOPool += ThreadPoolRunnable(forcePool = true) {
+                Thread.sleep(300)
+                watching.set(Thread.getAllStackTraces().keys.any { it.name == "Shutdown watchdog" && it.isAlive })
+            }
+            val watchdog = ShutdownWatchdog.closed {}!!
+            watchdog.interrupt()
+            watchdog.join(5000)
+        } finally {
+            ShutdownWatchdog.enabled = false
+        }
+        assertTrue(watching.get())
     }
 
     @Test

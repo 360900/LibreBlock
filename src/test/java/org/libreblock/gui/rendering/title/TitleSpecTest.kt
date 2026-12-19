@@ -204,9 +204,18 @@ class TitleSpecTest {
     }
 
     @Test
+    fun `reload overlay bar moves on its first frame by the realtime delta`() {
+        val state = ReloadOverlay.State(fadeIn = false)
+        state.update(0, 1.0f, 2.0f)
+        assertEquals(0.2775f, state.displayed, 1.0e-5f)
+        state.update(50, 1.0f, 0.0f)
+        assertEquals(0.2775f, state.displayed, 1.0e-5f)
+    }
+
+    @Test
     fun `reload overlay fade in`() {
         val state = ReloadOverlay.State(fadeIn = true)
-        state.update(0, 1.0f)
+        state.update(0, 1.0f, 0.0f)
         assertEquals(ReloadOverlay.Frame(true, 39, 0.0f, 255), state.frame(0))
         assertEquals(ReloadOverlay.Frame(true, 128, 0.5f, 255), state.frame(250))
         assertEquals(ReloadOverlay.Frame(false, 255, 1.0f, 255), state.frame(500))
@@ -219,7 +228,7 @@ class TitleSpecTest {
     @Test
     fun `reload overlay waits for the reload to complete`() {
         val state = ReloadOverlay.State(fadeIn = false)
-        state.update(0, 0.5f)
+        state.update(0, 0.5f, 0.0f)
         assertEquals(ReloadOverlay.Frame(false, 255, 1.0f, 255), state.frame(0))
         assertFalse(state.tick(5000, false))
         assertTrue(state.tick(5000, true))
@@ -228,21 +237,21 @@ class TitleSpecTest {
     @Test
     fun `reload overlay fade out`() {
         val state = ReloadOverlay.State(fadeIn = false)
-        state.update(0, 1.0f)
+        state.update(0, 1.0f, 0.0f)
         assertTrue(state.tick(0, true))
         assertEquals(ReloadOverlay.Frame(false, 255, 1.0f, 128), state.frame(500))
         assertEquals(ReloadOverlay.Frame(true, 128, 0.5f, -1), state.frame(1500))
-        assertTrue(state.update(1999, 1.0f))
-        assertFalse(state.update(2000, 1.0f))
+        assertTrue(state.update(1999, 1.0f, 0.0f))
+        assertFalse(state.update(2000, 1.0f, 0.0f))
     }
 
     @Test
     fun `reload overlay with fade in keeps an opaque backdrop during the bar fade`() {
         val state = ReloadOverlay.State(fadeIn = true)
-        state.update(0, 1.0f)
+        state.update(0, 1.0f, 0.0f)
         assertTrue(state.tick(1000, true))
         assertEquals(ReloadOverlay.Frame(false, 255, 1.0f, 128), state.frame(1500))
         assertEquals(ReloadOverlay.Frame(true, 128, 0.5f, -1), state.frame(2500))
-        assertFalse(state.update(3000, 1.0f))
+        assertFalse(state.update(3000, 1.0f, 0.0f))
     }
 }

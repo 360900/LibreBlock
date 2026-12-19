@@ -86,6 +86,15 @@ class ParticleRendererTest {
         assertEquals(renderer.size, 1)
     }
 
+    fun `a minimized window keeps ticking particles`() {
+        val renderer = create()
+        renderer.context.state = RenderingStates.PAUSED
+        val particle = TestParticle(renderer.context.requireSession())
+        renderer += particle
+        renderer.tick(); renderer.tick()
+        assertEquals(particle.ticks, 1)
+    }
+
     fun `drawing does not tick`() {
         val renderer = create()
         val particle = TestParticle(renderer.context.requireSession())

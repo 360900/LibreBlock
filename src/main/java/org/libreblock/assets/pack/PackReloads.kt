@@ -25,6 +25,9 @@ interface ReloadHooks {
     /** A reload of [packs] starts, [manual] for the debug key, [recovery] the failure a recovery reload follows */
     fun reloading(manual: Boolean, packs: List<Pack>, recovery: Throwable?) = Unit
 
+    /** Waits until no loading overlay of an earlier reload shows, before a reload that is not a recovery rescans the packs */
+    fun awaitOverlay() = Unit
+
     /** A reload starts and the loading overlay comes up, without fade-in for a [recovery]; the result is called once the reload is over */
     fun started(recovery: Boolean): () -> Unit = {}
 
@@ -140,6 +143,7 @@ class PackReloads(private val repository: PackRepository, private val hooks: Rel
     @Synchronized
     fun reload(startup: Boolean = false, manual: Boolean = false) {
         if (!hooks.active()) return
+        hooks.awaitOverlay()
         startTask()
         if (!startup) repository.refresh()
         synchronized(progressLock) {

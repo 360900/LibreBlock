@@ -14,6 +14,7 @@
 package org.libreblock.client
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
@@ -21,8 +22,11 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.config.options.GameOptions
+import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.options.OptionsSpec
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
 import org.libreblock.data.container.ContainerTestUtil
 import org.libreblock.data.container.menu.ItemRules
 import org.libreblock.data.container.stack.ItemComponents
@@ -40,9 +44,12 @@ import org.libreblock.data.text.formatting.color.RGBArray
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.chunk.update.AbstractWorldUpdate
 import org.libreblock.data.world.chunk.update.WorldUpdateEvent
+import org.libreblock.gui.narrator.Narrator
+import org.libreblock.gui.narrator.NarratorBackend
 import org.libreblock.gui.rendering.ClientAssets
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderEnvironment
+import org.libreblock.gui.rendering.RenderingStates
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.portrait.EntityPortrait
@@ -57,6 +64,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.SmithingScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.RespawnMenu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.GuiMeshCache
@@ -66,6 +74,8 @@ import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.RenderSystem
 import org.libreblock.gui.rendering.system.base.buffer.frame.Framebuffer
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayLayout
+import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
+import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
 import org.libreblock.gui.rendering.system.dummy.texture.DummyStaticTextureArray
@@ -86,6 +96,7 @@ import org.libreblock.protocol.packets.s2c.play.entity.player.HealthS2CP
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.recipes.book.RecipeBookTypes
+import org.libreblock.terminal.RunConfiguration
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
@@ -93,8 +104,12 @@ import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.lang.ref.WeakReference
+import java.nio.file.Files
+import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit.SECONDS
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -547,24 +562,24 @@ class ClientLifecycleTest {
     fun `screenshot waits for the gpu fence before converting and saving`() {
         LibreBlockSIT.setup()
         LibreBlockPropertiesLoader.load()
-        val home = org.libreblock.terminal.RunConfiguration.home
-        val dir = java.nio.file.Files.createTempDirectory("libreblock-screenshot")
-        org.libreblock.terminal.RunConfiguration.home = dir
+        val home = RunConfiguration.home
+        val dir = Files.createTempDirectory("libreblock-screenshot")
+        RunConfiguration.home = dir
         val client = Client(createProfiles())
         try {
             client.start(audio = false, assets = false)
             val context = client.context
-            val size = de.bixilon.kmath.vec.vec2.i.Vec2i(2, 2)
+            val size = Vec2i(2, 2)
             var fenceReady = false
             var takes = 0
             val base = context.system
-            val system = object : org.libreblock.gui.rendering.system.base.RenderSystem by base {
-                override fun readPixels(start: de.bixilon.kmath.vec.vec2.i.Vec2i, size: de.bixilon.kmath.vec.vec2.i.Vec2i) = error("synchronous read")
-                override fun readPixelsAsync(start: de.bixilon.kmath.vec.vec2.i.Vec2i, size: de.bixilon.kmath.vec.vec2.i.Vec2i): org.libreblock.gui.rendering.system.base.RenderSystem.Readback {
-                    assertEquals(size, de.bixilon.kmath.vec.vec2.i.Vec2i(2, 2))
-                    return object : org.libreblock.gui.rendering.system.base.RenderSystem.Readback {
+            val system = object : RenderSystem by base {
+                override fun readPixels(start: Vec2i, size: Vec2i) = error("synchronous read")
+                override fun readPixelsAsync(start: Vec2i, size: Vec2i): RenderSystem.Readback {
+                    assertEquals(size, Vec2i(2, 2))
+                    return object : RenderSystem.Readback {
                         override val ready get() = fenceReady
-                        override fun take() = org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer(size).also { takes++ }
+                        override fun take() = RGBA8Buffer(size).also { takes++ }
                     }
                 }
             }
@@ -573,17 +588,17 @@ class ClientLifecycleTest {
                 context.window.size = size
                 context.screenshotTaker.takeScreenshot()
             }
-            assertTrue(java.nio.file.Files.list(dir).use { it.count() } == 0L)
+            assertTrue(Files.list(dir).use { it.count() } == 0L)
             context.rendering.runOnRenderThread { context.screenshotTaker.poll() }
             assertEquals(0, takes)
             context.rendering.runOnRenderThread { fenceReady = true; context.screenshotTaker.poll() }
             assertEquals(1, takes)
             val screenshots = dir.resolve("screenshots")
             val deadline = System.nanoTime() + 5_000_000_000L
-            while ((!java.nio.file.Files.isDirectory(screenshots) || !java.nio.file.Files.list(screenshots).use { it.findAny().isPresent }) && System.nanoTime() < deadline) Thread.sleep(10)
-            assertTrue(java.nio.file.Files.list(screenshots).use { it.findAny().isPresent })
+            while ((!Files.isDirectory(screenshots) || !Files.list(screenshots).use { it.findAny().isPresent }) && System.nanoTime() < deadline) Thread.sleep(10)
+            assertTrue(Files.list(screenshots).use { it.findAny().isPresent })
         } finally {
-            org.libreblock.terminal.RunConfiguration.home = home
+            RunConfiguration.home = home
             client.stop()
             dir.toFile().deleteRecursively()
         }
@@ -597,19 +612,19 @@ class ClientLifecycleTest {
         try {
             client.start(audio = false, assets = false)
             val context = client.context
-            val size = de.bixilon.kmath.vec.vec2.i.Vec2i(2, 2)
+            val size = Vec2i(2, 2)
             var taken = 0
-            val readback = object : org.libreblock.gui.rendering.system.base.RenderSystem.Readback {
+            val readback = object : RenderSystem.Readback {
                 override val ready = false
-                override fun take(): org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer {
+                override fun take(): TextureBuffer {
                     taken++
                     error("readback is not ready")
                 }
                 override fun cancel() { cancelled++ }
             }
             val base = context.system
-            val system = object : org.libreblock.gui.rendering.system.base.RenderSystem by base {
-                override fun readPixelsAsync(start: de.bixilon.kmath.vec.vec2.i.Vec2i, size: de.bixilon.kmath.vec.vec2.i.Vec2i) = readback
+            val system = object : RenderSystem by base {
+                override fun readPixelsAsync(start: Vec2i, size: Vec2i) = readback
             }
             context.rendering.runOnRenderThread {
                 context::system.forceSet(system)
@@ -632,7 +647,7 @@ class ClientLifecycleTest {
         LibreBlockSIT.setup()
         LibreBlockPropertiesLoader.load()
         val client = Client(createProfiles())
-        val dir = java.nio.file.Files.createTempDirectory("libreblock-thumbnail")
+        val dir = Files.createTempDirectory("libreblock-thumbnail")
         try {
             client.start(audio = false, assets = false)
             val context = client.context
@@ -651,7 +666,7 @@ class ClientLifecycleTest {
                 val gui = manager.gui.framebuffer
                 try {
                     context::system.forceSet(object : RenderSystem by base {
-                        override fun readPixelsAsync(start: de.bixilon.kmath.vec.vec2.i.Vec2i, size: de.bixilon.kmath.vec.vec2.i.Vec2i) = object : RenderSystem.Readback {
+                        override fun readPixelsAsync(start: Vec2i, size: Vec2i) = object : RenderSystem.Readback {
                             override val ready = false
                             override fun take() = error("not ready")
                         }.also { events += "read" }
@@ -674,13 +689,97 @@ class ClientLifecycleTest {
         }
     }
 
+    fun `a minimized window draws nothing but keeps running the queue`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            val window = context.window as DummyWindow
+            context.rendering.runOnRenderThread { window.iconified = true }
+            val timeout = TimeSource.Monotonic.markNow() + 30.seconds
+            while (context.state != RenderingStates.PAUSED) {
+                check(!timeout.hasPassedNow()) { "Timed out waiting for the pause" }
+                Thread.sleep(20)
+            }
+            // A task queued by a task runs in the next loop iteration, which is a paused one.
+            val paused = CountDownLatch(1)
+            context.queue += { context.queue += { paused.countDown() } }
+            assertTrue(paused.await(30, SECONDS))
+            val frames = context.renderStats.totalFrames
+            repeat(5) {
+                val ran = CountDownLatch(1)
+                context.queue += { ran.countDown() }
+                assertTrue(ran.await(30, SECONDS))
+            }
+            Thread.sleep(100)
+            assertEquals(context.renderStats.totalFrames, frames)
+            assertEquals(window.title, "LibreBlock | Paused")
+
+            context.rendering.runOnRenderThread { window.iconified = false }
+            awaitFrames(context, 2)
+            assertEquals(context.state, RenderingStates.RUNNING)
+            assertFalse("Paused" in window.title, window.title)
+        } finally {
+            client.stop()
+        }
+    }
+
+    fun `every task queued before a frame runs in that frame`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            val frames = Collections.synchronizedList(ArrayList<Long>())
+            val done = CountDownLatch(2)
+            val task = Runnable { Thread.sleep(5); frames += context.renderStats.totalFrames; done.countDown() }
+            context.queue += { context.queue += task; context.queue += task }
+            assertTrue(done.await(30, SECONDS))
+            assertEquals(frames[0], frames[1])
+        } finally {
+            client.stop()
+        }
+    }
+
+    fun `a screenshot result without a session is narrated`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            val spoken = CopyOnWriteArrayList<String>()
+            val backend = object : NarratorBackend {
+                override val active = true
+                override fun say(text: String, interrupt: Boolean, volume: Float) {
+                    spoken += text
+                }
+
+                override fun clear() = Unit
+            }
+            context.rendering.runOnRenderThread {
+                RenderContext::class.java.getDeclaredField("_narrator").apply { isAccessible = true }.set(context, Narrator(backend, { NarratorModes.SYSTEM }))
+                context.window.size = Vec2i(3, 3)
+                context.screenshotTaker.takeScreenshot(2)
+            }
+            awaitFrames(context, 2)
+            val translator = ScreenText.loadedLanguage() ?: IntegratedLanguage.LANGUAGE
+            assertEquals(spoken, listOf(ScreenshotTaker.failureMessage(translator, "Dimensions 3x3 are not divisible by downscale factor 2").plain))
+        } finally {
+            client.stop()
+        }
+    }
+
     fun `every frame snapshots the effective framerate limit for the debug overlay`() {
         LibreBlockSIT.setup()
         LibreBlockPropertiesLoader.load()
         val profiles = createProfiles()
-        val previous = org.libreblock.config.options.GameOptionsManager.options
-        val file = java.nio.file.Files.createTempFile("libreblock-options", ".txt")
-        val options = org.libreblock.config.options.GameOptions(file).apply {
+        val previous = GameOptionsManager.options
+        val file = Files.createTempFile("libreblock-options", ".txt")
+        val options = GameOptions(file).apply {
             maxFps.set(20)
             inactivityFpsLimit.set("minimized")
         }
@@ -688,8 +787,8 @@ class ClientLifecycleTest {
         try {
             client.start(audio = false, assets = false)
             val context = client.context
-            org.libreblock.config.options.GameOptionsManager.attach(profiles, options)
-            org.libreblock.config.options.GameOptionsManager.enabled = true
+            GameOptionsManager.attach(profiles, options)
+            GameOptionsManager.enabled = true
             context.framerateLimit = 30
             awaitFrames(context, 2)
             assertEquals(context.framerateLimit, OptionsSpec.MENU_FPS)
@@ -711,10 +810,10 @@ class ClientLifecycleTest {
             awaitFrames(context, 2)
             assertEquals(context.framerateLimit, 20)
         } finally {
-            org.libreblock.config.options.GameOptionsManager.enabled = false
-            org.libreblock.config.options.GameOptionsManager.attach(profiles, previous)
+            GameOptionsManager.enabled = false
+            GameOptionsManager.attach(profiles, previous)
             client.stop()
-            java.nio.file.Files.deleteIfExists(file)
+            Files.deleteIfExists(file)
         }
     }
 

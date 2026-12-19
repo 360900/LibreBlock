@@ -139,14 +139,17 @@ class RenderLoop(
             context.window.title = "LibreBlock | Paused"
         }
 
+        // A minimised window draws nothing (its framebuffer is 0x0); the queue and the ticks go on.
         while (context.state == RenderingStates.PAUSED) {
             sleep(20.milliseconds)
             EventPolling.poll(context.window)
+            if (!recovering) context.queue.work(context.queue.size)
             if (!recovering) tickGame(MonotonicClock.millis)
-            if (!recovering) context.queue.work()
             if (!recovering) context.runAfterFrame()
             updateFrozen()
         }
+        // Quitting while minimised ends the loop without a frame.
+        if (!context.state.running) return
 
         val frameStart = System.nanoTime()
         context.advancingGameTime = !recovering
@@ -163,6 +166,11 @@ class RenderLoop(
         context.realtime.advanceReal(nowMs)
         val reloaded = context.reloadDone
         context.reloadManager.tick(nowMs, if (reloaded) 1.0 else 0.0, context.realtime.realtimeDelta, done = reloaded)
+        // Every task queued before the frame runs, without a time budget; tasks they queue wait for the next frame.
+        // The queue and the ticks can complete an attachment or start another join.
+        val join = context.joinTimings
+        val ready = join?.ready == true
+        if (!recovering) context.profiler("queue") { context.queue.work(context.queue.size) }
         if (!recovering) context.profiler("tick") { tickGame(nowMs) }
         val limit = limit().also { context.framerateLimit = it }
 
@@ -203,9 +211,6 @@ class RenderLoop(
         }
         context.profiler("glint") { context.glint.draw() }
 
-        // The queue runs after the draw and can complete an attachment or start another join.
-        val join = context.joinTimings
-        val ready = join?.ready == true
         context.profiler("readbacks") { context.screenshotTaker.poll() }
         context.profiler("thumbnail") { context.screenshotTaker.tickThumbnail(nowMs) }
         context.profiler("draw") { render() }
@@ -213,9 +218,6 @@ class RenderLoop(
 
 
         context.profiler("post draw") { context.renderer.forEach { it.postDraw() } }
-
-        // handle opengl context tasks, but limit it per frame
-        if (!recovering) context.profiler("queue") { context.queue.workTimeLimited(RenderConstants.MAXIMUM_QUEUE_TIME_PER_FRAME) }
 
         context.renderStats.endDraw()
 

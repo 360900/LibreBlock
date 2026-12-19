@@ -53,6 +53,7 @@ class ClientPacks(private val client: Client) : ServerPackUi {
                 client.abortPackReload(PackService.session)
             }
         }
+        PackService.awaitOverlay = ::awaitOverlay
         PackService.overlay = ::overlay
         PackService.fence = client.context.fence::exclusive
         client.context.reloadFailed = { error -> PackService.run { PackService.reloads.failed(error) } }
@@ -65,6 +66,7 @@ class ClientPacks(private val client: Client) : ServerPackUi {
         if (PackService.ui === this) {
             PackService.ui = PackService.NOOP_UI
             PackService.abort = {}
+            PackService.awaitOverlay = {}
             PackService.overlay = { {} }
             PackService.fence = { it() }
             client.context.reloadFailed = { throw it }
@@ -109,10 +111,15 @@ class ClientPacks(private val client: Client) : ServerPackUi {
         }
     }
 
-    /** The loading overlay of a pack reload: one asked for while an overlay shows starts once that is gone, only a recovery comes up without fade-in, and the reload goes on once the overlay covers the screen (data/resource-packs rules 36 and 39). */
+    /** A reload asked for while an overlay shows starts once that is gone. */
+    private fun awaitOverlay() {
+        val gui = client.context.renderer[GUIRenderer] ?: return
+        while (gui.overlay != null && active) Thread.sleep(OVERLAY_POLL)
+    }
+
+    /** The loading overlay of a pack reload: only a recovery comes up without fade-in, and the reload goes on once the overlay covers the screen. */
     private fun overlay(recovery: Boolean): () -> Unit {
         val gui = client.context.renderer[GUIRenderer] ?: return {}
-        while (!recovery && gui.overlay != null && active) Thread.sleep(OVERLAY_POLL)
         val done = AtomicBoolean()
         var overlay: ReloadOverlay? = null
         if (!client.rendering.runOnRenderThread { if (active) { gui.showReload(!recovery, done::get, progress = { PackService.reloads.progress.toFloat() }); overlay = gui.overlay } }) return {}

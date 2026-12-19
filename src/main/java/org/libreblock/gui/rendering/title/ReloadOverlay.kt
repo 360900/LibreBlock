@@ -48,7 +48,7 @@ class ReloadOverlay(
     fun update(): Boolean {
         val now = TitleSpec.millis()
         if (ticks.due() > 0 && state.tick(now, complete())) finish()
-        if (!state.update(now, progress())) return false
+        if (!state.update(now, progress(), context.realtime.realtimeDelta)) return false
         if (hidesScreen) {
             if (hidden) covered?.let { covered = null; it() }
             hidden = true
@@ -87,16 +87,13 @@ class ReloadOverlay(
             private set
         var displayed = 0.0f
             private set
-        private var previous = -1L
 
         fun fadeIn(now: Long) = if (fadeInStart < 0) -1.0f else (now - fadeInStart) / 500.0f
         fun fadeOut(now: Long) = if (fadeOutStart < 0) -1.0f else (now - fadeOutStart) / 1000.0f
 
-        /** Frame update with actual progress [actual], returns false once the overlay removes itself. */
-        fun update(now: Long, actual: Float): Boolean {
+        /** Frame update with actual progress [actual] and the realtime delta in ticks [delta], returns false once the overlay removes itself. */
+        fun update(now: Long, actual: Float, delta: Float): Boolean {
             if (fadeIn && fadeInStart < 0) fadeInStart = now
-            val delta = if (previous < 0) 0.0f else TitleSpec.realTimeDelta(now - previous)
-            previous = now
             displayed = TitleSpec.reloadProgress(displayed, actual, delta)
             return fadeOut(now) < 2.0f
         }

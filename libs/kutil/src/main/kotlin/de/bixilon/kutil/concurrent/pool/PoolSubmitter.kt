@@ -20,6 +20,7 @@ class PoolSubmitter(
     val queue: PriorityBlockingQueue<ThreadPoolRunnable>,
     val running: AtomicInteger,
     val count: Int,
+    private val idle: PoolIdle,
 ) {
     private val lock = Lock.lock()
 
@@ -31,6 +32,7 @@ class PoolSubmitter(
             lock.unlock()
             return false
         }
+        idle.begin()
         queue += runnable
         lock.unlock()
         return true
@@ -38,6 +40,7 @@ class PoolSubmitter(
 
     fun forceSubmit(runnable: ThreadPoolRunnable): Boolean {
         lock.lock()
+        idle.begin()
         queue += runnable
         lock.unlock()
         return true

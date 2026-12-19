@@ -18,13 +18,16 @@ import de.bixilon.kutil.concurrent.pool.ThreadPool
 import de.bixilon.kutil.concurrent.pool.io.DefaultIOPool
 import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
 import de.bixilon.kutil.file.PathUtil.div
+import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.events.click.OpenFileClickEvent
+import org.libreblock.gui.narrator.NarratorChannels
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.ChunkRenderer
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.system.base.RenderSystem.Readback
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -59,6 +62,7 @@ class ScreenshotTaker(
         context.queue += {
             val session = context.session
             if (session != null) session.util.sendSystem(factory(session.languageView))
+            else context.narrator.say(NarratorChannels.SYSTEM_QUEUED, factory(ScreenText.loadedLanguage() ?: IntegratedLanguage.LANGUAGE).plain)
         }
     }
 

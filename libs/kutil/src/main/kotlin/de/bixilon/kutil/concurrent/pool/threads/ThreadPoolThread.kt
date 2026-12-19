@@ -43,7 +43,11 @@ class ThreadPoolThread(
         } catch (exception: InterruptedException) {
             return
         }
-        manager.pool.executor.execute(runnable)
+        try {
+            manager.pool.executor.execute(runnable)
+        } finally {
+            manager.pool.idle.end()
+        }
     }
 
     private fun loop() {

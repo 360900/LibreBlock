@@ -119,6 +119,30 @@ class PackReloadsTest {
     }
 
     @Test
+    fun `a reload rescans the packs once the earlier overlay is gone`() {
+        val found = mutableListOf(vanilla)
+        val repository = PackRepository(listOf(PackSourceProvider { consumer -> found.forEach(consumer) })).apply { refresh() }
+        val events = mutableListOf<String>()
+        PackReloads(repository, object : ReloadHooks {
+            override fun awaitOverlay() {
+                events += "overlay gone"
+                found += a
+            }
+
+            override fun started(recovery: Boolean): () -> Unit {
+                events += "overlay"
+                return {}
+            }
+
+            override fun apply(packs: List<Pack>) {
+                events += "apply"
+            }
+        }).reload()
+        assertEquals(listOf("overlay gone", "overlay", "apply"), events)
+        assertEquals(a, repository["file/a.zip"])
+    }
+
+    @Test
     fun `failed reload of vanilla alone crashes`() {
         val hooks = Hooks(1)
         PackReloads(repository(vanilla), hooks).reload()

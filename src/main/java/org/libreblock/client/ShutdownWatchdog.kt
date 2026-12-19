@@ -13,6 +13,8 @@
 
 package org.libreblock.client
 
+import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
+import de.bixilon.kutil.concurrent.pool.io.DefaultIOPool
 import de.bixilon.kutil.exception.ExceptionUtil.catchAll
 import de.bixilon.kutil.shutdown.ShutdownManager
 import org.libreblock.util.crash.CrashReportUtil
@@ -21,11 +23,13 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.io.File
+import kotlin.time.Duration.Companion.milliseconds
 
-/** The 15 s shutdown watchdogs of other/client-lifecycle-telemetry statements 9 and 29; only the real client enables them. */
+/** The 15 s close request and shutdown watchdogs of other/client-lifecycle-telemetry; only the real client enables them. */
 object ShutdownWatchdog {
     const val TIMEOUT_MS = 15000L
     const val EXIT_CODE = -8
+    const val POOL_WAIT_MS = 3000L
     const val NOT_EXITED = "Not exited ${TIMEOUT_MS / 1000} s after shutdown"
     var enabled = false
 
@@ -39,13 +43,22 @@ object ShutdownWatchdog {
         closing = start("Close watchdog") { Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Still running ${TIMEOUT_MS / 1000} s after the close request" } }
     }
 
-    /** The client has shut down: the process [exit]s; when it has not exited [TIMEOUT_MS] later, a crash report is written and the process halts with [EXIT_CODE]. */
+    /**
+     * The client has shut down: the background and I/O pools get [POOL_WAIT_MS] each to finish their tasks, then the process [exit]s.
+     * When it has not exited [TIMEOUT_MS] after this call, a crash report is written and the process halts with [EXIT_CODE];
+     * that watchdog starts before the pool waits, so they never delay the halt.
+     */
     fun closed(exit: () -> Unit = { ShutdownManager.shutdown() }): Thread? {
         if (!enabled) return null
         val watchdog = start("Shutdown watchdog") {
             val report = report()
             Log.log(LogMessageType.GENERAL, LogLevels.FATAL) { "$NOT_EXITED, halting (crash report: ${report?.path})" }
             Runtime.getRuntime().halt(EXIT_CODE)
+        }
+        try {
+            for (pool in arrayOf(DefaultThreadPool, DefaultIOPool)) pool.awaitIdle(POOL_WAIT_MS.milliseconds)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
         }
         exit()
         return watchdog

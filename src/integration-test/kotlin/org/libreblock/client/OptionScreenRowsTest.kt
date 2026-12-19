@@ -73,6 +73,8 @@ import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.nio.file.Files
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.seconds
@@ -233,14 +235,19 @@ class OptionScreenRowsTest {
 
         window.fullscreenFails = true
         try {
-            fire { DefaultKeyBindings.toggleFullscreen(context) }
-            assertFalse(options.fullscreen.value)
-            assertEquals(label(button), on("options.fullscreen", false))
+            var toggled: Pair<Boolean, String>? = null
+            val applying = CompletableFuture<Pair<Boolean, String>>()
+            window.onFullscreen = { applying.complete(options.fullscreen.value to label(button)) }
+            fire { DefaultKeyBindings.toggleFullscreen(context); toggled = options.fullscreen.value to label(button) }
+            assertEquals(toggled, false to on("options.fullscreen", false))
+            // The rest of the frame's queue and tick keep the toggled state until the frame applies it.
+            assertEquals(applying.get(30, TimeUnit.SECONDS), false to on("options.fullscreen", false))
             awaitFrames(2)
             assertTrue(window.fullscreen)
             assertTrue(options.fullscreen.value)
             assertEquals(label(button), on("options.fullscreen", true))
         } finally {
+            window.onFullscreen = {}
             window.fullscreenFails = false
             fire { window.fullscreen = false; options.fullscreen.set(false) }
         }

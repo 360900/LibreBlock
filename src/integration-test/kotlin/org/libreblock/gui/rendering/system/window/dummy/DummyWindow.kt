@@ -36,8 +36,11 @@ class DummyWindow(private val context: RenderContext? = null) : Window {
     override var resizable: Boolean = true
     /** When true, fullscreen changes fail and the window keeps its state. */
     var fullscreenFails = false
+    /** Called with the requested state before every fullscreen change. */
+    var onFullscreen: (Boolean) -> Unit = {}
     override var fullscreen: Boolean = false
         set(value) {
+            onFullscreen(value)
             if (!fullscreenFails) field = value
         }
     override var swapInterval: Int = 1
@@ -45,7 +48,7 @@ class DummyWindow(private val context: RenderContext? = null) : Window {
     override var cursorShape: CursorShapes = CursorShapes.ARROW
     override var title: String = ""
     override var monitor: Long = 0L
-    override val iconified: Boolean by observed(false)
+    override var iconified: Boolean by observed(false)
     override var focused: Boolean by observed(true)
 
     override fun destroy() = Unit

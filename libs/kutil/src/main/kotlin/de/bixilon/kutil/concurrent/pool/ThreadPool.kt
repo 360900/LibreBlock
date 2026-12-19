@@ -16,6 +16,7 @@ import de.bixilon.kutil.concurrent.pool.threads.ThreadManager
 import de.bixilon.kutil.time.TimeUtil.sleep
 import java.util.concurrent.*
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 open class ThreadPool(
@@ -29,7 +30,8 @@ open class ThreadPool(
 
     private val queue: PriorityBlockingQueue<ThreadPoolRunnable> = PriorityBlockingQueue()
     private val running = AtomicInteger()
-    internal val submitter = PoolSubmitter(queue, running, threadCount)
+    internal val idle = PoolIdle()
+    internal val submitter = PoolSubmitter(queue, running, threadCount, idle)
     private val threads = ThreadManager(name, threadCount, priority, running, this, queue)
     internal val executor = ThreadPoolExecutor(running, this)
 
@@ -44,7 +46,12 @@ open class ThreadPool(
 
     fun execute(runnable: ThreadPoolRunnable) {
         if (submitter.submit(runnable)) return
-        executor.execute(runnable)
+        idle.begin()
+        try {
+            executor.execute(runnable)
+        } finally {
+            idle.end()
+        }
     }
 
     override fun execute(runnable: Runnable) = execute(ThreadPoolRunnable(runnable = runnable))
@@ -81,6 +88,9 @@ open class ThreadPool(
     override fun <T : Any?> invokeAll(p0: MutableCollection<out Callable<T>>, p1: Long, p2: TimeUnit): MutableList<Future<T>> = TODO()
     override fun <T : Any?> invokeAny(p0: MutableCollection<out Callable<T>>): T = TODO()
     override fun <T : Any?> invokeAny(p0: MutableCollection<out Callable<T>>, p1: Long, p2: TimeUnit): T = TODO()
+
+    /** Waits until no task is queued or running, at most [timeout]; false when one still is. */
+    fun awaitIdle(timeout: Duration): Boolean = idle.await(timeout)
 
     fun isBacklogging(): Boolean {
         return queue.size > 0

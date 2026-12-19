@@ -16,7 +16,6 @@ package org.libreblock.gui.rendering
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
-import kotlin.time.Duration.Companion.milliseconds
 
 object RenderConstants {
     val TEXT_BACKGROUND_COLOR = RGBAColor(0, 0, 0, 80)
@@ -27,9 +26,6 @@ object RenderConstants {
 
     const val CPU_OCCLUSION_CULLING = true
     const val SHOW_FPS_IN_WINDOW_TITLE = true
-
-    val MAXIMUM_QUEUE_TIME_PER_FRAME = 3.milliseconds
-
 
     val DEBUG_TEXTURE_RESOURCE_LOCATION = libreblock("debug").texture()
 

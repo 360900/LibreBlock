@@ -39,6 +39,7 @@ import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.gui.rendering.tint.TintManager
 import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 
@@ -50,6 +51,7 @@ object GuiRenderTestUtil {
         context.font = FontManager(DummyFontType)
         context::system.forceSet(DummyRenderSystem(context))
         context::textures.forceSet(DummyTextureManager(context))
+        context::realtime.forceSet(TickTimer())
 
         context.textures::whiteTexture.forceSet(CodeTexturePart(DummyTexture(), size = Vec2i(16, 16)))
 
