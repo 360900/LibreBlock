@@ -50,7 +50,7 @@ class SkeletonRenderer<E : AbstractSkeleton>(renderer: EntitiesRenderer, entity:
         SkeletonAnimation.animate(pose, state, input, aggressive, bow)
         mushrooms(pose, entity is Bogged && entity.isSheared)
         submitBase(skin.base.name, skin.base.mesh, pose, base)
-        worn.submit(base, pose, state.baby, state.walkPosition)
+        worn.submit(base, pose, state.baby, state.headWalkPosition)
         wings.submit(this, base, state.baby, state.partial, state.crouching)
         held.submit(entity, state, base) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm, 1.0f) }
         armor.submit(this, base, pose, state.baby)

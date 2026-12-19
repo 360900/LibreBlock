@@ -246,4 +246,20 @@ class VillagerOverlaysTest {
         assertEquals(Overlay("zombie_villager/type/plains", noHat = true), VillagerOverlays.overlays("zombie_villager", minecraft("plains"), minecraft("farmer"), 1, false, hats).first())
         assertEquals(Overlay("zombie_villager/type/plains"), VillagerOverlays.overlays("zombie_villager", minecraft("plains"), minecraft("cleric"), 1, false, hats).first())
     }
+
+    @Test
+    fun `unregistered type and profession draw the missing texture with hat none`() {
+        val missing = VillagerOverlays.MISSING
+        assertEquals(
+            listOf(Overlay("villager/type/$missing"), Overlay("villager/profession/$missing"), Overlay("villager/profession_level/iron")),
+            VillagerOverlays.overlays("villager", minecraft("moon"), minecraft("astronaut"), 2, false, hats),
+        )
+        assertEquals(listOf(Overlay("villager/baby/$missing", noHat = true)), VillagerOverlays.overlays("villager", minecraft("moon"), minecraft("farmer"), 1, true, hats))
+        assertEquals(Overlay("villager/type/desert"), VillagerOverlays.overlays("villager", minecraft("desert"), minecraft("astronaut"), 1, false, hats).first())
+        assertEquals(listOf(Overlay("villager/type/desert")), VillagerOverlays.overlays("villager", minecraft("desert"), minecraft(VillagerOverlays.NONE), 1, false, hats))
+        val layer = VillagerOverlays.Layer("villager", "villager", HumanoidMeshes.villager(), HumanoidMeshes.babyVillager())
+        for (overlay in listOf(Overlay("villager/type/$missing"), Overlay("villager/type/$missing", true), Overlay("villager/baby/$missing"), Overlay("villager/profession/$missing"))) {
+            assertEquals(org.libreblock.gui.rendering.textures.atlas.MissingTexture.ID, layer[overlay]!!.resource)
+        }
+    }
 }

@@ -20,6 +20,7 @@ import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.entities.entities.Breeze
 import org.libreblock.data.entities.entities.animal.HappyGhast
 import org.libreblock.data.entities.entities.monster.Blaze
@@ -58,7 +59,6 @@ import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.rad
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
 import org.libreblock.gui.rendering.entities.model.code.ModelDrawFeature
-import org.libreblock.gui.rendering.entities.model.code.ModelEntityRenderer
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import org.libreblock.data.predicates.AdventurePredicates
 import org.libreblock.data.registries.registries.Registries
@@ -283,7 +283,7 @@ class SulfurCubeRenderer(renderer: EntitiesRenderer, entity: SulfurCube) : Livin
     private fun wornHead(skull: WornHead.Skull, pose: ModelPose, base: MMat4f, state: LivingRenderState) {
         val definition = WornHead.definition(skull.kind)
         val skullPose = skullPoses.getOrPut(skull.kind) { ModelPose(definition) }
-        WornHead.animate(skullPose, skull.kind, state.walkPosition)
+        WornHead.animate(skullPose, skull.kind, state.headWalkPosition)
         val matrix = MMat4f(base).apply {
             WornHead.headTransform(this, pose, WornHead.SULFUR_CUBE, false, "cube")
             WornHead.skullTransform(this, WornHead.SULFUR_CUBE.k)
@@ -512,13 +512,12 @@ class WardenRenderer(renderer: EntitiesRenderer, entity: Warden) : LivingModelRe
 }
 
 /** Breeze renderer with base, eyes and wind models and 6 keyframe animations driven by the entity's trackers. */
-class BreezeRenderer(renderer: EntitiesRenderer, entity: Breeze) : ModelEntityRenderer<Breeze>(renderer, entity) {
-    override val hidesInvisible get() = false
+class BreezeRenderer(renderer: EntitiesRenderer, entity: Breeze) : LivingModelRenderer<Breeze>(renderer, entity) {
     private val basePose = ModelPose(BASE.mesh)
     private val eyesPose = ModelPose(EYES.mesh)
     private val windPose = ModelPose(WIND.mesh)
 
-    private fun animate(pose: ModelPose) {
+    private fun animate(pose: ModelPose, age: Float) {
         pose.reset()
         MonsterKeyframes.BREEZE_IDLE.apply(pose, entity.idle, age)
         MonsterKeyframes.BREEZE_SHOOT.apply(pose, entity.shoot, age)
@@ -528,16 +527,11 @@ class BreezeRenderer(renderer: EntitiesRenderer, entity: Breeze) : ModelEntityRe
         MonsterKeyframes.BREEZE_LONG_JUMP.apply(pose, entity.longJump, age)
     }
 
-    override fun submit(base: MMat4f) {
-        val matrix = MMat4f(base).apply {
-            rotateYAssign(rad(180.0f - entity.renderInfo.rotation.yaw))
-            scaleAssign(Vec3f(-1.0f, -1.0f, 1.0f))
-            translateAssign(Vec3f(0.0f, -1.501f, 0.0f))
-        }
-        animate(basePose); animate(eyesPose); animate(windPose)
-        if (!entity.isInvisible) submit(BASE.name, BASE.mesh, basePose, matrix, translucent = true)
-        submit(EYES.name, EYES.mesh, eyesPose, matrix, translucent = true, order = 1, eyes = true)
-        submit(WIND.name, WIND.mesh, windPose, matrix, translucent = true, scroll = ModelDrawFeature.offset(renderer.context, WIND, MonsterAnimation.breezeWindOffset(age), 0.0f), order = 1)
+    override fun submit(state: LivingRenderState, base: MMat4f) {
+        animate(basePose, state.age); animate(eyesPose, state.age); animate(windPose, state.age)
+        submitBase(BASE.name, BASE.mesh, basePose, base, translucent = true)
+        submit(EYES.name, EYES.mesh, eyesPose, base, ChatColors.WHITE.rgb(), translucent = true, order = 1, eyes = true)
+        submit(WIND.name, WIND.mesh, windPose, base, ChatColors.WHITE.rgb(), translucent = true, scroll = ModelDrawFeature.offset(renderer.context, WIND, MonsterAnimation.breezeWindOffset(state.age), 0.0f), order = 1)
     }
 
     companion object {
@@ -633,9 +627,7 @@ class VexRenderer(renderer: EntitiesRenderer, entity: Vex) : LivingModelRenderer
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
         pose.reset()
-        val right = entity.equipment[EquipmentSlots.MAIN_HAND] != null
-        val left = entity.equipment[EquipmentSlots.OFF_HAND] != null
-        MonsterAnimation.vex(pose, state.headYaw, state.headPitch, state.age, entity.isAttacking, right, left)
+        MonsterAnimation.vex(pose, state.headYaw, state.headPitch, state.age, entity.isAttacking, state.hand(Arms.RIGHT) != null, state.hand(Arms.LEFT) != null)
         val model = if (entity.isAttacking) CHARGING else NORMAL
         submitBase(model.name, model.mesh, pose, base, translucent = true)
         held.submit(entity, state, base) { matrix, arm -> HeldItems.vex(matrix, pose, arm) }

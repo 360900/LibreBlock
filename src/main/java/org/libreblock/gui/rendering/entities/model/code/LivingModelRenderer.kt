@@ -88,7 +88,7 @@ abstract class LivingModelRenderer<E : LivingEntity>(renderer: EntitiesRenderer,
         when (EntityRenderLogic.baseMode(state.invisible, state.ghost, state.glowing)) {
             null -> return
             ModelDrawFeature.Mode.OUTLINE -> submit(name, definition, pose, matrix, tint, false, light, mode = ModelDrawFeature.Mode.OUTLINE, order = order)
-            else -> submit(name, definition, pose, matrix, tint, translucent || state.ghost, light, if (state.ghost) GHOST_ALPHA else 1.0f, overlay = packedOverlay, order = order, culled = culled)
+            else -> submit(name, definition, pose, matrix, tint, translucent || state.ghost, light, if (state.ghost) GHOST_ALPHA else 1.0f, overlay = packedOverlay, order = order, culled = culled || state.ghost)
         }
     }
 
@@ -98,9 +98,9 @@ abstract class LivingModelRenderer<E : LivingEntity>(renderer: EntitiesRenderer,
      */
     fun submit(
         name: ResourceLocation, definition: BlockEntityModel, pose: ModelPose?, matrix: MMat4f, tint: RGBColor? = null, translucent: Boolean = state.ghost, light: LightLevel = state.light, alpha: Float = 1.0f, mode: ModelDrawFeature.Mode = ModelDrawFeature.Mode.DRAW, overlay: Int = if (tint == null) packedOverlay else OverlayTexture.NO_OVERLAY,
-        glint: Int = 0, texture: SkeletalInstance.TextureOverride? = null, decal: Boolean = false, outline: Boolean = writesOutline, swirl: Vec2f? = null, order: Int = 0, eyes: Boolean = false, emissive: Boolean = false, culled: Boolean = false,
+        glint: Int = 0, texture: SkeletalInstance.TextureOverride? = null, decal: Boolean = false, outline: Boolean = writesOutline, swirl: Vec2f? = null, scroll: Vec2f? = null, order: Int = 0, eyes: Boolean = false, emissive: Boolean = false, culled: Boolean = false,
     ) {
-        val draw = ModelDrawFeature.Draw(name, definition, pose?.poses() ?: emptyMap(), MMat4f(matrix).unsafe, tint ?: ChatColors.WHITE.rgb(), light, alpha, mode, overlay, glint, texture, decal, outline, swirl = swirl, order = order, eyes = eyes, emissive = emissive, culled = culled)
+        val draw = ModelDrawFeature.Draw(name, definition, pose?.poses() ?: emptyMap(), MMat4f(matrix).unsafe, tint ?: ChatColors.WHITE.rgb(), light, alpha, mode, overlay, glint, texture, decal, outline, swirl = swirl, scroll = scroll, order = order, eyes = eyes, emissive = emissive, culled = culled)
         val feature = if (translucent && !draw.separate) this.translucent else opaque
         feature.submit(draw)
     }

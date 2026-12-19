@@ -238,7 +238,7 @@ class FoxRenderer(renderer: EntitiesRenderer, entity: Fox) : QuadrupedRenderer<F
         val roll = entity.headRoll(state.partial)
         PetAnimations.Fox.animate(
             pose, state.baby, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed, state.age, state.ageScale,
-            roll, EntityAngles.lerp(state.partial, entity.oldCrouch, entity.crouch), entity.isSneaking, entity.isSleeping, entity.isSitting, entity.isPouncing,
+            roll, EntityAngles.lerp(state.partial, entity.oldCrouch, entity.crouch), entity.isCrouching, entity.isSleeping, entity.isSitting, entity.isPouncing,
             faceplanted = entity.isFaceplanted, faceplant = faceplant(model.mesh),
         )
         submitBase(model.name, model.mesh, pose, base)

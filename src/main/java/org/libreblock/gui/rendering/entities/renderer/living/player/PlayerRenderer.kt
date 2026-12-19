@@ -120,8 +120,10 @@ open class PlayerRenderer<E : PlayerEntity>(renderer: EntitiesRenderer, entity: 
         if (entity.gamemode == Gamemodes.SPECTATOR) {
             held.hide()
             worn.hide()
-        } else layers(state, base, pose, model.type == SkinModel.SLIM)
-        if (state.spinAttack && entity.gamemode != Gamemodes.SPECTATOR) {
+            return
+        }
+        layers(state, base, pose, model.type == SkinModel.SLIM)
+        if (state.spinAttack) {
             val spinPose = spinPose.apply {
                 reset()
                 this["box_0"].yaw = EntityRenderLogic.rad(PlayerMeshes.spinBoxAngle(state.age, 0))
@@ -129,14 +131,15 @@ open class PlayerRenderer<E : PlayerEntity>(renderer: EntitiesRenderer, entity: 
             }
             submit(SPIN_ATTACK_MODEL.name, SPIN_ATTACK_MODEL.mesh, spinPose, base, tint = org.libreblock.data.text.formatting.color.ChatColors.WHITE.rgb())
         }
+        submitStingers(base, pose)
     }
 
     /** Behaviors 42 and 156: armor and held items; a used spyglass is drawn at the head instead. */
     private fun layers(state: LivingRenderState, base: MMat4f, pose: ModelPose, slim: Boolean) {
         armor.submit(this, base, pose, state.baby)
         held.submit(entity, state, base) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm, if (slim) 0.5f else 0.0f) }
-        worn.submit(base, pose, state.baby, state.walkPosition)
-        submitStuck(base, pose)
+        submitArrows(base, pose)
+        worn.submit(base, pose, state.baby, state.headWalkPosition)
         shoulderParrot(state, base, entity.leftShoulderParrot, 0.4f)
         shoulderParrot(state, base, entity.rightShoulderParrot, -0.4f)
         val arm = input.using ?: return

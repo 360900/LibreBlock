@@ -57,8 +57,8 @@ abstract class ModelEntityRenderer<E : Entity>(renderer: EntitiesRenderer, entit
         translucent.commit()
     }
 
-    fun submit(name: ResourceLocation, definition: BlockEntityModel, pose: ModelPose?, matrix: MMat4f, tint: RGBColor = ChatColors.WHITE.rgb(), translucent: Boolean = false, light: LightLevel = packedLight, alpha: Float = 1.0f, mode: ModelDrawFeature.Mode = ModelDrawFeature.Mode.DRAW, glint: Int = 0, overlay: Int = OverlayTexture.NO_OVERLAY, dissolve: SkeletalInstance.TextureOverride? = null, scroll: Vec2f? = null, order: Int = 0, eyes: Boolean = false, emissive: Boolean = false) {
-        val draw = ModelDrawFeature.Draw(name, definition, pose?.poses() ?: emptyMap(), MMat4f(matrix).unsafe, tint, light, alpha, mode, overlay, glint, dissolve = dissolve, scroll = scroll, order = order, eyes = eyes, emissive = emissive)
+    fun submit(name: ResourceLocation, definition: BlockEntityModel, pose: ModelPose?, matrix: MMat4f, tint: RGBColor = ChatColors.WHITE.rgb(), translucent: Boolean = false, light: LightLevel = packedLight, alpha: Float = 1.0f, mode: ModelDrawFeature.Mode = ModelDrawFeature.Mode.DRAW, glint: Int = 0, overlay: Int = OverlayTexture.NO_OVERLAY, dissolve: SkeletalInstance.TextureOverride? = null, scroll: Vec2f? = null, order: Int = 0, eyes: Boolean = false, emissive: Boolean = false, culled: Boolean = false) {
+        val draw = ModelDrawFeature.Draw(name, definition, pose?.poses() ?: emptyMap(), MMat4f(matrix).unsafe, tint, light, alpha, mode, overlay, glint, dissolve = dissolve, scroll = scroll, order = order, eyes = eyes, emissive = emissive, culled = culled)
         val feature = if (translucent && !draw.separate) this.translucent else opaque
         feature.submit(draw)
     }

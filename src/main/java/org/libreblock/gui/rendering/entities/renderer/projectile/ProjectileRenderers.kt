@@ -47,7 +47,7 @@ class ArrowRenderer(renderer: EntitiesRenderer, entity: AbstractArrow) : ModelEn
         pose.reset()
         pose[EntityMesh.ROOT].roll += shakeRoll(entity.shake - partial)
         val model = model(entity)
-        submit(model.name, model.mesh, pose, MMat4f(base).apply { turn(this, entity.renderInfo.rotation.yaw, entity.renderInfo.rotation.pitch) })
+        submit(model.name, model.mesh, pose, MMat4f(base).apply { turn(this, entity.renderInfo.rotation.yaw, entity.renderInfo.rotation.pitch) }, culled = true)
     }
 
     companion object {

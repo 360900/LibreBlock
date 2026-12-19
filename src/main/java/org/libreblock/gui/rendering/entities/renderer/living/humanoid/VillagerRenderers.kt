@@ -83,7 +83,7 @@ class VillagerRenderer(renderer: EntitiesRenderer, entity: Villager) : LivingMod
         val model = if (state.baby) BABY else ADULT
         VillagerAnimation.villager(pose, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed, state.age, entity.unhappyTimer > 0)
         submitBase(model.name, model.mesh, pose, base)
-        worn.submit(base, pose, state.baby, state.walkPosition)
+        worn.submit(base, pose, state.baby, state.headWalkPosition)
         crossed.submit(entity, base, pose)
         if (state.invisible) return
         for (overlay in VillagerOverlays.overlays("villager", entity.villagerData, state.baby, VillagerOverlays.hats(renderer.context.environment.assets))) {
@@ -112,7 +112,7 @@ class WanderingTraderRenderer(renderer: EntitiesRenderer, entity: WanderingTrade
     override fun submit(state: LivingRenderState, base: MMat4f) {
         VillagerAnimation.villager(pose, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed, state.age, entity.unhappyTimer > 0)
         submitBase(MODEL.name, MODEL.mesh, pose, base)
-        worn.submit(base, pose, state.baby, state.walkPosition)
+        worn.submit(base, pose, state.baby, state.headWalkPosition)
         crossed.submit(entity, base, pose)
     }
 
@@ -140,7 +140,7 @@ class ZombieVillagerRenderer(renderer: EntitiesRenderer, entity: ZombieVillager)
         MobItems.poses(entity, input, state.mainArm)
         ZombieRenderer.zombie(pose, state, input, entity.isAggressive, !state.baby || entity.equipment[EquipmentSlots.MAIN_HAND] == null)
         submitBase(model.name, model.mesh, pose, base)
-        worn.submit(base, pose, state.baby, state.walkPosition)
+        worn.submit(base, pose, state.baby, state.headWalkPosition)
         wings.submit(this, base, state.baby, state.partial, state.crouching)
         held.submit(entity, state, base) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) }
         armor.submit(this, base, pose, state.baby)

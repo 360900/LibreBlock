@@ -117,15 +117,15 @@ abstract class AvatarRenderer<E : Avatar>(renderer: EntitiesRenderer, entity: E)
         model.set(mode?.let { pose.poses() }, MMat4f(base).unsafe, lightColor, packedOverlay, mode == ModelDrawFeature.Mode.OUTLINE, override.takeIf { wings }, Wings.glint(kept), EntityRenderLogic.baseAlpha(state.ghost))
     }
 
-    /** Behavior 32: the stuck arrows, then the stuck stingers, at stable placements seeded by the entity id. */
-    protected fun submitStuck(base: MMat4f, pose: ModelPose) {
-        stuck(base, pose, entity.arrowCount, false, ArrowRenderer.NORMAL)
-        stuck(base, pose, entity.stingerCount, true, STINGER)
-    }
+    /** The stuck arrows, at stable placements seeded by the entity id. */
+    protected fun submitArrows(base: MMat4f, pose: ModelPose) = stuck(base, pose, entity.arrowCount, false, ArrowRenderer.NORMAL)
+
+    /** The stuck stingers, the last layer, at stable placements seeded by the entity id. */
+    protected fun submitStingers(base: MMat4f, pose: ModelPose) = stuck(base, pose, entity.stingerCount, true, STINGER)
 
     private fun stuck(base: MMat4f, pose: ModelPose, count: Int, stinger: Boolean, model: Textured) {
         for (placement in PlayerMeshes.stuckPlacements(entity.id ?: 0, count, stinger)) {
-            submit(model.name, model.mesh, null, MMat4f(base).apply { PlayerMeshes.stuckTransform(this, pose[placement.part], placement) }, ChatColors.WHITE.rgb(), translucent = false)
+            submit(model.name, model.mesh, null, MMat4f(base).apply { PlayerMeshes.stuckTransform(this, pose[placement.part], placement) }, ChatColors.WHITE.rgb(), translucent = false, culled = true)
         }
     }
 

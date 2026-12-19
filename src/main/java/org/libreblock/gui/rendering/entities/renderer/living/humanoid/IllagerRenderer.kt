@@ -27,7 +27,6 @@ import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Factory
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Textured
-import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.lerp
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.rad
 import org.libreblock.gui.rendering.entities.model.code.HumanoidAnimation
 import org.libreblock.gui.rendering.entities.model.code.HumanoidAnimation.ArmPose
@@ -36,10 +35,7 @@ import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import kotlin.math.PI
 import kotlin.math.cos
-import kotlin.math.max
-import kotlin.math.pow
 import kotlin.math.sin
-import java.util.Random
 
 /** Behavior 53: illager poses and animation. */
 object IllagerAnimation {
@@ -136,12 +132,7 @@ object IllagerAnimation {
 /** Behaviors 52 to 54: pillager, vindicator, evoker and illusioner. */
 class IllagerRenderer<E : AbstractIllager>(renderer: EntitiesRenderer, entity: E, private val model: Textured, private val showHat: Boolean = false) : LivingModelRenderer<E>(renderer, entity) {
     private val pose = ModelPose(model.mesh)
-    private val illusionPrev = Array(4) { Vec3f.EMPTY }
-    private val illusionCurr = Array(4) { Vec3f.EMPTY }
-    private var illusionTicks = 0
     private var copies: Array<Vec3f>? = null
-    private var lastAge = -1
-    private val random = Random()
     private val layers = Array(if (entity is Illusioner) 4 else 1) { WornHead.Layer(this) to HeldItems.Layer(this) }
 
     private fun culling(base: AABB?) = base?.let { if (entity is Illusioner) AABB(it.min.x - 3.0, it.min.y, it.min.z - 3.0, it.max.x + 3.0, it.max.y, it.max.z + 3.0) else it }
@@ -149,27 +140,6 @@ class IllagerRenderer<E : AbstractIllager>(renderer: EntitiesRenderer, entity: E
     override fun cullingBox(partial: Float): AABB? = culling(super.cullingBox(partial))
 
     override val usesCullingBox get() = entity is Illusioner
-
-    private fun tickIllusions() {
-        if (entity !is Illusioner || !entity.isInvisible) return
-        if (illusionTicks > 0) illusionTicks--
-        if (entity.hurtTime == 1 || entity.age % 1200 == 0) {
-            illusionTicks = 3
-            for (i in 0 until 4) {
-                illusionPrev[i] = illusionCurr[i]
-                val n1 = random.nextInt(13)
-                val n2 = random.nextInt(6)
-                val n3 = random.nextInt(13)
-                illusionCurr[i] = Vec3f((-6 + n1) * 0.5f, max(0, n2 - 4).toFloat(), (-6 + n3) * 0.5f)
-            }
-        } else if (entity.hurtTime == org.libreblock.data.entities.entities.LivingEntity.HURT_DURATION - 1) {
-            illusionTicks = 3
-            for (i in 0 until 4) {
-                illusionPrev[i] = illusionCurr[i]
-                illusionCurr[i] = Vec3f.EMPTY
-            }
-        }
-    }
 
     /** other/gaps-14 Edge case 7: a name tag for each copy of an invisible illusioner. */
     override val copyOffsets get() = copies ?: super.copyOffsets
@@ -208,16 +178,12 @@ class IllagerRenderer<E : AbstractIllager>(renderer: EntitiesRenderer, entity: E
 
     private fun submitCopy(model: Textured, state: LivingRenderState, index: Int, base: MMat4f) {
         val (worn, held) = layers[index]
-        worn.submit(base, pose, state.baby, state.walkPosition)
+        worn.submit(base, pose, state.baby, state.headWalkPosition)
         if (drawsHeld()) held.submit(entity, state, base) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) } else held.hide()
         submit(model.name, model.mesh, pose, base, translucent = false)
     }
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
-        if (entity is Illusioner && entity.age != lastAge) {
-            lastAge = entity.age
-            tickIllusions()
-        }
         IllagerAnimation.animate(pose, state, armPose(), MobItems.mainHandEmpty(entity), HumanoidAnimation.crossbowCharge(entity), showHat)
         if (entity is Illusioner) {
             copies = null
@@ -229,11 +195,11 @@ class IllagerRenderer<E : AbstractIllager>(renderer: EntitiesRenderer, entity: E
                 submitCopy(model, state, 0, base)
             } else {
                 val copies = Array(4) { Vec3f.EMPTY }
-                val k = if (illusionTicks == 0) 0.0f else ((illusionTicks - state.partial) / 3.0f).coerceAtLeast(0.0f).pow(0.25f)
+                val offsets = entity.illusionOffsets(state.partial)
                 for (i in 0 until 4) {
-                    val ox = lerp(k, illusionCurr[i].x, illusionPrev[i].x) + cos(i + state.age * 0.5f) * 0.025f
-                    val oy = lerp(k, illusionCurr[i].y, illusionPrev[i].y) + cos(i + state.age * 0.75f) * 0.0125f
-                    val oz = lerp(k, illusionCurr[i].z, illusionPrev[i].z) + cos(i + state.age * 0.7f) * 0.025f
+                    val ox = offsets[i].x.toFloat() + cos(i + state.age * 0.5f) * 0.025f
+                    val oy = offsets[i].y.toFloat() + cos(i + state.age * 0.75f) * 0.0125f
+                    val oz = offsets[i].z.toFloat() + cos(i + state.age * 0.7f) * 0.025f
                     copies[i] = Vec3f(ox, oy, oz)
                     // Copy and tag share the entity frame, before the body's turn, scale and axis flips.
                     val shift = matrix.unsafe * Vec4f(ox, oy, oz, 0.0f)
@@ -249,7 +215,7 @@ class IllagerRenderer<E : AbstractIllager>(renderer: EntitiesRenderer, entity: E
             return
         }
         val (worn, held) = layers[0]
-        worn.submit(base, pose, state.baby, state.walkPosition)
+        worn.submit(base, pose, state.baby, state.headWalkPosition)
         if (drawsHeld()) held.submit(entity, state, base) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) } else held.hide()
         submitBase(model.name, model.mesh, pose, base)
     }

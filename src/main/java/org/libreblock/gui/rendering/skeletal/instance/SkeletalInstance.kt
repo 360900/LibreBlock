@@ -102,7 +102,7 @@ class SkeletalInstance(
             swirl != null -> context.system.set(ADDITIVE)
             glint and ItemGlint.OVERLAY != 0 -> context.system.reset(faceCulling = false, blending = true, sourceRGB = BlendingFunctions.SOURCE_COLOR, destinationRGB = BlendingFunctions.ONE, sourceAlpha = BlendingFunctions.ZERO, destinationAlpha = BlendingFunctions.ONE, depth = DepthFunctions.EQUAL, depthMask = false)
             decal -> context.system.reset(faceCulling = false, blending = blending, depth = DepthFunctions.EQUAL, depthMask = false)
-            else -> context.system.set(if (culled && !blending) CULLED else settings(blending))
+            else -> context.system.set(settings(blending, culled))
         }
         val shader = if (swirl != null) context.skeletal.swirlShader else context.skeletal.lightmapShader
         shader.use()
@@ -189,10 +189,17 @@ class SkeletalInstance(
         /** The eyes render type: translucent blend, back faces culled. */
         val EYES = DefaultSettings.TRANSLUCENT.copy(faceCulling = true)
 
+        /** Translucent blend with back faces culled: ghost bodies and other culled translucent draws. */
+        val TRANSLUCENT_CULLED = DefaultSettings.TRANSLUCENT.copy(faceCulling = true)
+
         /** The energy swirl's additive blend adds both color and alpha. */
         val ADDITIVE = RenderSettings(blending = true, sourceRGB = BlendingFunctions.ONE, destinationRGB = BlendingFunctions.ONE, sourceAlpha = BlendingFunctions.ONE, destinationAlpha = BlendingFunctions.ONE, faceCulling = false)
 
-        fun settings(blending: Boolean) = if (blending) TRANSLUCENT else OPAQUE
+        fun settings(blending: Boolean, culled: Boolean = false) = when {
+            !culled -> if (blending) TRANSLUCENT else OPAQUE
+            blending -> TRANSLUCENT_CULLED
+            else -> CULLED
+        }
 
         /** The texture matrix translating the texture coordinate by [offset], identity without one. */
         fun swirlMatrix(offset: Vec2f?): Mat4f {

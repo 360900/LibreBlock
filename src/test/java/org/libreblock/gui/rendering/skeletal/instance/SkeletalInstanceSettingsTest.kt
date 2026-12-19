@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.skeletal.instance
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.libreblock.gui.rendering.glint.ItemGlint
@@ -58,6 +59,15 @@ class SkeletalInstanceSettingsTest {
         assertFalse(settings.blending)
         assertFalse(settings.faceCulling)
         assertTrue(settings.depthMask)
+    }
+
+    @Test
+    fun `culled draws cull back faces, blended or not`() {
+        assertSame(SkeletalInstance.TRANSLUCENT_CULLED, SkeletalInstance.settings(true, culled = true))
+        assertTrue(SkeletalInstance.settings(true, culled = true).faceCulling)
+        assertTrue(SkeletalInstance.settings(true, culled = true).blending)
+        assertTrue(SkeletalInstance.settings(false, culled = true).faceCulling)
+        assertFalse(SkeletalInstance.settings(false, culled = true).blending)
     }
 
     @Test

@@ -21,6 +21,7 @@ import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Textured
+import org.libreblock.gui.rendering.textures.atlas.MissingTexture
 import org.libreblock.gui.rendering.textures.atlas.TextureMetadataParser
 import org.libreblock.gui.rendering.textures.atlas.VillagerHat
 import java.util.Collections
@@ -35,6 +36,7 @@ object VillagerOverlays {
     val LEVELS = listOf("stone", "iron", "gold", "emerald", "diamond")
     const val NONE = "none"
     const val NITWIT = "nitwit"
+    const val MISSING = "missingno"
 
     enum class Hat { NONE, PARTIAL, FULL }
 
@@ -85,19 +87,21 @@ object VillagerOverlays {
         cache.computeIfAbsent(texture) { hat(assets, it) }
     }
 
-    private fun ResourceLocation?.known(names: List<String>) = this?.takeIf { it.namespace == Namespaces.MINECRAFT && it.path in names }?.path
+    private fun ResourceLocation.known(names: List<String>) = if (namespace == Namespaces.MINECRAFT && path in names) path else MISSING
+
+    private fun hat(name: String, texture: String, hat: (String) -> Hat) = if (name == MISSING) Hat.NONE else hat(texture)
 
     /** The type overlay uses the no-hat model unless the profession hat is none, or partial while the type hat is not full. */
     fun noHat(profession: Hat, type: Hat) = !(profession == Hat.NONE || (profession == Hat.PARTIAL && type != Hat.FULL))
 
-    /** The overlays to draw in order; unregistered types and professions draw nothing (their texture would be the missing texture). */
+    /** The overlays to draw in order; an unregistered type or profession draws the missing texture ([MISSING]) with hat none. */
     fun overlays(prefix: String, type: ResourceLocation?, profession: ResourceLocation?, level: Int, baby: Boolean, hat: (String) -> Hat = UNKNOWN_HAT): List<Overlay> {
         val overlays = ArrayList<Overlay>(3)
-        val typeName = type.known(TYPES)
-        val professionName = profession.known(PROFESSIONS)
+        val typeName = type?.known(TYPES)
+        val professionName = profession?.takeUnless { it.namespace == Namespaces.MINECRAFT && it.path == NONE }?.known(PROFESSIONS)
         if (typeName != null) {
-            val professionHat = professionName?.let { hat("$prefix/profession/$it") } ?: Hat.NONE
-            val noHat = noHat(professionHat, hat("$prefix/type/$typeName"))
+            val professionHat = professionName?.let { hat(it, "$prefix/profession/$it", hat) } ?: Hat.NONE
+            val noHat = noHat(professionHat, hat(typeName, "$prefix/type/$typeName", hat))
             overlays += Overlay(if (baby) "$prefix/baby/$typeName" else "$prefix/type/$typeName", noHat)
         }
         if (baby || professionName == null) return overlays
@@ -115,15 +119,17 @@ object VillagerOverlays {
         init {
             val adultNoHat = HumanoidMeshes.noHat(adult)
             val babyNoHat = HumanoidMeshes.noHat(baby)
-            for (type in TYPES) {
-                models[Overlay("$prefix/type/$type")] = Textured(key, adult, "$prefix/type/$type")
-                models[Overlay("$prefix/type/$type", true)] = Textured("${key}_no_hat", adultNoHat, "$prefix/type/$type")
-                models[Overlay("$prefix/baby/$type")] = Textured("baby_$key", baby, "$prefix/baby/$type")
-                models[Overlay("$prefix/baby/$type", true)] = Textured("baby_${key}_no_hat", babyNoHat, "$prefix/baby/$type")
+            for (type in TYPES + MISSING) {
+                models[Overlay("$prefix/type/$type")] = textured(key, adult, "$prefix/type/$type")
+                models[Overlay("$prefix/type/$type", true)] = textured("${key}_no_hat", adultNoHat, "$prefix/type/$type")
+                models[Overlay("$prefix/baby/$type")] = textured("baby_$key", baby, "$prefix/baby/$type")
+                models[Overlay("$prefix/baby/$type", true)] = textured("baby_${key}_no_hat", babyNoHat, "$prefix/baby/$type")
             }
-            for (profession in PROFESSIONS) models[Overlay("$prefix/profession/$profession")] = Textured(key, adult, "$prefix/profession/$profession")
+            for (profession in PROFESSIONS + MISSING) models[Overlay("$prefix/profession/$profession")] = textured(key, adult, "$prefix/profession/$profession")
             for (level in LEVELS) models[Overlay("$prefix/profession_level/$level")] = Textured(key, adult, "$prefix/profession_level/$level")
         }
+
+        private fun textured(model: String, mesh: BlockEntityModel, texture: String) = if (texture.endsWith("/$MISSING")) Textured(model, mesh, texture, MissingTexture.ID) else Textured(model, mesh, texture)
 
         val all: Collection<Textured> get() = models.values
 

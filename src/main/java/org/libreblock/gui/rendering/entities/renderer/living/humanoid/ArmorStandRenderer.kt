@@ -98,7 +98,7 @@ class ArmorStandRenderer(renderer: EntitiesRenderer, entity: ArmorStand) : Livin
         armor.submit(this, base, pose, isSmall)
         held.submit(entity, state, base, false) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) }
         wings.submit(this, base, isSmall, state.partial, state.crouching)
-        worn.submit(base, pose, false, state.walkPosition)
+        worn.submit(base, pose, false, state.headWalkPosition)
     }
 
     companion object {

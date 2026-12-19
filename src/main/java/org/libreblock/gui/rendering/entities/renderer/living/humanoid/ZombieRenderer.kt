@@ -66,7 +66,7 @@ class ZombieRenderer<E : Zombie>(renderer: EntitiesRenderer, entity: E, private 
         val model = if (state.baby) skin.baby else skin.adult
         animate(pose, state)
         submitBase(model.name, model.mesh, pose, base)
-        worn.submit(base, pose, state.baby, state.walkPosition)
+        worn.submit(base, pose, state.baby, state.headWalkPosition)
         wings.submit(this, base, state.baby, state.partial, state.crouching)
         held.submit(entity, state, base) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) }
         armor.submit(this, base, pose, state.baby)
