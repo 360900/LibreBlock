@@ -46,6 +46,7 @@ class WeightedBlockRender(
     }
 
     override val translucent = models.any { it.model.translucent }
+    override val cutout = models.any { it.model.cutout }
     override val ambientOcclusion get() = models.first().model.ambientOcclusion
 
     /** Picks an entry with one bounded draw of [random], which must already be seeded with the position seed */

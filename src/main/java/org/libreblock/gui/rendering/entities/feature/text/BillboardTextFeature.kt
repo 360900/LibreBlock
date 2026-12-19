@@ -39,6 +39,7 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 import org.libreblock.gui.rendering.sky.SkyRenderer
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.DepthFunctions
+import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.util.mesh.Mesh
 
 /**
@@ -218,16 +219,7 @@ open class BillboardTextFeature(
             val seeThrough = seeThrough
             val context = renderer.renderer.context
             if (opaque) context.renderer[SkyRenderer]?.prepareSolidText()
-            context.system.reset(
-                blending = true,
-                sourceRGB = BlendingFunctions.SOURCE_ALPHA,
-                destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA,
-                sourceAlpha = BlendingFunctions.ONE,
-                destinationAlpha = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA,
-                depth = if (seeThrough) DepthFunctions.ALWAYS else DepthFunctions.GREATER_OR_EQUAL,
-                depthMask = !seeThrough,
-                faceCulling = false,
-            )
+            context.system.set(settings(seeThrough))
             val shader = renderer.renderer.features.text.shader
             shader.use()
             shader.tint = if (seeThrough) ChatColors.WHITE.rgb() else renderer.renderer.context.light.map.buffer[light(opaque).index]
@@ -244,6 +236,12 @@ open class BillboardTextFeature(
     }
 
     companion object {
+        private val WORLD = RenderSettings(blending = true, sourceRGB = BlendingFunctions.SOURCE_ALPHA, destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, sourceAlpha = BlendingFunctions.ONE, destinationAlpha = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA)
+        private val SEE_THROUGH = WORLD.copy(depth = DepthFunctions.ALWAYS, depthMask = false)
+
+        /** The text pipelines: translucent blend with back faces culled; see-through text passes every depth without writing it. */
+        fun settings(seeThrough: Boolean) = if (seeThrough) SEE_THROUGH else WORLD
+
         /** rendering/text 30 and 32: the background rectangle, then the glyphs, in the draw colour white with [alpha], in text units from the pen; returns the text width. */
         fun render(font: FontManager, text: ChatComponent, alpha: Int, background: Int, consumer: CharVertexConsumer): Float {
             val properties = NAME_PROPERTIES.copy(fallbackColor = RGBAColor(0xFF, 0xFF, 0xFF, alpha))

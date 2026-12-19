@@ -41,7 +41,7 @@ class BillboardTextMeshBuilder(context: RenderContext, val scale: Float = SCALE)
         addVertex(end.x + bottomShift, end.y, uvEnd.x, uvEnd.y, texture, tint)
         addVertex(end.x + topShift, start.y, uvEnd.x, uvStart.y, texture, tint)
 
-        addIndexQuad()
+        addIndexQuad(false, true)
     }
 
     inline fun addVertex(x: Float, y: Float, tint: RGBAColor) = data.add(
@@ -57,7 +57,7 @@ class BillboardTextMeshBuilder(context: RenderContext, val scale: Float = SCALE)
         addVertex(end.x, end.y, tint)
         addVertex(end.x, start.y, tint)
 
-        addIndexQuad()
+        addIndexQuad(false, true)
     }
 
 

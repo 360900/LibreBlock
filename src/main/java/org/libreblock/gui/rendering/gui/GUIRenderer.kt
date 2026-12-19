@@ -53,6 +53,7 @@ import org.libreblock.gui.rendering.input.InputHandler
 import org.libreblock.gui.rendering.renderer.drawable.Drawable
 import org.libreblock.gui.rendering.renderer.renderer.AsyncRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
+import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.window.CursorModes
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
@@ -233,15 +234,7 @@ class GUIRenderer(
     fun onFontsChanged() = updateResolution()
 
     fun setup() {
-        context.system.reset(
-            blending = true,
-            depthTest = false,
-            sourceRGB = GuiBlend.NORMAL.sourceRGB,
-            destinationRGB = GuiBlend.NORMAL.destinationRGB,
-            sourceAlpha = GuiBlend.NORMAL.sourceAlpha,
-            destinationAlpha = GuiBlend.NORMAL.destinationAlpha,
-            faceCulling = false,
-        )
+        context.system.set(SETTINGS)
         context.textures.font.flush()
         shader.use()
         // glyph pages added to a new array since the last frame
@@ -435,6 +428,16 @@ class GUIRenderer(
     }
 
     companion object : RendererBuilder<GUIRenderer> {
+        /** The GUI pipelines: no depth, translucent blend, no face culling, so mirrored quads draw in either winding. */
+        val SETTINGS = RenderSettings(
+            blending = true,
+            depthTest = false,
+            sourceRGB = GuiBlend.NORMAL.sourceRGB,
+            destinationRGB = GuiBlend.NORMAL.destinationRGB,
+            sourceAlpha = GuiBlend.NORMAL.sourceAlpha,
+            destinationAlpha = GuiBlend.NORMAL.destinationAlpha,
+            faceCulling = false,
+        )
 
         override fun build(context: RenderContext): GUIRenderer {
             return GUIRenderer(context)

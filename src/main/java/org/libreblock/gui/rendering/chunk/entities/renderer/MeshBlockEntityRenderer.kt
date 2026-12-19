@@ -137,9 +137,9 @@ abstract class MeshBlockEntityRenderer<E : BlockEntity>(
         drawMesh(mesh, matrix, light)
     }
 
-    protected fun drawBlock(mesh: Mesh, matrix: Mat4f, light: LightLevel, settings: RenderSettings) {
+    protected fun drawBlock(mesh: Mesh, matrix: Mat4f, light: LightLevel, settings: RenderSettings, cutout: Float) {
         context.system.set(settings)
-        drawMesh(mesh, matrix, light)
+        drawMesh(mesh, matrix, light, cutout)
     }
 
     /** Draws [item] with the item shader: blended only with a translucent layer, its light raised by each quad's emission and, for resolved models, shaded by the level lights. */
@@ -155,12 +155,14 @@ abstract class MeshBlockEntityRenderer<E : BlockEntity>(
         EndCubeRenderer.drawItems(context, matrix, item.endCubes)
     }
 
-    private fun drawMesh(mesh: Mesh, matrix: Mat4f, light: LightLevel) {
+    private fun drawMesh(mesh: Mesh, matrix: Mat4f, light: LightLevel, cutout: Float = 0.0f) {
         val shader = system.block
         shader.use()
+        shader.cutout = cutout
         shader.matrix = matrix
         shader.tint = system.color(light)
         mesh.draw()
+        shader.cutout = 0.0f
     }
 
     /** Moving-block mesh for [state] at its [lookup] position; the biome is sampled at [biomePosition] (source for moving pistons). */

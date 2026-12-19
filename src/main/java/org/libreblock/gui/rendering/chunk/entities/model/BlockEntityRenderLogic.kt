@@ -654,6 +654,13 @@ object BlockEntityRenderLogic {
     /** The moving block pipeline of a drawn state (rendering/shaders-core 26): translucent blending for translucent models, else none; both cull and write depth. */
     fun pistonSettings(model: BlockRender?) = if (model?.translucent == true) DefaultSettings.TRANSLUCENT else DefaultSettings.OPAQUE
 
+    /** The alpha below which the moving block pipeline of a drawn state discards: 0.1 when translucent, 0.5 when cutout, none when solid. */
+    fun pistonCutout(model: BlockRender?) = when {
+        model?.translucent == true -> 0.1f
+        model?.cutout == true -> 0.5f
+        else -> 0.0f
+    }
+
     // copper golem statues
 
     fun golemAngle(facing: Directions) = Math.toRadians(-chestFacingY(facing.inverted).toDouble()).toFloat()

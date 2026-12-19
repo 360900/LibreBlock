@@ -33,7 +33,7 @@ import kotlin.time.TimeSource.Monotonic.ValueTimeMark
  * holds another state at its block position; lit and tinted at the block containing its X, bounding box top and Z, model parts seeded by its start position.
  */
 class FallingBlockEntityRenderer(renderer: EntitiesRenderer, entity: FallingBlockEntity) : EntityRenderer<FallingBlockEntity>(renderer, entity) {
-    val block = BlockFeature(this, null).register()
+    val block = BlockFeature(this, null).apply { moving = true }.register()
     override val showsName get() = block.state != null
 
     override fun update(time: ValueTimeMark, delta: Duration) {

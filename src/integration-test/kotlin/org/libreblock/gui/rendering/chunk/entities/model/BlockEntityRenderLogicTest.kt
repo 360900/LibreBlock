@@ -254,6 +254,13 @@ class BlockEntityRenderLogicTest {
         assertEquals(translucent.destinationRGB, BlendingFunctions.ONE_MINUS_SOURCE_ALPHA)
     }
 
+    fun `moving block cutouts`() {
+        assertEquals(BlockEntityRenderLogic.pistonCutout(null), 0.0f)
+        assertEquals(BlockEntityRenderLogic.pistonCutout(model(TextureTransparencies.OPAQUE)), 0.0f)
+        assertEquals(BlockEntityRenderLogic.pistonCutout(model(TextureTransparencies.OPAQUE, TextureTransparencies.TRANSPARENT)), 0.5f)
+        assertEquals(BlockEntityRenderLogic.pistonCutout(model(TextureTransparencies.TRANSPARENT, TextureTransparencies.TRANSLUCENT)), 0.1f)
+    }
+
     fun `structure colors and cell bounds`() {
         assertEquals(BlockEntityRenderLogic.structureTint(BlockEntityRenderLogic.STRUCTURE_ORIGIN_EDGES[0]) and 0xFFFFFF, 0xE56A6A)
         assertEquals(BlockEntityRenderLogic.structureTint(BlockEntityRenderLogic.STRUCTURE_ORIGIN_EDGES[1]) and 0xFFFFFF, 0x6AE56A)

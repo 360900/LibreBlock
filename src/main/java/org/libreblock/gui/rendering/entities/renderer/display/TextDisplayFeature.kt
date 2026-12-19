@@ -165,7 +165,6 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(rend
             polygonOffset = !seeThrough,
             polygonOffsetFactor = POLYGON_OFFSET_FACTOR,
             polygonOffsetUnit = POLYGON_OFFSET_UNIT,
-            faceCulling = false,
         )
 
         /** The lines of [text] split at [width] by the font, each in visual order, joined by line feeds. */

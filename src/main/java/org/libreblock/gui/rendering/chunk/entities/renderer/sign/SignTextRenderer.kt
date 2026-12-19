@@ -38,6 +38,7 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 import org.libreblock.gui.rendering.sky.SkyRenderer
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
+import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.Mesh
 
@@ -81,10 +82,10 @@ class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBl
         context.renderer[SkyRenderer]?.prepareSolidText()
         system.text.use()
         if (outlines.isNotEmpty()) {
-            context.system.reset(blending = true, faceCulling = false, sourceRGB = BlendingFunctions.SOURCE_ALPHA, destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, destinationAlpha = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA)
+            context.system.set(OUTLINE)
             for (mesh in outlines) mesh.draw()
         }
-        context.system.reset(blending = true, faceCulling = false, sourceRGB = BlendingFunctions.SOURCE_ALPHA, destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, destinationAlpha = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, polygonOffset = true, polygonOffsetFactor = 1.0f, polygonOffsetUnit = 10.0f)
+        context.system.set(TEXT)
         for (mesh in texts) mesh.draw()
         context.system.reset()
     }
@@ -166,6 +167,10 @@ class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBl
     }
 
     companion object {
+        /** The outline pass of glowing text, then the polygon offset text pass: translucent blend with back faces culled. */
+        val OUTLINE = RenderSettings(blending = true, sourceRGB = BlendingFunctions.SOURCE_ALPHA, destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, destinationAlpha = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA)
+        val TEXT = OUTLINE.copy(polygonOffset = true, polygonOffsetFactor = 1.0f, polygonOffsetUnit = 10.0f)
+
         /** No vertical char spacing: the glyphs start at the line's Y (behavior 31) and fit the 9 and 10 pixel line heights. */
         val PROPERTIES = TextRenderProperties(charSpacing = CharSpacing.VERTICAL, shadow = false, allowNewLine = false)
 

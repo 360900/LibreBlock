@@ -25,6 +25,7 @@ import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.entities.feature.DrawableEntityRenderFeature
 import org.libreblock.gui.rendering.entities.feature.OutlinedFeature
 import org.libreblock.gui.rendering.entities.renderer.living.player.AvatarRenderer
+import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerMesh
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerModelMeshBuilder.Companion.BASE_BIT
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerModelMeshBuilder.Companion.EARS_BIT
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerModelMeshBuilder.Companion.WINGS_BIT
@@ -33,6 +34,7 @@ import org.libreblock.gui.rendering.light.CardinalLights
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalModel
 import org.libreblock.gui.rendering.skeletal.baked.SkeletalModelStates
 import org.libreblock.gui.rendering.system.base.settings.DefaultSettings
+import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 
 /** The avatar body drawn with the dynamic skin and cape (rendering/entity-models behaviors 30 to 33, rendering/skins-capes section 5); translucent. */
@@ -82,7 +84,8 @@ class PlayerModel(
         instance.matrix.set(frame.matrix)
         instance.updateModel(definition, frame.poses)
         if (frame.outline) return
-        if (frame.alpha < 1.0f) manager.context.system.set(GHOST) else manager.context.system.reset(faceCulling = false, blending = true)
+        val settings = if (frame.alpha < 1.0f) GHOST else BODY
+        manager.context.system.set(settings)
         shader.use()
         shader.alpha = frame.alpha
         shader.texture = skin?.texture?.shaderId ?: debug
@@ -93,7 +96,13 @@ class PlayerModel(
         shader.wingsGlint = frame.glint
         manager.context.session?.world?.dimension?.let { shader.lights = CardinalLights.of(it) }
         manager.upload(instance)
-        instance.model.mesh.draw()
+        val mesh = instance.model.mesh
+        if (frame.mask and EARS_BIT == 0 || mesh !is PlayerMesh) return mesh.draw()
+        mesh.drawBody()
+        manager.context.system.set(ears(settings))
+        mesh.drawEars()
+        manager.context.system.set(settings)
+        mesh.drawLayers()
     }
 
     override fun unload() {
@@ -104,6 +113,15 @@ class PlayerModel(
     companion object {
         /** Behavior 14: the ghost body uses the entity translucent cull pipeline (rendering/shaders-core, translucent blend, culling on). */
         val GHOST = DefaultSettings.TRANSLUCENT.copy(faceCulling = true)
+
+        /** The body pipeline: blended without culling. */
+        val BODY = RenderSettings(blending = true, faceCulling = false)
+
+        /** The extra ears, drawn after the body and before the cape in the entity solid pipeline: no blending, culling on. */
+        val EARS = DefaultSettings.OPAQUE
+
+        /** The pipeline of the extra ears under the body's [settings]: solid, or the ghost pipeline on a translucent ghost body. */
+        fun ears(settings: RenderSettings) = if (settings === GHOST) GHOST else EARS
 
         /**
          * The shown render parts: a spectator only shows its head and hat; the cape needs a cape texture, visibility and no wings layer; the ears

@@ -61,7 +61,7 @@ class SkeletalInstanceSettingsTest {
     }
 
     @Test
-    fun `energy swirl adds its colour and keeps the coverage alpha`() {
+    fun `energy swirl adds its colour and its alpha`() {
         val settings = SkeletalInstance.ADDITIVE
         assertTrue(settings.blending)
         assertFalse(settings.faceCulling)
@@ -70,7 +70,7 @@ class SkeletalInstanceSettingsTest {
         assertEquals(DepthFunctions.GREATER_OR_EQUAL, settings.depth)
         assertEquals(BlendingFunctions.ONE, settings.sourceRGB)
         assertEquals(BlendingFunctions.ONE, settings.destinationRGB)
-        assertEquals(BlendingFunctions.ZERO, settings.sourceAlpha)
+        assertEquals(BlendingFunctions.ONE, settings.sourceAlpha)
         assertEquals(BlendingFunctions.ONE, settings.destinationAlpha)
     }
 

@@ -15,18 +15,23 @@ package org.libreblock.gui.rendering.entities.renderer.living.player
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kutil.collections.primitive.floats.HeapFloatList
 import org.libreblock.data.entities.entities.player.SkinParts
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.models.block.element.FaceVertexData
 import org.libreblock.gui.rendering.skeletal.mesh.AbstractSkeletalMeshBuilder
 import org.libreblock.gui.rendering.skeletal.mesh.SkeletalMeshUtil
 import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
+import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadConsumer.Companion.iterate
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
 import org.libreblock.gui.rendering.util.mesh.uv.array.UnpackedUVArray
 
 open class PlayerModelMeshBuilder(context: RenderContext) : AbstractSkeletalMeshBuilder(context, PlayerMeshStruct, 1) {
+    /** The vertices of the extra ears and of the cape and elytra, appended after the other parts on [bake] so each forms its own element range. */
+    private var ears: HeapFloatList? = null
+    private var layers: HeapFloatList? = null
 
     inline fun addVertex(x: Float, y: Float, z: Float, u: Float, v: Float, partTransformNormal: Float) = data.add(
         x, y, z,
@@ -44,9 +49,42 @@ open class PlayerModelMeshBuilder(context: RenderContext) : AbstractSkeletalMesh
         val part = part(path)
         val partTransformNormal = ((part shl 19) or (transform shl 12) or SkeletalMeshUtil.encodeNormal(normal)).buffer()
 
-        // TODO: verify render order
+        val deferred = when {
+            part == EARS -> ears ?: HeapFloatList().also { ears = it }
+            cape(part) -> layers ?: HeapFloatList().also { layers = it }
+            else -> null
+        }
+        if (deferred != null) {
+            iterate {
+                val position = it * Vec3f.LENGTH
+                val coordinates = it * Vec2f.LENGTH
+                deferred.add(positions[position + 0], positions[position + 1], positions[position + 2], uv.raw[coordinates + 0], uv.raw[coordinates + 1], partTransformNormal)
+            }
+            return
+        }
+
         iterate { addVertex(positions, it * Vec3f.LENGTH, uv, it * Vec2f.LENGTH, partTransformNormal) }
         addIndexQuad()
+    }
+
+    /** Appends the quads of [vertices] after the parts added so far and returns the first index of their range. */
+    private fun append(vertices: HeapFloatList?): Int {
+        val first = index.size
+        if (vertices == null) return first
+        val quad = PrimitiveTypes.QUAD.vertices * struct.floats
+        for (offset in 0 until vertices.size step quad) {
+            for (float in offset until offset + quad) data.add(vertices[float])
+            addIndexQuad()
+        }
+        return first
+    }
+
+    override fun bake(): PlayerMesh {
+        val ears = append(this.ears)
+        val layers = append(this.layers)
+        this.ears = null
+        this.layers = null
+        return PlayerMesh(createVertexBuffer(), ears, layers)
     }
 
     companion object {

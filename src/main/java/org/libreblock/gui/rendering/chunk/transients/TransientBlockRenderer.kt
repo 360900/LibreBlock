@@ -75,10 +75,12 @@ class TransientBlockRenderer(override val context: RenderContext) : WorldRendere
                 used += Triple(state, entry.biome, entry.position)
                 val mesh = mesh(state, entry.biome, entry.position) ?: continue
                 context.system.set(BlockEntityRenderLogic.pistonSettings(state.block.model ?: state.model))
+                shader.cutout = BlockEntityRenderLogic.pistonCutout(state.block.model ?: state.model)
                 shader.matrix = MMat4f().apply { translateAssign(system.camera(entry.position)) }.unsafe
                 shader.tint = system.color(BlockEntityRenderLogic.pistonLight(entry.position, system::light))
                 mesh.draw()
             }
+            shader.cutout = 0.0f
         }
         val iterator = meshes.entries.iterator()
         while (iterator.hasNext()) {

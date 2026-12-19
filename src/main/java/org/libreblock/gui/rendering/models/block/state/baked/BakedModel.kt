@@ -42,6 +42,8 @@ class BakedModel(
 ) : BlockRender {
     override val translucent = faces.any { group -> group.any { it.transparency == TextureTransparencies.TRANSLUCENT } } ||
         culled.any { group -> group.any { it.transparency == TextureTransparencies.TRANSLUCENT } }
+    override val cutout = faces.any { group -> group.any { it.transparency == TextureTransparencies.TRANSPARENT } } ||
+        culled.any { group -> group.any { it.transparency == TextureTransparencies.TRANSPARENT } }
 
     init {
         if (faces.size != Directions.SIZE) throw IllegalArgumentException()

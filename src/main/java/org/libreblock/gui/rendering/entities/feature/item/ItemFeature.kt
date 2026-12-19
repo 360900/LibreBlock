@@ -96,6 +96,7 @@ open class ItemFeature(
     private var endCubes: List<EndCubePass> = emptyList()
     private var outlineMesh: Mesh? = null
     private var outlineKey: List<Any?>? = null
+    private var culled = false
 
     override val layer get() = if (translucent) EntityLayer.Translucent else EntityLayer.Opaque
     override val run get() = if (translucent) 1 else 0
@@ -148,6 +149,7 @@ open class ItemFeature(
         translucent = true
         endCubes = emptyList()
         clearOutline()
+        culled = false
         val consumer = mesh.glint(model.glint(stack, session.tags))
         val tint = renderer.renderer.context.tints.getItemTint(stack, renderer.entity as? LivingEntity)
 
@@ -171,6 +173,7 @@ open class ItemFeature(
         val mesh = BlockMeshBuilder(context, emission = true)
         resolved = true
         translucent = translucent(state)
+        culled = culled(state)
         val bounds = state.bounds()
         minY = bounds.minY
         val amount = if (many) ItemCluster.amount(stack.count) else 1
@@ -191,7 +194,7 @@ open class ItemFeature(
     }
 
     override fun draw(mesh: Mesh) {
-        renderer.renderer.context.system.set(layer.settings)
+        renderer.renderer.context.system.set(settings(translucent, culled))
         val shader = renderer.renderer.features.block.item
         shader.use()
         shader.matrix = if (zOffset) {
@@ -208,7 +211,7 @@ open class ItemFeature(
     override fun drawOutline(shader: OutlineBlockShader) {
         val mesh = mesh?.takeIf { it.state == MeshStates.LOADED } ?: return
         shader.matrix = matrix.unsafe
-        renderer.renderer.context.system[RenderingCapabilities.FACE_CULLING] = layer.settings.faceCulling
+        renderer.renderer.context.system[RenderingCapabilities.FACE_CULLING] = settings(translucent, culled).faceCulling
         mesh.draw()
         if (endCubes.isEmpty()) return
         val context = renderer.renderer.context
@@ -271,6 +274,18 @@ open class ItemFeature(
 
         /** A mesh with a translucent layer is sorted and blended; special models keep the translucent layer. */
         fun translucent(state: ItemRenderState) = state.layers.any { it.renderType == ItemLayerRenderType.TRANSLUCENT || it.special != null }
+
+        /** The item pipelines cull back faces; special models keep their own render types, drawn without culling. */
+        fun culled(state: ItemRenderState) = state.layers.none { it.special != null }
+
+        private val CULLED_OPAQUE by lazy { EntityLayer.Opaque.settings.copy(faceCulling = true) }
+        private val CULLED_TRANSLUCENT by lazy { EntityLayer.Translucent.settings.copy(faceCulling = true) }
+
+        fun settings(translucent: Boolean, culled: Boolean) = when {
+            !culled -> if (translucent) EntityLayer.Translucent.settings else EntityLayer.Opaque.settings
+            translucent -> CULLED_TRANSLUCENT
+            else -> CULLED_OPAQUE
+        }
 
         /** Held and worn items of a living entity add the display context index to the entity id. */
         fun seed(id: Int?, living: Boolean, context: DisplayContext) = (id ?: 0) + if (living) context.index else 0

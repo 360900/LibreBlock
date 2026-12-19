@@ -37,4 +37,5 @@ open class BlockShader(
     var matrix: Mat4f by uniform("uMatrix", Mat4f())
     override var tint by uniform("uTintColor", ChatColors.WHITE.rgb())
     var colorModulator by uniform("uColorModulator", Vec4f(1.0f, 1.0f, 1.0f, 1.0f))
+    var cutout by uniform("uAlphaCutout", 0.0f)
 }

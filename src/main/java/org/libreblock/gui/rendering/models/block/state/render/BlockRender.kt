@@ -53,6 +53,9 @@ interface BlockRender : ItemRender {
     /** If any quad of any entry is translucent */
     val translucent: Boolean get() = false
 
+    /** If any quad of any entry is cutout */
+    val cutout: Boolean get() = false
+
     /** If smooth lighting is allowed (the first part decides) */
     val ambientOcclusion: Boolean get() = true
 

@@ -89,6 +89,7 @@ class ItemFrameRenderer<E : ItemFrame>(
         private var itemMeshKey: Any? = null
         private var itemDiffuse = false
         private var itemTranslucent = true
+        private var itemCulled = false
         private var itemDisplayMatrix: Mat4f = Mat4f.EMPTY
         private var itemEndCubes: List<EndCubePass> = emptyList()
 
@@ -141,6 +142,7 @@ class ItemFrameRenderer<E : ItemFrame>(
                 itemDiffuse = state != null
                 itemTranslucent = state == null || ItemFeature.translucent(state)
                 itemEndCubes = emptyList()
+                itemCulled = state != null && ItemFeature.culled(state)
                 if (itemStack != null && state != null) {
                     itemDisplayMatrix = Mat4f()
                     if (!state.empty) {
@@ -208,7 +210,7 @@ class ItemFrameRenderer<E : ItemFrame>(
             val iMesh = itemMesh
             if (iMesh != null && activeItem != null) {
                 if (iMesh.state == org.libreblock.gui.rendering.util.mesh.MeshStates.PREPARING) iMesh.load()
-                context.system.set(layer.settings)
+                context.system.set(ItemFeature.settings(itemTranslucent, itemCulled))
                 val shader = frameRenderer.renderer.features.block.item
                 val itemLight = if (frameRenderer.isGlow) MapGeometry.FULL_BRIGHT_LIGHT else entityLight
                 shader.use()

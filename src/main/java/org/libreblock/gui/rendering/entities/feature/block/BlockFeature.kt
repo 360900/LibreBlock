@@ -20,6 +20,7 @@ import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.camera.CameraUtil
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.chunk.entities.model.BlockStateForms
 import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
 import org.libreblock.gui.rendering.entities.feature.OutlinedMeshFeature
@@ -58,8 +59,17 @@ open class BlockFeature(
     /** When set, the model is submitted only to the entity outline pass. */
     var outlineOnly = false
 
-    override val layer get() = EntityLayer.Translucent // TODO
-    override val run get() = 1
+    /** When set, drawn with the moving block pipeline of its state, such as a falling block. */
+    var moving = false
+
+    private val model get() = state?.let { it.block.model ?: it.model }
+    private val translucent get() = !moving || model?.translucent == true
+
+    override val layer get() = if (translucent) EntityLayer.Translucent else EntityLayer.Opaque
+    override val run get() = if (translucent) 1 else 0
+
+    /** The pipeline of the main draw, which the outline pass follows in face culling. */
+    val settings get() = if (moving) BlockEntityRenderLogic.pistonSettings(model) else layer.settings
 
     override fun update(delta: Duration) {
         super.update(delta)
@@ -102,9 +112,11 @@ open class BlockFeature(
 
     override fun draw(mesh: Mesh) {
         if (outlineOnly) return
-        renderer.renderer.context.system.set(layer.settings)
+        renderer.renderer.context.system.set(settings)
         val shader = renderer.renderer.features.block.shader
+        shader.cutout = if (moving) BlockEntityRenderLogic.pistonCutout(model) else 0.0f
         draw(mesh, shader)
+        shader.cutout = 0.0f
     }
 
     protected open fun draw(mesh: Mesh, shader: BlockShader) {
@@ -129,7 +141,7 @@ open class BlockFeature(
         val mesh = mesh?.takeIf { it.state == MeshStates.LOADED } ?: return
         val matrix = transform ?: matrix
         shader.matrix = matrix.unsafe
-        renderer.renderer.context.system[RenderingCapabilities.FACE_CULLING] = layer.settings.faceCulling
+        renderer.renderer.context.system[RenderingCapabilities.FACE_CULLING] = settings.faceCulling
         mesh.draw()
         val cube = state?.let { BlockStateForms.endCube(it) } ?: return
         shader.matrix = (matrix * cube).unsafe

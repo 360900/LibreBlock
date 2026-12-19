@@ -188,8 +188,8 @@ class SkeletalInstance(
         /** The eyes render type: translucent blend, back faces culled. */
         val EYES = DefaultSettings.TRANSLUCENT.copy(faceCulling = true)
 
-        /** The energy swirl's additive blend preserves destination alpha. */
-        val ADDITIVE = RenderSettings(blending = true, sourceRGB = BlendingFunctions.ONE, destinationRGB = BlendingFunctions.ONE, sourceAlpha = BlendingFunctions.ZERO, destinationAlpha = BlendingFunctions.ONE, faceCulling = false)
+        /** The energy swirl's additive blend adds both color and alpha. */
+        val ADDITIVE = RenderSettings(blending = true, sourceRGB = BlendingFunctions.ONE, destinationRGB = BlendingFunctions.ONE, sourceAlpha = BlendingFunctions.ONE, destinationAlpha = BlendingFunctions.ONE, faceCulling = false)
 
         fun settings(blending: Boolean) = if (blending) TRANSLUCENT else OPAQUE
 

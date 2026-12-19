@@ -17,6 +17,7 @@
 #include "libreblock:transparency"
 
 uniform float uFlashProgress;
+uniform float uAlphaCutout;
 
 in vec4 finFlashColor;
 
@@ -36,6 +37,7 @@ void main() {
     applyTint();
     vec4 texel = getTexture(finTextureArray, vec3(finTextureUV, finTextureLayer));
     discard_if_0(texel.a);
+    if (texel.a < uAlphaCutout) discard;
     foutColor *= texel;
     glint_alpha();
     glint_apply();

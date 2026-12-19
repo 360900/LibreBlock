@@ -36,6 +36,7 @@ class BuiltModel(
     val parts: Array<BlockRender>,
 ) : BlockRender {
     override val translucent = parts.any { it.translucent }
+    override val cutout = parts.any { it.cutout }
     override val ambientOcclusion get() = parts.first().ambientOcclusion
 
     override fun render(props: WorldRenderProps, position: BlockPosition, state: BlockState, entity: BlockEntity?, tints: RGBArray?): Boolean {

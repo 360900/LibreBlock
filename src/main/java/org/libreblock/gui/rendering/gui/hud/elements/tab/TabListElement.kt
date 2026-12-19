@@ -14,7 +14,6 @@
 package org.libreblock.gui.rendering.gui.hud.elements.tab
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
-import de.bixilon.kutil.cast.CastUtil.nullCast
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
@@ -42,7 +41,6 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.util.Initializable
-import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.packets.s2c.play.scoreboard.objective.CreateObjectiveS2CP
 import java.util.UUID
 
@@ -78,7 +76,7 @@ class TabListElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
         cacheUpToDate = false
     }
 
-    private val online get() = session.connection.nullCast<NetworkConnection>()?.client?.encrypted == true
+    private val online get() = session.onlineMode
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val now = System.currentTimeMillis()

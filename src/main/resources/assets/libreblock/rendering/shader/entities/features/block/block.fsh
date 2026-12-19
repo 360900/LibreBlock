@@ -24,6 +24,8 @@
 #include "libreblock:animation"
 #include "libreblock:glint"
 
+uniform float uAlphaCutout;
+
 #ifdef ITEM_DIFFUSE
 uniform vec3 uLight0Direction;
 uniform vec3 uLight1Direction;
@@ -50,6 +52,7 @@ void main() {
     #else
     discard_if_0(texel.a);
     #endif
+    if (texel.a < uAlphaCutout) discard;
     foutColor *= texel;
     #ifdef ITEM_DIFFUSE
     if (uDiffuse) foutColor.rgb *= item_diffuse();
