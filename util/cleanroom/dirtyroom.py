@@ -275,7 +275,8 @@ def clean_opencode(model: str, name: str, tree: Path, env: dict[str, str]) -> tu
         (temp := config.with_suffix(f".{os.getpid()}")).write_text(text)
         temp.replace(config)
     command = [*bwrap((*HIDDEN, PTY)), "opencode", "run", "--standalone", "-m", model, "--archived", "--auto", "--title", f"clean: {name}"]
-    return command, env | {"XDG_CONFIG_HOME": str(CLEAN_CONFIG), "OPENCODE_DISABLE_CLAUDE_CODE": "1", "OPENCODE_DISABLE_AUTOUPDATE": "1"}
+    env = env | {"XDG_CONFIG_HOME": str(CLEAN_CONFIG), "OPENCODE_DISABLE_CLAUDE_CODE": "1", "OPENCODE_DISABLE_AUTOUPDATE": "1"}
+    return command, env | ({"OPENCODE_CONFIG_CONTENT": json.dumps(providers)} if (providers := user_providers()) else {})  # model variants
 
 
 def agent(role: str, name: str, brief: Path, spec: str | None = None):
@@ -384,7 +385,7 @@ def run_agent(role: str, name: str, model: str, brief: Path) -> tuple[int, float
         home.mkdir(parents=True)
         environment |= {"XDG_CONFIG_HOME": str(home), "OPENCODE_DISABLE_CLAUDE_CODE": "1", "OPENCODE_DISABLE_AUTOUPDATE": "1"}
         if providers := user_providers():  # through the environment: agents can read the room's files
-            environment["OPENCODE_CONFIG_CONTENT"] = json.dumps({"provider": providers})
+            environment["OPENCODE_CONFIG_CONTENT"] = json.dumps(providers)
         try:
             code, response, diag = run_opencode(["opencode", "run", "--standalone", "-m", model, "--session", session, "--archived", "--auto",
                                                  "--title", f"{role}: {name}"], message, DIRTY, environment)
@@ -419,7 +420,8 @@ def user_providers() -> dict:
     for name in ("opencode.json", "opencode.jsonc"):
         path = CONFIG / "opencode" / name
         try:
-            return json.loads(re.sub(r"(?m)^\s*//.*$", "", path.read_text())).get("provider") or {}
+            config = json.loads(re.sub(r"(?m)^\s*//.*$", "", path.read_text()))
+            return {key: config[key] for key in ("provider", "providers") if config.get(key)}
         except (OSError, ValueError):
             continue
     return {}

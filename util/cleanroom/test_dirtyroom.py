@@ -72,6 +72,12 @@ class AgentTest(unittest.TestCase):
         session = command[command.index("--session") + 1]
         self.assertIn(f'reviewer: "provider/model, session {session}"', message)
 
+    def test_clean_agents_get_the_user_providers(self):
+        providers = {"providers": {"p": {"models": {"m": {"variants": [{"id": "max"}]}}}}}
+        with mock.patch.object(dirtyroom, "CLEAN_CONFIG", self.dirty / "clean"), mock.patch.object(dirtyroom, "user_providers", return_value=providers):
+            _, env = dirtyroom.clean_opencode("p/m#max", "x", self.dirty, {})
+        self.assertEqual(json.loads(env["OPENCODE_CONFIG_CONTENT"]), providers)
+
     def test_bwrap_hides_existing_directories(self):
         (transcripts := self.dirty / "transcripts").mkdir()
         args = dirtyroom.bwrap((self.dirty, transcripts, self.dirty / "missing"))
