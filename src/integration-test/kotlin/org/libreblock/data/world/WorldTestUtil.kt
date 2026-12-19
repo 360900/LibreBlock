@@ -36,6 +36,7 @@ import org.libreblock.data.world.container.palette.PalettedArray
 import org.libreblock.data.world.container.palette.SectionStorage
 import org.libreblock.data.world.entities.WorldEntities
 import org.libreblock.data.world.environment.WorldEnvironment
+import org.libreblock.data.world.particle.ExplosionParticles
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.time.TickRateManager
@@ -57,6 +58,7 @@ object WorldTestUtil {
         world::lightTasks.forceSet(LightTaskQueue(world))
         world::border.forceSet(WorldBorder())
         world::breaking.forceSet(BlockBreakingProgress())
+        world::explosions.forceSet(ExplosionParticles())
         world::dimension.forceSet(DataObserver((dimension ?: DimensionProperties()).copy(light = light, skyLight = light)))
         world::session.forceSet(session)
         world::entities.forceSet(WorldEntities())

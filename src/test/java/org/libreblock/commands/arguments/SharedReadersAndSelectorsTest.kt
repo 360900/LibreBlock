@@ -296,6 +296,14 @@ class SharedReadersAndSelectorsTest {
         val optSugs = arg.listSuggestions(c, SuggestionCollector("@e[l", 0)) as SuggestionResult.Local
         assertEquals(setOf("level=", "limit="), optSugs.items.map { it.text }.toSet())
 
+        val afterValue = arg.listSuggestions(c, SuggestionCollector("@e[limit=1;", 0)) as SuggestionResult.Local
+        assertEquals(listOf(",", "]"), afterValue.items.map { it.text })
+        assertTrue(afterValue.items.all { it.start == 10 })
+
+        val afterType = arg.listSuggestions(c, SuggestionCollector("@ex", 0)) as SuggestionResult.Local
+        assertEquals(listOf("["), afterType.items.map { it.text })
+        assertTrue(afterType.items.all { it.start == 2 })
+
         val gm1 = arg.listSuggestions(c, SuggestionCollector("@e[gamemode=!c", 0)) as SuggestionResult.Local
         assertEquals(listOf("!creative"), gm1.items.map { it.text })
 

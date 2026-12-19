@@ -109,6 +109,14 @@ class PlayerSoundsTest {
         assertEquals(audio.played, listOf(PlayerSounds.WHIRLPOOL))
     }
 
+    fun `moodiness that is not a number never plays the mood sound`() {
+        val (session, _, audio) = session()
+        session.player.sounds.moodiness = Float.NaN
+        session.player.sounds.tick()
+        assertTrue(audio.played.none { it == minecraft("ambient.cave") })
+        assertTrue(session.player.sounds.moodiness.isNaN())
+    }
+
     fun `entering and leaving water`() {
         val (session, _, audio) = session()
         session.player.sounds.underwater(true)

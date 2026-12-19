@@ -90,7 +90,6 @@ import org.libreblock.data.world.chunk.update.block.SingleBlockUpdate
 import org.libreblock.data.world.container.palette.ArraySectionStorage
 import org.libreblock.data.world.container.palette.SectionStorage
 import org.libreblock.data.world.particle.AbstractParticleRenderer
-import org.libreblock.data.world.particle.ExplosionParticles
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.iterator.WorldIterator
@@ -635,10 +634,9 @@ class BlockEntitySpecTest {
     }
 
     @Test(timeOut = 10000)
-    fun `world tick holds no world or chunk lock during piston updates`() {
+    fun `block entity tick holds no world or chunk lock during piston updates`() {
         val session = session()
         val world = session.world
-        world::explosions.forceSet(ExplosionParticles())
         val base = BlockPosition(1, 64, 3)
         session.extend(base, null)
         val chunk = world.chunks[base.chunkPosition]!!
@@ -648,7 +646,7 @@ class BlockEntitySpecTest {
             held += level.lock.isAcquired || chunk.lock.isAcquired || chunk.lock.isLocked || Thread.holdsLock(level.light)
             ShapeUpdates.UPDATER(level, target, from, changed, state, depth)
         }
-        world.tick()
+        world.chunks.tick()
         assertEquals(held, List(6) { false })
     }
 

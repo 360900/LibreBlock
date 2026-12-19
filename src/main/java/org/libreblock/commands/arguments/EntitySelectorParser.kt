@@ -509,9 +509,7 @@ class EntitySelectorParser(
     }
 
     private fun suggestOpenOptions(builder: SuggestionCollector): SuggestionResult.Local {
-        if (builder.remaining.isEmpty()) {
-            builder.suggest("[")
-        }
+        builder.suggest("[")
         return builder.build()
     }
 
@@ -527,10 +525,8 @@ class EntitySelectorParser(
     }
 
     private fun suggestNextOptionOrClose(builder: SuggestionCollector): SuggestionResult.Local {
-        if (builder.remaining.isEmpty()) {
-            builder.suggest(",")
-            builder.suggest("]")
-        }
+        builder.suggest(",")
+        builder.suggest("]")
         return builder.build()
     }
 
