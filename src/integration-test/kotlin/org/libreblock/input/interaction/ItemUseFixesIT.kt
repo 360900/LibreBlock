@@ -36,13 +36,16 @@ import org.libreblock.data.registries.item.behavior.BlockPredicates
 import org.libreblock.data.registries.item.behavior.BlockTransformerBehavior
 import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.data.registries.item.behavior.ItemTooltipGenerator
+import org.libreblock.data.registries.item.behavior.ItemUseLifecycle
 import org.libreblock.data.registries.item.behavior.PlayerInventoryOps
 import org.libreblock.data.registries.item.behavior.UseResultKind
 import org.libreblock.data.registries.misc.event.world.LevelEventTestUtil
+import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.audio.AbstractAudioPlayer
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.BlockPositionUtil.center
 import org.libreblock.input.interaction.InteractionSpecUtil.create
+import org.libreblock.input.interaction.InteractionSpecUtil.entity
 import org.libreblock.input.interaction.InteractionSpecUtil.item
 import org.libreblock.input.interaction.InteractionSpecUtil.spawn
 import org.libreblock.input.interaction.InteractionSpecUtil.stone
@@ -50,6 +53,7 @@ import org.libreblock.input.interaction.InteractionSpecUtil.tags
 import org.libreblock.input.interaction.use.UseHandler
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.common.SettingsC2SP.ParticleStatuses
+import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
@@ -396,5 +400,87 @@ class ItemUseFixesIT {
         session.spawn(Minecart, Vec3d(3.5, 64.0625, 3.5)).physics.forceTeleport(Vec3d(3.5, 64.0625, 3.5))
         player.items.inventory[Hands.MAIN] = player.stack("minecart", components = mapOf("entity_data" to mapOf("id" to "minecraft:minecart")))
         assertEquals(player.useOn(position, Directions.UP), UseHandler.Results.FAIL)
+    }
+
+    fun `brush block use starts only when a fresh raycast hits a block`() {
+        val player = modern()
+        val session = player.session
+        val position = BlockPosition(0, 65, 3)
+        session.world[position] = stone(session)
+        player.items.inventory[Hands.MAIN] = player.stack("brush")
+        assertEquals(player.useOn(position, Directions.NORTH), UseHandler.Results.SUCCESS_NO_SWING)
+        assertTrue(player.using != null)
+        player.itemUse.stop()
+        session.entity(AABB(0.0, 65.0, 1.0, 1.0, 66.0, 2.0))
+        assertEquals(player.useOn(position, Directions.NORTH), UseHandler.Results.SUCCESS_NO_SWING)
+        assertNull(player.using)
+    }
+
+    fun `bow ammo follows the synced arrows tag`() {
+        val player = modern()
+        val session = player.session
+        fun arrows(vararg names: String) {
+            session.tags = TagManager(mapOf(MinecraftTagTypes.ITEM to TagList(mapOf(minecraft("arrows") to Tag(names.map { item(session, it) }.toSet())))).unsafeCast())
+        }
+        val bow = player.stack("bow")
+        player.items.inventory[Hands.MAIN] = bow
+        player.items.inventory[Hands.OFF] = player.stack("arrow")
+        arrows("spectral_arrow")
+        assertEquals(session.camera.interactions.use.predictions.useItem(Hands.MAIN, bow).kind, UseResultKind.FAIL)
+        assertNull(player.using)
+        arrows("arrow")
+        assertEquals(session.camera.interactions.use.predictions.useItem(Hands.MAIN, bow).kind, UseResultKind.CONSUME)
+    }
+
+    fun `emptying a bucket above the build height fails`() {
+        val player = modern(pitch = 90f)
+        val session = player.session
+        val top = session.world.dimension.maxY
+        session.world[BlockPosition(0, top, 0)] = stone(session)
+        player.forceTeleport(Vec3d(0.5, top + 1.0, 0.5))
+        val bucket = player.stack("water_bucket")
+        player.items.inventory[Hands.MAIN] = bucket
+        assertEquals(session.camera.interactions.use.predictions.useItem(Hands.MAIN, bucket).kind, UseResultKind.FAIL)
+        assertEquals(player.items.inventory[Hands.MAIN], bucket)
+    }
+
+    fun `mud conversion takes the remainder from the stack component`() {
+        fun convert(make: (PlaySession) -> ItemComponents): ItemStack? {
+            val player = modern()
+            val session = player.session
+            val components = make(session)
+            session.tags("convertible_to_mud" to setOf("dirt"))
+            val position = BlockPosition(3, 64, 3)
+            session.world[position] = session.state("dirt")
+            val water = mapOf(minecraft("potion_contents") to mapOf("potion_id" to 0, "custom_effects" to emptyList<Any>()))
+            player.items.inventory[Hands.MAIN] = ItemStack(item(session, "potion"), components = components.copy(added = components.added + water))
+            val target = BlockTarget(position.center + Vec3d(0.0, 0.5, 0.0), 1.0, Directions.UP, session.world[position]!!, null, position)
+            assertEquals(session.camera.interactions.use.useOn(target, Hands.MAIN), UseHandler.Results.SUCCESS)
+            return player.items.inventory[Hands.MAIN]
+        }
+        assertEquals(convert { ItemComponents() }?.item?.identifier, minecraft("glass_bottle"))
+        assertNull(convert { ItemComponents(removed = setOf(minecraft("use_remainder"))) })
+        val stick = convert { ItemComponents(added = mapOf(minecraft("use_remainder") to ItemStackTemplate(it.registries.item.getId(item(it, "stick")), 1, ItemComponents()))) }
+        assertEquals(stick?.item?.identifier, minecraft("stick"))
+    }
+
+    fun `an instant air use by an item handler applies the use cooldown`() {
+        val player = modern()
+        val book = player.stack("writable_book", components = mapOf("use_cooldown" to mapOf("seconds" to 1.0f)))
+        player.items.inventory[Hands.MAIN] = book
+        assertEquals(player.session.camera.interactions.use.useItem(Hands.MAIN), UseHandler.Results.SUCCESS)
+        assertTrue(book in player.items.cooldown)
+    }
+
+    fun `consumption sounds draw their seed from the shared level random`() {
+        val player = modern()
+        val session = player.session
+        val sounds = Sounds().also { session.world.audio = it }
+        LevelEventTestUtil.setRandom(session, Random(7L))
+        val apple = player.stack("apple")
+        player.items.inventory[Hands.MAIN] = apple
+        ItemUseLifecycle.finishConsumable(session.camera.interactions.use.predictions.callbacks, apple)
+        val expected = Random(7L).let { random -> List(3) { random.nextLong() } }
+        assertEquals(sounds.played.map { it.second }, expected)
     }
 }

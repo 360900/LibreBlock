@@ -238,17 +238,18 @@ class UseHandler(
     /** Statement 57, with the item predictions of item/client-behavior (statements 10, 12 and 14 to 29a). */
     private fun useLocal(hand: Hands, stack: ItemStack, postUse: Boolean = true): Results {
         val outcome = predictions.useItem(hand, stack)
-        if (outcome.kind == UseResultKind.PASS) (stack.item as? ItemUseHandler)?.let { return it.useItem(player, hand, stack).result }
-        if (postUse && outcome.kind.consumesAction && player.using == null && duration(stack) <= 0) {
-            remainder(hand, stack)
-            player.items.cooldown.apply(stack)
-        }
-        return when (outcome.kind) {
+        val handler = stack.item as? ItemUseHandler
+        val result = if (outcome.kind == UseResultKind.PASS && handler != null) handler.useItem(player, hand, stack).result else when (outcome.kind) {
             UseResultKind.PASS -> Results.PASS
             UseResultKind.FAIL -> Results.FAIL
             UseResultKind.SUCCESS -> Results.SUCCESS
             UseResultKind.CONSUME, UseResultKind.SERVER_SUCCESS -> Results.SUCCESS_NO_SWING
         }
+        if (postUse && result.success && player.using == null && duration(stack) <= 0) {
+            remainder(hand, stack)
+            player.items.cooldown.apply(stack)
+        }
+        return result
     }
 
     /** `minecraft:use_remainder` of the pre-use [stack] once its count shrank; an [extra] remainder of a stack that did not run out is inserted locally. */

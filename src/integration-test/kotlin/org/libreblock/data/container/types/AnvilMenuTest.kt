@@ -496,6 +496,51 @@ class AnvilMenuTest {
         assertEquals(menu.cost, 0)
     }
 
+    fun `a full resend before the screen exists keeps the server values`() {
+        val menu = anvil()
+        val server = menu.stack("stone", 2)
+        menu.serverContent(listOf(menu.stack("stone"), null, server))
+        menu.serverCost(1)
+        menu.session.assertPacket(AnvilItemNameC2SP(""))
+        assertEquals(menu.name, "")
+        AnvilField(menu).poll(keyboard = false)
+        menu.session.assertNoPacket()
+        assertEquals(menu.result, server)
+        assertEquals(menu.cost, 1)
+    }
+
+    /** The field attaches after the full resend and a resize comes before the first draw: the field already holds the custom name, so the rebuild ends on it. */
+    fun `a resize before the first draw keeps a named input's name and the server values`() {
+        val menu = anvil()
+        // A full resend writes the slots in index order, then the cost; the server keeps the custom name and enchants the sword
+        menu.setItem(0, menu.sword("custom_name" to "Dirt"))
+        menu.setItem(1, menu.book("unbreaking" to 1))
+        menu.session.assertPacket(AnvilItemNameC2SP("Dirt"))
+        val server = menu.result!!
+        val serverCost = menu.cost
+        assertEquals(server.customName, "Dirt")
+        assertEquals(server.enchantments(), ench("unbreaking" to 1))
+        assertTrue(serverCost > 0)
+        menu.setItem(2, server)
+        menu.serverCost(serverCost)
+        menu.session.assertNoPacket()
+        val field = AnvilField(menu)
+        assertEquals(field.text, "Dirt")
+        menu.session.assertNoPacket()
+        field.rebuild(keyboard = false)
+        menu.session.assertPacket(AnvilItemNameC2SP(""))
+        menu.session.assertPacket(AnvilItemNameC2SP("Dirt"))
+        menu.session.assertNoPacket()
+        assertEquals(field.text, "Dirt")
+        assertEquals(menu.name, "Dirt")
+        assertEquals(menu.result, server)
+        assertEquals(menu.cost, serverCost)
+        field.poll(keyboard = false)
+        menu.session.assertNoPacket()
+        assertEquals(menu.result, server)
+        assertEquals(menu.cost, serverCost)
+    }
+
     fun `the rename handler does nothing while slot 0 is empty`() {
         val menu = anvil()
         val field = AnvilField(menu)

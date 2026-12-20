@@ -100,6 +100,8 @@ class AnvilField(val menu: AnvilMenu, glyphs: GlyphWidths = GlyphWidths { 6f }) 
     init {
         menu.inputListener = ::reset
         box.model.editable = editable
+        // The menu already ran the slot 0 change before the screen attached: the field starts with the hover-name text, so a resize before the first draw keeps the stored name.
+        menu.slots[0].stack?.let(::reset)
     }
 
     val editable get() = menu.slots[0].stack != null
@@ -138,8 +140,16 @@ class AnvilField(val menu: AnvilMenu, glyphs: GlyphWidths = GlyphWidths { 6f }) 
         return Press.FIELD
     }
 
-    /** A rebuild on resize (gaps-10 statement 25): focus is cleared, the keyboard's initial focus gives the field when it is a stop. */
+    /**
+     * A rebuild on resize: while editable the field is set to the empty string and back to the text it held, both through the change handler;
+     * focus is cleared, the keyboard's initial focus gives the field when it is a stop.
+     */
     fun rebuild(keyboard: Boolean) {
+        if (editable) {
+            val held = text
+            set("")
+            set(held)
+        }
         focused = keyboard && editable
     }
 
@@ -174,12 +184,7 @@ class AnvilScreen(gui: GUIRenderer, container: AnvilMenu) : ContainerScreen<Anvi
     }
 
     override fun onResize() {
-        val held = field.text
         super.onResize()
-        if (field.editable) {
-            field.set("")
-            field.set(held)
-        }
         field.rebuild(keyboardInput)
         ContainerScreen.openFocus(tabOrder, keyboardInput)
     }

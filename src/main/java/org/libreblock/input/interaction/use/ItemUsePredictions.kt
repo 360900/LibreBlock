@@ -97,7 +97,7 @@ import org.libreblock.tags.MinecraftTagTypes
 import java.util.Random
 import kotlin.math.max
 
-/** Per-item client predictions of item/client-behavior (statements 10 to 29b) and the context [ItemUseLifecycle] runs in. */
+/** Per-item client predictions of item/client-behavior and the context [ItemUseLifecycle] runs in. */
 class ItemUsePredictions(private val use: UseHandler) {
     private val session = use.session
     private val player get() = session.player
@@ -132,6 +132,10 @@ class ItemUsePredictions(private val use: UseHandler) {
 
         override fun playPlayerSound(sound: ResourceLocation, volume: Float, pitch: Float, category: SoundCategories) {
             ItemBehaviorHelpers.playPlayerSound(session.world.audio, player.physics.position, sound, volume, pitch, category, seed = session.world.soundSeeds.nextLong())
+        }
+
+        override fun playConsumeSound(sound: ResourceLocation, volume: Float, pitch: Float) {
+            ItemBehaviorHelpers.playPlayerSound(session.world.audio, player.physics.position, sound, volume, pitch, seed = session.world.random.nextLong())
         }
 
         override fun playPlayerBoundSound(sound: ResourceLocation, volume: Float, pitch: Float, category: SoundCategories) {
@@ -170,7 +174,7 @@ class ItemUsePredictions(private val use: UseHandler) {
         }
     }
 
-    /** Statement 1a: the local drop's default main-hand swing, without a packet. */
+    /** The local drop's default main-hand swing, without a packet. */
     fun swingMainHand() {
         player.startSwing(Hands.MAIN)
     }
@@ -183,7 +187,7 @@ class ItemUsePredictions(private val use: UseHandler) {
 
     fun cancel() = ItemUseLifecycle.cancelOnPause(callbacks)
 
-    /** Air item use (statements 10, 14 to 29a). */
+    /** Air item use. */
     fun useItem(hand: Hands, stack: ItemStack): ItemUseOutcome {
         val path = stack.item.identifier.path
         return when {
@@ -234,14 +238,14 @@ class ItemUsePredictions(private val use: UseHandler) {
         return ItemUseOutcome.consume(stack)
     }
 
-    /** Block use of the held item (statements 15, 21, 27 to 29a); [ItemInteractBlockHandler] items keep their own rules. */
+    /** Block use of the held item; [ItemInteractBlockHandler] items keep their own rules. */
     fun useOn(target: BlockTarget, hand: Hands, stack: ItemStack): UseHandler.Results {
         val item = stack.item
         val path = item.identifier.path
         val block = target.state.block.identifier
         if (item is MapItem && MapItem.isBanner(session, target.state.block)) return UseHandler.Results.SUCCESS
         when {
-            path == "brush" -> return if (state.start(hand, stack, 200)) UseHandler.Results.SUCCESS_NO_SWING else UseHandler.Results.PASS
+            path == "brush" -> return if (brushTarget() !is BlockTarget || state.start(hand, stack, 200)) UseHandler.Results.SUCCESS_NO_SWING else UseHandler.Results.PASS
             path == "lead" || path == "lily_pad" || path == "frogspawn" -> return UseHandler.Results.PASS
             path == "debug_stick" -> return UseHandler.Results.SUCCESS
             path == "ender_eye" && block == END_PORTAL_FRAME && target.state[BlockProperties.PORTAL_FRAME_EYE] != true -> return UseHandler.Results.SUCCESS
@@ -258,10 +262,7 @@ class ItemUsePredictions(private val use: UseHandler) {
         }
         if (PerItemPredictions.isWaterPotionWithoutCustomEffects(stack, session.registries) && target.direction != Directions.DOWN && session.tags.isIn(MinecraftTagTypes.BLOCK, CONVERTIBLE_TO_MUD, target.state.block)) {
             session.registries.block[MUD]?.states?.default?.let { session.world[target.blockPosition] = it }
-            if (!player.abilities.infiniteMaterials) {
-                val shrunk = stack.with(count = stack.count - 1)
-                player.items.inventory[hand] = if (shrunk == null && path == "potion") session.registries.item[GLASS_BOTTLE]?.let { ItemStack(it, 1) } else shrunk
-            }
+            if (!player.abilities.infiniteMaterials) player.items.inventory[hand] = stack.with(count = stack.count - 1)
             return UseHandler.Results.SUCCESS
         }
         val records = BlockTransformerBehavior.records(stack, session.registries)
@@ -278,7 +279,7 @@ class ItemUsePredictions(private val use: UseHandler) {
         return result
     }
 
-    /** Statement 29.7: the block is not changed locally. */
+    /** A block transformation by the held item: the block is not changed locally. */
     private fun transform(target: BlockTarget, hand: Hands, stack: ItemStack, records: List<Map<*, *>>): UseHandler.Results {
         if (PerItemPredictions.isBlockTransformerSuppressed(hand, player.items.inventory[Hands.OFF], player.isSneaking)) return UseHandler.Results.PASS
         if ((stack.item as? InteractingToolItem)?.transforms(session) == false) return UseHandler.Results.FAIL
@@ -292,7 +293,7 @@ class ItemUsePredictions(private val use: UseHandler) {
         return UseHandler.Results.SUCCESS
     }
 
-    /** Statement 29.8 with item/use-gaps 19 to 22. */
+    /** Waxing with the held item, with item/use-gaps. */
     private fun wax(target: BlockTarget, hand: Hands, stack: ItemStack): UseHandler.Results {
         val position = target.blockPosition
         val id = target.state.block.identifier
@@ -309,7 +310,7 @@ class ItemUsePredictions(private val use: UseHandler) {
         return UseHandler.Results.SUCCESS
     }
 
-    /** Statement 29.9 with item/use-gaps 24 and 25: whether the shears trimmed a growing plant head. */
+    /** Shears on a plant, with item/use-gaps: whether the shears trimmed a growing plant head. */
     private fun trim(target: BlockTarget): Boolean {
         val state = target.state
         if (state.block.identifier !in HoneycombBehavior.PLANT_HEADS) return false
@@ -321,7 +322,7 @@ class ItemUsePredictions(private val use: UseHandler) {
     }
 
     /**
-     * item/use-gaps statement 23: the item-use reactions of copper chests, copper golem statues (a statue always has its block entity on the client, other/corrections-1 statements 15 and 16) and signs,
+     * item/use-gaps: the item-use reactions of copper chests, copper golem statues (a statue always has its block entity on the client, other/corrections-1) and signs,
      * with the empty-hand path of the main hand; null when the block does not react. Doors, trapdoors and comparators react in [BlockReactions].
      */
     fun react(target: BlockTarget, hand: Hands, stack: ItemStack?): UseHandler.Results? {
@@ -338,7 +339,7 @@ class ItemUsePredictions(private val use: UseHandler) {
         }
     }
 
-    /** block/reactions-containers 48: an axe turns the statue back into a golem; the client only removes the block. */
+    /** block/reactions-containers: an axe turns the statue back into a golem; the client only removes the block. */
     private fun breakStatue(target: BlockTarget): UseHandler.Results {
         session.world[target.blockPosition] = if (target.state.properties[BlockProperties.WATERLOGGED] == true) session.registries.block[WATER]?.states?.default else null
         return UseHandler.Results.SUCCESS
@@ -361,7 +362,7 @@ class ItemUsePredictions(private val use: UseHandler) {
         return if (!sign.waxed && (!applicator || !player.abilities.mayBuild)) UseHandler.Results.SUCCESS_NO_SWING else UseHandler.Results.SUCCESS
     }
 
-    /** block/reactions-containers 38. */
+    /** block/reactions-containers: whether the player stands on the front side of the sign at [target]. */
     private fun facesFront(target: BlockTarget, facing: Directions?): Boolean {
         val position = player.physics.position
         val rotation = target.state.properties.entries.firstOrNull { it.key.name == "rotation" }?.value as? Int
@@ -375,7 +376,7 @@ class ItemUsePredictions(private val use: UseHandler) {
         else -> false
     }
 
-    /** Statement 29.12 with entity/types (Placing a cushion): no local consumption or entity. */
+    /** Placing a cushion, with entity/types (Placing a cushion): no local consumption or entity. */
     private fun placeCushion(target: BlockTarget): UseHandler.Results {
         val world = session.world
         val position = target.blockPosition
@@ -408,7 +409,7 @@ class ItemUsePredictions(private val use: UseHandler) {
         else -> emptyList()
     }
 
-    /** Statement 29b. */
+    /** The held item used on a living entity. */
     fun interact(target: LivingEntity, stack: ItemStack): Boolean {
         val outcome = PerItemPredictions.interactLivingEntity(
             stack = stack,
@@ -475,7 +476,7 @@ class ItemUsePredictions(private val use: UseHandler) {
         }
     }
 
-    /** Statement 29a.8 with item/use-gaps 27 to 30: whether a painting (of the largest placeable variant, then the stack's own) or a frame can be placed at [at] facing [face]. */
+    /** Hanging entities, with item/use-gaps: whether a painting (of the largest placeable variant, then the stack's own) or a frame can be placed at [at] facing [face]. */
     private fun canHang(stack: ItemStack, at: BlockPosition, face: Directions, painting: Boolean): Boolean {
         if (!painting) return canHang(PerItemPredictions.hangingBox(at, face), at, face, false)
         val motifs = session.registries.motif
@@ -518,7 +519,7 @@ class ItemUsePredictions(private val use: UseHandler) {
         }
     }
 
-    /** Statement 29.4; entity/types, Creation and peaceful. */
+    /** A spawn egg used in the air; entity/types, Creation and peaceful. */
     private fun useSpawnEgg(stack: ItemStack): ItemUseOutcome {
         val type = ItemData.entityType(stack, session.registries)?.let { session.registries.entityType[it] }
         return if (PerItemPredictions.canSpawn(type, session.world.difficulty?.difficulty == Difficulties.PEACEFUL)) ItemUseOutcome.success(stack) else ItemUseOutcome.FAIL
@@ -546,11 +547,14 @@ class ItemUsePredictions(private val use: UseHandler) {
         }
     }
 
-    /** Statement 21. */
-    private fun tickBrush(remaining: Int) {
-        val range = player.attributes[MinecraftAttributes.BLOCK_INTERACTION_RANGE]
+    /** The block a brush aims at: a fresh ray within the block interaction range. */
+    private fun brushTarget() = player.attributes[MinecraftAttributes.BLOCK_INTERACTION_RANGE].let { range ->
         val rotation = player.physics.rotation
-        val target = targets.defaultRay(player, targets.eye(player), InteractionMath.view(rotation.pitch, rotation.yaw), range, range)
+        targets.defaultRay(player, targets.eye(player), InteractionMath.view(rotation.pitch, rotation.yaw), range, range)
+    }
+
+    private fun tickBrush(remaining: Int) {
+        val target = brushTarget()
         if (remaining < 0 || target !is BlockTarget) return ItemUseLifecycle.localRelease(callbacks)
         if (!PerItemPredictions.isBrushStrokeTick(remaining)) return
         val state = target.state
@@ -577,7 +581,7 @@ class ItemUsePredictions(private val use: UseHandler) {
         else -> false
     }
 
-    /** Statement 18: the local riptide launch. */
+    /** The local riptide launch. */
     private fun releaseTrident(stack: ItemStack, remaining: Int): Boolean {
         val launch = PerItemPredictions.releaseTrident(
             stack = stack,
@@ -604,7 +608,7 @@ class ItemUsePredictions(private val use: UseHandler) {
         return stack
     }
 
-    /** Statement 29a.11. */
+    /** Placing the held item on top of the fluid source the player looks at. */
     private fun placeOnSurface(hand: Hands, stack: ItemStack): ItemUseOutcome {
         val hit = targets.fluidRay(TargetHandler.FluidModes.SOURCE_ONLY) as? BlockTarget ?: return ItemUseLifecycle.defaultItemUse(callbacks, hand, stack) { PerItemPredictions.useDuration(it, session.registries) }
         val item = stack.item as? PlaceableItem ?: return ItemUseOutcome.PASS
@@ -617,7 +621,7 @@ class ItemUsePredictions(private val use: UseHandler) {
         }
     }
 
-    /** Statement 29.6 with item/use-gaps 16 to 18: the client never knows a cloud's owner, so only the water branch runs. */
+    /** Filling a bottle, with item/use-gaps: the client never knows a cloud's owner, so only the water branch runs. */
     private fun fillBottle(hand: Hands, stack: ItemStack): ItemUseOutcome {
         val hit = targets.fluidRay(TargetHandler.FluidModes.SOURCE_ONLY) as? BlockTarget ?: return ItemUseOutcome.PASS
         if (hit.state.block.identifier != WATER && hit.state.properties[BlockProperties.WATERLOGGED] != true) return ItemUseOutcome.PASS
@@ -629,7 +633,7 @@ class ItemUsePredictions(private val use: UseHandler) {
         return ItemUseOutcome.success(result)
     }
 
-    /** Statement 29a.2. */
+    /** Placing a boat. */
     private fun useBoat(stack: ItemStack): ItemUseOutcome {
         val hit = (targets.fluidRay(TargetHandler.FluidModes.ANY) as? BlockTarget)?.position
         val eye = targets.eye(player)
@@ -652,11 +656,7 @@ class ItemUsePredictions(private val use: UseHandler) {
     private fun hasAmmo(allowRockets: Boolean): Boolean {
         if (player.abilities.infiniteMaterials) return true
         val inventory = player.items.inventory
-        fun isArrow(stack: ItemStack?): Boolean {
-            if (stack == null) return false
-            val path = stack.item.identifier.path
-            return path == "arrow" || path == "spectral_arrow" || path == "tipped_arrow" || session.tags.isIn(MinecraftTagTypes.ITEM, ARROWS, stack.item)
-        }
+        fun isArrow(stack: ItemStack?) = stack != null && session.tags.isIn(MinecraftTagTypes.ITEM, ARROWS, stack.item)
 
         fun isHandAmmo(stack: ItemStack?) = isArrow(stack) || (allowRockets && stack?.item?.identifier?.path == "firework_rocket")
         if (isHandAmmo(inventory[Hands.OFF]) || isHandAmmo(inventory[Hands.MAIN])) return true
@@ -712,9 +712,7 @@ class ItemUsePredictions(private val use: UseHandler) {
 
         override fun setFluidSource(position: BlockPosition, content: BucketBehavior.FluidContent, flags: Int): Boolean {
             val state = session.registries.block[if (content == BucketBehavior.FluidContent.LAVA) LAVA else WATER]?.states?.default ?: return false
-            val previous = session.world[position]
-            session.world[position] = state
-            return previous != state
+            return session.world.setBlock(position, state)
         }
 
         override fun setAir(position: BlockPosition, flags: Int): Boolean {
@@ -759,7 +757,6 @@ class ItemUsePredictions(private val use: UseHandler) {
         val OVERWORLD = minecraft("overworld")
         val CONVERTIBLE_TO_MUD = minecraft("convertible_to_mud")
         val MUD = minecraft("mud")
-        val GLASS_BOTTLE = minecraft("glass_bottle")
         val BUCKET = minecraft("bucket")
         val ARMOR_STAND = minecraft("armor_stand")
         val CUSHION = minecraft("cushion")

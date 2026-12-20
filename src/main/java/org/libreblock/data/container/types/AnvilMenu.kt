@@ -39,14 +39,14 @@ import org.libreblock.tags.MinecraftTagTypes
 
 /** anvil: input, addition, result and the cost data slot; the client evaluates result and cost itself (spec inventory/anvil). */
 class AnvilMenu(session: PlaySession, type: ContainerType, title: ChatComponent?, id: Int) : Container(session, type, title, id, 1) {
-    /** The stored name S, null while unset (statements 6 and 7). */
+    /** The stored name S, null while unset. */
     var name: String? = null
         private set
 
-    /** Receives the new slot 0 stack whenever it changes during an evaluation (statement 3). */
+    /** Receives the new slot 0 stack whenever it changes during an evaluation; without one the menu runs the field's reset itself. */
     var inputListener: ((ItemStack?) -> Unit)? = null
 
-    /** The units of the addition the last evaluation used and whether it was a pure rename (statement 32). */
+    /** The units of the addition the last evaluation used and whether it was a pure rename. */
     var units = 0
         private set
     var renameOnly = false
@@ -84,7 +84,7 @@ class AnvilMenu(session: PlaySession, type: ContainerType, title: ChatComponent?
     val cost get() = data[0]
     val takeable get() = cost > 0 && (infiniteMaterials || session.player.experienceCondition.level >= cost)
 
-    /** A rename attempt with the field text [text] (statement 6); returns true when a rename packet was sent. */
+    /** A rename attempt with the field text [text]; returns true when a rename packet was sent. */
     fun rename(text: String): Boolean {
         val stack = slots[0].stack ?: return false
         val normalized = if (!has(stack, CUSTOM_NAME) && text == hoverText(stack)) "" else text
@@ -137,12 +137,13 @@ class AnvilMenu(session: PlaySession, type: ContainerType, title: ChatComponent?
         else -> ChatComponent.ofTree(text, session.language, null, false).message
     }
 
-    /** Evaluates the slots and the stored name and writes the result slot and the cost data slot (statements 1 to 31). */
+    /** Evaluates the slots and the stored name and writes the result slot and the cost data slot. */
     fun evaluate() {
         val stack = slots[0].stack
         if (stack != input) {
             input = stack
-            inputListener?.invoke(stack)
+            val listener = inputListener
+            if (listener != null) listener(stack) else if (stack != null) rename(hoverText(stack))
         }
         val outcome = compute()
         units = outcome.units
@@ -318,7 +319,7 @@ class AnvilMenu(session: PlaySession, type: ContainerType, title: ChatComponent?
         private val ENCHANTED_BOOK = minecraft("enchanted_book")
         private val ENCHANTMENT = minecraft("enchantment")
 
-        /** Drops U+00A7, controls below U+0020 and U+007F; null when more than [MAX_NAME] units remain (statement 6). */
+        /** Drops U+00A7, controls below U+0020 and U+007F; null when more than [MAX_NAME] units remain. */
         fun filter(text: String): String? {
             val cleaned = buildString(text.length) {
                 for (c in text) if (c >= ' ' && c != '\u007f' && c != '§') append(c)

@@ -147,6 +147,9 @@ interface ItemUseCallbacks {
     fun setEquipment(slot: EquipmentSlots, stack: ItemStack?)
     fun swingMainHandDefault()
     fun playPlayerSound(sound: ResourceLocation, volume: Float, pitch: Float, category: SoundCategories = SoundCategories.PLAYER)
+
+    /** A direct sound of the player's own consumption, its variant seed drawn from the level's shared random source. */
+    fun playConsumeSound(sound: ResourceLocation, volume: Float, pitch: Float) = playPlayerSound(sound, volume, pitch)
     fun playPlayerBoundSound(sound: ResourceLocation, volume: Float, pitch: Float, category: SoundCategories)
     fun spawnConsumeParticle(particle: ConsumeParticle)
     fun updateFood(food: Int, saturation: Float)
@@ -451,7 +454,7 @@ object ItemUseLifecycle {
                 volume = if (random.nextBoolean()) 0.5f else 1.0f
                 pitch = 1.0f + 0.2f * (random.nextFloat() - random.nextFloat())
             }
-            callbacks.playPlayerSound(sound, volume, pitch)
+            callbacks.playConsumeSound(sound, volume, pitch)
         }
     }
 
@@ -501,13 +504,13 @@ object ItemUseLifecycle {
             if (sound != null) {
                 val random = callbacks.playerRandom
                 val pitch = 1.0f + 0.4f * (random.nextFloat() - random.nextFloat())
-                callbacks.playPlayerSound(sound, 1.0f, pitch)
+                callbacks.playConsumeSound(sound, 1.0f, pitch)
             }
             val newFood = (callbacks.foodLevel + food.nutrition).coerceIn(0, 20)
             val newSat = (callbacks.saturation + food.saturation).coerceIn(0.0f, newFood.toFloat())
             callbacks.updateFood(newFood, newSat)
             val burpPitch = 0.9f + 0.1f * callbacks.playerRandom.nextFloat()
-            callbacks.playPlayerSound(BURP_SOUND, 0.5f, burpPitch)
+            callbacks.playConsumeSound(BURP_SOUND, 0.5f, burpPitch)
         }
 
         val ominousAmp = (ItemData[stack, "minecraft:ominous_bottle_amplifier"] as? Number)?.toInt()

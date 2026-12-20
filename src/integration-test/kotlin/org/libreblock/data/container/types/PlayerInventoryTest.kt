@@ -23,6 +23,11 @@ import org.libreblock.data.registries.item.behavior.PlayerInventoryOps
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.registries.item.behavior.ItemUseOutcome
+import org.libreblock.tags.MinecraftTagTypes
+import org.libreblock.tags.Tag
+import org.libreblock.tags.TagList
+import org.libreblock.tags.TagManager
+import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotEquals
@@ -83,8 +88,10 @@ class PlayerInventoryTest {
         val inventory = session.player.items.inventory
         val bow = ItemStack(session.registries.item[minecraft("bow")]!!)
         val predictions = session.camera.interactions.use.predictions
+        val arrow = session.registries.item[minecraft("arrow")]!!
+        session.tags = TagManager(mapOf(MinecraftTagTypes.ITEM to TagList(mapOf(minecraft("arrows") to Tag(setOf(arrow))))).unsafeCast())
         assertEquals(predictions.useItem(Hands.MAIN, bow), ItemUseOutcome.FAIL)
-        inventory.setInventoryItem(39, ItemStack(session.registries.item[minecraft("arrow")]!!))
+        inventory.setInventoryItem(39, ItemStack(arrow))
         assertNotEquals(predictions.useItem(Hands.MAIN, bow), ItemUseOutcome.FAIL)
     }
 

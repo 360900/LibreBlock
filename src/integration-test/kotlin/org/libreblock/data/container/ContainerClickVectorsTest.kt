@@ -73,7 +73,7 @@ class ContainerClickVectorsTest {
     private fun PlaySession.granite(count: Int = 1) = item("granite", count)
 
     fun `basic click modes wire bytes vectors 610 to 620`() {
-        // Vector 610: left click slot 36 holding stone 1
+        // Left click slot 36 holding stone 1
         run {
             val s = createSession()
             val inv = s.player.items.inventory
@@ -84,7 +84,7 @@ class ContainerClickVectorsTest {
             assertEquals(s.takeHex(), "12 00 00 00 24 00 00 01 00 24 00 01 01 01 00 00")
             s.assertNoPacket()
         }
-        // Vector 611: right click slot 36 holding stone 2
+        // Right click slot 36 holding stone 2
         run {
             val s = createSession()
             val inv = s.player.items.inventory
@@ -94,7 +94,7 @@ class ContainerClickVectorsTest {
             assertEquals(inv.floating?.count, 1)
             assertEquals(s.takeHex(), "12 00 00 00 24 01 00 01 00 24 01 01 01 00 00 01 01 01 00 00")
         }
-        // Vector 612: shift click slot 9 stone 1 -> slot 36
+        // Shift click slot 9 stone 1 -> slot 36
         run {
             val s = createSession()
             val inv = s.player.items.inventory
@@ -104,7 +104,7 @@ class ContainerClickVectorsTest {
             assertEquals(inv[36]?.count, 1)
             assertEquals(s.takeHex(), "12 00 00 00 09 00 01 02 00 09 00 00 24 01 01 01 00 00 00")
         }
-        // Vector 613: swap number key 0 over slot 9
+        // Swap number key 0 over slot 9
         run {
             val s = createSession()
             val inv = s.player.items.inventory
@@ -114,7 +114,7 @@ class ContainerClickVectorsTest {
             assertEquals(inv[36]?.count, 1)
             assertEquals(s.takeHex(), "12 00 00 00 09 00 02 02 00 09 00 00 24 01 01 01 00 00 00")
         }
-        // Vector 614: drop key over slot 36 stone 3
+        // Drop key over slot 36 stone 3
         run {
             val s = createSession()
             val inv = s.player.items.inventory
@@ -123,7 +123,7 @@ class ContainerClickVectorsTest {
             assertEquals(inv[36]?.count, 2)
             assertEquals(s.takeHex(), "12 00 00 00 24 00 04 01 00 24 01 01 02 00 00 00")
         }
-        // Vector 615: charitable left drag stone 3 across slots 36, 37
+        // Charitable left drag stone 3 across slots 36, 37
         run {
             val s = createSession()
             val inv = s.player.items.inventory
@@ -137,7 +137,7 @@ class ContainerClickVectorsTest {
             assertEquals(s.takeHex(), "12 00 00 00 25 01 05 00 01 01 03 00 00")
             assertEquals(s.takeHex(), "12 00 00 FC 19 02 05 02 00 24 01 01 01 00 00 00 25 01 01 01 00 00 01 01 01 00 00")
         }
-        // Vector 616: double-click collect slot 36
+        // Double-click collect slot 36
         run {
             val s = createSession()
             val inv = s.player.items.inventory
@@ -148,7 +148,7 @@ class ContainerClickVectorsTest {
             assertEquals(inv.floating?.count, 2)
             assertEquals(s.takeHex(), "12 00 00 00 24 00 06 01 00 25 00 01 01 02 00 00")
         }
-        // Vector 617: creative middle click clone
+        // Creative middle click clone
         run {
             val s = createSession()
             s.player.testInfiniteMaterials()
@@ -159,7 +159,7 @@ class ContainerClickVectorsTest {
             assertEquals(inv.floating?.count, 64)
             assertEquals(s.takeHex(), "12 00 00 00 24 02 03 00 01 01 40 00 00")
         }
-        // Vector 618: click outside -999 with empty carried
+        // Click outside -999 with empty carried
         run {
             val s = createSession()
             val inv = s.player.items.inventory
@@ -168,7 +168,7 @@ class ContainerClickVectorsTest {
             input.press(0, null, outside = true, ContainerInput.Modifiers(), 100L)
             assertEquals(s.takeHex(), "12 00 00 FC 19 00 04 00 00")
         }
-        // Vector 619: furnace window 1 shift click slot 0 -> slot 3
+        // Furnace window 1 shift click slot 0 -> slot 3
         run {
             val s = createSession()
             val furnace = ContainerTestUtil.createFurnace(s, id = 1)
@@ -178,7 +178,7 @@ class ContainerClickVectorsTest {
             assertEquals(furnace[3]?.count, 1)
             assertEquals(s.takeHex(), "12 01 00 00 00 00 01 02 00 00 00 00 03 01 01 01 00 00 00")
         }
-        // Vector 620: greedy right drag stone 2 across 36, 37
+        // Greedy right drag stone 2 across 36, 37
         run {
             val s = createSession()
             val inv = s.player.items.inventory
@@ -196,7 +196,7 @@ class ContainerClickVectorsTest {
 
     fun `crafter toggle vectors 621 to 624`() {
         val crafterType = ContainerTestUtil.menuType("crafter_3x3")
-        // Vector 621: left click enabled empty slot 0 -> disabled, state packet then click packet
+        // Left click enabled empty slot 0 -> disabled, state packet then click packet
         run {
             val s = createSession()
             val menu = CrafterMenu(s, crafterType, null, 8)
@@ -205,7 +205,7 @@ class ContainerClickVectorsTest {
             assertEquals(s.takeHex(), "14 00 08 00")
             assertEquals(s.takeHex(), "12 08 00 00 00 00 00 00 00")
         }
-        // Vector 622: spectator -> no state packet, stays enabled, only click packet
+        // Spectator -> no state packet, stays enabled, only click packet
         run {
             val s = createSession()
             s.player.testEntryGamemode(Gamemodes.SPECTATOR)
@@ -215,7 +215,7 @@ class ContainerClickVectorsTest {
             assertEquals(s.takeHex(), "12 08 00 00 00 00 00 00 00")
             s.assertNoPacket()
         }
-        // Vector 623: disabled empty slot 0, offhand holds stone -> offhand swap enables first
+        // Disabled empty slot 0, offhand holds stone -> offhand swap enables first
         run {
             val s = createSession()
             val menu = CrafterMenu(s, crafterType, null, 8)
@@ -228,7 +228,7 @@ class ContainerClickVectorsTest {
             assertEquals(click.button, 40)
             assertEquals(click.mode, Container.SWAP)
         }
-        // Vector 624: disabled empty slot 0, hotbar 2 empty -> no toggle, only swap click
+        // Disabled empty slot 0, hotbar 2 empty -> no toggle, only swap click
         run {
             val s = createSession()
             val menu = CrafterMenu(s, crafterType, null, 8)
@@ -242,7 +242,7 @@ class ContainerClickVectorsTest {
     }
 
     fun `outside shift drop and mouse button rules vectors 625 to 627 and 649 to 680`() {
-        // Vectors 625, 626: Shift held, press and release left/right outside -> mode 0 at -999
+        // Shift held, press and release left/right outside -> mode 0 at -999
         run {
             val s = createSession()
             val inv = s.player.items.inventory
@@ -266,7 +266,7 @@ class ContainerClickVectorsTest {
             assertEquals(inv.floating?.count, 2)
             assertEquals(s.takeHex(), "12 00 00 FC 19 01 00 00 01 01 02 00 00")
         }
-        // Vector 627: server/handler shift click at -999 drops all
+        // Server/handler shift click at -999 drops all
         run {
             val s = createSession()
             val inv = s.player.items.inventory
@@ -274,7 +274,7 @@ class ContainerClickVectorsTest {
             inv.click(-999, 0, Container.QUICK_MOVE)
             assertNull(inv.floating)
         }
-        // Vector 649: creative pick-item bound to left button -> clone drag type 2
+        // Creative pick-item bound to left button -> clone drag type 2
         run {
             val s = createSession()
             s.player.testInfiniteMaterials()
@@ -293,7 +293,7 @@ class ContainerClickVectorsTest {
             assertEquals(s.takeHex(), "12 01 00 00 01 09 05 00 01 01 03 00 00")
             assertEquals(s.takeHex(), "12 01 00 FC 19 0A 05 02 00 00 01 01 40 00 00 00 01 01 01 40 00 00 00")
         }
-        // Vector 650: creative pick-item bound to right button -> greedy type 1 wins over clone
+        // Creative pick-item bound to right button -> greedy type 1 wins over clone
         run {
             val s = createSession()
             s.player.testInfiniteMaterials()
@@ -309,7 +309,7 @@ class ContainerClickVectorsTest {
             assertEquals(chest[1]?.count, 1)
             assertEquals(chest.floating?.count, 1)
         }
-        // Vectors 651, 652: quick-craft state machine malformed transitions
+        // Quick-craft state machine malformed transitions
         run {
             val s = createSession()
             val inv = s.player.items.inventory
@@ -324,7 +324,7 @@ class ContainerClickVectorsTest {
             inv.click(36, 1, Container.QUICK_CRAFT)
             assertNull(inv[36])
         }
-        // Vectors 657, 658, 659: double-click collect refused on crafting result & merchant
+        // Double-click collect refused on crafting result & merchant
         run {
             val s = createSession()
             val craft = CraftingMenu(s, ContainerTestUtil.menuType("crafting"), null, 1)
@@ -352,7 +352,7 @@ class ContainerClickVectorsTest {
             assertEquals(merchant[4]?.count, 1)
             assertEquals(s.takeHex(), "12 06 00 00 03 00 00 01 00 03 01 01 03 00 00 00")
         }
-        // Vectors 660, 661, 662: mouse buttons bound to swap keys
+        // Mouse buttons bound to swap keys
         run {
             val s = createSession()
             val inv = s.player.items.inventory
@@ -377,7 +377,7 @@ class ContainerClickVectorsTest {
             input.press(2, inv.slots[9], false, ContainerInput.Modifiers(), 100L, swap = 0)
             s.assertNoPacket()
         }
-        // Vectors 675, 676, 677, 678, 679, 680: middle survival, button 4, inside no slot, cancel drag
+        // Middle survival, button 4, inside no slot, cancel drag
         run {
             val s = createSession()
             val inv = s.player.items.inventory
@@ -406,7 +406,7 @@ class ContainerClickVectorsTest {
             input.release(0, null, outside = false, ContainerInput.Modifiers(shift = true))
             assertEquals(s.takeHex(), "12 00 00 FF FF 00 01 00 01 01 03 00 00")
         }
-        // Vector 680: active left drag cancelled by releasing button 4
+        // Active left drag cancelled by releasing button 4
         run {
             val s = createSession()
             val inv = s.player.items.inventory
@@ -421,7 +421,7 @@ class ContainerClickVectorsTest {
     }
 
     fun `keyboard click vectors 663 to 672`() {
-        // Vector 663: drop key with Control
+        // Drop key with Control
         run {
             val s = createSession()
             val inv = s.player.items.inventory
@@ -431,7 +431,7 @@ class ContainerClickVectorsTest {
             assertNull(inv[36])
             assertEquals(s.takeHex(), "12 00 00 00 24 01 04 01 00 24 00 00")
         }
-        // Vector 664: Return on empty slot 36 with carried stone 3 -> 1-slot charitable drag
+        // Return on empty slot 36 with carried stone 3 -> 1-slot charitable drag
         run {
             val s = createSession()
             val inv = s.player.items.inventory
@@ -445,7 +445,7 @@ class ContainerClickVectorsTest {
             assertEquals(s.takeHex(), "12 00 00 00 24 01 05 00 01 01 03 00 00")
             assertEquals(s.takeHex(), "12 00 00 FC 19 02 05 01 00 24 01 01 03 00 00 00")
         }
-        // Vector 665: Control+Return -> 1-slot greedy drag
+        // Control+Return -> 1-slot greedy drag
         run {
             val s = createSession()
             val inv = s.player.items.inventory
@@ -460,7 +460,7 @@ class ContainerClickVectorsTest {
             assertEquals(s.takeHex(), "12 00 00 00 24 05 05 00 01 01 03 00 00")
             assertEquals(s.takeHex(), "12 00 00 FC 19 06 05 01 00 24 01 01 01 00 00 01 01 02 00 00")
         }
-        // Vector 666: Return on slot holding granite 1 with carried stone 3 -> swaps on release
+        // Return on slot holding granite 1 with carried stone 3 -> swaps on release
         run {
             val s = createSession()
             val inv = s.player.items.inventory
@@ -474,7 +474,7 @@ class ContainerClickVectorsTest {
             assertEquals(inv.floating?.item, s.granite(1).item)
             assertEquals(s.takeHex(), "12 00 00 00 24 00 00 01 00 24 01 01 03 00 00 01 02 01 00 00")
         }
-        // Vector 667 & 668: Alt+Control+Return in creative
+        // Alt+Control+Return in creative
         run {
             val s = createSession()
             s.player.testInfiniteMaterials()
@@ -500,7 +500,7 @@ class ContainerClickVectorsTest {
             assertEquals(chest[0]?.count, 1)
             assertEquals(chest.floating?.count, 2)
         }
-        // Vectors 669 & 670: double-press Return collects, Return then Space does not
+        // Double-press Return collects, Return then Space does not
         run {
             val s = createSession()
             val inv = s.player.items.inventory
@@ -533,7 +533,7 @@ class ContainerClickVectorsTest {
             assertEquals(inv.floating?.count, 1)
             assertEquals(inv[37]?.count, 1)
         }
-        // Vectors 671 & 672: crafting result all-or-nothing
+        // Crafting result all-or-nothing
         run {
             val s = createSession()
             val craft = CraftingMenu(s, ContainerTestUtil.menuType("crafting"), null, 1)
@@ -550,7 +550,7 @@ class ContainerClickVectorsTest {
     }
 
     fun `workstations beacon brewing anvil merchant bundle and creative vectors`() {
-        // Vectors 630, 631, 632: enchanting button checks
+        // Enchanting button checks
         run {
             val s = createSession()
             val menu = EnchantmentMenu(s, ContainerTestUtil.menuType("enchantment"), null, 3)
@@ -565,13 +565,13 @@ class ContainerClickVectorsTest {
             // No lapis -> inactive
             menu.setItem(1, null)
             assertFalse(menu.active(0))
-            // Empty item slot with stale data -> active true, clickButton false (vector 632)
+            // Empty item slot with stale data -> active true, clickButton false
             menu.setItem(0, null)
             menu.setItem(1, s.item("lapis_lazuli", 1))
             assertTrue(menu.active(0))
             assertFalse(menu.clickButton(0))
         }
-        // Vectors 635, 636: stonecutter select & re-select
+        // Stonecutter select & re-select
         run {
             val s = createSession()
             val stoneId = s.registries.item.getId(s.stone().item)
@@ -590,7 +590,7 @@ class ContainerClickVectorsTest {
             menu.setItem(0, s.granite(1))
             assertEquals(menu.selected, -1)
         }
-        // Vectors 653, 820: merchant select trade & full inventory
+        // Merchant select trade & full inventory
         run {
             val s = createSession()
             val menu = MerchantMenu(s, ContainerTestUtil.menuType("merchant"), null, 6)
@@ -603,7 +603,7 @@ class ContainerClickVectorsTest {
             assertEquals(menu[0]?.count, 5)
             assertEquals(s.takeHex(), "34 01")
         }
-        // Vectors 654, 717, 718, 762, 763, 789: beacon state & confirm packet
+        // Beacon state & confirm packet
         run {
             val s = createSession()
             val menu = BeaconMenu(s, ContainerTestUtil.menuType("beacon"), null, 4)
@@ -612,7 +612,7 @@ class ContainerClickVectorsTest {
             assertTrue(state.isActive(0))
             assertFalse(state.isActive(1))
             assertFalse(state.confirmActive)
-            // Level 4 secondary clearing rules (vectors 762, 763)
+            // Level 4 secondary clearing rules
             menu.setData(0, 4)
             state.pollData()
             state.selectPrimary(minecraft("speed"))
@@ -625,11 +625,11 @@ class ContainerClickVectorsTest {
             state.selectPrimary(minecraft("speed"))
             assertEquals(state.primary, minecraft("speed"))
             assertEquals(state.secondary, minecraft("speed"))
-            // Vector 789: data slot change resets unconfirmed selection
+            // Data slot change resets unconfirmed selection
             menu.setData(0, 3)
             state.pollData()
             assertNull(state.primary)
-            // Vector 654: confirm with speed sends 35 01 00 00
+            // Confirm with speed sends 35 01 00 00
             menu.setData(0, 1)
             state.pollData()
             menu.setItem(0, s.item("iron_ingot", 1))
@@ -639,40 +639,40 @@ class ContainerClickVectorsTest {
             assertEquals(s.takeHex(), "35 01 00 00")
             assertEquals(s.takeHex(), "13 04")
         }
-        // Vectors 655, 656: place recipe wire bytes
+        // Place recipe wire bytes
         run {
             val s = createSession()
             assertEquals(s.wireHex(CraftingRecipeC2SP(1, 7, false)), "27 01 07 00")
             assertEquals(s.wireHex(CraftingRecipeC2SP(1, 7, true)), "27 01 07 01")
         }
-        // Vectors 691, 760, 781-784: anvil rename normalization & resize
+        // Anvil rename normalization & resize
         run {
             val s = createSession()
             val menu = AnvilMenu(s, ContainerTestUtil.menuType("anvil"), null, 2)
             menu.setItem(0, s.stone(1))
-            // First normalization of default hover name sends empty string `31 00` (vector 782)
-            assertTrue(menu.rename(menu[0]!!.getDisplayName(s.language).message))
+            // Placing the stack resets the name to its default hover name, which normalizes to the empty string `31 00`
             assertEquals(s.takeHex(), "31 00")
-            // Clearing field afterwards sends nothing (vector 783)
+            assertFalse(menu.rename(menu[0]!!.getDisplayName(s.language).message))
+            // Clearing field afterwards sends nothing
             assertFalse(menu.rename(""))
             s.assertNoPacket()
-            // Typing "H" then "Hi" (vector 781)
+            // Typing "H" then "Hi"
             assertTrue(menu.rename("H"))
             assertEquals(s.takeHex(), "31 01 48")
             assertTrue(menu.rename("Hi"))
             assertEquals(s.takeHex(), "31 02 48 69")
-            // Resize sets "" then "Hi" (vector 691)
+            // Resize sets "" then "Hi"
             assertTrue(menu.rename(""))
             assertTrue(menu.rename("Hi"))
             assertEquals(s.takeHex(), "31 00")
             assertEquals(s.takeHex(), "31 02 48 69")
-            // Vector 760: cost 40 not takeable in survival
+            // Cost 40 not takeable in survival
             menu.setData(0, 40)
             assertFalse(menu.takeable)
             s.player.testInfiniteMaterials()
             assertTrue(menu.takeable)
         }
-        // Vectors 827, 828: brewing stand blaze powder shift-click
+        // Brewing stand blaze powder shift-click
         run {
             val s = createSession()
             val blazeId = s.registries.item.getId(s.item("blaze_powder").item)
@@ -691,24 +691,24 @@ class ContainerClickVectorsTest {
             assertEquals(menu[3]?.count, 64)
             assertNull(menu[5])
         }
-        // Vectors 754-759: bundle clicks & deselect wire bytes
+        // Bundle clicks & deselect wire bytes
         run {
             val s = createSession()
             val inv = s.player.items.inventory
             val emptyBundle = s.item("bundle", 1, ItemComponents(added = mapOf(ItemRules.BUNDLE_CONTENTS to emptyList<ItemStack>())))
-            // Vector 756: carried empty bundle left click slot holding stone 64
+            // Carried empty bundle left click slot holding stone 64
             inv.floating = emptyBundle
             inv.setItem(36, s.stone(64))
             inv.click(36, 0, Container.PICKUP)
             assertNull(inv[36])
             assertEquals(ItemRules.bundleContents(s, inv.floating!!).single().count, 64)
-            // Vector 759: carried bundle with contents right click empty slot -> moves out & clears selection
+            // Carried bundle with contents right click empty slot -> moves out & clears selection
             inv.carriedBundleSelection = 0
             inv.click(36, 1, Container.PICKUP)
             assertEquals(inv[36]?.count, 64)
             assertEquals(inv.carriedBundleSelection, -1)
             assertTrue(ItemRules.bundleContents(s, inv.floating!!).isEmpty())
-            // Vector 757 & 758: carried stone 64 left click empty bundle, then full bundle
+            // Carried stone 64 left click empty bundle, then full bundle
             inv.setItem(36, emptyBundle)
             inv.floating = s.stone(64)
             inv.click(36, 0, Container.PICKUP)
@@ -717,22 +717,22 @@ class ContainerClickVectorsTest {
             inv.floating = s.stone(64)
             inv.click(36, 0, Container.PICKUP)
             assertEquals(inv.floating?.count, 64)
-            // Vector 754: deselect bundle packet wire bytes `03 24 FF FF FF FF 0F`
+            // Deselect bundle packet wire bytes `03 24 FF FF FF FF 0F`
             assertEquals(s.wireHex(org.libreblock.protocol.packets.c2s.play.item.BundleItemSelectedC2SP(36, -1)), "03 24 FF FF FF FF 0F")
         }
-        // Vectors 673, 674, 779: creative locked placeholder, disabled item, hotbar load
+        // Creative locked placeholder, disabled item, hotbar load
         run {
             val s = createSession()
             s.player.testInfiniteMaterials()
             val creative = ContainerTestUtil.createCreative(s)
-            // Vector 673: paper placeholder with creative_slot_lock
+            // Paper placeholder with creative_slot_lock
             val locked = s.item("paper", 1, ItemComponents(added = mapOf(ItemRules.CREATIVE_SLOT_LOCK to Unit)))
             creative.selectTab(CreativeTabs.HOTBAR, listOf(locked))
             creative.floating = s.stone(5)
             creative.creativeClick(creative.slots[0], 0, Container.PICKUP, false)
             assertEquals(creative.floating?.count, 5)
             s.assertNoPacket()
-            // Vector 674: disabled item
+            // Disabled item
             s.features = emptySet()
             creative.selectTab(CreativeTabs.BUILDING_BLOCKS, listOf(s.stone(1)))
             creative.floating = null
@@ -741,7 +741,7 @@ class ContainerClickVectorsTest {
             creative.creativeClick(creative.slots[0], 0, Container.THROW, false)
             assertNull(creative.floating)
             s.assertNoPacket()
-            // Vector 779: creative hotbar load sends 9 ItemStackCreateC2SP for slots 36..44
+            // Creative hotbar load sends 9 ItemStackCreateC2SP for slots 36..44
             s.features = setOf(minecraft("vanilla"))
             s.player.abilities = Abilities(infiniteMaterials = true)
             val hotbars = SavedHotbars(Files.createTempDirectory("hotbars").resolve("hotbar.nbt"))
@@ -756,22 +756,22 @@ class ContainerClickVectorsTest {
             }
             s.assertNoPacket()
         }
-        // Vectors 780, 785, 844, 845: close client vs server, player inventory swallow flag, invalid ranges
+        // Close client vs server, player inventory swallow flag, invalid ranges
         run {
             val s = createSession()
             val chest = ContainerTestUtil.createChest(s, id = 2)
             s.player.items.opened = chest
-            chest.close(force = true) // server close -> no packet (vector 785)
+            chest.close(force = true) // server close -> no packet
             s.assertNoPacket()
             assertNull(s.player.items.opened)
 
             val anvil = AnvilMenu(s, ContainerTestUtil.menuType("anvil"), null, 3)
             s.player.items.opened = anvil
             anvil.floating = s.stone(1)
-            anvil.close(force = false) // client close -> CloseContainerC2SP(3) (vector 780)
+            anvil.close(force = false) // client close -> CloseContainerC2SP(3)
             assertEquals(s.takeHex(), "13 03")
 
-            // Vector 844 & 845: swallowRelease
+            // swallowRelease
             val inv = s.player.items.inventory
             inv.floating = s.stone(2)
             val input = ContainerInput(inv)
