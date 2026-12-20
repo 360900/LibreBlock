@@ -102,7 +102,7 @@ object ComponentDataFormReader {
 
     private fun idSet(value: Any?, reader: DefaultComponentReader, registry: String): Codecs.IdSet {
         reader.requireRegistryContext(registry)
-        if (value is String && value.startsWith("#")) return Codecs.IdSet(DataFormCodec.identifier(value.substring(1)), null)
+        if (value is String && value.startsWith("#")) return Codecs.IdSet(DataFormCodec.identifier(value.substring(1)).also { DataFormCodec.tag(registry, it) }, null)
         val names = if (value is String) listOf(value) else DataFormCodec.list(value)
         return Codecs.IdSet(null, names.map { id(reader, registry, it) }.toIntArray())
     }
@@ -247,7 +247,7 @@ object ComponentDataFormReader {
             path == "recipes" -> DataFormCodec.recipes(value)
             path == "debug_stick_state" -> DataFormCodec.debugStickState(value, reader.registries)
             path == "lock" -> DataFormCodec.itemPredicate(value, reader.registries, !reader.contextFree, reader.check, reader.aliases)
-            path == "dispense_behavior" -> DataFormCodec.dispenseBehavior(value)
+            path == "dispense_behavior" -> DataFormCodec.dispenseBehavior(value, reader.registries)
             path == "custom_data" || path == "bucket_entity_data" -> nbtCompound(value)
             path == "rarity" -> enumValue(value, RARITIES, reader)
             path == "custom_name" || path == "item_name" -> text(value, reader)

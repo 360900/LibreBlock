@@ -31,10 +31,15 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.registries.Registries
+import org.libreblock.datafixer.DataFixer
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 import org.libreblock.protocol.versions.Versions
+import org.libreblock.tags.MinecraftTagTypes
+import org.libreblock.tags.Tag
+import org.libreblock.tags.TagList
+import org.libreblock.tags.TagManager
 import org.libreblock.util.nbt.ItemNbt
 import org.libreblock.util.nbt.Snbt
 
@@ -46,6 +51,7 @@ class ItemComponentsSpecTest {
         @BeforeAll
         fun assets() {
             if (!IntegratedAssets.DEFAULT.loaded) IntegratedAssets.DEFAULT.load()
+            DataFixer.load()
         }
     }
 
@@ -1191,5 +1197,86 @@ class ItemComponentsSpecTest {
         assertEquals(pages(nbt), DataFormCodec.partialPredicate("written_book_content", pages(implicit), null))
         assertThrows(IllegalArgumentException::class.java) { DataFormCodec.partialPredicate("written_book_content", pages(implicit + ("type" to "selector")), null) }
         assertEquals(nbt, ComponentDataFormReader.patch(mapOf("minecraft:item_name" to implicit), null).added[ResourceLocation.of("minecraft:item_name")])
+    }
+
+    /** Session tags: the item tag `empty` bound to an empty list, the block tag `empty` bound to no ids; no others. */
+    private fun sessionTags() = TagManager(
+        mapOf(MinecraftTagTypes.ITEM to TagList(mapOf(minecraft("empty") to Tag(emptySet())))),
+        mapOf(MinecraftTagTypes.BLOCK to mapOf(minecraft("empty") to IntArray(0))),
+    )
+
+    @Test
+    fun `data-form tags must be session tags, also inside nested block predicates`() {
+        fun canBreak(blocks: String) = mapOf("minecraft:can_break" to mapOf("blocks" to blocks))
+        fun nestedCanBreak(predicate: Any) = mapOf("minecraft:use_remainder" to mapOf("id" to "minecraft:stone", "components" to mapOf("minecraft:can_break" to listOf(predicate))))
+        fun enchantmentTag(tag: String) = mapOf("predicates" to mapOf("minecraft:enchantments" to listOf(mapOf("enchantments" to tag))))
+        val accepted = listOf(
+            mapOf("minecraft:repairable" to mapOf("items" to "#minecraft:empty")),
+            mapOf("minecraft:lock" to mapOf("items" to "#minecraft:empty")),
+            canBreak("#minecraft:empty"),
+            nestedCanBreak(mapOf("blocks" to "#minecraft:empty")),
+        )
+        val unknown = listOf(
+            mapOf("minecraft:repairable" to mapOf("items" to "#minecraft:missing")),
+            mapOf("minecraft:lock" to mapOf("items" to "#minecraft:missing")),
+            mapOf("minecraft:lock" to mapOf("components" to canBreak("#minecraft:missing"))),
+            canBreak("#minecraft:missing"),
+            nestedCanBreak(mapOf("blocks" to "#minecraft:missing")),
+            nestedCanBreak(enchantmentTag("#minecraft:missing")),
+            mapOf("minecraft:lock" to enchantmentTag("#minecraft:missing")),
+        )
+        DataFormCodec.withTags(sessionTags()) {
+            for (patch in accepted) {
+                DataFormCodec.patch(patch, registries())
+                ComponentDataFormReader.patch(patch, registries())
+            }
+            for (patch in unknown) {
+                assertThrows(IllegalArgumentException::class.java, { DataFormCodec.patch(patch, registries()) }, patch.toString())
+                assertThrows(IllegalArgumentException::class.java, { ComponentDataFormReader.patch(patch, registries()) }, patch.toString())
+            }
+            assertThrows(IllegalArgumentException::class.java) { DataFormCodec.partialPredicate("trim", mapOf("material" to "#minecraft:missing"), registries()) }
+        }
+        for (patch in unknown) DataFormCodec.patch(patch, registries())
+    }
+
+    @Test
+    fun `tags read for registries being replaced are reported, not checked against the session tags`() {
+        val reported = ArrayList<Pair<String, String>>()
+        val nested = mapOf("minecraft:can_break" to mapOf("blocks" to "#minecraft:missing", "predicates" to mapOf("minecraft:enchantments" to listOf(mapOf("enchantments" to "#minecraft:other")))))
+        DataFormCodec.withTags(sessionTags()) { DataFormCodec.deferReferences({ registry, name -> reported += registry to name }) { ComponentDataFormReader.patch(nested, null) } }
+        assertEquals(listOf("block" to "#minecraft:missing", "enchantment" to "#minecraft:other"), reported)
+    }
+
+    @Test
+    fun `references read for registries being replaced are reported once`() {
+        val reported = ArrayList<Pair<String, String>>()
+        val predicate = mapOf("items" to "minecraft:stone", "predicates" to mapOf("minecraft:potion_contents" to mapOf("effects" to mapOf("contains" to listOf(mapOf("minecraft:speed" to emptyMap<String, Any>()))))))
+        DataFormCodec.deferReferences({ registry, name -> reported += registry to name }) { DataFormCodec.itemPredicate(predicate, null) }
+        assertEquals(listOf("item" to "minecraft:stone", "mob_effect" to "minecraft:speed"), reported)
+    }
+
+    @Test
+    fun `dispense behavior names must be in the session registries`() {
+        val registries = registries().apply {
+            putSynced(minecraft("dispense_behavior"), listOf(minecraft("default") to null))
+            putSynced(minecraft("block_transformer"), listOf(minecraft("axe") to null))
+        }
+        fun transform(transformer: String) = listOf(mapOf("type" to "minecraft:transform_block", "transformer" to transformer))
+        fun shoot(sound: Any) = listOf(mapOf("type" to "minecraft:shoot_projectile", "offset" to listOf(0, 0, 0), "scale" to 1, "uncertainty" to 0.0f, "power" to 1.0f, "sound" to mapOf("sound" to sound, "volume" to 1.0f, "pitch" to 1.0f)))
+        val known = listOf("minecraft:default", transform("minecraft:axe"), shoot("minecraft:entity.arrow.shoot"), shoot(mapOf("sound_id" to "minecraft:missing")))
+        val unknown = listOf("minecraft:missing", transform("minecraft:missing"), shoot("minecraft:missing"))
+        for (value in known) {
+            DataFormCodec.dispenseBehavior(value, registries)
+            DataFormCodec.patch(mapOf("minecraft:dispense_behavior" to value), registries)
+        }
+        for (value in unknown) {
+            assertThrows(IllegalArgumentException::class.java, { DataFormCodec.dispenseBehavior(value, registries) }, value.toString())
+            assertThrows(IllegalArgumentException::class.java, { DataFormCodec.patch(mapOf("minecraft:dispense_behavior" to value), registries) }, value.toString())
+            assertThrows(IllegalArgumentException::class.java, { ComponentDataFormReader.patch(mapOf("minecraft:dispense_behavior" to value), registries) }, value.toString())
+            DataFormCodec.dispenseBehavior(value, null)
+        }
+        val reported = ArrayList<Pair<String, String>>()
+        DataFormCodec.deferReferences({ registry, name -> reported += registry to name }) { for (value in unknown) DataFormCodec.dispenseBehavior(value, null) }
+        assertEquals(listOf("dispense_behavior" to "minecraft:missing", "block_transformer" to "minecraft:missing", "sound_event" to "minecraft:missing"), reported)
     }
 }

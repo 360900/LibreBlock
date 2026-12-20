@@ -17,10 +17,12 @@ import org.libreblock.data.builtin.BuiltinRegistries
 import org.libreblock.data.container.creative.ComponentDataFormReader
 import org.libreblock.data.container.stack.DefaultComponentReader
 import org.libreblock.data.dialog.DialogCodec
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.identified.ResourceLocationUtil
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.synced.SyncedSchemas
+import org.libreblock.tags.TagManager
 import org.libreblock.util.nbt.ItemNbt
 import org.libreblock.util.nbt.Snbt
 import java.util.UUID
@@ -51,6 +53,36 @@ object DataFormCodec {
     /** Reports [name] in [registry] to the enclosing [deferReferences], if any. */
     fun reference(registry: String, name: String) {
         deferred.get()?.invoke(registry, name)
+    }
+
+    private val sessionTags = ThreadLocal<TagManager?>()
+
+    /** Runs [action] with [tags] as the session's tags, against which every tag its data-form reads name is checked (see [tag]). */
+    fun <T> withTags(tags: TagManager?, action: () -> T): T {
+        val previous = sessionTags.get()
+        sessionTags.set(tags)
+        try {
+            return action()
+        } finally {
+            sessionTags.set(previous)
+        }
+    }
+
+    /**
+     * A received reference to the tag [name] (without "#") of [registry]. Inside [deferReferences] it is only reported, to be checked once the
+     * registries are bound; otherwise, inside [withTags], a tag the session's registry does not have fails. A tag bound to an empty list is one it has.
+     */
+    fun tag(registry: String, name: String) {
+        val reference = deferred.get()
+        if (reference != null) return reference(registry, "#$name")
+        val tags = sessionTags.get() ?: return
+        val type = BuiltinRegistries.find(registry)?.name ?: if (':' in registry) ResourceLocation.of(registry) else minecraft(registry)
+        require(tags.bound(type, ResourceLocation.of(name))) { "Unknown tag #$name in $type" }
+    }
+
+    /** Checks [name] in [registry] as a received reference: with registries, a name the registry does not have fails (see [DefaultComponentReader.ref]). */
+    private fun ref(registries: Registries?, registry: String, name: String) {
+        DefaultComponentReader(registries, keepNames = true).ref(registry, name)
     }
 
     fun int(value: Any?): Int = number(value).toInt()
@@ -137,10 +169,19 @@ object DataFormCodec {
     /**
      * A dispense behavior reference, or the inline list checked and canonicalized by the synced registry schema: offset and scale as doubles,
      * uncertainty, power and the float providers as floats. Negative zero reads as positive zero, as from an NBT float tag, before the range checks.
+     * With [registries], a reference, a transformer or a projectile sound name that the session's registry does not have fails.
      */
-    fun dispenseBehavior(value: Any?): Any {
-        if (value is String) return identifier(value)
-        return ItemNbt.normalize(SyncedSchemas.dispenseBehaviors(ItemNbt.normalize(list(value)), normalize = true))!!
+    fun dispenseBehavior(value: Any?, registries: Registries? = null): Any {
+        if (value is String) return identifier(value).also { ref(registries, "dispense_behavior", it) }
+        val behaviors = SyncedSchemas.dispenseBehaviors(ItemNbt.normalize(list(value)), normalize = true)
+        for (behavior in behaviors) {
+            (behavior["transformer"] as String?)?.let { ref(registries, "block_transformer", it) }
+            ((behavior["sound"] as Map<*, *>?)?.get("sound") as? String)?.let { sound ->
+                reference("sound_event", sound)
+                if (registries != null) DefaultComponentReader(registries, keepNames = true).sound(sound)
+            }
+        }
+        return ItemNbt.normalize(behaviors)!!
     }
 
     /** The loot table id, and the seed when it is not 0. */
@@ -286,8 +327,8 @@ object DataFormCodec {
         require(registryAccess) { "A holder set needs registry context" }
         holderSet(value).also { set ->
             for (entry in set as? List<*> ?: listOf(set)) {
-                reference(registry, entry as String)
-                if (registries != null && !entry.startsWith("#")) DefaultComponentReader(registries, keepNames = true).ref(registry, entry)
+                entry as String
+                if (entry.startsWith("#")) tag(registry, entry.substring(1)) else ref(registries, registry, entry)
             }
         }
     }
@@ -314,7 +355,7 @@ object DataFormCodec {
     private fun explosion(value: Any?, aliases: Boolean) = fields(value, "shape" to { enumName(it, ItemComponentCodecs.FIREWORK_SHAPES, "firework shape", aliases) }, "has_twinkle" to ::bool, "has_trail" to ::bool)
 
     /** An enum value by its name; with [aliases], also by that name in the default namespace. */
-    fun enumName(value: Any?, aliases: Boolean): String = string(value).let { if (aliases) it.removePrefix("minecraft:") else it }
+    private fun enumName(value: Any?, aliases: Boolean): String = string(value).let { if (aliases) it.removePrefix("minecraft:") else it }
 
     private fun enumName(value: Any?, names: Collection<String>, what: String, aliases: Boolean) = enumName(value, aliases).also { require(it in names) { "Unknown $what $it" } }
 
@@ -328,8 +369,7 @@ object DataFormCodec {
                 collection(raw) { effects ->
                     map(effects).entries.associateTo(LinkedHashMap()) { (key, effect) ->
                         require(registryAccess) { "A mob effect reference needs registry context" }
-                        val id = identifier(key.toString())
-                        if (registries == null) reference("mob_effect", id) else DefaultComponentReader(registries, keepNames = true).ref("mob_effect", id)
+                        val id = identifier(key.toString()).also { ref(registries, "mob_effect", it) }
                         id to fields(effect, "amplifier" to ::intRange, "duration" to ::intRange, "ambient" to ::bool, "visible" to ::bool)
                     }
                 }

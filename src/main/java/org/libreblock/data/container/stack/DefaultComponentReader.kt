@@ -269,7 +269,7 @@ class DefaultComponentReader(val registries: Registries?, private val tags: TagM
             value is String && value.startsWith("#") -> {
                 val name = ResourceLocation.of(value.substring(1))
                 val type = if (registry.contains(':')) ResourceLocation.of(registry) else minecraft(registry)
-                DataFormCodec.reference(registry, "#$name")
+                if (keepNames) DataFormCodec.tag(registry, name.toString()) else DataFormCodec.reference(registry, "#$name")
                 Codecs.IdSet(name.toString(), null, tags?.tag(type, name))
             }
             value is String -> Codecs.IdSet(null, intArrayOf(id(registry, value)))

@@ -67,13 +67,16 @@ object ItemComponentCodecs {
      * The decoder checks both profile property forms as read (a property list against its limits, a property map only by its name count) and
      * expands a map into a list, so the canonical data form is built without checking that list again.
      */
-    private fun InByteBuffer.readText(nbt: Any?): Any? = TextDataForm.read(nbt, registries, check = false)
+    private fun InByteBuffer.readText(nbt: Any?): Any? = withSessionTags { TextDataForm.read(nbt, registries, check = false) }
 
     private val InByteBuffer.registries get() = (this as? PlayInByteBuffer)?.session?.registries
     private val OutByteBuffer.registries get() = (this as? PlayOutByteBuffer)?.session?.registries
 
+    /** Runs a data-form read of received codec NBT with the session's tags, so a tag reference the session does not have fails. */
+    private fun <T> InByteBuffer.withSessionTags(read: () -> T): T = DataFormCodec.withTags((this as? PlayInByteBuffer)?.session?.tags, read)
+
     /** Codec NBT read into and written from its canonical data form. */
-    private fun nbtForm(form: (Any?, Registries?) -> Any?) = Codecs.of<Any?>({ form(ItemNbt.read(this), registries) }, { ItemNbt.write(this, form(it, registries)) })
+    private fun nbtForm(form: (Any?, Registries?) -> Any?) = Codecs.of<Any?>({ ItemNbt.read(this).let { withSessionTags { form(it, registries) } } }, { ItemNbt.write(this, form(it, registries)) })
 
     private fun textList(max: Int? = null) = Codecs.of<List<Any?>>({
         val count = readVarInt()
@@ -185,7 +188,7 @@ object ItemComponentCodecs {
     val PARTIAL_PREDICATE = Codecs.of<Map<String, Any?>>({
         val direct = readBoolean()
         val type = (if (direct) PREDICATE_TYPE else COMPONENT_TYPE).read(this)
-        linkedMapOf("direct" to direct, "type" to type, "value" to predicateValue(direct, type, ItemNbt.read(this), registries))
+        linkedMapOf("direct" to direct, "type" to type, "value" to ItemNbt.read(this).let { withSessionTags { predicateValue(direct, type, it, registries) } })
     }, {
         writeBoolean(it["direct"] as Boolean)
         writeVarInt(it["type"] as Int)
@@ -848,7 +851,7 @@ object ItemComponentCodecs {
         "minecraft:additional_trade_cost" to Codecs.VAR_INT,
         "minecraft:block_transformer" to synced("block_transformer"),
         "minecraft:villager_food" to Codecs.VAR_INT,
-        "minecraft:dispense_behavior" to nbtForm { value, _ -> DataFormCodec.dispenseBehavior(value) },
+        "minecraft:dispense_behavior" to nbtForm(DataFormCodec::dispenseBehavior),
         "minecraft:stored_enchantments" to ENCHANTMENTS,
         "minecraft:dye" to DYE,
         "minecraft:dyed_color" to Codecs.INT,
