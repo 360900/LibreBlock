@@ -103,7 +103,7 @@ class FireworkStarterParticle(session: PlaySession, x: Double, y: Double, z: Dou
                 FireworkExplosion.Shapes.CREEPER -> shape(explosion, colors, 0.5, CREEPER, 0.034)
                 FireworkExplosion.Shapes.BURST -> burst(explosion, colors)
             }
-            session.world.particle?.add(FlashParticle(session, x, y, z, ParticleRandom()).apply { color(colors[0]) })
+            session.world.particle?.let { it.add(FlashParticle(session, x, y, z, ParticleRandom()).apply { pickSprite(ParticleSprites.FLASH, it.random); color(colors[0]) }) }
         }
         life++
         if (life > lifetime) {

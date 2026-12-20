@@ -84,6 +84,7 @@ class ParticleFireworkTest {
         assertEquals(spark.fade, 0xFFFFFF)
         val flash = renderer.added.last() as FlashParticle
         assertEquals(flash.red, 1.0f); assertEquals(flash.green, 0.0f); assertEquals(flash.blue, 0.0f)
+        assertEquals((renderer.random as Scripted).draws, 1)
 
         val (s2, r2, _) = setup()
         val noFade = listOf(FireworkExplosion(Shapes.SMALL_BALL, intArrayOf(0xFF0000, 0x0000FF), intArrayOf(), false, false))
