@@ -13,17 +13,28 @@
 
 package org.libreblock.singleplayer.creation
 
-import org.libreblock.assets.pack.PackSources
-import org.libreblock.assets.pack.PackType
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.util.json.Jackson
+import org.libreblock.protocol.protocol.buffers.OutByteBuffer
+import org.libreblock.singleplayer.CreationSettings
+import org.libreblock.singleplayer.SingleplayerWorld
+import org.libreblock.singleplayer.WorldFiles
+import org.libreblock.singleplayer.WorldGenSettings
+import org.libreblock.singleplayer.WorldLock
+import org.libreblock.singleplayer.WorldRecreation
+import org.libreblock.singleplayer.WorldSummary
+import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption
+import java.util.zip.GZIPOutputStream
 
-/** The files world creation writes into the new world's folder (spec ui/world-create statement 79). */
+/** The files world creation writes into the new world's folder (spec ui/world-create). */
 object CreationFiles {
+    /** The single biome data pack earlier versions wrote into new worlds; Re-Create still accepts it. */
     const val BIOME_PACK = "libreblock_single_biome"
+    private const val STAGED = ".staged"
 
     /** Copies the temporary pack folder into the world's `datapacks` folder, folders before their content. */
     fun copy(source: Path, target: Path) {
@@ -37,24 +48,101 @@ object CreationFiles {
 
     private fun noise(type: String, settings: String, source: Map<String, Any>) = mapOf("type" to type, "generator" to mapOf("type" to "minecraft:noise", "settings" to settings, "biome_source" to source))
 
-    /** The dimensions of `minecraft:single_biome_surface` with [biome] as the overworld's fixed biome (statement 51). */
-    fun singleBiomePreset(biome: ResourceLocation) = mapOf("dimensions" to linkedMapOf(
-        "minecraft:overworld" to noise("minecraft:overworld", "minecraft:overworld", mapOf("type" to "minecraft:fixed", "biome" to biome.toString())),
-        "minecraft:the_nether" to noise("minecraft:the_nether", "minecraft:nether", mapOf("type" to "minecraft:multi_noise", "preset" to "minecraft:nether")),
-        "minecraft:the_end" to noise("minecraft:the_end", "minecraft:end", mapOf("type" to "minecraft:the_end")),
-    ))
+    private val NETHER = noise("minecraft:the_nether", "minecraft:nether", mapOf("type" to "minecraft:multi_noise", "preset" to "minecraft:nether"))
+    private val END = noise("minecraft:the_end", "minecraft:end", mapOf("type" to "minecraft:the_end"))
+
+    /** The dimensions of `minecraft:single_biome_surface` with [biome] as the overworld's fixed biome. */
+    fun singleBiome(biome: ResourceLocation): Map<String, Map<*, *>> = linkedMapOf(
+        WorldCreation.OVERWORLD to noise("minecraft:overworld", "minecraft:overworld", mapOf("type" to "minecraft:fixed", "biome" to biome.toString())),
+        WorldCreation.NETHER to NETHER,
+        WorldCreation.END to END,
+    )
+
+    /** Whether the flat world properties create [dimensions]: an overworld of the default type next to the default nether and end, nothing else. */
+    fun flatDefault(dimensions: Map<String, Map<*, *>>): Boolean {
+        if (dimensions.keys != setOf(WorldCreation.OVERWORLD, WorldCreation.NETHER, WorldCreation.END)) return false
+        val overworld = dimensions[WorldCreation.OVERWORLD]!!
+        if (overworld.keys != setOf("type", "generator") || overworld["type"] != "minecraft:overworld") return false
+        return dimensions[WorldCreation.NETHER] == NETHER && dimensions[WorldCreation.END] == END
+    }
 
     /**
-     * The dedicated server takes no biome for a single biome world, so LibreBlock writes a data pack replacing the
-     * `minecraft:single_biome_surface` preset with the chosen biome into [datapacks]; returns its pack id.
+     * Writes the level data and world generation settings of [world] into [save] before the server's first start, for dimensions its
+     * properties cannot express (spec protocol/server-management; spec other/gaps-12); the server then sets the world up itself.
+     * The save and the folders on the way must be real folders, not links. Under the save's `session.lock`, which is released again before
+     * returning, a save holding a world is left alone (false). Both files are staged first, then the generation settings and last `level.dat`
+     * are moved into place, so an interrupted write leaves no `level.dat` and the next start writes both again.
      */
-    fun biomePack(datapacks: Path, biome: ResourceLocation): String {
-        val root = datapacks.resolve(BIOME_PACK)
-        val format = PackType.DATA.game.major
-        val preset = root.resolve("data/minecraft/worldgen/world_preset/single_biome_surface.json")
-        Files.createDirectories(preset.parent)
-        Files.writeString(root.resolve("pack.mcmeta"), Jackson.MAPPER.writeValueAsString(mapOf("pack" to mapOf("description" to "LibreBlock single biome world", "min_format" to format, "max_format" to format))))
-        Files.writeString(preset, Jackson.MAPPER.writeValueAsString(singleBiomePreset(biome)))
-        return PackSources.FOLDER_PREFIX + BIOME_PACK
+    fun level(save: Path, world: SingleplayerWorld): Boolean {
+        val creation = world.creation ?: return false
+        folder(save.parent)
+        folder(save)
+        WorldLock.acquireSession(save).use {
+            if (WorldFiles.initialized(save)) return false
+            val settings = save.resolve(WorldGenSettings.FILE)
+            var parent = save
+            for (name in settings.parent.let(save::relativize)) {
+                parent = parent.resolve(name)
+                folder(parent)
+            }
+            val level = save.resolve(WorldFiles.LEVEL)
+            if (Files.isDirectory(settings, NOFOLLOW_LINKS)) throw IOException("$settings is a folder")
+            val stagedSettings = stage(settings, mapOf("DataVersion" to WorldSummary.DATA_VERSION, "data" to settings(world, creation)))
+            val stagedLevel = stage(level, mapOf("Data" to data(world, creation)))
+            Files.move(stagedSettings, settings, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            Files.move(stagedLevel, level, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        }
+        return true
+    }
+
+    /** [path] is a real folder, created when missing; a link or a file there is refused. */
+    private fun folder(path: Path) {
+        if (Files.isSymbolicLink(path)) throw IOException("$path is a link")
+        if (!Files.exists(path, NOFOLLOW_LINKS)) Files.createDirectory(path)
+        if (!Files.isDirectory(path, NOFOLLOW_LINKS)) throw IOException("$path is not a folder")
+    }
+
+    /** Writes [root] gzip-compressed next to [target] under a fixed name, replacing what an earlier interrupted write left there. */
+    private fun stage(target: Path, root: Map<String, Any>): Path {
+        val staged = target.resolveSibling(target.fileName.toString() + STAGED)
+        Files.deleteIfExists(staged)
+        val buffer = OutByteBuffer()
+        buffer.writeNBT(root, false, true)
+        GZIPOutputStream(Files.newOutputStream(staged, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE, NOFOLLOW_LINKS)).use { it.write(buffer.toArray()) }
+        return staged
+    }
+
+    /** `level.dat` → `Data`: commands are recorded as not allowed, like in a world the server creates; the operator file grants them. */
+    private fun data(world: SingleplayerWorld, creation: CreationSettings): Map<String, Any> {
+        val data = linkedMapOf<String, Any>(
+            "DataVersion" to WorldSummary.DATA_VERSION,
+            "version" to WorldSummary.STORAGE_CURRENT,
+            "LevelName" to world.name,
+            "GameType" to WorldSummary.GAME_TYPES.indexOf(world.gameMode.lowercase()).coerceAtLeast(0),
+            "allowCommands" to byte(false),
+            "initialized" to byte(false),
+            "difficulty_settings" to mapOf("difficulty" to world.difficulty.lowercase(), "hardcore" to byte(world.hardcore), "locked" to byte(false)),
+            "DataPacks" to mapOf("Enabled" to creation.enabledPacks, "Disabled" to creation.disabledPacks),
+        )
+        val features = creation.features.ifEmpty { WorldRecreation.fresh(world).features }
+        if (features != listOf(WorldRecreation.VANILLA_FEATURE)) data["enabled_features"] = features
+        return data
+    }
+
+    private fun settings(world: SingleplayerWorld, creation: CreationSettings) = mapOf(
+        "seed" to WorldSeed.parse(world.seed),
+        "generate_structures" to byte(creation.generateStructures),
+        "bonus_chest" to byte(creation.bonusChest),
+        "dimensions" to tags(creation.dimensions),
+    )
+
+    private fun byte(value: Boolean): Byte = if (value) 1 else 0
+
+    /** [value] as tag values: booleans become bytes, everything else stays. */
+    fun tags(value: Any?): Any? = when (value) {
+        is Boolean -> byte(value)
+        is Map<*, *> -> value.entries.associate { (key, entry) -> key.toString() to tags(entry) }
+        is List<*> -> value.map(::tags)
+        else -> value
     }
 }

@@ -14,6 +14,7 @@
 package org.libreblock.singleplayer.process
 
 import org.libreblock.data.entities.entities.player.properties.ResolvableProfile
+import org.libreblock.singleplayer.WorldFiles
 import org.libreblock.singleplayer.server.OperatorEntry
 import org.libreblock.singleplayer.server.OperatorFile
 import org.libreblock.singleplayer.server.ServerFiles
@@ -35,6 +36,7 @@ import kotlin.system.exitProcess
  * Stands in for the server process: binds the port from server.properties or the arguments, logs readiness like the server and stops on "stop"; with `--management` it also serves the management API.
  * `--upgrade=ok` or `--upgrade=fail` upgrades the world first, `--datapack-failure` ends the start like data packs that failed to load.
  * `--hold` keeps accepted connections open, reading what the client sends, instead of closing them at once.
+ * `--initialize` marks level data written before the start as set up, before any `--crash`, and sets its difficulty to peaceful, like a server that changed the world.
  * The management API keeps operators (from `ops.json`, written back after each change), forced game mode (`--forced` or `server.properties`)
  * and the default game mode; `--force=unsupported|reject|stall|malformed`, `--operators=stall|malformed`, `--default-level=N|error` and
  * `--game-mode=error` make those calls misbehave. `Native:` lines log the players the server itself puts in a game mode.
@@ -54,6 +56,7 @@ object FakeServer {
         val exitAfter = option(options, "--exit-after")
 
         println("[00:00:00] [main/INFO]: Loading the fake server")
+        if ("--initialize" in options) initialize()
         if ("--crash" in options) {
             println("Exception in thread \"main\" java.lang.RuntimeException: fake crash")
             exitProcess(1)
@@ -126,6 +129,17 @@ object FakeServer {
             exitProcess(0)
         }
         Thread.sleep(Long.MAX_VALUE)
+    }
+
+    private fun initialize() {
+        val save = Path.of("world")
+        if (!Files.exists(save.resolve(WorldFiles.LEVEL))) return
+        val data = LinkedHashMap<String, Any>()
+        for ((key, value) in WorldFiles.read(save.resolve(WorldFiles.LEVEL))["Data"] as Map<*, *>) data[key.toString()] = value!!
+        data["initialized"] = 1.toByte()
+        data["difficulty_settings"] = (data["difficulty_settings"] as Map<*, *>) + ("difficulty" to "peaceful")
+        check(WorldFiles.replace(save, mapOf("Data" to data)))
+        println("[00:00:00] [main/INFO]: Initialized the world")
     }
 
     private fun upgrade(management: FakeManagement?, fail: Boolean) {

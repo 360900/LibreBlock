@@ -18,6 +18,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.libreblock.assets.pack.PackDetector
 import org.libreblock.assets.pack.PackSource
+import org.libreblock.assets.pack.PackType
 import org.libreblock.assets.pack.SymlinkAllowList
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.util.json.Jackson
@@ -48,6 +49,15 @@ class CreationPacksTest {
         val pack = Files.createDirectories(root.resolve(name))
         Files.writeString(pack.resolve("pack.mcmeta"), """{"pack": {"description": "test", "min_format": 129, "max_format": 129}}""")
         for (file in files) Files.createDirectories(pack.resolve(file).parent).also { Files.writeString(pack.resolve(file), "{}") }
+    }
+
+    /** The single biome pack earlier versions wrote into new worlds: the current data pack format and the preset with a fixed desert overworld. */
+    private fun legacyBiomePack(datapacks: Path) {
+        val pack = datapacks.resolve(CreationFiles.BIOME_PACK)
+        val format = PackType.DATA.game.major
+        val preset = Files.createDirectories(pack.resolve("data/minecraft/worldgen/world_preset")).resolve("single_biome_surface.json")
+        Files.writeString(pack.resolve("pack.mcmeta"), Jackson.MAPPER.writeValueAsString(mapOf("pack" to mapOf("description" to "single biome world", "min_format" to format, "max_format" to format))))
+        Files.writeString(preset, Jackson.MAPPER.writeValueAsString(mapOf("dimensions" to CreationFiles.singleBiome(minecraft("desert")))))
     }
 
     private fun noise(type: String, settings: String, source: Map<*, *>) =
@@ -111,7 +121,7 @@ class CreationPacksTest {
         assertTrue(packs.unstable(listOf("vanilla", "file/biomes")))
         assertFalse(packs.unstable(listOf("vanilla", "file/functions")))
         assertFalse(packs.unstable(listOf("vanilla", "trade_rebalance")))
-        CreationFiles.biomePack(root, minecraft("desert"))
+        legacyBiomePack(root)
         assertFalse(CreationPacks(root).unstable(listOf("vanilla", "file/libreblock_single_biome")))
         assertTrue(CreationPacks(root).unstable(listOf("vanilla", "file/libreblock_single_biome", "file/biomes")))
     }
@@ -136,17 +146,19 @@ class CreationPacksTest {
     }
 
     @Test
-    fun `the single biome pack and the pack copy`() {
+    fun `the pack copy keeps the legacy single biome pack compatible`() {
         folderPack("functions", "data/test/function/hello.mcfunction")
+        legacyBiomePack(root)
         val target = Files.createTempDirectory("libreblock-creation-copy")
         try {
             CreationFiles.copy(root, target)
             assertTrue(Files.isRegularFile(target.resolve("functions/data/test/function/hello.mcfunction")))
-            assertEquals("file/libreblock_single_biome", CreationFiles.biomePack(target, minecraft("desert")))
             val preset = Jackson.MAPPER.readValue(Files.readString(target.resolve("libreblock_single_biome/data/minecraft/worldgen/world_preset/single_biome_surface.json")), Map::class.java)
             val overworld = (preset["dimensions"] as Map<*, *>)["minecraft:overworld"] as Map<*, *>
             assertEquals(mapOf("type" to "minecraft:fixed", "biome" to "minecraft:desert"), (overworld["generator"] as Map<*, *>)["biome_source"])
-            assertTrue(CreationPacks(target, PackDetector(SymlinkAllowList(null))).repository["file/libreblock_single_biome"]!!.compatibility.compatible)
+            val copied = CreationPacks(target, PackDetector(SymlinkAllowList(null)))
+            assertTrue(copied.repository["file/libreblock_single_biome"]!!.compatibility.compatible)
+            assertFalse(copied.unstable(listOf("vanilla", "file/libreblock_single_biome")))
         } finally {
             target.toFile().deleteRecursively()
         }

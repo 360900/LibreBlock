@@ -14,7 +14,20 @@
 package org.libreblock.singleplayer
 
 import com.fasterxml.jackson.annotation.JsonIgnore
+import com.fasterxml.jackson.core.JsonGenerator
+import com.fasterxml.jackson.core.JsonParser
+import com.fasterxml.jackson.databind.DeserializationContext
+import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.SerializerProvider
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize
+import com.fasterxml.jackson.databind.annotation.JsonSerialize
+import com.fasterxml.jackson.databind.deser.std.StdDeserializer
+import com.fasterxml.jackson.databind.ser.std.StdSerializer
 import org.libreblock.protocol.versions.VersionLoader
+import org.libreblock.singleplayer.creation.CreationFiles
+import org.libreblock.singleplayer.creation.WorldCreation
+import org.libreblock.util.json.Jackson
+import org.libreblock.util.nbt.Snbt
 import java.util.UUID
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -45,7 +58,8 @@ data class SingleplayerWorld(
 
 /**
  * The settings of spec ui/world-create statements 80 to 82 that the server takes only at first start (`server.properties`) or right after it
- * (game rules, bonus chest); cleared once applied. [gameRules] holds the rules differing from their default by id.
+ * (game rules, bonus chest); cleared once applied. [gameRules] holds the rules differing from their default by id, kept until the server confirmed each.
+ * [features] are the enabled features, folder packs' included (empty in older profiles). [dimensions] keep their tag types in the profile.
  */
 data class CreationSettings(
     val levelType: String = "minecraft:normal",
@@ -55,8 +69,44 @@ data class CreationSettings(
     val enabledPacks: List<String> = listOf("vanilla"),
     val disabledPacks: List<String> = emptyList(),
     val gameRules: Map<String, Any> = emptyMap(),
+    @param:JsonDeserialize(using = TagDimensions.Reader::class)
+    @get:JsonSerialize(using = TagDimensions.Writer::class)
     val dimensions: Map<String, Map<*, *>> = emptyMap(),
-)
+    val features: List<String> = emptyList(),
+) {
+    /**
+     * Whether the server needs the level files written before its first start: its properties express presets, and flat only with a plain
+     * overworld next to the default nether and end (spec protocol/server-management).
+     */
+    fun writesLevel() = WorldCreation.OVERWORLD in dimensions && (levelType != WorldCreation.FLAT.toString() || !CreationFiles.flatDefault(dimensions))
+}
+
+/** Dimension definitions in the profile: SNBT text per dimension, so byte, short, long, float and array tags survive a reload; objects of older profiles read as they are. */
+object TagDimensions {
+
+    class Writer : StdSerializer<Map<String, Map<*, *>>>(Map::class.java, false) {
+        override fun serialize(value: Map<String, Map<*, *>>, generator: JsonGenerator, provider: SerializerProvider) {
+            generator.writeStartObject()
+            for ((key, dimension) in value) generator.writeStringField(key, Snbt.write(CreationFiles.tags(dimension)))
+            generator.writeEndObject()
+        }
+    }
+
+    class Reader : StdDeserializer<Map<String, Map<*, *>>>(Map::class.java) {
+        override fun deserialize(parser: JsonParser, context: DeserializationContext): Map<String, Map<*, *>> {
+            val root = parser.codec.readTree<JsonNode>(parser)
+            val result = LinkedHashMap<String, Map<*, *>>()
+            for ((key, node) in root.properties()) {
+                result[key] = when {
+                    node.isTextual -> Snbt.read(node.asText()) as? Map<*, *>
+                    node.isObject -> Jackson.MAPPER.treeToValue(node, Map::class.java)
+                    else -> null
+                } ?: continue
+            }
+            return result
+        }
+    }
+}
 
 data class ExitRecord(
     val code: Int? = null,

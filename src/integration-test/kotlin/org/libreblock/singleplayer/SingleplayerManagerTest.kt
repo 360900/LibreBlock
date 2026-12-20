@@ -62,6 +62,13 @@ import org.libreblock.singleplayer.server.OperatorFile
 import org.libreblock.singleplayer.server.ServerConfig
 import org.libreblock.singleplayer.server.ServerFiles
 import org.libreblock.terminal.RunConfiguration
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.singleplayer.creation.CreationFiles
+import org.libreblock.singleplayer.creation.WorldCreation
+import org.libreblock.util.json.Jackson
+import java.nio.channels.FileChannel
+import java.nio.channels.OverlappingFileLockException
+import java.nio.file.StandardOpenOption
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
@@ -1415,14 +1422,236 @@ class SingleplayerManagerTest {
         WorldLock.acquire(store.directory(world)).close()
     }
 
+    /** What a start finds in the save when the server process is launched. */
+    private data class Launch(val level: Map<*, *>?, val settings: WorldGenSettings?, val sessionFree: Boolean)
+
+    private fun launch(directory: Path): Launch {
+        val save = directory.resolve(ServerConfig.WORLD)
+        val level = save.resolve(WorldFiles.LEVEL).takeIf { Files.isRegularFile(it) }?.let { WorldFiles.read(it)["Data"] as Map<*, *> }
+        val lock = save.resolve(WorldFiles.SESSION_LOCK)
+        val free = !Files.exists(lock) || FileChannel.open(lock, StandardOpenOption.WRITE).use { channel ->
+            try {
+                channel.tryLock()?.also { it.release() } != null
+            } catch (_: OverlappingFileLockException) {
+                false
+            }
+        }
+        return Launch(level, (WorldGenSettings.read(save) as? WorldGenSettings.Result.Valid)?.settings, free)
+    }
+
+    private fun desert(rules: Map<String, Any> = emptyMap()): SingleplayerWorld {
+        val state = WorldCreation("Desert", null) { 99L }
+        state.selectWorldType(WorldCreation.SINGLE_BIOME)
+        state.overworld = WorldCreation.Overworld.Fixed(minecraft("desert"))
+        state.cycleMode(false)
+        state.cycleMode(false)
+        state.toggleBonusChest()
+        val world = state.world("Desert")
+        assertTrue(world.allowCommands)
+        return world.copy(creation = world.creation!!.copy(gameRules = rules))
+    }
+
+    fun `a single biome world gets both level files before its first start and the host its operator level`() {
+        val store = store()
+        val world = store.create(desert())
+        val launches = mutableListOf<Launch>()
+        val runtime = TestRuntime(launching = { launches += launch(it) }) { fake("--management", "--initialize") }
+        val manager = manager(store, runtime)
+        try {
+            manager.start(world, "Player")
+            val launch = launches.single()
+            assertTrue(launch.sessionFree)
+            assertEquals(0.toByte(), launch.level!!["initialized"])
+            assertEquals(0.toByte(), launch.level["allowCommands"])
+            assertEquals(1, launch.level["GameType"])
+            assertEquals(WorldGenSettings(99L, generateStructures = true, bonusChest = true, dimensions = CreationFiles.singleBiome(minecraft("desert"))), launch.settings)
+            assertEquals(4 to false, operators(store, world)[host])
+            assertTrue(manager.created)
+            assertNull(world.creation)
+        } finally {
+            manager.stop()
+        }
+    }
+
+    fun `a flat re-create writes both level files exactly when the flat properties cannot make its dimensions`() {
+        fun noise(type: String, settings: String, source: Map<*, *>) = mapOf("type" to type, "generator" to mapOf("type" to "minecraft:noise", "settings" to settings, "biome_source" to source))
+        val vanilla = linkedMapOf<String, Map<*, *>>(
+            WorldCreation.OVERWORLD to noise("minecraft:overworld", "minecraft:overworld", mapOf("type" to "minecraft:multi_noise", "preset" to "minecraft:overworld")),
+            WorldCreation.NETHER to noise("minecraft:the_nether", "minecraft:nether", mapOf("type" to "minecraft:multi_noise", "preset" to "minecraft:nether")),
+            WorldCreation.END to noise("minecraft:the_end", "minecraft:end", mapOf("type" to "minecraft:the_end")),
+        )
+        val desert = mapOf("type" to "minecraft:fixed", "biome" to "minecraft:desert")
+        val variants = linkedMapOf<String, (LinkedHashMap<String, Map<*, *>>) -> Unit>(
+            "Caves" to { it[WorldCreation.OVERWORLD] = it[WorldCreation.OVERWORLD]!! + ("type" to "minecraft:overworld_caves") },
+            "Nether" to { it[WorldCreation.NETHER] = noise("minecraft:the_nether", "minecraft:nether", desert) },
+            "End" to { it[WorldCreation.END] = noise("minecraft:the_end", "minecraft:end", desert) },
+            "Extra" to { it["test:extra"] = noise("minecraft:overworld", "minecraft:overworld", desert) },
+            "Plain" to { },
+        )
+        val store = store()
+        for ((name, change) in variants) {
+            val dimensions = LinkedHashMap(vanilla).also(change)
+            val recreation = WorldRecreation("Old", false, "easy", "survival", "5", null, listOf("minecraft:vanilla"), generator = mapOf("type" to "minecraft:flat"), dimensions = dimensions)
+            val world = store.create(WorldCreation(name, recreation) { 99L }.world(name))
+            val expected = CreationFiles.tags(world.creation!!.dimensions)
+            val launches = mutableListOf<Launch>()
+            val runtime = TestRuntime(launching = { launches += launch(it) }) { fake("--initialize") }
+            val manager = manager(store, runtime)
+            try {
+                manager.start(world, "Player")
+                val launch = launches.single()
+                assertEquals("minecraft:flat", runtime.config!!.creation!!.levelType, name)
+                if (name == "Plain") {
+                    assertNull(launch.level, name)
+                    assertNull(launch.settings, name)
+                    continue
+                }
+                assertEquals(0.toByte(), launch.level!!["initialized"], name)
+                assertEquals(expected, launch.settings!!.dimensions, name)
+                assertEquals(5L, launch.settings.seed, name)
+                assertEquals("minecraft:flat", (launch.settings.dimensions[WorldCreation.OVERWORLD]!!["generator"] as Map<*, *>)["type"], name)
+            } finally {
+                manager.stop()
+            }
+        }
+    }
+
+    fun `a custom re-create keeps its dimension tag types and text seed over a profile reload into the level files`() {
+        val generator = linkedMapOf<String, Any>("type" to "test:generator", "scale" to 0.5f, "salt" to 7L, "flag" to 1.toByte(), "heights" to intArrayOf(1, 2))
+        val dimensions = linkedMapOf<String, Map<*, *>>(
+            WorldCreation.OVERWORLD to mapOf("type" to "test:tall", "generator" to generator),
+            WorldCreation.NETHER to mapOf("type" to "minecraft:the_nether", "generator" to mapOf("type" to "minecraft:noise", "settings" to "minecraft:nether", "biome_source" to mapOf("type" to "minecraft:fixed", "biome" to "minecraft:desert"))),
+            "test:extra" to mapOf("type" to "test:extra", "generator" to mapOf("type" to "test:void")),
+        )
+        val recreation = WorldRecreation("Old", false, "easy", "survival", "5", null, listOf("minecraft:vanilla"), generator = generator, dimensions = dimensions)
+        val state = WorldCreation("Custom", recreation) { 99L }
+        val reloaded = Jackson.MAPPER.readValue(Jackson.MAPPER.writeValueAsString(state.world("Custom")), SingleplayerWorld::class.java)
+        reloaded.seed = "dunes"
+        val store = store()
+        val world = store.create(reloaded)
+        val launches = mutableListOf<Launch>()
+        val runtime = TestRuntime(launching = { launches += launch(it) }) { fake("--initialize") }
+        val manager = manager(store, runtime)
+        try {
+            manager.start(world, "Player")
+            val settings = launches.single().settings!!
+            assertEquals("dunes".hashCode().toLong(), settings.seed)
+            assertEquals(listOf(WorldCreation.OVERWORLD, WorldCreation.NETHER, "test:extra"), settings.dimensions.keys.toList())
+            val overworld = settings.dimensions[WorldCreation.OVERWORLD]!!
+            assertEquals("test:tall", overworld["type"])
+            val written = overworld["generator"] as Map<*, *>
+            assertEquals(listOf(0.5f, 7L, 1.toByte()), listOf(written["scale"], written["salt"], written["flag"]))
+            assertTrue(intArrayOf(1, 2).contentEquals(written["heights"] as IntArray))
+            assertEquals(dimensions[WorldCreation.NETHER], settings.dimensions[WorldCreation.NETHER])
+            assertEquals(dimensions["test:extra"], settings.dimensions["test:extra"])
+        } finally {
+            manager.stop()
+        }
+    }
+
+    fun `a start failing after the server initialized the world retries it as saved, then applies the pending rules`() {
+        val store = store()
+        val world = store.create(desert(mapOf("minecraft:keep_inventory" to true)))
+        var attempt = 0
+        val runtime = TestRuntime { if (++attempt == 1) fake("--initialize", "--crash") else fake("--management") }
+        val manager = manager(store, runtime, retries = RetryPolicy(maxRestarts = 1, delays = listOf(Duration.ZERO)))
+        try {
+            manager.start(world, "Player")
+            assertEquals(2, runtime.attempts)
+            val (first, retry) = runtime.configs
+            assertNotNull(first.creation)
+            assertTrue("--bonusChest" in first.arguments())
+            assertNull(retry.creation)
+            assertFalse("--bonusChest" in retry.arguments())
+            assertEquals(listOf("creative", "peaceful"), listOf(retry.gameMode, retry.difficulty))
+            assertEquals("Peaceful", world.difficulty)
+            assertFalse(manager.created)
+            assertTrue(await { runtime.server!!.logTail.any { it.contains("""Management minecraft:gamerules/update {"gamerule":{"key":"minecraft:keep_inventory","value":true}}""") } })
+            assertNull(world.creation)
+        } finally {
+            manager.stop()
+        }
+    }
+
+    fun `rules the api rejects and the console cannot take stay pending until confirmed, then never replay`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Rules", creation = CreationSettings(gameRules = mapOf("minecraft:keep_inventory" to true))))
+        val console = CopyOnWriteArrayList<String>()
+        val wrap = { handle: ServerHandle ->
+            object : ServerHandle by handle {
+                override fun console(line: String) {
+                    console += line
+                    if (line.startsWith("gamerule")) throw IOException("stdin closed")
+                    handle.console(line)
+                }
+            }
+        }
+        val update = """Management minecraft:gamerules/update {"gamerule":{"key":"minecraft:keep_inventory","value":true}}"""
+        val rejecting = TestRuntime(wrap = wrap) { fake("--management", "--rule-error", "--level") }
+        manager(store, rejecting).let { manager ->
+            try {
+                manager.start(world, "Player")
+                assertTrue(await { rejecting.server!!.logTail.any { it.contains(update) } })
+                assertEquals(listOf("gamerule minecraft:keep_inventory true"), console.filter { it.startsWith("gamerule") })
+                assertEquals(mapOf("minecraft:keep_inventory" to true), world.creation?.gameRules)
+            } finally {
+                manager.stop()
+            }
+        }
+        assertEquals(mapOf("minecraft:keep_inventory" to true), store.get(world.id)!!.creation?.gameRules)
+        for (start in 1..2) {
+            val runtime = TestRuntime { fake("--management", "--level") }
+            val manager = manager(store, runtime)
+            try {
+                manager.start(world, "Player")
+                mark(runtime, "rules $start")
+                assertEquals(start == 1, runtime.server!!.logTail.any { it.contains(update) }, "start $start")
+                assertNull(world.creation)
+            } finally {
+                manager.stop()
+            }
+        }
+    }
+
+    fun `a world whose start failed before the server set it up stays fresh and is written again next time`() {
+        val store = store()
+        val world = store.create(desert(mapOf("minecraft:keep_inventory" to true)))
+        val failing = TestRuntime { fake("--crash") }
+        assertThrows(SingleplayerCrashException::class.java) { manager(store, failing, retries = RetryPolicy(maxRestarts = 1, delays = listOf(Duration.ZERO))).start(world, "Player") }
+        val save = store.saveFolder(world)
+        assertFalse(WorldFiles.initialized(save))
+        assertTrue(Files.isRegularFile(save.resolve(WorldFiles.LEVEL)))
+        val summary = store.summary(world)!!
+        assertTrue(summary.fresh)
+        assertEquals(world.created.toEpochMilliseconds(), summary.lastPlayed)
+        assertNull(summary.backupStatus.suffix)
+        store.access(world, create = false).use { assertFalse(it.saved) }
+        assertEquals(mapOf("minecraft:keep_inventory" to true), world.creation?.gameRules)
+
+        val launches = mutableListOf<Launch>()
+        val runtime = TestRuntime(launching = { launches += launch(it) }) { fake("--management", "--initialize") }
+        val manager = manager(store, runtime)
+        try {
+            manager.start(world, "Player")
+            assertEquals(0.toByte(), launches.single().level!!["initialized"])
+            assertNotNull(runtime.config!!.creation)
+            assertTrue(manager.created)
+            assertNull(world.creation)
+        } finally {
+            manager.stop()
+        }
+    }
+
     private class TestRuntime(
         private val installFailure: Throwable? = null,
         private val wrap: (ServerHandle) -> ServerHandle = { it },
+        private val launching: (Path) -> Unit = {},
         private val command: () -> List<String>,
     ) : SingleplayerRuntime {
         val calls = mutableListOf<String>()
         var attempts = 0
         var config: ServerConfig? = null
+        val configs = mutableListOf<ServerConfig>()
         var server: ServerHandle? = null
 
         override fun resolve(gameVersion: String): RuntimeManifest {
@@ -1446,6 +1675,8 @@ class SingleplayerManagerTest {
         override fun server(directory: Path, config: ServerConfig, runtime: InstalledRuntime): ServerHandle {
             attempts++
             this.config = config
+            configs += config
+            launching(directory)
             return wrap(FabricServer(directory, config, runtime, command = command(), readyTimeout = 30.seconds)).also { server = it }
         }
     }

@@ -41,9 +41,6 @@ data class LevelData(
         /** The previous level data that replacing `level.dat` keeps (ui/world-list). */
         fun old(world: Path): Path = world.resolve(OLD)
 
-        /** Whether [world] holds a save: its `level.dat`, or only `level.dat_old` after a replacement failed midway; such a save is never created anew. */
-        fun exists(world: Path): Boolean = Files.exists(file(world)) || Files.exists(old(world))
-
         /** The level name of the save in [world], or null when its level data cannot be read. */
         fun name(world: Path): String? = try {
             read(file(world)).name

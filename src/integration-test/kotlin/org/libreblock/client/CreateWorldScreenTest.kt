@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.pack.PackDetector
+import org.libreblock.assets.pack.PackType
 import org.libreblock.assets.pack.SymlinkAllowList
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.ProfileOptions
@@ -65,6 +66,7 @@ import org.libreblock.singleplayer.WorldStore
 import org.libreblock.singleplayer.creation.CreationFiles
 import org.libreblock.singleplayer.creation.CreationPacks
 import org.libreblock.singleplayer.creation.WorldCreation
+import org.libreblock.util.json.Jackson
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
@@ -494,7 +496,11 @@ class CreateWorldScreenTest {
     }
 
     fun `recreating a single-biome world does not warn`() = run {
-        CreationFiles.biomePack(temporary, minecraft("desert"))
+        val pack = temporary.resolve(CreationFiles.BIOME_PACK)
+        Files.createDirectories(pack.resolve("data/minecraft/worldgen/world_preset"))
+        val format = PackType.DATA.game.major
+        Files.writeString(pack.resolve("pack.mcmeta"), Jackson.MAPPER.writeValueAsString(mapOf("pack" to mapOf("description" to "single biome world", "min_format" to format, "max_format" to format))))
+        Files.writeString(pack.resolve("data/minecraft/worldgen/world_preset/single_biome_surface.json"), Jackson.MAPPER.writeValueAsString(mapOf("dimensions" to CreationFiles.singleBiome(minecraft("desert")))))
         var created: SingleplayerWorld? = null
         val dimensions = linkedMapOf(
             WorldCreation.OVERWORLD to mapOf("type" to "minecraft:overworld", "generator" to mapOf("type" to "minecraft:noise", "settings" to "minecraft:overworld", "biome_source" to mapOf("type" to "minecraft:fixed", "biome" to "minecraft:desert"))),

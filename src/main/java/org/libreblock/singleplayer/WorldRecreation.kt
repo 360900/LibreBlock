@@ -56,6 +56,15 @@ data class WorldRecreation(
             else -> null
         }
 
+        /**
+         * The settings of a store world the server has not created yet, from its creation settings, with a copy of the `datapacks` folder
+         * creation already wrote into [save] when there is one.
+         */
+        fun fresh(world: SingleplayerWorld, save: Path, copyFailure: (Path) -> Unit): WorldRecreation {
+            val packs = save.resolve(DATA_PACKS).takeIf { Files.isDirectory(it) }?.let { copyDataPacks(it, copyFailure) }
+            return fresh(world).copy(dataPacks = packs)
+        }
+
         /** The settings of a store world the server has not created yet, from its creation settings. */
         fun fresh(world: SingleplayerWorld): WorldRecreation {
             val creation = world.creation ?: CreationSettings()
@@ -64,7 +73,7 @@ data class WorldRecreation(
                 "minecraft:debug_all_block_states" -> mapOf("type" to "minecraft:debug")
                 else -> mapOf("type" to "minecraft:noise")
             }
-            val features = creation.enabledPacks.mapNotNull { if (it == "vanilla") "minecraft:vanilla" else if ('/' in it) null else "minecraft:$it" }
+            val features = creation.features.ifEmpty { creation.enabledPacks.mapNotNull { if (it == "vanilla") "minecraft:vanilla" else if ('/' in it) null else "minecraft:$it" } }
             return WorldRecreation(
                 world.name, world.allowCommands, world.difficulty.lowercase(), gameMode(world.hardcore, WorldSummary.GAME_TYPES.indexOf(world.gameMode.lowercase())), world.seed, null, features,
                 creation.gameRules, creation.generateStructures, creation.bonusChest, generator, creation.enabledPacks, creation.disabledPacks, dimensions = creation.dimensions,

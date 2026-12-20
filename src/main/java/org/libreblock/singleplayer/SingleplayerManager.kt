@@ -29,6 +29,7 @@ import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.profiles.other.OtherProfileManager
 import org.libreblock.protocol.versions.VersionLoader
+import org.libreblock.singleplayer.creation.CreationFiles
 import org.libreblock.singleplayer.management.KickPlayer
 import org.libreblock.singleplayer.management.ManagedMessage
 import org.libreblock.singleplayer.management.ManagementException
@@ -773,7 +774,11 @@ class SingleplayerManager(
     private fun launchOnce(ports: PortPair, installed: InstalledRuntime): SingleplayerEndpoint {
         val world = world!!
         val directory = directory!!
-        val existing = LevelData.exists(directory.resolve(ServerConfig.WORLD))
+        val save = directory.resolve(ServerConfig.WORLD)
+        // A world counts as new until the server has initialized it, also over retries of a start that wrote its level data;
+        // `level.dat_old` alone (a replacement that failed midway) counts as a save too.
+        val existing = WorldFiles.initialized(save)
+        if (!existing && world.creation?.writesLevel() == true) CreationFiles.level(save, world)
         val level = if (existing) readLevel(world, directory) else null
         // The start copies the save's default game mode into `server.properties`.
         staleDefault = null
@@ -809,7 +814,7 @@ class SingleplayerManager(
         startedAt = System.nanoTime()
         startServer(server, COMPONENT) { set(SingleplayerState.WAITING_SERVER, it) }
         recordProcesses()
-        if (!existing) applyCreation(world)
+        applyCreation(world)
         created = !existing
 
         world.serverVersion = installed.manifest.serverVersion
@@ -825,11 +830,25 @@ class SingleplayerManager(
         return ServerConfig.Creation(world.name, world.seed, world.hardcore, settings.levelType, settings.generatorSettings, settings.generateStructures, settings.enabledPacks, settings.disabledPacks, settings.bonusChest)
     }
 
-    /** The creation game rules, which the server takes only after its first start. */
+    /**
+     * The creation game rules, which the server takes only once started. A rule stays pending for the next start until the API confirmed
+     * it or its console line was sent; the creation settings are dropped once none is left.
+     */
     private fun applyCreation(world: SingleplayerWorld) {
         val settings = world.creation ?: return
-        for ((key, value) in settings.gameRules) ignoreAll { gameRule(key, value) }
-        world.creation = null
+        val pending = settings.gameRules.filterNot { (key, value) -> confirmRule(key, value) }
+        world.creation = if (pending.isEmpty()) null else settings.copy(gameRules = pending)
+    }
+
+    private fun confirmRule(key: String, value: Any): Boolean {
+        if (api("gamerules/update") { it.updateGameRule(key, value) } != null) return true
+        return try {
+            console("gamerule $key $value")
+            true
+        } catch (error: Exception) {
+            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Singleplayer: game rule $key stays pending: ${error.message}" }
+            false
+        }
     }
 
     private fun startServer(handle: ServerHandle, component: String, progress: (String) -> Unit) {

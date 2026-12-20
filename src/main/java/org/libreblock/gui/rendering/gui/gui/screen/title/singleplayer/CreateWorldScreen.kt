@@ -236,13 +236,11 @@ class CreateWorldScreen(
         push(message)
         context.queue += {
             val world = try {
-                val extra = ArrayList<String>()
                 val world = state.world(proposal)
                 val save = store.saveFolder(world)
                 Files.createDirectories(save)
                 packFolder?.let { CreationFiles.copy(it, save.resolve(WorldRecreation.DATA_PACKS)) }
-                (state.overworld as? WorldCreation.Overworld.Fixed)?.let { extra += CreationFiles.biomePack(save.resolve(WorldRecreation.DATA_PACKS), it.biome) }
-                store.create(if (extra.isEmpty()) world else world.copy(creation = world.creation?.let { it.copy(enabledPacks = it.enabledPacks + extra) }))
+                store.create(world)
             } catch (_: Exception) {
                 null
             }

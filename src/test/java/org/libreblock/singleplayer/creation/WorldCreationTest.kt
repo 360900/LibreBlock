@@ -16,6 +16,7 @@ package org.libreblock.singleplayer.creation
 import org.junit.jupiter.api.Test
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.gamerule.GameRules
+import org.libreblock.singleplayer.CreationSettings
 import org.libreblock.singleplayer.WorldRecreation
 import org.libreblock.singleplayer.creation.WorldCreation.Companion.AMPLIFIED
 import org.libreblock.singleplayer.creation.WorldCreation.Companion.DEBUG
@@ -346,5 +347,41 @@ class WorldCreationTest {
         val flatWorld = flatState.world("Flat")
         assertEquals(flatState.dimensions, flatWorld.creation!!.dimensions)
         assertEquals("minecraft:flat", WorldRecreation.fresh(flatWorld).generator!!["type"])
+    }
+
+    @Test
+    fun `worlds the properties cannot express carry their dimensions for the level data`() {
+        val single = creation().also { it.selectWorldType(SINGLE_BIOME); it.overworld = WorldCreation.Overworld.Fixed(minecraft("desert")) }.world("Desert").creation!!
+        assertEquals(CreationFiles.singleBiome(minecraft("desert")), single.dimensions)
+        assertTrue(single.writesLevel())
+        assertTrue(creation(recreation(generator = mapOf("type" to "custom:generator"), dimensions = vanillaDimensions())).world("Custom").creation!!.writesLevel())
+        assertFalse(creation().world("Normal").creation!!.writesLevel())
+        assertFalse(creation().also { it.selectWorldType(FLAT) }.world("Flat").creation!!.writesLevel())
+        assertFalse(creation(recreation(generator = mapOf("type" to "minecraft:flat"), dimensions = vanillaDimensions())).world("Flat").creation!!.writesLevel())
+    }
+
+    private fun flatRecreation(change: (LinkedHashMap<String, Map<*, *>>) -> Unit): CreationSettings {
+        val dimensions = LinkedHashMap<String, Map<*, *>>(vanillaDimensions()).also(change)
+        return creation(recreation(generator = mapOf("type" to "minecraft:flat"), dimensions = dimensions)).world("Flat").creation!!
+    }
+
+    @Test
+    fun `a flat re-create writes the level data whenever the flat properties cannot make its dimensions`() {
+        val caves = flatRecreation { it[WorldCreation.OVERWORLD] = it[WorldCreation.OVERWORLD]!! + ("type" to "minecraft:overworld_caves") }
+        assertEquals("minecraft:overworld_caves", caves.dimensions[WorldCreation.OVERWORLD]!!["type"])
+        assertEquals("minecraft:flat", (caves.dimensions[WorldCreation.OVERWORLD]!!["generator"] as Map<*, *>)["type"])
+        assertTrue(caves.writesLevel())
+        assertTrue(flatRecreation { it[WorldCreation.NETHER] = noise("minecraft:the_nether", "minecraft:nether", mapOf("type" to "minecraft:fixed", "biome" to "minecraft:desert")) }.writesLevel())
+        assertTrue(flatRecreation { it[WorldCreation.END] = noise("minecraft:the_end", "minecraft:end", mapOf("type" to "minecraft:fixed", "biome" to "minecraft:the_void")) }.writesLevel())
+        assertTrue(flatRecreation { it["test:extra"] = noise("minecraft:overworld", "minecraft:overworld", mapOf("type" to "minecraft:fixed", "biome" to "minecraft:desert")) }.writesLevel())
+        assertTrue(flatRecreation { it.remove(WorldCreation.END) }.writesLevel())
+        assertFalse(flatRecreation { }.writesLevel())
+    }
+
+    @Test
+    fun `the creation settings keep the enabled features`() {
+        val state = creation(recreation(features = listOf("minecraft:vanilla", "minecraft:trade_rebalance")))
+        assertEquals(listOf("minecraft:vanilla", "minecraft:trade_rebalance"), state.world("Features").creation!!.features)
+        assertEquals(listOf("minecraft:vanilla"), creation().world("Vanilla").creation!!.features)
     }
 }

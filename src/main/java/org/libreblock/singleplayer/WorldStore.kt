@@ -148,8 +148,8 @@ class WorldStore(
             }
         }
 
-        /** Whether the save has been written and is held here. */
-        val saved get() = session != null && WorldFiles.candidate(save)
+        /** Whether the save has been written by the server and is held here. */
+        val saved get() = session != null && WorldFiles.candidate(save) && !WorldFiles.pending(world, save)
 
         /** Takes the lock of a save written since, after its link check; false when another process holds it or a link is rejected. */
         fun owns(): Boolean {

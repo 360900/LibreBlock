@@ -85,6 +85,25 @@ object WorldFiles {
     fun candidate(save: Path) = Files.isRegularFile(save.resolve(LEVEL)) || Files.isRegularFile(save.resolve(LEVEL_OLD))
 
     /**
+     * Whether [save] holds a world: `level.dat` or `level.dat_old` exists, a link or an unreadable file included, unless it is level data
+     * written before the first start that the server has not initialized yet.
+     */
+    fun initialized(save: Path) = listOf(LEVEL, LEVEL_OLD).any { world(save.resolve(it)) }
+
+    private fun world(file: Path): Boolean {
+        if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) return false
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) return true
+        return try {
+            ((read(file)["Data"] as? Map<*, *>)?.get("initialized") as? Number)?.toInt() != 0
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    /** A store world whose level data was written before the first start and that the server has not initialized yet: listed and handled as fresh. */
+    fun pending(world: SingleplayerWorld?, save: Path) = world?.creation != null && candidate(save) && !initialized(save)
+
+    /**
      * Statement 3: the summary of one store world, null when it is dropped. The server saves commands as not allowed and grants them from the
      * store's flag (spec protocol/server-management 70 item 4), so a store world shows that flag.
      */
@@ -92,7 +111,7 @@ object WorldFiles {
         val base = WorldSummary(world, folder, directory, save)
         val client = probe(directory.resolve(WorldLock.FILE)) ?: return null
         val locked = (probe(save.resolve(SESSION_LOCK)) ?: return null) || client
-        if (!candidate(save)) return world?.let { fresh(it, base.copy(locked = locked)) }
+        if (!candidate(save) || pending(world, save)) return world?.let { fresh(it, base.copy(locked = locked)) }
         val level = save.resolve(LEVEL)
         if (!Files.exists(level)) return base.copy(kind = WorldSummary.Kind.BROKEN, locked = locked, lastPlayed = modified(level) ?: modified(save.resolve(LEVEL_OLD)) ?: -1)
         if (Files.isSymbolicLink(level) && !allowList.allows(Files.readSymbolicLink(level))) return base.copy(kind = WorldSummary.Kind.LINK, locked = locked)

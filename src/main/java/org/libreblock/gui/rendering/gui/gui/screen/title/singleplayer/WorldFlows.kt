@@ -153,7 +153,7 @@ class WorldFlows(private val list: SelectWorldScreen) {
             if (store.rejectedLink(world) != null) return@later list.show(SymlinkWarningScreen(gui, "world") { list.back(false) })
             val recreation = access(summary, world)?.use {
                 try {
-                    if (summary.fresh && !it.saved) WorldRecreation.fresh(world)
+                    if (summary.fresh && !it.saved) WorldRecreation.fresh(world, it.save) { path -> toast("pack.copyFailure", path.toString()) }
                     else WorldRecreation.read(it.save) { path -> toast("pack.copyFailure", path.toString()) }.copy(allowCommands = world.allowCommands)
                 } catch (_: Exception) {
                     null

@@ -227,10 +227,11 @@ class WorldCreation(defaultName: String, recreation: WorldRecreation? = null, pr
             else -> NORMAL.toString() to ""
         }
         val rules = adjustedRules().filter { (rule, value) -> value != rule.default }.entries.associate { (rule, value) -> rule.identifier.toString() to value }
+        val dimensions = (overworld as? Overworld.Fixed)?.takeIf { OVERWORLD !in dimensions }?.let { CreationFiles.singleBiome(it.biome) } ?: dimensions
         return SingleplayerWorld(
             name = level, seed = seed.toString(), gameMode = if (mode == Mode.CREATIVE) "Creative" else "Survival", difficulty = effectiveDifficulty.replaceFirstChar { it.uppercase() },
             hardcore = hardcore, allowCommands = allowCommands, directory = directory,
-            creation = CreationSettings(type, generator, effectiveStructures, effectiveBonusChest, configuration.enabled + extraPacks, configuration.disabled, rules, dimensions),
+            creation = CreationSettings(type, generator, effectiveStructures, effectiveBonusChest, configuration.enabled + extraPacks, configuration.disabled, rules, dimensions, configuration.features.map { it.toString() }),
         )
     }
 
