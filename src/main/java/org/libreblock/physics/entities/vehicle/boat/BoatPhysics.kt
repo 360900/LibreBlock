@@ -234,7 +234,7 @@ class BoatPhysics(entity: Boat) : EntityPhysics<Boat>(entity), SwimmingVehicle {
         if (oldLocation == Boat.BoatLocations.AIR && location != Boat.BoatLocations.AIR && location != Boat.BoatLocations.LAND) {
             val targetY = getWaterLevelAbove() - entity.dimensions.y + 0.101
             val aabb = aabb
-            if (aabb != null && entity.session.world.isSpaceEmpty(entity, aabb.offset(Vec3d(0.0, targetY - position.y, 0.0)), positionInfo.chunk)) {
+            if (aabb != null && entity.session.world.isSpaceEmpty(entity, aabb.offset(Vec3d(0.0, targetY - position.y, 0.0)), positionInfo.chunk, entities = true)) {
                 forceTeleport(Vec3d(position.x, targetY, position.z))
                 velocity.y = 0.0
             }

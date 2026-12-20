@@ -615,8 +615,8 @@ class MovementSpecIT {
         target.velocity(0.0, -0.0784000015258789, 0.0, 1.0E-12)
     }
 
-    private fun PlaySession.boat(): Boat {
-        val boat = Boat.build(this, (registries.entityType[minecraft("oak_boat")] ?: registries.entityType[Boat])!!, EntityData(this), Vec3d(0.5, FLOOR, 0.5), EntityRotation.EMPTY)
+    private fun PlaySession.boat(position: Vec3d = Vec3d(0.5, FLOOR, 0.5)): Boat {
+        val boat = Boat.build(this, (registries.entityType[minecraft("oak_boat")] ?: registries.entityType[Boat])!!, EntityData(this), position, EntityRotation.EMPTY)
         boat.init()
         return boat
     }
@@ -658,6 +658,59 @@ class MovementSpecIT {
         player.physics().autoJump = true
         player.tick()
         assertTrue(player.physics().autoJumpRequest)
+    }
+
+    private fun PlaySession.shulker(y: Double) {
+        val shulker = registries.entityType[minecraft("shulker")]!!.build(this, Vec3d(0.5, y, 0.5), EntityRotation.EMPTY, EntityData(this), null)!!.apply { init() }
+        world.entities.add(1, null, shulker)
+    }
+
+    fun `4 and 100 a collidable entity above the head makes the player crouch`() {
+        val session = world()
+        session.world.entities.add(1, null, session.boat(Vec3d(0.5, FLOOR + 1.6, 0.5)))
+        val player = session.spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true)
+        player.tick()
+        assertTrue(player.physics().crouching)
+        assertEquals(player.pose, Poses.SNEAKING)
+    }
+
+    fun `98 a collidable entity in the swimming box keeps the pose`() {
+        val session = world()
+        session.shulker(FLOOR)
+        val player = session.spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true)
+        player.pose = Poses.SNEAKING
+        player.tick()
+        assertEquals(player.pose, Poses.SNEAKING)
+    }
+
+    fun `46 a collidable entity above the ledge stops the fluid exit push`() {
+        fun exit(blocked: Boolean): Double {
+            val session = world()
+            session.world.fill(BlockPosition(-8, 64, -8), BlockPosition(8, 64, 8), session.state("water"))
+            session[0, 64, 1] = IT.BLOCK_1
+            if (blocked) session.world.entities.add(1, null, session.boat(Vec3d(0.5, FLOOR + 2.5, 0.5)))
+            val player = session.spawn(y = FLOOR + 0.5, z = 0.69, input = PlayerMovementInput(forward = true, jump = true))
+            player.tick()
+            return player.physics.velocity.y
+        }
+        assertEquals(exit(false), 0.30000001192092896, 1.0E-9)
+        assertTrue(exit(true) < 0.3)
+    }
+
+    fun `123c a collidable entity at the target stops the boat landing snap`() {
+        fun land(blocked: Boolean): Double {
+            val session = world()
+            session.world.fill(BlockPosition(-8, 60, -8), BlockPosition(8, 63, 8), session.state("water"))
+            val player = session.spawn(y = 63.0)
+            val boat = session.boat(Vec3d(0.5, 63.0, 0.5))
+            session.world.entities.add(1, null, boat)
+            player.attachment.vehicle = boat
+            if (blocked) session.world.entities.add(2, null, session.boat(Vec3d(0.5, 63.8, 0.5)))
+            boat.forceTick()
+            return boat.physics.position.y
+        }
+        assertTrue(land(false) > 63.0)
+        assertEquals(land(true), 63.0)
     }
 
     fun `39a fluid precheck verifies every covering chunk before returning`() {

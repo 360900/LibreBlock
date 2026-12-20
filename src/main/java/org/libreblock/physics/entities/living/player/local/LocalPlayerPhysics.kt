@@ -143,7 +143,7 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
     }
 
     fun wouldPoseCollide(pose: Poses): Boolean {
-        return !entity.session.world.isSpaceEmpty(entity, (getAABB(pose) + position).shrink(0.0000001), positionInfo.chunk)
+        return !entity.session.world.isSpaceEmpty(entity, (getAABB(pose) + position).shrink(0.0000001), positionInfo.chunk, entities = true)
     }
 
     fun moveToFreeStandingY() {
