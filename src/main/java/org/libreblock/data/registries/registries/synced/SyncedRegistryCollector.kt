@@ -13,10 +13,12 @@
 
 package org.libreblock.data.registries.registries.synced
 
+import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import org.libreblock.data.builtin.BuiltinRegistries
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.item.ItemRegistry
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.registry.AbstractRegistry
 import org.libreblock.data.registries.registries.registry.Registry
@@ -132,7 +134,7 @@ class SyncedRegistryCollector {
         fun <T : RegistryItem> build(entries: Map<ResourceLocation, IntArray>, registry: AbstractRegistry<T>): TagList<T> {
             return TagList(entries.mapValues { (_, ids) ->
                 val items = ArrayList<T>(ids.size)
-                for (id in ids) items += (if (id < 0) null else registry.getOrNull(id)) ?: continue
+                for (id in ids) items += (if (id < 0) null else if (registry is ItemRegistry) registry.entry(id).unsafeCast() else registry.getOrNull(id)) ?: continue
                 Tag(items)
             })
         }

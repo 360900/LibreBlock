@@ -37,6 +37,9 @@ class ItemRegistry(
 
     override fun contains(id: Int) = id == ProtocolDefinition.AIR_ID || super.contains(id)
 
+    /** The entry [id], air included. */
+    fun entry(id: Int): Item? = idValueMap[id] ?: parent.let { if (it is ItemRegistry) it.entry(id) else it?.getOrNull(id) }
+
     override fun deserialize(identifier: ResourceLocation, data: JsonObject, version: Version, registries: Registries?): Item? {
         val item = super.deserialize(identifier, data, version, registries) ?: return null
         item.defaults = data["components"]?.unsafeCast<Map<String, Any?>>() ?: ItemDefaultsTable[identifier]?.components ?: return item

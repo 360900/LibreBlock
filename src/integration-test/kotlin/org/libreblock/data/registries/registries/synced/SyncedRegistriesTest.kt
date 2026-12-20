@@ -27,6 +27,7 @@ import org.libreblock.data.registries.enchantment.EnchantmentValues
 import org.libreblock.data.registries.entities.damage.DamageType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.item.ItemRegistry
 import org.libreblock.data.registries.item.behavior.BlockPredicates
 import org.libreblock.data.registries.item.behavior.ItemTooltipGenerator
 import org.libreblock.data.registries.item.behavior.PerItemPredictions
@@ -180,6 +181,12 @@ class SyncedRegistriesTest {
         repeat(1000) { registry.add(it, SyncedEntry(rl("e$it"), null)) }
         val tags = SyncedRegistryCollector.build(mapOf(rl("t") to ids(-1, 2, 2, 999999)), registry)
         assertEquals(tags[rl("t")]!!.values.map { it.identifier }, listOf(rl("e2"), rl("e2")))
+    }
+
+    fun `item tags keep air`() {
+        val items = IT.REGISTRIES.item
+        val tags = SyncedRegistryCollector.build(mapOf(rl("t") to ids(0, 1, 0)), ItemRegistry(parent = items))
+        assertEquals(tags[rl("t")]!!.values.toList(), listOf(items[rl("air")], items[1], items[rl("air")]))
     }
 
     fun `non-empty registries`() {
