@@ -61,7 +61,8 @@ class HappyGhastPhysics(entity: HappyGhast) : LivingEntityPhysics<HappyGhast>(en
 
     override fun travel(input: MovementInput) {
         val passenger = entity.primaryPassenger as? PlayerEntity
-        if (passenger == null || !entity.clientControlled) {
+        if (passenger == null) return
+        if (!entity.clientControlled) {
             velocity.clear()
             return
         }

@@ -19,8 +19,8 @@ import de.bixilon.kutil.primitive.d
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.properties.FluidWalker
-import org.libreblock.data.entities.entities.properties.riding.VehicleEquipment
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.types.fluid.FluidHolder
 import org.libreblock.data.registries.effects.movement.MovementEffect
@@ -146,10 +146,7 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
 
 
     open fun travel(input: MovementInput) {
-        if (!entity.clientControlled && this !is LocalPlayerPhysics) {
-            if (VehicleEquipment.mount(entity)) velocity.clear()
-            return
-        }
+        if (!entity.clientControlled && this !is LocalPlayerPhysics) return
         if (entity.effects[MovementEffect.SlowFalling] != null || entity.effects[MovementEffect.Levitation] != null) {
             fallDistance = 0.0f
         }
@@ -211,9 +208,13 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
         physics.pushBy(entity)
     }
 
+    /** Whether the client simulates this entity's movement. Unlike authority, this ends when a mount dies. */
+    private val simulatesMovement: Boolean
+        get() = entity.isSimulated && (entity.simulatedEverywhere || entity is PlayerEntity || entity.health > 0.0)
+
     /** Drag of the shared AI step (entity/interpolation-tracking 29d). */
     fun drag() {
-        if (entity.interpolator?.interpolating != true && !entity.isSimulated) velocity *= PhysicsConstants.AIR_RESISTANCE
+        if (entity.interpolator?.interpolating != true && !simulatesMovement) velocity *= PhysicsConstants.AIR_RESISTANCE
     }
 
     /** Velocity zeroing of the shared AI step (entity/interpolation-tracking 29d). */
@@ -243,7 +244,11 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
         updateGliding()
 
         travel(this.input)
-        if (deferInsideBlocks && !(this is PlayerPhysics<*> && movesAsSpectator)) applyInsideBlocks()
+        if (deferInsideBlocks) {
+            if (!(this is PlayerPhysics<*> && movesAsSpectator)) applyInsideBlocks()
+        } else if (entity.isLocallyAuthoritative) {
+            checkBlockCollisions()
+        }
         entity.updateWalkAnimation()
         push()
 

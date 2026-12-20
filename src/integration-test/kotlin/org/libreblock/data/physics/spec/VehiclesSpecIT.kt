@@ -55,6 +55,7 @@ import org.libreblock.data.physics.spec.MovementSpecUtil.state
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.Shapes
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.types.pvp.CobwebBlock
 import org.libreblock.data.registries.chat.ChatMessageType
 import org.libreblock.data.registries.chat.ChatParameter
 import org.libreblock.data.registries.chat.TypeProperties
@@ -1262,6 +1263,7 @@ class VehiclesSpecIT {
 
     fun `non-authoritative mounts ignore remote rider rotation and clear velocity`() {
         val session = world()
+        session.world[BlockPosition(0, 64, 0)] = session.state("cobweb")
         val rider = session.spawnRemotePlayer()
         rider.forceRotate(EntityRotation(90.0f, -30.0f))
 
@@ -1274,6 +1276,12 @@ class VehiclesSpecIT {
             assertEquals(mount.bodyYaw, 0.0f)
             assertEquals(mount.physics().headYaw, 0.0f)
             assertVec(mount.physics().velocity.unsafe, 0.0, 0.0, 0.0, 0.0)
+            assertEquals(mount.physics().movementMultiplier, Vec3d.EMPTY)
+
+            mount.handleEvent(3)
+            mount.physics().velocity.put(Vec3d(1.0, 2.0, 3.0))
+            mount.travel()
+            assertVec(mount.physics().velocity.unsafe, 1.0, 2.0, 3.0, 0.0)
         }
 
         val horse = session.spawnEntity("horse", Vec3d(0.0, 64.0, 0.0), id = 140) as Horse
@@ -1312,21 +1320,87 @@ class VehiclesSpecIT {
         assertUnrotatedAndStopped(nautilus)
     }
 
-    fun `dead and unridden mounts zero velocity in travel`() {
+    fun `dead and unridden mounts keep velocity in travel`() {
         val session = world()
         for ((name, id) in listOf("horse" to 150, "pig" to 151, "strider" to 152, "happy_ghast" to 153, "nautilus" to 154)) {
             val unridden = session.spawnEntity(name, Vec3d(0.0, 64.0, 0.0), id = id) as LivingEntity
             unridden.physics().velocity.put(Vec3d(1.0, 2.0, 3.0))
             unridden.travel()
-            assertVec(unridden.physics().velocity.unsafe, 0.0, 0.0, 0.0, 0.0)
+            assertVec(unridden.physics().velocity.unsafe, 1.0, 2.0, 3.0, 0.0)
 
             val dead = session.spawnEntity(name, Vec3d(0.0, 64.0, 0.0), id = id + 10) as LivingEntity
             dead.handleEvent(3)
             assertEquals(dead.health, 0.0)
             dead.physics().velocity.put(Vec3d(1.0, 2.0, 3.0))
             dead.travel()
-            assertVec(dead.physics().velocity.unsafe, 0.0, 0.0, 0.0, 0.0)
+            assertVec(dead.physics().velocity.unsafe, 1.0, 2.0, 3.0, 0.0)
         }
+    }
+
+    fun `unridden mount keeps a server velocity through its tick`() {
+        val session = world()
+        val pig = session.spawnEntity("pig", Vec3d(0.0, 64.0, 0.0), id = 155) as Pig
+        pig.physics().velocity.put(Vec3d(0.5, 0.25, 0.0))
+        pig.forceTick()
+        assertVec(pig.physics().velocity.unsafe, 0.49, 0.245, 0.0, 1.0E-9)
+    }
+
+    fun `a dead saddled horse still carrying the local player drags and keeps block effects`() {
+        val session = world()
+        session.world[BlockPosition(0, 64, 0)] = session.state("cobweb")
+        val player = session.spawn(0.0, 64.0, 0.0)
+        val horse = session.spawnEntity("horse", Vec3d(0.0, 64.0, 0.0), id = 156) as Horse
+        horse.equipment[EquipmentSlots.SADDLE] = session.saddleStack()
+        player.attachment.vehicle = horse
+        assertTrue(horse.clientControlled)
+        horse.handleEvent(3)
+        assertEquals(horse.health, 0.0)
+        assertFalse(horse.clientControlled)
+        assertTrue(horse.isLocallyAuthoritative)
+
+        horse.physics().velocity.put(Vec3d(0.5, 0.25, 0.0))
+        horse.forceTick()
+        assertFalse(horse.interpolator?.interpolating == true)
+        assertVec(horse.physics().velocity.unsafe, 0.49, 0.245, 0.0, 1.0E-9)
+        assertEquals(horse.physics().movementMultiplier, CobwebBlock.SLOW)
+    }
+
+    fun `a grounded unridden sitting camel keeps a server velocity through its tick`() {
+        val session = world()
+        session.world.time = WorldTime(age = 100L)
+        val camel = session.spawnEntity("camel", Vec3d(0.0, 64.0, 0.0), id = 157) as Camel
+        camel.lastPoseTick = -1L
+        camel.data[Entity.POSE_DATA] = Poses.SITTING
+        assertTrue(camel.refusesToMove)
+        camel.physics().onGround = true
+        camel.physics().velocity.put(Vec3d(0.5, 0.0, 0.25))
+        camel.forceTick()
+        assertTrue(camel.physics().onGround)
+        assertVec(camel.physics().velocity.unsafe, 0.49, 0.0, 0.245, 1.0E-9)
+    }
+
+    fun `a camel entering a pose transition drops its queued dash`() {
+        val session = world()
+        session.world.time = WorldTime(age = 100L)
+        val player = session.spawn(yaw = 0.0f, pitch = 0.0f)
+        val camel = session.spawnEntity("camel", Vec3d(0.0, 64.0, 0.0), id = 158) as Camel
+        camel.equipment[EquipmentSlots.SADDLE] = session.saddleStack()
+        camel.lastPoseTick = 0L
+        camel.physics().onGround = true
+        player.attachment.vehicle = camel
+        camel.onPlayerJump(90)
+        assertEquals(camel.physics().jumpPending, 1.0f)
+
+        camel.lastPoseTick = 90L
+        assertTrue(camel.inPoseTransition)
+        camel.physics().onGround = true
+        camel.physics().velocity.clear()
+        camel.physics().travel(MovementInput())
+        assertEquals(camel.physics().jumpPending, 0.0f)
+        assertEquals(camel.dashCooldown, 0)
+        assertFalse(camel.dashing)
+        assertEquals(camel.physics().velocity.x, 0.0)
+        assertEquals(camel.physics().velocity.z, 0.0)
     }
 
     fun `pig and strider boost advances while ridden without local control`() {

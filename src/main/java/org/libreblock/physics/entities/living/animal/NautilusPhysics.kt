@@ -78,7 +78,7 @@ class NautilusPhysics(entity: AbstractNautilus) : LivingEntityPhysics<AbstractNa
             return super.travel(input)
         }
         if (!entity.clientControlled) {
-            velocity.clear()
+            if (entity.isAlive) velocity.clear()
             return
         }
 

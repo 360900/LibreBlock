@@ -77,7 +77,7 @@ class CamelPhysics(entity: Camel) : AbstractHorsePhysics<Camel>(entity) {
     }
 
     override fun travel(input: MovementInput) {
-        if (refuseToMove && onGround) {
+        if (refuseToMove && onGround && entity.clientControlled) {
             velocity.x = 0.0
             velocity.z = 0.0
         }

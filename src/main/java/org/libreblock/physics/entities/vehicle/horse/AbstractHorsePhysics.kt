@@ -117,11 +117,9 @@ abstract class AbstractHorsePhysics<E : AbstractHorse>(entity: E) : LivingEntity
                 jumpPending = 0.0f
                 isJumping = false
             }
-        } else {
+        } else if (entity.isAlive) {
             velocity.clear()
         }
-
-        checkBlockCollisions()
     }
 
     companion object {

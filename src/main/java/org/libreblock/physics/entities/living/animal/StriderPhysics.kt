@@ -39,10 +39,9 @@ class StriderPhysics(entity: Strider) : LivingEntityPhysics<Strider>(entity) {
                 movementSpeed = speed
                 airSpeed = speed * 0.1f
                 super.travel(MovementInput(forwards = 1.0f))
-            } else {
+            } else if (entity.isAlive) {
                 velocity.clear()
             }
-            checkBlockCollisions()
         }
         if (entity.attachment.passengers.isNotEmpty()) entity.steering.tickBoost()
     }

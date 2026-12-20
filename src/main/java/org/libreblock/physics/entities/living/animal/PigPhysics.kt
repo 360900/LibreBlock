@@ -36,10 +36,9 @@ class PigPhysics(entity: Pig) : LivingEntityPhysics<Pig>(entity) {
                 movementSpeed = speed
                 airSpeed = speed * 0.1f
                 super.travel(MovementInput(forwards = 1.0f))
-            } else {
+            } else if (entity.isAlive) {
                 this.velocity.clear()
             }
-            checkBlockCollisions()
         }
         if (entity.attachment.passengers.isNotEmpty()) entity.steering.tickBoost()
     }
