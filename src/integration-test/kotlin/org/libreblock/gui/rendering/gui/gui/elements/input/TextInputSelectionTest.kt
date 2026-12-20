@@ -34,10 +34,13 @@ import org.libreblock.gui.rendering.gui.widgets.InputType
 import org.libreblock.gui.rendering.font.types.dummy.CaretFontType
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.gui.widgets.EditBoxModel
+import org.libreblock.gui.rendering.gui.widgets.WidgetKeys
 import org.libreblock.gui.rendering.input.key.manager.InputManager
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
@@ -79,6 +82,7 @@ class TextInputSelectionTest {
         val input = InputManager::class.java.allocate()
         InputManager::class.java.getDeclaredField("pressed").apply { isAccessible = true }.set(input, KeyCodes.set().apply { addAll(pressed) })
         renderer.context::input.forceSet(input)
+        renderer.context::window.forceSet(DummyWindow())
         return renderer
     }
 
@@ -346,5 +350,17 @@ class TextInputSelectionTest {
         field.enterEditMode()
         val shown = RecordingGuiConsumer().also { field.forceRender(Vec2f.EMPTY, it, null) }
         assertTrue(shown.underscores().isNotEmpty())
+    }
+
+    fun `the select all shortcut follows the keyboard layout`() {
+        val renderer = renderer(KeyCodes.KEY_LEFT_CONTROL)
+        (renderer.context.window as DummyWindow).layout = mapOf(KeyCodes.KEY_Q to "a", KeyCodes.KEY_A to "q")
+        val box = Box(renderer, "hello", Parent(renderer))
+        box.onKey(KeyCodes.KEY_A, KeyChangeTypes.PRESS)
+        assertEquals(box.mark, Pair(-1, -1))
+        box.onKey(KeyCodes.KEY_Q, KeyChangeTypes.PRESS)
+        assertEquals(box.mark, Pair(0, 5))
+        assertTrue(WidgetKeys.fromKeyCode(KeyCodes.KEY_Q, WidgetKeys.MOD_CTRL, layoutKey = renderer.context.window.layoutKey(KeyCodes.KEY_Q)).isSelectAll)
+        assertFalse(WidgetKeys.fromKeyCode(KeyCodes.KEY_A, WidgetKeys.MOD_CTRL, layoutKey = renderer.context.window.layoutKey(KeyCodes.KEY_A)).isSelectAll)
     }
 }

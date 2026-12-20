@@ -83,7 +83,7 @@ object WidgetKeys {
     fun isPaste(layout: Int, mods: Int, isMac: Boolean = false) = isClipboardShortcut(layout, mods, KC_V, isMac)
     fun isCut(layout: Int, mods: Int, isMac: Boolean = false) = isClipboardShortcut(layout, mods, KC_X, isMac)
 
-    fun fromKeyCode(code: KeyCodes, mods: Int = 0, repeat: Boolean = false, isMac: Boolean = false): WidgetKeyEvent {
+    fun fromKeyCode(code: KeyCodes, mods: Int = 0, repeat: Boolean = false, isMac: Boolean = false, layoutKey: KeyCodes = code): WidgetKeyEvent {
         val physical = when (code) {
             KeyCodes.KEY_ENTER -> SC_ENTER
             KeyCodes.KEY_KP_ENTER -> SC_KP_ENTER
@@ -116,7 +116,7 @@ object WidgetKeys {
             KeyCodes.KEY_KP_0 -> SC_KP_0
             else -> 0
         }
-        val layout = when (code) {
+        val layout = when (layoutKey) {
             KeyCodes.KEY_ENTER -> KC_ENTER
             KeyCodes.KEY_KP_ENTER -> KC_KP_ENTER
             KeyCodes.KEY_SPACE -> KC_SPACE

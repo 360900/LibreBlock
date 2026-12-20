@@ -781,12 +781,6 @@ abstract class ContainerScreen<C : Container>(
         recipeBook?.onKeyEvent()
         onKeyEvent()
         val mods = modifiers()
-        // F3 + H toggles advanced item tooltips
-        if (key == KeyCodes.KEY_H && type == KeyChangeTypes.PRESS && context.input.isDebugModifierDown()) {
-            ContainerGUIManager.advancedTooltips = !ContainerGUIManager.advancedTooltips
-            cacheUpToDate = false
-            return true
-        }
 
         // Escape handling
         if (key == KeyCodes.KEY_ESCAPE) {
@@ -816,6 +810,8 @@ abstract class ContainerScreen<C : Container>(
                 cacheUpToDate = false
                 return true
             }
+            // a key the focused text field does not use is no slot key; it goes on to the F3 keys
+            if (capturesTextInput && key != KeyCodes.KEY_TAB) return false
             // The inventory key closes the screen (unless a text field captured it above)
             if (type == KeyChangeTypes.PRESS && ContainerGUIManager.bound(guiRenderer, ContainerGUIManager.INVENTORY, key)) {
                 closeFromClient()
@@ -850,17 +846,14 @@ abstract class ContainerScreen<C : Container>(
             val pick = ContainerGUIManager.bound(guiRenderer, ContainerGUIManager.PICK_ITEM, key)
             onSlotKeyPress(key, type == KeyChangeTypes.REPEAT, focusedSlot, hoveredSlot, mods, System.currentTimeMillis(), selection, swap, drop, pick)
             cacheUpToDate = false
-            return true
+            return key == KeyCodes.KEY_TAB || arrow || selection || swap != null || drop || pick
         }
-        if (type == KeyChangeTypes.RELEASE) {
-            val selection = key == KeyCodes.KEY_ENTER || key == KeyCodes.KEY_SPACE || key == KeyCodes.KEY_KP_ENTER
-            if (selection) {
-                onSlotKeyRelease(focusedSlot, mods)
-                cacheUpToDate = false
-            }
-            return true
+        val selection = key == KeyCodes.KEY_ENTER || key == KeyCodes.KEY_SPACE || key == KeyCodes.KEY_KP_ENTER
+        if (selection) {
+            onSlotKeyRelease(focusedSlot, mods)
+            cacheUpToDate = false
         }
-        return true
+        return selection
     }
 
     protected open fun onTextFieldKey(key: KeyCodes, repeat: Boolean, mods: ContainerInput.Modifiers): Boolean = false
@@ -981,6 +974,7 @@ abstract class ContainerScreen<C : Container>(
         shift = guiRenderer.isKeyDown(ModifierKeys.SHIFT),
         control = guiRenderer.isKeyDown(ModifierKeys.CONTROL),
         alt = guiRenderer.isKeyDown(ModifierKeys.ALT),
+        command = guiRenderer.isKeyDown(ModifierKeys.SUPER),
     )
 
     /** Title and player inventory label positions; [inventoryY] null is image height − 94. */

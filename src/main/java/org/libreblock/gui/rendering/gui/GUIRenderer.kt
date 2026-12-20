@@ -259,8 +259,9 @@ class GUIRenderer(
         return popper.onCharPress(char) || dragged.onCharPress(char) || gui.onCharPress(char)
     }
 
+    /** Keys still reach the screen under the reload overlay; mouse buttons, pointer moves and typed text do not (ui/controls). */
     override fun onKey(code: KeyCodes, change: KeyChangeTypes): Boolean {
-        if (overlay != null) return true
+        if (overlay != null && MouseButtons[code] != null) return true
         if (MouseButtons[code] != null) {
             widgetInput.onMouseButton()
         } else if (gui.elementOrder.isNotEmpty()) {

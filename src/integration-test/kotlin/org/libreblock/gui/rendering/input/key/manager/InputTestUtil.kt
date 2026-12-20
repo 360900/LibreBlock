@@ -25,6 +25,7 @@ import org.libreblock.config.profile.profiles.controls.ControlsProfile
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugCrash
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugOverlayToggle
 import org.libreblock.gui.rendering.input.InputHandler
 import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
@@ -79,6 +80,7 @@ object InputTestUtil {
         manager::bindings.forceSet(bindings)
         manager::handler.forceSet(handler)
         manager::activity.forceSet(InputActivity())
+        manager::debugCrash.forceSet(DebugCrash(manager))
         this.times.forceSet(manager, EnumMap<KeyCodes, ValueTimeMark>(KeyCodes::class.java))
         keysPressed[manager] = KeyCodes.set()
 

@@ -355,6 +355,7 @@ class DebugOverlayTest {
     @Test
     fun `copy location`() {
         assertEquals("/execute in minecraft:overworld run tp @s 1.00 -2.50 3.13 450.00 -12.35", DebugFormat.copyLocation("minecraft:overworld", 1.0, -2.5, 3.125, 450.0f, -12.345f))
+        assertEquals("/execute in minecraft:overworld run tp @s 10.01 1.00 2.67 0.13 0.00", DebugFormat.copyLocation("minecraft:overworld", 10.005, 1.005, 2.675, 0.125f, 0.0f))
     }
 
     @Test
@@ -431,22 +432,30 @@ class DebugOverlayTest {
     }
 
     @Test
-    fun `debug scale forced unicode and help lines`() {
+    fun `debug scale forced unicode and help lines without the development F3 and 5 line`() {
         assertEquals(2, HudSpec.debugScale(1920, 1080, 0, 4, forcedUnicode = true))
         val toggles = HudSpec.ChartToggles()
-        val withEnv = HudSpec.debugHelpLines("F3", toggles, integratedServer = false, localServer = false, lightmap = false, environmentAttributes = true)
-        assertEquals(4, withEnv.size)
-        assertEquals("[F3+5] Environment attributes", withEnv[2])
-        assertEquals("To edit: press [F3+F6]", withEnv[3])
-        val unbound = HudSpec.debugHelpLines(null, toggles, integratedServer = false, localServer = true, lightmap = true, environmentAttributes = true)
-        assertEquals("[5] Environment attributes", unbound[2])
+        val lines = HudSpec.debugHelpLines("F3", toggles, integratedServer = false, localServer = false, lightmap = false)
+        assertEquals(3, lines.size)
+        assertTrue(lines.none { "Environment attributes" in it || "+5]" in it })
+        assertEquals("To edit: press [F3+F6]", lines[2])
+        val unbound = HudSpec.debugHelpLines(null, toggles, integratedServer = false, localServer = true, lightmap = true)
+        assertEquals("To edit: press [F6]", unbound[2])
         assertTrue(unbound[1].contains("[3] Ping hidden; [4] Lightmap visible"))
     }
 
     @Test
+    fun `F3 and I tag text keeps the NBT types`() {
+        val nbt = mapOf("Count" to 1.toByte(), "Age" to 2.toShort(), "Time" to 3L, "Speed" to 1.5f, "Weight" to 2.5, "Level" to 7, "Name" to "x", "Items" to listOf(mapOf("Slot" to 0.toByte())), "Colors" to intArrayOf(1, 2), "Flag" to true, "None" to null)
+        assertEquals("{Age:2s,Colors:[I;1,2],Count:1b,Flag:1b,Items:[{Slot:0b}],Level:7,Name:\"x\",Speed:1.5f,Time:3L,Weight:2.5d}", DebugFormat.tagText(nbt))
+        assertEquals("/setblock 1 2 3 minecraft:chest[facing=north]{Lock:\"k\"}", DebugFormat.setblockCommand(1, 2, 3, "minecraft:chest", mapOf("facing" to "north"), DebugFormat.tagText(mapOf("Lock" to "k"))))
+        assertEquals("/summon minecraft:pig 1.00 2.00 3.00 {Air:300s}", DebugFormat.summonCommand("minecraft:pig", 1.0, 2.0, 3.0, DebugFormat.tagText(DebugFormat.stripEntityNbt(mapOf("UUID" to intArrayOf(1, 2, 3, 4), "Pos" to listOf(1.0, 2.0, 3.0), "Air" to 300.toShort())))))
+    }
+
+    @Test
     fun `help lines name the bound keys`() {
-        val lines = HudSpec.debugHelpLines("F3", HudSpec.ChartToggles(), integratedServer = false, localServer = false, lightmap = false, environmentAttributes = true, keys = listOf("Q", "W", "E", "R", "T", "Y"))
-        assertEquals(listOf("Debug charts: [F3+Q] Profiler hidden; [F3+W] fps hidden;", "[F3+E] Bandwidth + Ping hidden; [F3+R] Lightmap hidden", "[F3+T] Environment attributes", "To edit: press [F3+Y]"), lines)
+        val lines = HudSpec.debugHelpLines("F3", HudSpec.ChartToggles(), integratedServer = false, localServer = false, lightmap = false, keys = listOf("Q", "W", "E", "R", "Y"))
+        assertEquals(listOf("Debug charts: [F3+Q] Profiler hidden; [F3+W] fps hidden;", "[F3+E] Bandwidth + Ping hidden; [F3+R] Lightmap hidden", "To edit: press [F3+Y]"), lines)
     }
 
     @Test

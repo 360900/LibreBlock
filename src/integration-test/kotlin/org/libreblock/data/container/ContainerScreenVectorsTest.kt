@@ -483,6 +483,22 @@ class ContainerScreenVectorsTest {
         assertFalse(keyboardField.focused)
     }
 
+    fun `anvil field shortcuts take Command on Mac and the layout key`() {
+        val s = createSession()
+        val anvil = AnvilMenu(s, ContainerTestUtil.menuType("anvil"), null, 2)
+        val field = AnvilField(anvil)
+        anvil.setItem(0, s.item("stone"))
+        field.poll(keyboard = false)
+        val none = Pair(field.box.model.selectionStart, field.box.model.selectionEnd)
+        assertNotEquals(none, Pair(0, field.text.length))
+        assertFalse(field.box.key(KeyCodes.KEY_A, false, ContainerInput.Modifiers(control = true), KeyCodes.KEY_A, isMac = true))
+        assertEquals(Pair(field.box.model.selectionStart, field.box.model.selectionEnd), none)
+        assertFalse(field.box.key(KeyCodes.KEY_A, false, ContainerInput.Modifiers(command = true), KeyCodes.KEY_Q, isMac = true))
+        assertTrue(field.box.key(KeyCodes.KEY_Q, false, ContainerInput.Modifiers(command = true), KeyCodes.KEY_A, isMac = true))
+        assertEquals(Pair(field.box.model.selectionStart, field.box.model.selectionEnd), Pair(0, field.text.length))
+        assertFalse(field.box.key(KeyCodes.KEY_B, false, ContainerInput.Modifiers(), KeyCodes.KEY_B, isMac = false))
+    }
+
     fun `anvil field select all then typing replaces the name vector 781`() {
         val s = createSession()
         val anvil = AnvilMenu(s, ContainerTestUtil.menuType("anvil"), null, 2)
@@ -491,7 +507,7 @@ class ContainerScreenVectorsTest {
         field.poll(keyboard = false)
         assertEquals(field.text, s.item("stone").getDisplayName(s.language).message)
         assertEquals(s.takeHex(), "31 00")
-        assertTrue(field.box.key(KeyCodes.KEY_A, false, ContainerInput.Modifiers(control = true)))
+        assertTrue(field.box.key(KeyCodes.KEY_A, false, ContainerInput.Modifiers(control = true), KeyCodes.KEY_A, isMac = false))
         assertEquals(Pair(field.box.model.selectionStart, field.box.model.selectionEnd), Pair(0, field.text.length))
         assertEquals(field.box.model.cursor, field.text.length)
         s.assertNoPacket()

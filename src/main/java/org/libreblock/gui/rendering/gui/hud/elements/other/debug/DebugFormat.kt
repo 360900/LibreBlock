@@ -21,7 +21,8 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.environment.Timeline
 import org.libreblock.data.world.environment.Timelines
 import org.libreblock.data.world.time.ClockManager
-import org.libreblock.util.json.Jackson
+import org.libreblock.input.controls.DebugActions
+import org.libreblock.util.nbt.Snbt
 import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -114,7 +115,7 @@ object DebugFormat {
 
     fun localDifficulty(values: Pair<Float, Float>) = format("%.2f // %.2f", values.first, values.second)
 
-    fun copyLocation(dimension: String, x: Double, y: Double, z: Double, yaw: Float, pitch: Float) = format("/execute in %s run tp @s %.2f %.2f %.2f %.2f %.2f", dimension, x, y, z, yaw, pitch)
+    fun copyLocation(dimension: String, x: Double, y: Double, z: Double, yaw: Float, pitch: Float) = DebugActions.copyLocation(dimension, x, y, z, yaw, pitch)
 
     /** Float colour channel to 8 bit (Behavior 8). */
     fun channel(value: Float) = floor(value * 255.0f).toInt()
@@ -171,7 +172,19 @@ object DebugFormat {
     }
 
     /** The client block entity data F3+I copies without a server query, left out without [permission]. */
-    fun clientBlockNbt(entity: BlockEntity?, permission: Boolean): String? = entity?.takeIf { permission }?.toNbt()?.let { Jackson.MAPPER.writeValueAsString(it) }
+    fun clientBlockNbt(entity: BlockEntity?, permission: Boolean): String? = entity?.takeIf { permission }?.toNbt()?.let { tagText(it) }
+
+    /** The tag text F3+I appends: SNBT keeping the NBT types (1b, 2s, 3L, 1.5f); a flag becomes a byte and an absent value is left out. */
+    fun tagText(nbt: Map<*, *>): String = Snbt.write(snbtValue(nbt))
+
+    private fun snbtValue(value: Any?): Any? = when (value) {
+        null -> null
+        is Boolean -> if (value) 1.toByte() else 0.toByte()
+        is Map<*, *> -> LinkedHashMap<String, Any>().apply { for ((key, child) in value) snbtValue(child)?.let { put(key.toString(), it) } }
+        is Collection<*> -> value.mapNotNull { snbtValue(it) }
+        is Number, is CharSequence, is ByteArray, is IntArray, is LongArray -> value
+        else -> value.toString()
+    }
 
     /** Formats `/summon` for F3+I (Behavior 6.5). */
     fun summonCommand(id: String, x: Double, y: Double, z: Double, nbt: String? = null): String {

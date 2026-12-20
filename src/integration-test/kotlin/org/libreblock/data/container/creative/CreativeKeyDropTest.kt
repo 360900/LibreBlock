@@ -24,12 +24,15 @@ import org.libreblock.data.container.menu.MenuSlot
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.container.CreativeMenu
 import org.libreblock.gui.rendering.gui.gui.screen.container.CreativeScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.test.testGamemode
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
 /** The drop and pick-item keys on the creative screen (inventory/containers). */
@@ -117,5 +120,18 @@ class CreativeKeyDropTest {
         assertEquals(session.player.items.inventory.items[36]?.count, 4)
         assertEquals(screen.container.floating, carried)
         assertEquals(session.drain(), 2)
+    }
+
+    fun `keys and releases a container does not use reach the F3 keys`() = press(drop = true, pick = false) { screen, _ ->
+        assertFalse(screen.onKey(KeyCodes.KEY_B, KeyChangeTypes.PRESS))
+        assertFalse(screen.onKey(KeyCodes.KEY_H, KeyChangeTypes.PRESS))
+        assertFalse(screen.onKey(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE))
+        assertTrue(screen.onKey(KeyCodes.KEY_X, KeyChangeTypes.PRESS))
+    }
+
+    fun `keys and releases the pause screen does not use reach the F3 keys`() = CreativeTestUtil.session().withGui {
+        val pause = PauseMenu(this)
+        assertFalse(pause.onKey(KeyCodes.KEY_T, KeyChangeTypes.PRESS))
+        assertFalse(pause.onKey(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE))
     }
 }

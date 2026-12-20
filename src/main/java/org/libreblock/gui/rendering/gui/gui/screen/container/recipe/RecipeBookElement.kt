@@ -15,6 +15,8 @@ package org.libreblock.gui.rendering.gui.gui.screen.container.recipe
 
 import org.libreblock.gui.rendering.gui.widgets.Composition
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kutil.os.OSTypes
+import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.options.OptionKeys
 import org.libreblock.data.container.stack.ItemStack
@@ -366,7 +368,7 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
                 KeyCodes.KEY_ENTER -> widget.searchFocused = false
                 else -> {
                     syncSearch()
-                    searchBox.key(key, type == KeyChangeTypes.REPEAT, ContainerInput.Modifiers(shift, gui.isKeyDown(ModifierKeys.CONTROL), gui.isKeyDown(ModifierKeys.ALT)))
+                    return searchBox.key(key, type == KeyChangeTypes.REPEAT, ContainerInput.Modifiers(shift, gui.isKeyDown(ModifierKeys.CONTROL), gui.isKeyDown(ModifierKeys.ALT), gui.isKeyDown(ModifierKeys.SUPER)), gui.context.window.layoutKey(key), PlatformInfo.OS == OSTypes.MAC)
                 }
             }
             return true

@@ -14,6 +14,8 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.container
 
+import de.bixilon.kutil.os.OSTypes
+import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.gui.rendering.gui.widgets.Composition
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.container.ClientContainer
@@ -565,8 +567,7 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
             return false
         }
         if (key == KeyCodes.KEY_ESCAPE) return false
-        search.key(key, repeat, mods)
-        return true
+        return search.key(key, repeat, mods, context.window.layoutKey(key), PlatformInfo.OS == OSTypes.MAC)
     }
 
     override fun onScreenKey(key: KeyCodes, repeat: Boolean, mods: ContainerInput.Modifiers): Boolean {

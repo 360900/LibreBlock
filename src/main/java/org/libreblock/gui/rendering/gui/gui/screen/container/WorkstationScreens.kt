@@ -17,6 +17,8 @@ import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kutil.os.OSTypes
+import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.gui.narrator.NarratableEntry
 import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.widgets.Composition
@@ -229,8 +231,7 @@ class AnvilScreen(gui: GUIRenderer, container: AnvilMenu) : ContainerScreen<Anvi
             field.focused = false
             return false
         }
-        field.box.key(key, repeat, mods)
-        return true
+        return field.box.key(key, repeat, mods, context.window.layoutKey(key), PlatformInfo.OS == OSTypes.MAC)
     }
 
     override fun onScreenComposition(composition: Composition?): Boolean {

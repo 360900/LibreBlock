@@ -34,6 +34,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.input.key.DefaultKeyBindings
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugCrash
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugOverlayToggle
 import org.libreblock.gui.rendering.gui.widgets.WidgetInputTracker
 import org.libreblock.gui.rendering.input.CameraInput
@@ -85,6 +86,9 @@ class InputManager(
     private val debugOverlay = DebugOverlayToggle()
     var onDebugOverlayToggle: (() -> Unit)? = null
 
+    /** The F3 + C crash hold, updated first by every key event */
+    val debugCrash = DebugCrash(this)
+
     val activity = InputActivity()
 
     private var debugActionRan = false
@@ -95,6 +99,13 @@ class InputManager(
     fun markDebugUsed() {
         debugModifierUsed = true
         debugActionRan = true
+        debugOverlay.markChord()
+    }
+
+    /** A started crash hold marks F3 as used as a modifier when it is also the overlay key; it is no debug action. */
+    private fun markCrashHold() {
+        if (bindings.debugModifierKey() != bindings.debugOverlayKey()) return
+        debugModifierUsed = true
         debugOverlay.markChord()
     }
 
@@ -174,6 +185,16 @@ class InputManager(
 
     private fun onKey(code: KeyCodes, change: KeyChangeTypes) {
         val code = mouseButton(code, change)
+        val crash = debugCrash.onKeyEvent(code, change)
+        // after the routing: the F3 press that starts a hold resets the mark
+        try {
+            route(code, change)
+        } finally {
+            if (crash) markCrashHold()
+        }
+    }
+
+    private fun route(code: KeyCodes, change: KeyChangeTypes) {
         input()
         if (overlayShown && change == KeyChangeTypes.PRESS && MouseButtons[code] != null) return
         lastKeyCode = code
@@ -194,7 +215,7 @@ class InputManager(
             KeyChangeTypes.PRESS -> true
             KeyChangeTypes.RELEASE -> false
             KeyChangeTypes.REPEAT -> {
-                bindings.onKey(code, true, handler, now(), repeat = true)
+                bindings.onKey(code, true, handler, now(), repeat = true, layoutKey = context.window.layoutKey(code))
                 if (handler != null) screenChords(code, true, consumed, now(), repeat = true)
                 notifyDebugActions()
                 return
@@ -210,13 +231,19 @@ class InputManager(
             this.pressed -= code
         }
 
-        bindings.onKey(code, pressed, handler, time, except = DefaultKeyBindings.HOTKEYS)
-        if (handler != null) screenChords(code, pressed, consumed, time)
-        notifyDebugActions()
-
+        // the overlay toggles first, so chords on the same key see the new visibility
         debugOverlay.modifierKey = bindings.debugModifierKey()
         debugOverlay.toggleKey = bindings.debugOverlayKey()
         if (!consumed && debugOverlay.onKey(code, pressed)) onDebugOverlayToggle?.invoke()
+
+        bindings.onKey(code, pressed, handler, time, except = DefaultKeyBindings.HOTKEYS, layoutKey = context.window.layoutKey(code))
+        if (handler != null) screenChords(code, pressed, consumed, time)
+        notifyDebugActions()
+        // a release the screen took still ends F3's use as a modifier
+        if (consumed && !pressed && code == bindings.debugModifierKey()) {
+            debugModifierUsed = false
+            debugOverlay.clearChord()
+        }
 
         if (pressed) {
             times[code] = time

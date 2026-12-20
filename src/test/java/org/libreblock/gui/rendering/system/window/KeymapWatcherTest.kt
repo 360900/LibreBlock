@@ -64,4 +64,41 @@ class KeymapWatcherTest {
         assertNull(watcher.last(KeyCodes.KEY_SEMICOLON))
         assertEquals(2, watcher.revision)
     }
+
+    @Test
+    fun `a changed name read before the poll starts a revision once`() {
+        assertEquals("q", watcher.read(KeyCodes.KEY_Q))
+        layout = mapOf(KeyCodes.KEY_Q to "a", KeyCodes.KEY_W to "w")
+        assertEquals("a", watcher.read(KeyCodes.KEY_Q))
+        assertEquals(1, watcher.revision)
+        assertEquals("a", watcher.last(KeyCodes.KEY_Q))
+        assertFalse(watcher.poll())
+        assertEquals(1, watcher.revision)
+    }
+
+    @Test
+    fun `the layout key follows the letter, digit or punctuation name`() {
+        val names = mapOf(
+            KeyCodes.KEY_N to "b", KeyCodes.KEY_Q to "A", KeyCodes.KEY_1 to "7", KeyCodes.KEY_MINUS to "ß", KeyCodes.KEY_SEMICOLON to "é",
+            KeyCodes.KEY_Z to "-", KeyCodes.KEY_LEFT_BRACKET to ";", KeyCodes.KEY_2 to "<", KeyCodes.KEY_3 to "ж", KeyCodes.KEY_4 to "ab", KeyCodes.KEY_5 to "§",
+        )
+        val window = object {
+            fun layoutKey(code: KeyCodes) = Window.layoutKey(code, names[code])
+        }
+        assertEquals(KeyCodes.KEY_B, window.layoutKey(KeyCodes.KEY_N))
+        assertEquals(KeyCodes.KEY_A, window.layoutKey(KeyCodes.KEY_Q))
+        assertEquals(KeyCodes.KEY_7, window.layoutKey(KeyCodes.KEY_1))
+        assertEquals(KeyCodes.KEY_MINUS, window.layoutKey(KeyCodes.KEY_Z))
+        assertEquals(KeyCodes.KEY_SEMICOLON, window.layoutKey(KeyCodes.KEY_LEFT_BRACKET))
+        // letters outside A to Z, and names of more than one character, keep the physical key
+        assertEquals(KeyCodes.KEY_MINUS, window.layoutKey(KeyCodes.KEY_MINUS))
+        assertEquals(KeyCodes.KEY_SEMICOLON, window.layoutKey(KeyCodes.KEY_SEMICOLON))
+        assertEquals(KeyCodes.KEY_3, window.layoutKey(KeyCodes.KEY_3))
+        assertEquals(KeyCodes.KEY_4, window.layoutKey(KeyCodes.KEY_4))
+        // a symbol without a key of its own matches none
+        assertEquals(KeyCodes.UNKNOWN, window.layoutKey(KeyCodes.KEY_2))
+        assertEquals(KeyCodes.UNKNOWN, window.layoutKey(KeyCodes.KEY_5))
+        // no name: the physical key
+        assertEquals(KeyCodes.KEY_X, window.layoutKey(KeyCodes.KEY_X))
+    }
 }

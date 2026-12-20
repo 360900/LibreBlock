@@ -340,9 +340,9 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
         val focused = focused?.takeIf { it.visible }
         if (type == KeyChangeTypes.RELEASE) {
-            focused?.element?.onKey(key, type)
+            val taken = focused?.element?.onKey(key, type) == true
             onKeyRelease(key)
-            return true
+            return taken
         }
         if (keyBefore(key)) return true
         if (key == KeyCodes.KEY_TAB) {
@@ -363,15 +363,14 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
             }
 
             element is TextInputElement && !(confirm && element.editMode && !(element is EditTextInput && element.multiline)) && key != KeyCodes.KEY_PAGE_UP && key != KeyCodes.KEY_PAGE_DOWN -> {
-                element.onKey(key, type)
                 cacheUpToDate = false
-                return true
+                // a key the field does not use reaches the F3 keys
+                return element.onKey(key, type)
             }
 
             element != null && element !is TextInputElement && element !is AbstractButtonElement && element !is PageButtonElement && element.onKey(key, type) -> return true
         }
-        keyAfter(key)
-        return true
+        return keyAfter(key)
     }
 
     override fun onOpen() {

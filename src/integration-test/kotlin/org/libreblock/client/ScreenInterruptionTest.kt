@@ -18,30 +18,39 @@ import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
+import org.libreblock.client.crash.ClientCrashes
+import org.libreblock.client.crash.ReportedException
 import org.libreblock.commands.arguments.UnattendedCommandOutcome
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
+import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.ContainerTestUtil
+import org.libreblock.data.container.creative.CreativeInventory
+import org.libreblock.data.container.creative.CreativeTabs
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.container.types.LecternMenu
-import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.dialog.DialogCodec
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
+import org.libreblock.data.entities.entities.player.local.Abilities
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.narrator.Narrator
+import org.libreblock.gui.narrator.NarratorBackend
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
+import org.libreblock.gui.rendering.gui.elements.layout.ScrollListElement
 import org.libreblock.gui.rendering.gui.gui.EscapeHandler
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.container.ChestScreen
-import org.libreblock.gui.rendering.gui.elements.layout.ScrollListElement
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
+import org.libreblock.gui.rendering.gui.gui.screen.container.CreativeScreen
 import org.libreblock.gui.rendering.gui.gui.screen.edit.LecternScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.ConfirmCommandDialog
 import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen
@@ -63,16 +72,18 @@ import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldWaiti
 import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.TutorialHost
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugCrash
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.packets.c2s.C2SPacket
-import org.libreblock.test.ITUtil.allocate
 import org.libreblock.protocol.packets.c2s.play.container.CloseContainerC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.PlayerActionC2SP
+import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotSame
@@ -344,6 +355,74 @@ class ScreenInterruptionTest {
         assertFalse(debug.overlayVisible)
     }
 
+    fun `the narrator hotkey takes the layout B and reads the text focus when the key comes`() = play {
+        var mode = NarratorModes.OFF
+        val narrator = Narrator(object : NarratorBackend {
+            override val active = true
+            override fun say(text: String, interrupt: Boolean, volume: Float) = Unit
+            override fun clear() = Unit
+        }, { mode }, { mode = it }, { 1.0f })
+        RenderContext::class.java.getDeclaredField("_narrator").apply { isAccessible = true }.set(context, narrator)
+        val window = context.window as DummyWindow
+        val selected = CreativeInventory.selected
+        fun tap(code: KeyCodes) {
+            key(code, KeyChangeTypes.PRESS)
+            key(code, KeyChangeTypes.RELEASE)
+        }
+        fun control(code: KeyCodes) {
+            key(KeyCodes.KEY_LEFT_CONTROL, KeyChangeTypes.PRESS)
+            tap(code)
+            key(KeyCodes.KEY_LEFT_CONTROL, KeyChangeTypes.RELEASE)
+        }
+        // the layout puts B on the physical N key and another letter on the physical B key
+        window.layout = mapOf(KeyCodes.KEY_N to "b", KeyCodes.KEY_B to "x")
+        try {
+            play.player.abilities = Abilities(infiniteMaterials = true)
+            CreativeInventory.selected = CreativeTabs.SEARCH
+            run { ContainerGUIManager.setContainer(it, play.player.items.inventory) }
+            awaitFrames(context, 1)
+            assertTrue(screens.single() is CreativeScreen, screens.toString())
+            assertTrue(guiRenderer.gui.capturesTextInput)
+            // the search box has the focus when the key comes; Tab takes it away in the same frame
+            run {
+                control(KeyCodes.KEY_N)
+                tap(KeyCodes.KEY_TAB)
+            }
+            assertFalse(guiRenderer.gui.capturesTextInput)
+            awaitFrames(context)
+            assertEquals(mode, NarratorModes.OFF)
+            run { control(KeyCodes.KEY_B) }
+            awaitFrames(context)
+            assertEquals(mode, NarratorModes.OFF)
+            run { control(KeyCodes.KEY_N) }
+            awaitFrames(context)
+            assertEquals(mode, NarratorModes.OFF.next())
+            run { it.gui.clear() }
+
+            run { DialogScreens.open(it, DialogFlowHarness.dialog(play, "inputs" to listOf(mapOf("type" to "minecraft:text", "key" to "t", "label" to "L")))) }
+            awaitFrames(context, 1)
+            val dialog = screens.first() as DialogScreen
+            assertFalse(dialog.capturesTextInput)
+            // the text box gets the focus in the same frame, after the key
+            val before = mode
+            run {
+                control(KeyCodes.KEY_N)
+                tap(KeyCodes.KEY_TAB)
+                tap(KeyCodes.KEY_TAB)
+            }
+            assertTrue(dialog.capturesTextInput)
+            awaitFrames(context)
+            assertEquals(mode, before.next())
+            run { control(KeyCodes.KEY_N) }
+            awaitFrames(context)
+            assertEquals(mode, before.next())
+        } finally {
+            window.layout = emptyMap()
+            CreativeInventory.selected = selected
+            run { it.gui.clear() }
+        }
+    }
+
     fun `world screens that ignore escape do not close on escape`() {
         val screens = listOf(OptimizeScreen::class.java, StartingWorldScreen::class.java, UpgradeWorldScreen::class.java, WorldMessageScreen::class.java, DataPackFailureScreen::class.java, WorldErrorScreen::class.java, WorldWaitingScreen::class.java)
         for (type in screens) assertFalse((type.allocate() as EscapeHandler).closesOnEscape, type.simpleName)
@@ -378,6 +457,66 @@ class ScreenInterruptionTest {
             assertTrue(gui.screens.single() is DebugOptionsScreen)
             client.context.rendering.runOnRenderThread { gui.debugOptions() }
             assertTrue(gui.screens.single() is TitleScreen)
+        } finally {
+            client.stop()
+        }
+    }
+
+    fun `the title screen toggles the overlay and runs the F3 and C hold, which swallows F3 and F6 and expires`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            val gui = context.renderer[GUIRenderer]!!.gui
+            fun key(code: KeyCodes, change: KeyChangeTypes) = context.events.fire(KeyInputEvent(context, code, change))
+            fun tap(code: KeyCodes) {
+                key(code, KeyChangeTypes.PRESS)
+                key(code, KeyChangeTypes.RELEASE)
+            }
+            assertTrue(gui.screens.single() is TitleScreen)
+            // the render loop ticks the hold too, so all of it runs in one render task
+            assertTrue(context.rendering.runOnRenderThread {
+                val original = context.input.debugCrash
+                val crashes = ClientCrashes.enabled
+                var now = 50_000L
+                val crash = DebugCrash(context.input) { now }
+                context.input::debugCrash.forceSet(crash)
+                ClientCrashes.enabled = false
+                try {
+                    val visible = context.debug.overlayVisible
+                    tap(KeyCodes.KEY_F3)
+                    assertEquals(context.debug.overlayVisible, !visible)
+                    tap(KeyCodes.KEY_F3)
+                    assertEquals(context.debug.overlayVisible, visible)
+
+                    // C first: the hold starts with the F3 press, without a repeat
+                    key(KeyCodes.KEY_C, KeyChangeTypes.PRESS)
+                    assertFalse(crash.hold.suppressing(now + 101))
+                    key(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
+                    now += 101
+                    assertTrue(crash.suppressing())
+                    tap(KeyCodes.KEY_F6)
+                    assertTrue(gui.screens.single() is TitleScreen, gui.screens.toString())
+
+                    now += 9_000
+                    crash.tick()
+                    now += 1_000
+                    val error = runCatching { crash.tick() }.exceptionOrNull()
+                    assertTrue(error is ReportedException, error.toString())
+                    assertFalse(crash.suppressing())
+
+                    key(KeyCodes.KEY_C, KeyChangeTypes.RELEASE)
+                    key(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
+                    // F3 served as the hold's modifier, so its release does not toggle the overlay
+                    assertEquals(context.debug.overlayVisible, visible)
+                } finally {
+                    context.input::debugCrash.forceSet(original)
+                    ClientCrashes.enabled = crashes
+                    context.debug.overlayVisible = false
+                }
+            })
         } finally {
             client.stop()
         }

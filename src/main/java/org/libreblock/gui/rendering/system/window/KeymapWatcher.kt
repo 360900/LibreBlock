@@ -33,19 +33,26 @@ class KeymapWatcher(private val name: (KeyCodes) -> String?) {
         return names[code]
     }
 
+    /** Reads [code]'s name now; a name that changed since it was handed out starts a new [revision] (a key event may read it before the next [poll]). */
     fun read(code: KeyCodes): String? {
-        asked += code
+        val name = load(code)
+        if (name.second) revision++
+        return name.first
+    }
+
+    /** The name of [code] and whether it differs from the one handed out before. */
+    private fun load(code: KeyCodes): Pair<String?, Boolean> {
+        val known = !asked.add(code)
         val name = name(code)
-        if (name == null) names -= code else names[code] = name
-        return name
+        val last = if (name == null) names.remove(code) else names.put(code, name)
+        return name to (known && last != name)
     }
 
     /** Reads every name handed out again; a changed one starts a new [revision]. */
     fun poll(): Boolean {
         var changed = false
         for (code in asked) {
-            val last = names[code]
-            if (read(code) != last) changed = true
+            if (load(code).second) changed = true
         }
         if (changed) revision++
         return changed

@@ -215,7 +215,8 @@ class BindingsManager(
             return
         }
 
-        if (pressed && debugModifier != null && binding.action[KeyActions.MODIFIER]?.contains(debugModifier) == true && state.debugAction()) input.markDebugUsed()
+        // an F3 combination the running crash hold swallows is no debug action
+        if (pressed && debugModifier != null && binding.action[KeyActions.MODIFIER]?.contains(debugModifier) == true && !input.debugCrash.suppressing() && state.debugAction()) input.markDebugUsed()
         if (pressed) binding.action[KeyActions.MODIFIER]?.let { markModifiersUsed(it) }
         for (callback in state.callback) {
             callback(filterState.result)
@@ -257,8 +258,15 @@ class BindingsManager(
         state.lastChange = time
     }
 
-    /** Dispatches [code] to the bindings, restricted to [only] when given and leaving out [except]. */
-    fun onKey(code: KeyCodes, pressed: Boolean, handler: InputHandler?, time: ValueTimeMark, repeat: Boolean = false, only: Set<ResourceLocation>? = null, except: Set<ResourceLocation> = emptySet()) {
+    /** The key [name] matches for physical [code]: the narrator hotkey at its default uses the key the layout puts there, a rebound one stays physical (ui/controls). */
+    private fun keyFor(name: ResourceLocation, state: KeyBindingState, code: KeyCodes, layoutKey: KeyCodes): KeyCodes {
+        if (layoutKey == code || name !in LAYOUT_BINDINGS || state.binding.action != state.default.action) return code
+        return layoutKey
+    }
+
+    /** Dispatches [code] to the bindings, restricted to [only] when given and leaving out [except]; [layoutKey] is the key the keyboard layout puts on [code]. */
+    fun onKey(code: KeyCodes, pressed: Boolean, handler: InputHandler?, time: ValueTimeMark, repeat: Boolean = false, only: Set<ResourceLocation>? = null, except: Set<ResourceLocation> = emptySet(), layoutKey: KeyCodes = code) {
+        val physical = code
         // Find all satisfied bindings that use this key and track their key counts
         // This part of the code is to make sure that combination keys take priority over single keys AND combination keys that include other combination keys.
         // It can have problems in a schenario if a third combination that has more keys but includes another combination exists. But who in their right name bother with that... 
@@ -279,6 +287,7 @@ class BindingsManager(
                 if (only != null && name !in only || name in except) continue
                 if (handler != null && !state.binding.ignoreConsumer) continue
                 if (repeat && state.binding.ignoreConsumer && state.binding.action[KeyActions.MODIFIER] == null) continue
+                val code = keyFor(name, state, physical, layoutKey)
                 
                 val binding = state.binding
                 val modifierKeys = binding.action[KeyActions.MODIFIER] ?: emptySet()
@@ -325,6 +334,7 @@ class BindingsManager(
             if (repeat && state.binding.ignoreConsumer && state.binding.action[KeyActions.MODIFIER] == null) {
                 continue
             }
+            val code = keyFor(name, state, physical, layoutKey)
             
             // If there are satisfied bindings, only trigger those with the maximum key count
             if (pressed && satisfiedBindings.isNotEmpty()) {
@@ -470,9 +480,12 @@ class BindingsManager(
         val DEBUG_CHART_FPS = libreblock("debug_chart_fps")
         val DEBUG_CHART_NETWORK = libreblock("debug_chart_network")
         val DEBUG_LIGHTMAP = libreblock("debug_lightmap")
-        val DEBUG_ENVIRONMENT_ATTRIBUTES = libreblock("debug_environment_attributes")
         val DEBUG_OPTIONS = libreblock("debug_options")
         val SPECTATOR_OUTLINES = libreblock("spectator_outlines")
         val REPEAT_RECIPE_OR_TRADE = libreblock("repeat_recipe_or_trade")
+        val NARRATOR = libreblock("narrator")
+
+        /** Matched by the key the keyboard layout puts on the physical key while at their default */
+        private val LAYOUT_BINDINGS = setOf(NARRATOR)
     }
 }

@@ -58,6 +58,14 @@ class MouseTurnTest {
     }
 
     @Test
+    fun `the previous rotation takes the whole turn and only a clamp`() {
+        assertEquals(90.0f, MouseTurn.rotate(EntityRotation(0.0f, 90.0f), 0.0, 100.0).pitch)
+        assertEquals(EntityRotation(15.0f, 90.0f), MouseTurn.rotateOld(EntityRotation(0.0f, 85.0f), 100.0, 100.0).let { EntityRotation(Math.round(it.yaw).toFloat(), it.pitch) })
+        assertEquals(-90.0f, MouseTurn.rotateOld(EntityRotation(0.0f, -80.0f), 0.0, -2400.0).pitch)
+        assertEquals(Float.NaN, MouseTurn.rotateOld(EntityRotation(10.0f, 20.0f), Double.NaN, 0.0).yaw)
+    }
+
+    @Test
     fun `smoother eases toward the target`() {
         val smoother = MouseTurn.Smoother()
         assertEquals(0.25, smoother.feed(10.0, 0.05), 1.0E-12)

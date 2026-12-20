@@ -301,8 +301,9 @@ abstract class Menu(
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
         if (focused?.onKey(key, type) == true) return true
-        if (type == KeyChangeTypes.RELEASE) return true
-        val event = when (key) {
+        if (type == KeyChangeTypes.RELEASE) return false
+        // navigation goes by the key the layout puts there
+        val event = when (context.window.layoutKey(key)) {
             KeyCodes.KEY_TAB -> FocusNavigationEvent.Tab(!guiRenderer.isKeyDown(ModifierKeys.SHIFT))
             KeyCodes.KEY_RIGHT -> FocusNavigationEvent.Arrow(FocusDirection.RIGHT)
             KeyCodes.KEY_LEFT -> FocusNavigationEvent.Arrow(FocusDirection.LEFT)

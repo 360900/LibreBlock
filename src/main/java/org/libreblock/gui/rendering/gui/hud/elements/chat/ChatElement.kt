@@ -236,7 +236,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         context.input.bindings.register(libreblock("open_chat"), KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_T))) { open(false) }
         context.input.bindings.register(libreblock("open_command_chat"), KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_SLASH))) { open(true) }
         context.input.bindings.register(libreblock("debug_clear_chat"), KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_D))) {
-            if (context.debugShortcuts?.crashSuppressing() != true) clear(false)
+            if (!context.input.debugCrash.suppressing()) clear(false)
         }
 
         internal.postInit()
@@ -633,17 +633,16 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
             cacheUpToDate = false
             return true
         }
-        if (type != KeyChangeTypes.RELEASE) {
-            when (key) {
-                KeyCodes.KEY_ENTER, KeyCodes.KEY_KP_ENTER -> submit()
-                KeyCodes.KEY_PAGE_UP -> scroll(ChatLayout.pageStep(linesPerPage))
-                KeyCodes.KEY_PAGE_DOWN -> scroll(-ChatLayout.pageStep(linesPerPage))
-                KeyCodes.KEY_UP -> history.move(-1, input.value)?.let { setInput(it, auto = false) }
-                KeyCodes.KEY_DOWN -> history.move(1, input.value)?.let { setInput(it, auto = false) }
-                else -> return super<AbstractLayout>.onKey(key, type)
-            }
+        // a release or key the chat does not use reaches the F3 keys
+        if (type == KeyChangeTypes.RELEASE) return false
+        when (key) {
+            KeyCodes.KEY_ENTER, KeyCodes.KEY_KP_ENTER -> submit()
+            KeyCodes.KEY_PAGE_UP -> scroll(ChatLayout.pageStep(linesPerPage))
+            KeyCodes.KEY_PAGE_DOWN -> scroll(-ChatLayout.pageStep(linesPerPage))
+            KeyCodes.KEY_UP -> history.move(-1, input.value)?.let { setInput(it, auto = false) }
+            KeyCodes.KEY_DOWN -> history.move(1, input.value)?.let { setInput(it, auto = false) }
+            else -> return super<AbstractLayout>.onKey(key, type)
         }
-
         return true
     }
 

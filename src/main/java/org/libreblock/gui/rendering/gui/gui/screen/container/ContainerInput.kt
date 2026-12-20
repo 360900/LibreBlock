@@ -249,7 +249,8 @@ class ContainerInput(val container: Container, private val send: (slot: Int, but
         return remaining
     }
 
-    data class Modifiers(val shift: Boolean = false, val control: Boolean = false, val alt: Boolean = false)
+    /** [command] is the system key, the shortcut modifier on Mac */
+    data class Modifiers(val shift: Boolean = false, val control: Boolean = false, val alt: Boolean = false, val command: Boolean = false)
 
     companion object {
         const val DOUBLE_CLICK = 250L

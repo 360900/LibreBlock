@@ -14,8 +14,12 @@
 package org.libreblock.gui.rendering
 
 import de.bixilon.kmath.vec.vec2.i.Vec2i
+import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.concurrent.queue.Queue
+import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.camera.target.targets.BlockTarget
+import org.libreblock.camera.target.targets.EntityTarget
 import org.libreblock.client.Client
 import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.client.crash.CrashReportSection
@@ -23,10 +27,19 @@ import org.libreblock.client.crash.ReportedException
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
 import org.libreblock.data.chat.ChatNarrator
+import org.libreblock.data.direction.Directions
+import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.tutorial.Tutorial
 import org.libreblock.data.world.environment.EnvColor
+import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
+import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugCrash
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugFormat
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugShortcuts
 import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.simulate
 import org.libreblock.gui.rendering.profiling.ProfilingSources
@@ -45,7 +58,17 @@ import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.tick.SessionTicker
+import org.libreblock.protocol.network.network.client.test.TestNetwork
+import org.libreblock.protocol.packets.c2s.play.block.BlockNbtC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.EntityNbtC2SP
 import org.libreblock.test.ITUtil.allocate
+import org.libreblock.util.system.SystemAPI
+import org.libreblock.util.system.SystemUtil
+import org.libreblock.config.key.KeyActions
+import org.libreblock.config.key.KeyBinding
+import org.libreblock.gui.rendering.input.InputHandler
+import org.libreblock.gui.rendering.title.ReloadOverlay
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotSame
@@ -53,8 +76,10 @@ import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.io.File
 import java.lang.ref.WeakReference
 import java.lang.reflect.Proxy
+import java.net.URL
 
 @Test(groups = ["rendering_session"], dependsOnGroups = ["rendering", "atlases", "mesher"])
 class RenderingSessionTest {
@@ -290,50 +315,148 @@ class RenderingSessionTest {
         assertNotSame(context.camera, camera)
     }
 
-    fun `F3 and C start, release and fire the debug crash hold`() {
+    /**
+     * Runs [test] on the render thread, so the client ticks do not see its fake crash clock, with crashes thrown instead of stored; then releases [keys].
+     * [test] installs a crash hold with its clock in place of the input's own, which comes back afterwards.
+     */
+    private fun crashHold(vararg keys: KeyCodes, test: (install: (clock: () -> Long) -> DebugCrash) -> Unit) {
+        val context = RenderTestUtil.context
+        val input = context.input
+        val original = input.debugCrash
+        assertTrue(context.rendering.runOnRenderThread {
+            val crashes = ClientCrashes.enabled
+            ClientCrashes.enabled = false
+            try {
+                test { clock -> DebugCrash(input, clock).also { input::debugCrash.forceSet(it) } }
+            } finally {
+                for (key in keys) input.simulate(key, KeyChangeTypes.RELEASE)
+                input::debugCrash.forceSet(original)
+                ClientCrashes.enabled = crashes
+            }
+        })
+    }
+
+    fun `F3 and C start, release and fire the debug crash hold`() = crashHold(KeyCodes.KEY_C, KeyCodes.KEY_F3) { install ->
         val context = RenderTestUtil.context
         var now = 10_000L
-        val shortcuts = DebugShortcuts(context, clock = { now })
+        val crash = install { now }
         val input = context.input
         val reduced = context.environment.profiles.gui.hud.reducedDebugInfo
-        val crashes = ClientCrashes.enabled
-        shortcuts.register()
+        DebugShortcuts(context).register()
         context.environment.profiles.gui.hud.reducedDebugInfo = true
-        ClientCrashes.enabled = false
         try {
             input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
             input.simulate(KeyCodes.KEY_C, KeyChangeTypes.PRESS)
-            assertTrue(shortcuts.crash.suppressing(now + 101))
+            assertTrue(crash.hold.suppressing(now + 101))
             now += 101
-            assertTrue(shortcuts.crashSuppressing())
+            assertTrue(crash.suppressing())
 
             input.simulate(KeyCodes.KEY_C, KeyChangeTypes.RELEASE)
-            shortcuts.tick()
+            crash.tick()
             now += 20_000
-            assertNull(runCatching { shortcuts.tick() }.exceptionOrNull())
+            assertNull(runCatching { crash.tick() }.exceptionOrNull())
 
             input.simulate(KeyCodes.KEY_C, KeyChangeTypes.PRESS)
             now += 101
-            assertTrue(shortcuts.crashSuppressing())
+            assertTrue(crash.suppressing())
             input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
-            shortcuts.tick()
+            crash.tick()
             now += 20_000
-            assertNull(runCatching { shortcuts.tick() }.exceptionOrNull())
+            assertNull(runCatching { crash.tick() }.exceptionOrNull())
 
             input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
             input.simulate(KeyCodes.KEY_C, KeyChangeTypes.RELEASE)
             input.simulate(KeyCodes.KEY_C, KeyChangeTypes.PRESS)
             now += 101
-            assertTrue(shortcuts.crashSuppressing())
+            assertTrue(crash.suppressing())
             now += 10_001
-            val error = runCatching { shortcuts.tick() }.exceptionOrNull()
+            val error = runCatching { crash.tick() }.exceptionOrNull()
             assertTrue(error is ReportedException)
             assertEquals((error as ReportedException).report.title, "Manually triggered debug crash")
         } finally {
-            ClientCrashes.enabled = crashes
-            input.simulate(KeyCodes.KEY_C, KeyChangeTypes.RELEASE)
-            input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
             context.environment.profiles.gui.hud.reducedDebugInfo = reduced
+        }
+    }
+
+    fun `C held before F3 starts the crash hold at the F3 press without a repeat`() = crashHold(KeyCodes.KEY_F3, KeyCodes.KEY_C) { install ->
+        val input = RenderTestUtil.context.input
+        var now = 10_000L
+        val crash = install { now }
+        var toggles = 0
+        val toggle = input.onDebugOverlayToggle
+        input.onDebugOverlayToggle = { toggles++ }
+        try {
+            input.simulate(KeyCodes.KEY_C, KeyChangeTypes.PRESS)
+            assertFalse(crash.hold.suppressing(now + 101))
+            input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
+            now += 101
+            assertTrue(crash.suppressing())
+            // the hold marks F3 as used as a modifier, so its release does not toggle the overlay
+            input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
+            assertFalse(crash.suppressing())
+            assertEquals(toggles, 0)
+            input.simulate(KeyCodes.KEY_C, KeyChangeTypes.RELEASE)
+            input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
+            input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
+            assertEquals(toggles, 1)
+        } finally {
+            input.onDebugOverlayToggle = toggle
+        }
+    }
+
+    fun `a key event without both crash keys held cancels the hold at once`() = crashHold(KeyCodes.KEY_C, KeyCodes.KEY_F3) { install ->
+        val input = RenderTestUtil.context.input
+        var now = 10_000L
+        val crash = install { now }
+        input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_C, KeyChangeTypes.PRESS)
+        now += 500
+        input.simulate(KeyCodes.KEY_LEFT_SHIFT, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_LEFT_SHIFT, KeyChangeTypes.RELEASE)
+        assertTrue(crash.suppressing(), "another key with both still held keeps it")
+        input.simulate(KeyCodes.KEY_C, KeyChangeTypes.RELEASE)
+        assertFalse(crash.hold.suppressing(now + 5_000), "cancelled by the release itself, before any tick")
+        input.simulate(KeyCodes.KEY_C, KeyChangeTypes.PRESS)
+        now += 101
+        assertTrue(crash.suppressing(), "the press starts a new hold")
+    }
+
+    fun `a running crash hold swallows F3 and F6 and the other chords`() = crashHold(KeyCodes.KEY_C, KeyCodes.KEY_F3) { install ->
+        val context = RenderTestUtil.context
+        val input = context.input
+        val gui = context.renderer[GUIRenderer]!!.gui
+        var now = 10_000L
+        val crash = install { now }
+        val tooltips = ContainerGUIManager.advancedTooltips
+        val refreshes = intArrayOf(0)
+        val refresh = { refreshes[0]++; Unit }
+        input.addDebugActionsListener(refresh)
+        DebugShortcuts(context).register()
+        try {
+            input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
+            input.simulate(KeyCodes.KEY_C, KeyChangeTypes.PRESS)
+            // the press copies the location, a debug action; the hold start itself adds none
+            val afterStart = refreshes[0]
+            assertEquals(afterStart, 1)
+            assertTrue(input.debugModifierUsed)
+            // the key repeat comes after the repeat delay: the running hold swallows the repeated chords
+            now += 101
+            input.simulate(KeyCodes.KEY_C, KeyChangeTypes.REPEAT)
+            input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.REPEAT)
+            assertEquals(refreshes[0], afterStart)
+            assertTrue(input.debugModifierUsed)
+            context.rendering.runOnRenderThread {
+                input.simulate(KeyCodes.KEY_F6, KeyChangeTypes.PRESS)
+                input.simulate(KeyCodes.KEY_F6, KeyChangeTypes.RELEASE)
+                input.simulate(KeyCodes.KEY_H, KeyChangeTypes.PRESS)
+                input.simulate(KeyCodes.KEY_H, KeyChangeTypes.RELEASE)
+            }
+            assertTrue(gui.screens.none { it is DebugOptionsScreen }, gui.screens.toString())
+            assertEquals(ContainerGUIManager.advancedTooltips, tooltips)
+        } finally {
+            input.removeDebugActionsListener(refresh)
+            ContainerGUIManager.advancedTooltips = tooltips
+            context.rendering.runOnRenderThread { if (gui.screens.any { it is DebugOptionsScreen }) gui.clear() }
         }
     }
 
@@ -356,6 +479,180 @@ class RenderingSessionTest {
             input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
             frustum.clearCapture()
         }
+    }
+
+    /** Runs [test] with permission 2, full debug info and [target] under the crosshair, only one F3 + I chord registered and the clipboard recorded in the list it gets. */
+    private fun inspect(target: Any, test: (TestNetwork, MutableList<String>) -> Unit) {
+        val context = RenderTestUtil.context
+        val session = context.session!!
+        val network = session.connection as TestNetwork
+        val permission = session.player.permissionLevel
+        val previous = session.camera.target.target
+        val reduced = context.environment.profiles.gui.hud.reducedDebugInfo
+        val api = SystemUtil.api
+        val clipboard = mutableListOf<String>()
+        SystemUtil.api = object : SystemAPI {
+            override fun openURL(url: URL) = Unit
+            override fun openFile(file: File) = Unit
+            override fun getClipboard(): String? = clipboard.lastOrNull()
+            override fun setClipboard(data: String) {
+                clipboard += data
+            }
+        }
+        // earlier tests registered more shortcut instances on the same chord
+        context.input.bindings.unregister(libreblock("debug_inspect"))
+        DebugShortcuts(context).register()
+        try {
+            context.environment.profiles.gui.hud.reducedDebugInfo = false
+            session.player.permissionLevel = 2
+            session.camera.target::target.forceSet(DataObserver(target))
+            while (network.take() != null) Unit
+            test(network, clipboard)
+        } finally {
+            SystemUtil.api = api
+            session.player.permissionLevel = permission
+            session.camera.target::target.forceSet(DataObserver(previous))
+            context.environment.profiles.gui.hud.reducedDebugInfo = reduced
+        }
+    }
+
+    private fun f3(code: KeyCodes) {
+        val input = RenderTestUtil.context.input
+        input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
+        input.simulate(code, KeyChangeTypes.PRESS)
+        input.simulate(code, KeyChangeTypes.RELEASE)
+        input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
+    }
+
+    private fun stone() = RenderTestUtil.context.session!!.let { BlockTarget(Vec3d(1.5, 2.5, 3.5), 1.0, Directions.UP, it.registries.block[minecraft("stone")]!!.states.default, null, BlockPosition(1, 2, 3)) }
+
+    fun `F3 and I without Shift queries the server also for a block without block entity`() = inspect(stone()) { network, clipboard ->
+        val session = RenderTestUtil.context.session!!
+        f3(KeyCodes.KEY_I)
+        val query = generateSequence { network.take() }.filterIsInstance<BlockNbtC2SP>().toList().single()
+        assertEquals(query.blockPosition, BlockPosition(1, 2, 3))
+        assertTrue(clipboard.isEmpty())
+        session.debugSubscriber.completeTagQuery(query.transactionId, null)
+        assertEquals(clipboard, listOf("/setblock 1 2 3 minecraft:stone"))
+
+        f3(KeyCodes.KEY_I)
+        val typed = generateSequence { network.take() }.filterIsInstance<BlockNbtC2SP>().toList().single()
+        session.debugSubscriber.completeTagQuery(typed.transactionId, mapOf("Lock" to "k", "Count" to 1.toByte(), "Time" to 5L, "Items" to listOf(mapOf("Slot" to 0.toByte()))))
+        assertEquals(clipboard.last(), "/setblock 1 2 3 minecraft:stone{Count:1b,Items:[{Slot:0b}],Lock:\"k\",Time:5L}")
+    }
+
+    fun `F3 and I copies the server entity data as typed tag text without UUID and Pos`() {
+        val session = RenderTestUtil.context.session!!
+        val entity = session.player
+        val id = entity.id!!
+        inspect(EntityTarget(Vec3d(0.5, 1.0, 0.5), 1.0, Directions.UP, entity)) { network, clipboard ->
+            f3(KeyCodes.KEY_I)
+            val query = generateSequence { network.take() }.filterIsInstance<EntityNbtC2SP>().toList().single()
+            assertEquals(query.entityId, id)
+            session.debugSubscriber.completeTagQuery(query.transactionId, mapOf("UUID" to intArrayOf(1, 2, 3, 4), "Pos" to listOf(1.0, 2.0, 3.0), "Air" to 300.toShort(), "Health" to 20.0f))
+            val position = entity.physics.position
+            assertEquals(clipboard.single(), DebugFormat.summonCommand(entity.type.identifier.toString(), position.x, position.y, position.z) + " {Air:300s,Health:20.0f}")
+        }
+    }
+
+    /** Runs [test] on the render thread with [screen] taking the keys as the open screen, restoring the overlay state the F3 releases may flip. */
+    private fun withScreen(screen: InputHandler, test: () -> Unit) {
+        val context = RenderTestUtil.context
+        assertTrue(context.rendering.runOnRenderThread {
+            val handler = context.input.handler.handler
+            val overlay = context.debug.overlayVisible
+            context.input.handler.handler = screen
+            try {
+                test()
+            } finally {
+                context.input.handler.handler = handler
+                context.debug.overlayVisible = overlay
+            }
+        })
+    }
+
+    fun `an F6 the open screen captures does not open the debug options`() {
+        val gui = RenderTestUtil.context.renderer[GUIRenderer]!!.gui
+        var capture = true
+        val screen = object : InputHandler {
+            override fun onKey(code: KeyCodes, change: KeyChangeTypes) = capture && code == KeyCodes.KEY_F6
+        }
+        withScreen(screen) {
+            f3(KeyCodes.KEY_F6)
+            assertTrue(gui.screens.none { it is DebugOptionsScreen }, gui.screens.toString())
+            capture = false
+            f3(KeyCodes.KEY_F6)
+            val opened = gui.screens.any { it is DebugOptionsScreen }
+            if (opened) gui.clear()
+            assertTrue(opened, gui.screens.toString())
+        }
+    }
+
+    fun `a rebound advanced tooltips chord acts on its new key with feedback while a screen is open`() {
+        val context = RenderTestUtil.context
+        val session = context.session!!
+        val name = libreblock("debug_advanced_tooltips")
+        val bindings = context.environment.profiles.controls.bindings
+        val saved = bindings[name]
+        val tooltips = ContainerGUIManager.advancedTooltips
+        val mode = session.profiles.gui.chat.narrator
+        val speaker = session.chat.narrator.speaker
+        val spoken = mutableListOf<String>()
+        session.profiles.gui.chat.narrator = NarratorModes.SYSTEM
+        session.chat.narrator.speaker = ChatNarrator.Speaker { text, _, _ -> spoken += text }
+        context.input.bindings.unregister(name)
+        DebugShortcuts(context).register()
+        try {
+            bindings[name] = KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_J))
+            withScreen(object : InputHandler {}) {
+                f3(KeyCodes.KEY_H)
+                assertEquals(ContainerGUIManager.advancedTooltips, tooltips)
+                f3(KeyCodes.KEY_J)
+            }
+            assertEquals(ContainerGUIManager.advancedTooltips, !tooltips)
+            val key = if (tooltips) "debug.advanced_tooltips.off" else "debug.advanced_tooltips.on"
+            val feedback = session.language.forceTranslate(minecraft(key)).message
+            assertTrue(spoken.any { feedback in it }, spoken.toString())
+        } finally {
+            if (saved == null) bindings.remove(name) else bindings[name] = saved
+            ContainerGUIManager.advancedTooltips = tooltips
+            session.profiles.gui.chat.narrator = mode
+            session.chat.narrator.speaker = speaker
+        }
+    }
+
+    fun `the reload overlay lets keys reach the screen but not the pointer, mouse buttons or typed text`() {
+        val context = RenderTestUtil.context
+        val renderer = context.renderer[GUIRenderer]!!
+        val keys = mutableListOf<Pair<KeyCodes, KeyChangeTypes>>()
+        var toggled = false
+        assertTrue(context.rendering.runOnRenderThread {
+            val overlay = renderer.overlay
+            val visible = context.debug.overlayVisible
+            renderer.overlay = ReloadOverlay::class.java.allocate()
+            try {
+                // without a screen nothing takes the key
+                assertFalse(renderer.onKey(KeyCodes.KEY_H, KeyChangeTypes.PRESS))
+                assertTrue(renderer.onKey(KeyCodes.MOUSE_BUTTON_LEFT, KeyChangeTypes.RELEASE))
+                assertTrue(renderer.onCharPress('a'.code))
+                assertTrue(renderer.onMouseMove(Vec2f(1.0f, 1.0f)))
+                context.input.handler.handler = object : InputHandler {
+                    override fun onKey(code: KeyCodes, change: KeyChangeTypes): Boolean {
+                        keys += code to change
+                        return renderer.onKey(code, change)
+                    }
+                }
+                context.input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
+                context.input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
+                toggled = context.debug.overlayVisible != visible
+            } finally {
+                renderer.overlay = overlay
+                context.input.handler.handler = null
+                context.debug.overlayVisible = visible
+            }
+        })
+        assertEquals(keys, listOf(KeyCodes.KEY_F3 to KeyChangeTypes.PRESS, KeyCodes.KEY_F3 to KeyChangeTypes.RELEASE))
+        assertTrue(toggled, "the screen did not take the F3 release, so the overlay toggles")
     }
 
     fun `a failed profiling archive is queued system speech`() {

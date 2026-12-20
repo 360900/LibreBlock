@@ -72,7 +72,7 @@ class DebugChartsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layou
 
     private fun register(name: ResourceLocation, key: KeyCodes, press: () -> Boolean) {
         context.input.bindings.register(name, KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(key))) {
-            if (context.debugShortcuts?.crashSuppressing() == true) return@register
+            if (context.input.debugCrash.suppressing()) return@register
             if (press()) context.debug.overlayVisible = true
         }
     }

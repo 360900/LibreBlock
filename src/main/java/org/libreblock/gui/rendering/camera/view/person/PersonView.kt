@@ -27,6 +27,7 @@ import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.camera.view.CameraView
 import org.libreblock.input.camera.MovementInputActions
 import org.libreblock.input.camera.PlayerMovementInput
+import org.libreblock.input.controls.MouseTurn
 import kotlin.time.Duration
 
 interface PersonView : CameraView {
@@ -78,17 +79,17 @@ interface PersonView : CameraView {
         if (entity !is LocalPlayerEntity) {
             return null
         }
-        return turn(entity, camera.context.input.cameraInput.calculateRotation(delta, entity.physics.rotation))
+        return turn(entity, delta.x.toDouble(), delta.y.toDouble())
     }
 
     companion object {
 
-        /** Mouse turn to [rotation]; the previous rotation moves by the same change (rendering/camera 10, other/gaps-11 statement 2). */
-        fun turn(entity: LocalPlayerEntity, rotation: EntityRotation): EntityRotation {
-            val previous = entity.physics.rotation
-            entity.physics.forceSetRotation(rotation)
-            val old = entity.physics.oldRotation
-            entity.physics.oldRotation = EntityRotation(old.yaw + (rotation.yaw - previous.yaw), old.pitch + (rotation.pitch - previous.pitch))
+        /** Mouse turn by [turnX] and [turnY] units; the previous rotation moves by the same turn, so the turn shows without interpolation lag. */
+        fun turn(entity: LocalPlayerEntity, turnX: Double, turnY: Double): EntityRotation {
+            val physics = entity.physics
+            val old = MouseTurn.rotateOld(physics.oldRotation, turnX, turnY)
+            physics.forceSetRotation(MouseTurn.rotate(physics.rotation, turnX, turnY))
+            physics.turnOldRotation(old)
             (entity.attachment.vehicle as? Boat)?.clampView(entity)
             return entity.physics.rotation
         }

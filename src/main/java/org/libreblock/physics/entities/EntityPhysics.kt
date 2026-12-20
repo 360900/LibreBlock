@@ -95,11 +95,19 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
 
     /** The position of the common tick step, which the tick-count-0 overwrite of [oldPosition] leaves (rendering/entity-light-shadows A3). */
     var tickOldPosition = Vec3d.EMPTY
+    private var previousRotation = EntityRotation.EMPTY
+
     /** Non-finite components are ignored, as for [rotation]. */
-    var oldRotation = EntityRotation.EMPTY
+    var oldRotation: EntityRotation
+        get() = previousRotation
         set(value) {
-            field = value.finiteOr(field)
+            previousRotation = value.finiteOr(previousRotation)
         }
+
+    /** A mouse turn moves the previous rotation without the non-finite guard. */
+    fun turnOldRotation(rotation: EntityRotation) {
+        previousRotation = rotation
+    }
 
     /** Non-finite components are ignored and keep the current ones. */
     open fun forceSetRotation(rotation: EntityRotation) {
@@ -192,17 +200,16 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
             wasInPowderSnow = inPowderSnow
             inPowderSnow = false
         }
-        if (entity.hasBaseTick) sprintParticles()
-        submersion.tick()
-        if (entity.hasBaseTick || entity is AbstractMinecart) firstTick = false
+        // The minecart tick updates fluids without a base tick; displays, markers and the like skip the fluid scan.
+        if (entity.hasBaseTick || entity is AbstractMinecart) tickFluids()
     }
 
     /** First-tick state: no water splash while set (entity/mob-tick-gaps 6). */
     var firstTick = true
 
-    /** Sprint emitter and fluid update of an entity with its own base tick, which ends its first tick. */
+    /** Sprint emitter (base tick only) and fluid update, which ends the first tick. */
     fun tickFluids() {
-        sprintParticles()
+        if (entity.hasBaseTick) sprintParticles()
         submersion.tick()
         firstTick = false
     }

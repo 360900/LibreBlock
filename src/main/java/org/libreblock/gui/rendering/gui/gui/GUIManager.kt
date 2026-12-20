@@ -171,7 +171,8 @@ class GUIManager(
             if (context.input.isDebugModifierDown() && elementOrder.firstOrNull()?.pausesOnEscape() != false) context.input.markDebugUsed()
             popOrPause()
         }
-        context.input.bindings.register(BindingsManager.DEBUG_OPTIONS, KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_F6), ignoreConsumer = true)) { debugOptions() }
+        // a screen chord: an F6 the open screen takes (the key binds screen capturing it) does not reach it
+        context.input.bindings.register(BindingsManager.DEBUG_OPTIONS, KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_F6))) { if (!context.input.debugCrash.suppressing()) debugOptions() }
         SocialInteractionsScreen.register(guiRenderer)
         NarratorHotkey.register(guiRenderer)
 
@@ -209,6 +210,8 @@ class GUIManager(
         orderLock.release()
 
         val due = ticks.due()
+        // the crash hold reports and fires with the client ticks, with or without a world
+        repeat(due) { context.input.debugCrash.tick() }
         val latch = SimpleLatch(1)
         for ((index, element) in order.withIndex()) {
             if (!element.enabled) {

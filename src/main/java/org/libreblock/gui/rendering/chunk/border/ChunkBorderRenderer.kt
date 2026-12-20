@@ -78,7 +78,7 @@ class ChunkBorderRenderer(
             ),
             debugAction = { !context.reducedDebugInfo },
         ) {
-            if (context.debugShortcuts?.crashSuppressing() == true) return@register
+            if (context.input.debugCrash.suppressing()) return@register
             if (context.reducedDebugInfo) return@register
             session.debugFeedback(if (context.debug.toggle(DebugEntries.CHUNK_BORDERS)) "debug.chunk_boundaries.on" else "debug.chunk_boundaries.off")
         }

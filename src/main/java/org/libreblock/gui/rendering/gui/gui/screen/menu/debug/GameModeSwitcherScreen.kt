@@ -118,7 +118,7 @@ class GameModeSwitcherScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Na
             switch()
             return true
         }
-        return true
+        return false
     }
 
     private fun switch() {

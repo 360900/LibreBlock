@@ -412,17 +412,15 @@ open class TextInputElement(
         val controlDown = guiRenderer.isKeyDown(ModifierKeys.shortcut())
         val shiftDown = guiRenderer.isKeyDown(ModifierKeys.SHIFT)
         val shortcut = controlDown && !shiftDown && !guiRenderer.isKeyDown(ModifierKeys.ALT)
-        when (key) {
+        when (guiRenderer.context.window.layoutKey(key)) {
             KeyCodes.KEY_V -> {
-                if (shortcut) {
-                    SystemUtil.api?.getClipboard()?.let { insert(EditText.stripUnpairedSurrogates(it)) }
-                }
+                if (!shortcut) return false
+                SystemUtil.api?.getClipboard()?.let { insert(EditText.stripUnpairedSurrogates(it)) }
             }
             KeyCodes.KEY_X -> {
-                if (shortcut) {
-                    textElement.copy()
-                    insert("")
-                }
+                if (!shortcut) return false
+                textElement.copy()
+                insert("")
             }
             KeyCodes.KEY_BACKSPACE, KeyCodes.KEY_DELETE -> {
                 if (_value.isEmpty() || !editable) return true
@@ -433,7 +431,7 @@ open class TextInputElement(
             KeyCodes.KEY_HOME -> moveTo(0, shiftDown)
             KeyCodes.KEY_END -> moveTo(_value.length, shiftDown)
             KeyCodes.KEY_A -> {
-                if (!shortcut) return true
+                if (!shortcut) return false
                 textElement.mark(0, _value.length)
                 _pointer = _value.length
                 follow()

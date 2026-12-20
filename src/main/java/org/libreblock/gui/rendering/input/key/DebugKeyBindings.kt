@@ -42,7 +42,17 @@ object DebugKeyBindings {
     fun register(context: RenderContext) {
         val bindings = context.input.bindings
 
+        bindings.registerOverlay(context)
         bindings.registerRendering(context)
+    }
+
+    /** The F3 modifier, the overlay toggle and the crash hold key act with or without a world (ui/controls). */
+    private fun BindingsManager.registerOverlay(context: RenderContext) {
+        context.input.onDebugOverlayToggle = { context.debug.overlayVisible = !context.debug.overlayVisible }
+        register(BindingsManager.DEBUG_MODIFIER, KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_F3))) {}
+        register(BindingsManager.DEBUG_OVERLAY, KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_F3))) {}
+        // the hold marks F3 itself; the chord is no debug action, so its presses and repeats refresh nothing
+        register(BindingsManager.DEBUG_CRASH, KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.CHANGE to setOf(KeyCodes.KEY_C)), debugAction = { false }) {}
     }
 
     fun registerPlay(context: RenderContext) {

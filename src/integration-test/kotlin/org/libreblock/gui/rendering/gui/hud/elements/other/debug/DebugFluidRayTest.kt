@@ -27,7 +27,7 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
-import org.libreblock.util.json.Jackson
+import org.libreblock.util.nbt.Snbt
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNull
 import org.testng.annotations.Test
@@ -68,7 +68,9 @@ class DebugFluidRayTest {
         val position = BlockPosition(1, 64, 1)
         session.world[position] = s("chest")
         val entity = session.world.getBlockEntity(position)!!
-        assertEquals(DebugFormat.clientBlockNbt(entity, permission = true), Jackson.MAPPER.writeValueAsString(entity.toNbt()))
+        val text = DebugFormat.clientBlockNbt(entity, permission = true)!!
+        assertEquals(text, DebugFormat.tagText(entity.toNbt()))
+        assertEquals(Snbt.read(text), entity.toNbt())
         assertNull(DebugFormat.clientBlockNbt(entity, permission = false))
         assertNull(DebugFormat.clientBlockNbt(null, permission = true))
     }

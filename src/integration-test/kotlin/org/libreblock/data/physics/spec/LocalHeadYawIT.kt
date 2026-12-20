@@ -42,6 +42,7 @@ import org.libreblock.protocol.packets.s2c.play.entity.passenger.EntityPassenger
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.*
 
@@ -76,17 +77,51 @@ class LocalHeadYawIT {
         val player = world().spawn(yaw = 10.0f)
         player.physics().oldRotation = EntityRotation(10.0f, 0.0f)
         player.head(10.0f, 10.0f)
-        PersonView.turn(player, EntityRotation(40.0f, 20.0f))
-        assertEquals(player.physics.rotation.yaw, 40.0f)
-        assertEquals(player.physics.oldRotation, EntityRotation(40.0f, 20.0f))
+        // 200 and 400 / 3 turn units of 0.15 degrees: 30 and 20 degrees
+        PersonView.turn(player, 200.0, 400.0 / 3.0)
+        val yaw = player.physics.rotation.yaw
+        assertEquals(yaw, 40.0f, 1.0e-4f)
+        assertEquals(player.physics.oldRotation.yaw, 40.0f, 1.0e-4f)
+        assertEquals(player.physics.oldRotation.pitch, 20.0f, 1.0e-4f)
         assertEquals(player.drawn(0.5f), 10.0f)
         val state = LivingRenderState().apply { extract(player, 0.5f, 0.0f, 0.0f, false) }
-        assertEquals(state.headPitch, 20.0f)
+        assertEquals(state.headPitch, 20.0f, 1.0e-4f)
 
         player.tick()
         assertEquals(player.oldHeadYaw, 10.0f)
-        assertEquals(player.physics.headYaw, 40.0f)
-        assertEquals(player.drawn(0.5f), 25.0f)
+        assertEquals(player.physics.headYaw, yaw)
+        assertEquals(player.drawn(0.5f), 25.0f, 1.0e-4f)
+    }
+
+    fun `mouse turn clamps the pitch and the previous pitch without wrapping`() {
+        val player = world().spawn(yaw = 10.0f, pitch = 80.0f)
+        player.physics().oldRotation = EntityRotation(10.0f, 85.0f)
+        PersonView.turn(player, 0.0, 100.0)
+        assertEquals(player.physics.rotation.pitch, 90.0f)
+        assertEquals(player.physics.oldRotation.pitch, 90.0f)
+
+        player.physics().forceSetRotation(EntityRotation(10.0f, -80.0f))
+        player.physics().oldRotation = EntityRotation(10.0f, -80.0f)
+        PersonView.turn(player, 0.0, -2400.0)
+        // -440 wraps to -80 for the rotation; the previous pitch is only clamped
+        assertEquals(player.physics.rotation.pitch, -80.0f, 1.0e-4f)
+        assertEquals(player.physics.oldRotation.pitch, -90.0f)
+    }
+
+    fun `a non-finite mouse turn keeps the rotation but moves the previous rotation unguarded`() {
+        val player = world().spawn(yaw = 10.0f, pitch = 20.0f)
+        player.physics().oldRotation = EntityRotation(10.0f, 20.0f)
+        PersonView.turn(player, Double.NaN, Double.POSITIVE_INFINITY)
+        assertEquals(player.physics.rotation, EntityRotation(10.0f, 20.0f))
+        assertTrue(player.physics.oldRotation.yaw.isNaN())
+        assertEquals(player.physics.oldRotation.pitch, 90.0f)
+
+        // other writers still keep the previous rotation finite
+        player.physics().oldRotation = EntityRotation(Float.NaN, 5.0f)
+        assertTrue(player.physics.oldRotation.yaw.isNaN())
+        player.physics().oldRotation = EntityRotation(1.0f, 5.0f)
+        player.physics().oldRotation = EntityRotation(Float.NaN, 6.0f)
+        assertEquals(player.physics.oldRotation, EntityRotation(1.0f, 6.0f))
     }
 
     fun `previous head is shifted into range`() {

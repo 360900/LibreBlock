@@ -442,7 +442,8 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
         if (key == KeyCodes.KEY_TAB) {
-            if (type == KeyChangeTypes.RELEASE || focusables.isEmpty()) return true
+            if (type == KeyChangeTypes.RELEASE) return false
+            if (focusables.isEmpty()) return true
             val index = focusables.indexOf(focused)
             val delta = if (guiRenderer.isKeyDown(ModifierKeys.SHIFT)) -1 else 1
             val next = if (index < 0) (if (delta > 0) 0 else focusables.size - 1) else Math.floorMod(index + delta, focusables.size)
@@ -450,8 +451,8 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
             return true
         }
         if (key == KeyCodes.KEY_ESCAPE) return true
-        focused?.onKey(key, type)
-        return true
+        // a key or release the focused widget does not use reaches the F3 keys
+        return focused?.onKey(key, type) == true
     }
 
     override fun onCharPress(char: Int): Boolean {

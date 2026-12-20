@@ -75,9 +75,6 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
 
     override fun postInit() {
         context.debugShortcuts = shortcuts
-        context.input.onDebugOverlayToggle = { debug.overlayVisible = !debug.overlayVisible }
-        context.input.bindings.register(MODIFIER, KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_F3))) {}
-        context.input.bindings.register(TOGGLE, KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_F3))) {}
         shortcuts.register()
     }
 
@@ -163,7 +160,6 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
             integratedServer = singleplayer,
             localServer = singleplayer,
             lightmap = debug.isEnabled(DebugEntries.LIGHTMAP_TEXTURE),
-            environmentAttributes = debug.restricted && !context.reducedDebugInfo,
             keys = HELP_BINDINGS.map { KeyDisplayNames.of(context, context.input.bindings.boundKey(it) ?: KeyCodes.UNKNOWN) },
         )
     }
@@ -391,7 +387,6 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
 
     override fun tick() {
         allocation.sample()
-        shortcuts.tick()
         val notDrawn = (guiRenderer.hudHidden && guiRenderer.gui.elementOrder.isEmpty()) || guiRenderer.levelLoading || !session.world.loaded || session.load.tracker != null
         if (notDrawn) {
             previousLeft = emptyList()
@@ -402,9 +397,8 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
 
     companion object : HUDBuilder<LayoutedGUIElement<DebugHUDElement>> {
         override val identifier = libreblock("debug_hud")
-        private val TOGGLE = BindingsManager.DEBUG_OVERLAY
         val MODIFIER = libreblock("debug_modifier")
-        private val HELP_BINDINGS = listOf(BindingsManager.DEBUG_CHART_PROFILER, BindingsManager.DEBUG_CHART_FPS, BindingsManager.DEBUG_CHART_NETWORK, BindingsManager.DEBUG_LIGHTMAP, BindingsManager.DEBUG_ENVIRONMENT_ATTRIBUTES, BindingsManager.DEBUG_OPTIONS)
+        private val HELP_BINDINGS = listOf(BindingsManager.DEBUG_CHART_PROFILER, BindingsManager.DEBUG_CHART_FPS, BindingsManager.DEBUG_CHART_NETWORK, BindingsManager.DEBUG_LIGHTMAP, BindingsManager.DEBUG_OPTIONS)
         private const val RAYCAST = 20.0
         private val TIMELINE = minecraft("timeline")
 

@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.controlsProf
 import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.create
 import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.rebindDebugModifier
 import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.simulate
+import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.stubOverlay
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.testng.Assert.*
 import org.testng.annotations.Test
@@ -180,5 +181,85 @@ class DebugModifierTest {
         input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
         input.tap(KeyCodes.KEY_F2)
         assertEquals(other, 1)
+    }
+
+    private fun screen(takes: (KeyCodes, KeyChangeTypes) -> Boolean, seen: MutableList<Pair<KeyCodes, KeyChangeTypes>> = mutableListOf()) = object : InputHandler {
+        override fun onKey(code: KeyCodes, change: KeyChangeTypes): Boolean {
+            seen += code to change
+            return takes(code, change)
+        }
+    }
+
+    fun `a screen that takes a rebound overlay Tab keeps the overlay`() {
+        val input = create()
+        var toggles = 0
+        input.onDebugOverlayToggle = { toggles++ }
+        input.bindings.register(BindingsManager.DEBUG_MODIFIER, KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_F3))) {}
+        input.bindings.register(BindingsManager.DEBUG_OVERLAY, KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_TAB))) {}
+        input.handler.handler = screen({ code, _ -> code == KeyCodes.KEY_TAB })
+        input.tap(KeyCodes.KEY_TAB)
+        assertEquals(toggles, 0)
+        input.handler.handler = screen({ _, _ -> false })
+        input.tap(KeyCodes.KEY_TAB)
+        assertEquals(toggles, 1)
+    }
+
+    fun `the overlay bound to B toggles before the F3 and B hitboxes chord reads it`() {
+        val input = create()
+        var toggles = 0
+        var seenByHitboxes = -1
+        input.onDebugOverlayToggle = { toggles++ }
+        input.bindings.register(BindingsManager.DEBUG_MODIFIER, KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_F3))) {}
+        input.bindings.register(BindingsManager.DEBUG_OVERLAY, KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_B))) {}
+        input.bindings.register(libreblock("toggle_hitboxes"), KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_B))) { seenByHitboxes = toggles }
+        input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
+        input.tap(KeyCodes.KEY_B)
+        input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
+        assertEquals(toggles, 1)
+        assertEquals(seenByHitboxes, 1)
+    }
+
+    fun `a release the screen takes ends the use of F3 as a modifier`() {
+        val input = input()
+        input.handler.handler = screen({ code, change -> code == KeyCodes.KEY_F3 && change == KeyChangeTypes.RELEASE })
+        input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
+        input.markDebugUsed()
+        assertTrue(input.debugModifierUsed)
+        input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
+        assertFalse(input.debugModifierUsed)
+        assertEquals(overlay, 0)
+    }
+
+    fun `under the reload overlay keys reach the screen and the overlay toggle, mouse buttons and typed text do not`() {
+        val input = create()
+        var toggles = 0
+        input.onDebugOverlayToggle = { toggles++ }
+        input.bindings.register(BindingsManager.DEBUG_MODIFIER, KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_F3))) {}
+        input.bindings.register(BindingsManager.DEBUG_OVERLAY, KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_F3))) {}
+        val seen = mutableListOf<Pair<KeyCodes, KeyChangeTypes>>()
+        var chars = 0
+        input.handler.handler = object : InputHandler {
+            override fun onKey(code: KeyCodes, change: KeyChangeTypes): Boolean {
+                seen += code to change
+                return false
+            }
+
+            override fun onCharPress(char: Int): Boolean {
+                chars++
+                return true
+            }
+        }
+        input.stubOverlay(true)
+        try {
+            input.tap(KeyCodes.KEY_TAB)
+            input.tap(KeyCodes.KEY_F3)
+            input.simulate(KeyCodes.MOUSE_BUTTON_LEFT, KeyChangeTypes.PRESS)
+            input.simulate('a'.code)
+        } finally {
+            input.stubOverlay(false)
+        }
+        assertEquals(seen.filter { it.second == KeyChangeTypes.PRESS }.map { it.first }, listOf(KeyCodes.KEY_TAB, KeyCodes.KEY_F3))
+        assertEquals(toggles, 1)
+        assertEquals(chars, 0)
     }
 }

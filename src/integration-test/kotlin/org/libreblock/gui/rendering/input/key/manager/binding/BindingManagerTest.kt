@@ -21,12 +21,14 @@ import org.libreblock.config.options.OptionKeys
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.narrator.NarratorHotkey
 import org.libreblock.gui.rendering.input.InputHandler
+import org.libreblock.gui.rendering.input.key.manager.InputManager
 import org.libreblock.gui.rendering.input.key.manager.InputTestUtil
 import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.controlsProfile
 import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.create
 import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.dummy
 import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.simulate
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.input.controls.KeyBindTable
 import org.testng.Assert.*
 import org.testng.annotations.Test
@@ -336,6 +338,56 @@ class BindingManagerTest {
         input.simulate(KeyCodes.KEY_LEFT_CONTROL, KeyChangeTypes.RELEASE)
         input.simulate(KeyCodes.KEY_B, KeyChangeTypes.PRESS)
         assertEquals(cycles, 3)
+    }
+
+    fun `narrator hotkey takes the B of the keyboard layout`() {
+        val input = create()
+        var cycles = 0
+        input.bindings.register(NarratorHotkey.BINDING, NarratorHotkey.binding(OSTypes.LINUX)) { if (it) cycles++ }
+        (input.context.window as DummyWindow).layout = mapOf(KeyCodes.KEY_N to "b", KeyCodes.KEY_B to "x")
+        input.simulate(KeyCodes.KEY_LEFT_CONTROL, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_B, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_B, KeyChangeTypes.RELEASE)
+        assertEquals(cycles, 0)
+        input.simulate(KeyCodes.KEY_N, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_N, KeyChangeTypes.REPEAT)
+        assertEquals(cycles, 2)
+    }
+
+    private fun InputManager.tap(code: KeyCodes) {
+        simulate(code, KeyChangeTypes.PRESS)
+        simulate(code, KeyChangeTypes.RELEASE)
+    }
+
+    fun `a narrator hotkey the player rebound keeps its physical key`() {
+        val input = create()
+        var cycles = 0
+        input.controlsProfile().bindings[NarratorHotkey.BINDING] = KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_LEFT_CONTROL), KeyActions.PRESS to setOf(KeyCodes.KEY_M))
+        input.bindings.register(NarratorHotkey.BINDING, NarratorHotkey.binding(OSTypes.LINUX)) { if (it) cycles++ }
+        (input.context.window as DummyWindow).layout = mapOf(KeyCodes.KEY_N to "m", KeyCodes.KEY_M to "x", KeyCodes.KEY_V to "b")
+        input.simulate(KeyCodes.KEY_LEFT_CONTROL, KeyChangeTypes.PRESS)
+        input.tap(KeyCodes.KEY_N)
+        input.tap(KeyCodes.KEY_V)
+        assertEquals(cycles, 0)
+        input.tap(KeyCodes.KEY_M)
+        assertEquals(cycles, 1)
+    }
+
+    fun `the layout narrator chord takes priority over a plain binding on the same physical key`() {
+        val input = create()
+        var cycles = 0
+        var plain = 0
+        input.bindings.register(dummy, KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_N))) { if (it) plain++ }
+        input.bindings.register(NarratorHotkey.BINDING, NarratorHotkey.binding(OSTypes.LINUX)) { if (it) cycles++ }
+        (input.context.window as DummyWindow).layout = mapOf(KeyCodes.KEY_N to "b", KeyCodes.KEY_B to "x")
+        input.simulate(KeyCodes.KEY_LEFT_CONTROL, KeyChangeTypes.PRESS)
+        input.tap(KeyCodes.KEY_N)
+        assertEquals(cycles, 1)
+        assertEquals(plain, 0)
+        input.simulate(KeyCodes.KEY_LEFT_CONTROL, KeyChangeTypes.RELEASE)
+        input.tap(KeyCodes.KEY_N)
+        assertEquals(cycles, 1)
+        assertEquals(plain, 1)
     }
 
     fun `narrator hotkey is one saved binding and no controls screen entry`() {

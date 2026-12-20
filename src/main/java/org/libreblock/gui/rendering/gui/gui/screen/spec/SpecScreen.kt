@@ -228,8 +228,10 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
 
     /** Keys go to the focused widget first; Tab, Shift+Tab and the arrow keys then move focus (ui/widgets statement 14, ui/controls statement 72). */
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
-        if (focused?.onKey(key, type) == true || type == KeyChangeTypes.RELEASE) return true
-        navigate(when (key) {
+        if (focused?.onKey(key, type) == true) return true
+        if (type == KeyChangeTypes.RELEASE) return false
+        // navigation goes by the key the layout puts there
+        navigate(when (context.window.layoutKey(key)) {
             KeyCodes.KEY_TAB -> FocusNavigationEvent.Tab(!context.input.isKeyDown(ModifierKeys.SHIFT))
             KeyCodes.KEY_RIGHT -> FocusNavigationEvent.Arrow(FocusDirection.RIGHT)
             KeyCodes.KEY_LEFT -> FocusNavigationEvent.Arrow(FocusDirection.LEFT)

@@ -23,7 +23,7 @@ class KeyBindTableTest {
 
     @Test
     fun `every saved binding is listed once`() {
-        assertEquals(64, KeyBindTable.ENTRIES.size)
+        assertEquals(63, KeyBindTable.ENTRIES.size)
         assertEquals(KeyBindTable.ENTRIES.size, KeyBindTable.ENTRIES.map { it.id }.toSet().size)
     }
 
@@ -34,7 +34,7 @@ class KeyBindTableTest {
         assertEquals(listOf("key.back", "key.forward", "key.jump", "key.left", "key.right", "key.sneak", "key.sprint"), sorted.filter { it.category == KeyBindTable.Category.MOVEMENT }.map { it.id })
         val debug = sorted.filter { it.category == KeyBindTable.Category.DEBUG }.map { it.id }
         assertEquals(listOf("key.debug.overlay", "key.debug.modifier"), debug.take(2))
-        val tail = listOf("key.debug.profilingChart", "key.debug.fpsCharts", "key.debug.networkCharts", "key.debug.lightmapTexture", "key.debug.environmentAttributeOptions")
+        val tail = listOf("key.debug.profilingChart", "key.debug.fpsCharts", "key.debug.networkCharts", "key.debug.lightmapTexture")
         assertEquals(tail, debug.takeLast(tail.size))
         assertEquals(listOf("key.saveToolbarActivator", "key.loadToolbarActivator").sorted(), sorted.filter { it.category == KeyBindTable.Category.CREATIVE }.map { it.id })
     }

@@ -88,18 +88,15 @@ class MarkTextElement(
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
         val controlDown = guiRenderer.isKeyDown(ModifierKeys.shortcut()) && !guiRenderer.isKeyDown(ModifierKeys.SHIFT) && !guiRenderer.isKeyDown(ModifierKeys.ALT)
 
-        when (key) {
+        when (guiRenderer.context.window.layoutKey(key)) {
             KeyCodes.KEY_A -> {
-                if (!controlDown) {
-                    return true
-                }
+                if (!controlDown) return false
                 mark(0, chatComponent.message.length)
             }
 
             KeyCodes.KEY_C -> {
-                if (controlDown) {
-                    copy()
-                }
+                if (!controlDown) return false
+                copy()
             }
 
             KeyCodes.KEY_ESCAPE -> unmark()

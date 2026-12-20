@@ -234,7 +234,7 @@ open class TextBoxElement(
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
         if (type == KeyChangeTypes.RELEASE) return false
         if (!model.focused) model.setFocused(true)
-        val handled = model.onKey(WidgetKeys.fromKeyCode(key, modifiers(), type == KeyChangeTypes.REPEAT, PlatformInfo.OS == OSTypes.MAC))
+        val handled = model.onKey(WidgetKeys.fromKeyCode(key, modifiers(), type == KeyChangeTypes.REPEAT, PlatformInfo.OS == OSTypes.MAC, guiRenderer.context.window.layoutKey(key)))
         if (handled) cacheUpToDate = false
         return handled
     }

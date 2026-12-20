@@ -14,8 +14,6 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.container
 
-import de.bixilon.kutil.os.OSTypes
-import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
@@ -47,12 +45,14 @@ class ContainerEditBox(width: Int, height: Int, maxLength: Int, glyphs: GlyphWid
         dragging = false
     }
 
-    fun key(key: KeyCodes, repeat: Boolean, mods: ContainerInput.Modifiers): Boolean {
+    /** [layoutKey] is the key the keyboard layout puts on [key]; the shortcuts use it, the shortcut modifier is Command on Mac ([isMac]). */
+    fun key(key: KeyCodes, repeat: Boolean, mods: ContainerInput.Modifiers, layoutKey: KeyCodes, isMac: Boolean): Boolean {
         var flags = 0
         if (mods.shift) flags = flags or WidgetKeys.MOD_SHIFT
         if (mods.control) flags = flags or WidgetKeys.MOD_CTRL
         if (mods.alt) flags = flags or WidgetKeys.MOD_ALT
-        return model.onKey(WidgetKeys.fromKeyCode(key, flags, repeat, PlatformInfo.OS == OSTypes.MAC))
+        if (mods.command) flags = flags or WidgetKeys.MOD_CMD
+        return model.onKey(WidgetKeys.fromKeyCode(key, flags, repeat, isMac, layoutKey))
     }
 
     fun selectAll() {

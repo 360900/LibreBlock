@@ -87,5 +87,8 @@ class MouseTurn {
             val pitch = ((rotation.pitch + turnY.toFloat() * DEGREES_PER_UNIT) % 360.0f).coerceIn(-90.0f, 90.0f)
             return EntityRotation(if (yaw.isFinite()) yaw else rotation.yaw, if (pitch.isFinite()) pitch else rotation.pitch)
         }
+
+        /** The previous-tick rotation moved by the same turn, without the non-finite guard; its pitch is clamped to ±90 without modulo 360 */
+        fun rotateOld(old: EntityRotation, turnX: Double, turnY: Double) = EntityRotation(old.yaw + turnX.toFloat() * DEGREES_PER_UNIT, (old.pitch + turnY.toFloat() * DEGREES_PER_UNIT).coerceIn(-90.0f, 90.0f))
     }
 }

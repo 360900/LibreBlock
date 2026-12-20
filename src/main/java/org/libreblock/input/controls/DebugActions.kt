@@ -22,8 +22,8 @@ import java.math.RoundingMode
  */
 object DebugActions {
 
-    /** Two decimals, half-up rounding of the exact binary value */
-    fun format(value: Double): String = BigDecimal(value).setScale(2, RoundingMode.HALF_UP).toPlainString()
+    /** Two decimals, half-up rounding of the exact binary value; a non-finite value (a broken position) keeps its plain text instead of failing */
+    fun format(value: Double): String = if (!value.isFinite()) value.toString() else BigDecimal(value).setScale(2, RoundingMode.HALF_UP).toPlainString()
 
     fun copyLocation(dimension: String, x: Double, y: Double, z: Double, yaw: Float, pitch: Float): String {
         return "/execute in $dimension run tp @s ${format(x)} ${format(y)} ${format(z)} ${format(yaw.toDouble())} ${format(pitch.toDouble())}"

@@ -164,7 +164,7 @@ class ChunkRenderer(
             KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3),
             KeyActions.PRESS to setOf(KeyCodes.KEY_A),
         )) {
-            if (context.debugShortcuts?.crashSuppressing() == true) return@register
+            if (context.input.debugCrash.suppressing()) return@register
             world.biomes.clearTints()
             sections.requestReset()
             session.debugFeedback("debug.reload_chunks.message")

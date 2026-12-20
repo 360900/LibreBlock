@@ -112,6 +112,12 @@ interface Window : ObserverOwner {
     /** The name the keyboard layout gives the key, if any */
     fun keyName(code: KeyCodes): String? = null
 
+    /**
+     * The key the keyboard layout puts on [code]: the letter, digit or punctuation key its layout name is. A name of another symbol is no key of its own,
+     * so a physical letter key that types it matches no letter; a key without a name, or with a name of more characters or of a non-Latin letter, keeps [code].
+     */
+    fun layoutKey(code: KeyCodes): KeyCodes = layoutKey(code, keyName(code))
+
     /** Counts the keyboard layout changes; key names shown from an older count are refreshed (ui/controls statement 78) */
     val keymap: Int get() = 0
 
@@ -120,6 +126,24 @@ interface Window : ObserverOwner {
     }
 
     companion object {
+
+        /** The key of the layout name [name] that the physical key [code] has, see [Window.layoutKey] */
+        fun layoutKey(code: KeyCodes, name: String?): KeyCodes {
+            if (name == null || name.codePointCount(0, name.length) != 1) return code
+            val char = name.codePointAt(0)
+            val upper = Character.toUpperCase(char)
+            if (char < 0x80 && upper in 'A'.code..'Z'.code) return KeyCodes.valueOf("KEY_${upper.toChar()}")
+            if (char in '0'.code..'9'.code) return KeyCodes.valueOf("KEY_${char.toChar()}")
+            LAYOUT_SYMBOLS[char.toChar()]?.takeIf { char < 0x80 }?.let { return it }
+            if (Character.isLetter(char)) return code
+            return KeyCodes.UNKNOWN
+        }
+
+        /** The keys whose layout name is a punctuation character */
+        internal val LAYOUT_SYMBOLS = mapOf(
+            ' ' to KeyCodes.KEY_SPACE, '\'' to KeyCodes.KEY_APOSTROPHE, ',' to KeyCodes.KEY_COMMA, '-' to KeyCodes.KEY_MINUS, '.' to KeyCodes.KEY_PERIOD, '/' to KeyCodes.KEY_SLASH,
+            ';' to KeyCodes.KEY_SEMICOLON, '=' to KeyCodes.KEY_EQUAL, '[' to KeyCodes.KEY_LEFT_BRACKET, '\\' to KeyCodes.KEY_BACKSLASH, ']' to KeyCodes.KEY_RIGHT_BRACKET, '`' to KeyCodes.KEY_GRAVE_ACCENT,
+        )
         val DEFAULT_WINDOW_SIZE: Vec2i
             get() = Vec2i(854, 480)
         val DEFAULT_MINIMUM_WINDOW_SIZE: Vec2i

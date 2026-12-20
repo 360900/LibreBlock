@@ -46,9 +46,11 @@ import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.input.key.DebugKeyBindings
 import org.libreblock.gui.rendering.input.key.KeyDisplayNames
+import org.libreblock.gui.rendering.input.key.manager.InputManager
 import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.gui.rendering.profiling.ProfilingCapture
 import org.libreblock.gui.rendering.profiling.ProfilingSources
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.textures.TextureDump
 import org.libreblock.input.controls.DebugActions
 import org.libreblock.protocol.packets.c2s.play.block.BlockNbtC2SP
@@ -56,7 +58,6 @@ import org.libreblock.protocol.packets.c2s.play.entity.EntityNbtC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.ChangeGameModeC2SP
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.terminal.RunConfiguration
-import org.libreblock.util.json.Jackson
 import org.libreblock.util.system.SystemUtil
 import oshi.SystemInfo
 import oshi.hardware.CentralProcessor
@@ -77,11 +78,13 @@ class DebugCrashHold {
         data object Crash : Action
     }
 
-    fun press(now: Long) {
-        if (start > 0) return
+    /** Starts the hold unless it runs; true when it started now. */
+    fun press(now: Long): Boolean {
+        if (start > 0) return false
         start = now
         last = now
         reports = 0
+        return true
     }
 
     fun release() {
@@ -101,6 +104,58 @@ class DebugCrashHold {
     }
 }
 
+/**
+ * The F3 + C crash hold, with or without a world (ui/controls): every key event starts or cancels it before the event changes
+ * any state, the client ticks report and fire it. [clock] gives milliseconds.
+ */
+class DebugCrash(private val input: InputManager, private val clock: () -> Long = { System.nanoTime() / 1_000_000 }) {
+    val hold = DebugCrashHold()
+
+    /** The hold runs for more than 100 ms, so every F3 combination is swallowed */
+    fun suppressing() = hold.suppressing(clock())
+
+    private fun key() = input.bindings.key(BindingsManager.DEBUG_CRASH)
+
+    /** Whether F3 and the crash key are physically held at [code]'s event, counting the event's own change; true when the hold starts at this event. */
+    fun onKeyEvent(code: KeyCodes, change: KeyChangeTypes): Boolean {
+        fun held(key: KeyCodes?) = key != null && key != KeyCodes.UNKNOWN && if (key == code) change != KeyChangeTypes.RELEASE else input.isKeyDown(key)
+        if (!held(key()) || !held(input.bindings.debugModifierKey())) {
+            hold.release()
+            return false
+        }
+        return hold.press(clock())
+    }
+
+    fun tick() {
+        val key = key()
+        if (key == null || !input.isDebugModifierDown() || !input.isKeyDown(key)) {
+            hold.release()
+            return
+        }
+        when (val action = hold.tick(clock())) {
+            DebugCrashHold.Action.Warning -> feedback("debug.crash.message", KeyDisplayNames.of(input.context, BindingsManager.DEBUG_MODIFIER), KeyDisplayNames.of(input.context, key))
+            is DebugCrashHold.Action.Countdown -> feedback("debug.crash.warning", action.seconds, warning = true)
+            DebugCrashHold.Action.Crash -> {
+                if (input.isKeyDown(ModifierKeys.CONTROL)) UnsafeUtil.hardCrash()
+                val report = CrashReport(MANUAL_CRASH, Throwable(MANUAL_CRASH))
+                report.section("Manual crash details")["Modules"] = ""
+                if (ClientCrashes.enabled) ClientCrashes.store(report) else throw ReportedException(report)
+            }
+            null -> Unit
+        }
+    }
+
+    /** Chat feedback; without a world there is no chat to post it to. */
+    private fun feedback(key: String, vararg data: Any?, warning: Boolean = false) {
+        val session = input.context.session ?: return
+        with(DebugKeyBindings) { session.debugFeedback(key, warning, *data) }
+    }
+
+    companion object {
+        const val MANUAL_CRASH = "Manually triggered debug crash"
+    }
+}
+
 /** Rebound modifier vs overlay toggle key semantics of spec ui/debug-overlay, Behavior 6.1 and 6.2. */
 class DebugOverlayToggle(
     var modifierKey: KeyCodes? = KeyCodes.KEY_F3,
@@ -110,6 +165,10 @@ class DebugOverlayToggle(
 
     fun markChord() {
         chordFired = true
+    }
+
+    fun clearChord() {
+        chordFired = false
     }
 
     fun onKey(code: KeyCodes, pressed: Boolean): Boolean {
@@ -136,12 +195,10 @@ class DebugOverlayToggle(
  */
 class DebugShortcuts(
     private val context: RenderContext,
-    private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     private val cpuTicks: () -> Array<LongArray> = { PROCESSOR.processorCpuLoadTicks },
     private val wall: () -> Long = System::currentTimeMillis,
 ) {
     private val session = context.requireSession()
-    val crash = DebugCrashHold()
     @Volatile var capture: ProfilingCapture? = null
         private set
     val profiling get() = capture != null
@@ -150,16 +207,8 @@ class DebugShortcuts(
     private var cpuRead = 0L
     private var profilingSources: List<ProfilingSources.Source> = emptyList()
 
-    fun crashSuppressing() = crash.suppressing(now())
-
     /** Registers the debug chords. The environment attribute options chord belongs to development builds only, so F3 + 5 is not handled at all. */
     fun register() {
-        context.input.bindings.register(BindingsManager.DEBUG_CRASH, KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.CHANGE to setOf(KeyCodes.KEY_C))) { pressed ->
-            if (pressed && context.input.isDebugModifierDown()) {
-                crash.press(now())
-                context.input.markDebugUsed()
-            }
-        }
         chord("debug_copy_location", KeyCodes.KEY_C, condition = { !blocked() }) {
             if (blocked()) return@chord
             val physics = session.player.physics
@@ -220,9 +269,9 @@ class DebugShortcuts(
                 val pos = target.blockPosition
                 val id = target.state.block.identifier.toString()
                 val props = BlockStateDataCodec.properties(target.state)
-                if (hasPermission && !shift && target.entity != null) {
+                if (hasPermission && !shift) {
                     val tx = session.debugSubscriber.registerTagQuery { nbt ->
-                        val tag = (nbt as? Map<*, *>)?.let { Jackson.MAPPER.writeValueAsString(it) }
+                        val tag = (nbt as? Map<*, *>)?.let { DebugFormat.tagText(it) }
                         SystemUtil.api?.setClipboard(DebugFormat.setblockCommand(pos.x, pos.y, pos.z, id, props, tag))
                         feedback("debug.inspect.server.block")
                     }
@@ -243,7 +292,7 @@ class DebugShortcuts(
                     val tx = session.debugSubscriber.registerTagQuery { nbt ->
                         @Suppress("UNCHECKED_CAST")
                         val stripped = (nbt as? Map<String, Any?>)?.let { DebugFormat.stripEntityNbt(it) }
-                        val tag = stripped?.takeIf { it.isNotEmpty() }?.let { Jackson.MAPPER.writeValueAsString(it) }
+                        val tag = stripped?.takeIf { it.isNotEmpty() }?.let { DebugFormat.tagText(it) }
                         SystemUtil.api?.setClipboard(DebugFormat.summonCommand(id, pos.x, pos.y, pos.z, tag))
                         feedback("debug.inspect.server.entity")
                     }
@@ -370,32 +419,10 @@ class DebugShortcuts(
 
     private fun blocked() = context.reducedDebugInfo
 
-    private fun now() = clock()
-
     private fun chord(name: String, key: KeyCodes, ignoreConsumer: Boolean = false, condition: (() -> Boolean)? = null, action: () -> Unit) {
         context.input.bindings.register(libreblock(name), KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(key), ignoreConsumer = ignoreConsumer), debugAction = condition) {
-            if (crash.suppressing(now())) return@register
+            if (context.input.debugCrash.suppressing()) return@register
             action()
-        }
-    }
-
-    fun tick() {
-        val input = context.input
-        val crashKey = context.environment.profiles.controls.bindings[BindingsManager.DEBUG_CRASH]?.action?.get(KeyActions.CHANGE)?.firstOrNull()
-        if (!input.isDebugModifierDown() || crashKey == null || !input.isKeyDown(crashKey)) {
-            crash.release()
-            return
-        }
-        when (val action = crash.tick(now())) {
-            DebugCrashHold.Action.Warning -> feedback("debug.crash.message", KeyDisplayNames.of(context, BindingsManager.DEBUG_MODIFIER), KeyDisplayNames.of(context, crashKey))
-            is DebugCrashHold.Action.Countdown -> feedback("debug.crash.warning", action.seconds, warning = true)
-            DebugCrashHold.Action.Crash -> {
-                if (input.isKeyDown(ModifierKeys.CONTROL)) UnsafeUtil.hardCrash()
-                val report = CrashReport(MANUAL_CRASH, Throwable(MANUAL_CRASH))
-                report.section("Manual crash details")["Modules"] = ""
-                if (ClientCrashes.enabled) ClientCrashes.store(report) else throw ReportedException(report)
-            }
-            null -> Unit
         }
     }
 
@@ -408,7 +435,6 @@ class DebugShortcuts(
 
     private companion object {
         const val PROFILING_DURATION_MS = 10_000L
-        const val MANUAL_CRASH = "Manually triggered debug crash"
         const val HEAP = "heap MiB"
         const val CPU_REREAD_MS = 501L
         val PROFILING = libreblock("debug_profiling")

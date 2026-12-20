@@ -34,6 +34,12 @@ class DebugActionsTest {
     }
 
     @Test
+    fun `copy location of a non-finite position does not fail`() {
+        assertEquals("NaN", DebugActions.format(Double.NaN))
+        assertEquals("/execute in minecraft:overworld run tp @s 1.50 NaN Infinity -Infinity 0.00", DebugActions.copyLocation("minecraft:overworld", 1.5, Double.NaN, Double.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, 0.0f))
+    }
+
+    @Test
     fun `spectator switch`() {
         assertEquals(Gamemodes.SPECTATOR, DebugActions.spectatorSwitch(Gamemodes.SURVIVAL, null))
         assertEquals(Gamemodes.SURVIVAL, DebugActions.spectatorSwitch(Gamemodes.SPECTATOR, Gamemodes.SURVIVAL))

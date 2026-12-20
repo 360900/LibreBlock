@@ -19,7 +19,6 @@ import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
-import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
@@ -28,6 +27,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
+import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 
 interface NarratorSync {
     fun syncNarrator()
@@ -35,7 +35,7 @@ interface NarratorSync {
 
 /** Ctrl+B (Command+B on Mac) cycles the narrator mode; either Control key works, as a binding's modifier accepts both sides. */
 object NarratorHotkey {
-    val BINDING = libreblock("narrator")
+    val BINDING = BindingsManager.NARRATOR
 
     fun binding(os: OSTypes = PlatformInfo.OS) = KeyBinding(
         KeyActions.MODIFIER to setOf(ModifierKeys.shortcut(os).codes.first()),
@@ -44,18 +44,25 @@ object NarratorHotkey {
     )
 
     fun register(guiRenderer: GUIRenderer) {
-        guiRenderer.context.input.bindings.register(BINDING, binding()) { if (it) guiRenderer.context.queue += { press(guiRenderer) } }
+        guiRenderer.context.input.bindings.register(BINDING, binding()) {
+            if (!it) return@register
+            // the focus at the key, not when the queued press runs
+            val typing = typing(guiRenderer)
+            guiRenderer.context.queue += { press(guiRenderer, typing) }
+        }
     }
 
-    private fun typing(guiRenderer: GUIRenderer): Boolean {
+    /** Whether a focused text field that can take input is on the open screen (ui/controls). */
+    fun typing(guiRenderer: GUIRenderer): Boolean {
+        if (guiRenderer.gui.capturesTextInput) return true
         val top = (guiRenderer.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout ?: return false
         return top is ChatElement || (top is EditScreen && top.focused?.element is TextInputElement) || (top is Menu && top.typing) || (top is SpecScreen && top.typing)
     }
 
-    fun press(guiRenderer: GUIRenderer) {
+    fun press(guiRenderer: GUIRenderer, typing: Boolean = typing(guiRenderer)) {
         val narrator = guiRenderer.context.narrator
         val previous = narrator.mode
-        if (!narrator.hotkey(guiRenderer.environment.profiles.gui.accessibility.narratorHotkey, false, typing(guiRenderer))) return
+        if (!narrator.hotkey(guiRenderer.environment.profiles.gui.accessibility.narratorHotkey, false, typing)) return
         val narration = guiRenderer.gui.narration
         val screen = narration.screen ?: return
         (screen as? NarratorSync)?.syncNarrator()
