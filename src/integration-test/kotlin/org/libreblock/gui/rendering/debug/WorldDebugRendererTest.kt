@@ -22,6 +22,8 @@ import org.libreblock.data.physics.PhysicsTestUtil.createPlayer
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.manager.PropertyStateManager
 import org.libreblock.data.registries.fluid.Fluid
+import org.libreblock.data.registries.fluid.FluidStates.fluidContent
+import org.libreblock.data.registries.fluid.fluids.LavaFluid
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.aabb.AABB
@@ -30,6 +32,7 @@ import org.libreblock.protocol.network.session.play.SessionTestUtil.createSessio
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
 /** Solid faces, supporting block and water level visualizers. */
@@ -100,5 +103,21 @@ class WorldDebugRendererTest {
         assertEquals(water.getHeight(s("water", "level" to "3")), (Fluid.LEVELS - 3) / Fluid.DIVIDER)
         assertEquals(WorldDebugRenderer.fluid(s("water"), water), water)
         assertNull(WorldDebugRenderer.fluid(s("oak_slab"), water))
+    }
+
+    fun `water level labels give the fluid amount`() {
+        assertEquals(s("water").fluidContent.level, 8)
+        assertEquals(s("water", "level" to "3").fluidContent.level, 5)
+        assertEquals(s("water", "level" to "9").fluidContent.level, 8)
+        assertEquals(s("oak_slab", "waterlogged" to "true").fluidContent.level, 8)
+    }
+
+    fun `water levels show the water tag, only water without fluid tags`() {
+        val water = CreativeTestUtil.vanilla.fluid[WaterFluid]!!
+        val lava = CreativeTestUtil.vanilla.fluid[LavaFluid]!!
+        assertTrue(WorldDebugRenderer.isWater(water, water, null))
+        assertFalse(WorldDebugRenderer.isWater(lava, water, null))
+        assertTrue(WorldDebugRenderer.isWater(lava, water, true))
+        assertFalse(WorldDebugRenderer.isWater(water, water, false))
     }
 }

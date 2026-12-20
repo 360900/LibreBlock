@@ -16,24 +16,34 @@ package org.libreblock.gui.rendering.renderer.renderer.pipeline.world
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.concurrent.queue.Queue
 import de.bixilon.kutil.exception.Broken
+import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.data.entities.EntityTestUtil
 import org.libreblock.data.entities.block.sign.SignBlockEntity
 import org.libreblock.data.entities.block.test.TestInstanceBlockBlockEntity
+import org.libreblock.data.entities.entities.animal.Sheep
 import org.libreblock.data.entities.entities.display.TextDisplayEntity
 import org.libreblock.data.entities.entities.monster.Zombie
 import org.libreblock.data.registries.blocks.state.TestBlockStates
+import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
+import org.libreblock.data.registries.fluid.FluidStates.fluidContent
+import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.environment.EnvColor
 import org.libreblock.data.world.markers.GameTestHighlights
 import org.libreblock.data.world.positions.BlockPosition
@@ -41,6 +51,7 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.camera.CameraUtil
+import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
 import org.libreblock.gui.rendering.chunk.border.ChunkBorderRenderer
 import org.libreblock.gui.rendering.chunk.border.world.WorldBorderRenderer
 import org.libreblock.gui.rendering.chunk.breaking.BlockBreakRenderer
@@ -55,6 +66,7 @@ import org.libreblock.gui.rendering.chunk.transients.TransientBlockRenderer
 import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
 import org.libreblock.gui.rendering.debug.GizmoMesh
 import org.libreblock.gui.rendering.debug.WorldDebugRenderer
+import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.entities.draw.EntityDrawer
@@ -68,9 +80,12 @@ import org.libreblock.gui.rendering.font.renderer.component.ChatComponentRendere
 import org.libreblock.gui.rendering.font.renderer.code.MissingGlyph
 import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
 import org.libreblock.gui.rendering.font.types.DynamicGlyphAtlas
+import org.libreblock.gui.rendering.font.types.FontType
+import org.libreblock.gui.rendering.font.types.dummy.DummyCodePointRenderer
 import org.libreblock.gui.rendering.font.types.dummy.DummyFontType
 import org.libreblock.gui.rendering.font.types.truetype.TrueTypeFontType
 import org.libreblock.gui.rendering.framebuffer.FramebufferManager
+import org.libreblock.gui.rendering.framebuffer.gui.GUIFramebuffer
 import org.libreblock.gui.rendering.framebuffer.world.WorldFramebuffer
 import org.libreblock.gui.rendering.gui.atlas.textures.CodeTexturePart
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
@@ -107,6 +122,7 @@ import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyFramebuffer
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
+import org.libreblock.gui.rendering.system.dummy.texture.DummyFontTextureArray
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTexture
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureLoader
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
@@ -121,6 +137,10 @@ import org.libreblock.test.IT
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotEquals
+import org.testng.Assert.assertNotSame
+import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.nio.FloatBuffer
@@ -756,11 +776,15 @@ class WorldRendererPipelineTest {
         var textDraws = 0
         var textMatrix: Mat4f? = null
         var textTint = 0
+        // the session's shared text shader, left fogged by the water level labels
+        context.shaders.billboardTextShader.fogged = 1
         dummy.onDraw = draw@{ buffer ->
             if (buffer.struct != BillboardTextMeshBuilder.BillboardTextMeshStruct) return@draw
             val shader = dummy.shader.shader
             assertTrue(shader is BillboardTextShader)
             val billboard = shader as BillboardTextShader
+            assertSame(billboard, context.shaders.billboardTextShader)
+            assertEquals(billboard.fogged, 0)
             textDraws++
             textMatrix = billboard.matrix
             textTint = billboard.tint.rgb
@@ -837,13 +861,176 @@ class WorldRendererPipelineTest {
 
     fun `debug translucent solid faces and water boxes use the translucent gizmo phase in classic and improved`() {
         val scene = gizmoScene(minecraft("visualize_solid_faces"), minecraft("visualize_water_levels")) {
+            (it.font.missingGlyph as TextureGlyph).texture.renderData = DummyTextureRenderData
             it.session!!.world[BlockPosition()] = TestBlockStates.OPAQUE1
             it.session!!.world[BlockPosition(1, 0, 0)] = IT.REGISTRIES.block["minecraft:water"]!!.states.default
             WorldDebugRenderer(it.session!!, it)
         }
-        assertTranslucentGizmos(scene, null, mapOf(RGBAColor(255, 0, 0, 96).rgba to 6, RGBAColor(0, 255, 0, 38).rgba to 6), listOf("outline", "translucent", "water"))
+        assertTranslucentGizmos(scene, null, mapOf(RGBAColor(255, 0, 0, 96).rgba to 6, RGBAColor(0, 255, 0, 38).rgba to 6), listOf("outline", "translucent", "label", "water"))
         val camera = scene.context.camera.matrix
         assertEquals(scene.context.shaders.genericColorShader.viewProjectionMatrix, camera.projectionMatrix * CameraUtil.layering(ColorShader.LAYER_BIAS) * camera.viewMatrix)
+        scene.manager.unload()
+    }
+
+    /** Digits drawn for the first time render a cold glyph ('8') that needs a page upload; the other digits have distinct widths. */
+    private fun digitFont(context: RenderContext): FontManager {
+        val bytes = javaClass.getResourceAsStream("/font/boxes.ttf")!!.readAllBytes()
+        val type = TrueTypeFontType.load(bytes, TrueTypeFontType.parse(mapOf("file" to "test:boxes.ttf")), DynamicGlyphAtlas(context.textures.font), MissingGlyph.create(null))
+        val cold = type['A'.code]!!
+        val digits = (0..9).associate { ('0' + it).code to if (it == 8) cold else DummyCodePointRenderer(advance = 10.0f + it) }
+        return FontManager(object : FontType {
+            override fun get(codePoint: Int) = digits[codePoint]
+        })
+    }
+
+    private inner class WaterScene(entries: Array<ResourceLocation>, extra: (GizmoScene, LayerSettings) -> Unit = { _, _ -> }, world: (PlaySession) -> Unit) {
+        lateinit var renderer: WorldDebugRenderer
+        val scene = gizmoScene(*entries, extra = extra) {
+            it.font = digitFont(it)
+            val session = it.session!!
+            session.player.physics.forceTeleport(Vec3d(0.5, 0.0, 0.5))
+            world(session)
+            WorldDebugRenderer(session, it).also { renderer = it }
+        }
+        val context get() = scene.context
+        val water get() = context.session!!.registries.fluid[WaterFluid]!!
+
+        fun width(digit: String) = ChatComponentRenderer.render3d(context, BillboardTextFeature.PROPERTIES, BillboardTextFeature.MAX_SIZE, BillboardTextMeshBuilder(context), ChatComponent.of(digit), null).size.x
+
+        /** The label matrix of [digit] at the fluid top [position] of the world. */
+        fun matrix(digit: String, position: Vec3d): Mat4f {
+            val offset = context.camera.offset.offset
+            return GameTestHighlightRenderer.textMatrix(Vec3f(position - offset), context.camera.view.view.rotation, width(digit))
+        }
+
+        fun assertLabels(expected: List<Pair<String, Vec3d>>) {
+            assertEquals(scene.labels.map { it.matrix }, expected.map { (digit, position) -> matrix(digit, position) })
+            for (label in scene.labels) {
+                assertTrue(label.shared)
+                assertEquals(label.tint, RGBColor(0, 0, 0))
+                assertEquals(label.fogged, 1)
+                // glyph cores in opaque white tinted black: black where they overlap each other or a box
+                assertEquals(label.tints, listOf(RGBAColor(255, 255, 255, 255).rgba))
+                assertTrue(label.blending)
+                assertFalse(label.depthMask)
+                // depth tested like the boxes
+                assertEquals(label.depth, DepthFunctions.GREATER_OR_EQUAL)
+                assertEquals(label.stage, 0)
+            }
+            val events = scene.events.filter { it != "outline" && it != "water" }
+            if (scene.labels.isNotEmpty()) assertTrue(events.lastIndexOf("translucent") < events.indexOf("label"), "$events")
+        }
+    }
+
+    /** Black, fogged, depth tested fluid amounts over the boxes of the water around the player, in classic and improved. */
+    fun `water level labels draw the fluid amount over the water boxes`() {
+        val water = WaterScene(arrayOf(minecraft("visualize_water_levels"))) { session ->
+            val block = IT.REGISTRIES.block["minecraft:water"]!!
+            val source = block.states.default
+            session.world[BlockPosition(1, 0, 0)] = source
+            session.world[BlockPosition(2, 0, 0)] = block.states.withProperties(FluidBlock.LEVEL to 3)
+            session.world[BlockPosition(3, 0, 0)] = source
+            session.world[BlockPosition(3, 1, 0)] = source
+            session.world[BlockPosition(4, 0, 0)] = IT.REGISTRIES.block["minecraft:lava"]!!.states.default
+            // a camera away from the player: the water levels stay around the player
+            val camera = EntityTestUtil.createEntity(session, Sheep)!!.apply { init() }
+            camera.physics.forceTeleport(Vec3d(28.5, 0.0, 28.5))
+            session.camera.entity = camera
+        }
+        val scene = water.scene
+        // entity rendering off: the labels do not need the entities renderer
+        assertNull(scene.context.renderer[EntitiesRenderer])
+        val array = scene.context.textures.font as DummyFontTextureArray
+        val top = water.water.getHeight(IT.REGISTRIES.block["minecraft:water"]!!.states.default).toDouble()
+        val flowing = water.water.getHeight(scene.context.session!!.world[BlockPosition(2, 0, 0)]).toDouble()
+        assertEquals(scene.context.session!!.world[BlockPosition(2, 0, 0)].fluidContent.level, 5)
+        val expected = listOf("8" to Vec3d(1.5, top, 0.5), "5" to Vec3d(2.5, flowing, 0.5), "8" to Vec3d(3.5, 1.0, 0.5), "8" to Vec3d(3.5, 1.0 + top, 0.5))
+        for (oit in listOf(false, true, false)) {
+            scene.frame(oit, prepare = true)
+            // the cold glyph's page is written before any label draws
+            assertTrue(scene.labels.isNotEmpty() && scene.labels.all { it.written > 0 }, "${scene.labels.map { it.written }} ${array.added}")
+            water.assertLabels(expected)
+            assertEquals(scene.records.sumOf { r -> r.colors.count { it == RGBAColor(0, 255, 0, 38).rgba } }, 6 * 4 * if (oit) ImprovedTransparency.STAGES else 1)
+        }
+        scene.manager.unload()
+    }
+
+    /** The water level labels and the game test markers share one billboard text shader, loaded on first use per session and there without entities. */
+    fun `debug labels and game test markers share one text shader`() {
+        val water = WaterScene(arrayOf(minecraft("visualize_water_levels")), extra = { scene, _ ->
+            val highlights = scene.manager.register(GameTestHighlightRenderer(scene.context))
+            highlights.registerLayers()
+            (scene.context.font.missingGlyph as TextureGlyph).texture.renderData = DummyTextureRenderData
+            scene.context.session!!.debugSubscriber.highlight(BlockPosition(), BlockPosition(), Long.MAX_VALUE - GameTestHighlights.DURATION)
+        }) { session ->
+            session.world[BlockPosition(1, 0, 0)] = IT.REGISTRIES.block["minecraft:water"]!!.states.default
+        }
+        val context = water.context
+        assertNull(context.renderer[EntitiesRenderer])
+        context.shaders.unloadPlay()
+        val markers = GameTestHighlightRenderer(context).apply { registerLayers() }
+        val labels = WorldDebugRenderer(context.session!!, context).apply { registerLayers() }
+        // the layers bind it when they draw: registering them neither creates nor loads it
+        assertEquals(labels.layers.elements.map { it.layer.oitPhase to (it.shader == null) }, listOf(RenderLayer.OitPhase.FEATURES to false, RenderLayer.OitPhase.SEE_THROUGH to true))
+        assertEquals(markers.layers.elements.map { it.layer.oitPhase to (it.shader == null) }, listOf(RenderLayer.OitPhase.FEATURES to false, RenderLayer.OitPhase.ON_TOP to true))
+        val loaded = context.system.shader.toList()
+        labels.postInit(SimpleLatch(0))
+        val shader = context.shaders.billboardTextShader
+        assertTrue(shader in context.system.shader)
+        assertEquals(context.system.shader.toList() - loaded.toSet(), listOf(shader))
+        // the markers find it loaded and do not load it a second time
+        shader.unload()
+        markers.postInit(SimpleLatch(0))
+        assertSame(context.shaders.billboardTextShader, shader)
+        assertFalse(shader in context.system.shader)
+        shader.load()
+
+        // the session's end unloads it, and the next session gets its own with the fog of its own camera
+        context.shaders.unloadPlay()
+        assertFalse(shader in context.system.shader)
+        val next = context.shaders.billboardTextShader
+        assertNotSame(next, shader)
+        assertTrue(next in context.system.shader)
+
+        // fogged water level labels, then never fogged marker text with the same shader, in every frame
+        for (oit in listOf(false, true, false)) {
+            water.scene.frame(oit, prepare = true)
+            assertTrue(water.scene.labels.isNotEmpty() && water.scene.labels.all { it.shared && it.fogged == 1 }, "${water.scene.labels}")
+            assertTrue(water.scene.topTexts.isNotEmpty(), "${water.scene.events}")
+            assertEquals(water.scene.topTexts.toSet(), setOf(TopTextDraw(shared = true, fogged = 0)))
+        }
+        water.scene.manager.unload()
+    }
+
+    /** A rebase moves the boxes and labels in the same frame, and turning the water levels off drops both while another visualizer stays. */
+    fun `water level boxes and labels change together`() {
+        val water = WaterScene(arrayOf(minecraft("visualize_water_levels"), minecraft("visualize_solid_faces"))) { session ->
+            session.world[BlockPosition(0, 0, 1)] = TestBlockStates.OPAQUE1
+            session.world[BlockPosition(1, 0, 0)] = IT.REGISTRIES.block["minecraft:water"]!!.states.default
+        }
+        val scene = water.scene
+        val top = water.water.getHeight(IT.REGISTRIES.block["minecraft:water"]!!.states.default).toDouble()
+        scene.frame(false, prepare = true)
+        water.assertLabels(listOf("8" to Vec3d(1.5, top, 0.5)))
+        for (oit in listOf(false, true)) {
+            val mesh = water.renderer.mesh
+            val offset = scene.context.camera.offset.offset
+            (scene.context.camera.view.view as FirstPersonView).eyePosition = Vec3d(if (oit) 0.0 else 100000.0, 0.0, 0.0)
+            scene.context.camera.offset.draw()
+            assertNotEquals(scene.context.camera.offset.offset, offset)
+            scene.frame(oit, prepare = true)
+            assertNotSame(water.renderer.mesh, mesh)
+            water.assertLabels(listOf("8" to Vec3d(1.5, top, 0.5)))
+        }
+
+        scene.context.debug[minecraft("visualize_water_levels")] = DebugEntryStatus.NEVER
+        for (oit in listOf(false, true)) {
+            scene.frame(oit, prepare = true)
+            assertEquals(scene.labels, emptyList<LabelDraw>())
+            val colors = scene.records.flatMap { it.colors }
+            assertFalse(RGBAColor(0, 255, 0, 38).rgba in colors)
+            assertTrue(RGBAColor(255, 0, 0, 96).rgba in colors)
+        }
         scene.manager.unload()
     }
 
@@ -912,13 +1099,18 @@ class WorldRendererPipelineTest {
     private inner class GizmoScene(val context: RenderContext, val manager: RendererManager, val layers: List<RenderLayer>) {
         val events = mutableListOf<String>()
         val records = mutableListOf<GizmoDraw>()
+        val labels = mutableListOf<LabelDraw>()
+        val topTexts = mutableListOf<TopTextDraw>()
         lateinit var targets: TransparencyTargets
 
-        fun frame(oit: Boolean) {
+        /** One frame of the world pipeline, or with [prepare] a whole frame of the renderer manager: preparation, glyph upload and drawing. */
+        fun frame(oit: Boolean, prepare: Boolean = false) {
             context.session!!.profiles.gui.hud.oit = oit
             events.clear()
             records.clear()
-            manager.pipeline.world.draw()
+            labels.clear()
+            topTexts.clear()
+            if (prepare) manager.draw() else manager.pipeline.world.draw()
         }
     }
 
@@ -934,6 +1126,8 @@ class WorldRendererPipelineTest {
         context::window.forceSet(DummyWindow())
         context::debug.forceSet(DebugEntryOptions().apply { for (entry in entries) this[entry] = DebugEntryStatus.ALWAYS_ON })
         val dummy = context.system as DummyRenderSystem
+        // before the recording buffers: the framebuffer quads are no gizmo draws
+        frames(context)
         val manager = RendererManager(context)
         lateinit var scene: GizmoScene
         context::system.forceSet(object : RenderSystem by dummy {
@@ -941,12 +1135,25 @@ class WorldRendererPipelineTest {
             override fun createTransparencyTargets() = scene.targets
             override fun createVertexBuffer(struct: MeshStruct, data: FloatBuffer, primitive: PrimitiveTypes, index: IntBuffer?, reused: Boolean): VertexBuffer {
                 val buffer = DummyVertexBuffer(dummy, struct, data)
-                val indices = IntArray(index!!.remaining()).also { index.duplicate().get(it) }
+                if (index == null) return buffer
+                val indices = IntArray(index.remaining()).also { index.duplicate().get(it) }
                 return object : VertexBuffer by buffer {
                     override fun draw() = draw(0, indices.size)
                     override fun draw(first: Int, count: Int) {
                         if (!dummy[RenderingCapabilities.DEPTH_TEST]) return run { scene.events += "top" }
-                        if (dummy.depth == DepthFunctions.ALWAYS) return run { scene.events += "top text" }
+                        if (dummy.depth == DepthFunctions.ALWAYS) {
+                            if (struct == BillboardTextMeshBuilder.BillboardTextMeshStruct) {
+                                val shader = context.shaders.billboardTextShader
+                                scene.topTexts += TopTextDraw(dummy.shader.shader === shader, shader.fogged)
+                            }
+                            return run { scene.events += "top text" }
+                        }
+                        if (struct == BillboardTextMeshBuilder.BillboardTextMeshStruct) {
+                            val shader = context.shaders.billboardTextShader
+                            val tints = (first until first + count).map { buffer.data[(indices[it] + 1) * struct.floats - 1].toRawBits() }.distinct()
+                            scene.labels += LabelDraw(dummy.shader.shader === shader, shader.tint, shader.fogged, shader.matrix, tints, scene.targets.stage, dummy[RenderingCapabilities.BLENDING], dummy.depthMask, dummy.depth, (context.textures.font as DummyFontTextureArray).written.size)
+                            return run { scene.events += "label" }
+                        }
                         val colors = (first until first + count step 6).map { buffer.data[(indices[it] + 1) * struct.floats - 1].toRawBits() }
                         scene.records += GizmoDraw(colors, scene.targets.stage, dummy.depthMask, dummy[RenderingCapabilities.BLENDING], dummy[RenderingCapabilities.POLYGON_OFFSET], dummy[RenderingCapabilities.FACE_CULLING], dummy.depth)
                         scene.events += if (colors.any { RGBAColor(it).alpha < 255 }) "translucent" else "opaque"
@@ -954,6 +1161,7 @@ class WorldRendererPipelineTest {
                 }
             }
         })
+        context::renderer.forceSet(manager)
         val layers = manager.register(renderer()).layers
         val outline = shapeOutlineLayer(BlockOutlineRenderer(session, context).apply { registerLayers() })
         layers.register(outline, null, { scene.events += "outline" })
@@ -962,7 +1170,8 @@ class WorldRendererPipelineTest {
         (gizmos as AsyncRenderer).prepareDrawAsync()
         gizmos.postPrepareDraw()
         layers.register(TranslucentLayer, null, { scene.events += "water" })
-        scene = GizmoScene(context, manager, gizmos.layers.elements.map { it.layer }.filter { it.oitPhase != RenderLayer.OitPhase.ON_TOP })
+        // the gizmo boxes and lines; labels draw in the later see-through phase
+        scene = GizmoScene(context, manager, gizmos.layers.elements.map { it.layer }.filter { it.oitPhase < RenderLayer.OitPhase.SEE_THROUGH })
         scene.targets = RecordingTargets(mutableListOf())
         extra(scene, layers)
         manager.pipeline.world.rebuild()
@@ -970,6 +1179,17 @@ class WorldRendererPipelineTest {
     }
 
     private data class SkyScene(val manager: RendererManager, val dummy: DummyRenderSystem, val draws: MutableList<String>, val sky: SkyRenderer, val body: Mesh, val screen: Mesh)
+
+    /** Lets the renderer manager draw whole frames: the framebuffers present an empty menu and GUI. */
+    private fun frames(context: RenderContext) {
+        val framebuffer = context.framebuffer
+        FramebufferManager::class.java.getFieldOrNull("context")!!.set(framebuffer, context)
+        FramebufferManager::class.java.getFieldOrNull("gui")!!.set(framebuffer, GUIFramebuffer(context).apply { this.framebuffer = DummyFramebuffer(); mesh.load() })
+    }
+
+    private data class LabelDraw(val shared: Boolean, val tint: RGBColor, val fogged: Int, val matrix: Mat4f, val tints: List<Int>, val stage: Int, val blending: Boolean, val depthMask: Boolean, val depth: DepthFunctions, val written: Int)
+
+    private data class TopTextDraw(val shared: Boolean, val fogged: Int)
 
     private data class GizmoDraw(val colors: List<Int>, val stage: Int, val depthMask: Boolean, val blending: Boolean, val polygonOffset: Boolean, val faceCulling: Boolean, val depth: DepthFunctions)
 

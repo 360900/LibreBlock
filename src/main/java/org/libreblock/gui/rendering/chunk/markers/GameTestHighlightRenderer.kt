@@ -18,7 +18,6 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.primitive.FloatUtil.rad
 import org.libreblock.data.entities.EntityRotation
-import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBColor
@@ -28,7 +27,6 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.debug.GizmoMesh
 import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
 import org.libreblock.gui.rendering.entities.feature.text.BillboardTextMeshBuilder
-import org.libreblock.gui.rendering.entities.feature.text.BillboardTextShader
 import org.libreblock.gui.rendering.font.renderer.component.ChatComponentRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
@@ -44,7 +42,7 @@ import org.libreblock.gui.rendering.util.mesh.integrated.LineMeshBuilder
 /** Game test highlight markers: a translucent filled box and always-on-top text per marker. */
 class GameTestHighlightRenderer(override val context: RenderContext) : WorldRenderer {
     override val layers = LayerSettings()
-    private val textShader = context.system.shader.create(libreblock("entities/features/text"), ::BillboardTextShader)
+    private val textShader get() = context.shaders.billboardTextShader
 
     private class Text(val mesh: Mesh, val width: Float)
 
@@ -55,7 +53,8 @@ class GameTestHighlightRenderer(override val context: RenderContext) : WorldRend
     private val texts = HashMap<String, Text>()
 
     override fun postInit(latch: AbstractLatch) {
-        textShader.load()
+        // loads the shared text shader before the first frame
+        context.shaders.billboardTextShader
     }
 
     override fun unload() {
@@ -68,7 +67,7 @@ class GameTestHighlightRenderer(override val context: RenderContext) : WorldRend
 
     override fun registerLayers() {
         layers.register(FillLayer, context.shaders.genericColorShader, this::drawBoxes, skip = { boxes == null })
-        layers.register(TextLayer, textShader, this::drawTexts, skip = { highlights.isEmpty() })
+        layers.register(TextLayer, null, this::drawTexts, skip = { highlights.isEmpty() })
     }
 
     override fun prePrepareDraw() {
@@ -105,7 +104,11 @@ class GameTestHighlightRenderer(override val context: RenderContext) : WorldRend
 
     private fun drawTexts() {
         context.system.set(TEXT)
+        val textShader = textShader
+        textShader.use()
         textShader.tint = RGBColor(GameTestHighlights.TEXT_COLOR and 0xFFFFFF)
+        // the shared shader keeps the fog flag of the last labels drawn with it, these are never fogged
+        textShader.fogged = 0
         val rotation = context.camera.view.view.rotation
         val offset = context.camera.offset.offset
         for (highlight in highlights) {

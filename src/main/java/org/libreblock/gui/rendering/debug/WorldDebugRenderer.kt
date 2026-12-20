@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.debug
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.registries.blocks.shapes.collision.context.CollisionContext
@@ -24,16 +25,23 @@ import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.fluid.FluidHolder
 import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
 import org.libreblock.data.registries.fluid.Fluid
+import org.libreblock.data.registries.fluid.FluidStates.fluidContent
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.shape.Shape
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.World
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.gui.rendering.RenderConstants
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.markers.GameTestHighlightRenderer
+import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
+import org.libreblock.gui.rendering.entities.feature.text.BillboardTextMeshBuilder
+import org.libreblock.gui.rendering.font.renderer.component.ChatComponentRenderer
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
 import org.libreblock.gui.rendering.models.util.CuboidUtil
 import org.libreblock.gui.rendering.renderer.MeshSwapper
@@ -45,12 +53,13 @@ import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.layer.LayerTransparency
 import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
+import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadConsumer.Companion.iterate
 import org.libreblock.gui.rendering.util.mesh.integrated.LineMeshBuilder
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.tags.MinecraftTagTypes
 
-/** Built-in F3 world visualizers (Behavior 8.4); Game Test block highlights (Behavior 9.6) are drawn by GameTestHighlightRenderer. */
+/** Built-in F3 world visualizers; Game Test block highlights are drawn by GameTestHighlightRenderer. */
 class WorldDebugRenderer(
     val session: PlaySession,
     override val context: RenderContext,
@@ -60,9 +69,29 @@ class WorldDebugRenderer(
     override var nextMesh: GizmoMesh? = null
     override var unload = false
     private var lastBuild = 0L
+    private var lastKey: Any? = null
+
+    /** A label at the camera relative [position] of the offset its boxes were built with. */
+    private class Label(val position: Vec3f, val text: String)
+
+    private class Text(val mesh: Mesh, val width: Float)
+
+    /** Built with [nextMesh] and handed over with it, so the boxes and their labels always come from the same build. */
+    private var nextLabels: List<Label> = emptyList()
+    private var labels: List<Label> = emptyList()
+    private val texts = HashMap<String, Text>()
+    private var fonts = -1
+
+    private val textShader get() = context.shaders.billboardTextShader
+
+    override fun postInit(latch: AbstractLatch) {
+        // loads the shared text shader before the first frame
+        context.shaders.billboardTextShader
+    }
 
     override fun registerLayers() {
         layers.register(DebugLayer, context.shaders.genericColorShader, this::draw, skip = { mesh == null })
+        layers.register(LabelLayer, null, this::drawLabels, skip = { labels.isEmpty() })
     }
 
     override fun prepareDrawAsync() {
@@ -75,27 +104,36 @@ class WorldDebugRenderer(
         val skyLight = debug.isEnabled(VISUALIZE_SKY_LIGHT_SECTIONS)
         if (!water && !heightmap && !collision && !supporting && !solid && !skyLight) {
             unload = true
+            nextMesh = null
+            nextLabels = emptyList()
+            lastKey = null
             return
         }
+        val offset = context.camera.offset.offset
+        // A rebase or another visualizer selection rebuilds at once, so no frame draws boxes or labels of the old ones.
+        val key = listOf(water, heightmap, collision, supporting, solid, skyLight, offset)
         val now = System.nanoTime() / 1_000_000
-        if (mesh != null && now - lastBuild < 100L) return
+        if (mesh != null && key == lastKey && now - lastBuild < 100L) return
         lastBuild = now
+        lastKey = key
 
         val builder = GizmoMesh.Builder(LineMeshBuilder(context))
         val world = session.world
         val cameraBlock = session.camera.entity.physics.positionInfo.position
-        val offset = context.camera.offset.offset
+        val labels = ArrayList<Label>()
 
         if (water) {
+            val center = session.player.physics.positionInfo.position
             val tags = session.tags[MinecraftTagTypes.FLUID]
             val waterFluid = session.registries.fluid[WaterFluid]
             for (dy in -10..10) for (dz in -10..10) for (dx in -10..10) {
-                val pos = BlockPosition(cameraBlock.x + dx, cameraBlock.y + dy, cameraBlock.z + dz)
+                val pos = BlockPosition(center.x + dx, center.y + dy, center.z + dz)
                 val state = world[pos] ?: continue
                 val fluid = fluid(state, waterFluid) ?: continue
-                if (tags != null && !tags.isIn(WATER_TAG, fluid)) continue
-                val height = fluid.getHeight(state).toDouble()
+                if (!isWater(fluid, waterFluid, tags?.isIn(WATER_TAG, fluid))) continue
+                val height = fluid.cellHeight(state, world[BlockPosition(pos.x, pos.y + 1, pos.z)]).toDouble()
                 builder.add(argb(WATER_COLOR)) { drawFilledAABB(waterLevelBox(pos.x, pos.y, pos.z, height), offset, it) }
+                labels += Label(Vec3f(waterLevelLabel(pos.x, pos.y, pos.z, height) - offset), state.fluidContent.level.toString())
             }
         }
 
@@ -156,6 +194,30 @@ class WorldDebugRenderer(
 
         unload = true
         nextMesh = builder.bake()
+        nextLabels = labels
+    }
+
+    override fun postPrepareDraw() {
+        val cleared = unload
+        val next = nextMesh
+        super<MeshSwapper>.postPrepareDraw()
+        if (next != null) labels = nextLabels else if (cleared) labels = emptyList()
+        if (next != null || cleared) nextLabels = emptyList()
+        prepareTexts()
+    }
+
+    /** Builds the label meshes before the frame's glyph upload, so glyphs a label draws for the first time are on their page when it draws. */
+    private fun prepareTexts() {
+        if (fonts != context.fontRevision) {
+            texts.values.forEach { it.mesh.unload() }
+            texts.clear()
+            fonts = context.fontRevision
+        }
+        for (label in labels) texts.getOrPut(label.text) {
+            val builder = BillboardTextMeshBuilder(context)
+            val info = ChatComponentRenderer.render3d(context, BillboardTextFeature.PROPERTIES, BillboardTextFeature.MAX_SIZE, builder, ChatComponent.of(label.text), null)
+            Text(builder.bake().apply { load() }, info.size.x)
+        }
     }
 
     private fun LineMeshBuilder.drawFilledAABB(aabb: AABB, offset: BlockPosition, color: RGBAColor, faces: List<Directions> = Directions.VALUES.asList()) {
@@ -173,6 +235,34 @@ class WorldDebugRenderer(
         context.shaders.genericColorShader.useLayered(context)
         mesh.drawSolid()
         mesh.drawTranslucent()
+    }
+
+    private fun drawLabels() {
+        val shader = textShader
+        shader.use()
+        shader.tint = RGBColor(WATER_LABEL_COLOR and 0xFFFFFF)
+        shader.fogged = 1
+        val rotation = context.camera.view.view.rotation
+        for (label in labels) {
+            val text = texts[label.text] ?: continue
+            shader.matrix = GameTestHighlightRenderer.textMatrix(label.position, rotation, text.width)
+            text.mesh.draw()
+        }
+    }
+
+    override fun unload() {
+        super<MeshSwapper>.unload()
+        texts.values.forEach { it.mesh.unload() }
+        texts.clear()
+        labels = emptyList()
+        nextLabels = emptyList()
+    }
+
+    /** Blended, fogged and depth tested labels after the boxes: right after them with classic transparency, after the composite with improved transparency. */
+    private object LabelLayer : RenderLayer {
+        override val settings = BillboardTextFeature.settings(false).copy(faceCulling = false, depthMask = false)
+        override val priority get() = GizmoMesh.PRIORITY + 1
+        override val oitPhase get() = RenderLayer.OitPhase.SEE_THROUGH
     }
 
     private object DebugLayer : RenderLayer {
@@ -199,6 +289,7 @@ class WorldDebugRenderer(
         private val WATER_TAG = minecraft("water")
 
         const val WATER_COLOR = 0x2600FF00
+        const val WATER_LABEL_COLOR = 0xFF000000.toInt()
         const val HEIGHTMAP_STEP = 0.09375
 
         val HEIGHTMAP_COLORS = intArrayOf(
@@ -212,6 +303,11 @@ class WorldDebugRenderer(
 
         fun waterLevelBox(x: Int, y: Int, z: Int, fluidHeight: Double) =
             AABB(Vec3d(x + 0.01, y + 0.01, z + 0.01), Vec3d(x + 0.99, y + fluidHeight, z + 0.99))
+
+        private fun waterLevelLabel(x: Int, y: Int, z: Int, fluidHeight: Double) = Vec3d(x + 0.5, y + fluidHeight, z + 0.5)
+
+        /** Whether the water levels show [fluid]: whether the server's fluid tags put it in the water tag ([tagged]), only [water] itself without fluid tags. */
+        fun isWater(fluid: Fluid, water: Fluid?, tagged: Boolean?): Boolean = tagged ?: (water?.matches(fluid) == true)
 
         fun heightmapBox(x: Int, height: Int, z: Int, ordinal: Int): AABB {
             val y = height + ordinal * HEIGHTMAP_STEP

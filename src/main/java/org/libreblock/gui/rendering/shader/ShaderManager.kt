@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.shader
 
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.entities.feature.text.BillboardTextShader
 import org.libreblock.gui.rendering.shader.generic.ColorShader
 import org.libreblock.gui.rendering.shader.generic.Generic2dTextureShader
 import org.libreblock.gui.rendering.shader.generic.GenericTextureShader
@@ -26,6 +27,18 @@ class ShaderManager(
     val genericTextureShader = context.system.shader.create(libreblock("generic/texture")) { GenericTextureShader(it) }
     val genericTexture2dShader = context.system.shader.create(libreblock("generic/texture_2d")) { Generic2dTextureShader(it) }
 
+    private var billboardText: BillboardTextShader? = null
+
+    /** Session billboard text shader of the debug labels and game test markers, also without entities. */
+    val billboardTextShader: BillboardTextShader
+        get() = billboardText ?: context.system.shader.create(libreblock("entities/features/text"), ::BillboardTextShader).also { it.load(); billboardText = it }
+
+    /** Unloads the session's [billboardTextShader], so the next session loads its own with its own camera's fog. */
+    fun unloadPlay() {
+        val shader = billboardText ?: return
+        billboardText = null
+        shader.unload()
+    }
 
     fun postInit() {
         genericColorShader.load()

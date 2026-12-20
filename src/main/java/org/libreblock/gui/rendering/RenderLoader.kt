@@ -239,6 +239,7 @@ object RenderLoader {
         cleanup.step { cameraOrNull?.unload() }
         cleanup.step { renderer.unregisterPlay() }
         cleanup.step { BlockEntityRenderSystem.unload(this) }
+        cleanup.step { shaders.unloadPlay() }
 
         cleanup.step { framebuffer.unloadWorld() }
         cleanup.step { models.unload() }
