@@ -20,6 +20,7 @@ import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.block.BlockEntityFactory
 import org.libreblock.data.entities.block.BlockEntityNbt.int
 import org.libreblock.data.entities.block.BlockEntityNbt.itemStack
+import org.libreblock.data.entities.block.BlockEntityNbt.long
 import org.libreblock.data.entities.block.BlockEntityNeighbours
 import org.libreblock.data.entities.block.BlockEntityNbt.stringOrNull
 import org.libreblock.data.entities.block.container.ContainerBlockEntity
@@ -57,17 +58,17 @@ class JukeboxBlockEntity(session: PlaySession, position: BlockPosition, state: B
         if (item != null && !same(item, newItem)) stop()
         item = newItem
         if (newItem != null) {
-            val ticks = nbt["ticks_since_song_started"]
-            if (ticks is Number) {
+            if (nbt["ticks_since_song_started"] is Number) {
+                val ticks = nbt.long("ticks_since_song_started", 0L)
                 songFor(newItem)?.let { song ->
-                    if (ticks.toLong() < song.finishedAt) {
+                    if (ticks < song.finishedAt) {
                         this.song = song
-                        elapsed = ticks.toLong()
+                        elapsed = ticks
                     }
                 }
             }
         }
-        playlistPosition = (nbt["playlist_position"] as? Number)?.toInt()
+        playlistPosition = if (nbt["playlist_position"] is Number) nbt.int("playlist_position", 0) else null
     }
 
     private fun same(a: ItemStack?, b: ItemStack?): Boolean {

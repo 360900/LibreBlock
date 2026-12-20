@@ -148,10 +148,10 @@ class TestInstanceBlockBlockEntity(session: PlaySession, position: BlockPosition
 
     fun beamColor(): RGBAColor? = when {
         status == Status.CLEARED -> null
-        status == Status.RUNNING -> RGBAColor(0x808080)
-        errorMessage == null -> RGBAColor(0x00ff00)
-        testRequired -> RGBAColor(0xff0000)
-        else -> RGBAColor(0xff8000)
+        status == Status.RUNNING -> RGBAColor(0x80, 0x80, 0x80)
+        errorMessage == null -> RGBAColor(0x00, 0xff, 0x00)
+        testRequired -> RGBAColor(0xff, 0x00, 0x00)
+        else -> RGBAColor(0xff, 0x80, 0x00)
     }
 
     data class Box(val x: Int, val y: Int, val z: Int, val sizeX: Int, val sizeY: Int, val sizeZ: Int)

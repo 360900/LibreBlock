@@ -16,6 +16,7 @@ package org.libreblock.data.entities.block
 import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.concurrent.lock.Lock
+import de.bixilon.kutil.reflection.ReflectionUtil.field
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.colors.DyeColors
@@ -109,6 +110,7 @@ import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkS2CP
 import org.libreblock.protocol.packets.s2c.play.block.chunk.UnloadChunkS2CP
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
+import org.libreblock.protocol.versions.Versions
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
@@ -441,6 +443,14 @@ class BlockEntitySpecTest {
         for (properties in listOf(sign.front, sign.back)) {
             assertTrue(properties.text.all { it === EmptyComponent })
             assertTrue(properties.filtered.all { it === EmptyComponent })
+            assertEquals(properties.dye, DyeColors.BLACK)
+            assertFalse(properties.glowing)
+        }
+        PlaySession::version.field.set(session, Versions["26.4"]!!)
+        val modern = SignBlockEntity(session, BlockPosition(3, 64, 3), state("oak_sign"))
+        modern.load(mapOf("Text1" to "\"a\"", "Color" to "red", "GlowingText" to 1))
+        for (properties in listOf(modern.front, modern.back)) {
+            assertTrue(properties.text.all { it === EmptyComponent })
             assertEquals(properties.dye, DyeColors.BLACK)
             assertFalse(properties.glowing)
         }
@@ -1769,14 +1779,15 @@ class BlockEntitySpecTest {
         val session = session()
         val entity = TestInstanceBlockBlockEntity(session, BlockPosition(3, 64, 3), state("test_instance_block"))
         entity.status = TestInstanceBlockBlockEntity.Status.FINISHED
-        assertEquals(entity.beamColor(), RGBAColor(0x00ff00))
+        assertEquals(entity.beamColor()?.argb, 0xff00ff00.toInt())
         entity.errorMessage = ChatComponent.of("x")
         entity.testRequired = true
-        assertEquals(entity.beamColor(), RGBAColor(0xff0000))
+        assertEquals(entity.beamColor()?.argb, 0xffff0000.toInt())
         entity.testRequired = false
-        assertEquals(entity.beamColor(), RGBAColor(0xff8000))
-
+        assertEquals(entity.beamColor()?.argb, 0xffff8000.toInt())
         entity.status = TestInstanceBlockBlockEntity.Status.RUNNING
+        assertEquals(entity.beamColor()?.argb, 0xff808080.toInt())
+
         entity.size = intArrayOf(3, 2, 4)
         entity.testRotation = TestInstanceBlockBlockEntity.Rotation.CLOCKWISE_90
         entity.rotation = TestInstanceBlockBlockEntity.Rotation.COUNTERCLOCKWISE_90
@@ -2070,6 +2081,18 @@ class BlockEntitySpecTest {
         assertEquals(entity.elapsed, 50L)
         entity.load(mapOf("RecordItem" to disc("minecraft:cat", 5.0f), "ticks_since_song_started" to 50L))
         assertEquals(entity.elapsed, 50L)
+    }
+
+    fun `jukebox floors fractional ticks and playlist position`() {
+        val session = session()
+        val entity = JukeboxBlockEntity(session, BlockPosition(3, 64, 3), state("jukebox"))
+        entity.load(mapOf("RecordItem" to disc("minecraft:cat", 5.0f), "ticks_since_song_started" to -0.5, "playlist_position" to -0.5))
+        assertEquals(entity.elapsed, -1L)
+        assertEquals(entity.playlistPosition, -1)
+        entity.load(mapOf("RecordItem" to disc("minecraft:cat", 5.0f), "playlist_position" to Double.NaN))
+        assertEquals(entity.playlistPosition, 0)
+        entity.load(mapOf("RecordItem" to disc("minecraft:cat", 5.0f), "playlist_position" to 1.0e20f))
+        assertEquals(entity.playlistPosition, Int.MAX_VALUE)
     }
 
     fun `jukebox plays the default song of a disc`() {

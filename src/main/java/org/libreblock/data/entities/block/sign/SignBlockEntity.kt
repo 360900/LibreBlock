@@ -42,7 +42,7 @@ class SignBlockEntity(session: PlaySession, position: BlockPosition, state: Bloc
         waxed = nbt["is_waxed"]?.toBoolean() ?: false
         val front = nbt["front_text"]?.toJsonObject()
         val back = nbt["back_text"]?.toJsonObject()
-        if (front == null && back == null) {
+        if (front == null && back == null && session.version < ProtocolVersions.V_26_4) {
             updateLegacy(nbt)
             return
         }
