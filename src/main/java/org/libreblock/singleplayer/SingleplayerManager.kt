@@ -13,6 +13,7 @@
 
 package org.libreblock.singleplayer
 
+import com.fasterxml.jackson.databind.JsonNode
 import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
@@ -46,7 +47,9 @@ import org.libreblock.singleplayer.runtime.FabricRuntime
 import org.libreblock.singleplayer.runtime.InstalledRuntime
 import org.libreblock.singleplayer.runtime.SingleplayerRuntime
 import org.libreblock.singleplayer.server.LevelData
+import org.libreblock.singleplayer.server.OperatorFile
 import org.libreblock.singleplayer.server.ServerConfig
+import org.libreblock.singleplayer.server.ServerFiles
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -117,19 +120,37 @@ class SingleplayerManager(
     @Volatile
     private var attached: PlaySession? = null
 
-    /** A hosted world starts unpublished, with these guest values, on every start. */
+    /** A hosted world starts unpublished on every start. */
     @Volatile
     override var published = false
         private set
     @Volatile
     override var publishedPort: Int? = null
         private set
+
+    /**
+     * Guest command access: read from the saved operator levels at every start and by [refresh], or the value handed over,
+     * which is kept over publishing restarts.
+     */
     @Volatile
     override var commandAccess = false
         private set
+
+    /** Guest command access was handed over during this run: only then are the guests' operator levels rewritten. */
     @Volatile
-    override var forcedGameMode = true
+    private var accessChosen = false
+
+    /** Forced game mode as `server.properties` held it at start, or as the host last confirmed it. */
+    @Volatile
+    override var forcedGameMode = false
         private set
+
+    /** The default game mode handed over with `/defaultgamemode`, which leaves `serversettings/game_mode` stale until the next start. */
+    @Volatile
+    private var staleDefault: Gamemodes? = null
+
+    /** Publishing restarts keep the operator file as the server left it. */
+    private var restarting = false
 
     @Volatile
     private var stopping = false
@@ -172,7 +193,10 @@ class SingleplayerManager(
         this.published = false
         this.publishedPort = null
         this.commandAccess = false
-        this.forcedGameMode = true
+        this.accessChosen = false
+        this.forcedGameMode = false
+        this.staleDefault = null
+        this.restarting = false
         this.overridden.clear()
         this.attached = null
         this.retries.reset()
@@ -221,6 +245,7 @@ class SingleplayerManager(
             val installed = runtime.install(manifest) { set(SingleplayerState.INSTALLING, it) }
             this.installed = installed
 
+            readSaved(directory)
             return launch(installed)
         } catch (failure: SingleplayerCrashException) {
             throw failure
@@ -301,10 +326,11 @@ class SingleplayerManager(
 
     private val hostId get() = playerId ?: ResolvableProfile.offline(player)
 
-    /** `serversettings/game_mode`, the saved value without the API. */
+    /** `serversettings/game_mode`, the saved value without the API; after `/defaultgamemode` the value it set. */
     override val defaultGameMode: Gamemodes
         get() {
-            val name = api(Setting.GAME_MODE.getter) { it.call(Setting.GAME_MODE.getter, timeout = READ_TIMEOUT).asText() } ?: world?.gameMode?.lowercase()
+            staleDefault?.let { return it }
+            val name = read(Setting.GAME_MODE.getter) { it.takeIf { node -> node.isTextual }?.asText() } ?: world?.gameMode?.lowercase()
             return Gamemodes.VALUES.find { it.name.equals(name, true) } ?: Gamemodes.SURVIVAL
         }
 
@@ -312,82 +338,139 @@ class SingleplayerManager(
     override val allowCommands: Boolean
         get() = api("operators") { management -> management.operators().any { it.player.id == hostId } } ?: (world?.allowCommands == true)
 
-    /** The operator file grants the host player level 4; the value is kept for the next start. */
+    /** The operator file grants the host player level 4; the value is kept for the next start. Then the enforcement pass runs. */
     override fun setAllowCommands(allow: Boolean) {
         world?.let {
             it.allowCommands = allow
             ignoreAll { store.save(it) }
         }
         val host = ManagedPlayer(hostId, player)
-        val done = if (allow) api("operators/add") { it.addOperators(listOf(ManagedOperator(host, OPERATOR, false))) } else api("operators/remove") { it.removeOperators(listOf(host)) }
+        val done = if (allow) api("operators/add") { it.addOperators(listOf(ManagedOperator(host, OPERATOR))) } else api("operators/remove") { it.removeOperators(listOf(host)) }
         if (done == null) console(if (allow) "op $player" else "deop $player")
         guests()
         enforce()
     }
 
-    /** The server's own `force-gamemode` stays off, the client runs the enforcement pass. */
-    override fun setForcedGameMode(forced: Boolean) {
-        forcedGameMode = forced
-        enforce()
+    /**
+     * `serversettings/force_game_mode/set`; turned on, the server puts every online player, operators included, in the default game mode.
+     * True when the host confirms [forced]; the value it answers is kept, a failure keeps the last known one.
+     */
+    override fun setForcedGameMode(forced: Boolean): Boolean {
+        val confirmed = api(Setting.FORCE_GAME_MODE.setter) { it.set(Setting.FORCE_GAME_MODE, forced) }?.takeIf { it.isBoolean }?.booleanValue()
+        if (confirmed != null) forcedGameMode = confirmed
+        if (confirmed != forced) Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Singleplayer: the server did not take forced game mode $forced" }
+        return confirmed == forced
     }
 
-    /** `serversettings/game_mode/set`, or `/defaultgamemode` on the console. */
+    /** `serversettings/game_mode/set`, or `/defaultgamemode` on the console followed by the enforcement pass. */
     override fun setDefaultGameMode(mode: Gamemodes) {
         val name = mode.name.lowercase()
-        api(Setting.GAME_MODE.setter) { it.set(Setting.GAME_MODE, name) } ?: console("defaultgamemode $name")
         world?.gameMode = name.replaceFirstChar { it.uppercase() }
+        if (api(Setting.GAME_MODE.setter) { it.set(Setting.GAME_MODE, name) } != null) {
+            staleDefault = null
+            return
+        }
+        staleDefault = mode
+        console("defaultgamemode $name")
         enforce()
     }
 
     /** No management method exists, the console sets it. */
     override fun setPersonalGameMode(mode: Gamemodes) = console("gamemode ${mode.name.lowercase()} $player")
 
+    /** Every guest gets the level of [access] while published and commands are allowed, then the enforcement pass runs. */
     override fun setCommandAccess(access: Boolean) {
         commandAccess = access
+        accessChosen = true
         guests()
         enforce()
     }
 
+    /** Reads forced game mode and, unless handed over, guest command access anew; a failed or malformed answer keeps the last known value. */
+    override fun refresh() {
+        read(Setting.FORCE_GAME_MODE.getter) { it.takeIf { node -> node.isBoolean }?.booleanValue() }?.let { forcedGameMode = it }
+        if (!accessChosen) liveAccess()?.let { commandAccess = it }
+    }
+
+    /** The saved values a start begins with: `force-gamemode` in `server.properties`, and guest command access from `ops.json`. */
+    private fun readSaved(directory: Path) {
+        forcedGameMode = ignoreAll { ServerFiles.read(directory)["force-gamemode"].equals("true", ignoreCase = true) } == true
+        val operators = ignoreAll { OperatorFile.read(Files.readString(directory.resolve(ServerFiles.OPERATORS))) } ?: emptyList()
+        commandAccess = operators.any { it.uuid != hostId && it.level >= GAME_MASTER }
+    }
+
     /**
-     * While the world is published and allows commands, every guest has exactly level 2 (command access on) or 0, written
-     * into the operator list; the entries it replaced come back once that no longer holds.
+     * Some operator other than the host player has level 2 or more, a missing level being `serversettings/operator_user_permission_level`;
+     * null when that cannot be told.
+     */
+    private fun liveAccess(): Boolean? {
+        val guests = operators()?.filter { it.player.id != hostId } ?: return null
+        if (guests.any { (it.permissionLevel ?: 0) >= GAME_MASTER }) return true
+        if (guests.none { it.permissionLevel == null }) return false
+        return (defaultLevel() ?: return null) >= GAME_MASTER
+    }
+
+    /** `operators`, null when unavailable or malformed. */
+    private fun operators(): List<ManagedOperator>? = read("operators") { node ->
+        if (!node.isArray) return@read null
+        node.map { ServerManagement.decode(it, ManagedOperator::class.java) }.takeIf { operators -> operators.all { it.player.id != null } }
+    }
+
+    private fun defaultLevel(): Int? = read(Setting.OPERATOR_USER_PERMISSION_LEVEL.getter) { it.takeIf { node -> node.isInt }?.intValue() }
+
+    /** Each listed operator's level; a missing level takes `serversettings/operator_user_permission_level`. Null when unknown. */
+    private fun levels(operators: List<ManagedOperator>): Map<UUID, Int>? {
+        val default = if (operators.any { it.permissionLevel == null }) defaultLevel() ?: return null else 0
+        return operators.associate { it.player.id!! to (it.permissionLevel ?: default) }
+    }
+
+    /** `players`, null when unavailable or malformed. */
+    private fun online(): List<ManagedPlayer>? = read("players") { node ->
+        if (!node.isArray) return@read null
+        node.map { ServerManagement.decode(it, ManagedPlayer::class.java) }
+    }
+
+    /**
+     * Once guest command access was handed over, while the world is published and the host player is an operator, every guest
+     * ([only] when given) has exactly level 2 (access on) or none, written into the operator list; the entries it replaced come
+     * back once that no longer holds. Without a handed-over value the guests keep their levels.
      */
     @Synchronized
-    private fun guests() {
-        if (!published || world?.allowCommands != true) return restore()
-        val (operators, default) = api("operators") { it.operators() to operatorDefaultLevel(it) } ?: return
+    private fun guests(only: UUID? = null) {
+        if (!published) return restore()
+        val operators = operators() ?: return
+        if (operators.none { it.player.id == hostId }) return restore()
+        if (!accessChosen) return
         val level = if (commandAccess) GAME_MASTER else 0
-        for (guest in api("players") { it.players() } ?: emptyList()) {
+        val levels = levels(operators)
+        for (guest in online() ?: return) {
             val id = guest.id?.takeIf { it != hostId } ?: continue
+            if (only != null && id != only) continue
             val entry = operators.find { it.player.id == id }
-            if ((entry?.let { it.permissionLevel ?: default } ?: 0) == level) continue
+            if ((if (entry == null) 0 else levels?.get(id)) == level) continue
             if (id !in overridden) overridden[id] = entry
-            api("operators/remove") { it.removeOperators(listOf(guest)) }
-            if (level > 0) api("operators/add") { it.addOperators(listOf(ManagedOperator(guest, level, false))) }
+            if (level > 0) api("operators/add") { it.addOperators(listOf(ManagedOperator(guest, level))) } else api("operators/remove") { it.removeOperators(listOf(guest)) }
         }
     }
 
     @Synchronized
     private fun restore() {
         if (overridden.isEmpty()) return
-        api("operators/remove") { management -> management.removeOperators(overridden.keys.map { ManagedPlayer(it) }) }
+        overridden.filterValues { it == null }.keys.takeIf { it.isNotEmpty() }?.let { removed -> api("operators/remove") { management -> management.removeOperators(removed.map { ManagedPlayer(it) }) } }
         overridden.values.filterNotNull().takeIf { it.isNotEmpty() }?.let { entries -> api("operators/add") { it.addOperators(entries) } }
         overridden.clear()
     }
 
-    /** With forced game mode on, every online player below level 2 ([only] when given) is put in the default game mode. */
+    /** With forced game mode on, every online player ([only] when given) whose confirmed level is below 2 is put in the default game mode. */
     @Synchronized
     private fun enforce(only: UUID? = null) {
         if (!forcedGameMode) return
-        val levels = api("operators") { management ->
-            val default = operatorDefaultLevel(management)
-            management.operators().associate { it.player.id to (it.permissionLevel ?: default) }
-        } ?: return
+        val levels = operators()?.let(::levels) ?: return
         val mode = defaultGameMode.name.lowercase()
-        for (online in api("players") { it.players() } ?: return) {
-            if (only != null && online.id != only) continue
-            val level = if (online.id == hostId) (if (world?.allowCommands == true || online.id in levels) OPERATOR else 0) else levels[online.id] ?: 0
-            if (level < GAME_MASTER) online.name?.let { console("gamemode $mode $it") }
+        for (online in online() ?: return) {
+            val id = online.id ?: continue
+            if (only != null && id != only) continue
+            if ((levels[id] ?: 0) < GAME_MASTER) online.name?.let { console("gamemode $mode $it") }
         }
     }
 
@@ -402,7 +485,7 @@ class SingleplayerManager(
         val player = notification.params?.let { ServerManagement.decode(it, ManagedPlayer::class.java) } ?: return
         if (player.id == hostId) return
         tasks.execute {
-            ignoreAll { guests() }
+            ignoreAll { guests(player.id) }
             if (published && world?.hardcore != true) ignoreAll { enforce(player.id) }
         }
     }
@@ -410,7 +493,7 @@ class SingleplayerManager(
     /** Every player except the host player is kicked with "Server closed"; the call returns once the host has answered. */
     @Synchronized
     fun removeGuests() {
-        api("players") { it.players() }?.filter { it.id != hostId }?.takeIf { it.isNotEmpty() }?.let { guests ->
+        online()?.filter { it.id != hostId }?.takeIf { it.isNotEmpty() }?.let { guests ->
             api("players/kick") { it.kick(guests.map { guest -> KickPlayer(guest, ManagedMessage(translatable = SERVER_CLOSED)) }) }
         }
     }
@@ -438,6 +521,22 @@ class SingleplayerManager(
         val installed = installed ?: throw IllegalStateException("The world is not running")
         attached = null
         unpublish()
+        // The host player's permission as the server holds it is the one the restarted server gets, also for later starts.
+        operators()?.let { operators ->
+            world?.let {
+                it.allowCommands = operators.any { operator -> operator.player.id == hostId }
+                ignoreAll { store.save(it) }
+            }
+        }
+        restarting = true
+        try {
+            return restart(port, installed)
+        } finally {
+            restarting = false
+        }
+    }
+
+    private fun restart(port: Int?, installed: InstalledRuntime): Rebind {
         publishedPort = null
         ignoreAll { save() }
         stopping = true
@@ -467,8 +566,17 @@ class SingleplayerManager(
         return Rebind(launch(installed), false)
     }
 
-    private fun operatorDefaultLevel(management: ServerManagement): Int =
-        runCatching { management.get(Setting.OPERATOR_USER_PERMISSION_LEVEL).asInt() }.getOrDefault(DEFAULT_OPERATOR_LEVEL)
+    /** A read bounded by [READ_TIMEOUT]; null when the API is unavailable, the call fails or [decode] finds the answer malformed. */
+    private fun <T : Any> read(method: String, decode: (JsonNode) -> T?): T? {
+        val node = api(method) { it.call(method, timeout = READ_TIMEOUT) } ?: return null
+        val value = try {
+            decode(node)
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+        if (value == null) Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Singleplayer: malformed answer to $method: $node" }
+        return value
+    }
 
     private fun <T : Any> api(method: String, call: (ServerManagement) -> T): T? {
         val management = server?.management?.takeIf { it.client.isOpen } ?: return null
@@ -641,6 +749,8 @@ class SingleplayerManager(
         val directory = directory!!
         val existing = Files.exists(LevelData.file(directory.resolve(ServerConfig.WORLD)))
         val level = if (existing) readLevel(world, directory) else null
+        // The start copies the save's default game mode into `server.properties`.
+        staleDefault = null
         val config = ServerConfig(
             port = ports.server,
             managementPort = ports.management,
@@ -652,6 +762,7 @@ class SingleplayerManager(
             entityRange = ServerConfig.entityRange(runCatching(entityScaling).getOrDefault(1.0)),
             difficulty = if (existing) level?.difficulty else world.difficulty.lowercase(),
             allowCommands = world.allowCommands,
+            keepOperators = restarting,
             creation = if (existing) null else creation(world),
             viewDistance = world.viewDistance.coerceIn(3, 32),
             simulationDistance = world.simulationDistance.coerceIn(3, 32),
@@ -888,8 +999,6 @@ class SingleplayerManager(
         private const val WATCHDOG_MILLIS = 100L
         private const val GAME_MASTER = 2
         private const val OPERATOR = 4
-        /** The server's default `op-permission-level`. */
-        private const val DEFAULT_OPERATOR_LEVEL = 4
         private const val SERVER_CLOSED = "multiplayer.disconnect.server_shutdown"
         private val READ_TIMEOUT = 2.seconds
         private val LOST_GRACE = 2.seconds

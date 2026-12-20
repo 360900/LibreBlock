@@ -403,4 +403,106 @@ class HostOptionsSpecTest {
         assertEquals(listOf("${Host.STOPPED}()"), HostedWorld.messages(t, Host.Scope(true, null), false).map { it.message })
         assertEquals(listOf("${Host.FAILED}()"), HostedWorld.messages(t, Host.Scope(false, 51234), false).map { it.message })
     }
+
+    @Test
+    fun `host values read after building count as read at building`() {
+        hostAccess = false
+        hostForce = true
+        val state = state(commands = true, published = true, port = 51234)
+        assertTrue(state.force.value)
+        hostForce = false
+        state.hostGuests(false, false)
+        assertFalse(state.force.value)
+        assertEquals(Host.FORCE_OFF, state.force.tooltip)
+        assertFalse(state.initialForce)
+        assertFalse(state.changes().any)
+        hostAccess = true
+        state.hostGuests(true, false)
+        assertTrue(state.access.value)
+        assertTrue(state.initialAccess)
+        assertFalse(state.force.value)
+        assertEquals(Host.FORCE_COMMANDS, state.force.tooltip)
+        assertFalse(state.changes().any)
+    }
+
+    @Test
+    fun `host values read anew after a change`() {
+        hostAccess = false
+        hostForce = true
+        val state = state(commands = true)
+        state.toggleLan()
+        assertTrue(state.force.value)
+        hostForce = false
+        state.hostReread(all = true)
+        assertFalse(state.force.value)
+        assertEquals(false, state.changes().forcedGameMode)
+        state.toggleAccess()
+        assertTrue(state.access.value)
+        state.toggleAccess()
+        hostForce = true
+        hostAccess = true
+        state.hostReread(all = false)
+        assertTrue(state.force.value)
+        assertFalse(state.access.value)
+        assertEquals(Host.FORCE_ON, state.force.tooltip)
+    }
+
+    @Test
+    fun `forced game mode chosen by hand`() {
+        hostAccess = false
+        hostForce = true
+        val state = state(commands = true)
+        state.toggleLan()
+        assertFalse(state.changes().forceChosen)
+        state.toggleForce()
+        assertTrue(state.changes().forceChosen)
+        assertEquals(false, state.changes().forcedGameMode)
+        state.toggleLan()
+        assertFalse(state.changes().forceChosen)
+    }
+
+    private class RefusingHost(private val takes: Boolean) : org.libreblock.singleplayer.WorldHost {
+        val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
+        override val hostName = "Player"
+        override val published = false
+        override val publishedPort: Int? = null
+        override val defaultGameMode = SURVIVAL
+        override val allowCommands = true
+        override val commandAccess = false
+        override val forcedGameMode = false
+        override fun setDifficulty(difficulty: Difficulties) { calls += "difficulty" }
+        override fun setAllowCommands(allow: Boolean) { calls += "allow $allow" }
+        override fun setForcedGameMode(forced: Boolean): Boolean { calls += "forced $forced"; return takes }
+        override fun setDefaultGameMode(mode: Gamemodes) { calls += "default ${mode.name.lowercase()}" }
+        override fun setPersonalGameMode(mode: Gamemodes) { calls += "personal ${mode.name.lowercase()}" }
+        override fun setCommandAccess(access: Boolean) { calls += "access $access" }
+    }
+
+    /** Applies [changes] to [host] and waits for it; the rejections, then the scope changes that ran. */
+    private fun applied(host: RefusingHost, changes: Host.Changes): Pair<List<Boolean>, List<Host.Scope>> {
+        val rejected = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
+        val scopes = java.util.concurrent.CopyOnWriteArrayList<Host.Scope>()
+        val done = java.util.concurrent.CountDownLatch(1)
+        HostedWorld.apply(host, changes, {}, { rejected += it }) { scopes += it }
+        HostedWorld.read({}, {}) { done.countDown() }
+        assertTrue(done.await(10, java.util.concurrent.TimeUnit.SECONDS))
+        return rejected to scopes
+    }
+
+    @Test
+    fun `a refused forced game mode chosen by hand is reported and leaves the publish out`() {
+        val publish = Host.Scope(false, 51234)
+        var host = RefusingHost(takes = false)
+        assertEquals(listOf(true) to emptyList<Host.Scope>(), applied(host, Host.Changes(forcedGameMode = true, defaultGameMode = CREATIVE, scope = publish, forceChosen = true)))
+        assertEquals(listOf("forced true", "default creative"), host.calls)
+
+        val unpublish = Host.Scope(true, null)
+        assertEquals(listOf(false) to listOf(unpublish), applied(RefusingHost(takes = false), Host.Changes(forcedGameMode = false, scope = unpublish, forceChosen = true)))
+
+        host = RefusingHost(takes = false)
+        assertEquals(emptyList<Boolean>() to listOf(publish), applied(host, Host.Changes(forcedGameMode = false, commandAccess = true, scope = publish)))
+        assertEquals(listOf("forced false", "access true"), host.calls)
+
+        assertEquals(emptyList<Boolean>() to listOf(publish), applied(RefusingHost(takes = true), Host.Changes(forcedGameMode = true, scope = publish, forceChosen = true)))
+    }
 }

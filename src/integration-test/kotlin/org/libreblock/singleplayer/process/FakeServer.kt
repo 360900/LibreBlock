@@ -14,11 +14,16 @@
 package org.libreblock.singleplayer.process
 
 import org.libreblock.data.entities.entities.player.properties.ResolvableProfile
+import org.libreblock.singleplayer.server.OperatorEntry
+import org.libreblock.singleplayer.server.OperatorFile
+import org.libreblock.singleplayer.server.ServerFiles
+import org.libreblock.util.json.Jackson
 import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.UUID
 import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 
@@ -26,6 +31,9 @@ import kotlin.system.exitProcess
  * Stands in for the server process: binds the port from server.properties or the arguments, logs readiness like the server and stops on "stop"; with `--management` it also serves the management API.
  * `--upgrade=ok` or `--upgrade=fail` upgrades the world first, `--datapack-failure` ends the start like data packs that failed to load.
  * `--hold` keeps accepted connections open, reading what the client sends, instead of closing them at once.
+ * The management API keeps operators (from `ops.json`, written back after each change), forced game mode (`--forced` or `server.properties`)
+ * and the default game mode; `--force=unsupported|reject|stall|malformed`, `--operators=stall|malformed`, `--default-level=N|error` and
+ * `--game-mode=error` make those calls misbehave. `Native:` lines log the players the server itself puts in a game mode.
  */
 object FakeServer {
     @Volatile
@@ -102,6 +110,7 @@ object FakeServer {
             val line = readlnOrNull() ?: break
             if (line.trim() != "stop") {
                 println("Console: $line")
+                consoleLine(line)
                 continue
             }
             if ("--ignore-stop" in options) {
@@ -129,62 +138,139 @@ object FakeServer {
         println("[00:00:01] [ServerMain/INFO]: Upgrade done for world \"world\"")
     }
 
+    /** An operator entry as the fake keeps it; a null level is left out of answers, like a malformed reply. */
+    private data class Op(val name: String, val level: Int?, val bypass: Boolean)
+
+    private val lock = Any()
+    private val operators = LinkedHashMap<String, Op>()
+    private val names = LinkedHashMap<String, String>()
+    @Volatile
+    private var forced = false
+    @Volatile
+    private var gameMode = "survival"
+    private var defaultLevel = 4
+    private var options = emptySet<String>()
+
+    /** `op`, `deop` and `external force <on>` (another management client) change the state as the server would; every line is logged. */
+    private fun consoleLine(line: String) {
+        val words = line.trim().split(' ')
+        synchronized(lock) {
+            val id = words.getOrNull(1)?.let { name -> names.entries.find { it.value == name }?.key ?: operators.entries.find { it.value.name == name }?.key }
+            when {
+                words.size == 2 && words[0] == "op" && id != null -> operators[id] = Op(words[1], defaultLevel, operators[id]?.bypass ?: false).also { saveOperators() }
+                words.size == 2 && words[0] == "deop" && id != null -> operators.remove(id).also { saveOperators() }
+                words.size == 3 && words[0] == "external" && words[1] == "force" -> forced = words[2].toBoolean()
+            }
+        }
+    }
+
+    private fun saveOperators() {
+        Files.writeString(Path.of(ServerFiles.OPERATORS), OperatorFile.write(operators.map { (id, op) -> OperatorEntry(UUID.fromString(id), op.name, op.level ?: 0, op.bypass) }))
+    }
+
+    private fun operatorsJson() = operators.entries.joinToString(",", "[", "]") { (id, op) ->
+        val level = if (op.level == null) "" else "\"permissionLevel\":${op.level},"
+        """{"player":{"id":"$id","name":"${op.name}"},$level"bypassesPlayerLimit":${op.bypass}}"""
+    }
+
+    private fun native() = names.values.forEach { println("Native: gamemode $gameMode $it") }
+
     private fun management(reject: Boolean, slowSave: Boolean, options: Set<String>): FakeManagement {
+        this.options = options
         val properties = properties()
         val port = properties["management-server-port"]!!.toInt()
         println("[00:00:01] [main/INFO]: Starting json RPC server on 127.0.0.1:$port")
+        forced = "--forced" in options || properties["force-gamemode"].equals("true", true)
+        gameMode = properties["gamemode"] ?: "survival"
+        option(options, "--default-level")?.toIntOrNull()?.let { defaultLevel = it }
+        names[ResolvableProfile.offline("Player").toString()] = "Player"
+        names[GUEST] = "Guest"
+        if ("--existing-operator" in options) names[OPERATOR] = "Operator"
+        val saved = try { OperatorFile.read(Files.readString(Path.of(ServerFiles.OPERATORS))) } catch (_: IOException) { emptyList() }
+        for (entry in saved) operators[entry.uuid.toString()] = Op(entry.name, entry.level, entry.bypassesPlayerLimit)
         val guestLevel = when (val value = option(options, "--guest-level")) {
-            null -> """"permissionLevel":2,"""
-            "none" -> ""
-            else -> """"permissionLevel":$value,"""
+            null -> 2
+            "none" -> null
+            else -> value.toInt()
         }
-        val guestOperator = """{"player":{"id":"$GUEST","name":"Guest"},$guestLevel"bypassesPlayerLimit":false}"""
-        val operatorLevel = option(options, "--operator-level") ?: "4"
-        val existingOperator = """{"player":{"id":"$OPERATOR","name":"Operator"},"permissionLevel":$operatorLevel,"bypassesPlayerLimit":false}"""
-        val operators = buildList {
-            if ("--existing-operator" in options) add(existingOperator)
-            if ("--guest-access" in options) add(guestOperator)
-        }.joinToString(",", "[", "]")
-        val players = buildList {
-            add("""{"id":"${ResolvableProfile.offline("Player")}","name":"Player"}""")
-            add("""{"id":"$GUEST","name":"Guest"}""")
-            if ("--existing-operator" in options) add("""{"id":"$OPERATOR","name":"Operator"}""")
-        }.joinToString(",", "[", "]")
-        val management = FakeManagement(port, if (reject) "other" else properties["management-server-secret"]!!) { method, id, output ->
+        if ("--existing-operator" in options) operators[OPERATOR] = Op("Operator", option(options, "--operator-level")?.toInt() ?: 4, false)
+        if ("--guest-access" in options) operators[GUEST] = Op("Guest", guestLevel, "--guest-bypass" in options)
+        saveOperators()
+        val forceMode = option(options, "--force")
+        val management = FakeManagement(port, if (reject) "other" else properties["management-server-secret"]!!) { method, id, params, output ->
             fun answer(result: String) = FakeManagement.send(output, """{"jsonrpc":"2.0","id":$id,"result":$result}""")
-            when (method) {
-                "minecraft:server/status" -> answer("""{"started":$started,"version":{"name":"26.4","protocol":778}}""")
-                "minecraft:serversettings/difficulty/set" -> answer("\"hard\"")
-                "minecraft:serversettings/force_game_mode" -> answer(if ("--forced" in options) "true" else "false")
-                "minecraft:serversettings/force_game_mode/set" -> answer(if ("--forced" in options) "true" else "false")
-                "minecraft:serversettings/operator_user_permission_level" -> answer("4")
-                "minecraft:serversettings/view_distance/set" -> answer("12")
-                "minecraft:operators" -> answer(operators)
-                "minecraft:operators/add" -> answer(operators)
-                "minecraft:operators/remove" -> answer("[]")
-                "minecraft:players" -> answer(players)
-                "minecraft:players/kick" -> answer("""[{"id":"$GUEST","name":"Guest"}]""")
-                "minecraft:gamerules" -> answer("""[{"key":"minecraft:keep_inventory","type":"boolean","value":true}]""")
-                "minecraft:gamerules/update" -> if ("--rule-error" in options) FakeManagement.send(output, """{"jsonrpc":"2.0","id":$id,"error":{"code":-32603,"message":"Internal error"}}""") else answer("""{"key":"minecraft:keep_inventory","type":"boolean","value":true}""")
-                "minecraft:server/save" -> {
-                    answer("true")
-                    if ("--join-on-save" in options) FakeManagement.send(output, """{"jsonrpc":"2.0","method":"minecraft:notification/players/joined","params":[{"id":"$GUEST","name":"Guest"}]}""")
-                    if (slowSave) {
-                        FakeManagement.send(output, """{"jsonrpc":"2.0","method":"minecraft:notification/server/saving"}""")
-                        thread(isDaemon = true) {
-                            Thread.sleep(1000)
-                            FakeManagement.send(output, """{"jsonrpc":"2.0","method":"minecraft:notification/server/saved"}""")
+            fun error(code: Int, message: String) = FakeManagement.send(output, """{"jsonrpc":"2.0","id":$id,"error":{"code":$code,"message":"$message"}}""")
+            val node = params?.let { Jackson.MAPPER.readTree(it) }
+            synchronized(lock) {
+                when (method) {
+                    "minecraft:server/status" -> answer("""{"started":$started,"version":{"name":"26.4","protocol":778}}""")
+                    "minecraft:serversettings/difficulty/set" -> answer("\"hard\"")
+                    "minecraft:serversettings/force_game_mode" -> when (forceMode) {
+                        "stall" -> Unit
+                        "malformed" -> answer("\"yes\"")
+                        else -> answer(forced.toString())
+                    }
+                    "minecraft:serversettings/force_game_mode/set" -> when (forceMode) {
+                        "unsupported" -> error(-32601, "Method not found")
+                        "reject" -> answer(forced.toString())
+                        else -> {
+                            val wanted = node!!["force"].booleanValue()
+                            if (wanted && !forced) { forced = true; native() } else forced = wanted
+                            ServerFiles.properties(Path.of("."), mapOf("force-gamemode" to forced.toString()))
+                            answer(forced.toString())
                         }
                     }
-                }
-                "minecraft:server/stop" -> {
-                    answer("true")
-                    for (event in listOf("stopping", "saving", "saved")) FakeManagement.send(output, """{"jsonrpc":"2.0","method":"minecraft:notification/server/$event"}""")
-                    println("[00:00:03] [Server thread/INFO]: Stopping the server")
-                    exitProcess(0)
-                }
+                    "minecraft:serversettings/game_mode" -> answer("\"$gameMode\"")
+                    "minecraft:serversettings/game_mode/set" -> if (option(options, "--game-mode") == "error") error(-32603, "Internal error") else {
+                        gameMode = node!!["mode"].asText()
+                        if (forced) native()
+                        answer("\"$gameMode\"")
+                    }
+                    "minecraft:serversettings/operator_user_permission_level" -> if (option(options, "--default-level") == "error") error(-32603, "Internal error") else answer(defaultLevel.toString())
+                    "minecraft:serversettings/view_distance/set" -> answer("12")
+                    "minecraft:operators" -> when (option(options, "--operators")) {
+                        "stall" -> Unit
+                        "malformed" -> answer("\"none\"")
+                        else -> answer(operatorsJson())
+                    }
+                    "minecraft:operators/add" -> {
+                        for (entry in node!!["add"]) {
+                            val id = entry["player"]["id"].asText()
+                            val existing = operators[id]
+                            operators[id] = Op(entry["player"]["name"]?.asText() ?: names[id] ?: id, entry["permissionLevel"]?.intValue() ?: defaultLevel, entry["bypassesPlayerLimit"]?.booleanValue() ?: existing?.bypass ?: false)
+                        }
+                        saveOperators()
+                        answer(operatorsJson())
+                    }
+                    "minecraft:operators/remove" -> {
+                        for (entry in node!!["remove"]) operators.remove(entry["id"].asText())
+                        saveOperators()
+                        answer(operatorsJson())
+                    }
+                    "minecraft:players" -> answer(names.entries.joinToString(",", "[", "]") { (id, name) -> """{"id":"$id","name":"$name"}""" })
+                    "minecraft:players/kick" -> answer("""[{"id":"$GUEST","name":"Guest"}]""")
+                    "minecraft:gamerules" -> answer("""[{"key":"minecraft:keep_inventory","type":"boolean","value":true}]""")
+                    "minecraft:gamerules/update" -> if ("--rule-error" in options) error(-32603, "Internal error") else answer("""{"key":"minecraft:keep_inventory","type":"boolean","value":true}""")
+                    "minecraft:server/save" -> {
+                        answer("true")
+                        if ("--join-on-save" in options) FakeManagement.send(output, """{"jsonrpc":"2.0","method":"minecraft:notification/players/joined","params":[{"id":"$GUEST","name":"Guest"}]}""")
+                        if (slowSave) {
+                            FakeManagement.send(output, """{"jsonrpc":"2.0","method":"minecraft:notification/server/saving"}""")
+                            thread(isDaemon = true) {
+                                Thread.sleep(1000)
+                                FakeManagement.send(output, """{"jsonrpc":"2.0","method":"minecraft:notification/server/saved"}""")
+                            }
+                        }
+                    }
+                    "minecraft:server/stop" -> {
+                        answer("true")
+                        for (event in listOf("stopping", "saving", "saved")) FakeManagement.send(output, """{"jsonrpc":"2.0","method":"minecraft:notification/server/$event"}""")
+                        println("[00:00:03] [Server thread/INFO]: Stopping the server")
+                        exitProcess(0)
+                    }
 
-                else -> FakeManagement.send(output, """{"jsonrpc":"2.0","id":$id,"error":{"code":-32601,"message":"Method not found"}}""")
+                    else -> error(-32601, "Method not found")
+                }
             }
         }
         println("[00:00:01] [main/INFO]: Json-RPC Management connection listening on 127.0.0.1:$port")

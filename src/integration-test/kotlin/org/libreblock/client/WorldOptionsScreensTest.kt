@@ -505,8 +505,10 @@ class WorldOptionsScreensTest {
         override val published: Boolean = false,
         override val publishedPort: Int? = null,
         override val commandAccess: Boolean = false,
-        override val forcedGameMode: Boolean = true,
+        @Volatile override var forcedGameMode: Boolean = true,
     ) : WorldHost {
+        var onRefresh: () -> Unit = {}
+        override fun refresh() = onRefresh()
         val calls = CopyOnWriteArrayList<String>()
         val scopes = CopyOnWriteArrayList<HostOptionsSpec.Scope>()
         var onDifficulty: () -> Unit = {}
@@ -518,7 +520,7 @@ class WorldOptionsScreensTest {
         }
         override fun setDifficulty(difficulty: Difficulties) { calls += "difficulty ${difficulty.name.lowercase()}"; onDifficulty() }
         override fun setAllowCommands(allow: Boolean) { calls += "allow commands $allow" }
-        override fun setForcedGameMode(forced: Boolean) { calls += "forced game mode $forced" }
+        override fun setForcedGameMode(forced: Boolean): Boolean { calls += "forced game mode $forced"; return true }
         override fun setDefaultGameMode(mode: Gamemodes) { calls += "default ${mode.name.lowercase()}" }
         override fun setPersonalGameMode(mode: Gamemodes) { calls += "personal ${mode.name.lowercase()}" }
         override fun setCommandAccess(access: Boolean) { calls += "command access $access" }
@@ -693,6 +695,22 @@ class WorldOptionsScreensTest {
         await { host.scopes.isNotEmpty() }
         assertEquals(host.scopes.single(), HostOptionsSpec.Scope(true, null))
         assertEquals(host.calls, emptyList<String>())
+    }
+
+    fun `hosted world options take the host values read after opening and after a scope change`() = run {
+        val host = FakeHost(allowCommands = true, published = true, publishedPort = 51234)
+        host.onRefresh = { host.forcedGameMode = false }
+        val screen = hosted(host)
+        await { label(screen.force!!) == onOff("options.worldOptions.guest.force_game_mode", false) }
+        assertTrue(screen.apply.disabled)
+        host.onRefresh = { host.forcedGameMode = true }
+        press(screen.lan!!)
+        press(screen.lan!!)
+        await { label(screen.force!!) == onOff("options.worldOptions.guest.force_game_mode", true) }
+        assertFalse(screen.apply.disabled)
+        press(screen.apply)
+        await { host.calls.isNotEmpty() }
+        assertEquals(host.calls, listOf("forced game mode true"))
     }
 
     /** Spec ui/lan-host statement 10: the host player changes the difficulty without operator level, so the host sets it instead of a packet the server would ignore. */

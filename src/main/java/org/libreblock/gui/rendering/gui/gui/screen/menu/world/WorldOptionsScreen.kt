@@ -65,7 +65,7 @@ class WorldOptionsScreen(
     private val section = add(OptionsListScreen.HeaderElement(guiRenderer, TextComponent(tr("options.worldOptions.general.title").message).bold().underline()))
     val defaultMode = host?.let { add(TipButton(guiRenderer, Spec.GRID_WIDTH, { tip(it.default) }) { reverse -> it.cycleDefault(reverse); changed() }) }
     val personal = host?.personal?.let { add(TipButton(guiRenderer, Spec.GRID_WIDTH, { tip(host.personal) }) { reverse -> host.cyclePersonal(reverse); changed() }) }
-    val allow = host?.let { add(TipButton(guiRenderer, ScreenSpec.BUTTON_WIDTH, { tip(it.allow) }) { _ -> it.toggleAllow(); refreshDifficulty(); changed() }) }
+    val allow = host?.let { add(TipButton(guiRenderer, ScreenSpec.BUTTON_WIDTH, { tip(it.allow) }) { _ -> it.toggleAllow(); refreshDifficulty(); changed(); reread(all = true) }) }
     val difficulty = add(TooltipButtonElement(guiRenderer, "", Spec.DIFFICULTY_WIDTH) { cycleDifficulty(false) }.apply {
         previousStep = { cycleDifficulty(true) }
         cycle = { CycleNarration(tr("options.difficulty").plain, name(state.shown).plain, name(state.next()).plain) }
@@ -75,9 +75,9 @@ class WorldOptionsScreen(
     })
     val gameRules = add(TooltipButtonElement(guiRenderer, tr("editGamerule.inGame.button"), ScreenSpec.BUTTON_WIDTH) { GameRulesScreen.open(guiRenderer) })
     private val multiplayer = host?.let { add(OptionsListScreen.HeaderElement(guiRenderer, TextComponent(tr(Host.MULTIPLAYER_TITLE).message).bold().underline())) }
-    val lan = host?.let { add(TipButton(guiRenderer, ScreenSpec.BUTTON_WIDTH, { tip(it.lan) }) { _ -> it.toggleLan(); changed() }) }
+    val lan = host?.let { add(TipButton(guiRenderer, ScreenSpec.BUTTON_WIDTH, { tip(it.lan) }) { _ -> it.toggleLan(); changed(); reread(all = true) }) }
     val port = host?.let { add(TipTextBox(guiRenderer, "", MAX_PORT_LENGTH, ScreenSpec.BUTTON_WIDTH, { tr(it.boxError ?: Host.PORT, LanHost.MIN_PORT, LanHost.MAX_PORT) }) { text -> if (!syncing) { it.typed(text); changed() } }) }
-    val access = host?.let { add(TipButton(guiRenderer, ScreenSpec.BUTTON_WIDTH, { tip(it.access) }) { _ -> it.toggleAccess(); changed() }) }
+    val access = host?.let { add(TipButton(guiRenderer, ScreenSpec.BUTTON_WIDTH, { tip(it.access) }) { _ -> it.toggleAccess(); changed(); if (!it.pendingAccess) reread(all = false) }) }
     val force = host?.let { add(TipButton(guiRenderer, ScreenSpec.BUTTON_WIDTH, { tip(it.force) }) { _ -> it.toggleForce(); changed() }) }
     val apply = button(tr("menu.multiplayerOptions.applyChanges")) { applyChanges() }
     val cancel = button(tr("gui.cancel")) { close() }
@@ -85,6 +85,9 @@ class WorldOptionsScreen(
     private val contentHeight = Spec.contentHeight(host != null, personal != null)
     private var syncing = false
     private var polling = false
+
+    /** Counts the user's changes, so a host read that lands after one is dropped. */
+    private var edits = 0
     private var ticks = 0
     var scroll = 0.0
         private set
@@ -100,6 +103,23 @@ class WorldOptionsScreen(
         refresh()
         sync()
         apply.disabled = true
+        val worldHost = worldHost
+        if (worldHost != null) whenRead { hostGuests(worldHost.commandAccess, worldHost.forcedGameMode); sync() }
+    }
+
+    /** Reads the host's guest values anew off the render thread; [then] runs on the render thread once they are in, unless the user changed something meanwhile. */
+    private fun whenRead(then: Host.State.() -> Unit) {
+        val worldHost = worldHost ?: return
+        val host = host ?: return
+        val edit = edits
+        HostedWorld.read({ worldHost.refresh() }, failed = {}) { context.queue += { if (edit == edits) host.then() } }
+    }
+
+    /** The guest controls again with the host's values read anew; the reaction's Apply state follows. */
+    private fun reread(all: Boolean) = whenRead {
+        hostReread(all)
+        sync()
+        apply.disabled = !Host.apply(state, host)
     }
 
     private fun tip(control: Host.Control<*>?): ChatComponent? = control?.tooltip?.let { tr(it) }
@@ -164,6 +184,7 @@ class WorldOptionsScreen(
 
     /** Statement 30. */
     private fun changed() {
+        edits++
         labels()
         sync()
         apply.disabled = !Host.apply(state, host)
@@ -259,7 +280,7 @@ class WorldOptionsScreen(
         val host = host
         if (worldHost == null || host == null) return packets.forEach(session.connection::send)
         val changes = host.changes().copy(difficulty = state.changedDifficulty)
-        if (changes.any || packets.isNotEmpty()) HostedWorld.apply(worldHost, changes, { packets.forEach(session.connection::send) }) { scope(worldHost, it) }
+        if (changes.any || packets.isNotEmpty()) HostedWorld.apply(worldHost, changes, { packets.forEach(session.connection::send) }, { HostedWorld.rejected(guiRenderer, it) }) { scope(worldHost, it) }
     }
 
     /** Statement 10. */

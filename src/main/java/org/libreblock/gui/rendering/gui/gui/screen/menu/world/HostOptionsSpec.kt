@@ -120,6 +120,8 @@ object HostOptionsSpec {
         val commandAccess: Boolean? = null,
         val scope: Scope? = null,
         val difficulty: Difficulties? = null,
+        /** Forced game mode was set by hand, not only by the guest rules. */
+        val forceChosen: Boolean = false,
     ) {
         val any get() = difficulty != null || allowCommands != null || forcedGameMode != null || defaultGameMode != null || personalGameMode != null || commandAccess != null || scope != null
     }
@@ -158,11 +160,17 @@ object HostOptionsSpec {
         var pendingLan = initialLan
             private set
         val lan = Control(initialLan) { if (it) LAN_TOOLTIP else OFF_TOOLTIP }
-        val initialAccess = initial.commandAccess
+        var initialAccess = initial.commandAccess
+            private set
         var pendingAccess = initialAccess
             private set
         val access = Control(initialAccess) { ACCESS_TOOLTIP }
-        val initialForce = initial.forcedGameMode
+        var initialForce = initial.forcedGameMode
+            private set
+
+        /** The pending forced game mode is the user's own choice, not one the guest rules made. */
+        var forceChosen = false
+            private set
         var pendingForce = initialForce
             private set
         val force = Control(initialForce) { if (it) FORCE_ON else FORCE_OFF }
@@ -256,6 +264,7 @@ object HostOptionsSpec {
         }
 
         private fun forced() {
+            forceChosen = false
             val lan = pendingLan
             val guest = pendingAccess
             val tooltip = when {
@@ -335,8 +344,19 @@ object HostOptionsSpec {
 
         fun toggleForce() {
             pendingForce = !force.value
+            forceChosen = true
             force.set(pendingForce)
         }
+
+        /** The host's guest command access and forced game mode read after the screen was built: they become the initial values and the guest rules run again. */
+        fun hostGuests(access: Boolean, forced: Boolean) {
+            initialAccess = access
+            initialForce = forced
+            guests()
+        }
+
+        /** The guest rules again with the host's values read anew after a change; [all] for a scope or allow commands change, else only Force Game Mode. */
+        fun hostReread(all: Boolean) = if (all) guests() else forced()
 
         fun typed(text: String) {
             if (text == boxText) return
@@ -363,6 +383,7 @@ object HostOptionsSpec {
             personalGameMode = pendingPersonal?.takeIf { it != initialPersonal },
             commandAccess = pendingAccess.takeIf { it != initialAccess },
             scope = if (pendingLan != initialLan || portChanged) Scope(initialLan, if (pendingLan) port else null) else null,
+            forceChosen = forceChosen,
         )
 
     }

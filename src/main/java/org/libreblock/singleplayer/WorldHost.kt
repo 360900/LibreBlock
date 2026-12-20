@@ -30,8 +30,13 @@ interface WorldHost {
     /** The host player changes the difficulty whatever its permission level, so the host sets it. */
     fun setDifficulty(difficulty: Difficulties)
     fun setAllowCommands(allow: Boolean)
-    fun setForcedGameMode(forced: Boolean)
+
+    /** True when the host confirmed [forced]. */
+    fun setForcedGameMode(forced: Boolean): Boolean
     fun setDefaultGameMode(mode: Gamemodes)
     fun setPersonalGameMode(mode: Gamemodes)
     fun setCommandAccess(access: Boolean)
+
+    /** Reads [commandAccess] and [forcedGameMode] from the host anew, each read bounded; a value that cannot be read stays as it was. */
+    fun refresh() = Unit
 }

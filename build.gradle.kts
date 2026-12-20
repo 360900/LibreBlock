@@ -491,6 +491,10 @@ tasks.withType<Test> {
     environment("XDG_DATA_HOME", "$home/data")
     environment("XDG_CONFIG_HOME", "$home/config")
     environment("LIBREBLOCK_NARRATOR", "off") // tests never speak through the system speech service
+    val temporary = layout.buildDirectory.dir("tmp/test-jvm").get().asFile // test temp files stay in the build folder, not the shared /tmp
+    systemProperty("java.io.tmpdir", temporary.path)
+    environment("TMPDIR", temporary.path)
+    doFirst { temporary.mkdirs() }
 }
 
 fun getEnv(name: String): String? = System.getenv(name)?.takeIf { it.isNotBlank() }

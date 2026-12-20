@@ -26,6 +26,8 @@ data class ServerConfig(
     val gameMode: String? = LevelData.GAME_TYPES[0],
     val difficulty: String? = LevelData.NORMAL,
     val allowCommands: Boolean = false,
+    /** Leave `ops.json` as the server last wrote it instead of writing the host player's entry from [allowCommands]. */
+    val keepOperators: Boolean = false,
     val creation: Creation? = null,
     val viewDistance: Int = 8,
     val simulationDistance: Int = 8,
@@ -67,7 +69,6 @@ data class ServerConfig(
         "server-port" to port.toString(),
         "online-mode" to onlineMode.toString(),
         "max-players" to MAX_PLAYERS.toString(),
-        "force-gamemode" to "false",
         "enforce-secure-profile" to "false",
         "white-list" to "false",
         "enforce-whitelist" to "false",

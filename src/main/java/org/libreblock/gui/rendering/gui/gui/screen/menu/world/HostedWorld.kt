@@ -39,22 +39,38 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.world.HostOptionsSpec as
 object HostedWorld {
     private val executor = ProfilingSources.newSingleThreadExecutor("world-options-host") { Thread(it, "world-options-host").apply { isDaemon = true } }
 
-    /** The host steps in order; [lock] sends the lock after the host has set the difficulty. */
-    fun apply(host: WorldHost, changes: Spec.Changes, lock: () -> Unit, scope: (Spec.Scope) -> Unit) {
+    /**
+     * The host steps in order; [lock] sends the lock after the host has set the difficulty. A step that fails does not stop the
+     * others. When the host does not take a forced game mode set by hand, [rejected] learns whether a publish depended on it, and
+     * that publish is left out.
+     */
+    fun apply(host: WorldHost, changes: Spec.Changes, lock: () -> Unit, rejected: (publishing: Boolean) -> Unit = {}, scope: (Spec.Scope) -> Unit) {
         executor.execute {
-            try {
-                changes.difficulty?.let(host::setDifficulty)
-                lock()
-                changes.allowCommands?.let(host::setAllowCommands)
-                changes.forcedGameMode?.let(host::setForcedGameMode)
-                changes.defaultGameMode?.let(host::setDefaultGameMode)
-                changes.personalGameMode?.let(host::setPersonalGameMode)
-                changes.commandAccess?.let(host::setCommandAccess)
-            } catch (error: Throwable) {
-                Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Could not apply the world options: $error" }
-            }
-            changes.scope?.let(scope)
+            step { changes.difficulty?.let(host::setDifficulty) }
+            step(lock)
+            step { changes.allowCommands?.let(host::setAllowCommands) }
+            val refused = changes.forcedGameMode?.let { forced -> step { host.setForcedGameMode(forced) } != true } == true && changes.forceChosen
+            step { changes.defaultGameMode?.let(host::setDefaultGameMode) }
+            step { changes.personalGameMode?.let(host::setPersonalGameMode) }
+            step { changes.commandAccess?.let(host::setCommandAccess) }
+            val publishing = changes.scope?.port != null
+            if (refused) rejected(publishing)
+            changes.scope?.takeUnless { refused && publishing }?.let(scope)
         }
+    }
+
+    private fun <T> step(action: () -> T): T? = try {
+        action()
+    } catch (error: Throwable) {
+        Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Could not apply the world options: $error" }
+        null
+    }
+
+    /** The host did not take the forced game mode set by hand: a client system message, which also says when publishing was left out. */
+    fun rejected(gui: GUIRenderer, publishing: Boolean) {
+        val context = gui.context
+        val session = context.session ?: return
+        context.queue += { session.util.sendSystem(ScreenText.tr(context, if (publishing) FORCE_REJECTED_PUBLISH else FORCE_REJECTED)) }
     }
 
     /** Reads [value] from the host off the render thread, after the Apply steps handed over before; [then] gets the value, [failed] what [value] threw. */
@@ -115,4 +131,6 @@ object HostedWorld {
     }
 
     private const val RESTARTING = "singleplayer.restarting.title"
+    const val FORCE_REJECTED = "singleplayer.force_game_mode.rejected"
+    const val FORCE_REJECTED_PUBLISH = "singleplayer.force_game_mode.rejected.publish"
 }

@@ -24,8 +24,8 @@ import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.concurrent.thread
 
-/** A management API endpoint for [FakeServer]: bearer authentication, one text frame per message, [handler] answers each request. */
-class FakeManagement(port: Int, private val secret: String, private val handler: (String, Long, OutputStream) -> Unit) {
+/** A management API endpoint for [FakeServer]: bearer authentication, one text frame per message, [handler] answers each request with its parameters. */
+class FakeManagement(port: Int, private val secret: String, private val handler: (String, Long, String?, OutputStream) -> Unit) {
     private val socket = ServerSocket(port, 16, InetAddress.getByName("127.0.0.1"))
     private val outputs = CopyOnWriteArrayList<OutputStream>()
 
@@ -74,8 +74,9 @@ class FakeManagement(port: Int, private val secret: String, private val handler:
                         val text = payload.decodeToString()
                         val method = Regex("\"method\":\"([^\"]+)\"").find(text)!!.groupValues[1]
                         val id = Regex("\"id\":(\\d+)").find(text)!!.groupValues[1].toLong()
-                        println("Management $method ${Regex("\"params\":(.*)}$").find(text)?.groupValues?.get(1) ?: ""}")
-                        handler(method, id, output)
+                        val params = Regex("\"params\":(.*)}$").find(text)?.groupValues?.get(1)
+                        println("Management $method ${params ?: ""}")
+                        handler(method, id, params, output)
                     }
                 }
             }
