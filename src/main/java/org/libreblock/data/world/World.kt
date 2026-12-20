@@ -359,7 +359,6 @@ class World(
                 val chunk = chunks[ChunkPosition(chunkX, chunkZ)] ?: return false
                 for (sectionHeight in minSection..maxSection) {
                     val section = chunk[sectionHeight] ?: continue
-                    if (section.blocks.isEmpty) continue
                     if (section.blocks.fluidCount > 0) fluid = true
                 }
             }

@@ -241,7 +241,7 @@ class ChunkSectionFormatTest {
         assertEquals(session.world.hasFluid(aabb), false)
 
         chunk.sections[0]!!.blocks.overrideCounts(0, 1)
-        assertEquals(session.world.hasFluid(aabb), false)
+        assertEquals(session.world.hasFluid(aabb), true)
 
         chunk.sections[0]!!.blocks.overrideCounts(1, 1)
         assertEquals(session.world.hasFluid(aabb), true)
