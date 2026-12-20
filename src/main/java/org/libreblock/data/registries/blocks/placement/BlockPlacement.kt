@@ -30,6 +30,7 @@ import org.libreblock.data.registries.blocks.signals.BlockInstruments
 import org.libreblock.data.registries.blocks.signals.BlockSignals
 import org.libreblock.data.predicates.AdventurePredicates
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.data.registries.blocks.survival.BlockSurvival
 import org.libreblock.data.registries.blocks.survival.BlockSurvival.with
 import org.libreblock.data.registries.blocks.types.Block
@@ -52,7 +53,7 @@ object BlockPlacement {
     private const val TRIPWIRE_SCAN = 41
     private val HORIZONTAL = arrayOf(Directions.NORTH, Directions.EAST, Directions.SOUTH, Directions.WEST)
     private val REPLACEABLE = setOf(
-        "air", "cave_air", "void_air", "water", "lava", "bubble_column", "short_grass", "fern", "dead_bush", "bush", "red_shrub", "short_dry_grass", "tall_dry_grass",
+        "water", "lava", "bubble_column", "short_grass", "fern", "dead_bush", "bush", "red_shrub", "short_dry_grass", "tall_dry_grass",
         "seagrass", "tall_seagrass", "tall_grass", "large_fern", "fire", "soul_fire", "snow", "vine", "glow_lichen", "resin_clump", "light", "structure_void",
         "warped_roots", "nether_sprouts", "crimson_roots", "leaf_litter", "hanging_roots",
     )
@@ -142,7 +143,7 @@ object BlockPlacement {
 
         /** Replaceability of block/properties for this context; [clickedPosition]: tested as the clicked block. */
         fun replaceable(state: BlockState?, clickedPosition: Boolean = replacing): Boolean = with(BlockSurvival) {
-            if (state == null) return true
+            if (state.isAir()) return true
             val path = state.path()
             val own = item != null && item == state.block
             fun below(name: String, limit: Int) = !sneaking && own && (state.value(name)?.toIntOrNull() ?: limit) < limit

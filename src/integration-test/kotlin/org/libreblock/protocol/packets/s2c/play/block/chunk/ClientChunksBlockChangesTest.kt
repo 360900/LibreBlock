@@ -16,6 +16,10 @@ package org.libreblock.protocol.packets.s2c.play.block.chunk
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.world.chunk.chunk.ChunkData
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.world.chunk.update.block.ProposedBlockChange
+import org.libreblock.data.world.positions.InChunkPosition
+import org.libreblock.test.IT
 import org.libreblock.data.world.chunk.update.WorldUpdateEvent
 import org.libreblock.data.world.chunk.update.block.SingleBlockUpdate
 import org.libreblock.data.world.positions.BlockPosition
@@ -34,6 +38,7 @@ import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
@@ -75,6 +80,53 @@ class ClientChunksBlockChangesTest {
 
         blockUpdate(session, BlockPosition(2, 64, 2), 0)
         assertTrue(updates.isEmpty())
+    }
+
+    private fun airVariants(session: org.libreblock.protocol.network.session.play.PlaySession) {
+        session.registries.blockState.set(19478, IT.REGISTRIES.block[minecraft("void_air")]!!.states.default)
+        session.registries.blockState.set(19479, IT.REGISTRIES.block[minecraft("cave_air")]!!.states.default)
+    }
+
+    fun `air variants into a zero count section allocate nothing and emit nothing`() {
+        val session = ChunkFormatTestUtil.session()
+        airVariants(session)
+        val chunk = session.world.chunks.update(ChunkPosition(0, 0), ChunkData(), false)
+        val updates = mutableListOf<Any>()
+        session.events.listen<WorldUpdateEvent> { updates += it.update }
+
+        for (id in listOf(0, 19478, 19479)) blockUpdate(session, BlockPosition(2, 4, 2), id)
+        val entries = listOf(0L, 19478L, 19479L).mapIndexed { index, id -> varLong((id shl 12) or (index.toLong() shl 8) or 4L) }
+        BlocksS2CP(ChunkFormatTestUtil.buffer(session, concat(long(0L), varInt(entries.size), *entries.toTypedArray()))).handle(session)
+        val cave = session.registries.blockState.forceGet(19479)!!
+        val void = session.registries.blockState.forceGet(19478)!!
+        chunk.apply(ProposedBlockChange(InChunkPosition(1, 4, 1), cave), ProposedBlockChange(InChunkPosition(2, 4, 1), void), ProposedBlockChange(InChunkPosition(3, 4, 1), null))
+        chunk.apply(ProposedBlockChange(InChunkPosition(1, 4, 1), cave))
+
+        assertNull(chunk[0])
+        assertTrue(updates.isEmpty())
+    }
+
+    fun `air variants into a populated section are stored`() {
+        val session = ChunkFormatTestUtil.session()
+        airVariants(session)
+        val chunk = session.world.chunks.update(ChunkPosition(0, 0), ChunkData(), false)
+        val stone = session.registries.blockState.forceGet(1)!!
+        val cave = session.registries.blockState.forceGet(19479)!!
+        val void = session.registries.blockState.forceGet(19478)!!
+        session.world[BlockPosition(0, 4, 0)] = stone
+
+        val entries = listOf(19478L, 19479L).mapIndexed { index, id -> varLong((id shl 12) or ((index + 1).toLong() shl 8) or 4L) }
+        BlocksS2CP(ChunkFormatTestUtil.buffer(session, concat(long(0L), varInt(entries.size), *entries.toTypedArray()))).handle(session)
+        chunk.apply(ProposedBlockChange(InChunkPosition(3, 4, 0), cave), ProposedBlockChange(InChunkPosition(4, 4, 0), void))
+        assertSame(session.world[BlockPosition(1, 4, 0)], void)
+        assertSame(session.world[BlockPosition(2, 4, 0)], cave)
+        assertSame(session.world[BlockPosition(3, 4, 0)], cave)
+        assertSame(session.world[BlockPosition(4, 4, 0)], void)
+        assertEquals(chunk[0]!!.blocks.count, 1)
+
+        blockUpdate(session, BlockPosition(0, 4, 0), 19479)
+        assertTrue(chunk[0]!!.blocks.isEmpty)
+        for (x in 0..4) assertNull(session.world[BlockPosition(x, 4, 0)])
     }
 
     fun `block update into unstored column is ignored`() {

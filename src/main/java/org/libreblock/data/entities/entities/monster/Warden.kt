@@ -27,6 +27,7 @@ import org.libreblock.data.entities.entities.Mob
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.entities.animation.AnimationState
 import org.libreblock.data.entities.interpolation.EntityAngles
+import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -92,7 +93,7 @@ class Warden(session: PlaySession, entityType: EntityType, data: EntityData, pos
         }
         if (state.elapsed(age.toFloat()) >= 4500L) return
         val ground = physics.getOnState(EntityPhysics.SUPPORT_OFFSET) ?: return
-        if (ground.block.identifier in LevelEventHandler.INVISIBLE_RENDER) return
+        if (ground.isAir() || ground.block.identifier in LevelEventHandler.INVISIBLE_RENDER) return
         val data = blockData(ground)
         val position = physics.position
         repeat(30) {

@@ -19,6 +19,7 @@ import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.registries.blocks.flags.FluidContent
 import org.libreblock.data.registries.blocks.flags.FluidKind
+import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.particle.ParticleType
@@ -92,7 +93,7 @@ object AmbientDisplay {
 
             FluidKind.LAVA -> {
                 val above = neighbour(0, 1, 0)
-                if (!AmbientEmit.air(above) || AmbientEmit.solidRender(above)) return
+                if (!above.isAir() || AmbientEmit.solidRender(above)) return
                 if (random.nextInt(100) == 0) {
                     val px = x + random.nextDouble()
                     val pz = z + random.nextDouble()

@@ -18,8 +18,8 @@ import org.libreblock.data.SoundCategories
 import org.libreblock.data.registries.blocks.flags.BlockFlags
 import org.libreblock.data.registries.blocks.flags.FluidContent
 import org.libreblock.data.registries.blocks.flags.FluidKind
-import org.libreblock.data.registries.blocks.flags.StateFlags
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.data.registries.blocks.shapes.BlockShapes
 import org.libreblock.data.registries.blocks.shapes.ShapeContext
 import org.libreblock.data.registries.blocks.shapes.shapeProperties
@@ -56,7 +56,7 @@ object ParticleWorld {
 
     fun state(session: PlaySession, position: BlockPosition): BlockState? = if (session.world.isValidPosition(position)) session.world[position] else null
 
-    fun isAir(state: BlockState?) = state == null || state.stateFlags?.rule == StateFlags.Rule.AIR
+    fun isAir(state: BlockState?) = state.isAir()
 
     fun fluid(state: BlockState?): FluidContent = state?.stateFlags?.fluid ?: FluidContent.EMPTY
 
@@ -71,10 +71,10 @@ object ParticleWorld {
         else -> emptyList()
     }
 
-    fun collision(state: BlockState?): List<AABB> = boxes(state?.stateFlags?.collision)
+    fun collision(state: BlockState?): List<AABB> = if (state.isAir()) emptyList() else boxes(state.stateFlags?.collision)
 
     fun collision(state: BlockState?, position: BlockPosition, context: ShapeContext): List<AABB> {
-        if (state == null) return emptyList()
+        if (state.isAir()) return emptyList()
         val shape = BlockShapes[state.block.identifier]
         return boxes(if (shape != null) shape.collision(state.shapeProperties(), position, context) else state.stateFlags?.collision)
     }

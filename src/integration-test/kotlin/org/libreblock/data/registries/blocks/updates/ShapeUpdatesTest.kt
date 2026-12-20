@@ -489,6 +489,19 @@ class ShapeUpdatesTest {
         assertEquals(world[E], s("oak_fence"))
     }
 
+    fun `emptying a section disconnects a fence across the chunk boundary`() {
+        for (air in listOf(null, s("cave_air"))) {
+            val world = modern().session.world
+            world[W] = s("oak_fence")
+            world.predictions.predict { world[T] = stone }
+            assertEquals(world[W], s("oak_fence", "east" to "true"), "$air")
+            world.predictions.predict { world[T] = air }
+            assertTrue(world[T.chunkPosition]!![T.sectionHeight]!!.blocks.isEmpty, "$air")
+            assertNull(world[T], "$air")
+            assertEquals(world[W], s("oak_fence"), "$air")
+        }
+    }
+
     fun `wire indirect updates`() {
         val lower = BlockPosition(1, 63, 0)
         fun world() = modern().session.world.also {

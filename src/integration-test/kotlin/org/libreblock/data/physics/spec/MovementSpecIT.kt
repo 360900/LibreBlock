@@ -321,6 +321,16 @@ class MovementSpecIT {
         assertEquals(player.physics().getRestitution(session.state("slime_block"), true, -0.09), 1.0)
     }
 
+    fun `76 landing on air keeps the gravity threshold`() {
+        val session = world()
+        val player = session.spawn()
+        player.attributes.getOrCreate(MinecraftAttributes.BOUNCINESS).base = 0.5
+        for (state in listOf(null, session.state("cave_air"), session.state("void_air"))) {
+            assertEquals(player.physics().getRestitution(state, true, -0.05), 0.0, "$state")
+            assertEquals(player.physics().getRestitution(state, true, -0.09), 0.5, "$state")
+        }
+    }
+
     fun `22 bed landing`() {
         val session = world()
         session[0, 63, 0] = session.state("red_bed")

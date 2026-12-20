@@ -17,6 +17,7 @@ import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
@@ -72,6 +73,7 @@ class TransientBlockRenderer(override val context: RenderContext) : WorldRendere
             shader.use()
             for (entry in entries) {
                 val state = entry.state ?: continue
+                if (state.isAir()) continue
                 used += Triple(state, entry.biome, entry.position)
                 val mesh = mesh(state, entry.biome, entry.position) ?: continue
                 context.system.set(BlockEntityRenderLogic.pistonSettings(state.block.model ?: state.model))

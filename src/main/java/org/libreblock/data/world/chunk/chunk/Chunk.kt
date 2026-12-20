@@ -19,7 +19,8 @@ import org.libreblock.data.Tickable
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.block.BlockEntityTypes
 import org.libreblock.data.registries.blocks.state.BlockState
-import org.libreblock.data.registries.blocks.types.air.AirBlock
+import org.libreblock.data.registries.blocks.state.isAir
+import org.libreblock.data.registries.blocks.state.normalizeAir
 import org.libreblock.data.world.World
 import org.libreblock.data.world.biome.source.BiomeSource
 import org.libreblock.data.world.chunk.ChunkSection
@@ -60,9 +61,9 @@ class Chunk(
     }
 
     fun setBlock(position: InChunkPosition, state: BlockState?, playerCaused: Boolean = false): Boolean {
-        val normalized = if (state?.block is AirBlock) null else state
+        val normalized = state.normalizeAir()
         val existing = this[position.sectionHeight]
-        if (normalized == null && (existing == null || existing.blocks.count == 0)) return false
+        if (normalized.isAir() && (existing == null || existing.blocks.isEmpty)) return false
         val section = existing ?: sections.create(position.sectionHeight) ?: return false
         return section.setBlock(position.inSectionPosition, normalized, playerCaused)
     }
@@ -89,7 +90,8 @@ class Chunk(
         val executed: MutableSet<ChunkLocalBlockUpdate.Change> = HashSet(updates.size)
 
         for (update in updates) {
-            val (position, state) = update
+            val position = update.position
+            val state = update.state.normalizeAir()
             val sectionHeight = position.sectionHeight
 
             if (update.unknown) {
@@ -100,15 +102,13 @@ class Chunk(
             }
 
             var section = this[sectionHeight]
-            if (state == null && section == null) continue
+            if (state.isAir() && (section == null || section.blocks.isEmpty)) continue
 
             section = this.sections.create(sectionHeight) ?: continue
             val empty = section.blocks.isEmpty
-            if (state == null && empty) continue
-
             val previous = section.blocks.set(position.inSectionPosition, state)
 
-            if (previous == update.state) continue
+            if (previous == state) continue
             val isEmpty = section.blocks.isEmpty
             light.onBlockChange(position, empty, isEmpty, previous, state)
             if (empty != isEmpty) world.chunks?.recordSectionEmptiness(this, sectionHeight, isEmpty)
@@ -123,7 +123,7 @@ class Chunk(
             section.entities.update(position.inSectionPosition)
             heightmaps.onBlockChange(position)
 
-            executed += ChunkLocalBlockUpdate.Change(update.position, previous, update.state)
+            executed += ChunkLocalBlockUpdate.Change(update.position, previous, state)
         }
 
         return executed

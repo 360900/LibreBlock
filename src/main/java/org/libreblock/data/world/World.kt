@@ -26,8 +26,9 @@ import org.libreblock.data.entities.block.redstone.piston.PistonBlockEntity
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.physics.parts.EntityPushPhysics
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.state.isAir
+import org.libreblock.data.registries.blocks.state.normalizeAir
 import org.libreblock.data.registries.blocks.survival.BlockSurvival
-import org.libreblock.data.registries.blocks.types.air.AirBlock
 import org.libreblock.data.registries.blocks.updates.ShapeUpdates
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -187,9 +188,9 @@ class World(
     ): Boolean = synchronized(chunks) {
         if (!isValidPosition(position)) return false
         val chunk = chunks[position.chunkPosition] ?: return false
-        val normalized = if (state?.block is AirBlock) null else state
+        val normalized = state.normalizeAir()
         val existingSection = chunk[position.sectionHeight]
-        if (normalized == null && (existingSection == null || existingSection.blocks.count == 0)) return false
+        if (normalized.isAir() && (existingSection == null || existingSection.blocks.isEmpty)) return false
         val previous = existingSection?.blocks?.get(position.inSectionPosition)
         if (previous == normalized) return false
         val since = chunks.revision
@@ -199,13 +200,14 @@ class World(
             val playerPos = session?.player?.physics?.position ?: Vec3d.EMPTY
             predictions.recordWrite(position, previous, playerPos)
         }
-        // A listener of the write may have replaced it.
-        if (updateNeighbors && neighborDepth > 0 && this[position] == normalized) ShapeUpdates.run(this, position, previous, normalized, neighborDepth - 1, since)
+        // Air that empties its section reads as canonical air; a listener of the write may still have replaced it.
+        val visible = if (normalized.isAir() && chunk[position.sectionHeight]?.blocks?.isEmpty != false) null else normalized
+        if (updateNeighbors && neighborDepth > 0 && this[position] == visible) ShapeUpdates.run(this, position, previous, visible, neighborDepth - 1, since)
         return true
     }
 
     fun applyServerBlockChange(position: BlockPosition, state: BlockState?): Boolean = synchronized(chunks) {
-        val normalized = if (state?.block is AirBlock) null else state
+        val normalized = state.normalizeAir()
         if (predictions.intercept(position, normalized)) return false
         return setBlock(position, normalized, playerCaused = false, updateNeighbors = false)
     }
@@ -269,7 +271,7 @@ class World(
 
     override fun tick() {
         session.player.totemActivation.tick(paused = false, levelRunsNormally = runsNormally)
-        explosions.tick(session.profiles.particle.status == ParticleStatuses.ALL, random, { this[it]?.block.let { block -> block == null || block is AirBlock } }) { data, position, velocity -> particle?.insert(session, data.type, position, MVec3d(velocity.x, velocity.y, velocity.z), data) }
+        explosions.tick(session.profiles.particle.status == ParticleStatuses.ALL, random, { this[it].isAir() }) { data, position, velocity -> particle?.insert(session, data.type, position, MVec3d(velocity.x, velocity.y, velocity.z), data) }
         if (runsNormally) {
             try {
                 border.tick()

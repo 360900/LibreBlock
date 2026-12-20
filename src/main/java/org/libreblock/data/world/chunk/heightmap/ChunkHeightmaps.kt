@@ -14,8 +14,12 @@
 package org.libreblock.data.world.chunk.heightmap
 
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.blocks.state.isAir
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.world.chunk.ChunkSize.SECTION_MAX_Y
 import org.libreblock.data.world.chunk.ChunkSize.SECTION_WIDTH_X
 import org.libreblock.data.world.chunk.ChunkSize.SECTION_WIDTH_Z
@@ -94,12 +98,19 @@ class ChunkHeightmaps(
         recomputeColumn(type, x, z, map, keepEmpty = false)
     }
 
+    /** Scans down from the top of the highest section with non-air blocks; empty and missing sections below it read as air. */
     private fun recomputeColumn(type: Int, x: Int, z: Int, map: IntArray, keepEmpty: Boolean) {
-        for (sectionHeight in chunk.sections.highest downTo chunk.sections.lowest) {
-            val section = chunk[sectionHeight] ?: continue
-            if (section.blocks.count == 0) continue
+        val air = if (type == 0 || type == 1 || chunk.world.session.tags == null) null else (chunk.world.session.registries as Registries?)?.block?.get(AIR)
+        val airOccupies = occupied(type, null, air)
+        var top = chunk.sections.highest
+        while (top >= chunk.sections.lowest && chunk[top]?.blocks?.isEmpty != false) top--
+        if (top < chunk.sections.lowest) top = Int.MIN_VALUE
+        val bottom = if (airOccupies) chunk.world.dimension.minSection else chunk.sections.lowest
+        for (sectionHeight in top downTo bottom) {
+            val blocks = chunk[sectionHeight]?.blocks?.takeUnless { it.isEmpty }
+            if (blocks == null && !airOccupies) continue
             for (y in SECTION_MAX_Y downTo 0) {
-                if (!occupied(type, section.blocks[InSectionPosition(x, y, z)])) continue
+                if (!occupied(type, blocks?.get(InSectionPosition(x, y, z)), air)) continue
                 map[(z shl 4) or x] = sectionHeight * 16 + y - minY + 1
                 return
             }
@@ -109,27 +120,29 @@ class ChunkHeightmaps(
         }
     }
 
-    private fun occupied(type: Int, state: BlockState?): Boolean {
-        if (state == null) return false
+    /** Surface maps skip every air block; the motion maps test the block's tags, canonical air ([air]) for a missing state. */
+    private fun occupied(type: Int, state: BlockState?, air: Block?): Boolean {
+        if (type == 0 || type == 1) return !state.isAir()
+        val block = state?.block ?: air ?: return false
         return when (type) {
-            0, 1 -> true
-            2, 3 -> inTag(TAG_MOTION, state)
-            4 -> inTag(TAG_MOTION, state) || state.hasFluid()
-            5 -> inTag(TAG_MOTION_NO_LEAVES, state) || state.hasFluid()
+            2, 3 -> inTag(TAG_MOTION, block)
+            4 -> inTag(TAG_MOTION, block) || state.hasFluid()
+            5 -> inTag(TAG_MOTION_NO_LEAVES, block) || state.hasFluid()
             else -> false
         }
     }
 
-    private fun inTag(tag: ResourceLocation, state: BlockState): Boolean {
+    private fun inTag(tag: ResourceLocation, block: Block): Boolean {
         val tags = chunk.world.session.tags ?: return false
-        return tags.isIn(MinecraftTagTypes.BLOCK, tag, state.block)
+        return tags.isIn(MinecraftTagTypes.BLOCK, tag, block)
     }
 
-    private fun BlockState.hasFluid() = BlockStateFlags.FLUID in flags
+    private fun BlockState?.hasFluid() = this != null && BlockStateFlags.FLUID in flags
 
     companion object {
         const val TYPES = 6
         val TRACKED = intArrayOf(1, 3, 4, 5)
+        private val AIR = minecraft("air")
         val TAG_MOTION = ResourceLocation("minecraft", "blocks_motion_in_heightmap")
         val TAG_MOTION_NO_LEAVES = ResourceLocation("minecraft", "blocks_motion_in_heightmap_no_leaves")
 

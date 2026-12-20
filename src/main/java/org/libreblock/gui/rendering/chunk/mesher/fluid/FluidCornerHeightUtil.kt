@@ -17,6 +17,7 @@ import org.libreblock.data.registries.blocks.flags.FluidContent
 import org.libreblock.data.registries.blocks.flags.LegacySolid
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.data.registries.fluid.FluidFlow
 import org.libreblock.data.registries.fluid.FluidStates.fluidContent
 import org.libreblock.data.registries.fluid.FluidStates.height
@@ -29,7 +30,7 @@ object FluidCornerHeightUtil {
     const val NE = 3
 
     fun BlockState?.isLegacySolid(): Boolean {
-        if (this == null) return false
+        if (isAir()) return false
         stateFlags?.let { return it.legacySolid }
         return LegacySolid.forced(block.identifier) ?: (BlockStateFlags.FULL_COLLISION in flags)
     }

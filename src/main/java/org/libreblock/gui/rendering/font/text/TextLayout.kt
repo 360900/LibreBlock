@@ -289,7 +289,7 @@ object TextLayout {
             val text = glyphs(piece)
             val to = if (index == end.first) end.second else text.length
             if (from >= to) continue
-            result += if (from == 0 && to == text.length) piece else piece.copy(message = text.substring(from, to))
+            result += if (from == 0 && to == text.length) piece else piece.copy(message = text.substring(from, to)).also { if (from > 0) it.continuation = true }
         }
         return result
     }

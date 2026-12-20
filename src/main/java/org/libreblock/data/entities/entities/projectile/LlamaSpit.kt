@@ -17,6 +17,7 @@ import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.projectile.ProjectileMotion.inWater
+import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -25,7 +26,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 
 class LlamaSpit(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Projectile(session, entityType, data, position, rotation) {
     private fun touchesAir(aabb: AABB): Boolean {
-        for (position in aabb.positions()) if (session.world[position] == null) return true
+        for (position in aabb.positions()) if (session.world[position].isAir()) return true
         return false
     }
 

@@ -16,7 +16,7 @@ package org.libreblock.data.registries.item.behavior
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.blocks.flags.FaceShape
 import org.libreblock.data.registries.blocks.state.BlockState
-import org.libreblock.data.registries.blocks.types.air.AirBlock
+import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.behavior.BlockPredicates.inside
 import org.libreblock.data.registries.item.behavior.BlockPredicates.isIn
@@ -58,8 +58,6 @@ object BoneMealBehavior {
         return state?.stateFlags?.isFaceSturdy(face) == true && fullWater(level[position + face])
     }
 
-    fun isAir(state: BlockState?) = state == null || state.block is AirBlock
-
     fun isWater(state: BlockState?) = state?.block?.identifier == WATER
 
     /** A water block of fluid amount 8: `level` 0 or 8 to 15 (statement 12.2). */
@@ -75,30 +73,30 @@ object BoneMealBehavior {
         val path = state.path() ?: return false
         val above = position + Directions.UP
         val below = position + Directions.DOWN
-        fun airInside(at: BlockPosition) = isAir(level[at]) && level.inside(at.y)
+        fun airInside(at: BlockPosition) = level[at].isAir() && level.inside(at.y)
         return when (path) {
             in NEVER -> false
             in ALWAYS -> true
             in AGES -> state.int("age") < AGES[path]!!
             "mangrove_propagule" -> !state.bool("hanging") || state.int("age") != 4
-            "mangrove_leaves" -> isAir(level[below])
+            "mangrove_leaves" -> level[below].isAir()
             "rooted_dirt", "weeping_vines" -> airInside(below)
             "grass_block", "crimson_nylium", "warped_nylium", "bamboo_sapling", "twisting_vines" -> airInside(above)
-            "moss_block", "pale_moss_block" -> isAir(level[above])
+            "moss_block", "pale_moss_block" -> level[above].isAir()
             "short_grass", "fern" -> level.isIn(SUPPORTS_VEGETATION, level[below]) && airInside(above)
-            "bush", "red_shrub", "firefly_bush" -> HORIZONTAL.any { isAir(level[position + it]) && level.isIn(SUPPORTS_VEGETATION, level[position + it + Directions.DOWN]) }
-            "tall_dry_grass" -> HORIZONTAL.any { isAir(level[position + it]) && level.isIn(SUPPORTS_DRY_VEGETATION, level[position + it + Directions.DOWN]) }
+            "bush", "red_shrub", "firefly_bush" -> HORIZONTAL.any { level[position + it].isAir() && level.isIn(SUPPORTS_VEGETATION, level[position + it + Directions.DOWN]) }
+            "tall_dry_grass" -> HORIZONTAL.any { level[position + it].isAir() && level.isIn(SUPPORTS_DRY_VEGETATION, level[position + it + Directions.DOWN]) }
             "pumpkin_stem", "melon_stem" -> state.int("age") != 7
             "cave_vines", "cave_vines_plant" -> !state.bool("berries")
             "crimson_fungus", "warped_fungus" -> level[below].path() == path.replace("fungus", "nylium") && level.inside(above.y)
-            "netherrack" -> (isAir(level[above]) || level[above]?.stateFlags?.sky == true) && cube(position).any { level.isIn(NYLIUM, level[it]) }
+            "netherrack" -> (level[above].isAir() || level[above]?.stateFlags?.sky == true) && cube(position).any { level.isIn(NYLIUM, level[it]) }
             "seagrass" -> isWater(level[above])
             "sea_pickle" -> state.bool("waterlogged") && level.isIn(CORAL_BLOCKS, level[below])
             "kelp" -> isWater(level[above]) && level.inside(above.y)
             "kelp_plant" -> head(level, position, "kelp_plant", "kelp", Directions.UP)
             "twisting_vines_plant" -> head(level, position, "twisting_vines_plant", "twisting_vines", Directions.UP)
             "weeping_vines_plant" -> head(level, position, "weeping_vines_plant", "weeping_vines", Directions.DOWN)
-            "big_dripleaf" -> level.inside(above.y) && level[above].let { isAir(it) || isWater(it) || it.path() == "small_dripleaf" }
+            "big_dripleaf" -> level.inside(above.y) && level[above].let { it.isAir() || isWater(it) || it.path() == "small_dripleaf" }
             "big_dripleaf_stem" -> head(level, position, "big_dripleaf_stem", "big_dripleaf", Directions.UP)
             "small_dripleaf" -> if (state.value("half") == "lower") level[above].let { it.path() == "small_dripleaf" && it!!.value("half") == "upper" } else level[below].let { it.path() == "small_dripleaf" && it!!.value("half") == "lower" }
             "pitcher_crop" -> pitcher(level, position, state)
@@ -135,7 +133,7 @@ object BoneMealBehavior {
         if (age >= 4 || level.rawLight(lower) < PITCHER_LIGHT) return false
         val above = lower + Directions.UP
         if (!level.inside(above.y)) return false
-        return age + 1 < 3 || level[above].let { isAir(it) || it.path() == "pitcher_crop" }
+        return age + 1 < 3 || level[above].let { it.isAir() || it.path() == "pitcher_crop" }
     }
 
     private fun bamboo(level: BlockPredicates.Level, position: BlockPosition): Boolean {
@@ -151,7 +149,7 @@ object BoneMealBehavior {
         val top = BlockPosition(position.x, position.y + above, position.z)
         if (level[top]!!.int("stage") == 1) return false
         val free = top + Directions.UP
-        return level.inside(free.y) && isAir(level[free])
+        return level.inside(free.y) && level[free].isAir()
     }
 
     /** Attachable from [position] toward [direction]: the neighbour's support or empty-context collision face toward us is full. */
@@ -165,7 +163,7 @@ object BoneMealBehavior {
         fun has(state: BlockState?, face: Directions) = state?.bool(face.name.lowercase()) == true
         fun passes(at: BlockPosition, face: Directions): Boolean {
             val target = level[at]
-            val placeable = isAir(target) || target.path() == "glow_lichen" || (isWater(target) && target!!.value("level") == "0")
+            val placeable = target.isAir() || target.path() == "glow_lichen" || (isWater(target) && target.value("level") == "0")
             return placeable && !(target.path() == "glow_lichen" && has(target, face)) && attachable(level, at, face)
         }
         for (face in Directions.VALUES) {

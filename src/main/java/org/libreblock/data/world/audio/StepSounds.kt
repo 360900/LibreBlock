@@ -20,6 +20,7 @@ import org.libreblock.data.entities.EntityEffects.localSound
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.sound.BlockSoundSet
 import org.libreblock.data.world.positions.BlockPosition
@@ -151,7 +152,7 @@ class StepSounds(
         private const val CHIME_SPACING = 20
         private const val STRIDER_ADVANCE = 0.6f
 
-        fun isAir(state: BlockState?) = state == null || state.block.base.air
+        fun isAir(state: BlockState?) = state.isAir()
 
         fun swimVolume(velocity: Vec3d) = minOf(1.0f, sqrt(velocity.x * velocity.x * HORIZONTAL + velocity.y * velocity.y + velocity.z * velocity.z * HORIZONTAL).toFloat() * 0.35f)
     }

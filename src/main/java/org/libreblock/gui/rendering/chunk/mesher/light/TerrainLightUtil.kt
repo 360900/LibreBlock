@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.chunk.mesher.light
 
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import java.util.concurrent.ConcurrentHashMap
 
@@ -49,12 +50,12 @@ object TerrainLightUtil {
     }
 
     fun isFullCollision(state: BlockState?): Boolean {
-        if (state == null) return false
+        if (state.isAir()) return false
         return state.stateFlags?.full ?: (BlockStateFlags.FULL_COLLISION in state.flags)
     }
 
     fun isSolidRender(state: BlockState?): Boolean {
-        if (state == null) return false
+        if (state.isAir()) return false
         return state.stateFlags?.solid ?: (BlockStateFlags.FULL_OPAQUE in state.flags)
     }
 
@@ -64,7 +65,8 @@ object TerrainLightUtil {
     }
 
     fun shade(state: BlockState?): Float {
-        val block = state?.block?.identifier ?: return NO_SHADE
+        if (state.isAir()) return NO_SHADE
+        val block = state.block.identifier
         if (block in NO_SHADE_BLOCKS) return NO_SHADE
         if (block in FULL_SHADE_BLOCKS) return FULL_SHADE
         if (block == SNOW) return SNOW_SHADES.getOrPut(state) { if (property(state, "layers") == "8") FULL_SHADE else NO_SHADE }

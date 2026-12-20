@@ -19,8 +19,10 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.registries.blocks.TestBlocks
+import org.libreblock.data.registries.blocks.base.BlockBase
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.formatting.color.RGBArray
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
@@ -144,6 +146,27 @@ class TransientBlockRendererTest {
         }
     }
 
+    fun `air variants are not drawn even with a model`() {
+        val setup = setup()
+        try {
+            val model = Model(translucent = false)
+            val block = object : TestBlocks.TestBlock(minecraft("cave_air")) {
+                override val base get() = AIR_BASE
+            }
+            val state = block.states.default
+            state.model = model
+            TransientBlocks.of(setup.context).add(BlockPosition(1, 2, 3), state, 0L)
+            setup.renderer.prepareDrawAsync()
+            setup.draw()
+
+            assertEquals(model.builds, emptyList<Long>())
+            assertEquals(setup.draws, 0)
+            assertEquals(setup.meshes(), 0)
+        } finally {
+            BlockEntityRenderSystem.unload(setup.context)
+        }
+    }
+
     fun `expired entries are not drawn and their meshes are freed`() {
         val setup = setup()
         try {
@@ -162,5 +185,9 @@ class TransientBlockRendererTest {
         } finally {
             BlockEntityRenderSystem.unload(setup.context)
         }
+    }
+
+    private companion object {
+        val AIR_BASE = BlockBase(air = true)
     }
 }

@@ -26,6 +26,7 @@ import org.libreblock.data.entities.entities.vehicle.Minecart
 import org.libreblock.data.entities.entities.vehicle.SpawnerMinecart
 import org.libreblock.data.entities.entities.vehicle.TNTMinecart
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.positions.BlockPosition
@@ -98,7 +99,7 @@ class MinecartRenderer(renderer: EntitiesRenderer, entity: AbstractMinecart) : M
 
     private fun displayBlock(): BlockState? {
         val state = entity.blockId ?: return null
-        if (state.block.identifier == AIR) return null
+        if (state.isAir()) return null
         return state
     }
 
@@ -120,7 +121,6 @@ class MinecartRenderer(renderer: EntitiesRenderer, entity: AbstractMinecart) : M
         const val LIFT = 0.375f
         const val END_DISTANCE = 0.3
         const val PITCH_FACTOR = 73.0
-        private val AIR = minecraft("air")
         private val RAILS = minecraft("rails")
 
         val MESH = EntityMesh.mesh(64, 32) {

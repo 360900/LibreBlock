@@ -25,6 +25,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.TextVisit
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
@@ -41,18 +42,14 @@ data class EntityHoverEvent(
 ) : HoverEvent {
     private var popper: TextPopper? = null
 
-    /** Advanced tooltip lines: name, entity type and UUID (spec rendering/text statement 50). */
+    /** Advanced tooltip lines: name when present, entity type and UUID, each line within its own piece budget; a dynamic name follows its language or key binding. */
     fun tooltip(translator: Translator?): ChatComponent {
-        val lines = BaseComponent()
-        name?.let { lines += it }
-        type?.let {
-            if (lines.parts.isNotEmpty()) lines += TextComponent("\n")
+        val type = type?.let {
             val type = translator?.forceTranslate(it.translation("entity")) ?: TextComponent(it.translation("entity").toString())
-            lines += translator?.forceTranslate(TYPE, type) ?: TextComponent(type.message)
+            translator?.forceTranslate(TYPE, type) ?: TextComponent(type.message)
         }
-        if (lines.parts.isNotEmpty()) lines += TextComponent("\n")
-        lines += TextComponent(uuid.toString())
-        return lines
+        val lines = listOfNotNull(name, type, TextComponent(uuid.toString()))
+        return BaseComponent.dynamic({ lines.map { it.message } }) { BaseComponent(TextVisit.lines(lines)) }
     }
 
     override fun serialize(json: Boolean): JsonObject {

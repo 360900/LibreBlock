@@ -72,7 +72,8 @@ object ChatWrapper {
                 val owner = owners[index]
                 var stop = index
                 while (stop < end && owners[stop] == owner) stop++
-                line += if (pieces[owner] is ObjectComponent) pieces[owner] else pieces[owner].copy(message = String(chars.subList(index, stop).toCharArray())).also { it.insertion = pieces[owner].insertion; it.font = pieces[owner].font }
+                val fragment = index > 0 && owners[index - 1] == owner
+                line += if (pieces[owner] is ObjectComponent) pieces[owner] else pieces[owner].copy(message = String(chars.subList(index, stop).toCharArray())).also { it.insertion = pieces[owner].insertion; it.font = pieces[owner].font; if (fragment) it.continuation = true }
                 index = stop
             }
             lines += Line(line, indent)

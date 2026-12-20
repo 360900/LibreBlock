@@ -127,9 +127,10 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
 
     override fun getRestitution(state: BlockState?, landing: Boolean, before: Double): Double {
         val bounciness = entity.attributes[MinecraftAttributes.BOUNCINESS]
-        if (state == null) return if (entity.isSneaking) 0.0 else bounciness
-        if (!landing) return bounciness
-        if (-before <= getEffectiveGravity(before) || entity.isSneaking || state.isIn(entity.session.tags, SUPPRESSES_BOUNCE)) return 0.0
+        if (!landing) return if (state == null && entity.isSneaking) 0.0 else bounciness
+        if (-before <= getEffectiveGravity(before) || entity.isSneaking) return 0.0
+        if (state == null) return bounciness
+        if (state.isIn(entity.session.tags, SUPPRESSES_BOUNCE)) return 0.0
         return maxOf(bounciness, state.block.base.bounce.toDouble())
     }
 

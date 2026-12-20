@@ -157,7 +157,7 @@ open class TextComponent(
         hoverEvent = hoverEvent,
         shadowColor = shadowColor,
         insertion = insertion,
-    )
+    ).also { it.continuation = continuation }
 
     override val length: Int
         get() = message.length
@@ -181,7 +181,7 @@ open class TextComponent(
     }
 
     override fun copy(): ChatComponent {
-        return TextComponent(message, color, formatting.copy(), font, clickEvent, hoverEvent, shadowColor, insertion).also { it.raw = raw; it.rawParent = rawParent; it.continuation = continuation }
+        return copy(message = message, formatting = formatting.copy()).also { it.raw = raw; it.rawParent = rawParent }
     }
 
     override fun hashCode(): Int {

@@ -53,16 +53,22 @@ object ChatText {
             val raw = (part as? TextComponent)?.raw
             if (replaced && raw == "") continue
             replaced = raw != null && PREFIX in raw
-            parts += withoutColors(part)
+            val stripped = withoutColors(part)
+            if (part is TextComponent && stripped is BaseComponent) parts += stripped.parts else parts += stripped
         }
         return BaseComponent(parts)
     }
 
+    /** The piece read again without its color codes; its first piece keeps the budget slot sharing of [text]. */
     private fun strip(text: TextComponent): ChatComponent {
         val raw = text.raw ?: return text
         if (PREFIX !in raw) return text
         val stripped = stripColors(raw)
-        return LegacyComponentReader.parse(text.rawParent, stripped, restricted = true, links = false).apply { if (this is TextComponent) this.raw = stripped }
+        val result = LegacyComponentReader.parse(text.rawParent, stripped, restricted = true, links = false)
+        if (result is TextComponent) result.raw = stripped
+        val first = (if (result is BaseComponent) result.parts.firstOrNull() else result) as? TextComponent
+        if (text.continuation) first?.continuation = true
+        return result
     }
 
     /** Strips each section sign with the code unit after it and replaces lone surrogates (statement 9). */

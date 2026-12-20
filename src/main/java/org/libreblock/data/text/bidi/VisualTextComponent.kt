@@ -37,5 +37,5 @@ class VisualTextComponent(
     val rightToLeft: Boolean = false,
 ) : TextComponent(message, color, formatting, font, clickEvent, hoverEvent, shadowColor, insertion) {
 
-    override fun copy(message: Any?, color: RGBAColor?, formatting: BitEnumSet<FormattingCodes>, clickEvent: ClickEvent?, hoverEvent: HoverEvent?, font: ResourceLocation?) = VisualTextComponent(message, color, formatting, font, clickEvent, hoverEvent, shadowColor, insertion, rightToLeft)
+    override fun copy(message: Any?, color: RGBAColor?, formatting: BitEnumSet<FormattingCodes>, clickEvent: ClickEvent?, hoverEvent: HoverEvent?, font: ResourceLocation?) = VisualTextComponent(message, color, formatting, font, clickEvent, hoverEvent, shadowColor, insertion, rightToLeft).also { it.continuation = continuation }
 }

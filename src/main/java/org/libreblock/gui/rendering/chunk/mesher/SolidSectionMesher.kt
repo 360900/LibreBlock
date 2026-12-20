@@ -27,6 +27,7 @@ import org.libreblock.data.entities.block.BlockEntityRenderGate
 import org.libreblock.data.registries.blocks.flags.StateFlags
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
 import org.libreblock.data.registries.fluid.FluidStates.fluidContent
 import org.libreblock.data.registries.blocks.types.properties.offset.OffsetBlock
@@ -114,6 +115,7 @@ class SolidSectionMesher(
                 for (x in min.x..max.x) {
                     val inSection = InSectionPosition(x, y, z)
                     val state = blocks[inSection] ?: continue
+                    if (state.isAir()) continue
                     val position = offset + inSection
                     if (!state.fluidContent.empty) fluids.mesh(inSection, state, position)
                     if (state.block is FluidBlock) {

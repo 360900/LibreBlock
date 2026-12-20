@@ -15,8 +15,11 @@ package org.libreblock.data.text.events.hover
 
 import de.bixilon.kutil.uuid.UUIDUtil.toUUID
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.EmptyComponent
 import org.libreblock.data.text.TextComponent
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class EntityHoverEventTest {
@@ -59,5 +62,15 @@ class EntityHoverEventTest {
 
         assertEquals(EntityHoverEvent("0000007b-0000-01c8-0000-031500000141".toUUID(), minecraft("player"), name = TextComponent("abc")), event)
         assertEquals(EntityHoverEvent("24f0d4a2-1787-4761-aeef-39c90824e746".toUUID(), minecraft("player"), name = TextComponent("abc")), EntityHoverEvent.build(data + ("uuid" to "24f0d4a2-1787-4761-aeef-39c90824e746"), false))
+    }
+
+    @Test
+    fun `an empty name keeps its tooltip line`() {
+        val uuid = "0d2dc333-f629-4b59-bdf9-074f58b99c06".toUUID()
+        val empty = EntityHoverEvent(uuid, minecraft("pig"), EmptyComponent).tooltip(null).message
+        val blank = EntityHoverEvent(uuid, minecraft("pig"), TextComponent("")).tooltip(null).message
+        assertTrue(empty.startsWith("\n"))
+        assertEquals(empty, blank)
+        assertFalse(EntityHoverEvent(uuid, minecraft("pig"), null).tooltip(null).message.startsWith("\n"))
     }
 }

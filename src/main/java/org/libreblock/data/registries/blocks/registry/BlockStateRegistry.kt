@@ -17,7 +17,6 @@ import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.exception.Broken
 import de.bixilon.kutil.json.JsonObject
 import org.libreblock.data.registries.blocks.state.BlockState
-import org.libreblock.data.registries.blocks.types.air.AirBlock
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.registry.AbstractRegistry
@@ -65,13 +64,7 @@ class BlockStateRegistry : AbstractRegistry<BlockState?> {
 
     override fun getOrNull(id: Int): BlockState? {
         if (id == ProtocolDefinition.AIR_ID) return null
-        val state = forceGet(id) ?: return null
-
-        @Suppress("DEPRECATION")
-        if (state.block is AirBlock) {
-            return null
-        }
-        return state
+        return forceGet(id)
     }
 
     override fun contains(id: Int): Boolean {

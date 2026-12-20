@@ -34,6 +34,7 @@ import org.libreblock.data.registries.blocks.shapes.ShapeContext
 import org.libreblock.data.registries.blocks.shapes.shapeProperties
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.blocks.types.properties.offset.RandomOffsetBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.outline.OutlinedBlock
@@ -115,7 +116,7 @@ object LevelEventHandler {
     private val DOWN_SPELEOTHEMS = setOf(minecraft("icicle"), minecraft("pointed_dripstone"), minecraft("sulfur_spike"))
     val NO_TERRAIN = setOf(minecraft("fire"), minecraft("soul_fire"), minecraft("barrier"), minecraft("structure_void"))
     val INVISIBLE_RENDER = setOf(
-        minecraft("air"), minecraft("cave_air"), minecraft("void_air"), minecraft("barrier"), minecraft("bubble_column"),
+        minecraft("barrier"), minecraft("bubble_column"),
         minecraft("end_gateway"), minecraft("end_portal"), minecraft("light"), minecraft("water"), minecraft("lava"),
         minecraft("structure_void"), minecraft("moving_piston"),
     )
@@ -459,7 +460,7 @@ object LevelEventHandler {
             val x = origin.x + 0.5 - 3.0 + 6.0 * random.nextDouble()
             val y = origin.y + random.nextDouble()
             val z = origin.z + 0.5 - 3.0 + 6.0 * random.nextDouble()
-            if (session.world[BlockPosition(floor(x).toInt(), floor(y).toInt() - 1, floor(z).toInt())] == null) return@repeat
+            if (session.world[BlockPosition(floor(x).toInt(), floor(y).toInt() - 1, floor(z).toInt())].isAir()) return@repeat
             insert(session, type, Vec3d(x, y, z), MVec3d(0.02 * gx, 0.02 * gy, 0.02 * gz))
         }
     }
@@ -468,7 +469,7 @@ object LevelEventHandler {
         if (count <= 0) return
         val type = type(session, HAPPY_VILLAGER) ?: return
         val state = session.world[origin]
-        val height = if (state == null) 1.0 else maxY(session, origin, state)
+        val height = if (state.isAir()) 1.0 else maxY(session, origin, state)
         val random = session.world.random
         repeat(count) {
             val gx = random.nextGaussian()
@@ -485,7 +486,7 @@ object LevelEventHandler {
         if (data <= 0) return
         val type = type(session, HAPPY_VILLAGER) ?: return
         val state = session.world[position]
-        val height = if (state == null) 1.0 else maxY(session, position, state)
+        val height = if (state.isAir()) 1.0 else maxY(session, position, state)
         val random = session.world.random
         repeat(data) {
             val gx = random.nextGaussian()
@@ -517,6 +518,7 @@ object LevelEventHandler {
 
     private fun blockDestroyed(session: PlaySession, position: BlockPosition, data: Int, sound: Boolean) {
         val state = session.registries.blockState.getOrNull(data) ?: return
+        if (state.isAir()) return
         if (sound) BlockSoundSet.of(session.registries, state).destroy()?.let { playSound(session, it.sound, SoundCategories.BLOCK, position.center, it.volume, it.pitch) }
         destroyParticles(session, position, state)
     }
@@ -615,7 +617,7 @@ object LevelEventHandler {
     }
 
     private fun dustPillar(session: PlaySession, position: BlockPosition, data: Int) {
-        val state = session.world[position]
+        val state = session.world[position]?.takeUnless { it.isAir() }
         val type = type(session, DUST_PILLAR) ?: return
         if (data <= 0) return
         val count = data.toFloat()
@@ -687,6 +689,7 @@ object LevelEventHandler {
 
     private fun blockBreakFaces(session: PlaySession, position: BlockPosition, data: Int, event: Int) {
         val state = session.world[position] ?: return
+        if (state.isAir()) return
         val direction = Directions.VALUES[data.coerceIn(0, 5)]
         if (event == 2020) BlockSoundSet.of(session.registries, state).hit()?.let { session.world.audio?.playLevel(it.sound, position.center, SoundCategories.BLOCK, it.volume, it.pitch) }
         terrainFace(session, position, state, direction, true)
@@ -694,7 +697,7 @@ object LevelEventHandler {
 
     /** The single terrain particle of levels events 2019 and 2020 and of the local breaking start, spec `rendering/particles` rule 7. */
     fun terrainFace(session: PlaySession, position: BlockPosition, state: BlockState, direction: Directions, event: Boolean = false) {
-        if (state.block.identifier in INVISIBLE_RENDER || state.block.identifier in NO_TERRAIN) return
+        if (state.isAir() || state.block.identifier in INVISIBLE_RENDER || state.block.identifier in NO_TERRAIN) return
         val boxes = boxes(outline(session, position, state))
         if (boxes.isEmpty()) {
             if (event) throw IllegalStateException("Cannot spawn level event block particles: empty shape at $position")
@@ -1058,7 +1061,7 @@ object LevelEventHandler {
     }
 
     private fun destroyParticles(session: PlaySession, position: BlockPosition, state: BlockState) {
-        if (state.block.identifier in NO_TERRAIN) return
+        if (state.isAir() || state.block.identifier in NO_TERRAIN) return
         val type = type(session, minecraft("block")) ?: return
         val boxes = boxes(outline(session, position, state))
         for (box in unionBoxes(boxes)) {

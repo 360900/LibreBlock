@@ -17,6 +17,7 @@ import de.bixilon.kutil.bit.set.ArrayBitSet
 import de.bixilon.kutil.concurrent.lock.Lock
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.data.world.chunk.ChunkSection
 import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.data.world.container.SectionDataProvider
@@ -49,6 +50,8 @@ class BlockSectionDataProvider(
 
     override fun wrap(data: Array<BlockState?>) = PalettedArray.of(data)
 
+    override fun isPresent(value: BlockState?) = !value.isAir()
+
     /** Sent counts are authoritative: a non-air count of 0 hides the container for every lookup. [invalid] are direct entries that are no state. */
     fun overrideCounts(nonAir: Int, fluid: Int, invalid: BitSet? = null) {
         emptyOverride = nonAir == 0
@@ -61,15 +64,15 @@ class BlockSectionDataProvider(
     override val keepsContent get() = true
 
     override operator fun get(position: InSectionPosition): BlockState? {
-        if (emptyOverride) return null
+        if (emptyOverride || isEmpty) return null
         if (invalid?.get(position.index) == true) throw IllegalStateException("Unknown block state at $position")
         return super.get(position)
     }
 
-    /** Placing reads the old entry, so an invalid one fails, unless air is placed into a section that only has air. */
+    /** Placing reads the old entry, so an invalid one fails. Air placed into a section without non-air blocks is skipped and reads nothing. */
     override fun set(position: InSectionPosition, value: BlockState?): BlockState? {
+        if (isEmpty && value.isAir()) return null
         if (invalid?.get(position.index) == true) {
-            if (emptyOverride && value == null) return null
             throw IllegalStateException("Unknown block state at $position")
         }
         return super.set(position, value)
@@ -91,6 +94,7 @@ class BlockSectionDataProvider(
         var opaque = 0
         for (index in 0 until ChunkSize.BLOCKS_PER_SECTION) {
             val state = data[index] ?: continue
+            if (state.isAir()) continue
             val flags = state.flags
 
             if (BlockStateFlags.FLUID in flags) fluid++
@@ -169,28 +173,31 @@ class BlockSectionDataProvider(
     }
 
     override fun unsafeSet(position: InSectionPosition, value: BlockState?): BlockState? {
+        if (isEmpty && value.isAir()) return null
         if (emptyOverride) {
-            if (value == null) return null
+            val hiddenCount = count
             val fluid = fluidCount
             val previous = super.unsafeSet(position, value)
-            if (previous == null) {
+            if (isPresent(value) && !isPresent(previous)) {
                 emptyOverride = false
                 recalculate()
                 setCount(1)
+            } else {
+                setCount(hiddenCount)
             }
             fluidCount = fluid + (if (value.isFluid()) 1 else 0) - (if (previous.isFluid()) 1 else 0)
             return previous
         }
         val nonAir = count
         val previous = super.unsafeSet(position, value)
-        setCount(nonAir + (if (value != null) 1 else 0) - (if (previous != null) 1 else 0))
+        setCount(nonAir + (if (isPresent(value)) 1 else 0) - (if (isPresent(previous)) 1 else 0))
 
         updateFluidCounter(previous, value)
         updateEntitiesCounter(previous, value)
         updateLuminant(previous, value)
         updateFullOpaque(position, previous, value)
 
-        if (count == 0) {
+        if (count == 0 && nonAir != 0) {
             val fluid = fluidCount
             emptyOverride = true
             recalculate()

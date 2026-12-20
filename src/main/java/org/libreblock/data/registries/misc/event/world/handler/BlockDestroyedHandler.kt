@@ -18,6 +18,7 @@ import de.bixilon.kutil.collections.iterator.EmptyIterator
 import de.bixilon.kutil.collections.iterator.SingleIterator
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.data.registries.blocks.types.properties.shape.outline.OutlinedBlock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.misc.event.world.WorldEventHandler
@@ -42,6 +43,7 @@ object BlockDestroyedHandler : WorldEventHandler {
     }
 
     fun handleDestroy(session: PlaySession, position: BlockPosition, state: BlockState) {
+        if (state.isAir()) return
         BlockSoundSet.of(session.registries, state).destroy()?.let { session.world.audio?.play(it.sound, position, it.volume, it.pitch) }
 
         addBlockBreakParticles(session, position, state)
@@ -50,6 +52,7 @@ object BlockDestroyedHandler : WorldEventHandler {
     /** Destroy particles only, for the level event that carries a block state id without a sound. */
     fun handleParticles(session: PlaySession, position: BlockPosition, data: Int) {
         val state = session.registries.blockState.getOrNull(data) ?: return
+        if (state.isAir()) return
         addBlockBreakParticles(session, position, state)
     }
 

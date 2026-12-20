@@ -23,7 +23,7 @@ import org.libreblock.data.registries.blocks.shapes.BlockShapes
 import org.libreblock.data.registries.blocks.shapes.shapeProperties
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
-import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.misc.event.world.LevelEventHandler
 import org.libreblock.data.registries.particle.ParticleType
@@ -77,7 +77,6 @@ class AmbientEmit(
     fun inTag(state: BlockState?, tag: ResourceLocation) = inTag(session, state, tag)
 
     companion object {
-        private val AIR = setOf(minecraft("air"), minecraft("cave_air"), minecraft("void_air"))
         private val FACES = arrayOf("down", "up", "north", "south", "west", "east")
 
         fun state(session: PlaySession, position: BlockPosition): BlockState? {
@@ -85,15 +84,13 @@ class AmbientEmit(
             return session.world[position]
         }
 
-        fun air(state: BlockState?) = state == null || state.block.identifier in AIR
-
         fun fluid(state: BlockState?): FluidContent = state?.stateFlags?.fluid ?: FluidContent.EMPTY
 
-        fun solidRender(state: BlockState?) = state != null && (state.stateFlags?.solid ?: (BlockStateFlags.FULL_OPAQUE in state.flags))
+        fun solidRender(state: BlockState?) = !state.isAir() && (state.stateFlags?.solid ?: (BlockStateFlags.FULL_OPAQUE in state.flags))
 
-        fun fullCollision(state: BlockState?) = state != null && (state.stateFlags?.full ?: (BlockStateFlags.FULL_COLLISION in state.flags))
+        fun fullCollision(state: BlockState?) = !state.isAir() && (state.stateFlags?.full ?: (BlockStateFlags.FULL_COLLISION in state.flags))
 
-        fun canOcclude(state: BlockState?) = boxes(state?.stateFlags?.occlusion).isNotEmpty()
+        fun canOcclude(state: BlockState?) = !state.isAir() && boxes(state.stateFlags?.occlusion).isNotEmpty()
 
         fun boxes(shape: Shape?): List<AABB> = when (shape) {
             is AABB -> listOf(shape)
@@ -102,12 +99,12 @@ class AmbientEmit(
         }
 
         fun collision(state: BlockState?, position: BlockPosition): List<AABB> {
-            if (state == null) return emptyList()
+            if (state.isAir()) return emptyList()
             return boxes(BlockShapes[state.block.identifier]?.collision(state.shapeProperties(), position) ?: state.stateFlags?.collision)
         }
 
         fun outline(state: BlockState?, position: BlockPosition): List<AABB> {
-            if (state == null) return emptyList()
+            if (state.isAir()) return emptyList()
             return boxes(BlockShapes[state.block.identifier]?.outline(state.shapeProperties(), position) ?: state.stateFlags?.outline)
         }
 
@@ -115,7 +112,7 @@ class AmbientEmit(
 
         /** The support shape covers the whole face, see Notation 4. */
         fun sturdy(state: BlockState?, position: BlockPosition, face: Int): Boolean {
-            if (state == null) return false
+            if (state.isAir()) return false
             val shape = BlockShapes[state.block.identifier]?.support(state.shapeProperties(), position) ?: return false
             return FaceShape.of(shape, FACES[face]).isFull
         }

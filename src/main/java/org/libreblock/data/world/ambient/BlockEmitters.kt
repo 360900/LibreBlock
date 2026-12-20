@@ -24,7 +24,9 @@ import org.libreblock.data.registries.blocks.shapes.bool
 import org.libreblock.data.registries.blocks.shapes.int
 import org.libreblock.data.registries.blocks.shapes.str
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.blocks.state.isCanonicalAir
 import org.libreblock.data.registries.blocks.base.BlockBases
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -402,7 +404,7 @@ object BlockEmitters {
     private fun fallingDust(emit: AmbientEmit) = with(emit) {
         if (random.nextInt(16) != 0) return
         val below = neighbour(0, -1, 0)
-        val free = AmbientEmit.air(below) || inTag(below, FIRE) || below!!.block.identifier in LIQUIDS || BlockBases[below.block.identifier]?.replaceable == true
+        val free = below.isAir() || inTag(below, FIRE) || below.block.identifier in LIQUIDS || BlockBases[below.block.identifier]?.replaceable == true
         if (!free) return
         particle(FALLING_DUST, x + random.nextDouble(), y - 0.05, z + random.nextDouble()) { BlockParticleData(state, it) }
     }
@@ -416,7 +418,7 @@ object BlockEmitters {
 
     private fun AmbientEmit.exactlyAir(position: BlockPosition): Boolean {
         val state = AmbientEmit.state(session, position)
-        if (state != null) return state.block.identifier == minecraft("air")
+        if (state != null) return state.isCanonicalAir
         return session.world.isValidPosition(position) && session.world.chunks[position.chunkPosition] != null
     }
 
@@ -441,9 +443,9 @@ object BlockEmitters {
     private fun triggerColumn(emit: AmbientEmit, q: BlockPosition): Boolean {
         val s = surfaceHeight(emit, q.x, q.z, WORLD_SURFACE) - 1
         val state = { y: Int -> AmbientEmit.state(emit.session, BlockPosition(q.x, y, q.z)) }
-        if (abs(s - q.y) <= 5) return AmbientEmit.air(state(s + 1)) && emit.inTag(state(s), TRIGGERS_SAND)
+        if (abs(s - q.y) <= 5) return state(s + 1).isAir() && emit.inTag(state(s), TRIGGERS_SAND)
         for (y in q.y + 5 downTo q.y - 4) {
-            if (emit.inTag(state(y), TRIGGERS_SAND) && AmbientEmit.air(state(y + 1))) return true
+            if (emit.inTag(state(y), TRIGGERS_SAND) && state(y + 1).isAir()) return true
         }
         return false
     }
@@ -465,7 +467,7 @@ object BlockEmitters {
 
     private fun ice(emit: AmbientEmit) = with(emit) {
         if (random.nextInt(10000) != 0) return
-        if (neighbour(0, -1, 0)?.block?.identifier != minecraft("water") || !AmbientEmit.air(neighbour(0, 1, 0))) return
+        if (neighbour(0, -1, 0)?.block?.identifier != minecraft("water") || !neighbour(0, 1, 0).isAir()) return
         for (direction in HORIZONTAL) for (distance in 1..8) {
             if (!inTag(neighbour(direction.x * distance, 0, direction.z * distance), TRIGGERS_ICE)) return
         }

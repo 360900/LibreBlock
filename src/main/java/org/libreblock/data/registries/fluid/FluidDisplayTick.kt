@@ -21,6 +21,7 @@ import org.libreblock.data.registries.blocks.flags.FluidContent
 import org.libreblock.data.registries.blocks.flags.FluidKind
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.data.registries.fluid.FluidStates.fluidContent
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -47,8 +48,6 @@ object FluidDisplayTick {
     val LAVA_AMBIENT = minecraft("block.lava.ambient")
     val WHIRLPOOL_AMBIENT = minecraft("block.bubble_column.whirlpool_ambient")
     val UPWARDS_AMBIENT = minecraft("block.bubble_column.upwards_ambient")
-    private val AIR = setOf(minecraft("air"), minecraft("cave_air"), minecraft("void_air"))
-
     interface Effects {
         fun particle(type: ResourceLocation, position: Vec3d, velocity: Vec3d = Vec3d.EMPTY, options: Map<String, Any>? = null, alwaysVisible: Boolean = false)
         fun sound(sound: ResourceLocation, position: Vec3d, category: SoundCategories, volume: Float, pitch: Float)
@@ -80,7 +79,7 @@ object FluidDisplayTick {
 
             FluidKind.LAVA -> {
                 val above = blocks[0, 1, 0]
-                if (above != null && (above.block.identifier !in AIR || BlockStateFlags.FULL_OPAQUE in above.flags)) return
+                if (above != null && (!above.isAir() || BlockStateFlags.FULL_OPAQUE in above.flags)) return
                 if (random.nextInt(100) == 0) {
                     val pop = Vec3d(x + random.nextDouble(), y + 1.0, z + random.nextDouble())
                     effects.particle(LAVA, pop)

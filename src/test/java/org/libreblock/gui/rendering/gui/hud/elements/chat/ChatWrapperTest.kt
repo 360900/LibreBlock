@@ -54,6 +54,19 @@ class ChatWrapperTest {
     private fun width(line: ChatWrapper.Line) = line.pieces.sumOf { piece -> piece.message.sumOf { if (it == ' ') 4.0 else 6.0 } }.toInt()
 
     @Test
+    fun `colors off and zero advance keep every piece of a full budget`() {
+        val text = BaseComponent(List(TextVisit.MAX_PIECES) { LegacyComponentReader.parse(null, "\u00A7ca\u00A7lb") })
+        val zero = ChatWrapper.Advance { _, _ -> 0.0f }
+        for (source in listOf(text, ChatText.withoutColors(text))) {
+            val line = ChatWrapper.wrap(source, 10, zero).single()
+            assertEquals("ab".repeat(TextVisit.MAX_PIECES), TextVisit.styledText(line.component()))
+        }
+        val stripped = ChatText.withoutColors(text)
+        assertEquals("ab".repeat(TextVisit.MAX_PIECES), TextVisit.styledText(stripped))
+        assertTrue(TextVisit.styledPieces(stripped).none { FormattingCodes.BOLD in it.formatting })
+    }
+
+    @Test
     fun `wrap widths`() {
         assertEquals(320, ChatLayout.wrapWidth(320.0f, 1.0f, null))
         assertEquals(305, ChatLayout.wrapWidth(320.0f, 1.0f, ChatTag.MODIFIED))

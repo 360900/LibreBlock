@@ -18,6 +18,7 @@ import org.libreblock.data.registries.blocks.flags.StateFlags
 import org.libreblock.data.registries.blocks.shapes.BlockShapes
 import org.libreblock.data.registries.blocks.shapes.shapeProperties
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.data.registries.blocks.types.properties.shape.outline.OutlinedBlock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.aabb.AABB
@@ -33,7 +34,7 @@ object EntityShadowPieces {
     const val WORLD_LIMIT = 30000000
 
     /** B5.1: the blocks with the invisible render shape. */
-    val INVISIBLE = setOf("air", "cave_air", "void_air", "water", "lava", "bubble_column", "barrier", "light", "structure_void", "moving_piston", "end_portal", "end_gateway").map { minecraft(it) }.toSet()
+    val INVISIBLE = setOf("water", "lava", "bubble_column", "barrier", "light", "structure_void", "moving_piston", "end_portal", "end_gateway").map { minecraft(it) }.toSet()
 
     /** One piece: its cell, alpha and the bounds of the outline shape of the block below, in block-local coordinates. */
     class Piece(val x: Int, val y: Int, val z: Int, val alpha: Float, val bounds: AABB) {
@@ -81,7 +82,7 @@ object EntityShadowPieces {
     /** B5.1, B5.3 and B5.4 in [world]: the outline bounds of the block at [position], null when it takes no piece. */
     fun floor(world: World, position: BlockPosition): AABB? {
         val state = world[position] ?: return null
-        if (state.block.identifier in INVISIBLE || BlockStateFlags.FULL_COLLISION !in state.flags) return null
+        if (state.isAir() || state.block.identifier in INVISIBLE || BlockStateFlags.FULL_COLLISION !in state.flags) return null
         val outline = BlockShapes[state.block.identifier]?.outline(state.shapeProperties(), position) ?: (state.block as? OutlinedBlock)?.getOutlineShape(state)
         return StateFlags.bounds(outline)
     }

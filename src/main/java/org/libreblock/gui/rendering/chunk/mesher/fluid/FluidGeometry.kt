@@ -18,6 +18,7 @@ import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.blocks.flags.FluidContent
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.data.registries.dimension.CardinalLight
 import org.libreblock.data.registries.fluid.FluidFlow
 import org.libreblock.data.registries.fluid.FluidStates.fluidContent
@@ -110,7 +111,7 @@ class FluidGeometry {
         var back = false
         for (dx in -1..1) for (dz in -1..1) {
             val state = blocks[dx, 1, dz]
-            if (!content.sameFluid(state.fluidContent) && (state == null || BlockStateFlags.FULL_OPAQUE !in state.flags)) back = true
+            if (!content.sameFluid(state.fluidContent) && (state.isAir() || BlockStateFlags.FULL_OPAQUE !in state.flags)) back = true
         }
         quads.quad(Directions.UP, sprite, positions, uv, back)
     }

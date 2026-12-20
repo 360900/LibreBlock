@@ -15,8 +15,8 @@ package org.libreblock.data.registries.blocks.registry.codec
 
 import org.libreblock.data.registries.blocks.properties.BlockProperty
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.state.isCanonicalAir
 import org.libreblock.data.registries.blocks.state.manager.PropertyStateManager
-import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.util.KUtil.toResourceLocation
 
@@ -34,7 +34,7 @@ object BlockStateDataCodec {
             else -> null
         } ?: throw IllegalArgumentException("Not a block state: $data")
         val block = registries.block.getOrDefault(id.toResourceLocation()) ?: throw IllegalArgumentException("Unknown block: $id")
-        if (block.identifier == minecraft("air")) return null
+        if (block.identifier.isCanonicalAir) return null
         val default = block.states.default
         val manager = block.states as? PropertyStateManager ?: return default
         val properties = (data as? Map<*, *>)?.get(PROPERTIES) as? Map<*, *> ?: return default

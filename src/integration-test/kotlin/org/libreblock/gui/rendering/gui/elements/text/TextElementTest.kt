@@ -17,11 +17,13 @@ import de.bixilon.kmath.vec.vec2.f.MVec2f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec4.f.Vec4f
 import org.libreblock.data.language.translate.Translator
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.TextVisit
+import org.libreblock.data.text.events.hover.EntityHoverEvent
 import org.libreblock.data.text.events.hover.HoverEvent
 import org.libreblock.data.text.events.hover.ItemHoverEvent
 import org.libreblock.data.text.formatting.FormattingCodes
@@ -87,6 +89,29 @@ class TextElementTest {
         element.forceRender(Vec2f(), consumer, null)
         assertEquals(consumer.chars.size, TextVisit.MAX_PIECES)
         assertEquals(consumer.primitives, TextVisit.MAX_PIECES * 2)
+    }
+
+    private fun renderWrapped(text: ChatComponent): DummyComponentConsumer {
+        val consumer = DummyComponentConsumer()
+        val element = TextElement(GuiRenderTestUtil.create(), text, background = null, properties = TextRenderProperties(font = consumer.Font(), shadow = false))
+        element.prefMaxSize = Vec2f(1.0E6f, -1.0f)
+        element.forceRender(Vec2f(), consumer, null)
+        return consumer
+    }
+
+    fun `wrapped lines draw every piece of a full budget`() {
+        val lines = BaseComponent(List(TextVisit.MAX_PIECES) { TextComponent(if (it < 4) "c\n" else "c") }.toMutableList<ChatComponent>())
+        assertEquals(renderWrapped(lines).chars.size, TextVisit.MAX_PIECES)
+
+        val split = BaseComponent((listOf(TextComponent("c\nc")) + List(TextVisit.MAX_PIECES - 1) { TextComponent("c") }).toMutableList<ChatComponent>())
+        assertEquals(renderWrapped(split).chars.size, TextVisit.MAX_PIECES + 1)
+    }
+
+    fun `entity tooltip draws type and uuid after a full budget name`() {
+        val name = BaseComponent(List(TextVisit.MAX_PIECES) { TextComponent("c") }.toMutableList<ChatComponent>())
+        val tooltip = EntityHoverEvent(java.util.UUID(0L, 0xABCL), minecraft("pig"), name).tooltip(null)
+        val rest = EntityHoverEvent(java.util.UUID(0L, 0xABCL), minecraft("pig"), null).tooltip(null).message
+        assertEquals(renderWrapped(tooltip).chars.size, TextVisit.MAX_PIECES + rest.count { it in 'a'..'z' })
     }
 
     fun `size empty`() {

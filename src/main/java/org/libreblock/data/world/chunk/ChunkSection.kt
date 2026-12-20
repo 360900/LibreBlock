@@ -16,7 +16,8 @@ import org.libreblock.data.Tickable
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.BlockEntityTypes
 import org.libreblock.data.registries.blocks.state.BlockState
-import org.libreblock.data.registries.blocks.types.air.AirBlock
+import org.libreblock.data.registries.blocks.state.isAir
+import org.libreblock.data.registries.blocks.state.normalizeAir
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.chunk.light.section.SectionLight
 import org.libreblock.data.world.chunk.update.block.SingleBlockUpdate
@@ -55,7 +56,7 @@ class ChunkSection(
     }
 
     fun setBlock(position: InSectionPosition, state: BlockState?, playerCaused: Boolean = false): Boolean {
-        val normalized = if (state?.block is AirBlock) null else state
+        val normalized = state.normalizeAir()
         val inChunk = InChunkPosition(position.x, this.height * ChunkSize.SECTION_HEIGHT_Y + position.y, position.z)
         val wasEmpty: Boolean
         val previous: BlockState?
@@ -65,7 +66,7 @@ class ChunkSection(
         try {
             synchronized(chunk.world.light) {
                 wasEmpty = blocks.isEmpty
-                if (wasEmpty && normalized == null) return false
+                if (wasEmpty && normalized.isAir()) return false
                 previous = blocks.set(position, normalized)
                 if (previous == normalized) return false
                 isEmpty = blocks.isEmpty

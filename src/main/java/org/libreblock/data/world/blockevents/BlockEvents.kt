@@ -29,6 +29,7 @@ import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.Instruments
 import org.libreblock.data.registries.blocks.properties.PistonTypes
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.data.registries.blocks.updates.ShapeUpdates
 import org.libreblock.data.registries.fluid.FluidStates.fluidContent
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -141,7 +142,7 @@ object BlockEvents {
     }
 
     private fun canPull(session: PlaySession, piston: BlockPosition, position: BlockPosition, facing: Directions): Boolean {
-        val state = session.world[position] ?: return false
+        val state = session.world[position].takeUnless { it.isAir() } ?: return false
         if (verdict(session, piston, position, facing.inverted, facing, false) != PushResult.MOVE) return false
         return state.path == "piston" || state.path == "sticky_piston" || BlockFlags[state.block.identifier]?.push == PushReactions.NORMAL
     }
@@ -157,7 +158,7 @@ object BlockEvents {
         val world = session.world
         val dimension = world.dimension
         if (position.y < dimension.minY || position.y > dimension.maxY || world.border.isOutside(position)) return PushResult.BLOCK
-        val state = world[position] ?: return PushResult.MOVE
+        val state = world[position].takeUnless { it.isAir() } ?: return PushResult.MOVE
         if (push == Directions.DOWN && position.y == dimension.minY || push == Directions.UP && position.y == dimension.maxY) return PushResult.BLOCK
         if (state.path == "piston" || state.path == "sticky_piston") return if (state.getOrNull(BlockProperties.PISTON_EXTENDED) == true) PushResult.BLOCK else PushResult.MOVE
         if (state.block.base.unbreakable) return PushResult.BLOCK
@@ -199,13 +200,13 @@ object BlockEvents {
         }
 
         private fun addLine(start: BlockPosition, connection: Directions): Boolean {
-            var state = session.world[start] ?: return true
+            var state = session.world[start].takeUnless { it.isAir() } ?: return true
             if (verdict(start, connection, false) != PushResult.MOVE || start == piston || start in moved) return true
             var n = 1
             if (n + moved.size > PUSH_LIMIT) return false
             while (state.sticky) {
                 val probe = start.offset(-n)
-                val probed = session.world[probe] ?: break
+                val probed = session.world[probe].takeUnless { it.isAir() } ?: break
                 if (!canStick(state, probed) || verdict(probe, direction.inverted, false) != PushResult.MOVE || probe == piston) break
                 state = probed
                 if (++n + moved.size > PUSH_LIMIT) return false
@@ -225,7 +226,7 @@ object BlockEvents {
                     for (j in 0..k + n) if (!addBranchesAt(moved[j])) return false
                     return true
                 }
-                session.world[q] ?: return true
+                if (session.world[q].isAir()) return true
                 val result = verdict(q, direction, true)
                 if (result == PushResult.BLOCK || q == piston) return false
                 if (result == PushResult.DESTROY) {
@@ -246,7 +247,7 @@ object BlockEvents {
         }
 
         private fun addBranchesAt(position: BlockPosition): Boolean {
-            val state = session.world[position] ?: return true
+            val state = session.world[position].takeUnless { it.isAir() } ?: return true
             if (!state.sticky) return true
             for (c in Directions.VALUES) {
                 if (c.axis == direction.axis) continue
@@ -291,7 +292,7 @@ object BlockEvents {
         private val BlockState.sticky get() = path == "slime_block" || path == "honey_block"
 
         private fun canStick(first: BlockState, second: BlockState?): Boolean {
-            if (second == null) return first.sticky
+            if (second.isAir()) return first.sticky
             if (first.sticky && second.sticky) return first.block == second.block
             return first.sticky || second.sticky
         }

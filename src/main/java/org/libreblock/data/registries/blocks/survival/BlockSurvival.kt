@@ -24,6 +24,7 @@ import org.libreblock.data.registries.blocks.shapes.BlockShapes
 import org.libreblock.data.registries.blocks.shapes.ShapeContext
 import org.libreblock.data.registries.blocks.shapes.shapeProperties
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.data.registries.blocks.state.manager.PropertyStateManager
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.registries.Registries
@@ -45,7 +46,6 @@ object BlockSurvival {
     private const val RIM = 2.0 / 16.0
     private val RING = listOf(FaceShape.Rect(0.0, 0.0, RIM, 1.0), FaceShape.Rect(1.0 - RIM, 0.0, 1.0, 1.0), FaceShape.Rect(0.0, 0.0, 1.0, RIM), FaceShape.Rect(0.0, 1.0 - RIM, 1.0, 1.0))
     private val HORIZONTAL = arrayOf(Directions.NORTH, Directions.EAST, Directions.SOUTH, Directions.WEST)
-    private val AIRS = setOf("air", "cave_air", "void_air")
     private val LIQUIDS = setOf("water", "lava", "bubble_column")
     private val SAPLINGS = listOf("oak", "spruce", "birch", "jungle", "acacia", "cherry", "dark_oak", "pale_oak", "poplar").map { "${it}_sapling" }
     private val DOUBLE_FLOWERS = setOf("sunflower", "lilac", "rose_bush", "peony", "tall_grass", "large_fern", "pitcher_plant")
@@ -174,8 +174,8 @@ object BlockSurvival {
             path in RAILS || path == "repeater" || path == "comparator" -> rigid(below)
             path == "redstone_wire" -> sturdy(below, Directions.UP) || b.path() == "hopper"
             path.endsWith("_door") -> if (half == "upper") b?.block == state.block else sturdy(below, Directions.UP)
-            path == "pale_moss_carpet" -> if (state.value("bottom") == "true") !air(b) else b.path() == "pale_moss_carpet" && b.value("bottom") == "true"
-            path.endsWith("_carpet") -> !air(b)
+            path == "pale_moss_carpet" -> if (state.value("bottom") == "true") !b.isAir() else b.path() == "pale_moss_carpet" && b.value("bottom") == "true"
+            path.endsWith("_carpet") -> !b.isAir()
             path == "snow" -> when {
                 has("cannot_support_snow_layer", b) -> false
                 has("support_override_snow_layer", b) -> true
@@ -226,7 +226,7 @@ object BlockSurvival {
 
     /** The fire form placeable at [position] by flint and steel or a fire charge, or null (statement 67). */
     fun fire(level: Level, position: BlockPosition): BlockState? = with(level) {
-        if (!air(this[position])) return null
+        if (!this[position].isAir()) return null
         if (has("soul_fire_base_blocks", this[position + Directions.DOWN])) return registries.block[minecraft("soul_fire")]?.states?.default
         return registries.block[minecraft("fire")]?.states?.default?.takeIf { survives(level, position, it) }
     }
@@ -302,7 +302,7 @@ object BlockSurvival {
     }
 
     private fun Level.chorusPlant(position: BlockPosition): Boolean {
-        val capped = !air(this[position + Directions.UP]) && !air(this[position + Directions.DOWN])
+        val capped = !this[position + Directions.UP].isAir() && !this[position + Directions.DOWN].isAir()
         val sides = HORIZONTAL.map { position + it }.filter { this[it].path() == "chorus_plant" }
         if (sides.isNotEmpty() && capped) return false
         if (sides.any { chorusBase(this[it + Directions.DOWN], "supports_chorus_plant") }) return true
@@ -313,7 +313,7 @@ object BlockSurvival {
         val b = this[position + Directions.DOWN]
         if (chorusBase(b, "supports_chorus_flower")) return true
         val sides = HORIZONTAL.map { this[position + it] }
-        return air(b) && sides.count { it.path() == "chorus_plant" } == 1 && sides.count { air(it) } == 3
+        return b.isAir() && sides.count { it.path() == "chorus_plant" } == 1 && sides.count { it.isAir() } == 3
     }
 
     private fun Level.chorusBase(state: BlockState?, tag: String) = state.path() == "chorus_plant" || has(tag, state)
@@ -388,8 +388,6 @@ object BlockSurvival {
     private fun Level.rigid(position: BlockPosition) = face(support(position), Directions.UP).let { face -> RING.all { face.covers(it.u1, it.v1, it.u2, it.v2) } }
 
     internal fun Level.attachable(position: BlockPosition, direction: Directions) = sturdy(position, direction) || face(collision(position), direction).isFull
-
-    internal fun air(state: BlockState?) = state == null || state.path() in AIRS
 
     internal fun BlockState?.path(): String = this?.block?.identifier?.let { if (it.namespace == "minecraft") it.path else it.toString() } ?: "air"
 

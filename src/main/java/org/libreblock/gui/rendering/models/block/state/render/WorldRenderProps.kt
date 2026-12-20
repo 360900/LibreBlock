@@ -19,6 +19,7 @@ import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.blocks.flags.StateFlags
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.chunk.mesher.light.TerrainLighting
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
@@ -63,6 +64,7 @@ class WorldRenderProps(
 
     private fun test(state: BlockState, direction: Directions): Boolean {
         val neighbour = neighbours[direction.ordinal] ?: return true
+        if (neighbour.isAir()) return true
         val flags = state.stateFlags
         val neighbourFlags = neighbour.stateFlags
         if (flags != null && neighbourFlags != null) return !StateFlags.canCull(flags, neighbourFlags, direction, cutoutLeaves, tags)

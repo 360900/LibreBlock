@@ -30,6 +30,7 @@ import org.libreblock.data.registries.blocks.flags.FluidKind
 import org.libreblock.data.registries.blocks.shapes.collision.context.SimpleCollisionContext
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -62,9 +63,9 @@ class PotentSulfurBlockEntity(session: PlaySession, position: BlockPosition, sta
         get() = state.properties.entries.firstOrNull { it.key.name == "potent_sulfur_state" }?.value?.toString()?.lowercase() ?: "dry"
 
     private fun passable(state: BlockState?, blockPosition: BlockPosition): Boolean {
-        if (state == null) return true
+        if (state.isAir()) return true
         val id = state.block.identifier
-        if (id.namespace == Namespaces.MINECRAFT && (id.path in AIR || id.path == "water")) return true
+        if (id.namespace == Namespaces.MINECRAFT && id.path == "water") return true
         if (BlockStateFlags.COLLISIONS !in state.flags) return true
         val block = state.block as? CollidableBlock ?: return true
         return block.getCollisionShape(session, pointContext, blockPosition, state, session.world.getBlockEntityOrNull(blockPosition)) == null
@@ -181,7 +182,6 @@ class PotentSulfurBlockEntity(session: PlaySession, position: BlockPosition, sta
         private val NOT_AFFECTED = minecraft("not_affected_by_geysers")
         private val ERUPTION_ACTIVE = minecraft("block.potent_sulfur.geyser_eruption_active")
         private val CONTINUOUS_ACTIVE = minecraft("block.potent_sulfur.geyser_continuous_eruption_active")
-        private val AIR = setOf("air", "cave_air", "void_air")
 
         override fun build(session: PlaySession, position: BlockPosition, state: BlockState) = PotentSulfurBlockEntity(session, position, state)
     }

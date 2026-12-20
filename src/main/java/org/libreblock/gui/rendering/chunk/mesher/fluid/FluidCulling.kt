@@ -17,6 +17,7 @@ import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.blocks.flags.FaceShape
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.blocks.state.isAir
 
 /** Fluid face occlusion, see spec `fluid/client-rendering` rules 7, 8 and 11. */
 object FluidCulling {
@@ -29,7 +30,7 @@ object FluidCulling {
 
     /** Whether [state] hides the fluid face toward [direction] of a fluid with [height] (rule 7). */
     fun occludes(direction: Directions, height: Float, state: BlockState?): Boolean {
-        if (state == null) return false
+        if (state.isAir()) return false
         val flags = state.stateFlags ?: return BlockStateFlags.FULL_OPAQUE in state.flags && (direction != Directions.UP || height == 1.0f)
         val face = flags.face(direction.inverted.ordinal)
         if (face.empty) return false

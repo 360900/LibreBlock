@@ -76,6 +76,16 @@ object TextVisit {
         }
     }
 
+    /** [lines] joined by line feeds, each line within its own budget: every piece after the first line shares the slot of the piece before it */
+    fun lines(lines: List<ChatComponent>): List<ChatComponent> {
+        val parts = ArrayList<ChatComponent>()
+        for ((index, line) in lines.withIndex()) {
+            if (index > 0) parts += TextComponent("\n").apply { continuation = true }
+            for (piece in styledPieces(line)) parts += if (index == 0 || piece is ObjectComponent) piece else piece.copy(message = piece.message).apply { continuation = true }
+        }
+        return parts
+    }
+
     private fun extract(text: ChatComponent, asStyled: Boolean): String {
         val builder = StringBuilder()
         val max = MAX_PLAIN_LENGTH

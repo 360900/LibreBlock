@@ -16,6 +16,7 @@ import org.libreblock.data.entities.block.redstone.piston.PistonBlockEntity
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.PistonTypes
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
@@ -25,7 +26,7 @@ class MovingPistonRenderer(entity: PistonBlockEntity, context: RenderContext) : 
 
     override fun draw(system: BlockEntityRenderSystem) {
         val moved = entity.movedState ?: return
-        if (moved.block.identifier.path in AIR) return
+        if (moved.isAir()) return
         val progress = BlockEntityRenderLogic.pistonProgress(entity.previousProgress, entity.progress, system.partial)
         val movement = entity.movement
         val source = entity.position - movement
@@ -61,6 +62,5 @@ class MovingPistonRenderer(entity: PistonBlockEntity, context: RenderContext) : 
 
     private companion object {
         val HEAD = org.libreblock.data.registries.identified.Namespaces.minecraft("piston_head")
-        val AIR = setOf("air", "cave_air", "void_air")
     }
 }

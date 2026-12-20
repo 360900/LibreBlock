@@ -29,6 +29,7 @@ import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.entities.animation.AnimationState
 import org.libreblock.data.entities.leash.QuadLeash
+import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -108,7 +109,7 @@ class Sniffer(session: PlaySession, entityType: EntityType, data: EntityData, po
         val forward = EntityEffects.viewVector(physics.rotation.pitch, physics.rotation.yaw)
         val head = BlockPosition((position.x + forward.x * 2.25).floor, (position.y + 0.2).floor, (position.z + forward.z * 2.25).floor)
         val below = session.world[head + Directions.DOWN] ?: return
-        if (below.block.identifier in LevelEventHandler.INVISIBLE_RENDER) return
+        if (below.isAir() || below.block.identifier in LevelEventHandler.INVISIBLE_RENDER) return
         val data = blockData(below)
         val center = Vec3d(head.x + 0.5, head.y + 0.5 + (-0.65f), head.z + 0.5)
         repeat(30) { particle(EntityEffects.BLOCK, center, data = data) }

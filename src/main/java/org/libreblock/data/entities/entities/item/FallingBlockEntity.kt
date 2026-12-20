@@ -20,7 +20,7 @@ import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.registries.blocks.state.BlockState
-import org.libreblock.data.registries.blocks.types.air.AirBlock
+import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -51,7 +51,7 @@ class FallingBlockEntity(session: PlaySession, entityType: EntityType, data: Ent
     }
 
     override fun tick() {
-        if (blockState == null || blockState!!.block is AirBlock) return discard()
+        if (blockState.isAir()) return discard()
         super.tick()
     }
 

@@ -292,6 +292,12 @@ class NbtTextComponentsTest {
     }
 
     @Test
+    fun `legacy code siblings each use one piece slot`() {
+        val component = decode(mapOf("text" to "", "extra" to List(TextVisit.MAX_PIECES) { "§ca§lb" }))
+        assertEquals(component.message, "ab".repeat(TextVisit.MAX_PIECES))
+    }
+
+    @Test
     fun `continuation pieces cannot pass the budget`() {
         fun continuation(text: String) = TextComponent(text).apply { continuation = true }
         fun styled(text: ChatComponent, limit: Int) = TextVisit.styledPieces(text, limit).joinToString("") { it.message }

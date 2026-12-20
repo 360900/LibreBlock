@@ -651,6 +651,29 @@ class LevelEventsTest {
         assertEquals(particles.counts[minecraft("happy_villager")], 5)
     }
 
+    fun `happy villager height is one for air variants`() {
+        for (variant in listOf("cave_air", "void_air")) {
+            val session = util.session()
+            val (particles, _) = util.setup(session)
+            session.camera(0.5, 64.5, 0.5)
+            session.block(BlockPosition(1, 64, 0), "stone")
+            session.block(BlockPosition(0, 64, 0), variant)
+            for (id in listOf(2011, 2012)) {
+                particles.counts.clear(); particles.spawns.clear()
+                util.setRandom(session, Scripted(0.0, 0.0, 0.0, 0.25, 0.5, 0.75))
+                sound(session, id, data = 1)
+                assertEquals(particles.spawns.single().position, Vec3d(0.25, 64.5, 0.75), "$variant $id")
+            }
+            particles.counts.clear(); particles.spawns.clear()
+            session.block(BlockPosition(1, 63, 0), "stone")
+            session.block(BlockPosition(0, 63, 0), variant)
+            session.block(BlockPosition(0, 64, 0), "mangrove_leaves")
+            sound(session, 1505, data = 2)
+            assertEquals(particles.counts[minecraft("happy_villager")], 2, variant)
+            assertTrue(particles.spawns.all { it.position.y in 63.0..64.0 }, variant)
+        }
+    }
+
     fun `2013 dust pillar`() {
         val session = util.session()
         val (particles, _) = util.setup(session)

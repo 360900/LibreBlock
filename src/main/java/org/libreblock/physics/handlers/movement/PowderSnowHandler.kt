@@ -14,6 +14,7 @@
 package org.libreblock.physics.handlers.movement
 
 import org.libreblock.data.Tickable
+import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.data.registries.effects.attributes.AttributeOperations
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.effects.attributes.container.AttributeModifier
@@ -32,7 +33,7 @@ class PowderSnowHandler(
         if (ticks <= 0) {
             return 0.0f
         }
-        if (physics.positionInfo.chunk?.get(physics.getLandingPosition().inChunkPosition) == null) return 0.0f
+        if (physics.positionInfo.chunk?.get(physics.getLandingPosition().inChunkPosition).isAir()) return 0.0f
 
         val scale = minOf(ticks, 140) / 140.0f
         return scale * -0.05f

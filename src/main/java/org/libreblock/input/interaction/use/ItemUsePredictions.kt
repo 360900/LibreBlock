@@ -41,6 +41,7 @@ import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.Shapes
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.data.registries.blocks.survival.BlockSurvival
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
@@ -425,7 +426,7 @@ class ItemUsePredictions(private val use: UseHandler) {
         val world = session.world
         val position = target.blockPosition
         val outcome = when {
-            path == "end_crystal" -> PerItemPredictions.useEndCrystalOnBlock(stack, target.state.block.identifier.path, world[position + Directions.UP] == null, isEntityIn(PerItemPredictions.endCrystalClearanceBox(position)))
+            path == "end_crystal" -> PerItemPredictions.useEndCrystalOnBlock(stack, target.state.block.identifier.path, world[position + Directions.UP].isAir(), isEntityIn(PerItemPredictions.endCrystalClearanceBox(position)))
             path == "armor_stand" -> {
                 val at = BlockPlacement.Context(position, target.direction, target.position, target.inside, null, stack, 0.0f, 0.0f, player.isSneaking).let { if (it.replaceable(target.state, true)) position else position + target.direction }
                 val size = session.registries.entityType[ARMOR_STAND]
@@ -553,7 +554,7 @@ class ItemUsePredictions(private val use: UseHandler) {
         if (remaining < 0 || target !is BlockTarget) return ItemUseLifecycle.localRelease(callbacks)
         if (!PerItemPredictions.isBrushStrokeTick(remaining)) return
         val state = target.state
-        if (state.block.identifier !in LevelEventHandler.NO_TERRAIN && state.block.identifier !in LevelEventHandler.INVISIBLE_RENDER) {
+        if (!state.isAir() && state.block.identifier !in LevelEventHandler.NO_TERRAIN && state.block.identifier !in LevelEventHandler.INVISIBLE_RENDER) {
             val old = player.physics.oldRotation
             val particles = PerItemPredictions.brushDustParticles(target.position, target.direction, this.state.hand, player.mainArm, old.pitch, old.yaw, session.world.random)
             session.registries.particleType[BLOCK_PARTICLE]?.let { type ->
@@ -699,7 +700,7 @@ class ItemUsePredictions(private val use: UseHandler) {
         }
 
         override fun blockAt(position: BlockPosition) = session.world[position]
-        override fun isAir(state: BlockState?) = state == null || state.block.identifier in AIRS
+        override fun isAir(state: BlockState?) = state.isAir()
         override fun isReplaceableByFluid(state: BlockState?) = state == null || !state.isLegacySolid()
         override fun isWaterloggable(state: BlockState?) = state != null && BlockProperties.WATERLOGGED in state.properties
         override fun isWaterlogged(state: BlockState?) = state?.properties?.get(BlockProperties.WATERLOGGED) == true
@@ -770,7 +771,6 @@ class ItemUsePredictions(private val use: UseHandler) {
         val RAILS = minecraft("rails")
         val ARROWS = minecraft("arrows")
         val AIR = minecraft("air")
-        val AIRS = setOf(AIR, minecraft("cave_air"), minecraft("void_air"))
         val WATER = minecraft("water")
         val LAVA = minecraft("lava")
         val POTION = minecraft("potion")

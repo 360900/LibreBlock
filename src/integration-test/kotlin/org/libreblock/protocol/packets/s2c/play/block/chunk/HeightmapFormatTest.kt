@@ -44,6 +44,13 @@ import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.concat
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.long
 import org.libreblock.test.IT
+import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import org.libreblock.data.registries.blocks.types.Block
+import org.libreblock.data.world.chunk.heightmap.ChunkHeightmaps
+import org.libreblock.tags.MinecraftTagTypes
+import org.libreblock.tags.Tag
+import org.libreblock.tags.TagList
+import org.libreblock.tags.TagManager
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
@@ -66,7 +73,8 @@ class HeightmapFormatTest {
         return session.world.chunks.update(ChunkPosition(next++, 0), ChunkData(blocks = blocks), false)
     }
 
-    private fun read(data: ByteArray) = HeightmapReader.read(ChunkFormatTestUtil.buffer(session, data), session.world.dimension.height)
+    private fun read(data: ByteArray) = read(session, data)
+    private fun read(session: PlaySession, data: ByteArray) = HeightmapReader.read(ChunkFormatTestUtil.buffer(session, data), session.world.dimension.height)
 
     fun `values are heights above min y`() {
         val chunk = chunk()
@@ -107,6 +115,35 @@ class HeightmapFormatTest {
         assertEquals(chunk.heightmaps[4]!![1], 65)
         assertEquals(chunk.heightmaps[4]!![0], 129)
         assertEquals(chunk.heightmaps[4]!![2], 70)
+    }
+
+    fun `motion maps test air variants by tag and read empty sections as air`() {
+        val granite = IT.REGISTRIES.blockState.forceGet(2)!!
+        for (variant in listOf("air", "cave_air", "void_air")) {
+            val block = IT.REGISTRIES.block[minecraft(variant)]!!
+            val session = ChunkFormatTestUtil.session()
+            session.registries.parent = IT.REGISTRIES
+            val motion = Tag(setOf(block))
+            session.tags = TagManager(mapOf(MinecraftTagTypes.BLOCK to TagList<Block>(mapOf(ChunkHeightmaps.TAG_MOTION to motion, ChunkHeightmaps.TAG_MOTION_NO_LEAVES to motion))).unsafeCast())
+            val cave = IT.REGISTRIES.block[minecraft("cave_air")]!!.states.default
+            val blocks = arrayOfNulls<Array<BlockState?>?>(session.world.dimension.sections)
+            blocks[4] = arrayOfNulls<BlockState?>(ChunkSize.BLOCKS_PER_SECTION).also {
+                it[InSectionPosition(1, 0, 0).index] = granite
+                if (variant != "air") it[InSectionPosition(2, 5, 0).index] = block.states.default
+                for (y in 0..15) it[InSectionPosition(3, y, 0).index] = granite
+            }
+            blocks[3] = Array(ChunkSize.BLOCKS_PER_SECTION) { cave }
+            val chunk = session.world.chunks.update(ChunkPosition(0, 0), ChunkData(blocks = blocks), false)
+            chunk.heightmaps.apply(read(session, concat(bytes("02 01 24"), ByteArray(36 * 8), bytes("04 24"), ByteArray(36 * 8))))
+
+            assertEquals((0..3).map { chunk.heightmaps[1]!![it] }, listOf(0, 65, 0, 80), variant)
+            val motionHeights = (0..3).map { chunk.heightmaps[4]!![it] }
+            if (variant == "air") assertEquals(motionHeights, listOf(80, 80, 80, 64), variant) else assertEquals(motionHeights, listOf(0, 0, 70, 0), variant)
+
+            val empty = session.world.chunks.update(ChunkPosition(1, 0), ChunkData(blocks = arrayOfNulls(session.world.dimension.sections)), false)
+            empty.heightmaps.apply(read(session, concat(bytes("01 04 24"), ByteArray(36 * 8))))
+            assertEquals(empty.heightmaps[4]!!.toList(), List(256) { 0 }, variant)
+        }
     }
 
     fun `unknown type id reads as world surface`() {

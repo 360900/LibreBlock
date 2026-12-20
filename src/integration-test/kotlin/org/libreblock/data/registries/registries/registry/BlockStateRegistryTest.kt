@@ -42,8 +42,8 @@ class BlockStateRegistryTest {
         assertNull(create().getOrNull(0))
     }
 
-    fun `air block is always null`() {
-        assertNull(create().getOrNull(2))
+    fun `air block ids return their state`() {
+        assertSame(create().getOrNull(2), c)
     }
 
     fun `everything else`() {

@@ -30,7 +30,15 @@ import org.libreblock.data.registries.blocks.state.manager.PropertyStateManager
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.particle.ParticleType
 import org.libreblock.data.registries.particle.data.BlockParticleData
+import org.libreblock.data.registries.item.behavior.BlockPredicates
+import org.libreblock.data.registries.dimension.DimensionProperties
+import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.InChunkPosition
+import org.libreblock.data.world.chunk.ChunkSize
+import org.libreblock.data.world.chunk.chunk.ChunkData
+import org.libreblock.data.world.positions.ChunkPosition
+import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil
+import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkPacketUtil
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.libreblock.protocol.packets.s2c.play.block.AddTransientBlockS2CP
@@ -44,6 +52,7 @@ import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertThrows
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -222,8 +231,8 @@ class BlockStateLookupsTest {
         val caveAir = states.forceGet(19479)
         assertTrue(voidAir != null && voidAir.block.identifier == minecraft("void_air"))
         assertTrue(caveAir != null && caveAir.block.identifier == minecraft("cave_air"))
-        assertNull(states.getOrNull(19478))
-        assertNull(states.getOrNull(19479))
+        assertSame(states.getOrNull(19478), voidAir)
+        assertSame(states.getOrNull(19479), caveAir)
         assertEquals(BlockStateDataCodec.decode(registries, "minecraft:cave_air")!!.block.identifier, minecraft("cave_air"))
         assertEquals(BlockStateDataCodec.decode(registries, mapOf("id" to "minecraft:void_air"))!!.block.identifier, minecraft("void_air"))
         assertNull(BlockStateDataCodec.decode(registries, "minecraft:air"))
@@ -248,6 +257,66 @@ class BlockStateLookupsTest {
         assertNull(BlockStateEntityDataType.read(buffer(varInt(0))))
         assertEquals(BlockStateEntityDataType.read(buffer(varInt(19479)))!!.block.identifier, minecraft("cave_air"))
         assertEquals(BlockStateEntityDataType.read(buffer(varInt(19478)))!!.block.identifier, minecraft("void_air"))
+        for (air in listOf(19479, 19478)) {
+            assertEquals(id(BlockS2CP(buffer(long(0), varInt(air))).state), air)
+            assertEquals(id(AddTransientBlockS2CP(buffer(long(0), varInt(air))).state), air)
+        }
+    }
+
+    fun `chunk palettes preserve air variants`() {
+        val dimension = DimensionProperties(minY = 0, height = 16)
+        val chunkSession = ChunkFormatTestUtil.session(dimension)
+        for ((id, path) in listOf(19478 to "void_air", 19479 to "cave_air")) {
+            chunkSession.registries.blockState[id] = states.forceGet(id)!!
+            val data = concat(byteArrayOf(0x10, 0, 0, 0, 0), varInt(id), byteArrayOf(0, 0))
+            val section = ChunkPacketUtil.readSections(ChunkFormatTestUtil.buffer(chunkSession, data), dimension)[0]
+            assertEquals(section.blocks!![0]!!.block.identifier.path, path)
+        }
+    }
+
+    fun `air variants survive world updates and block predicates`() {
+        val worldSession = SessionTestUtil.createSession(worldSize = 1)
+        val cave = state(19479)
+        val void = state(19478)
+        val cavePosition = BlockPosition(0, 64, 0)
+        val voidPosition = BlockPosition(1, 64, 0)
+        assertFalse(worldSession.world.setBlock(cavePosition, cave))
+        assertNull(worldSession.world[cavePosition.chunkPosition]!![cavePosition.sectionHeight])
+        worldSession.world.setBlock(BlockPosition(2, 64, 0), state(1))
+        assertTrue(worldSession.world.setBlock(cavePosition, cave))
+        assertTrue(worldSession.world.setBlock(voidPosition, void))
+        assertSame(worldSession.world[cavePosition], cave)
+        assertSame(worldSession.world[voidPosition], void)
+        val level = worldSession.camera.interactions.use.predictions.level
+        fun matches(name: String, position: BlockPosition) = BlockPredicates.test(mapOf("type" to "matching_blocks", "blocks" to "minecraft:$name"), level, position)
+        assertEquals(matches("cave_air", cavePosition), true)
+        assertEquals(matches("void_air", voidPosition), true)
+        assertEquals(matches("cave_air", voidPosition), false)
+    }
+
+    fun `loaded sections keep air variants only while they hold non-air blocks`() {
+        val worldSession = SessionTestUtil.createSession(worldSize = 1)
+        val world = worldSession.world
+        val cave = state(19479)
+        val void = state(19478)
+        val stone = state(1)
+        val sections = arrayOfNulls<Array<BlockState?>>(world.dimension.sections)
+        val mixed = 4 - world.dimension.minSection
+        sections[mixed] = arrayOfNulls<BlockState>(ChunkSize.BLOCKS_PER_SECTION).also { it[0] = cave; it[1] = void; it[2] = stone }
+        sections[mixed + 1] = arrayOfNulls<BlockState>(ChunkSize.BLOCKS_PER_SECTION).also { it[0] = cave; it[1] = void }
+        world.chunks.update(ChunkPosition(0, 0), ChunkData(blocks = sections), true)
+
+        assertSame(world[BlockPosition(0, 64, 0)], cave)
+        assertSame(world[BlockPosition(1, 64, 0)], void)
+        assertSame(world[BlockPosition(2, 64, 0)], stone)
+        assertTrue(world[ChunkPosition(0, 0)]!![5]!!.blocks.isEmpty)
+        assertNull(world[BlockPosition(0, 80, 0)])
+        assertNull(world[BlockPosition(1, 80, 0)])
+
+        world.setBlock(BlockPosition(2, 64, 0), cave)
+        assertTrue(world[ChunkPosition(0, 0)]!![4]!!.blocks.isEmpty)
+        assertNull(world[BlockPosition(0, 64, 0)])
+        assertNull(world[BlockPosition(2, 64, 0)])
     }
 
     fun `lenient lookups give air`() {

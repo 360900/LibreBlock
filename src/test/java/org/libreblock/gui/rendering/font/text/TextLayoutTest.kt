@@ -25,7 +25,9 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.EmptyPiece
 import org.libreblock.data.text.KeybindContents
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.LegacyComponentReader
 import org.libreblock.data.text.TextVisit
+import org.libreblock.data.text.bidi.BidiUtil
 import org.libreblock.data.text.bidi.VisualTextComponent
 import org.libreblock.data.text.events.hover.EntityHoverEvent
 import org.libreblock.data.text.formatting.FormattingCodes
@@ -221,6 +223,50 @@ class TextLayoutTest {
         assertEquals("Bob\nType: Pig\n01234567-89ab-cdef-0fed-cba987654321", event.tooltip(lang).message)
         assertEquals("01234567-89ab-cdef-0fed-cba987654321", EntityHoverEvent(uuid, null, null).tooltip(lang).message)
         assertEquals("\nType: Pig\n01234567-89ab-cdef-0fed-cba987654321", EntityHoverEvent(uuid, minecraft("pig"), TextComponent("")).tooltip(lang).message)
+    }
+
+    @Test
+    fun `hover tooltip lines after a full budget name`() {
+        val lang = LanguageFile("en_us", Namespaces.MINECRAFT, mutableMapOf("gui.entity_tooltip.type" to "Type: %s", "entity.minecraft.pig" to "Pig"))
+        val uuid = UUID(0x0123456789ABCDEFL, 0x0FEDCBA987654321L)
+        val name = BaseComponent(List<ChatComponent>(TextVisit.MAX_PIECES + 1) { TextComponent("a") })
+        val tooltip = EntityHoverEvent(uuid, minecraft("pig"), name).tooltip(lang)
+        val expected = "a".repeat(TextVisit.MAX_PIECES) + "\nType: Pig\n01234567-89ab-cdef-0fed-cba987654321"
+        assertEquals(expected, TextVisit.styledText(tooltip))
+        assertEquals(expected, BidiUtil.visual(tooltip, rightToLeft = false).message)
+        assertEquals(expected, TextLayout.split(tooltip, 1.0E9f, fonts).joinToString("\n") { TextVisit.styledText(it.text) })
+    }
+
+    @Test
+    fun `hover tooltip keeps a dynamic name`() {
+        var current = "Bob"
+        val name = BaseComponent.dynamic({ current }) { TextComponent(current) }
+        val tooltip = EntityHoverEvent(UUID(0L, 1L), null, name).tooltip(null)
+        assertEquals("Bob\n00000000-0000-0000-0000-000000000001", tooltip.message)
+        current = ""
+        assertEquals("\n00000000-0000-0000-0000-000000000001", tooltip.message)
+        current = "Alice"
+        assertEquals("Alice\n00000000-0000-0000-0000-000000000001", tooltip.message)
+    }
+
+    @Test
+    fun `wrapping and clipping budget each source piece once`() {
+        val zero = { _: TextComponent, _: Int -> 0.0f }
+        val one = { _: TextComponent, _: Int -> 1.0f }
+        fun legacy(count: Int) = BaseComponent(List(count) { LegacyComponentReader.parse(null, "\u00A7ca\u00A7lbb") })
+
+        val full = legacy(TextVisit.MAX_PIECES)
+        val lines = TextLayout.split(full, 10.0f, zero)
+        assertEquals(1, lines.size)
+        assertEquals("abb".repeat(TextVisit.MAX_PIECES), TextVisit.styledText(lines.single().text))
+
+        val wrapped = TextLayout.split(BaseComponent(List<ChatComponent>(TextVisit.MAX_PIECES) { TextComponent("cc") }), 1.0f, one)
+        assertEquals(2 * TextVisit.MAX_PIECES, wrapped.size)
+        assertEquals(TextVisit.MAX_PIECES, wrapped.sumOf { line -> line.text.parts.count { !(it as TextComponent).continuation } })
+
+        val clipped = TextLayout.prefix(legacy(TextVisit.MAX_PIECES - 1), 3.0f * (TextVisit.MAX_PIECES - 1) - 1.0f, one)
+        clipped += TextComponent(TextLayout.ELLIPSIS)
+        assertEquals("abb".repeat(TextVisit.MAX_PIECES - 2) + "ab...", TextVisit.styledText(clipped))
     }
 
     @Test

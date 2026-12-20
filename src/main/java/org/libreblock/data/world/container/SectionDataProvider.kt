@@ -49,6 +49,9 @@ abstract class SectionDataProvider<T>(
 
     protected open fun wrap(data: Array<T?>): SectionStorage<T> = ArraySectionStorage(data)
 
+    /** Whether [value] counts as a present entry of the section. */
+    protected open fun isPresent(value: T?): Boolean = value != null
+
     @Suppress("UNCHECKED_CAST")
     open operator fun get(position: InSectionPosition): T? = data?.get(position.index)
     open operator fun get(x: Int, y: Int, z: Int) = this[InSectionPosition(x, y, z)]
@@ -76,7 +79,7 @@ abstract class SectionDataProvider<T>(
         var maxZ = 0
 
         for (index in 0 until ChunkSize.BLOCKS_PER_SECTION) {
-            if (data[index] == null) continue
+            if (!isPresent(data[index])) continue
             count++
             if (!checkSize) {
                 continue
@@ -107,7 +110,7 @@ abstract class SectionDataProvider<T>(
         this.minPosition = InSectionPosition(minX, minY, minZ)
         this.maxPosition = InSectionPosition(maxX, maxY, maxZ)
         this.count = count
-        if (count == 0) {
+        if (count == 0 && !keepsContent) {
             this.data = null
         }
     }
@@ -120,27 +123,24 @@ abstract class SectionDataProvider<T>(
     open fun unsafeSet(position: InSectionPosition, value: T?): T? {
         var data = data
         val previous = data?.get(position.index)
-        if (value == null) {
-            if (previous == null) {
-                return null
-            }
-            count--
-            if (count == 0 && !keepsContent) {
-                this.data = null
-                return previous.unsafeCast()
-            }
-        } else if (previous == null) {
-            count++
+        if (value == null && previous == null) {
+            return null
+        }
+        val wasPresent = isPresent(previous)
+        val nowPresent = isPresent(value)
+        if (wasPresent != nowPresent) {
+            count += if (nowPresent) 1 else -1
+        }
+        if (value == null && count == 0 && !keepsContent) {
+            this.data = null
+            if (checkSize) resetBounds()
+            return previous.unsafeCast()
         }
         if (data == null) data = create()
         this.data = data.with(position.index, value)
 
         if (checkSize) {
-            if (value == null) {
-                if ((minPosition.x == position.x && minPosition.y == position.y && minPosition.z == position.z) || (maxPosition.x == position.x && maxPosition.y == position.y && maxPosition.z == position.z)) {
-                    recalculateSize()
-                }
-            } else {
+            if (nowPresent) {
                 if (minPosition.x > position.x) minPosition = minPosition.with(x = position.x)
                 if (minPosition.y > position.y) minPosition = minPosition.with(y = position.y)
                 if (minPosition.z > position.z) minPosition = minPosition.with(z = position.z)
@@ -148,6 +148,13 @@ abstract class SectionDataProvider<T>(
                 if (maxPosition.x < position.x) maxPosition = maxPosition.with(x = position.x)
                 if (maxPosition.y < position.y) maxPosition = maxPosition.with(y = position.y)
                 if (maxPosition.z < position.z) maxPosition = maxPosition.with(z = position.z)
+            } else if (wasPresent) {
+                val min = minPosition
+                val max = maxPosition
+                if (position.x == min.x || position.y == min.y || position.z == min.z ||
+                    position.x == max.x || position.y == max.y || position.z == max.z) {
+                    recalculateSize()
+                }
             }
         }
         return previous.unsafeCast()

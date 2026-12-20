@@ -816,6 +816,16 @@ class SyncedRegistriesTest {
         invalid(mapOf("minecraft:damage" to listOf(mapOf("effect" to simpleValue, "requirements" to mapOf("type" to "minecraft:damage_source_properties", "predicate" to mapOf("tags" to listOf(mapOf("expected" to true))))))))
     }
 
+    fun `block predicate tag names are not resolved on decode`() {
+        val references = SyncedReferences()
+        val disk = mapOf("minecraft:location_changed" to listOf(mapOf("effect" to mapOf(
+            "type" to "minecraft:replace_disk", "block_state" to mapOf("id" to "minecraft:stone"), "radius" to 1.0f, "height" to 1.0f, "offset" to listOf(0, -1, 0),
+            "predicate" to mapOf("type" to "minecraft:matching_block_tag", "tag" to "minecraft:air"),
+        ))))
+        SyncedSchemas.decode(enchantment, sharpness + ("effects" to disk), references)
+        references.check(registries(), TagManager())
+    }
+
     fun `block predicates validate fields and bounds`() {
         fun valid(predicate: Any) = BlockPredicates.validate(predicate)
         valid(mapOf("type" to "matching_blocks", "blocks" to listOf("minecraft:stone", "minecraft:dirt")))

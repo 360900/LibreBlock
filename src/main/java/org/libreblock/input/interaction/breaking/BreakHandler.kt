@@ -19,6 +19,7 @@ import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.data.predicates.AdventurePredicates
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.effects.mining.MiningEffect
@@ -202,6 +203,6 @@ class BreakHandler(
         private val DEBUG_STICK = minecraft("debug_stick")
         val GAME_MASTER = setOf("command_block", "chain_command_block", "repeating_command_block", "structure_block", "jigsaw", "test_block", "test_instance_block").map { minecraft(it) }.toSet()
 
-        fun isAir(state: BlockState?) = state == null || state.block.base.air
+        fun isAir(state: BlockState?) = state.isAir()
     }
 }

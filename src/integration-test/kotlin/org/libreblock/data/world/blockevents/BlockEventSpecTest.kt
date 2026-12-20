@@ -741,6 +741,37 @@ class BlockEventSpecTest {
         assertEquals(wire.getOrNull(property(wire, "west")), MultipartDirections.SIDE)
     }
 
+    fun `air variants end push and pull lines`() {
+        for (variant in listOf("cave_air", "void_air")) {
+            val air = state(variant)
+            val session = session()
+            val pusher = BlockPosition(0, 64, 0)
+            session.block(pusher, piston(Directions.EAST))
+            session.block(BlockPosition(1, 64, 0), state("slime_block"))
+            for (position in listOf(BlockPosition(2, 64, 0), BlockPosition(1, 65, 0), BlockPosition(1, 64, 1))) session.block(position, air)
+
+            event(session, pusher, 0, 5)
+
+            movingEntity(session, BlockPosition(2, 64, 0))!!.assertMovement("slime_block", Directions.EAST, true, false)
+            for (position in listOf(BlockPosition(3, 64, 0), BlockPosition(2, 65, 0), BlockPosition(2, 64, 1))) assertNull(movingEntity(session, position), "$variant $position")
+            assertSame(session.world[BlockPosition(1, 65, 0)], air, variant)
+
+            val puller = BlockPosition(0, 64, 4)
+            session.block(puller, piston(Directions.EAST, sticky = true, extended = true))
+            session.block(puller + Directions.EAST, properties(state("piston_head"), "facing" to Directions.EAST, "type" to PistonTypes.STICKY, "short" to false))
+            session.block(BlockPosition(2, 64, 4), state("slime_block"))
+            for (position in listOf(BlockPosition(3, 64, 4), BlockPosition(2, 65, 4))) session.block(position, air)
+
+            event(session, puller, 1, 5)
+
+            movingEntity(session, BlockPosition(1, 64, 4))!!.assertMovement("slime_block", Directions.EAST, false, false)
+            assertNull(movingEntity(session, BlockPosition(2, 64, 4)), variant)
+            assertNull(movingEntity(session, BlockPosition(2, 65, 4)), variant)
+            assertSame(session.world[BlockPosition(3, 64, 4)], air, variant)
+            assertSame(session.world[BlockPosition(2, 65, 4)], air, variant)
+        }
+    }
+
     fun `33 pending deletion order`() {
         val session = session()
         val position = BlockPosition(0, 64, 6)

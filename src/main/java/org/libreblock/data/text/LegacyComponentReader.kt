@@ -167,7 +167,7 @@ object LegacyComponentReader {
 
     /** Text after a reset code: drawn in the piece's style, but measured for wrapping from the empty style (spec rendering/text statements 36, 42). */
     class ResetPiece(text: Any?, color: RGBAColor?, formatting: BitEnumSet<FormattingCodes>, font: ResourceLocation?, click: ClickEvent?, hover: HoverEvent?, shadowColor: Int?, insertion: String?, val wrapBold: Boolean) : TextComponent(text, color, formatting, font, click, hover, shadowColor, insertion) {
-        override fun copy(message: Any?, color: RGBAColor?, formatting: BitEnumSet<FormattingCodes>, clickEvent: ClickEvent?, hoverEvent: HoverEvent?, font: ResourceLocation?) = ResetPiece(message, color, formatting, font, clickEvent, hoverEvent, shadowColor, insertion, wrapBold)
+        override fun copy(message: Any?, color: RGBAColor?, formatting: BitEnumSet<FormattingCodes>, clickEvent: ClickEvent?, hoverEvent: HoverEvent?, font: ResourceLocation?) = ResetPiece(message, color, formatting, font, clickEvent, hoverEvent, shadowColor, insertion, wrapBold).also { it.continuation = continuation }
     }
 
     private const val COLORS = "0123456789abcdef"

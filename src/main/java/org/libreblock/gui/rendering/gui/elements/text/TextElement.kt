@@ -194,7 +194,7 @@ open class TextElement private constructor(
         val rightToLeft = context.font.language()?.rightToLeft ?: false
         val result = BaseComponent()
         for ((index, line) in TextLayout.split(text, width, context.font).withIndex()) {
-            if (index > 0) result += TextComponent("\n")
+            if (index > 0) result += TextComponent("\n").apply { continuation = true }
             val pieces = line.text.parts.filterIsInstance<TextComponent>()
             for (piece in if (shape.reorder) TextLayout.visualOrder(pieces, rightToLeft) else pieces) result += piece
         }

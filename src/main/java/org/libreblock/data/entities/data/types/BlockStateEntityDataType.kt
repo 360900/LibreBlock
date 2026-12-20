@@ -15,16 +15,11 @@ package org.libreblock.data.entities.data.types
 
 import org.libreblock.data.entities.data.types.registry.RegistryEntityDataType
 import org.libreblock.data.registries.blocks.state.BlockState
-import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 
 object BlockStateEntityDataType : RegistryEntityDataType<BlockState> {
 
     override fun read(buffer: PlayInByteBuffer): BlockState? {
-        val id = buffer.readVarInt()
-        val registry = buffer.session.registries.blockState
-        val state = registry.strict(id)
-        if (id == ProtocolDefinition.AIR_ID) return null
-        return state ?: registry.forceGet(id)
+        return buffer.session.registries.blockState.strict(buffer.readVarInt())
     }
 }
