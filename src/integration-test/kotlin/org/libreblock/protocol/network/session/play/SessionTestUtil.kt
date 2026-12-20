@@ -109,6 +109,7 @@ object SessionTestUtil {
     private val REPORT_DETAILS = PlaySession::reportDetails.field
     private val LOAD = PlaySession::load.field
     private val CONNECT_STATUS = PlaySession::connectStatus.field
+    private val TRANSFER = PlaySession::transfer.field
     private val ERROR = PlaySession::error.field
     private val ADVANCEMENTS = PlaySession::advancements.field
 
@@ -165,6 +166,7 @@ object SessionTestUtil {
         LOAD.set(session, ClientLoad(session))
         session.features = setOf(minecraft("vanilla"))
         CONNECT_STATUS.set(session, DataObserver<String?>(null))
+        TRANSFER.set(session, DataObserver(TransferStates.NONE))
         ERROR.set(session, DataObserver<Throwable?>(null))
         ADVANCEMENTS.set(session, ClientAdvancements { session.connection.send(it) })
 

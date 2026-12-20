@@ -40,6 +40,9 @@ interface ClientNetwork {
     fun disconnect()
     fun detach()
 
+    /** Closes for a server transfer: reading and dispatching stop, packets already sent leave first, in the current phase. */
+    fun handOff() = disconnect()
+
     fun setupEncryption(encrypt: Cipher, decrypt: Cipher)
     fun setupCompression(threshold: Int)
     fun applyInboundOptions(options: Byte)
@@ -50,6 +53,9 @@ interface ClientNetwork {
 
     /** Runs [task] on the thread that handles inbound packets, after the read in progress; dropped once the connection is closed. */
     fun execute(task: () -> Unit)
+
+    /** Runs [task] on the thread that handles inbound packets, after the read in progress, also once the connection is closed; at once without one. */
+    fun serial(task: () -> Unit) = task()
 
     fun handleError(error: Throwable)
 }

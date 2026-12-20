@@ -27,6 +27,8 @@ class CookieStorage(cookies: Map<ResourceLocation, ByteArray> = emptyMap()) {
 
     fun copy() = CookieStorage(cookies)
 
+    fun clear() = cookies.clear()
+
     companion object {
         const val MAX_PAYLOAD = 5120
     }

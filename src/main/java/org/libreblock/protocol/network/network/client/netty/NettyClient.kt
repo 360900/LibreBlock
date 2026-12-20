@@ -45,6 +45,7 @@ import org.libreblock.util.logging.LogMessageType
 import io.netty.bootstrap.Bootstrap
 import io.netty.channel.*
 import io.netty.handler.codec.EncoderException
+import java.util.concurrent.RejectedExecutionException
 import javax.crypto.Cipher
 
 
@@ -64,6 +65,7 @@ class NettyClient(
     override var loginKeySent: Boolean = false
     override var loginKeyPending: Boolean = false
     private var channel: Channel? = null
+    private var loop: EventLoop? = null
     private val writer = OrderedWriter()
     override var detached = false
         private set
@@ -176,6 +178,19 @@ class NettyClient(
         channel?.close()
     }
 
+    override fun handOff() {
+        val channel = channel ?: return disconnect()
+        catchAll { channel.config().isAutoRead = false }
+        val loop = channel.eventLoop()
+        if (loop.inEventLoop()) return disconnect()
+        // Behind the writes other threads queued, so those are still encoded in this phase; closed before the caller goes on.
+        try {
+            loop.submit(Runnable { disconnect() }).syncUninterruptibly()
+        } catch (_: RejectedExecutionException) {
+            disconnect()
+        }
+    }
+
     override fun forceSend(packet: C2SPacket) {
         val channel = getChannel() ?: return
 
@@ -198,6 +213,16 @@ class NettyClient(
         }
     }
 
+    override fun serial(task: () -> Unit) {
+        val loop = loop
+        if (loop == null || loop.inEventLoop()) return task()
+        try {
+            loop.execute(task)
+        } catch (_: RejectedExecutionException) {
+            task()
+        }
+    }
+
     override fun channelRead0(context: ChannelHandlerContext?, message: Any?) = Unit
 
     override fun channelReadComplete(context: ChannelHandlerContext) {
@@ -212,6 +237,7 @@ class NettyClient(
         catchAll { context.channel().config().setOption(ChannelOption.TCP_NODELAY, true) }
         val channel = context.channel()
         this.channel = channel
+        this.loop = channel.eventLoop()
         connection.state = ProtocolStates.HANDSHAKE
         channel.config().isAutoRead = true
     }
@@ -235,6 +261,7 @@ class NettyClient(
             return
         }
         session.error = cause
+        (session as? PlaySession)?.cancelTransfer()
         disconnect()
     }
 

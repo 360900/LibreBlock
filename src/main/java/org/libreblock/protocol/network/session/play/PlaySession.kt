@@ -198,8 +198,11 @@ class PlaySession(
     var connectStatus: String? by observed(null)
     var codeOfConduct = false
 
-    @Volatile
-    var transferring = false
+    /** The server transfer of this session, see [TransferStates]. */
+    var transfer: TransferStates by observed(TransferStates.NONE)
+        private set
+    val transferring get() = transfer.transferring
+    val handedOff get() = transfer == TransferStates.HANDED_OFF
 
     @Volatile
     var serverLinks: List<ServerLink> = emptyList()
@@ -434,8 +437,37 @@ class PlaySession(
         if (ASSET_FLAGS.getAndUpdate(this) { it and CLAIMED.inv() } == CLAIMED or RELEASED) assets.unload()
     }
 
+    /** A transfer packet was accepted on arrival; false once the session ended some other way. */
+    fun markTransfer(): Boolean = synchronized(this) {
+        when (transfer) {
+            TransferStates.NONE -> transfer = TransferStates.PENDING
+            TransferStates.PENDING -> Unit
+            else -> return false
+        }
+        true
+    }
+
+    /** The transfer runs: no other end of the session can cancel it any more. False when one already did. */
+    fun handOff(): Boolean = synchronized(this) {
+        if (transfer == TransferStates.CANCELLED) return false
+        transfer = TransferStates.HANDED_OFF
+        true
+    }
+
+    /** Anything but a transfer ends the session: no later transfer runs, and one still waiting drops the cookies it would have carried. */
+    fun cancelTransfer() {
+        val waiting = synchronized(this) {
+            if (transfer == TransferStates.HANDED_OFF || transfer == TransferStates.CANCELLED) return
+            val waiting = transfer == TransferStates.PENDING
+            transfer = TransferStates.CANCELLED
+            waiting
+        }
+        if (waiting) cookies.clear()
+    }
+
     override fun terminate() {
         closed = true
+        cancelTransfer()
         world.maps.clearAll()
         telemetry.onDisconnect(MonotonicClock.millis)
         connection.disconnect()

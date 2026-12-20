@@ -24,23 +24,30 @@ import org.libreblock.protocol.network.network.client.ClientNetwork
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
 import org.libreblock.protocol.network.session.Session
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.TransferStates
 import org.libreblock.protocol.packets.registry.PacketType
 import org.libreblock.protocol.packets.s2c.S2CPacket
+import org.libreblock.protocol.packets.s2c.common.StoreCookieS2CP
+import org.libreblock.protocol.packets.s2c.common.TransferS2CP
 
 class PacketReceiver(
     val network: ClientNetwork,
     val session: Session,
 ) {
     private val listener: MutableList<C2SPacketListener> = ArrayList()
-    private val queue: MutableList<QueuedS2CP<*>> = ArrayList(0)
+    private val queue: ArrayDeque<QueuedS2CP<*>> = ArrayDeque(0)
     private val world = WorldPacketQueue()
-    private val bundles = PlayPacketBundles(apply = { deliver(it.type, it.packet, async = false) }, close = { network.disconnect() })
+    private val bundles = PlayPacketBundles(apply = { deliver(it.type, it.packet, async = false) }, close = ::reject)
+
+    /** Holds received packets back. They are handled in order on the receiving thread once resumed, behind anything already arriving there. */
+    @Volatile
     var paused = false
         set(value) {
-            if (field == value) return
-            if (!value) process() // try to keep order
-            field = value
-            if (!value) process() // flush again, so packets that might got queued won't get lost
+            synchronized(queue) {
+                if (field == value) return
+                field = value
+            }
+            if (!value) network.serial(::process)
         }
 
 
@@ -56,10 +63,20 @@ class PacketReceiver(
             type.extra.onError(error, session)
         }
         network.handleError(error)
+        // After the error is recorded, so whoever ends the session sees it.
+        (session as? PlaySession)?.cancelTransfer()
+    }
+
+    /** After a transfer handed off nothing more runs; after the connection closed only the packets of a transfer still waiting do. */
+    private fun eligible(packet: S2CPacket): Boolean {
+        val transfer = (session as? PlaySession)?.transfer
+        if (transfer == TransferStates.HANDED_OFF) return false
+        if (network.connection.active) return true
+        return transfer == TransferStates.PENDING && (packet is StoreCookieS2CP || packet is TransferS2CP)
     }
 
     private fun tryHandle(type: PacketType, packet: S2CPacket) {
-        if (!network.connection.active) return
+        if (!eligible(packet)) return
 
         try {
             handle(packet)
@@ -115,18 +132,31 @@ class PacketReceiver(
     fun onReceive(type: PacketType, packet: S2CPacket) {
         if (network.detached) return
         if (!network.connection.active) return
+        if ((session as? PlaySession)?.handedOff == true) return
         (session as? PlaySession)?.debugSamples?.receivedPackets?.incrementAndGet()
         if (bundles.receive(type, packet)) return
         deliver(type, packet)
     }
 
+    /** A bundle the protocol does not allow closes the connection; a transfer waiting behind it never runs. */
+    private fun reject() {
+        (session as? PlaySession)?.cancelTransfer()
+        network.disconnect()
+    }
+
     private fun deliver(type: PacketType, packet: S2CPacket, async: Boolean = true) {
         val discard = notify(packet)
         if (discard) return
+        // Marked on arrival, before it waits for its turn, so a server hanging up meanwhile cannot drop it.
+        if (packet is TransferS2CP) (session as? PlaySession)?.markTransfer()
 
-        if (paused) {
-            queue += QueuedS2CP(type, packet)
-        } else if (async) {
+        synchronized(queue) {
+            if (paused || queue.isNotEmpty()) {
+                queue += QueuedS2CP(type, packet)
+                return
+            }
+        }
+        if (async) {
             tryHandle2(type, packet)
         } else {
             handleInline(type, packet)
@@ -134,8 +164,8 @@ class PacketReceiver(
     }
 
     private fun process() {
-        while (queue.isNotEmpty()) {
-            val (type, packet) = queue.removeAt(0)
+        while (true) {
+            val (type, packet) = synchronized(queue) { if (paused) null else queue.removeFirstOrNull() } ?: return
             handleInline(type, packet)
         }
     }

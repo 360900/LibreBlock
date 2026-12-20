@@ -76,6 +76,10 @@ class NetworkConnection(
         client?.detach()
     }
 
+    override fun handOff() {
+        client?.handOff()
+    }
+
     override fun send(packet: C2SPacket) {
         client?.send(packet)
     }

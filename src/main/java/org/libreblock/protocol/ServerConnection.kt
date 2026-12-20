@@ -25,6 +25,9 @@ interface ServerConnection {
     fun disconnect()
     fun detach()
 
+    /** Closes the connection for a server transfer: nothing more is read or dispatched, and packets already sent leave first, in the current phase. */
+    fun handOff() = disconnect()
+
     fun send(packet: C2SPacket)
 
     operator fun plusAssign(packet: C2SPacket) = send(packet)

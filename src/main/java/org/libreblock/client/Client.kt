@@ -65,11 +65,13 @@ import org.libreblock.modding.event.listener.CallbackEventListener.Companion.lis
 import org.libreblock.protocol.address.AddressBuilder
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
+import org.libreblock.protocol.network.session.CookieStorage
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.disconnected
 import org.libreblock.protocol.network.session.play.ServerLink
 import org.libreblock.protocol.network.session.play.ServerLink.Companion.find
+import org.libreblock.protocol.network.session.play.TransferStates
 import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.singleplayer.SingleplayerManager
@@ -333,11 +335,16 @@ class Client(
             conn.sessionExpired = it.sessionExpired
         }
         val transfer: (String, Int, Map<String, String>) -> Unit = { host, port, properties ->
+            // Taken in the transfer's own phase, before a later packet could change them.
             val keep = (session.connection as? NetworkConnection)?.lastState == ProtocolStates.PLAY
-            withdraw(conn, keep)?.let { tasks.execute { transfer(conn, it, host, port, properties) } }
+            val cookies = session.cookies.copy()
+            // Replies sent before the transfer still leave in the old phase; the old connection is closed before the next one starts.
+            session.connection.handOff()
+            withdraw(conn, keep)?.let { tasks.execute { transfer(conn, it, cookies, host, port, properties) } }
         }
         conn.transferHandler = transfer
         session.transferHandler = transfer
+        session::transfer.observe(conn) { if (it == TransferStates.CANCELLED) transferCancelled(conn, session) }
         (session.connection as? NetworkConnection)?.let { connection ->
             connection::active.observe(conn, instant = true) { if (it) conn.connected = true else if (conn.connected) end(conn) }
             connection::state.observe(conn, instant = true) { if (it == ProtocolStates.CONFIGURATION || it == ProtocolStates.PLAY) conn.configured = true }
@@ -412,6 +419,16 @@ class Client(
         // A transfer has its own handler; a fatal error kind crashes instead.
         if (session.transferring || session.error?.let(ClientCrashes::fatalKind) == true) return
         if (withdraw(conn) != null) tasks.execute { disconnected(conn, session) }
+    }
+
+    /** A transfer that will never run leaves the session to whatever ended it, decided once with the error recorded first. */
+    private fun transferCancelled(conn: Connection, session: PlaySession) {
+        val error = session.error
+        if (error != null) {
+            if (!fatal(conn, error)) end(conn)
+            return
+        }
+        if (session.state.disconnected || conn.connected && (session.connection as? NetworkConnection)?.active == false) end(conn)
     }
 
     /** Gives up the session of [conn] without blocking; [keep] keeps the server packs of a transfer during play. */
@@ -510,7 +527,7 @@ class Client(
         if (returnToMenu(current)) rendering.runOnRenderThread { if (state == ClientStates.TITLE) gui()?.let { it.gui.clear(); open(it) } }
     }
 
-    private fun transfer(conn: Connection, session: PlaySession, host: String, port: Int, properties: Map<String, String>) {
+    private fun transfer(conn: Connection, session: PlaySession, cookies: CookieStorage, host: String, port: Int, properties: Map<String, String>) {
         teardown(conn, session)
         val next = Connection(conn.quickPlay, conn.serverList)
         next.transfer = true
@@ -528,7 +545,6 @@ class Client(
         val native = previous?.native ?: false
         val serverProtocol = previous?.serverProtocol ?: ProtocolDefinition.PROTOCOL_VERSION
         val server = session.server
-        val cookies = session.cookies.copy()
         val seen = session.tabList.seen.toMap()
         val socialSeen = session.social.seen.toMap()
         val account = session.account
