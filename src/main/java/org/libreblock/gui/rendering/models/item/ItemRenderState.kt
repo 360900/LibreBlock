@@ -29,6 +29,7 @@ import org.libreblock.gui.rendering.models.raw.light.GUILights
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.TagManager
+import java.util.Random
 
 enum class GlintKind { NONE, STANDARD, SPECIAL }
 
@@ -80,6 +81,7 @@ interface ItemLevelView {
 
 interface ItemOwnerView {
     val living: Boolean
+    val livingRandom: Random? get() = null
     val player: Boolean get() = false
     val localPlayer: Boolean get() = false
     val camera: Boolean get() = false
@@ -114,6 +116,7 @@ interface ItemModelEnvironment {
     fun keyDown(name: String): Boolean = false
     fun millis(): Long = System.nanoTime() / 1_000_000L
     fun compass(stack: ItemStack): Boolean = tags?.isIn(MinecraftTagTypes.ITEM, ItemGlint.COMPASSES, stack.item) == true
+    /** The grass colormap tint as opaque ARGB, or opaque magenta without a pixel. */
     fun grass(temperature: Float, downfall: Float): Int = ItemTintSource.GRASS_FALLBACK
     fun specialExtents(type: ResourceLocation, data: JsonObject, stack: ItemStack): FloatArray = specialExtents(type, data, stack, null)
     fun specialExtents(type: ResourceLocation, data: JsonObject, stack: ItemStack, model: SpecialModel?): FloatArray = ItemRenderState.EMPTY_FLOATS

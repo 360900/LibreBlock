@@ -33,6 +33,7 @@ import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.createEntity
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.entities.PickupAnimations
+import org.libreblock.gui.rendering.entities.draw.EntityDrawer
 import org.libreblock.gui.rendering.entities.factory.RegisteredEntityModelFactory
 import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
@@ -195,8 +196,7 @@ class LivingModelRendererTest {
         val animations = PickupAnimations(renderer)
         assertTrue(animations.sync(listOf(pickup), 0.0f).isEmpty())
         assertEquals(tries, 1)
-        assertTrue(entity.isInvisible)
-        entity.isInvisible = false
+        assertFalse(entity.isInvisible)
         assertTrue(animations.sync(listOf(pickup), 0.0f).isEmpty())
         assertTrue(animations.sync(listOf(pickup), 0.5f).isEmpty())
         assertEquals(tries, 1)
@@ -229,21 +229,60 @@ class LivingModelRendererTest {
         assertEquals(owner.visualYaw, 180.0f - Math.toDegrees((10.5f / 20.0f + entityRenderer.bobOffset).toDouble()).toFloat(), 1.0E-3f)
     }
 
-    fun `pickup copies the invisible flag so the shadow stays hidden`() {
-        val renderer = EntityRendererTestUtil.create()
-        val session = renderer.session
-        val source = ItemEntity(session, session.registries.entityType[minecraft("item")]!!, EntityData(session), Vec3d(0.0, 64.0, 0.0), EntityRotation.EMPTY).apply { init() }
-        source.isInvisible = true
+    fun `pickup of an invisible item hides its animation shadow`() {
+        val session = createSession(2, light = true)
+        session.world.fill(BlockPosition(0, 63, 0), BlockPosition(0, 63, 0), session.registries.block[minecraft("stone")]!!.states.default)
+        val renderer = EntityRendererTestUtil.create(session)
+        (renderer.context.camera.view.view as FirstPersonView).eyePosition = Vec3d(0.5, 64.3, 2.5)
+        val source = ItemEntity(session, session.registries.entityType[minecraft("item")]!!, EntityData(session), Vec3d(0.5, 64.3, 0.5), EntityRotation.EMPTY).apply {
+            init()
+            isInvisible = true
+        }
         val item = source.copy()
         assertFalse(item.isInvisible)
         val pickup = ItemPickupParticle(session, item, renderer.createEntity(Pig), source = source)
         val copy = PickupAnimations(renderer).sync(listOf(pickup), 0.0f).single()
-        assertTrue(copy.entity.isInvisible)
+        assertTrue(copy.isInvisible)
         assertTrue(copy.shadow.enabled)
-        val drawer = org.libreblock.gui.rendering.entities.draw.EntityDrawer(renderer)
+        assertTrue(source.isInvisible)
+        assertFalse(item.isInvisible)
+        val drawer = EntityDrawer(renderer)
         copy.shadow.collect(drawer)
         drawer.prepare()
-        assertEquals(0, drawer.size)
+        assertEquals(drawer.size, 0)
+    }
+
+    fun `orb pickup shadow uses the saved invisible flag without changing the orb`() {
+        val session = createSession(2, light = true)
+        session.world.fill(BlockPosition(0, 63, 0), BlockPosition(0, 63, 0), session.registries.block[minecraft("stone")]!!.states.default)
+        val renderer = EntityRendererTestUtil.create(session)
+        (renderer.context.camera.view.view as FirstPersonView).eyePosition = Vec3d(0.5, 64.3, 2.5)
+        val collector = renderer.createEntity(Pig)
+        val type = session.registries.entityType[minecraft("experience_orb")]!!
+        val orb = type.build(session, Vec3d(0.5, 64.3, 0.5), EntityRotation.EMPTY, null, null)!!.apply { init() }
+        for (invisibleAtPickup in listOf(true, false)) {
+            orb.isInvisible = invisibleAtPickup
+            val pickup = ItemPickupParticle(session, orb, collector)
+            orb.isInvisible = !invisibleAtPickup
+            val copy = PickupAnimations(renderer).sync(listOf(pickup), 0.0f).single()
+            assertEquals(copy.isInvisible, invisibleAtPickup)
+            val drawer = EntityDrawer(renderer)
+            copy.shadow.collect(drawer)
+            drawer.prepare()
+            assertEquals(drawer.size, if (invisibleAtPickup) 0 else 1)
+            assertEquals(orb.isInvisible, !invisibleAtPickup)
+        }
+    }
+
+    fun `living pickup extracts the animation visibility without changing the entity`() {
+        val renderer = EntityRendererTestUtil.create()
+        val pig = renderer.createEntity(Pig).apply { isInvisible = true }
+        val pickup = ItemPickupParticle(renderer.session, pig, renderer.createEntity(Pig))
+        pig.isInvisible = false
+        val copy = PickupAnimations(renderer).sync(listOf(pickup), 0.0f).single() as LivingModelRenderer<*>
+        copy.update(TimeSource.Monotonic.markNow(), Duration.ZERO)
+        assertTrue(copy.state.invisible)
+        assertFalse(pig.isInvisible)
     }
 
     fun `pickup shadow is computed at the animation position`() {

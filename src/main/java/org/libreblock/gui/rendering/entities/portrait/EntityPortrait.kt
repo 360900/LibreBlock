@@ -188,7 +188,8 @@ class EntityPortrait(private val entities: EntitiesRenderer, val entity: Entity)
         val stack = feature.stack ?: return
         val models = entities.context.models.item.models
         if (!models.loaded) return
-        val state = models.resolve(stack, feature.display?.let { DisplayContext.fromPosition(it) } ?: DisplayContext.NONE, EntityItemOwner(entity), entity.id ?: 0)
+        val display = feature.display?.let(DisplayContext::fromPosition) ?: DisplayContext.NONE
+        val state = models.resolve(stack, display, EntityItemOwner(entity), ItemFeature.seed(entity.id, entity is LivingEntity, display))
         val matrix = MMat4f((feature.transform ?: renderer.matrix).unsafe)
         if (feature.lift) matrix.translateYAssign(ItemCluster.modelLift(state.bounds().minY))
         ItemStackDrawer.world(entities.context, state, stack, Vec3f.EMPTY, ItemCollector(matrix.unsafe, quads), shade = false)
@@ -226,19 +227,21 @@ class EntityPortrait(private val entities: EntitiesRenderer, val entity: Entity)
     private class ItemCollector(val matrix: Mat4f, val quads: MutableList<Quad>) : BlockVertexConsumer {
         override fun ensureSize(primitives: Int) = Unit
 
-        override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray) {
+        override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray) =
+            addQuad(offset, positions, uv, texture, light, tint.rgba(), ao, 0, null)
+
+        override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBAColor, ao: IntArray, emission: Int, glintUV: FloatArray?) {
             val transformed = FloatArray(12)
             for (vertex in 0 until 4) {
                 val point = CodeModelEmitter.transform(matrix, offset.x + positions[vertex * 3], offset.y + positions[vertex * 3 + 1], offset.z + positions[vertex * 3 + 2])
                 transformed[vertex * 3] = point.x; transformed[vertex * 3 + 1] = point.y; transformed[vertex * 3 + 2] = point.z
             }
             val glint = texture as? GlintTexture
-            quads += Quad(transformed, PackedUVArray(uv.raw.copyOf()), glint?.texture ?: texture, tint.rgb or ALPHA, glint?.mode ?: 0)
+            quads += Quad(transformed, PackedUVArray(uv.raw.copyOf()), glint?.texture ?: texture, tint.argb, glint?.mode ?: 0)
         }
     }
 
     private companion object {
-        const val ALPHA = 0xFF shl 24
         const val WHITE = -1
 
         fun color(tint: RGBColor, alpha: Float) = ((alpha.coerceIn(0.0f, 1.0f) * 255.0f).toInt() shl 24) or (tint.rgb and 0xFFFFFF)

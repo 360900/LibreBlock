@@ -101,6 +101,7 @@ class ItemFrameRenderer<E : ItemFrame>(
 
         override fun update(delta: Duration) {
             val entity = frameRenderer.entity
+            val invisible = frameRenderer.isInvisible
             val stack = entity.item
             val mapId = stack?.components?.mapId
             val record = mapId?.let { frameRenderer.renderer.session.world.maps[it] }
@@ -114,7 +115,7 @@ class ItemFrameRenderer<E : ItemFrame>(
                 frameRenderer.renderer.session.world.maps.textures.extract(mapId!!, record!!)
             }
 
-            if (!entity.isInvisible && frameMeshMapVariant != showingMap) {
+            if (!invisible && frameMeshMapVariant != showingMap) {
                 unloadFrameMesh()
                 frameMeshMapVariant = showingMap
                 val baked = getFrameModel(frameRenderer.isGlow, showingMap)
@@ -127,7 +128,7 @@ class ItemFrameRenderer<E : ItemFrame>(
                     }
                     frameMesh = builder.bake()
                 }
-            } else if (entity.isInvisible && frameMesh != null) {
+            } else if (invisible && frameMesh != null) {
                 unloadFrameMesh()
                 frameMeshMapVariant = null
             }
@@ -169,9 +170,9 @@ class ItemFrameRenderer<E : ItemFrame>(
 
             contentMatrix.set(frameRenderer.matrix.unsafe)
             if (showingMap) {
-                applyMapContentTransform(contentMatrix, entity.itemRotation, entity.isInvisible)
+                applyMapContentTransform(contentMatrix, entity.itemRotation, invisible)
             } else if (activeItem != null) {
-                applyItemContentTransform(contentMatrix, entity.itemRotation, entity.isInvisible)
+                applyItemContentTransform(contentMatrix, entity.itemRotation, invisible)
                 contentMatrix *= itemDisplayMatrix
             }
         }
@@ -181,7 +182,7 @@ class ItemFrameRenderer<E : ItemFrame>(
             val entityLight = frameRenderer.packedEntityLight()
 
             val fMesh = frameMesh
-            if (fMesh != null && !frameRenderer.entity.isInvisible) {
+            if (fMesh != null && !frameRenderer.isInvisible) {
                 if (fMesh.state == org.libreblock.gui.rendering.util.mesh.MeshStates.PREPARING) fMesh.load()
                 context.system.set(layer.settings)
                 val shader = frameRenderer.renderer.features.block.shader

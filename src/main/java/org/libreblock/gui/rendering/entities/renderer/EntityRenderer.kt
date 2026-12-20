@@ -112,6 +112,9 @@ abstract class EntityRenderer<E : Entity>(
     @Volatile
     var lightOverride: LightLevel? = null
 
+    var invisibleOverride: Boolean? = null
+    val isInvisible get() = invisibleOverride ?: entity.isInvisible
+
     /** Set when a block entity draws this entity, such as a spawner's display mob. */
     @Volatile
     var display: EntityDisplay? = null
@@ -189,7 +192,7 @@ abstract class EntityRenderer<E : Entity>(
 
     open fun isHidden() = !isVisibleTo(renderer.context.requireSession().player)
 
-    open fun isVisibleTo(player: PlayerEntity) = entity.isVisibleTo(player)
+    open fun isVisibleTo(player: PlayerEntity) = invisibleOverride?.let { entity.isVisibleTo(player, it) } ?: entity.isVisibleTo(player)
     open fun isVisible() = visibility >= EntityVisibilityLevels.VISIBLE && display?.drawn != false && isCameraVisible()
 
     /** Spec rendering/camera rule 38, other/gaps-8 statements 21.3 and 21.4. */

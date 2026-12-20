@@ -16,18 +16,26 @@ package org.libreblock.gui.rendering.entities.portrait
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.time.TimeUtil.now
+import org.libreblock.assets.MemoryAssetsManager
+import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.animal.horse.Horse
+import org.libreblock.data.entities.entities.monster.Zombie
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.world.time.WorldTime
 import org.libreblock.gui.rendering.camera.view.person.ThirdPersonView
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.createEntity
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
+import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureRenderData
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
 /** other/gaps-14 statement 20: a portrait's tags come from its own render state under the normal name rules. */
@@ -68,5 +76,26 @@ class PortraitNameTagTest {
         renderer.portrait = EntityPortrait.Pose(0.0f, 0.0f, 0.0f)
         renderer.name.extract()
         assertNull(renderer.name.text)
+    }
+
+    fun `portrait offhand compass adds the left hand context to its seed`() {
+        val entities = EntityRendererTestUtil.create()
+        val session = entities.session
+        session.world.time = WorldTime()
+        val zombie = entities.createEntity(Zombie).apply { _id = 1 }
+        val compass = minecraft("compass")
+        zombie.equipment[EquipmentSlots.OFF_HAND] = ItemStack(session.registries.item[compass]!!)
+        val assets = MemoryAssetsManager().apply {
+            push(minecraft("items/compass.json"), """
+                {"model":{"type":"minecraft:range_dispatch","property":"minecraft:compass","target":"none",
+                "entries":[{"threshold":0.5,"model":{"type":"minecraft:empty"}}]}}
+            """.trimIndent())
+        }
+        val context = entities.context
+        context.textures.loadDefaultTextures()
+        val missing = context.textures.debugTexture.apply { renderData = DummyTextureRenderData }
+        context.models.item.models.apply { load(assets, session.registries); bake() }
+        val quads = EntityPortrait(entities, zombie).quads(EntityPortrait.Pose(0.0f, 0.0f, 0.0f))
+        assertTrue(quads.any { it.texture == missing }, "seed 2 selects the fallback; seed 1 selects the empty model")
     }
 }

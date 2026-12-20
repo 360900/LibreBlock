@@ -18,6 +18,7 @@ layout (location = 1) in float vinUV;
 layout (location = 2) in float vinTexture;
 layout (location = 3) in float vinTint;
 layout (location = 4) in vec2 vinGlintUV;
+layout (location = 5) in float vinAlpha;
 
 uniform mat4 uViewProjectionMatrix;
 uniform mat4 uMatrix;
@@ -36,7 +37,7 @@ void main() {
     vec4 position = uMatrix * vec4(vinPosition, 1.0f);
     gl_Position = uViewProjectionMatrix * position;
     uint texture = floatBitsToUint(vinTexture);
-    finTintColor = (texture & GLINT_OVERLAY) != 0u ? vec4(1.0f) : getRGBColor(floatBitsToUint(vinTint)) * uTintColor;
+    finTintColor = (texture & GLINT_OVERLAY) != 0u ? vec4(1.0f) : getRGBColor(floatBitsToUint(vinTint)) * uTintColor * vec4(vec3(1.0f), vinAlpha);
     finFragmentPosition = position.xyz;
 
     vec2 uv = uv_unpack(floatBitsToUint(vinUV));

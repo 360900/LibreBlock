@@ -21,6 +21,7 @@ import org.libreblock.data.entities.entities.ExperienceOrb
 import org.libreblock.data.entities.entities.animal.water.GlowSquid
 import org.libreblock.data.entities.entities.decoration.GlowItemFrame
 import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
+import org.libreblock.data.entities.entities.display.DisplayEntity
 import org.libreblock.data.entities.entities.item.FallingBlockEntity
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -92,10 +93,9 @@ object EntityLight {
     }
 
     /** A5 to A7 at [cell]: the stored levels, block 15 while on fire, then the per-type block level. */
-    fun light(entity: Entity, cell: BlockPosition, light: (BlockPosition) -> LightLevel): LightLevel {
-        val base = light(cell)
-        return LightLevel(blockLevel(entity, if (entity.showsFire) LightLevel.MAX_LEVEL else base.block), base.sky)
-    }
+    fun light(entity: Entity, cell: BlockPosition, light: (BlockPosition) -> LightLevel) = light(entity, light(cell))
+
+    private fun light(entity: Entity, base: LightLevel) = LightLevel(blockLevel(entity, if (entity.showsFire) LightLevel.MAX_LEVEL else base.block), base.sky)
 
     fun light(entity: Entity, partial: Float, light: (BlockPosition) -> LightLevel) = light(entity, cell(entity, partial, light), light)
 
@@ -111,7 +111,8 @@ object EntityLight {
     /** A11: the leash end light, block level from the entity light at its eye cell, sky level plain. */
     fun leash(entity: Entity, partial: Float, light: (BlockPosition) -> LightLevel): LightLevel {
         val probe = probe(entity, partial)
-        val cell = BlockPosition(probe.x.floor, probe.y.floor, probe.z.floor)
-        return LightLevel(light(entity, cell, light).block, light(cell).sky)
+        val base = light(BlockPosition(probe.x.floor, probe.y.floor, probe.z.floor))
+        val brightness = (entity as? DisplayEntity)?.interpolation?.current?.brightness?.let(DisplayRenderLogic::brightness)
+        return (brightness ?: light(entity, base)).with(sky = base.sky)
     }
 }

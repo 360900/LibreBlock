@@ -20,6 +20,7 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.gui.rendering.tint.tints.grass.GrassTintCalculator
 import kotlin.test.assertEquals
 
 class ItemTintSourceTest {
@@ -113,6 +114,13 @@ class ItemTintSourceTest {
         val tint = ItemTintSource.parse(mapOf("type" to "minecraft:grass", "temperature" to 0.5f, "downfall" to 1.0f))
         assertEquals(0xFF91BD59.toInt(), tint.evaluate(stack(), ItemTintContext(grass = { t, d -> if (t == 0.5 && d == 1.0) 0xFF91BD59.toInt() else 0 })))
         assertThrows<IllegalArgumentException> { ItemTintSource.parse(mapOf("type" to "minecraft:grass", "temperature" to 1.5f, "downfall" to 0.5f)) }
+    }
+
+    @Test
+    fun `grass tint keeps the RGB of a transparent colormap pixel`() {
+        val grass = GrassTintCalculator().apply { pixels = intArrayOf(0x0091BD59) }
+        val tint = ItemTintSource.Grass(temperature = 1.0f, downfall = 1.0f)
+        assertEquals(0xFF91BD59.toInt(), tint.evaluate(stack(), ItemTintContext(grass = grass::lookup)))
     }
 
     @Test

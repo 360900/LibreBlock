@@ -23,12 +23,18 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.chunk.entities.model.SpecialModel
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
+import org.libreblock.gui.rendering.gui.mesh.DummyGuiVertexConsumer
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.models.block.element.FaceVertexData
+import org.libreblock.gui.rendering.models.raw.light.GUILights
+import org.libreblock.gui.rendering.models.util.CuboidUtil
 import org.libreblock.gui.rendering.system.base.DepthFunctions
 import org.libreblock.gui.rendering.system.base.RenderingCapabilities
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
@@ -61,9 +67,9 @@ class ItemRenderFixesTest {
         var emission = 0
         var glintUV: FloatArray? = null
         override fun ensureSize(primitives: Int) = Unit
-        override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray) = addQuad(offset, positions, uv, texture, light, tint, ao, 0, null)
-        override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray, emission: Int, glintUV: FloatArray?) {
-            this.tint = tint.rgb
+        override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray) = addQuad(offset, positions, uv, texture, light, tint.rgba(), ao, 0, null)
+        override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBAColor, ao: IntArray, emission: Int, glintUV: FloatArray?) {
+            this.tint = tint.argb
             this.emission = emission
             this.glintUV = glintUV
         }
@@ -90,6 +96,43 @@ class ItemRenderFixesTest {
         ItemStackDrawer.world(context, state(0x80112233.toInt(), 12, GlintKind.NONE, DisplayContext.GROUND), stack, Vec3f.EMPTY, capture)
         assertEquals(capture.emission, 12)
         assertEquals(capture.tint ushr 24, 0x80)
+    }
+
+    fun `world mesh keeps tint alpha independently of emission and glint`() {
+        for (glint in listOf(GlintKind.NONE, GlintKind.STANDARD)) {
+            val builder = BlockMeshBuilder(context, emission = true)
+            val state = state(0x80112233.toInt(), 12, glint, DisplayContext.GROUND)
+            ItemStackDrawer.world(context, state, stack, Vec3f.EMPTY, builder, diffuse = true)
+            val stride = BlockMeshBuilder.BlockMeshStruct.floats
+            for (vertex in 0 until 4) {
+                val start = vertex * stride
+                assertEquals(builder.data[start + 5].toRawBits(), 0x0C112233)
+                assertEquals(builder.data[start + 8], 128.0f / 255.0f)
+            }
+            builder.drop()
+        }
+    }
+
+    fun `gui translucent item draws only the front-facing cuboid faces`() {
+        val front = 0x80112233.toInt()
+        val state = ItemRenderState(DisplayContext.GUI).apply {
+            add(ItemRenderState.Layer(
+                quads = listOf(Directions.SOUTH, Directions.NORTH).mapIndexed { index, direction ->
+                    ItemQuad(CuboidUtil.positions(direction, Vec3f.EMPTY, Vec3f.ONE), FloatArray(8), direction, index, texture = Texture)
+                },
+                tints = intArrayOf(front, 0x80FF0000.toInt()),
+                guiLight = GUILights.FRONT,
+                renderType = ItemLayerRenderType.TRANSLUCENT,
+            ))
+        }
+        val colors = ArrayList<Int>()
+        val consumer = object : GuiVertexConsumer by DummyGuiVertexConsumer() {
+            override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?, glintUV: FloatArray?) {
+                colors += tint.argb
+            }
+        }
+        ItemStackDrawer.gui(context, state, stack, Vec2f.EMPTY, Vec2f(16.0f), consumer, null)
+        assertEquals(colors, listOf(front))
     }
 
     @Test

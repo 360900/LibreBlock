@@ -18,9 +18,6 @@ import de.bixilon.kutil.bit.BitByte.isBitMask
 import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
-import de.bixilon.kutil.concurrent.lock.Lock
-import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
-import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
 import de.bixilon.kutil.primitive.BooleanUtil.toBoolean
 import de.bixilon.kutil.primitive.IntUtil.toInt
 import de.bixilon.kutil.reflection.ReflectionUtil.field
@@ -61,7 +58,6 @@ import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.particle.ParticleWorld
 import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.network.session.play.tick.TickUtil
 import org.libreblock.protocol.protocol.buffers.play.EntityMovement
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.util.Initializable
@@ -78,7 +74,6 @@ abstract class Entity(
     private var initialRotation: EntityRotation,
 ) : Initializable, EntityAttachable {
     private var initialied = false
-    private val lock = Lock.lock()
     private var flags: Int by data(FLAGS_DATA, 0x00) { it.toInt() }
     var random: Random = Random()
     open val soundSource: SoundCategories get() = SoundCategories.NEUTRAL
@@ -304,11 +299,13 @@ abstract class Entity(
     /** Rider rotation coupling (entity/interpolation-tracking 40). */
     protected open fun couple(passenger: Entity) = Unit
 
-    /** Client-side removal; the world removes it later, outside the entity tick that holds the entity list. */
+    /** Client-side removal: it stops riding and its riders get off at once, so the tick in progress no longer carries them; the world drops it once the running entity traversal ends. */
     open fun discard() {
         if (removed) return
         removed = true
-        DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { session.world.entities.remove(this) }
+        attachment.dismount()
+        attachment.eject()
+        session.world.entities.discard(this)
     }
 
     /** Frozen by the tick rate manager (entity/client-entities 1). */
@@ -419,25 +416,9 @@ abstract class Entity(
 
 
     fun forceTick() {
-        try {
-            lock.lock()
-            preTick()
-            tick()
-            postTick()
-        } finally {
-            lock.unlock()
-        }
-    }
-
-    /** One entity tick per client tick (world/time-weather-sync rule 20, entity/client-entities 1, other/client-lifecycle-telemetry rule 18), also when the timer runs several ticks in one frame; skipped only while another thread holds the entity. */
-    fun tryTick(): Boolean {
-        if (!lock.lock(TickUtil.INTERVAL / 2)) return false
-        try {
-            forceTick()
-            return true
-        } finally {
-            lock.unlock()
-        }
+        preTick()
+        tick()
+        postTick()
     }
 
     open fun draw() {
@@ -584,9 +565,11 @@ abstract class Entity(
     open val team: Team? get() = uuid?.let { session.scoreboard.getTeam(it.toString()) }
 
     /** entity/client-entities 55: visible to a spectator and to a player of its own team that sees friendly invisibles, else unless invisible. */
-    open fun isVisibleTo(player: PlayerEntity) = when {
+    open fun isVisibleTo(player: PlayerEntity) = isVisibleTo(player, isInvisible)
+
+    fun isVisibleTo(player: PlayerEntity, invisible: Boolean) = when {
         player.gamemode == Gamemodes.SPECTATOR -> true
-        !isInvisible -> true
+        !invisible -> true
         else -> team?.canSee(player.additional.team) == true
     }
 

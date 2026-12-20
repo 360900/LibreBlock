@@ -391,6 +391,8 @@ class ClientPredictionIT {
         session.world[position] = stone(session)
         predictions.predict { predictions.set(position, null) }
         player.forceTeleport(Vec3d(0.5, 64.0, 1.5))
+        player.physics.storeOld()
+        player.renderInfo.sync()
         session.blockUpdate(position, session.id("stone"))
         assertNull(session.world[position])
         assertEquals(predictions[position]!!.state, stone(session))
@@ -398,6 +400,9 @@ class ClientPredictionIT {
         assertEquals(session.world[position], stone(session))
         assertEquals(player.physics.position, Vec3d(0.5, 64.0, 0.5))
         assertEquals(player.physics.oldPosition, Vec3d(0.5, 64.0, 0.5))
+        assertEquals(player.physics.tickOldPosition, Vec3d(0.5, 64.0, 0.5))
+        assertEquals(player.renderInfo.previousPosition, Vec3d(0.5, 64.0, 0.5))
+        assertEquals(player.renderInfo.currentPosition, Vec3d(0.5, 64.0, 0.5))
     }
 
     fun `teleport at the acknowledged sequence suppresses the snap`() {

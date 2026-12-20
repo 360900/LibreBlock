@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.chunk.mesh
 
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.chunk.entities.model.EndCubeEffect
@@ -32,6 +33,9 @@ interface BlockVertexConsumer : VertexConsumer {
 
     /** A quad with the light emission of its model element and optional special foil UVs. */
     fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray, emission: Int, glintUV: FloatArray? = null) = addQuad(offset, positions, uv, texture, light, tint, ao)
+
+    fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBAColor, ao: IntArray, emission: Int, glintUV: FloatArray? = null) =
+        addQuad(offset, positions, uv, texture, light, tint.rgb(), ao, emission, glintUV)
 
     /** Adds an end cube item pass for its render type; false when this consumer only draws block quads. */
     fun addEndCube(matrix: Mat4f, effect: EndCubeEffect): Boolean = false

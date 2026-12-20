@@ -81,7 +81,16 @@ class LivingRenderState {
 
     val swingLeft get() = swingArm == Arms.LEFT
 
-    fun extract(entity: LivingEntity, partial: Float, walkPosition: Float, walkSpeed: Float, flipped: Boolean, localSpectator: Boolean = false, outlinesKeyHeld: Boolean = false) {
+    fun extract(
+        entity: LivingEntity,
+        partial: Float,
+        walkPosition: Float,
+        walkSpeed: Float,
+        flipped: Boolean,
+        localSpectator: Boolean = false,
+        outlinesKeyHeld: Boolean = false,
+        invisible: Boolean = entity.isInvisible,
+    ) {
         this.partial = partial
         age = entity.age + partial
         val rotation = entity.renderInfo.rotation
@@ -107,7 +116,7 @@ class LivingRenderState {
             headYaw = -headYaw
             headPitch = -headPitch
         }
-        invisible = entity.isInvisible
+        this.invisible = invisible
         glowing = EntityRenderLogic.appearsGlowing(entity.hasGlowingEffect, entity is PlayerEntity, localSpectator, outlinesKeyHeld)
         val pose = entity.pose
         crouching = pose == Poses.SNEAKING

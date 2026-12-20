@@ -52,7 +52,7 @@ abstract class ModelEntityRenderer<E : Entity>(renderer: EntitiesRenderer, entit
         partial = entity.renderInfo.partial()
         age = entity.age + partial
         packedLight = light
-        if (!hidesInvisible || !entity.isInvisible) submit(MMat4f(matrix))
+        if (!hidesInvisible || !isInvisible) submit(MMat4f(matrix))
         opaque.commit()
         translucent.commit()
     }

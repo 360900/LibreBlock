@@ -19,6 +19,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import kotlin.math.floor
 
 sealed interface ItemTintSource {
+    /** Returns packed ARGB. RGB-only sources are opaque; packed dye and firework defaults keep their alpha. */
     fun calculate(ctx: ItemResolveContext): Int
 
     data class Constant(val value: Int) : ItemTintSource {

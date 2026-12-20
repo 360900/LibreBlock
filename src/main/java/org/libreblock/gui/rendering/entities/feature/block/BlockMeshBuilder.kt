@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.entities.feature.block
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.model.EndCubeEffect
@@ -46,19 +47,23 @@ class BlockMeshBuilder(context: RenderContext, private val emission: Boolean = f
         return true
     }
 
-    inline fun addVertex(x: Float, y: Float, z: Float, uv: PackedUV, texture: ShaderTexture, tint: RGBColor, glintU: Float = 0.0f, glintV: Float = 0.0f) = data.add(
+    inline fun addVertex(x: Float, y: Float, z: Float, uv: PackedUV, texture: ShaderTexture, tint: RGBColor, glintU: Float = 0.0f, glintV: Float = 0.0f, alpha: Float = 1.0f) = data.add(
         x, y, z,
         uv.raw,
         texture.shaderId.buffer(),
         tint.rgb.buffer(),
         glintU, glintV,
+        alpha,
     )
 
     override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray) {
-        addQuad(offset, positions, uv, texture, light, tint, ao, 0, null)
+        addQuad(offset, positions, uv, texture, light, tint.rgba(), ao, 0, null)
     }
 
-    override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray, emission: Int, glintUV: FloatArray?) {
+    override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray, emission: Int, glintUV: FloatArray?) =
+        addQuad(offset, positions, uv, texture, light, tint.rgba(), ao, emission, glintUV)
+
+    override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBAColor, ao: IntArray, emission: Int, glintUV: FloatArray?) {
         val glint = texture as? GlintTexture
         if (splitOverlay && glint != null && glint.mode and ItemGlint.OVERLAY != 0) {
             (overlay ?: BlockMeshBuilder(context, this.emission, splitOverlay = false).also { overlay = it })
@@ -66,7 +71,7 @@ class BlockMeshBuilder(context: RenderContext, private val emission: Boolean = f
             return
         }
         ensureSize(1)
-        val color = if (this.emission) emissive(tint, emission) else tint
+        val color = if (this.emission) emissive(tint.rgb(), emission) else tint.rgb()
         iterate {
             val vertexOffset = it * Vec3f.LENGTH
             addVertex(
@@ -75,6 +80,7 @@ class BlockMeshBuilder(context: RenderContext, private val emission: Boolean = f
                 texture,
                 color,
                 glintUV?.get(it * 2) ?: 0.0f, glintUV?.get(it * 2 + 1) ?: 0.0f,
+                tint.alphaf,
             )
         }
         addIndexQuad()
@@ -96,6 +102,7 @@ class BlockMeshBuilder(context: RenderContext, private val emission: Boolean = f
         val texture: ShaderTexture,
         val tint: RGBColor,
         val glint: Vec2f,
+        val alpha: Float,
     ) {
         companion object : MeshStruct(BlockMeshStruct::class)
     }

@@ -18,6 +18,8 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
+import org.libreblock.data.entities.entities.display.DisplayState
+import org.libreblock.data.entities.entities.display.ItemDisplayEntity
 import org.libreblock.data.entities.entities.monster.Blaze
 import org.libreblock.data.entities.entities.monster.Shulker
 import org.libreblock.data.entities.entities.player.local.Abilities
@@ -344,6 +346,13 @@ class EntityLightTest {
         val session = createSession()
         val orb = session.spawn<Entity>("experience_orb")
         assertEquals(EntityLight.leash(orb, 1.0f, light(3, 4)), LightLevel(10, 4))
+    }
+
+    fun `display brightness overrides the leash block level only with a display state`() {
+        val display = createSession().spawn<ItemDisplayEntity>("item_display")
+        assertEquals(EntityLight.leash(display, 0.5f, light(3, 4)), LightLevel(3, 4))
+        display.interpolation.tick(1, 0, 0) { DisplayState(brightness = 0x00F000F0) }
+        assertEquals(EntityLight.leash(display, 0.5f, light(3, 4)), LightLevel(15, 4))
     }
 
     private fun arrowHit(target: String): Int {

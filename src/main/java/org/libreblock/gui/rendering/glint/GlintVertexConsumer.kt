@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.glint
 
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.chunk.entities.model.EndCubeEffect
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
@@ -35,6 +36,10 @@ class GlintVertexConsumer(val consumer: BlockVertexConsumer, val mode: Int) : Bl
     }
 
     override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray, emission: Int, glintUV: FloatArray?) {
+        consumer.addQuad(offset, positions, uv, texture.glint(mode), light, tint, ao, emission, glintUV)
+    }
+
+    override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBAColor, ao: IntArray, emission: Int, glintUV: FloatArray?) {
         consumer.addQuad(offset, positions, uv, texture.glint(mode), light, tint, ao, emission, glintUV)
     }
 

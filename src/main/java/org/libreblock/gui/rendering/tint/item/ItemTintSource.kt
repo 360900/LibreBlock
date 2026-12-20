@@ -63,7 +63,7 @@ sealed interface ItemTintSource {
             require(temperature in 0.0f..1.0f && downfall in 0.0f..1.0f) { "Grass tint out of range: $temperature, $downfall" }
         }
 
-        override fun evaluate(stack: ItemStack, context: ItemTintContext) = context.grass(temperature.toDouble(), downfall.toDouble())
+        override fun evaluate(stack: ItemStack, context: ItemTintContext) = opaque(context.grass(temperature.toDouble(), downfall.toDouble()))
     }
 
     data class Firework(val default: Int) : ItemTintSource {

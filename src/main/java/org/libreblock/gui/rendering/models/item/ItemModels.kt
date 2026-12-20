@@ -197,13 +197,7 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
 
     override fun keyDown(name: String) = OptionKeys.BINDINGS[name]?.let { context.input.bindings.isDown(it) } ?: false
 
-    override fun grass(temperature: Float, downfall: Float): Int {
-        val t = temperature.coerceIn(0.0f, 1.0f).toDouble()
-        val w = downfall.coerceIn(0.0f, 1.0f).toDouble() * t
-        val column = ((1.0 - t) * 255.0).toInt()
-        val row = ((1.0 - w) * 255.0).toInt()
-        return context.tints.grass.getColor(row, column).rgb or (0xFF shl 24)
-    }
+    override fun grass(temperature: Float, downfall: Float) = ItemTintSource.opaque(context.tints.grass.lookupClamped(temperature, downfall))
 
     override fun specialExtents(type: ResourceLocation, data: de.bixilon.kutil.json.JsonObject, stack: ItemStack, model: org.libreblock.gui.rendering.chunk.entities.model.SpecialModel?) =
         ItemStackDrawer.specialExtents(context, type, data, stack, model)

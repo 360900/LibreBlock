@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.entities.feature.shadow
 
+import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.config.options.GameOptionsManager
@@ -33,16 +34,32 @@ class ShadowFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
 
     /** Computed after the renderer's own update, so render offsets of this frame apply (B10, B12). */
     override fun collect(drawer: EntityDrawer) {
-        val pieces = pieces()
+        if (!GameOptionsManager.options.entityShadows.value || renderer.isInvisible) {
+            mesh = null
+            return
+        }
+        val entity = renderer.entity
+        val info = entity.renderInfo
+        val animated = renderer.positionOverride
+        val display = renderer.display
+        val rendered = animated ?: (info.position - info.passengerOffset)
+        // Sample a spawner mob's stored position; place the resulting pieces in its display pose.
+        val position = animated ?: display?.position ?: rendered
+        val current = animated ?: display?.position ?: entity.physics.position
+        val camera = renderer.renderer.context.camera
+        val distance2 = Vec3dUtil.distance2(camera.view.view.eyePosition, current)
+        val world = entity.session.world
+        val pieces = EntityShadowPieces.pieces(position.x, position.y, position.z, distance2, renderer.shadowRadius, renderer.shadowStrength, world.dimension.ambientLight.base, { EntityShadowPieces.floor(world, it) }, { EntityShadowPieces.light(world, it) })
         if (pieces.isEmpty()) {
             mesh = null
             return
         }
-        val info = renderer.entity.renderInfo
-        val animated = renderer.positionOverride
-        val position = animated ?: (info.position - info.passengerOffset)
-        val offset = renderer.renderer.context.camera.offset.offset
-        var pose = Vec3f((position.x - offset.x).toFloat(), (position.y - offset.y).toFloat(), (position.z - offset.z).toFloat()) + renderer.shadowOffset
+        var pose = Vec3f(rendered - camera.offset.offset)
+        val renderOffset = renderer.shadowOffset
+        val displayPose = display?.let {
+            MMat4f().apply { translateAssign(pose); this *= it.transform; translateAssign(renderOffset) }.unsafe
+        }
+        pose += renderOffset
         if (animated == null && renderer !is AvatarRenderer<*>) pose += info.passengerOffset.let { Vec3f(it.x.toFloat(), it.y.toFloat(), it.z.toFloat()) }
         val vertices = FloatArray(pieces.size * 4 * VERTEX_FLOATS)
         var index = 0
@@ -51,7 +68,12 @@ class ShadowFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
             val alpha = piece.alphaByte / 255.0f
             for (vertex in 0 until 4) {
                 val corner = vertex * 5
-                vertices[index++] = pose.x + quad[corner]; vertices[index++] = pose.y + quad[corner + 1]; vertices[index++] = pose.z + quad[corner + 2]
+                if (displayPose != null) {
+                    val point = displayPose * Vec3f(quad[corner], quad[corner + 1], quad[corner + 2])
+                    vertices[index++] = point.x; vertices[index++] = point.y; vertices[index++] = point.z
+                } else {
+                    vertices[index++] = pose.x + quad[corner]; vertices[index++] = pose.y + quad[corner + 1]; vertices[index++] = pose.z + quad[corner + 2]
+                }
                 vertices[index++] = quad[corner + 3]; vertices[index++] = quad[corner + 4]; vertices[index++] = alpha
             }
         }
@@ -69,16 +91,6 @@ class ShadowFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
 
     /** The vertices of [mesh]; a frame computing the same ones keeps it instead of uploading a copy */
     private var vertices = FloatArray(0)
-
-    /** B1 and B2: no pieces with the option off, for an invisible entity or one drawn by a block entity. */
-    private fun pieces(): List<EntityShadowPieces.Piece> {
-        val entity = renderer.entity
-        if (!GameOptionsManager.options.entityShadows.value || entity.isInvisible || renderer.display != null) return emptyList()
-        val world = entity.session.world
-        val position = renderer.positionOverride ?: (entity.renderInfo.position - entity.renderInfo.passengerOffset)
-        val distance2 = Vec3dUtil.distance2(renderer.renderer.context.camera.view.view.eyePosition, renderer.positionOverride ?: entity.physics.position)
-        return EntityShadowPieces.pieces(position.x, position.y, position.z, distance2, renderer.shadowRadius, renderer.shadowStrength, world.dimension.ambientLight.base, { EntityShadowPieces.floor(world, it) }, { EntityShadowPieces.light(world, it) })
-    }
 
     override fun draw(mesh: Mesh) {
         val context = renderer.renderer.context

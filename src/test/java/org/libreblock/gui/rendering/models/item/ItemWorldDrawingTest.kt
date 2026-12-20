@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
@@ -36,9 +37,11 @@ import org.libreblock.gui.rendering.models.block.BlockModel
 import org.libreblock.gui.rendering.models.block.element.FaceBaker
 import org.libreblock.gui.rendering.models.block.element.FaceVertexData
 import org.libreblock.gui.rendering.models.block.state.baked.BakedFace
+import org.libreblock.gui.rendering.models.raw.light.GUILights
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.tint.TintManager
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import java.lang.reflect.Proxy
@@ -58,13 +61,13 @@ class ItemWorldDrawingTest {
         override fun transformUV(uv: PackedUV) = uv
     }
 
-    private class Captured(val positions: FloatArray, val tint: RGBColor, val emission: Int)
+    private class Captured(val positions: FloatArray, val tint: RGBAColor, val emission: Int)
 
     private class Capture : BlockVertexConsumer {
         val quads = ArrayList<Captured>()
         override fun ensureSize(primitives: Int) = Unit
-        override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray) = addQuad(offset, positions, uv, texture, light, tint, ao, 0, null)
-        override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray, emission: Int, glintUV: FloatArray?) {
+        override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray) = addQuad(offset, positions, uv, texture, light, tint.rgba(), ao, 0, null)
+        override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBAColor, ao: IntArray, emission: Int, glintUV: FloatArray?) {
             quads += Captured(positions.copyOf(), tint, emission)
         }
     }
@@ -85,6 +88,41 @@ class ItemWorldDrawingTest {
     fun `quads carry their element light emission`() {
         val quads = draw(listOf(ItemQuad(face(Directions.UP), FloatArray(8), Directions.UP, lightEmission = 6, texture = Texture)), true)
         assertEquals(listOf(6), quads.map { it.emission })
+    }
+
+    @Test
+    fun `world quads force grass tints opaque and preserve packed dye and firework defaults`() {
+        val context = blank(RenderContext::class.java) as RenderContext
+        val tints = TintManager(context)
+        set(context, "tints", tints)
+        val translucent = 0x80112233.toInt()
+        tints.grass.pixels = intArrayOf(0x00112233)
+        val cases = listOf(
+            ItemTintSource.Constant(0x00123456) to 0xFF123456.toInt(),
+            ItemTintSource.Dye(0x00A06540) to 0x00A06540,
+            ItemTintSource.Grass(1.0f, 1.0f) to 0xFF112233.toInt(),
+            ItemTintSource.Grass(0.5f, 1.0f) to 0xFFFF00FF.toInt(),
+            ItemTintSource.Firework(translucent) to translucent,
+            ItemTintSource.Potion(0xFF385DC6.toInt()) to 0xFFABCDEF.toInt(),
+            ItemTintSource.Team(-1) to 0xFFFFAA00.toInt(),
+            ItemTintSource.CustomModelData(1, 0xFF111111.toInt()) to 0xFF334455.toInt(),
+        )
+        val id = libreblock("test")
+        val positions = face(Directions.SOUTH)
+        val quads = (-1..cases.size).map { ItemQuad(positions, FloatArray(8), Directions.SOUTH, tintIndex = it, texture = Texture) }
+        val model = ItemModelNode.Model(id, cases.map { it.first }, ItemTransform.IDENTITY).apply {
+            baked = BakedItemModel(quads, null, GUILights.FRONT, Texture, ItemLayerRenderType.TRANSLUCENT, id = id)
+        }
+        val stack = ItemTestUtil.stack("a", components = mapOf(
+            ItemStackComponents.POTION_CONTENTS to mapOf("custom_color" to 0x00ABCDEF),
+            ItemStackComponents.CUSTOM_MODEL_DATA to mapOf("colors" to listOf(0x222222, 0x334455)),
+        ))
+        val state = ItemRenderState(DisplayContext.GROUND)
+        val owner = TestOwner(teamColor = 0xFFAA00)
+        model.resolve(state, ItemResolveContext(stack, state.context, null, owner, 0, ItemModels(context)), ItemTransform.IDENTITY)
+        val capture = Capture()
+        ItemStackDrawer.world(context, state, stack, Vec3f.EMPTY, capture, diffuse = true)
+        assertEquals(listOf(-1) + cases.map { it.second } + -1, capture.quads.map { it.tint.argb })
     }
 
     @Test

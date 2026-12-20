@@ -65,10 +65,10 @@ class PickupAnimations(private val renderer: EntitiesRenderer) {
 
     private fun create(particle: ItemPickupParticle): EntityRenderer<*>? {
         val entity = particle.item
-        if (particle.invisible) entity.isInvisible = true
         return (if (entity is ItemEntity) ItemEntityRenderer(renderer, entity) else renderer.renderers.create(entity))?.apply {
             flame.frozen = particle.burning
             lightOverride = particle.light
+            invisibleOverride = particle.invisible
             name.capture(particle.name, particle.discrete, particle.score)
             hitbox.enabled = false
             pickup = true

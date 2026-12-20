@@ -61,6 +61,8 @@ object ItemStackDrawer {
         val quads = ArrayList<Quad>()
         collect(context, state, stack, false) { positions, uv, texture, tint, _, glint, own, _, glintUV ->
             val normal = normal(positions, own)
+            // The GUI projection looks toward decreasing Z; the baked item pipelines cull back faces.
+            if (!own && normal.z <= 0.0f) return@collect
             val diffuse = ItemLighting.diffuse(normal, lights)
             val overlay = glint and Foil.OVERLAY != 0
             val color = if (overlay) tint else shade(tint, diffuse)
@@ -138,7 +140,7 @@ object ItemStackDrawer {
             val color = RGBColor(tint)
             val order = if (own && diffuse) REVERSED else IN_ORDER
             val shaded = direction?.takeIf { shade && !diffuse }?.let { TintUtil.calculateTint(color, it.shade) } ?: color
-            consumer.glint(glint).addQuad(offset, FloatArray(12) { positions[order[it / 3] * 3 + it % 3] }, PackedUVArray(FloatArray(4) { uv.raw[order[it]] }), texture, 0xFF, shaded, AmbientOcclusionUtil.EMPTY, emission, glintUV)
+            consumer.glint(glint).addQuad(offset, FloatArray(12) { positions[order[it / 3] * 3 + it % 3] }, PackedUVArray(FloatArray(4) { uv.raw[order[it]] }), texture, 0xFF, shaded.with(alpha = tint ushr 24), AmbientOcclusionUtil.EMPTY, emission, glintUV)
         }
     }
 

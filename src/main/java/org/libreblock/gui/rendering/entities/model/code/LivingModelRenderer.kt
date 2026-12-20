@@ -67,7 +67,12 @@ abstract class LivingModelRenderer<E : LivingEntity>(renderer: EntitiesRenderer,
         super.update(time, delta)
         val partial = entity.renderInfo.partial()
         val session = renderer.context.requireSession()
-        state.extract(entity, partial, entity.walk.position(partial), entity.walk.speed(partial), entity.isFlipped(), session.player.gamemode == Gamemodes.SPECTATOR, renderer.context.input.bindings.isDown(BindingsManager.SPECTATOR_OUTLINES))
+        state.extract(
+            entity, partial, entity.walk.position(partial), entity.walk.speed(partial), entity.isFlipped(),
+            localSpectator = session.player.gamemode == Gamemodes.SPECTATOR,
+            outlinesKeyHeld = renderer.context.input.bindings.isDown(BindingsManager.SPECTATOR_OUTLINES),
+            invisible = isInvisible,
+        )
         extract(state)
         portrait?.let { state.portrait(it) }
         state.light = light

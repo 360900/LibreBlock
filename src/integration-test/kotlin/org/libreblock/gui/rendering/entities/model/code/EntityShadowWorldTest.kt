@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.entities.model.code
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.entities.animal.Pig
 import org.libreblock.data.entities.entities.item.FallingBlockEntity
 import org.libreblock.data.entities.entities.monster.Shulker
 import org.libreblock.data.physics.spec.MovementSpecUtil.set
@@ -23,9 +24,14 @@ import org.libreblock.data.physics.spec.MovementSpecUtil.world
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
+import org.libreblock.gui.rendering.entities.draw.EntityDrawer
+import org.libreblock.gui.rendering.entities.renderer.EntityDisplay
 import org.libreblock.gui.rendering.entities.renderer.item.FallingBlockEntityRenderer
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
@@ -75,6 +81,31 @@ class EntityShadowWorldTest {
         assertEquals(renderer.shadowRadius, 0.5f)
         assertNotNull(renderer.shadow)
         assertNull(renderer.block.state)
+    }
+
+    fun `spawner mob shadow uses the display entity's own position for extraction`() {
+        val session = createSession(2, light = true)
+        session[0, 63, 0] = session.state("stone")
+        val entities = EntityRendererTestUtil.create(session)
+        val view = entities.context.camera.view.view as FirstPersonView
+        val renderer = entities.create(Pig)
+        val anchor = Vec3d(20.5, 64.4, 0.5)
+        renderer.entity.forceTeleport(anchor)
+        renderer.entity.renderInfo.reset()
+        renderer.display = EntityDisplay().apply {
+            position = Vec3d(0.5, 64.0, 0.5)
+            draw(BlockEntityRenderLogic.spawnerTransform(0.0f, 1.0f, 1.0f))
+        }
+        val drawer = EntityDrawer(entities)
+        view.eyePosition = Vec3d(0.5, 64.0, 4.5)
+        renderer.shadow.collect(drawer)
+        drawer.prepare()
+        assertEquals(drawer.size, 1)
+        drawer.clear()
+        view.eyePosition = anchor
+        renderer.shadow.collect(drawer)
+        drawer.prepare()
+        assertEquals(drawer.size, 0)
     }
 
     fun `shulker and item frame have no shadow`() {

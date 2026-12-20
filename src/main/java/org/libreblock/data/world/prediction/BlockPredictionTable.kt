@@ -121,7 +121,7 @@ class BlockPredictionTable(private val world: World) {
                 entry.position.z.coerceIn(-POSITION_CLAMP, POSITION_CLAMP),
             )
             player.physics.snap(clamped)
-            player.renderInfo?.snapPosition(clamped)
+            player.renderInfo?.sync()
         }
     }
 

@@ -95,7 +95,7 @@ class ModelPackReloadTest {
         }
     }
 
-    private fun pack(root: Path, tint: Boolean) {
+    private fun pack(root: Path, tint: Boolean, rotated: Boolean = true) {
         Files.createDirectories(root)
         Files.writeString(root / "pack.mcmeta", """{"pack":{"description":"probe","min_format":104,"max_format":104}}""")
         fun json(path: String, text: String, namespace: String = "minecraft") {
@@ -110,12 +110,14 @@ class ModelPackReloadTest {
             for (x in 0 until width) for (y in 0 until height) image.setRGB(x, y, color(x))
             ImageIO.write(image, "png", file.toFile())
         }
+        fun guiTransform(yaw: Int) = if (rotated) ""","display":{"gui":{"rotation":[25,$yaw,0],"scale":[0.7,0.7,0.7]}}""" else ""
+
         if (!tint) {
             json("blockstates/grass_block", """{"variants":{"":{"model":"block/grass_block"}}}""")
             json("models/block/grass_block", """{"parent":"block/probe"}""")
             json("items/grass_block", """{"model":{"type":"minecraft:model","model":"block/grass_block","tints":[{"type":"minecraft:grass","temperature":1.0,"downfall":1.0}]}}""")
             json("items/apple", """{"model":{"type":"minecraft:model","model":"item/apple"}}""")
-            json("models/item/apple", """{"parent":"builtin/generated","textures":{"layer0":"item/probe"}}""")
+            json("models/item/apple", """{"parent":"builtin/generated","textures":{"layer0":"item/probe"}${guiTransform(30)}}""")
             json("models/item/stick", """{"textures":{"layer0":"item/probe"}}""")
             json("blockstates/staged", """{"variants":{"":{"model":"minecraft:block/probe"}}}""", "libreblock")
         } else {
@@ -124,16 +126,17 @@ class ModelPackReloadTest {
         }
         val side = if (tint) "blue" else "orange"
         val index = if (tint) ""","tintindex":0""" else ""
-        json("models/block/probe", """{"textures":{"top":"block/top","side":"block/$side"},"elements":[{"from":[0,0,0],"to":[16,16,16],"faces":{"up":{"texture":"#top"$index},"south":{"texture":"#side"}}}]}""")
+        json("models/block/probe", """{"textures":{"top":"block/top","side":"block/$side"}${guiTransform(0)},"elements":[{"from":[0,0,0],"to":[16,16,16],"faces":{"up":{"texture":"#top"$index},"south":{"texture":"#side"}}}]}""")
         image("block/top", 16, 16) { -1 }
         image("block/$side", 16, 16) { if (tint) 0xFF2051FF.toInt() else 0xFFFF8300.toInt() }
-        image("colormap/grass", 256, 256) { if (tint) 0xFF1BFC49.toInt() else 0xFFFF2771.toInt() }
+        image("colormap/grass", 256, 256) { if (tint) 0x001BFC49 else 0xFFFF2771.toInt() }
         // A changed extent and a transparent stripe change the generated silhouette.
         image("item/probe", 16, if (tint) 8 else 16) { if (!tint) 0xFFFCCC09.toInt() else if (it in 5..10) 0 else 0xFF06FFFF.toInt() }
     }
 
     private data class Quad(val color: Int, val sprite: Int, val positions: List<Float>, val uv: List<Float>)
-    private data class Sample(val terrain: List<Int>, val grass: List<Quad>, val apple: List<Quad>, val paper: Int?, val stick: String?, val staged: Boolean)
+    private data class ItemDrawing(val modelFaces: Int, val visible: List<Quad>)
+    private data class Sample(val terrain: List<Int>, val grass: ItemDrawing, val apple: ItemDrawing, val paper: Int?, val stick: String?, val staged: Boolean)
 
     private inner class Scene(val client: Client, val session: PlaySession, val staged: StagedBlock) {
         val context = client.context
@@ -142,7 +145,7 @@ class ModelPackReloadTest {
         val paper = ItemStack(session.registries.item[minecraft("paper")]!!)
         val stick = session.registries.item[minecraft("stick")]!!
 
-        private fun draw(stack: ItemStack): List<Quad> {
+        private fun draw(stack: ItemStack): ItemDrawing {
             val state = context.models.item.models.resolve(stack, DisplayContext.GUI, session.player, 0)
             val quads = ArrayList<Quad>()
             val consumer = object : GuiVertexConsumer by DummyGuiVertexConsumer() {
@@ -150,11 +153,11 @@ class ModelPackReloadTest {
                     val texture = (texture as GuiBlend.Cutout).texture as Texture
                     val sprite = texture.sprite!!
                     assertTrue(texture.uploaded)
-                    quads += Quad(tint.rgb, sprite.mipChain[0].getRGB(0, 0).rgb, positions.toList(), uv.raw.toList())
+                    quads += Quad(tint.argb, sprite.mipChain[0].getRGB(0, 0).rgb, positions.toList(), uv.raw.toList())
                 }
             }
             ItemStackDrawer.gui(context, state, stack, Vec2f.EMPTY, Vec2f(16.0f), consumer, null)
-            return quads
+            return ItemDrawing(state.layers.sumOf { it.quads.size }, quads)
         }
 
         private fun terrain(): List<Int> {
@@ -180,14 +183,21 @@ class ModelPackReloadTest {
         fun top() = (session.world[position]!!.model as BakedModel).faces[Directions.UP.ordinal].single().tintIndex
     }
 
-    private fun Scene.assertStack(tinted: Boolean, sample: Sample = sample()) {
+    private fun Scene.assertStack(tinted: Boolean, sample: Sample = sample(), rotated: Boolean = true) {
         assertEquals(top(), if (tinted) 0 else -1)
         assertEquals(sample.terrain, listOf(TerrainPacking.color(0xFFFFFF), TerrainPacking.color(if (tinted) 0x1BFC49 else 0xFFFFFF)).sorted())
-        assertEquals(sample.grass.size, 2)
-        assertTrue(sample.grass.any { it.sprite == if (tinted) 0x2051FF else 0xFF8300 })
-        val color = sample.grass.single { it.sprite == 0xFFFFFF }.color
-        assertEquals((color shr 8 and 255) > (color shr 16), tinted, "grass item top tint")
-        assertEquals(sample.apple.size, if (tinted) 10 else 6)
+        assertEquals(sample.grass.modelFaces, 2)
+        val side = if (tinted) 0x2051FF else 0xFF8300
+        if (rotated) {
+            assertEquals(sample.grass.visible.map { it.sprite }.sorted(), listOf(side, 0xFFFFFF))
+            val color = sample.grass.visible.single { it.sprite == 0xFFFFFF }.color
+            assertEquals((color shr 8 and 255) > (color shr 16 and 255), tinted, "grass item top tint")
+            assertEquals(color ushr 24, 0xFF, "grass item top tint alpha")
+        } else {
+            assertEquals(sample.grass.visible.single().sprite, side)
+        }
+        assertEquals(sample.apple.modelFaces, if (tinted) 10 else 6)
+        assertEquals(sample.apple.visible.size, if (!rotated) 1 else if (tinted) 5 else 3)
         assertEquals(sample.stick, if (tinted) SpecialItemRender::class.simpleName else FlatItemRender::class.simpleName)
         assertEquals(sample.paper, if (tinted) 0x123456 else null)
     }
@@ -219,7 +229,7 @@ class ModelPackReloadTest {
         assertFalse(context.models.item.models.loaded)
     }
 
-    private fun run(test: (Client, Path, MutableList<String>) -> Unit) {
+    private fun run(rotated: Boolean = true, test: (Client, Path, MutableList<String>) -> Unit) {
         LibreBlockSIT.setup()
         LibreBlockPropertiesLoader.load()
         IntegratedLanguage.load("en_us")
@@ -230,8 +240,8 @@ class ModelPackReloadTest {
         val client = Client(createProfiles())
         try {
             PackService.managers.clear()
-            pack(folder / "base", false)
-            pack(folder / "change", true)
+            pack(folder / "base", false, rotated)
+            pack(folder / "change", true, rotated)
             PackService.folder = folder
             client.start(audio = false, assets = false)
             val toasts = ArrayList<String>()
@@ -249,16 +259,20 @@ class ModelPackReloadTest {
         }
     }
 
-    fun `a live reload matches a cold join in both directions`() = run { client, _, _ ->
+    fun `a live reload matches a cold join in both directions`() = compareReload(rotated = false)
+
+    fun `a live reload of rotated GUI models matches a cold join`() = compareReload(rotated = true)
+
+    private fun compareReload(rotated: Boolean) = run(rotated) { client, _, _ ->
         lateinit var cold: Sample
         lateinit var live: Sample
         client.play(base) { scene ->
             cold = scene.sample()
-            scene.assertStack(false, cold)
+            scene.assertStack(false, cold, rotated)
             PackService.repository.select(changed)
             PackService.reloads.reload()
             live = scene.sample()
-            scene.assertStack(true, live)
+            scene.assertStack(true, live, rotated)
             val count = scene.context.textures.static.textureCount()
             PackService.reloads.reload()
             assertEquals(scene.sample(), live)
