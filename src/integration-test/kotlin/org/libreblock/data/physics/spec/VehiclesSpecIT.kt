@@ -797,6 +797,17 @@ class VehiclesSpecIT {
         assertVec(cart.physics().position, 0.0, 64.0, 0.0, 0.0)
     }
 
+    fun `experimental minecart velocity interpolates from the recorded anchor`() {
+        val session = world()
+        session.features = setOf(MINECART_IMPROVEMENTS)
+        val cart = session.spawnEntity("minecart", Vec3d(0.0, 64.0, 0.0), id = 65) as Minecart
+
+        session.sendMinecartSteps(65, AbstractMinecart.TrackStep(Vec3d(3.0, 64.0, 0.0), Vec3d(3.0, 0.0, 0.0), 0.0f, 0.0f, 1.0f))
+        cart.forceTick()
+        cart.forceTick()
+        assertVec(cart.trackStep(1.0f)!!.velocity, 2.0, 0.0, 0.0, 1.0E-6)
+    }
+
     fun `30 experimental minecart cache key reuses result on consecutive zero-weight batches`() {
         val session = world()
         session.features = setOf(MINECART_IMPROVEMENTS)
@@ -819,6 +830,19 @@ class VehiclesSpecIT {
 
         boat.forceTick()
         assertEquals(boat.physics().bubbleSplashChecks, 2)
+    }
+
+    fun `boat above bubble column queries the block above at the column position`() {
+        for ((bottom, checks) in listOf(false to 2, true to 0)) {
+            val session = world(floor = false)
+            session[0, 64, 0] = session.state("bubble_column")
+            session[0, 65, 0] = session.state("scaffolding").withProperties(BlockProperties.SCAFFOLDING_BOTTOM to bottom)
+            val boat = session.spawnEntity("oak_boat", Vec3d(0.5, 64.5, 0.5)) as Boat
+            boat.random = Random(42L)
+
+            boat.forceTick()
+            assertEquals(boat.physics().bubbleSplashChecks, checks)
+        }
     }
 
     fun `boat bubble column splash uses the world insertion routine`() {

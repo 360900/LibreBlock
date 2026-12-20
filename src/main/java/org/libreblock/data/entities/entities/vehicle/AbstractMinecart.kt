@@ -69,7 +69,7 @@ abstract class AbstractMinecart(session: PlaySession, entityType: EntityType, da
     private fun tickTrack() {
         val physics = physics
         if (--lerpDelay <= 0) {
-            old = TrackStep(physics.position, physics.velocity.unsafe, physics.rotation.yaw, physics.rotation.pitch, 0.0f)
+            old = TrackStep(physics.position, Vec3d(physics.velocity), physics.rotation.yaw, physics.rotation.pitch, 0.0f)
             track = emptyList()
             synchronized(pending) {
                 if (pending.isEmpty()) return@synchronized

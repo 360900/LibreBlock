@@ -48,15 +48,16 @@ class BubbleColumnBlock(identifier: ResourceLocation = Companion.identifier, set
 
     override fun onEntityCollision(entity: Entity, physics: EntityPhysics<*>, position: BlockPosition, state: BlockState) {
         if (entity is LocalPlayerEntity && entity.abilities.flying) return
-        val up = entity.session.world[position + Directions.UP]
+        val above = position + Directions.UP
+        val up = entity.session.world[above]
         val drag = state.hasDrag()
-        val aboveEmpty = isAboveEmpty(entity, position, up)
         if (entity is org.libreblock.data.entities.entities.vehicle.boat.Boat) {
-            if (aboveEmpty) {
+            if (isAboveEmpty(entity, position, up)) {
                 entity.physics().onAboveBubbleColumn(drag)
             }
             return
         }
+        val aboveEmpty = isAboveEmpty(entity, above, up)
         val clamp = entity !is ThrowableProjectile || entity is ThrownEnderPearl
         if (aboveEmpty) {
             surfaceCollision(physics, drag, clamp)
@@ -65,15 +66,14 @@ class BubbleColumnBlock(identifier: ResourceLocation = Companion.identifier, set
         }
     }
 
-    private fun isAboveEmpty(entity: Entity, position: BlockPosition, up: BlockState?): Boolean {
+    private fun isAboveEmpty(entity: Entity, query: BlockPosition, up: BlockState?): Boolean {
         if (up == null) return true
         if (BlockStateFlags.FLUID in up.flags) return false
         val block = up.block
         if (BlockStateFlags.COLLISIONS !in up.flags || block !is org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock) return true
-        val above = position + Directions.UP
         val ctx = org.libreblock.data.registries.blocks.shapes.collision.context.EntityCollisionContext(entity, entity.physics, entity.physics.aabb ?: AABB(0.0, 0.0, 0.0, 0.0, 0.0, 0.0))
-        if (ctx.isMinecartBlocked(above)) return true
-        val shape = if (BlockStateFlags.FULL_COLLISION in up.flags) org.libreblock.data.registries.shapes.shape.Shape.FULL else block.getCollisionShape(entity.session, ctx, above, up, entity.session.world.getBlockEntityOrNull(above))
+        if (ctx.isMinecartBlocked(query)) return true
+        val shape = if (BlockStateFlags.FULL_COLLISION in up.flags) org.libreblock.data.registries.shapes.shape.Shape.FULL else block.getCollisionShape(entity.session, ctx, query, up, entity.session.world.getBlockEntityOrNull(query))
         return shape == null
     }
 
