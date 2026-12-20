@@ -65,6 +65,13 @@ class NettyClient(
     override var loginKeySent: Boolean = false
     override var loginKeyPending: Boolean = false
     private var channel: Channel? = null
+
+    /** The channel while it connects; [disconnect] closes it, so a connect it interrupts neither opens nor fails. */
+    @Volatile
+    private var connecting: Channel? = null
+
+    @Volatile
+    private var closing = false
     private var loop: EventLoop? = null
     private val writer = OrderedWriter()
     override var detached = false
@@ -79,8 +86,10 @@ class NettyClient(
 
         val address = connection.address
         val future = bootstrap.connect(address.hostname, address.port)
+        connecting = future.channel()
+        if (closing) future.channel().close()
         future.addListener {
-            if (it.isSuccess) return@addListener
+            if (it.isSuccess || closing) return@addListener
             handleError(it.cause())
         }
     }
@@ -163,6 +172,8 @@ class NettyClient(
     }
 
     override fun disconnect() {
+        closing = true
+        connecting?.close()
         channel?.close()
         encrypted = false
         channel = null
@@ -236,6 +247,10 @@ class NettyClient(
     override fun channelActive(context: ChannelHandlerContext) {
         catchAll { context.channel().config().setOption(ChannelOption.TCP_NODELAY, true) }
         val channel = context.channel()
+        if (closing) {
+            channel.close()
+            return
+        }
         this.channel = channel
         this.loop = channel.eventLoop()
         connection.state = ProtocolStates.HANDSHAKE

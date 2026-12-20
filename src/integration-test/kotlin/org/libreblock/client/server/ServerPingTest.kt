@@ -16,10 +16,14 @@ package org.libreblock.client.server
 import org.libreblock.LibreBlockSIT
 import org.libreblock.config.profile.profiles.other.OtherProfile
 import org.libreblock.config.profile.profiles.other.OtherProfileManager
+import org.libreblock.modding.event.events.session.status.StatusSessionCreateEvent
+import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
+import org.libreblock.modding.event.master.GlobalEventMaster
 import org.libreblock.protocol.network.session.status.StatusSession
 import org.libreblock.protocol.network.session.status.StatusSessionStates
 import org.libreblock.protocol.versions.Versions
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.BeforeMethod
@@ -31,7 +35,14 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.InputStream
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.ServerSocket
+import java.net.Socket
+import java.net.SocketTimeoutException
+import java.util.Collections
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -162,6 +173,148 @@ class ServerPingTest {
         } finally {
             socket.close()
             thread.join(1000)
+        }
+    }
+
+    fun `a cancelled ping closes its connection, shows cannot connect and starts no legacy ping`() {
+        val socket = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
+        val closed = CompletableFuture<Boolean>()
+        val legacy = CompletableFuture<Boolean>()
+        val thread = Thread({
+            runCatching {
+                socket.accept().use { connection ->
+                    connection.soTimeout = 10_000
+                    val input = connection.getInputStream()
+                    input.readPacket()
+                    input.readPacket()
+                    closed.complete(runCatching { input.read() < 0 }.getOrDefault(false))
+                }
+                socket.soTimeout = 3000
+                legacy.complete(runCatching { socket.accept().close() }.isSuccess)
+            }
+        }, "Fake silent server").apply { isDaemon = true; start() }
+        try {
+            val data = ServerData("Silent", "127.0.0.1:${socket.localPort}")
+            val pinger = ServerPinger()
+            pinger.ping(data)
+            await { data.motd.message == ServerPinger.translate("multiplayer.status.pinging").message }
+            pinger.cancel()
+
+            assertEquals(ServerPinger.cannotConnect().message, data.motd.message)
+            assertEquals("", data.status.message)
+            assertTrue(closed.get(15, TimeUnit.SECONDS))
+            assertFalse(legacy.get(15, TimeUnit.SECONDS))
+            assertEquals(ServerPinger.cannotConnect().message, data.motd.message)
+            assertEquals(ServerPingState.PINGING, data.state)
+        } finally {
+            socket.close()
+            thread.join(1000)
+        }
+    }
+
+    fun `a ping cancelled while it connects never opens its connection`() {
+        // a full accept queue drops the ping's connection attempt, so it stays connecting until the queue has room again
+        val socket = ServerSocket(0, 1, InetAddress.getLoopbackAddress())
+        val fillers = ArrayList<Socket>()
+        val session = CompletableFuture<StatusSession>()
+        val address = "127.0.0.1:${socket.localPort}"
+        val listener = GlobalEventMaster.listen<StatusSessionCreateEvent> { if (it.session.hostname == address) session.complete(it.session) }
+        try {
+            while (fillers.size < 16) {
+                val filler = Socket()
+                try {
+                    filler.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), socket.localPort), 500)
+                    fillers += filler
+                } catch (_: SocketTimeoutException) {
+                    filler.close()
+                    break
+                }
+            }
+            assertTrue(fillers.size < 16, "the accept queue never filled")
+            val data = ServerData("Busy", address)
+            val pinger = ServerPinger()
+            pinger.ping(data)
+            val pinging = session.get(10, TimeUnit.SECONDS)
+            await { pinging.state == StatusSessionStates.ESTABLISHING }
+            pinger.cancel()
+
+            assertEquals(ServerPinger.cannotConnect().message, data.motd.message)
+            for (filler in fillers) filler.close()
+            repeat(fillers.size) { socket.accept().close() }
+            // a connect that went on would be retried within 3 seconds and land here
+            socket.soTimeout = 5000
+            assertFalse(runCatching { socket.accept().close() }.isSuccess, "the cancelled ping still connected")
+            assertEquals(ServerPinger.cannotConnect().message, data.motd.message)
+            assertEquals("", data.status.message)
+            assertEquals(StatusSessionStates.WAITING, pinging.state)
+        } finally {
+            GlobalEventMaster.unregister(listener)
+            for (filler in fillers) filler.close()
+            socket.close()
+        }
+    }
+
+    fun `a ping waiting for its legacy fallback survives tick and cancel stops the fallback`() {
+        // legacy pings that never get a reply hold all five pool threads, so the target's fallback waits in the queue
+        val stall = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
+        val held = Collections.synchronizedList(ArrayList<Socket>())
+        val stalled = CountDownLatch(5)
+        val staller = Thread({
+            runCatching {
+                while (true) {
+                    val connection = stall.accept()
+                    val input = connection.getInputStream()
+                    val first = input.read()
+                    if (first == 0xFE) {
+                        held += connection
+                        stalled.countDown()
+                    } else {
+                        // the handshake's length is its first byte; closing after the status request makes the ping fall back
+                        connection.use { input.readNBytes(first); input.readPacket() }
+                    }
+                }
+            }
+        }, "Fake stalling legacy server").apply { isDaemon = true; start() }
+        val socket = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
+        val legacy = CompletableFuture<Boolean>()
+        val fail = CountDownLatch(1)
+        val target = Thread({
+            runCatching {
+                socket.accept().use { connection ->
+                    val input = connection.getInputStream()
+                    input.readPacket()
+                    input.readPacket()
+                    fail.await(30, TimeUnit.SECONDS)
+                }
+                socket.soTimeout = 5000
+                legacy.complete(runCatching { socket.accept().close() }.isSuccess)
+            }
+        }, "Fake modern-only server").apply { isDaemon = true; start() }
+        try {
+            val data = ServerData("Old", "127.0.0.1:${socket.localPort}")
+            val pinger = ServerPinger()
+            pinger.ping(data)
+            await { data.motd.message == ServerPinger.translate("multiplayer.status.pinging").message }
+
+            val stallers = ServerPinger()
+            repeat(5) { stallers.ping(ServerData("Stall $it", "127.0.0.1:${stall.localPort}")) }
+            assertTrue(stalled.await(15, TimeUnit.SECONDS), "the legacy pings did not hold the pool")
+
+            fail.countDown()
+            await { data.motd.message == ServerPinger.cannotConnect().message }
+            pinger.tick()
+            pinger.cancel()
+            synchronized(held) { for (connection in held) connection.close() }
+
+            assertFalse(legacy.get(15, TimeUnit.SECONDS), "the cancelled ping still ran its legacy fallback")
+            assertEquals(ServerPinger.cannotConnect().message, data.motd.message)
+            assertEquals(ServerPingState.PINGING, data.state)
+        } finally {
+            stall.close()
+            socket.close()
+            synchronized(held) { for (connection in held) connection.close() }
+            staller.join(1000)
+            target.join(1000)
         }
     }
 

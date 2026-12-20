@@ -30,8 +30,10 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.locks.ReentrantLock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 import kotlin.time.toJavaDuration
 
 /** Client side of the management API: websocket on `/`, bearer secret, no subprotocol (spec protocol/server-management C, D). */
@@ -43,6 +45,8 @@ class ManagementClient private constructor(
     private val events = ProfilingSources.newSingleThreadExecutor("management-notifications") { Thread(it, "management-notifications").apply { isDaemon = true } }
     private val closed = CompletableFuture<Unit>()
     private lateinit var socket: WebSocket
+    private val sending = ReentrantLock()
+    private var lastSend: CompletableFuture<*> = CompletableFuture.completedFuture(null)
 
     val isOpen get() = !closed.isDone
 
@@ -50,7 +54,10 @@ class ManagementClient private constructor(
         closed.whenComplete { _, _ -> action() }
     }
 
-    fun request(method: String, params: Map<String, Any?>? = null, timeout: Duration = TIMEOUT): JsonNode {
+    fun request(method: String, params: Map<String, Any?>? = null, timeout: Duration = TIMEOUT): JsonNode = request(method, params, TimeSource.Monotonic.markNow() + timeout)
+
+    /** Waiting for the send lock, sending and waiting for the answer all end at [deadline]. */
+    fun request(method: String, params: Map<String, Any?>?, deadline: TimeSource.Monotonic.ValueTimeMark): JsonNode {
         if (!isOpen) throw ManagementClosedException()
         val id = ids.incrementAndGet()
         val text = ManagementMessages.request(id, method, params)
@@ -58,16 +65,29 @@ class ManagementClient private constructor(
         val future = CompletableFuture<JsonNode>()
         pending[id] = future
         try {
-            synchronized(this) { socket.sendText(text, true).get(timeout.inWholeMilliseconds, TimeUnit.MILLISECONDS) }
-            return future.get(timeout.inWholeMilliseconds, TimeUnit.MILLISECONDS)
+            if (!sending.tryLock(remaining(deadline), TimeUnit.NANOSECONDS)) throw TimeoutException()
+            try {
+                // the socket takes one send at a time, so a send an earlier request gave up on is waited for first
+                try {
+                    lastSend.get(remaining(deadline), TimeUnit.NANOSECONDS)
+                } catch (_: ExecutionException) {
+                }
+                lastSend = socket.sendText(text, true)
+                lastSend.get(remaining(deadline), TimeUnit.NANOSECONDS)
+            } finally {
+                sending.unlock()
+            }
+            return future.get(remaining(deadline), TimeUnit.NANOSECONDS)
         } catch (error: ExecutionException) {
             throw error.cause ?: error
         } catch (error: TimeoutException) {
-            throw ManagementProtocolException("No answer to $method within $timeout", error)
+            throw ManagementProtocolException("No answer to $method in time", error)
         } finally {
             pending.remove(id)
         }
     }
+
+    private fun remaining(deadline: TimeSource.Monotonic.ValueTimeMark) = (-deadline.elapsedNow()).inWholeNanoseconds.coerceAtLeast(0L)
 
     override fun close() {
         if (closed.isDone) return

@@ -76,6 +76,7 @@ import org.libreblock.gui.rendering.system.base.IntegratedBufferTypes
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
+import org.libreblock.gui.rendering.input.key.manager.InputManager
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.protocol.network.session.play.PacketTestUtil.assertPacket
@@ -246,6 +247,26 @@ class MultiplayerScreenTest {
         render(context)
         guiRenderer.gui.push(MultiplayerWarningScreen(guiRenderer))
         render(context)
+    }
+
+    fun `shift up and down move the selected server only while the list has focus`() = withRendering(environment()) { guiRenderer, context ->
+        val servers = servers("A", "B")
+        val screen = MultiplayerScreen(guiRenderer, autoPing = false, servers = servers)
+        guiRenderer.gui.push(screen)
+        screen.select(screen.entries.first())
+        val pressed = InputManager::class.java.getDeclaredField("pressed").apply { isAccessible = true }.get(context.input) as MutableSet<KeyCodes>
+        pressed += KeyCodes.KEY_LEFT_SHIFT
+        try {
+            screen.focus(screen.editButton)
+            screen.onKey(KeyCodes.KEY_DOWN, KeyChangeTypes.PRESS)
+            assertEquals(listOf("A", "B"), ServerList(servers.directory).apply { load() }.visible.map { it.name })
+
+            screen.focus(list(screen))
+            screen.onKey(KeyCodes.KEY_DOWN, KeyChangeTypes.PRESS)
+            assertEquals(listOf("B", "A"), ServerList(servers.directory).apply { load() }.visible.map { it.name })
+        } finally {
+            pressed -= KeyCodes.KEY_LEFT_SHIFT
+        }
     }
 
     fun `server screens place their rows where the spec puts them`() = withRendering(environment()) { guiRenderer, context ->

@@ -252,7 +252,7 @@ class MultiplayerScreen(
             return true
         }
         val selected = selected
-        if (selected is ServerEntryElement && guiRenderer.isKeyDown(ModifierKeys.SHIFT) && (key == KeyCodes.KEY_UP || key == KeyCodes.KEY_DOWN)) {
+        if (selected is ServerEntryElement && focusedElement.let { it == null || it === list } && guiRenderer.isKeyDown(ModifierKeys.SHIFT) && (key == KeyCodes.KEY_UP || key == KeyCodes.KEY_DOWN)) {
             swap(selected.index, if (key == KeyCodes.KEY_UP) selected.index - 1 else selected.index + 1)
             return true
         }

@@ -24,7 +24,9 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /** Spec protocol/server-management C and D as the client sees them. */
 class ManagementClientTest {
@@ -113,6 +115,20 @@ class ManagementClientTest {
         assertEquals(result, event.params)
         server.push("""{"jsonrpc":"2.0","method":"minecraft:notification/server/started"}""")
         assertEquals(ManagementMessage.Notification("server/started", null), events.poll(5, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun `a request ends at its deadline, counting the time spent before it`() {
+        server.handler = { emptyList() }
+        val client = connect()
+        val deadline = TimeSource.Monotonic.markNow() + 1.seconds
+        Thread.sleep(600)
+        val started = TimeSource.Monotonic.markNow()
+
+        assertFailsWith<ManagementProtocolException> { client.request("players", null, deadline) }
+        assertTrue(started.elapsedNow() < 900.milliseconds, "waited ${started.elapsedNow()}")
+        assertTrue(deadline.hasPassedNow())
+        assertTrue(client.isOpen)
     }
 
     @Test

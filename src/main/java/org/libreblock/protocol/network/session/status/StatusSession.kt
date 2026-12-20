@@ -101,6 +101,17 @@ class StatusSession(
         state = StatusSessionStates.WAITING
     }
 
+    /** Set by [cancel]: no further connection is opened. */
+    @Volatile
+    private var cancelled = false
+
+    /** Ends this ping for good: closes the connection, also one still connecting, and tries no other address. */
+    @Synchronized
+    fun cancel() {
+        cancelled = true
+        terminate()
+    }
+
     fun reset() {
         status = null
         ping = null
@@ -110,7 +121,9 @@ class StatusSession(
         address = null
     }
 
+    @Synchronized
     private fun tryNext(): Boolean {
+        if (cancelled) return false
         val network = resolver?.tryNext() ?: return false
         this.connection = network
 
@@ -129,6 +142,7 @@ class StatusSession(
     }
 
     fun ping() {
+        if (cancelled) return
         if (state == StatusSessionStates.RESOLVING || state == StatusSessionStates.ESTABLISHING) {
             error("Already connecting!")
         }

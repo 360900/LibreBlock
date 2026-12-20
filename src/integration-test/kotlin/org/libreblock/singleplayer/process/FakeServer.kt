@@ -19,11 +19,15 @@ import org.libreblock.singleplayer.server.OperatorFile
 import org.libreblock.singleplayer.server.ServerFiles
 import org.libreblock.util.json.Jackson
 import java.io.IOException
+import java.io.OutputStream
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.net.Socket
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Semaphore
 import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 
@@ -34,6 +38,7 @@ import kotlin.system.exitProcess
  * The management API keeps operators (from `ops.json`, written back after each change), forced game mode (`--forced` or `server.properties`)
  * and the default game mode; `--force=unsupported|reject|stall|malformed`, `--operators=stall|malformed`, `--default-level=N|error` and
  * `--game-mode=error` make those calls misbehave. `Native:` lines log the players the server itself puts in a game mode.
+ * `--signals=PORT` reports every management request to a test, which can hold the methods `--gate=METHOD,...` lists ([RpcSignals]).
  */
 object FakeServer {
     @Volatile
@@ -197,7 +202,9 @@ object FakeServer {
         if ("--guest-access" in options) operators[GUEST] = Op("Guest", guestLevel, "--guest-bypass" in options)
         saveOperators()
         val forceMode = option(options, "--force")
-        val management = FakeManagement(port, if (reject) "other" else properties["management-server-secret"]!!) { method, id, params, output ->
+        val signals = option(options, "--signals")?.let { Signals(it.toInt()) }
+        val gated = option(options, "--gate")?.split(',')?.toSet() ?: emptySet()
+        val handle: (String, Long, String?, OutputStream) -> Unit = { method, id, params, output ->
             fun answer(result: String) = FakeManagement.send(output, """{"jsonrpc":"2.0","id":$id,"result":$result}""")
             fun error(code: Int, message: String) = FakeManagement.send(output, """{"jsonrpc":"2.0","id":$id,"error":{"code":$code,"message":"$message"}}""")
             val node = params?.let { Jackson.MAPPER.readTree(it) }
@@ -273,9 +280,47 @@ object FakeServer {
                 }
             }
         }
+        val management = FakeManagement(port, if (reject) "other" else properties["management-server-secret"]!!) { method, id, params, output ->
+            signals?.request(method)
+            if (signals != null && method in gated) {
+                thread(isDaemon = true) {
+                    signals.await(method)
+                    handle(method, id, params, output)
+                }
+            } else {
+                handle(method, id, params, output)
+            }
+        }
         println("[00:00:01] [main/INFO]: Json-RPC Management connection listening on 127.0.0.1:$port")
         return management
     }
+
+    /**
+     * `--signals=PORT`: names every management request to the test on that port, one line each, before answering it. A request
+     * whose method `--gate` lists is answered only after the test sends `release METHOD`; the other requests go on meanwhile.
+     */
+    private class Signals(port: Int) {
+        private val socket = Socket(InetAddress.getLoopbackAddress(), port)
+        private val output = socket.getOutputStream()
+        private val releases = ConcurrentHashMap<String, Semaphore>()
+
+        init {
+            thread(isDaemon = true) {
+                socket.getInputStream().bufferedReader().forEachLine { if (it.startsWith(RELEASE)) permits(it.removePrefix(RELEASE)).release() }
+            }
+        }
+
+        private fun permits(method: String) = releases.computeIfAbsent(method) { Semaphore(0) }
+
+        fun request(method: String) = synchronized(output) {
+            output.write("$method\n".encodeToByteArray())
+            output.flush()
+        }
+
+        fun await(method: String) = permits(method).acquire()
+    }
+
+    const val RELEASE = "release "
 
     private fun properties(): Map<String, String> {
         val properties = java.util.Properties()

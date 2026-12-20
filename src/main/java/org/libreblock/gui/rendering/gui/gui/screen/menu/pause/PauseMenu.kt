@@ -13,7 +13,6 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.menu.pause
 
-import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
@@ -39,6 +38,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldFlows
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldMessageScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
+import org.libreblock.singleplayer.SingleplayerManager
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -155,8 +155,9 @@ class PauseMenu(guiRenderer: GUIRenderer, val showMenu: Boolean = true) : SpecSc
         }
 
         /**
-         * Leaves the world: a hosted world removes the guests, closes the connection, shows "Saving world" until its server has shut down,
-         * a new "Saving world" for one more drawn frame, then the title screen, all off the render thread; a server disconnects, to the title screen with [title].
+         * Leaves the world: a hosted world closes the connection, shows "Saving world", removes the guests (waiting for the host at most
+         * [SingleplayerManager.GUEST_REMOVAL_LIMIT]) and keeps showing it until its server has shut down, then a new "Saving world" for one
+         * more drawn frame, then the title screen, all off the render thread so frames keep being drawn; a server disconnects, to the title screen with [title].
          */
         fun leaveWorld(guiRenderer: GUIRenderer, title: Boolean = false) {
             val session = guiRenderer.context.session ?: return
@@ -171,9 +172,8 @@ class PauseMenu(guiRenderer: GUIRenderer, val showMenu: Boolean = true) : SpecSc
                         manager.detach()
                         val context = guiRenderer.context
                         Thread({
-                            ignoreAll { manager.removeGuests() }
                             client.suspendPlay { it.gui.push(WorldMessageScreen(it, ScreenText.tr(it.context, SAVING))) }
-                            manager.stop()
+                            manager.quit()
                             client.suspendPlay { it.gui.push(WorldMessageScreen(it, ScreenText.tr(it.context, SAVING))) }
                             // the screen's mesh is built in the frame after the push, so the title screen waits for two drawn frames
                             context.afterFrame += { context.afterFrame += { client.backToTitle() } }

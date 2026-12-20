@@ -37,6 +37,7 @@ import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.network.client.netty.NettyClient
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
+import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.disconnected
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.util.SessionUtil
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
@@ -48,6 +49,7 @@ import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.singleplayer.management.TypedGameRule
 import org.libreblock.singleplayer.process.FakeServer
 import org.libreblock.singleplayer.process.ProcessTestChild
+import org.libreblock.singleplayer.process.RpcSignals
 import org.libreblock.singleplayer.process.ServerHandle
 import org.libreblock.singleplayer.runtime.InstalledRuntime
 import org.libreblock.singleplayer.runtime.RuntimeAsset
@@ -85,6 +87,7 @@ import kotlin.concurrent.thread
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+import kotlin.time.TimeSource
 
 @Test(groups = ["singleplayer"])
 class SingleplayerManagerTest {
@@ -825,7 +828,8 @@ class SingleplayerManagerTest {
 
     fun `leaving a hosted world saves and stops it off the render thread, then returns to the title screen`() {
         val store = store(); val world = store.create(SingleplayerWorld(name = "Leave"))
-        val runtime = TestRuntime { fake("--management") }; val manager = manager(store, runtime)
+        val signals = RpcSignals()
+        val runtime = TestRuntime { fake("--management", signals.option, "--gate=$KICK,$STOP") }; val manager = manager(store, runtime)
         LibreBlockSIT.setup()
         LibreBlockPropertiesLoader.load()
         val client = Client(createProfiles())
@@ -839,55 +843,142 @@ class SingleplayerManagerTest {
             val context = client.context
             val gui = context.renderer[GUIRenderer]!!
             val top = { (gui.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout }
-            val renderThread = CompletableFuture<Thread>()
-            context.rendering.runOnRenderThread { renderThread.complete(Thread.currentThread()) }
-
-            val stopping = CompletableFuture<Pair<Thread, Any?>>()
-            val framesWhileStopping = CompletableFuture<Boolean>()
+            val nextFrame = {
+                val frame = CompletableFuture<Any?>()
+                context.afterFrame += { frame.complete(top()) }
+                frame.get(30, TimeUnit.SECONDS)
+            }
             val drawn = CopyOnWriteArrayList<Any?>()
             manager::state.observe(this) { state ->
-                when (state) {
-                    SingleplayerState.STOPPING -> {
-                        stopping.complete(Thread.currentThread() to top())
-                        val frames = context.renderStats.totalFrames
-                        framesWhileStopping.complete(await(30.seconds) { context.renderStats.totalFrames > frames })
+                if (state != SingleplayerState.STOPPED) return@observe
+                fun record() {
+                    context.afterFrame += {
+                        val layout = top()
+                        drawn += layout
+                        if (layout !is TitleScreen) record()
                     }
-                    SingleplayerState.STOPPED -> {
-                        fun record() {
-                            context.afterFrame += {
-                                val layout = top()
-                                drawn += layout
-                                if (layout !is TitleScreen) record()
-                            }
-                        }
-                        record()
-                    }
-                    else -> Unit
                 }
+                record()
             }
             context.rendering.runOnRenderThread { PauseMenu.leaveWorld(gui) }
 
-            val (thread, shown) = stopping.get(30, TimeUnit.SECONDS)
-            assertTrue(thread !== renderThread.get())
+            // the host holds the kick: frames go on, showing "Saving world" with the connection closed
+            assertTrue(signals.await(KICK))
+            val shown = nextFrame()
             assertTrue(shown is WorldMessageScreen && shown.text.message == ScreenText.tr(context, PauseMenu.SAVING).message)
-            assertTrue(framesWhileStopping.get(60, TimeUnit.SECONDS))
+            assertTrue(session.state.disconnected)
+            assertEquals(0, signals.count(STOP))
+            signals.release(KICK)
+
+            // the host holds the stop: frames go on while the world is stopping
+            assertTrue(signals.await(STOP))
+            assertTrue(nextFrame() === shown)
+            assertEquals(manager.state, SingleplayerState.STOPPING)
+            signals.release(STOP)
+
             assertTrue(await(30.seconds) { drawn.lastOrNull() is TitleScreen })
             assertEquals(client.state, ClientStates.TITLE)
-
             val saving = drawn.filterIsInstance<WorldMessageScreen>()
             assertTrue(saving.any { it !== shown })
             assertTrue(drawn.indexOfFirst { it is TitleScreen } > drawn.indexOfLast { it is WorldMessageScreen })
 
-            val log = server.logTail.toList()
-            val kick = log.indexOfFirst { it.contains("Management minecraft:players/kick") }
-            assertTrue(kick >= 0 && kick < log.indexOfFirst { it.contains("Management minecraft:server/stop") })
             assertTrue(await { !server.isAlive })
+            assertEquals(1, signals.count(KICK))
             assertEquals(manager.state, SingleplayerState.STOPPED)
             assertEquals(store.get(world.id)?.lastExit?.expected, true)
         } finally {
             SingleplayerSessions.detach(session)
             manager.stop()
             client.stop()
+            signals.close()
+        }
+        WorldLock.acquire(store.directory(world)).close()
+    }
+
+    fun `Save and Quit kicks the guests once, without waiting for a thread that holds the manager`() {
+        val store = store(); val world = store.create(SingleplayerWorld(name = "Held"))
+        val signals = RpcSignals()
+        val runtime = TestRuntime { fake("--management", signals.option) }; val manager = manager(store, runtime)
+        val held = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        try {
+            manager.start(world, "Player")
+            val holder = thread(isDaemon = true) { synchronized(manager) { held.countDown(); release.await() } }
+            assertTrue(held.await(10, TimeUnit.SECONDS))
+            val quitting = thread(isDaemon = true) { manager.quit() }
+            assertTrue(signals.await(KICK))
+            assertTrue(quitting.isAlive)
+            release.countDown()
+            holder.join(10_000)
+            quitting.join(30_000)
+            assertFalse(quitting.isAlive)
+            assertTrue(signals.await(STOP))
+            assertEquals(1, signals.count(KICK))
+            assertEquals(manager.state, SingleplayerState.STOPPED)
+        } finally {
+            release.countDown()
+            manager.stop()
+            signals.close()
+        }
+        WorldLock.acquire(store.directory(world)).close()
+    }
+
+    fun `Save and Quit reads the players and kicks them within one deadline`() {
+        val store = store(); val world = store.create(SingleplayerWorld(name = "Deadline"))
+        val signals = RpcSignals()
+        val runtime = TestRuntime { fake("--management", signals.option, "--gate=$PLAYERS,$KICK") }; val manager = manager(store, runtime)
+        try {
+            manager.start(world, "Player")
+            val started = TimeSource.Monotonic.markNow()
+            val quitting = thread(isDaemon = true) { manager.quit(4.seconds) }
+            assertTrue(signals.await(PLAYERS))
+            Thread.sleep(3000)
+            signals.release(PLAYERS)
+            // the kick is never answered: the stop follows once the deadline of both calls has passed, not 4 seconds after the kick
+            assertTrue(signals.await(KICK))
+            assertTrue(signals.await(STOP))
+            val elapsed = started.elapsedNow()
+            assertTrue(elapsed >= 4.seconds && elapsed < 6.5.seconds, "the stop came after $elapsed")
+            quitting.join(30_000)
+            assertFalse(quitting.isAlive)
+            assertEquals(1, signals.count(KICK))
+        } finally {
+            manager.stop()
+            signals.close()
+        }
+        WorldLock.acquire(store.directory(world)).close()
+    }
+
+    fun `leaving a hosted world whose server never answers the kick still reaches the title screen`() {
+        val store = store(); val world = store.create(SingleplayerWorld(name = "Hung"))
+        val signals = RpcSignals()
+        val runtime = TestRuntime { fake("--management", signals.option, "--gate=$KICK") }; val manager = manager(store, runtime)
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        val session = createPlaySession()
+        try {
+            manager.start(world, "Player")
+            val server = runtime.server!!
+            client.start(audio = false, assets = false)
+            client.enterPlay(session)
+            SingleplayerSessions.attach(session, manager)
+            val context = client.context
+            val gui = context.renderer[GUIRenderer]!!
+            val top = { (gui.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout }
+            context.rendering.runOnRenderThread { PauseMenu.leaveWorld(gui) }
+
+            assertTrue(signals.await(KICK))
+            assertTrue(signals.await(STOP, SingleplayerManager.GUEST_REMOVAL_LIMIT + 10.seconds))
+            assertTrue(await(60.seconds) { top() is TitleScreen })
+            assertTrue(await(30.seconds) { !server.isAlive })
+            assertEquals(client.state, ClientStates.TITLE)
+            assertEquals(1, signals.count(KICK))
+        } finally {
+            SingleplayerSessions.detach(session)
+            manager.stop()
+            client.stop()
+            signals.close()
         }
         WorldLock.acquire(store.directory(world)).close()
     }
@@ -1327,5 +1418,8 @@ class SingleplayerManagerTest {
 
     private companion object {
         const val LOSS_CHECK = "singleplayer-loss-check"
+        const val PLAYERS = "minecraft:players"
+        const val KICK = "minecraft:players/kick"
+        const val STOP = "minecraft:server/stop"
     }
 }

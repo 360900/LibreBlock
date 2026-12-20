@@ -52,8 +52,9 @@ object LegacyPing {
         return Status(parts[2], parts[3], parts[4].toIntOrNull() ?: -1, parts[5].toIntOrNull() ?: -1)
     }
 
-    fun ping(address: InetSocketAddress, host: String, port: Int): Status? {
-        Socket().use { socket ->
+    /** Pings over [socket], which another thread may close to end the ping. */
+    fun ping(address: InetSocketAddress, host: String, port: Int, socket: Socket = Socket()): Status? {
+        socket.use {
             socket.tcpNoDelay = true
             socket.connect(address)
             socket.getOutputStream().write(request(host, port))

@@ -17,6 +17,7 @@ import com.fasterxml.jackson.databind.JsonNode
 import org.libreblock.singleplayer.management.ManagementSchema.Setting
 import java.util.UUID
 import kotlin.time.Duration
+import kotlin.time.TimeSource
 
 data class ManagedPlayer(val id: UUID? = null, val name: String? = null)
 
@@ -47,19 +48,25 @@ class ServerManagement(val client: ManagementClient) : AutoCloseable {
     private val mapper = ManagementMessages.MAPPER
 
     fun call(method: String, value: Any? = null, timeout: Duration = ManagementClient.TIMEOUT): JsonNode {
+        return call(method, value, TimeSource.Monotonic.markNow() + timeout)
+    }
+
+    /** A call that ends at [deadline], waiting for the connection included. */
+    fun call(method: String, value: Any?, deadline: TimeSource.Monotonic.ValueTimeMark): JsonNode {
         val param = ManagementSchema.method(method).param
         require((param == null) == (value == null)) { "Method $method takes ${param?.name ?: "no parameter"}" }
-        return client.request(method, param?.let { mapOf(it.name to value) }, timeout)
+        return client.request(method, param?.let { mapOf(it.name to value) }, deadline)
     }
 
     private inline fun <reified T> typed(method: String, value: Any? = null): T = mapper.treeToValue(call(method, value), T::class.java)
 
-    private inline fun <reified T> list(method: String, value: Any? = null): List<T> = call(method, value).map { mapper.treeToValue(it, T::class.java) }
+    private inline fun <reified T> list(method: String, value: Any? = null, deadline: TimeSource.Monotonic.ValueTimeMark = TimeSource.Monotonic.markNow() + ManagementClient.TIMEOUT): List<T> =
+        call(method, value, deadline).map { mapper.treeToValue(it, T::class.java) }
 
     fun discover(): JsonNode = client.request(ManagementMessages.DISCOVER)
 
-    fun players(): List<ManagedPlayer> = list("players")
-    fun kick(players: List<KickPlayer>): List<ManagedPlayer> = list("players/kick", players)
+    fun players(deadline: TimeSource.Monotonic.ValueTimeMark = TimeSource.Monotonic.markNow() + ManagementClient.TIMEOUT): List<ManagedPlayer> = list("players", deadline = deadline)
+    fun kick(players: List<KickPlayer>, deadline: TimeSource.Monotonic.ValueTimeMark = TimeSource.Monotonic.markNow() + ManagementClient.TIMEOUT): List<ManagedPlayer> = list("players/kick", players, deadline)
 
     fun allowlist(): List<ManagedPlayer> = list("allowlist")
     fun setAllowlist(players: List<ManagedPlayer>): List<ManagedPlayer> = list("allowlist/set", players)

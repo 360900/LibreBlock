@@ -61,6 +61,7 @@ import java.util.UUID
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Duration.Companion.nanoseconds
+import kotlin.time.TimeSource
 import kotlin.time.Instant
 
 class SingleplayerManager(
@@ -99,7 +100,11 @@ class SingleplayerManager(
     private var player = ""
     private var optimize: Optimize? = null
     private var safeMode = false
+    @Volatile
     private var server: ServerHandle? = null
+
+    /** The server whose guests Save and Quit already removed, so stopping it does not remove them again. */
+    private var guestsRemoved: ServerHandle? = null
     private var watchdog: Thread? = null
     private var hook: Thread? = null
     private var startedAt = 0L
@@ -198,6 +203,7 @@ class SingleplayerManager(
         this.staleDefault = null
         this.restarting = false
         this.overridden.clear()
+        this.guestsRemoved = null
         this.attached = null
         this.retries.reset()
 
@@ -498,10 +504,30 @@ class SingleplayerManager(
         }
     }
 
+    /**
+     * Save and Quit: removes every guest from the running server, then [stop]s it without removing them again. Reading the players
+     * and kicking them share one deadline [limit] from now and do not wait for this manager, so a host that does not answer, or a
+     * thread holding this manager, cannot delay the kick past it. Blocks until the server has stopped: never call it on the render thread.
+     */
+    fun quit(limit: Duration = GUEST_REMOVAL_LIMIT) {
+        val deadline = TimeSource.Monotonic.markNow() + limit
+        val departing = server
+        departing?.management?.takeIf { it.client.isOpen }?.let { management ->
+            try {
+                val guests = management.players(deadline).filter { it.id != hostId }
+                if (guests.isNotEmpty()) management.kick(guests.map { KickPlayer(it, ManagedMessage(translatable = SERVER_CLOSED)) }, deadline)
+            } catch (error: Exception) {
+                Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Singleplayer: could not remove the guests: ${error.message}" }
+            }
+        }
+        synchronized(this) { guestsRemoved = departing }
+        stop()
+    }
+
     /** Unpublish: every other player is kicked with "Server closed", the broadcast stops and guests lose the level command access gave them. */
     @Synchronized
     private fun unpublish() {
-        removeGuests()
+        if (guestsRemoved !== server) removeGuests()
         broadcast?.stop()
         broadcast = null
         restore()
@@ -1002,6 +1028,9 @@ class SingleplayerManager(
         private const val SERVER_CLOSED = "multiplayer.disconnect.server_shutdown"
         private val READ_TIMEOUT = 2.seconds
         private val LOST_GRACE = 2.seconds
+
+        /** How long Save and Quit waits for the host to remove the guests. */
+        val GUEST_REMOVAL_LIMIT = 5.seconds
 
         fun online(account: Account) = AccountCapabilities.ENCRYPTION in account.capabilities
     }
