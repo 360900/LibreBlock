@@ -50,8 +50,8 @@ object PiglinAnimation {
     }
 
     /** Behavior 56: full piglin or piglin brute animation. */
-    fun piglin(pose: ModelPose, state: LivingRenderState, piglinPose: Pose, baby: Boolean, crossbowCharge: Float = 0.0f) {
-        HumanoidAnimation.setup(pose, state)
+    fun piglin(pose: ModelPose, state: LivingRenderState, piglinPose: Pose, baby: Boolean, input: HumanoidAnimation.Input, crossbowCharge: Float) {
+        HumanoidAnimation.setup(pose, state, input)
         ears(pose, state.age, state.walkPosition, state.walkSpeed, baby)
         val head = pose["head"]
         val body = pose["body"]
@@ -109,12 +109,9 @@ object PiglinAnimation {
     }
 
     /** Behavior 56: zombified piglin animation (humanoid + ears + zombie arms). */
-    fun zombifiedPiglin(pose: ModelPose, state: LivingRenderState, aggressive: Boolean, mainHandEmpty: Boolean, baby: Boolean) {
-        HumanoidAnimation.setup(pose, state, bob = false)
+    fun zombifiedPiglin(pose: ModelPose, state: LivingRenderState, aggressive: Boolean, mainHandEmpty: Boolean, baby: Boolean, input: HumanoidAnimation.Input) {
+        ZombieRenderer.zombie(pose, state, input, aggressive, !baby || mainHandEmpty)
         ears(pose, state.age, state.walkPosition, state.walkSpeed, baby)
-        HumanoidAnimation.zombieArms(pose, aggressive, !baby || mainHandEmpty, state.swing)
-        HumanoidAnimation.bob(pose, Arms.RIGHT, state.age)
-        HumanoidAnimation.bob(pose, Arms.LEFT, state.age)
     }
 }
 
@@ -133,6 +130,7 @@ class PiglinRenderer<E : LivingEntity>(
     private val held = HeldItems.Layer(this)
     private val armor = HumanoidArmor.Layer(armorMeshes)
     private val wings = Wings.Layer()
+    private val input = HumanoidAnimation.Input()
 
     override fun isShaking() = super.isShaking() || (entity is AbstractPiglin && entity.isShaking)
 
@@ -154,11 +152,12 @@ class PiglinRenderer<E : LivingEntity>(
         val isBaby = state.baby && entity !is PiglinBrute
         val pose = if (isBaby) baby else adult
         val model = if (isBaby) babyModel else adultModel
+        MobItems.poses(entity, input, state.mainArm)
         if (zombified) {
             val z = entity as ZombifiedPiglin
-            PiglinAnimation.zombifiedPiglin(pose, state, z.isAggressive, MobItems.mainHandEmpty(z), isBaby)
+            PiglinAnimation.zombifiedPiglin(pose, state, z.isAggressive, MobItems.mainHandEmpty(z), isBaby, input)
         } else {
-            PiglinAnimation.piglin(pose, state, poseOf(), isBaby, HumanoidAnimation.crossbowCharge(entity))
+            PiglinAnimation.piglin(pose, state, poseOf(), isBaby, input, HumanoidAnimation.crossbowCharge(entity))
         }
         submitBase(model.name, model.mesh, pose, base, translucent = true)
         worn.submit(base, pose, isBaby, state.headWalkPosition)

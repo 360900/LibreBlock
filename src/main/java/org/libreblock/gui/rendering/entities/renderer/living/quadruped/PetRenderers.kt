@@ -41,6 +41,7 @@ import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.feature.block.BlockFeature
+import org.libreblock.gui.rendering.entities.feature.block.flashing.FlashingBlockFeature
 import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Factory
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Textured
@@ -326,7 +327,7 @@ class IronGolemRenderer(renderer: EntitiesRenderer, entity: IronGolem) : LivingM
 /** Behavior 95: snow golem renderer. */
 class SnowGolemRenderer(renderer: EntitiesRenderer, entity: SnowGolem) : LivingModelRenderer<SnowGolem>(renderer, entity) {
     private val pose = ModelPose(MESH)
-    private val pumpkin = BlockFeature(this, null).register()
+    private val pumpkin = FlashingBlockFeature(this, null).register()
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
         pose.reset()
@@ -335,7 +336,10 @@ class SnowGolemRenderer(renderer: EntitiesRenderer, entity: SnowGolem) : LivingM
         val shown = entity.hasPumpkinHat && (!state.invisible || state.glowing)
         pumpkin.state = if (shown) entity.session.registries.block[CARVED_PUMPKIN]?.states?.default else null
         pumpkin.outlineOnly = state.invisible
-        if (shown) pumpkin.transform = MMat4f(base).apply { HeldItems.chain(this, pose, "head"); pumpkinTransform(this) }
+        if (shown) {
+            pumpkin.overlay(layerOverlay)
+            pumpkin.transform = MMat4f(base).apply { HeldItems.chain(this, pose, "head"); pumpkinTransform(this) }
+        }
     }
 
     companion object {
@@ -416,6 +420,7 @@ class GoatRenderer(renderer: EntitiesRenderer, entity: Goat) : QuadrupedRenderer
 /** Behavior 97: panda renderer with roll, sit and lie-on-back transforms. */
 class PandaRenderer(renderer: EntitiesRenderer, entity: Panda) : QuadrupedRenderer<Panda>(renderer, entity) {
     private val poses = PoseCache()
+    private val item = ItemFeature(this, null, DisplayPositions.GROUND, many = false).register()
 
     private fun sit(partial: Float) = EntityAngles.lerp(partial, entity.oldSitAmount, entity.sitAmount)
     private fun onBack(partial: Float) = EntityAngles.lerp(partial, entity.oldOnBackAmount, entity.onBackAmount)
@@ -457,12 +462,20 @@ class PandaRenderer(renderer: EntitiesRenderer, entity: Panda) : QuadrupedRender
     override fun submit(state: LivingRenderState, base: MMat4f) {
         val model = (SKINS[variant()] ?: NORMAL)[state.baby]
         val pose = poses[model]
+        val eating = entity.isEating
+        val scared = entity.isScared
         PetAnimations.Panda.animate(
             pose, state.baby, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed, state.age,
             entity.askForBambooTimer > 0, entity.isSneezing, entity.sneezeTimer, sit(state.partial),
-            entity.isEating, entity.isScared, onBack(state.partial), roll(state.partial, state.baby),
+            eating, scared, onBack(state.partial), roll(state.partial, state.baby),
         )
         submitBase(model.name, model.mesh, pose, base)
+        val stack = state.mainHand.takeIf { entity.isSitting && !scared }
+        item.stack = stack
+        if (stack == null) return
+        val wobble = if (eating) sin(0.6f * state.age) else 0.0f
+        val z = if (eating) -0.6f - (0.2f * wobble + 0.2f) else -0.6f
+        item.transform = MMat4f(base).apply { translateAssign(Vec3f(0.1f, 1.4f - 0.09f * wobble, z)) }
     }
 
     companion object {

@@ -85,13 +85,9 @@ class MinecartRenderer(renderer: EntitiesRenderer, entity: AbstractMinecart) : M
         block.state = state
         if (state != null) {
             val contents = MMat4f(matrix).apply { display(this, entity.blockYOffset) }
-            var flash = 0.0f
-            if (entity is TNTMinecart) {
-                val fuse = fuseRemaining(entity.fuse, partial)
-                swell(contents, fuse)
-                if (TNTRenderLogic.flashes(fuse)) flash = TNTRenderLogic.FLASH
-            }
-            block.flash = flash
+            val fuse = if (entity is TNTMinecart) fuseRemaining(entity.fuse, partial) else -1.0f
+            swell(contents, fuse)
+            block.overlay(TNTRenderLogic.overlay(fuse))
             block.transform = contents
         }
         submit(MODEL.name, MODEL.mesh, null, matrix.apply { scaleAssign(Vec3f(-1.0f, -1.0f, 1.0f)) })

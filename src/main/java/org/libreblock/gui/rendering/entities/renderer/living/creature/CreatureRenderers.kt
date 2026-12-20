@@ -266,10 +266,10 @@ class AxolotlRenderer(renderer: EntitiesRenderer, entity: Axolotl) : LivingModel
     override fun submit(state: LivingRenderState, base: MMat4f) {
         val model = SKINS.getValue(entity.variant)[state.baby]
         val pose = poses[model]
-        val inWater = entity.physics.inWater
         if (state.baby) {
-            CreatureAnimation.babyAxolotl(pose, states, state.age, state.walkPosition, state.walkSpeed, inWater)
+            CreatureAnimation.babyAxolotl(pose, states, state.age, state.walkPosition, state.walkSpeed)
         } else {
+            val inWater = entity.physics.inWater
             val onGround = entity.physics.onGround
             val moving = state.walkSpeed > MOVING
             val dead = entity.isPlayingDead

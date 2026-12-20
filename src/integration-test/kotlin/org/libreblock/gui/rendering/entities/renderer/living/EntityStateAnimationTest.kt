@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.entities.renderer.living
 
+import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.concurrent.queue.Queue
 import de.bixilon.kutil.observer.DataObserver
@@ -32,13 +33,20 @@ import org.libreblock.data.entities.entities.Mannequin
 import org.libreblock.data.entities.entities.animal.Chicken
 import org.libreblock.data.entities.entities.animal.CopperGolem
 import org.libreblock.data.entities.entities.animal.HappyGhast
+import org.libreblock.data.entities.entities.animal.Mooshroom
+import org.libreblock.data.entities.entities.animal.Panda
 import org.libreblock.data.entities.entities.animal.Parrot
 import org.libreblock.data.entities.entities.animal.Rabbit
+import org.libreblock.data.entities.entities.animal.SnowGolem
 import org.libreblock.data.entities.entities.animation.FlapAnimation
 import org.libreblock.data.entities.entities.animal.hoglin.Hoglin
 import org.libreblock.data.entities.entities.animal.horse.Camel
+import org.libreblock.data.entities.entities.boss.enderdragon.EnderDragon
+import org.libreblock.data.entities.entities.item.PrimedTNT
 import org.libreblock.data.entities.entities.monster.Creaking
+import org.libreblock.data.entities.entities.monster.Guardian
 import org.libreblock.data.entities.entities.monster.MagmaCube
+import org.libreblock.data.entities.entities.monster.Phantom
 import org.libreblock.data.entities.entities.monster.Shulker
 import org.libreblock.data.entities.entities.monster.Slime
 import org.libreblock.data.entities.entities.monster.SulfurCube
@@ -48,6 +56,7 @@ import org.libreblock.data.entities.entities.monster.piglin.Piglin
 import org.libreblock.data.entities.entities.monster.raid.Ravager
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.properties.ResolvableProfile
+import org.libreblock.data.entities.entities.vehicle.TNTMinecart
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.variants.MobVariant
@@ -55,9 +64,11 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.environment.DimensionEnvironment
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.weather.WorldWeather
 import org.libreblock.gui.rendering.chunk.entities.model.CodeModelRenderer
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
@@ -65,11 +76,14 @@ import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.createEntity
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.setInvisible
 import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.entities.feature.FeatureDrawable
+import org.libreblock.gui.rendering.entities.feature.block.BlockFeature
 import org.libreblock.gui.rendering.entities.feature.block.flashing.FlashingBlockFeature
+import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
 import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
 import org.libreblock.gui.rendering.entities.model.code.KeyframeAnimation
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.ModelDrawFeature
+import org.libreblock.gui.rendering.entities.renderer.boss.EnderDragonRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.monster.BreezeRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.monster.HappyGhastRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.monster.ShulkerRenderer
@@ -78,6 +92,7 @@ import org.libreblock.gui.rendering.entities.renderer.living.monster.SulfurCubeR
 import org.libreblock.gui.rendering.entities.renderer.living.player.MannequinRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.WolfRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
+import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 import org.libreblock.gui.rendering.system.base.texture.skin.SkinManager
 import org.libreblock.gui.rendering.system.base.texture.skin.vanilla.DefaultSkinProvider
 import org.libreblock.gui.rendering.system.base.texture.skin.vanilla.DefaultSkins
@@ -89,11 +104,15 @@ import org.libreblock.tags.TagList
 import org.libreblock.tags.TagManager
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.lang.reflect.Modifier
 import java.util.UUID
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.time.Duration
 import kotlin.time.TimeSource
@@ -433,6 +452,121 @@ class EntityStateAnimationTest {
         assertEquals(SulfurCubeRenderer.contained(ItemStack(stone), holding.entity.session.registries)?.block?.identifier, minecraft("stone"))
         val baby = render(SulfurCube) { it.set(AgeableMob.BABY, true) }
         assertEquals(baby.draws.map { it.name }.toSet(), setOf(SulfurCubeRenderer.INNER.baby.name, SulfurCubeRenderer.OUTER.baby.name))
+    }
+
+    fun `primed TNT and TNT minecart use the full white overlay on lit fuse ticks`() {
+        val render = EntityRendererTestUtil.create()
+        val tnt = render.create(PrimedTNT)
+        val cart = render.create(TNTMinecart)
+        val time = TimeSource.Monotonic.markNow()
+        val blocks = listOf(tnt, cart).map { it.features.filterIsInstance<FlashingBlockFeature>().single() }
+        TickTimer.GAME.withResidual(0.0f) {
+            tnt.entity::fuseTime.forceSet(3)
+            cart.entity.fuse = 3
+            tnt.update(time, Duration.ZERO)
+            cart.update(time, Duration.ZERO)
+            for (block in blocks) {
+                assertEquals(block.flashColor, ChatColors.WHITE.rgb())
+                assertEquals(block.flash, 192.0f / 255.0f, 1.0E-6f)
+            }
+            tnt.entity::fuseTime.forceSet(5)
+            cart.entity.fuse = -1
+            tnt.update(time, Duration.ZERO)
+            cart.update(time, Duration.ZERO)
+            assertTrue(blocks.all { it.flash == 0.0f })
+        }
+    }
+
+    fun `mooshroom submits all three mushrooms with the hurt overlay`() {
+        assertHurtBlocks(render(Mooshroom) { it.hurtTime = 10 }, 3)
+    }
+
+    fun `snow golem submits its pumpkin with the hurt overlay`() {
+        assertHurtBlocks(render(SnowGolem) { it.hurtTime = 10 }, 1)
+    }
+
+    private fun assertHurtBlocks(mob: LivingModelRenderer<*>, count: Int) {
+        val blocks = mob.features.filterIsInstance<BlockFeature>()
+        assertEquals(blocks.size, count)
+        for (block in blocks) {
+            assertTrue(block is FlashingBlockFeature)
+            block as FlashingBlockFeature
+            assertEquals(block.flashColor, RGBColor(0xFF0000))
+            assertEquals(block.flash, 77.0f / 255.0f, 1.0E-6f)
+        }
+        mob.entity.hurtTime = 0
+        mob.redraw(0.0f)
+        assertTrue(blocks.all { (it as FlashingBlockFeature).flash == 0.0f })
+    }
+
+    fun `panda holds its main hand item only when sitting and unscared, with an eating wobble`() {
+        val panda = render(Panda) {
+            it.equipment[EquipmentSlots.MAIN_HAND] = ItemStack(it.session.registries.item[minecraft("stick")]!!)
+        }
+        val item = panda.features.filterIsInstance<ItemFeature>().single()
+        assertNull(item.stack)
+        panda.entity.set("PANDA_FLAGS", 0x08.toByte())
+        panda.redraw(0.0f)
+        assertEquals(item.stack, panda.entity.equipment[EquipmentSlots.MAIN_HAND])
+        assertEquals(item.display, DisplayPositions.GROUND)
+        fun checkOffset(y: Float, z: Float) {
+            val origin = item.transform!!.unsafe * Vec3f.EMPTY
+            val expected = panda.draws.first().matrix * Vec3f(0.1f, y, z)
+            assertEquals(origin.x, expected.x, 1.0E-5f)
+            assertEquals(origin.y, expected.y, 1.0E-5f)
+            assertEquals(origin.z, expected.z, 1.0E-5f)
+        }
+        checkOffset(1.4f, -0.6f)
+        panda.entity.set("PANDA_EAT_TIMER", 1)
+        panda.entity.age = 2
+        panda.redraw(0.5f)
+        val wobble = sin(1.5f)
+        checkOffset(1.4f - 0.09f * wobble, -0.8f - 0.2f * wobble)
+        panda.entity.set("PANDA_MAIN_GENE", Panda.Genes.WORRIED.ordinal.toByte())
+        panda.entity.session.world.apply {
+            dimension = DimensionProperties(skyLight = true)
+            weather = WorldWeather(rain = 1.0f, thunder = 1.0f)
+        }
+        assertTrue(panda.entity.isScared)
+        panda.redraw(0.5f)
+        assertNull(item.stack)
+    }
+
+    fun `phantom wings use the entity id plus the interpolated tick clock`() {
+        for (id in listOf(5, 10)) {
+            val phantom = render(Phantom, 0.5f) {
+                it.session.world.entities.add(id, null, it)
+                it.age = 10
+            }
+            val angle = Math.toRadians((id * 3 + 10.5) * 7.448451)
+            assertEquals(phantom.part("left_wing_base").rotation!!.z, Math.toRadians(16.0 * cos(angle)).toFloat(), 1.0E-5f)
+        }
+    }
+
+    fun `dragon flight samples still interpolate in death phase while health is positive`() {
+        val dragon = EntityRendererTestUtil.create().create(EnderDragon) as EnderDragonRenderer
+        val entity = dragon.entity
+        entity.set("ENDER_DRAGON_PHASE", 0)
+        entity.set("LIVING_ENTITY_HEALTH", 1.0f)
+        entity.tick()
+        entity.physics.setRotation(90.0f, 0.0f)
+        repeat(8) { entity.tick() }
+        entity.set("ENDER_DRAGON_PHASE", 9)
+        TickTimer.GAME.withResidual(0.5f) { dragon.update(TimeSource.Monotonic.markNow(), Duration.ZERO) }
+        val draw = dragon.opaque.draws.first()
+        val direction = draw.matrix * Vec3f(0.0f, 0.0f, 1.0f) - draw.matrix * Vec3f.EMPTY
+        assertEquals(atan2(direction.x, direction.z), -PI.toFloat() / 4.0f, 1.0E-5f)
+    }
+
+    fun `guardian looking at itself moves its eye down one pixel`() {
+        val guardian = render(Guardian) {
+            it.session.world.entities.add(8, null, it)
+            it.set("GUARDIAN_TARGET_ENTITY_ID", 8)
+        }
+        val eye = guardian.part("eye").translation!!
+        assertEquals(abs(eye.x), 0.0f)
+        assertEquals(eye.y, 1.0f)
+        assertEquals(eye.z, 0.0f)
     }
 
     /** Ropes need a leash holder whose body item is in the harnesses tag; a body item without an equippable asset draws no harness. */

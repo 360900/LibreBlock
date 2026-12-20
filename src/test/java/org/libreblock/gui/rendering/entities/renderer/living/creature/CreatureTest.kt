@@ -319,7 +319,7 @@ class CreatureTest {
         val states = CreatureAnimation.AxolotlStates(AnimationState(), AnimationState(), AnimationState(), AnimationState(), AnimationState(), AnimationState())
         states.idleFloor.start(0)
         val driven = ModelPose(CreatureMeshes.babyAxolotl())
-        CreatureAnimation.babyAxolotl(driven, states, 28.0f, 0.0f, 0.0f, false)
+        CreatureAnimation.babyAxolotl(driven, states, 28.0f, 0.0f, 0.0f)
         assertEquals(-25.0f * deg, driven["tail"].yaw, 1e-5f)
     }
 

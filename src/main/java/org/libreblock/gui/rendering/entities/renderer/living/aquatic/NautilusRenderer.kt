@@ -13,7 +13,6 @@
 
 package org.libreblock.gui.rendering.entities.renderer.living.aquatic
 
-import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment.submit
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.entities.animal.water.AbstractNautilus
@@ -28,12 +27,15 @@ import org.libreblock.gui.rendering.entities.model.code.KeyframeAnimation
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
+import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HumanoidArmor
 import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment
+import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment.submit
 import org.libreblock.gui.rendering.entities.renderer.living.mount.MountFactory
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.AgedSkin
+import org.libreblock.gui.rendering.models.loader.ModelLoader
 import java.util.IdentityHashMap
 
-/** Code meshes of rendering/entity-models behavior 118. The spec's root part is named `nautilus_root`. */
+/** Nautilus meshes with a `nautilus_root` part. */
 object NautilusMeshes {
 
     enum class Shell { NORMAL, ARMOR, SADDLE }
@@ -98,7 +100,7 @@ object NautilusMeshes {
     }
 }
 
-/** Behavior 118: the clamped body turn and the walk-driven swimming table. */
+/** The clamped body turn and the walk-driven swimming animation. */
 object NautilusAnimation {
     val SWIMMING = KeyframeAnimation.parse(1.0f, true, NautilusKeyframes.SWIMMING)
 
@@ -111,7 +113,7 @@ object NautilusAnimation {
 }
 
 /**
- * Behavior 118: nautilus and zombie nautilus with the body armour and saddle layers (start order 0, adults only).
+ * Nautilus and zombie nautilus with body armour and saddle layers (start order 0, adults only).
  * A zombie nautilus takes its mesh (normal or warm) and texture from its synced variant and draws nothing while the variant is unknown.
  */
 class NautilusRenderer<E : AbstractNautilus>(renderer: EntitiesRenderer, entity: E, private val skin: (E) -> AgedSkin?) : LivingModelRenderer<E>(renderer, entity) {
@@ -131,10 +133,11 @@ class NautilusRenderer<E : AbstractNautilus>(renderer: EntitiesRenderer, entity:
         submitBase(model.name, model.mesh, pose, base)
         if (state.baby) return
         for ((stack, use) in listOf(armor to BODY, entity.equipment[EquipmentSlots.SADDLE] to SADDLE)) {
-            val draws = MountEquipment.draws(stack, use, entity.session.registries, start = 0)
+            val asset = MountEquipment.equippableAsset(stack) ?: continue
+            val draws = MountEquipment.draws(stack, use, entity.session.registries, asset, start = 0)
             if (draws.isEmpty()) continue
             val layer = pose(use.mesh, state)
-            for (draw in draws) submit(draw, use.mesh, layer, base)
+            for (draw in draws) submit(draw, use.mesh, layer, base, translucent = false)
         }
     }
 
@@ -153,7 +156,13 @@ class NautilusRenderer<E : AbstractNautilus>(renderer: EntitiesRenderer, entity:
             Textured.asset(if (variant.model == "warm") "nautilus_coral" else "nautilus", if (variant.model == "warm") CORAL else ADULT, asset).let { AgedSkin(it, it) }
         }
 
-        val NAUTILUS = MountFactory<Nautilus>(Nautilus.identifier, { NAUTILUS_SKIN.models }, { listOf(BODY, SADDLE) }) { r, e -> NautilusRenderer(r, e) { NAUTILUS_SKIN } }
-        val ZOMBIE_NAUTILUS = MountFactory<ZombieNautilus>(ZombieNautilus.identifier, { emptyList() }, { listOf(BODY, SADDLE) }, ZOMBIE_SKINS::register) { r, e -> NautilusRenderer(r, e) { ZOMBIE_SKINS[it.variantEntry] } }
+        private fun registerEquipment(loader: ModelLoader) =
+            MountEquipment.register(loader, listOf(BODY, SADDLE), HumanoidArmor.assets())
+
+        val NAUTILUS = MountFactory<Nautilus>(Nautilus.identifier, { NAUTILUS_SKIN.models }, extra = ::registerEquipment) { r, e -> NautilusRenderer(r, e) { NAUTILUS_SKIN } }
+        val ZOMBIE_NAUTILUS = MountFactory<ZombieNautilus>(ZombieNautilus.identifier, { emptyList() }, extra = {
+            ZOMBIE_SKINS.register(it)
+            registerEquipment(it)
+        }) { r, e -> NautilusRenderer(r, e) { ZOMBIE_SKINS[it.variantEntry] } }
     }
 }

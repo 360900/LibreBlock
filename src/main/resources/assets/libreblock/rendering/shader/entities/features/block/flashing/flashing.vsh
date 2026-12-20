@@ -44,5 +44,5 @@ void main() {
     vec2 uv = uv_unpack(floatBitsToUint(vinUV));
     setTexture(uv, vinTexture);
     glint_set(floatBitsToUint(vinTexture), uv, vinGlintUV);
-    finFlashColor = uFlashColor;
+    finFlashColor = uFlashColor * uTintColor;
 }

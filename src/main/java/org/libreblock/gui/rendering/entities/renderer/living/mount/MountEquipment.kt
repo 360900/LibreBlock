@@ -110,9 +110,6 @@ object MountEquipment {
 
     fun name(model: String, type: String, texture: ResourceLocation) = EntityModels.name(model, "equipment/$type/${texture.namespace}.${texture.path}")
 
-    /** A fixed equipment layer of the spec (trader llama decor) as a plain textured model. */
-    fun fixed(type: String, model: String, mesh: BlockEntityModel, path: String) = Textured(model, mesh, "equipment/$type/$path")
-
     fun register(loader: ModelLoader, uses: Collection<Use>, assets: Collection<ResourceLocation> = ASSETS) {
         if (uses.isEmpty()) return
         for (asset in assets) {
@@ -141,6 +138,12 @@ object MountEquipment {
         stack ?: return null
         val equippable = stack.components[EQUIPPABLE] as? Map<*, *>
         return equippable?.get("asset_id")?.toString()?.let { ResourceLocation.of(it) } ?: stack.item.identifier
+    }
+
+    fun equippableAsset(stack: ItemStack?): ResourceLocation? {
+        stack ?: return null
+        val equippable = ItemData[stack, EQUIPPABLE.toString()] as? Map<*, *> ?: return null
+        return equippable["asset_id"]?.toString()?.takeIf { it.isNotEmpty() }?.let(ResourceLocation::of)
     }
 
     /** Step 3: the opaque dyed colour, or 0. */

@@ -194,12 +194,11 @@ class UseAnimationsTest {
         assertMatrix(expected, feature.transform!!)
     }
 
-    fun `third person spear use item pose is limited to the using arm`() {
+    fun `third person spear item pose uses held time even in the other hand`() {
         val renderer = EntityRendererTestUtil.create().create(Pig)
         val layer = HeldItems.Layer(renderer)
         val player = world().spawn()
-        val offSpear = stack("wooden_spear", mapOf("kinetic_weapon" to mapOf("delay_ticks" to 10, "forward_movement" to 2.0f)))
-        player.equipment[EquipmentSlots.MAIN_HAND] = kineticSpear
+        val offSpear = stack("wooden_spear", mapOf("kinetic_weapon" to mapOf("delay_ticks" to 20, "forward_movement" to 1.0f)))
         player.equipment[EquipmentSlots.OFF_HAND] = offSpear
         player.use(kineticSpear, 5)
         val state = LivingRenderState().apply { extract(player, 0.0f, 0.0f, 0.0f, false) }
@@ -207,8 +206,16 @@ class UseAnimationsTest {
         layer.submit(player, state, MMat4f()) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) }
 
         val left = HeldItems.Layer::class.java.getDeclaredField("left").apply { isAccessible = true }.get(layer) as ItemFeature
-        val expected = HeldItems.matrix(MMat4f(), Arms.LEFT, false) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) }
+        val resting = HeldItems.matrix(MMat4f(), Arms.LEFT, false) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) }
+        val expected = MMat4f(resting).apply {
+            SpearAnimation.useItem(this, SpearAnimation.Kinetic(20.0f, forward = 1.0f), 5.0f, -1.0f, 0.0f, 0.0f)
+        }
         assertMatrix(expected, left.transform!!)
+
+        player.using = null
+        state.extract(player, 0.0f, 0.0f, 0.0f, false)
+        layer.submit(player, state, MMat4f()) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) }
+        assertMatrix(resting, left.transform!!)
     }
 
     fun `use ticks of the item owner follow the entity`() {

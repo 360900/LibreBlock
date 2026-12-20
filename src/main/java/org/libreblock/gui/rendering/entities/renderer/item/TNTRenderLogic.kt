@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.entities.renderer.item
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.rad
 import kotlin.math.floor
 
@@ -24,8 +25,7 @@ object TNTRenderLogic {
     const val LIFT = 0.5f
     const val SHADOW = 0.5f
 
-    /** The flash progress of the white overlay; its strength is not given by the spec, so the existing flashing feature maximum is kept. */
-    const val FLASH = 0.5f
+    private val FLASH_OVERLAY = OverlayTexture.pack(1.0f, false)
 
     /** clamp(1 − fuse/10, 0, 1)⁴ × 0.3 for a fuse remaining including the partial tick. */
     fun swell(fuse: Float): Float {
@@ -35,6 +35,8 @@ object TNTRenderLogic {
 
     /** White flash when the fuse remaining is nonnegative and floor(fuse/5) is even. */
     fun flashes(fuse: Float) = fuse >= 0.0f && floor(fuse / 5.0f).toInt() % 2 == 0
+
+    fun overlay(fuse: Float) = if (flashes(fuse)) FLASH_OVERLAY else OverlayTexture.NO_OVERLAY
 
     /** Lift 0.5, scale 1 + swell below a fuse remaining of 10, −90 degrees around Y, translate −0.5, −0.5, 0.5, +90 degrees around Y. */
     fun transform(matrix: MMat4f, fuse: Float) {

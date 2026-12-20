@@ -18,6 +18,7 @@ import de.bixilon.kmath.mat.mat4.f.MMat4f
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.entities.animal.horse.Llama
 import org.libreblock.data.entities.entities.animal.horse.TraderLlama
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh
@@ -93,25 +94,20 @@ class LlamaRenderer<E : Llama>(renderer: EntitiesRenderer, entity: E) : LivingMo
         animate(pose, state)
         submitBase(model.name, model.mesh, pose, base)
         val stack = entity.equipment[EquipmentSlots.BODY]
-        when (LlamaDecor.of(state.baby, entity is TraderLlama, MountEquipment.asset(stack) != null)) {
-            LlamaDecor.NONE -> Unit
-            LlamaDecor.EQUIPMENT -> {
-                val draws = MountEquipment.draws(stack, DECOR, entity.session.registries)
-                if (draws.isEmpty()) return
-                animate(adultDecor, state)
-                for (draw in draws) submit(draw, ADULT_DECOR, adultDecor, base)
-            }
-
-            LlamaDecor.TRADER -> {
-                animate(adultDecor, state)
-                submit(TRADER.name, TRADER.mesh, adultDecor, base)
-            }
-
-            LlamaDecor.TRADER_BABY -> {
-                animate(babyDecor, state)
-                submit(TRADER_BABY.name, TRADER_BABY.mesh, babyDecor, base)
-            }
+        val trader = entity is TraderLlama
+        val asset = if (trader) MountEquipment.equippableAsset(stack) else MountEquipment.asset(stack)
+        val use = if (state.baby) DECOR_BABY else DECOR
+        val kind = LlamaDecor.of(state.baby, trader, asset != null)
+        val draws = when (kind) {
+            LlamaDecor.NONE -> return
+            LlamaDecor.EQUIPMENT -> MountEquipment.draws(stack, use, entity.session.registries, asset)
+            LlamaDecor.TRADER -> MountEquipment.draws(TRADER, use.type, use.model)
+            LlamaDecor.TRADER_BABY -> MountEquipment.draws(TRADER_BABY, use.type, use.model)
         }
+        if (draws.isEmpty()) return
+        val decor = if (state.baby) babyDecor else adultDecor
+        animate(decor, state)
+        for (draw in draws) submit(draw, use.mesh, decor, base, translucent = kind == LlamaDecor.EQUIPMENT && state.ghost)
     }
 
     private fun animate(pose: ModelPose, state: LivingRenderState) {
@@ -130,12 +126,16 @@ class LlamaRenderer<E : Llama>(renderer: EntitiesRenderer, entity: E) : LivingMo
             AgedSkin(Textured("llama", ADULT, name), Textured("baby_llama", BABY, "${name}_baby"))
         }
         val DECOR = MountEquipment.Use("llama_body", "llama_decor", ADULT_DECOR)
-        val TRADER = MountEquipment.fixed("llama_body", "llama_decor", ADULT_DECOR, "trader_llama")
-        val TRADER_BABY = MountEquipment.fixed("llama_body", "baby_llama_decor", BABY_DECOR, "trader_llama_baby")
+        private val DECOR_BABY = MountEquipment.Use("llama_body", "baby_llama_decor", BABY_DECOR)
+        private val TRADER = minecraft("trader_llama")
+        private val TRADER_BABY = minecraft("trader_llama_baby")
 
         private val MODELS = SKINS.values.flatMap { it.models }
         val LLAMA = MountFactory<Llama>(Llama.identifier, { MODELS }, { listOf(DECOR) }) { r, e -> LlamaRenderer(r, e) }
-        val TRADER_LLAMA = MountFactory<TraderLlama>(TraderLlama.identifier, { MODELS + TRADER + TRADER_BABY }, { listOf(DECOR) }) { r, e -> LlamaRenderer(r, e) }
+        val TRADER_LLAMA = MountFactory<TraderLlama>(TraderLlama.identifier, { MODELS }, { listOf(DECOR) }, {
+            MountEquipment.register(it, listOf(DECOR), listOf(TRADER))
+            MountEquipment.register(it, listOf(DECOR_BABY), listOf(TRADER_BABY))
+        }) { r, e -> LlamaRenderer(r, e) }
     }
 }
 

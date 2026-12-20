@@ -39,9 +39,9 @@ void main() {
     discard_if_0(texel.a);
     if (texel.a < uAlphaCutout) discard;
     foutColor *= texel;
+    foutColor.rgb = mix(foutColor.rgb, finFlashColor.rgb, uFlashProgress);
     glint_alpha();
     glint_apply();
     fog_set();
-    foutColor = mix(foutColor, finFlashColor, uFlashProgress);
     transparency_output();
 }

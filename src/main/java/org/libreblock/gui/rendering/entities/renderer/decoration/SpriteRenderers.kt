@@ -112,7 +112,7 @@ class FishingBobberRenderer(renderer: EntitiesRenderer, entity: FishingBobber) :
         val owner = entity.owner as? PlayerEntity
         line.points = owner?.let { line(it) }
         if (owner == null) return
-        submit(MODEL.name, MODEL.mesh, null, SpriteQuad.billboard(this, base, SCALE))
+        submit(MODEL.name, MODEL.mesh, null, SpriteQuad.billboard(this, base, SCALE), culled = true)
     }
 
     private fun line(owner: PlayerEntity): List<Vec3d> {

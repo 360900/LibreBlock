@@ -21,6 +21,7 @@ import org.libreblock.data.entities.entities.npc.villager.Villager
 import org.libreblock.data.entities.entities.npc.villager.WanderingTrader
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
+import org.libreblock.gui.rendering.entities.model.code.EntityMesh.replace
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Factory
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Textured
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.rad
@@ -156,7 +157,10 @@ class ZombieVillagerRenderer(renderer: EntitiesRenderer, entity: ZombieVillager)
         private val BABY_MESH = HumanoidMeshes.babyZombieVillager()
         val ADULT = Textured("zombie_villager", ADULT_MESH, "zombie_villager/zombie_villager")
         val BABY = Textured("baby_zombie_villager", BABY_MESH, "zombie_villager/zombie_villager_baby")
-        val OVERLAYS = VillagerOverlays.Layer("zombie_villager", "zombie_villager", ADULT_MESH, BABY_MESH)
+        val OVERLAYS = VillagerOverlays.Layer(
+            "zombie_villager", "zombie_villager", ADULT_MESH, BABY_MESH,
+            babyNoHat = BABY_MESH.replace("head") { it.copy(cubes = emptyList(), children = emptyMap()) },
+        )
 
         val ZOMBIE_VILLAGER = Factory<ZombieVillager>(ZombieVillager.identifier, { listOf(ADULT, BABY) + OVERLAYS.all }, { HumanoidArmor.register(it, HumanoidArmor.ZOMBIE_VILLAGER) }) { renderer, entity -> ZombieVillagerRenderer(renderer, entity) }
     }

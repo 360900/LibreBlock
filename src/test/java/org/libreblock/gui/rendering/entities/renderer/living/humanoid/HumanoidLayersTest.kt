@@ -209,6 +209,40 @@ class HumanoidLayersTest {
     }
 
     @Test
+    fun `spear item uses held time even when the other hand is using an item`() {
+        val state = LivingRenderState().apply {
+            mainHand = ItemStack(object : Item(minecraft("iron_spear")) {}, components = ItemComponents(
+                added = mapOf(minecraft("kinetic_weapon") to mapOf("delay_ticks" to 10, "forward_movement" to 1.0f)),
+            ))
+            usingArm = Arms.LEFT
+            usingTicks = 5
+        }
+        val expected = MMat4f().apply {
+            translateZAssign(0.0876975f)
+            translateAssign(Vec3f(0.0f, -0.03125f, 0.125f))
+            rotateXAssign(-35.0f * pi / 180.0f)
+            translateAssign(Vec3f(0.0f, 0.03125f, -0.125f))
+            translateZAssign(0.125f)
+            rotateYAssign(-22.5f * pi / 180.0f)
+            translateZAssign(-0.125f)
+        }
+        val actual = MMat4f()
+        HeldItems.useItem(actual, state, Arms.RIGHT)
+        assertVec(origin(expected), origin(actual))
+        assertVec(expected.unsafe * Vec3f(0.0f, 1.0f, 0.0f), actual.unsafe * Vec3f(0.0f, 1.0f, 0.0f))
+        assertNull(state.spearUse(Arms.RIGHT))
+    }
+
+    @Test
+    fun `baby zombie villager no-hat model keeps only the head pivot`() {
+        val overlay = VillagerOverlays.Overlay("zombie_villager/baby/plains", noHat = true)
+        val head = ZombieVillagerRenderer.OVERLAYS[overlay]!!.mesh.find("head")!!
+        assertVec(Vec3f(0.0f, 16.0f, 0.0f), head.pivot)
+        assertTrue(head.cubes.isEmpty())
+        assertTrue(head.children.isEmpty())
+    }
+
+    @Test
     fun `worn player head draws the profile skin over its default skin`() {
         fun texture(id: Int, end: Vec2f) = object : ShaderTexture {
             override val shaderId = id

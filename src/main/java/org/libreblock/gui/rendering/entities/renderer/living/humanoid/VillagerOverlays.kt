@@ -113,12 +113,11 @@ object VillagerOverlays {
     fun overlays(prefix: String, data: VillagerData?, baby: Boolean, hat: (String) -> Hat = UNKNOWN_HAT) = overlays(prefix, data?.type, data?.profession?.identifier, data?.level ?: 1, baby, hat)
 
     /** The registered overlay models of one villager-like body (adult, baby and their no-hat forms). */
-    class Layer(val prefix: String, key: String, adult: BlockEntityModel, baby: BlockEntityModel) {
+    class Layer(val prefix: String, key: String, adult: BlockEntityModel, baby: BlockEntityModel, babyNoHat: BlockEntityModel = HumanoidMeshes.noHat(baby)) {
         private val models = HashMap<Overlay, Textured>()
 
         init {
             val adultNoHat = HumanoidMeshes.noHat(adult)
-            val babyNoHat = HumanoidMeshes.noHat(baby)
             for (type in TYPES + MISSING) {
                 models[Overlay("$prefix/type/$type")] = textured(key, adult, "$prefix/type/$type")
                 models[Overlay("$prefix/type/$type", true)] = textured("${key}_no_hat", adultNoHat, "$prefix/type/$type")

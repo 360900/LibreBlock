@@ -68,8 +68,10 @@ class Phantom(session: PlaySession, entityType: EntityType, data: EntityData, po
 
     override fun rendersAt(distance2: Double, viewScale: Double) = true
 
+    fun flapTime(age: Int = this.age) = (id ?: 0) * 3 + age
+
     /** Wing animation at tick [age]. */
-    fun flap(age: Int) = VanillaMath.cos(((id ?: 0) * 3 + age) * 7.448451f * VanillaMath.DEGREES_TO_RADIANS + VanillaMath.PI)
+    fun flap(age: Int) = VanillaMath.cos(flapTime(age) * 7.448451f * VanillaMath.DEGREES_TO_RADIANS + VanillaMath.PI)
 
     /** Phantom client tick (entity/mob-client-ticks 21). */
     override fun tick() {

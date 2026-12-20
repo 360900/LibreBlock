@@ -120,13 +120,8 @@ class CamelAndLlamaTest {
 
     @Test
     fun traderLlamaDecor() {
-        val baby = LlamaRenderer.TRADER_BABY
-        assertEquals("equipment/llama_body/trader_llama_baby", baby.texture)
-        assertSame(LlamaRenderer.BABY_DECOR, baby.mesh)
-        assertEquals(0.2f, baby.mesh.find("body")!!.cubes.first().inflate)
-        val adult = LlamaRenderer.TRADER
-        assertEquals("equipment/llama_body/trader_llama", adult.texture)
-        assertEquals(0.5f, adult.mesh.find("body")!!.cubes.first().inflate)
+        assertEquals(0.2f, LlamaRenderer.BABY_DECOR.find("body")!!.cubes.first().inflate)
+        assertEquals(0.5f, LlamaRenderer.ADULT_DECOR.find("body")!!.cubes.first().inflate)
         assertEquals(0.0f, LlamaRenderer.ADULT.find("body")!!.cubes.first().inflate)
     }
 

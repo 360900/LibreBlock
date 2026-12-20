@@ -53,8 +53,6 @@ import org.libreblock.gui.rendering.models.loader.SkeletalLoader.Companion.sMode
 import org.libreblock.gui.rendering.skeletal.mesh.SkeletalMeshBuilder
 import org.libreblock.gui.rendering.system.base.texture.skin.PlayerSkin
 import org.libreblock.gui.rendering.system.base.texture.skin.SkinLookup
-import kotlin.time.Duration
-import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
 /** Players and their skins (rendering/entity-models behaviors 30 to 37, rendering/skins-capes). */
 open class PlayerRenderer<E : PlayerEntity>(renderer: EntitiesRenderer, entity: E) : AvatarRenderer<E>(renderer, entity) {
@@ -62,8 +60,6 @@ open class PlayerRenderer<E : PlayerEntity>(renderer: EntitiesRenderer, entity: 
     private var entry: PlayerAdditional? = null
     private var observing = -1
     private val input = HumanoidAnimation.Input()
-    private var flyingTicks = 0
-    private var flyingAge = -1
     private val held = HeldItems.Layer(this)
     private val worn = WornHead.Layer(this)
     private val armor = HumanoidArmor.Layer(HumanoidArmor.PLAYER, visibility = true)
@@ -82,21 +78,13 @@ open class PlayerRenderer<E : PlayerEntity>(renderer: EntitiesRenderer, entity: 
         return lookup.get()
     }
 
-    override fun update(time: ValueTimeMark, delta: Duration) {
-        if (entity.age != flyingAge) {
-            flyingAge = entity.age
-            flyingTicks = if (entity.isFlyingWithElytra) flyingTicks + 1 else 0
-        }
-        super.update(time, delta)
-    }
-
     override fun rotations(matrix: MMat4f, placement: EntityRenderLogic.Placement) {
         EntityRenderLogic.rotations(matrix, placement)
         if (state.fallFlying) {
             if (placement.autoSpin) return
             val vel = entity.physics.velocity
             val front = entity.renderInfo.rotation.front
-            PlayerMeshes.fallFlying(matrix, PlayerMeshes.flyingScale(flyingTicks + state.partial), state.headPitch, PlayerMeshes.flyingYaw(vel.x.toFloat(), vel.z.toFloat(), front.x, front.z))
+            PlayerMeshes.fallFlying(matrix, PlayerMeshes.flyingScale(entity.fallFlyTicks + state.partial), state.headPitch, PlayerMeshes.flyingYaw(vel.x.toFloat(), vel.z.toFloat(), front.x, front.z))
         } else {
             if (state.swimAmount > 0.0f) matrix.rotateXAssign(EntityRenderLogic.rad(PlayerMeshes.swimPitch(state.swimAmount, state.headPitch, entity.inWater)))
             if (state.swimming) matrix.translateAssign(Vec3f(0.0f, -1.0f, 0.3f))

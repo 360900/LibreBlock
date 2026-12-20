@@ -24,6 +24,7 @@ import org.libreblock.data.entities.entities.monster.Allay
 import org.libreblock.data.entities.entities.monster.Skeleton
 import org.libreblock.data.entities.entities.monster.Warden
 import org.libreblock.data.entities.entities.monster.Zombie
+import org.libreblock.data.entities.entities.monster.piglin.Piglin
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.swing.SwingTypes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -140,5 +141,13 @@ class MobModelStateTest {
         assertEquals(skeleton.draw(0.0f).rotation("root.right_arm").x, 0.0f, 1.0E-5f)
         skeleton.holdSpear()
         assertEquals(skeleton.draw(0.0f).rotation("root.right_arm").x, (-PI / 2.0 + 0.8).toFloat(), 1.0E-5f)
+    }
+
+    fun `a piglin holding a spear takes the humanoid spear arm pose`() {
+        val piglin = EntityRendererTestUtil.create().create(Piglin) as LivingModelRenderer<Piglin>
+        piglin.holdSpear()
+        val arm = piglin.draw(0.0f).rotation("root.right_arm")
+        assertEquals(arm.x, (-PI / 2.0 + 0.8).toFloat(), 1.0E-5f)
+        assertEquals(arm.y, -0.1f, 1.0E-5f)
     }
 }

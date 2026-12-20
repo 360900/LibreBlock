@@ -35,7 +35,7 @@ import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
-import org.libreblock.gui.rendering.entities.feature.block.BlockFeature
+import org.libreblock.gui.rendering.entities.feature.block.flashing.FlashingBlockFeature
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Factory
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Textured
 import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
@@ -107,7 +107,7 @@ class FarmAnimalRenderer<E : LivingEntity>(renderer: EntitiesRenderer, entity: E
 /** Behavior 60: the mooshroom with its mushroom layer, three mushroom block models for an adult that is not invisible. */
 class MooshroomRenderer(renderer: EntitiesRenderer, entity: Mooshroom) : QuadrupedRenderer<Mooshroom>(renderer, entity) {
     private val poses = PoseCache()
-    private val mushrooms = List(3) { BlockFeature(this, null).register() }
+    private val mushrooms = List(3) { FlashingBlockFeature(this, null).register() }
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
         val model = FarmSkins.MOOSHROOM[entity.variant]?.get(state.baby) ?: return
@@ -116,9 +116,11 @@ class MooshroomRenderer(renderer: EntitiesRenderer, entity: Mooshroom) : Quadrup
         submitBase(model.name, model.mesh, pose, base)
         val outlineOnly = state.invisible && state.glowing
         val block = if (state.baby || (state.invisible && !state.glowing)) null else entity.session.registries.block[if (entity.variant == Mooshroom.MooshroomVariants.BROWN) BROWN else RED]?.states?.default
+        val overlay = layerOverlay
         for (mushroom in mushrooms) {
             mushroom.state = block
             mushroom.outlineOnly = outlineOnly
+            mushroom.overlay(overlay)
         }
         if (block == null) return
         mushrooms[0].transform = MooshroomTransforms.first(MMat4f(base))

@@ -19,6 +19,7 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kmath.vec.vec4.f.Vec4f
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.assets.MemoryAssetsManager
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
@@ -32,6 +33,8 @@ import org.libreblock.data.entities.entities.animal.Pig
 import org.libreblock.data.entities.entities.animal.Strider
 import org.libreblock.data.entities.entities.animal.Turtle
 import org.libreblock.data.entities.entities.animal.Wolf
+import org.libreblock.data.entities.entities.animal.horse.TraderLlama
+import org.libreblock.data.entities.entities.animal.water.Nautilus
 import org.libreblock.data.entities.entities.animation.AnimationState
 import org.libreblock.data.entities.entities.boss.enderdragon.EnderDragon
 import org.libreblock.data.entities.entities.monster.Drowned
@@ -39,23 +42,33 @@ import org.libreblock.data.entities.entities.monster.Giant
 import org.libreblock.data.entities.entities.monster.Shulker
 import org.libreblock.data.entities.entities.monster.raid.Witch
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
+import org.libreblock.data.entities.entities.projectile.FishingBobber
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.variants.MobVariant
 import org.libreblock.data.registries.entities.variants.WolfVariant
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.items.Item
+import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.gui.rendering.RenderEnvironment
+import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.createEntity
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.setInvisible
 import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
+import org.libreblock.gui.rendering.entities.model.code.EntityMesh.find
+import org.libreblock.gui.rendering.entities.model.code.EntityModels
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.ModelDrawFeature
 import org.libreblock.gui.rendering.entities.model.code.ModelEntityRenderer
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
+import org.libreblock.gui.rendering.entities.renderer.decoration.FishingBobberRenderer
+import org.libreblock.gui.rendering.entities.renderer.living.aquatic.NautilusRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.creature.CreatureAnimation
 import org.libreblock.gui.rendering.entities.renderer.living.creature.CreatureMeshes
+import org.libreblock.gui.rendering.entities.renderer.living.mount.LlamaRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.FarmSkins
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.FoxRenderer
@@ -76,6 +89,7 @@ import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.reflect.full.declaredMemberFunctions
 import kotlin.reflect.jvm.isAccessible
 import kotlin.time.Duration
@@ -101,7 +115,7 @@ class EntityModelLayersTest {
 
     private fun <E : LivingEntity> living(factory: EntityFactory<E>) = renderer.create(factory).unsafeCast<LivingModelRenderer<E>>()
 
-    private fun item(name: String) = ItemStack(object : Item(minecraft(name)) {})
+    private fun item(name: String, components: ItemComponents = ItemComponents.EMPTY) = ItemStack(object : Item(minecraft(name)) {}, components = components)
 
     private fun ItemFeature.origin() = transform!! * Vec4f(0.0f, 0.0f, 0.0f, 1.0f)
 
@@ -181,6 +195,85 @@ class EntityModelLayersTest {
         }
     }
 
+    fun `adult nautilus registers and draws the effective body armor and saddle assets`() {
+        val armor = item("iron_nautilus_armor").item.apply { defaults = mapOf("minecraft:equippable" to equippable("body", "iron")) }
+        withEquipmentAssets(
+            "iron" to "nautilus_body", "copper" to "nautilus_body", "saddle" to "nautilus_saddle", "unused_nautilus_armor" to "nautilus_body",
+        ) { render ->
+            val loader = render.context.models
+            NautilusRenderer.NAUTILUS.register(loader)
+            val name = MountEquipment.name("nautilus_body", "nautilus_body", minecraft("iron"))
+            val patched = MountEquipment.name("nautilus_body", "nautilus_body", minecraft("copper"))
+            val saddle = MountEquipment.name("nautilus_saddle", "nautilus_saddle", minecraft("saddle"))
+            for (model in listOf(name, patched, saddle)) assertTrue(model in loader.skeletal, "Missing equipment model: $model")
+            val unused = MountEquipment.name("nautilus_body", "nautilus_body", minecraft("unused_nautilus_armor"))
+            assertFalse(unused in loader.skeletal)
+            val nautilus = render.create(Nautilus) as LivingModelRenderer<Nautilus>
+            val equipment = nautilus.entity.equipment
+            equipment[EquipmentSlots.BODY] = ItemStack(armor)
+            equipment[EquipmentSlots.SADDLE] = item("saddle", ItemComponents(added = mapOf(minecraft("equippable") to equippable("saddle", "saddle"))))
+            val (_, body, seat) = nautilus.draws()
+            assertEquals(listOf(body.name, seat.name), listOf(name, saddle))
+            for (draw in listOf(body, seat)) {
+                assertEquals(draw.order, 0)
+                assertEquals(draw.overlay, OverlayTexture.NO_OVERLAY)
+            }
+            equipment[EquipmentSlots.BODY] = ItemStack(armor, components = ItemComponents(added = mapOf(minecraft("equippable") to equippable("body", "copper"))))
+            assertEquals(nautilus.draws().drop(1).map { it.name }, listOf(patched, saddle))
+            equipment[EquipmentSlots.BODY] = ItemStack(armor, components = ItemComponents(removed = setOf(minecraft("equippable"))))
+            assertEquals(nautilus.draws().drop(1).map { it.name }, listOf(saddle))
+            equipment[EquipmentSlots.BODY] = ItemStack(armor)
+            nautilus.entity.data[AgeableMob.BABY] = true
+            assertEquals(nautilus.draws().size, 1)
+        }
+    }
+
+    fun `trader llama decor uses the equipment order and overlay for each age`() {
+        withEquipmentAssets("trader_llama" to "llama_body", "trader_llama_baby" to "llama_body", "red_carpet" to "llama_body") { render ->
+            LlamaRenderer.TRADER_LLAMA.register(render.context.models)
+            val llama = render.create(TraderLlama) as LivingModelRenderer<TraderLlama>
+            llama.entity.hurtTime = 10
+            for (baby in listOf(false, true)) {
+                llama.entity.data[AgeableMob.BABY] = baby
+                val (body, decor) = llama.draws()
+                val texture = if (baby) "trader_llama_baby" else "trader_llama"
+                val model = if (baby) "baby_llama_decor" else "llama_decor"
+                val name = MountEquipment.name(model, "llama_body", minecraft(texture))
+                assertEquals(decor.name, name)
+                assertEquals(EntityModels.definition(name)!!.find("body")!!.cubes.first().texture, minecraft("entity/equipment/llama_body/$texture"))
+                assertEquals(decor.definition.find("body")!!.cubes.first().inflate, if (baby) 0.2f else 0.5f)
+                assertEquals(decor.order, 1)
+                assertEquals(decor.overlay, OverlayTexture.NO_OVERLAY)
+                assertEquals(decor.tint, ChatColors.WHITE.rgb())
+                assertEquals(decor.glint, 0)
+                fun xScale(m: Mat4f) = sqrt(m[0, 0] * m[0, 0] + m[1, 0] * m[1, 0] + m[2, 0] * m[2, 0])
+                assertEquals(xScale(decor.matrix) / xScale(body.matrix), 1.0f - 1.0f / 4096.0f, 1.0E-6f)
+            }
+            llama.entity.data[AgeableMob.BABY] = false
+            llama.entity.equipment[EquipmentSlots.BODY] = item("red_carpet", ItemComponents(added = mapOf(minecraft("equippable") to equippable("body", "red_carpet"))))
+            assertEquals(llama.draws().drop(1).map { it.name }, listOf(MountEquipment.name("llama_decor", "llama_body", minecraft("red_carpet"))))
+        }
+    }
+
+    private fun equippable(slot: String, asset: String) = mapOf("slot" to slot, "asset_id" to "minecraft:$asset")
+
+    private fun withEquipmentAssets(vararg entries: Pair<String, String>, test: (EntitiesRenderer) -> Unit) {
+        val render = EntityRendererTestUtil.create()
+        render.context.environment = RenderEnvironment.from(render.session)
+        val assets = MemoryAssetsManager()
+        for ((asset, layer) in entries) {
+            assets.push(minecraft("equipment/$asset.json"), """{"layers":{"$layer":[{"texture":"minecraft:$asset"}]}}""")
+        }
+        render.session.assets.add(assets)
+        val empty = MountEquipment.Reloaded(emptyMap(), emptyMap())
+        MountEquipment.applyReload(empty)
+        try {
+            test(render)
+        } finally {
+            MountEquipment.applyReload(empty)
+        }
+    }
+
     fun `drowned swim tilt and pose blend by the swim amount`() {
         val drowned = living(Drowned)
         drowned.entity.data[Entity.POSE_DATA] = Poses.SWIMMING
@@ -234,8 +327,16 @@ class EntityModelLayersTest {
         val states = CreatureAnimation.AxolotlStates(AnimationState(), AnimationState(), AnimationState(), AnimationState(), AnimationState(), AnimationState())
         states.walk.start(0)
         val pose = ModelPose(CreatureMeshes.babyAxolotl())
-        CreatureAnimation.babyAxolotl(pose, states, 0.0f, 0.0f, 0.0f, true)
+        CreatureAnimation.babyAxolotl(pose, states, 0.0f, 0.0f, 0.0f)
         assertEquals(pose["top_gills"].pitch, -34.0f * deg, 1.0E-4f)
+    }
+
+    fun `baby axolotl adds the floor walk whenever the walk tracker is started`() {
+        val states = CreatureAnimation.AxolotlStates(AnimationState(), AnimationState(), AnimationState(), AnimationState(), AnimationState(), AnimationState())
+        states.walk.start(0)
+        val pose = ModelPose(CreatureMeshes.babyAxolotl())
+        CreatureAnimation.babyAxolotl(pose, states, 0.0f, 0.0f, 1.0f)
+        assertEquals(pose["right_front_leg"].pitch, 2.5f * deg, 1.0E-5f)
     }
 
     fun `shulker is drawn with the standard z offset`() {
@@ -250,10 +351,34 @@ class EntityModelLayersTest {
         val player = renderer.create(RemotePlayerEntity).unsafeCast<LivingModelRenderer<*>>()
         player.state.swimAmount = 1.0f
         val placement = EntityRenderLogic.Placement(bodyRotation = 0.0f, deathTime = 5.0f)
-        val rotations = LivingModelRenderer::class.declaredMemberFunctions.single { it.name == "rotations" }.apply { isAccessible = true }
-        val actual = MMat4f().also { rotations.call(player, it, placement) }
+        val actual = rotations(player, placement)
         val expected = MMat4f().also { EntityRenderLogic.rotations(it, placement); it.rotateXAssign(-90.0f * deg) }
         for (row in 0 until 4) for (column in 0 until 4) assertEquals(actual[row, column], expected[row, column], 1.0E-5f)
+    }
+
+    fun `a player fall-flying for ten ticks has full tilt on its first rendered frame`() {
+        val player = living(RemotePlayerEntity)
+        player.entity.isFlyingWithElytra = true
+        repeat(10) { player.entity.forceTick() }
+        assertEquals(player.entity.fallFlyTicks, 10)
+        player.state.fallFlying = true
+        val matrix = rotations(player, EntityRenderLogic.Placement(bodyRotation = 0.0f))
+        assertEquals((matrix.unsafe * Vec3f(0.0f, 1.0f, 0.0f)).y, 0.0f, 1.0E-5f)
+    }
+
+    private fun rotations(player: LivingModelRenderer<*>, placement: EntityRenderLogic.Placement): MMat4f {
+        val rotations = LivingModelRenderer::class.declaredMemberFunctions.single { it.name == "rotations" }.apply { isAccessible = true }
+        return MMat4f().also { rotations.call(player, it, placement) }
+    }
+
+    fun `fishing bobber submits one culled cutout quad with a player owner`() {
+        val bobber = renderer.create(FishingBobber) as FishingBobberRenderer
+        assertTrue(bobber.draws().isEmpty())
+        bobber.entity.owner = renderer.createEntity(RemotePlayerEntity)
+        val quad = bobber.draws().single()
+        assertTrue(quad.culled)
+        assertEquals(quad.overlay, OverlayTexture.NO_OVERLAY)
+        assertTrue(bobber.translucent.draws.isEmpty())
     }
 
     fun `bat and baby turtle are culled cutout, the adult turtle is not`() {

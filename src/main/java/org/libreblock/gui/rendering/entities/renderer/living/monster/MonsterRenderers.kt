@@ -435,8 +435,8 @@ open class GuardianRenderer<E : Guardian>(renderer: EntitiesRenderer, entity: E,
     override fun submit(state: LivingRenderState, base: MMat4f) {
         pose.reset()
         MonsterAnimation.guardian(pose, state.headYaw, state.headPitch, state.age, entity.spikes(state.partial), entity.tail(state.partial))
-        val target = entity.target ?: renderer.context.requireSession().camera.entity
-        if (target != entity) {
+        val target = entity.target ?: renderer.context.session?.camera?.entity
+        if (target != null) {
             val gPos = entity.renderInfo.position
             val tPos = target.renderInfo.position
             val above = (tPos.y + target.eyeHeight) > (gPos.y + entity.eyeHeight)
@@ -607,7 +607,7 @@ class PhantomRenderer(renderer: EntitiesRenderer, entity: Phantom) : LivingModel
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
         pose.reset()
-        MonsterAnimation.phantom(pose, state.age)
+        MonsterAnimation.phantom(pose, entity.flapTime() + state.partial)
         submitBase(BASE.name, BASE.mesh, pose, base)
         submit(EYES.name, EYES.mesh, pose, base, ChatColors.WHITE.rgb(), translucent = true, eyes = true)
     }

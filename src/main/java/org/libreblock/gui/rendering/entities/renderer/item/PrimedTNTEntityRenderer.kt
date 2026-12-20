@@ -33,7 +33,7 @@ class PrimedTNTEntityRenderer(renderer: EntitiesRenderer, entity: PrimedTNT) : E
         val fuse = fuseRemaining(entity.fuseTime, partial)
         block.state = entity.blockState
         block.transform = MMat4f(matrix).apply { TNTRenderLogic.transform(this, fuse) }
-        block.flash = if (TNTRenderLogic.flashes(fuse)) TNTRenderLogic.FLASH else 0.0f
+        block.overlay(TNTRenderLogic.overlay(fuse))
     }
 
 
