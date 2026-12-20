@@ -96,15 +96,12 @@ data class DimensionEnvironment(
                 is Collection<*> -> data.map { it as? String ?: throw IllegalArgumentException("Invalid timeline reference $it") }
                 else -> throw IllegalArgumentException("Invalid timeline holder set $data")
             }
-            return entries.flatMap { entry ->
-                val ids = if (entry.startsWith("#")) {
-                    val tag = ResourceLocation.of(entry.removePrefix("#"))
-                    registries.timelineTags[tag] ?: throw IllegalArgumentException("Unbound tag reference #$tag in minecraft:timeline")
-                } else {
-                    listOf(ResourceLocation.of(entry))
-                }
-                ids.map { id -> registries.timelines[id] ?: throw IllegalArgumentException("Unbound reference $id in minecraft:timeline") }
+            for (entry in entries) {
+                val id = ResourceLocation.of(entry.removePrefix("#"))
+                if (entry.startsWith("#")) require(id in registries.timelineTags) { "Unbound tag reference #$id in minecraft:timeline" }
+                else requireNotNull(registries.timelines[id]) { "Unbound reference $id in minecraft:timeline" }
             }
+            return if (entries.any { it.startsWith("#") }) TaggedTimelines(entries, registries) else entries.map { registries.timelines[ResourceLocation.of(it)]!! }
         }
 
         fun deserialize(identifier: ResourceLocation?, data: Map<String, Any>, registries: Registries? = null): DimensionEnvironment {
@@ -122,4 +119,21 @@ data class DimensionEnvironment(
             )
         }
     }
+}
+
+/** Timelines of a holder set naming tags, resolved against the registries' current timeline tags (a missing tag is empty). */
+private class TaggedTimelines(private val entries: List<String>, private val registries: Registries) : AbstractList<Timeline>() {
+    @Volatile private var resolved: Pair<Map<ResourceLocation, List<ResourceLocation>>, List<Timeline>>? = null
+
+    private fun resolve(): List<Timeline> {
+        val tags = registries.timelineTags
+        resolved?.let { (bound, timelines) -> if (bound === tags) return timelines }
+        val timelines = entries.flatMap { entry -> if (entry.startsWith("#")) tags[ResourceLocation.of(entry.removePrefix("#"))].orEmpty() else listOf(ResourceLocation.of(entry)) }.mapNotNull { registries.timelines[it] }
+        resolved = tags to timelines
+        return timelines
+    }
+
+    override val size get() = resolve().size
+    override fun get(index: Int) = resolve()[index]
+    override fun iterator() = resolve().iterator()
 }

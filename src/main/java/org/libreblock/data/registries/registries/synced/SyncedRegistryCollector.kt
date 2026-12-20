@@ -51,13 +51,12 @@ class SyncedRegistryCollector {
 
     /** Builds the synchronized registries (if any registry data arrived), binds the tags and returns the new tag bindings. */
     fun finish(registries: Registries, tags: TagManager, repository: KnownPackRepository, builtIn: Set<ResourceLocation>, strict: Boolean = true): TagManager {
-        if (!received) return tags.with(bind(registries, this.tags, builtIn, strict), ids(registries, this.tags))
+        if (!received) return tags.with(bind(registries, this.tags, builtIn, strict), ids(registries, this.tags)).also { bindTimelineTags(registries, this.tags) }
 
         val references = SyncedReferences()
-        val timeline = minecraft("timeline")
         for (id in SyncedRegistries.IDS) {
             build(id, registries, repository, references, strict)
-            if (id == timeline) prepareTimelines(registries, this.tags)
+            if (id == TIMELINE) prepareTimelines(registries, this.tags)
         }
         val cleared = SyncedRegistries.IDS.associateWith { TagList<RegistryItem>() }
         val bound = this.tags.filterValues { it.isNotEmpty() }
@@ -93,17 +92,26 @@ class SyncedRegistryCollector {
     }
 
     companion object {
+        private val TIMELINE = minecraft("timeline")
+
         private fun prepareTimelines(registries: Registries, tags: Map<ResourceLocation, Map<ResourceLocation, IntArray>>) {
-            val timeline = minecraft("timeline")
-            val names = registries.synced[timeline].orEmpty().map { it.first }
-            val data = registries.syncedData[timeline].orEmpty()
+            val names = registries.synced[TIMELINE].orEmpty().map { it.first }
+            val data = registries.syncedData[TIMELINE].orEmpty()
             registries.timelines = names.associateWith { name ->
                 val value = data[name] as? Map<*, *> ?: throw IllegalArgumentException("Invalid timeline data for $name")
                 Timelines.decode(name, value)
             }
-            registries.timelineTags = tags[timeline].orEmpty().mapValues { (_, ids) ->
-                ids.filter { it in names.indices }.map { names[it] }
-            }
+            registries.timelineTags = timelineTags(names, tags[TIMELINE].orEmpty())
+        }
+
+        private fun timelineTags(names: List<ResourceLocation>, tags: Map<ResourceLocation, IntArray>) = tags.mapValues { (_, ids) ->
+            ids.filter { it in names.indices }.map { names[it] }
+        }
+
+        /** Replaces the timeline tags with those in [tags], if it names the timeline registry; dimension types resolve them lazily. */
+        fun bindTimelineTags(registries: Registries, tags: Map<ResourceLocation, Map<ResourceLocation, IntArray>>) {
+            val payload = tags[TIMELINE] ?: return
+            registries.timelineTags = timelineTags(registries.synced[TIMELINE].orEmpty().map { it.first }, payload)
         }
 
         /**

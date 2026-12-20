@@ -79,6 +79,7 @@ import org.libreblock.test.IT
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertThrows
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -659,6 +660,18 @@ class SyncedRegistriesTest {
         assertEquals(colors(lines[0]).toSet(), setOf(ChatColors.GRAY))
     }
 
+    fun `level zero enchantments appear only outside the tooltip order tag`() {
+        val registries = registries()
+        val tags = collector().apply {
+            addEntries(enchantment, listOf(rl("sharpness") to sharpness, rl("test") to (sharpness + ("description" to "Test Enchantment"))))
+            addTags(mapOf(enchantment to mapOf(rl("tooltip_order") to ids(0))))
+        }.finish(registries)
+        for (component in listOf("stored_enchantments", "enchantments")) {
+            val lines = tooltip("book", registries, tags, component to linkedMapOf(0 to 0, 1 to 0))
+            assertEquals(lines.map { it.message }, listOf("Test Enchantment enchantment.level.0"), component)
+        }
+    }
+
     fun `custom enchantment keeps its colour on the numeral and shows its attributes`() {
         val registries = registries()
         val speed = mapOf("id" to "lb:zap", "attribute" to "minecraft:movement_speed", "amount" to mapOf("type" to "minecraft:linear", "base" to 0.1f, "per_level_above_first" to 0.05f), "operation" to "add_multiplied_total")
@@ -841,6 +854,27 @@ class SyncedRegistriesTest {
         assertEquals(environment.timelines.map { it.identifier }, listOf(rl("custom")))
         val input = EnvironmentInput(DimensionEnvironment(timelines = environment.timelines), rl("overworld"), true, { _, _, _ -> null }, emptySet(), 0L, clocks = { if (it == rl("overworld")) 9L else 0L })
         assertEquals(190.0f, Environment.evaluate(EnvironmentAttributes.CLOUD_HEIGHT, input, Vec3d(0.5, 64.0, 0.5)))
+    }
+
+    fun `dimension timelines follow timeline tags changed by reconfiguration and play`() {
+        val registries = registries()
+        val tags = collector().apply {
+            addEntries(rl("world_clock"), listOf(rl("overworld") to emptyMap<String, Any>()))
+            addEntries(rl("timeline"), listOf(rl("first") to timeline(10), rl("second") to timeline(10)))
+            addEntries(rl("dimension_type"), listOf(rl("overworld") to (dimension(-64, 384, 384) + mapOf("infiniburn" to listOf("minecraft:air"), "timelines" to "#minecraft:t"))))
+            addTags(mapOf(rl("timeline") to mapOf(rl("t") to ids(0), rl("old") to ids(0))))
+        }.finish(registries)
+        fun timelines() = registries.dimension[rl("overworld")]!!.properties.environment.timelines.map { it.identifier }
+        assertEquals(timelines(), listOf(rl("first")))
+        val dimension = registries.dimension[rl("overworld")]
+
+        SyncedRegistryCollector().apply { addTags(mapOf(rl("timeline") to mapOf(rl("t") to ids(1, 0)))) }.finish(registries, tags)
+        assertSame(registries.dimension[rl("overworld")], dimension)
+        assertEquals(timelines(), listOf(rl("second"), rl("first")))
+        assertEquals(registries.timelineTags.keys, setOf(rl("t")))
+
+        SyncedRegistryCollector.bindTimelineTags(registries, mapOf(rl("timeline") to mapOf(rl("u") to ids(0))))
+        assertEquals(timelines(), emptyList<ResourceLocation>())
     }
 
     fun `sound holders decode and reject numeric house ids`() {
@@ -1110,11 +1144,11 @@ class SyncedRegistriesTest {
         assertEquals(tooltip("book", registries, TagManager(), "enchantments" to linkedMapOf(rl("x") to 3)).last().message, "attribute.modifier.plus.2(20, attribute.name.movement_speed)")
     }
 
-    fun `level zero hides the name but keeps attribute modifiers`() {
+    fun `level zero shows an untagged name and keeps attribute modifiers`() {
         val registries = registries()
         enchanted(mapOf("minecraft:attributes" to listOf(speed)), registries)
         val lines = tooltip("book", registries, TagManager(), "enchantments" to linkedMapOf(rl("x") to 0))
-        assertTrue(lines.none { it.message.startsWith("Sharpness") })
+        assertEquals(lines.first().message, "Sharpness enchantment.level.0")
         assertEquals(lines.last().message, "attribute.modifier.plus.2(5, attribute.name.movement_speed)")
     }
 
