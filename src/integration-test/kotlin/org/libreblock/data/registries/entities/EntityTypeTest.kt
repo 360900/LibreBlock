@@ -144,6 +144,12 @@ class EntityTypeTest {
         assertEquals(listOf("area_effect_cloud", "cushion", "end_crystal", "glow_item_frame", "item_frame", "leash_knot", "lightning_bolt", "painting").map { type(it).updateInterval }, List(8) { 2147483647 })
     }
 
+    fun `velocity tracking`() {
+        assertEquals(types().filter { !it.tracksVelocity }.map { it.identifier.path }.sorted(), listOf("bat", "cushion", "end_crystal", "evoker_fangs", "glow_item_frame", "item_frame", "leash_knot", "llama_spit", "painting", "player", "wither"))
+        assertTrue(type("pig").tracksVelocity)
+        assertTrue(type("interaction").tracksVelocity)
+    }
+
     fun `column aggregates`() {
         val types = types()
         assertEquals(types.map { it.trackingRange }.groupingBy { it }.eachCount(), mapOf(0 to 1, 4 to 24, 5 to 2, 6 to 3, 8 to 49, 10 to 79, 16 to 3, 32 to 2))
@@ -453,8 +459,8 @@ class EntityTypeTest {
         val mannequin = build("mannequin", LivingEntity::class.java) as org.libreblock.data.entities.entities.Mannequin
         mannequin.data[18] = true
         assertTrue(mannequin.isImmovable)
-        mannequin.data[17] = mapOf("profile_kind" to 0, "username" to "Steve")
-        assertEquals(mannequin.profile?.get("username"), "Steve")
+        mannequin.data[17] = mapOf("profile_kind" to 0, "username" to "Player1")
+        assertEquals(mannequin.profile?.get("username"), "Player1")
 
         val nautilus = build("nautilus", LivingEntity::class.java) as org.libreblock.data.entities.entities.animal.water.Nautilus
         nautilus.data[20] = true
@@ -633,6 +639,9 @@ class EntityTypeTest {
         interaction.data[8] = 2.0f
         interaction.data[9] = 3.0f
         assertSize(interaction, 2.0f, 3.0f, 2.5500002f)
+        interaction.data[8] = 0.0f
+        assertSize(interaction, 0.0f, 3.0f, 2.5500002f)
+        assertBox(interaction, 0.0, 0.0, 0.0, 0.0, 3.0, 0.0)
 
         val dragon = build("ender_dragon", LivingEntity::class.java)
         scale(dragon, 2.0)

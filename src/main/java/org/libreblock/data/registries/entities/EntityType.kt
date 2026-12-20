@@ -60,6 +60,7 @@ class EntityType(
     val updateInterval: Int = 3,
     val peaceful: Boolean = true,
     val summonable: Boolean = true,
+    val tracksVelocity: Boolean = true,
     val babySize: EntityTypeSize? = null,
     val spawnEggItem: ResourceLocation? = null,
 ) : RegistryItem(), Translatable {
@@ -82,12 +83,13 @@ class EntityType(
         updateInterval: Int = this.updateInterval,
         peaceful: Boolean = this.peaceful,
         summonable: Boolean = this.summonable,
+        tracksVelocity: Boolean = this.tracksVelocity,
         babySize: EntityTypeSize? = this.babySize,
         spawnEggItem: ResourceLocation? = this.spawnEggItem,
     ) = EntityType(
         identifier, translationKey, width, height, attributes, factory, spawnEgg,
         eyeHeight = eyeHeight, category = category, fireImmunity = fireImmunity, trackingRange = trackingRange,
-        updateInterval = updateInterval, peaceful = peaceful, summonable = summonable, babySize = babySize,
+        updateInterval = updateInterval, peaceful = peaceful, summonable = summonable, tracksVelocity = tracksVelocity, babySize = babySize,
         spawnEggItem = spawnEggItem,
     ).also { it.modelFactory = modelFactory }
 
@@ -182,6 +184,7 @@ class EntityType(
                 updateInterval = data["update_interval"]?.toInt() ?: 3,
                 peaceful = data["peaceful"]?.toBoolean() ?: true,
                 summonable = data["summonable"]?.toBoolean() ?: true,
+                tracksVelocity = data["tracks_velocity"]?.toBoolean() ?: true,
                 babySize = data["baby"]?.toJsonObject()?.let {
                     EntityTypeSize((it["width"] as Number).toFloat(), (it["height"] as Number).toFloat(), (it["eye"] as Number).toFloat())
                 },

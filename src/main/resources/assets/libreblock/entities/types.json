@@ -256,6 +256,7 @@
     "tracking_range": 5,
     "peaceful": true,
     "summonable": true,
+    "tracks_velocity": false,
     "update_interval": 3,
     "spawn_egg_item": "minecraft:bat_spawn_egg",
     "attributes": {
@@ -999,6 +1000,7 @@
     "tracking_range": 10,
     "peaceful": true,
     "summonable": true,
+    "tracks_velocity": false,
     "update_interval": 2147483647
   },
   "minecraft:dark_oak_boat": {
@@ -1374,6 +1376,7 @@
     "tracking_range": 16,
     "peaceful": true,
     "summonable": true,
+    "tracks_velocity": false,
     "update_interval": 2147483647
   },
   "minecraft:evoker": {
@@ -1427,6 +1430,7 @@
     "tracking_range": 6,
     "peaceful": true,
     "summonable": true,
+    "tracks_velocity": false,
     "update_interval": 2
   },
   "minecraft:experience_bottle": {
@@ -1785,6 +1789,7 @@
     "tracking_range": 10,
     "peaceful": true,
     "summonable": true,
+    "tracks_velocity": false,
     "update_interval": 2147483647
   },
   "minecraft:glow_squid": {
@@ -2212,6 +2217,7 @@
     "tracking_range": 10,
     "peaceful": true,
     "summonable": true,
+    "tracks_velocity": false,
     "update_interval": 2147483647
   },
   "minecraft:jungle_boat": {
@@ -2245,6 +2251,7 @@
     "tracking_range": 10,
     "peaceful": true,
     "summonable": true,
+    "tracks_velocity": false,
     "update_interval": 2147483647
   },
   "minecraft:lightning_bolt": {
@@ -2314,6 +2321,7 @@
     "tracking_range": 4,
     "peaceful": true,
     "summonable": true,
+    "tracks_velocity": false,
     "update_interval": 10
   },
   "minecraft:magma_cube": {
@@ -2673,6 +2681,7 @@
     "tracking_range": 10,
     "peaceful": true,
     "summonable": true,
+    "tracks_velocity": false,
     "update_interval": 2147483647
   },
   "minecraft:pale_oak_boat": {
@@ -4461,6 +4470,7 @@
     "tracking_range": 10,
     "peaceful": false,
     "summonable": true,
+    "tracks_velocity": false,
     "update_interval": 3,
     "spawn_egg_item": "minecraft:wither_spawn_egg",
     "attributes": {
@@ -4886,6 +4896,7 @@
     "tracking_range": 32,
     "peaceful": true,
     "summonable": false,
+    "tracks_velocity": false,
     "update_interval": 2,
     "attributes": {
       "minecraft:air_drag_modifier": 1.0,
