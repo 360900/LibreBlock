@@ -89,7 +89,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
             toggle("options.cutoutLeaves", options.cutoutLeaves),
             mapped("options.weatherRadius", 3, 10, { options.weatherRadius.value }, { options.weatherRadius.set(it) }) { tr("options.blocks", it).message },
             cycle("options.textureFiltering", options.textureFiltering, listOf(0, 1, 2)) { tr("options.textureFiltering.${FILTERING[it]}").message },
-            mapped("options.maxAnisotropy", 1, 3, { options.maxAnisotropyBit.value }, { options.maxAnisotropyBit.set(it) }, active = { options.textureFiltering.value == ANISOTROPIC }) { "${1 shl it}x" },
+            mapped("options.maxAnisotropy", 1, 3, { options.maxAnisotropyBit.value }, { options.maxAnisotropyBit.set(it) }, active = { options.textureFiltering.value == ANISOTROPIC }) { OptionsSpec.anisotropic(it, optionLabels) },
             toggle("options.improvedFog", options.improvedFog),
             toggle("options.improvedTransparency", options.improvedTransparency),
         )
@@ -176,9 +176,9 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
 
     /** An integer slider over `[min, max]`; [delay] applies 600 ms after the last change (statement 36), [off] reads OFF at 0. */
     private fun mapped(key: String, min: Int, max: Int, get: () -> Int, set: (Int) -> Unit, delay: Boolean = false, off: Boolean = false, percent: Boolean = false, active: () -> Boolean = { true }, label: (Int) -> String): SliderElement {
-        val caption = tr(key).message
         lateinit var slider: SliderElement
-        slider = intSlider(caption, min, max, get(), {
+        slider = intSlider(tr(key).message, min, max, get(), {
+            val caption = tr(key).message
             when {
                 off && it == 0 -> OptionsSpec.off(caption, optionLabels)
                 percent -> optionLabels.tr("options.percent_value", caption, label(it))

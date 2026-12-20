@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.statistics
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.assets.MemoryAssetsManager
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.container.creative.withGui
 import org.libreblock.data.registries.blocks.types.Block
@@ -28,6 +29,7 @@ import org.libreblock.gui.narrator.NarrationTriggers
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.popper.item.ItemInfoPopper
 import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
@@ -39,9 +41,11 @@ import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.gui.rendering.gui.test.ScreenSpriteTestUtil
 import org.libreblock.gui.rendering.gui.widgets.InputType
 import org.libreblock.gui.rendering.input.key.manager.InputManager
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.gui.rendering.textures.TextureTestUtil
 import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
@@ -136,6 +140,18 @@ class StatisticsScreenTest {
         } finally {
             ScrollingLabel.clock = previous
         }
+    }
+
+    /** The menu background is drawn once: the lists draw no background of their own. */
+    fun `list area gets the menu background once`() {
+        val session = SessionTestUtil.createSession()
+        val renderer = GuiRenderTestUtil.create(session, Vec2f(width.toFloat(), 1080.0f))
+        session.assets += MemoryAssetsManager().apply { push(minecraft("${ScreenSprites.IN_WORLD_MENU_BACKGROUND}.png"), TextureTestUtil.png(1, 1, 0)) }
+        ScreenSpriteTestUtil.load(session, renderer)
+        val recording = RecordingGuiConsumer()
+        StatisticsScreen(renderer).forceRender(Vec2f.EMPTY, recording, null)
+        val drawn = ScreenSpriteTestUtil.drawn(renderer, recording, ScreenSprites.IN_WORLD_MENU_BACKGROUND).map { it.second }
+        assertEquals(drawn.count { it.start.x <= 5.0f && it.end.x > 5.0f && it.start.y <= 500.0f && it.end.y > 500.0f }, 1)
     }
 
     /** The statistics arriving replace the loading tabs and focus the tab bar. */

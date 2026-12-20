@@ -578,6 +578,10 @@ class CommandBoxController(
     var submissionBlocked: Boolean = false
         private set
 
+    /** The red lines saying the typed kind of input is not allowed, part of [usageLines]; they stay while hidden suggestions hide the usage hints. */
+    var restrictionLines: List<ChatComponent> = emptyList()
+        private set
+
     /** Text index the usage lines are anchored at: the start of the argument at the cursor, 0 for a chat message (ui/screens statement 58). */
     var usageStart = 0
         private set
@@ -604,6 +608,7 @@ class CommandBoxController(
             if (submissionBlocked && text.isNotBlank()) {
                 usageLines = listOf(translateRed("chat_screen.messages_not_allowed"))
             }
+            restrictionLines = usageLines
             val upToCursor = text.substring(0, minOf(cursor, text.length))
             val chatSuggestions = SuggestionMatcher.suggestChatMessage(upToCursor, context)
             suggestions = SuggestionMatcher.sortForChatBox(upToCursor, chatSuggestions.items)
@@ -629,6 +634,7 @@ class CommandBoxController(
             blocked = true
         }
         submissionBlocked = blocked
+        this.restrictionLines = restrictionLines
         usageStart = try {
             minOf(dispatcher.findSuggestionContext(parse.context, cursor).startPos, cursor, text.length)
         } catch (_: IllegalStateException) {

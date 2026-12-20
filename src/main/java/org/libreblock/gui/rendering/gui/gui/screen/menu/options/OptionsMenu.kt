@@ -38,7 +38,7 @@ class OptionsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
         fun raw(value: Int) = 30.0 + OptionsSpec.toSlider(value, 30, 110).toDouble() * 80.0
         fun at(position: Double) = OptionsSpec.fromSlider(((position - 30.0) / 80.0).coerceIn(0.0, 1.0).toFloat(), 30, 110)
         lateinit var slider: SliderElement
-        slider = SliderElement(guiRenderer, "FOV", 30.0, 110.0, raw(current()), { OptionsSpec.fov(at(it)) }) {
+        slider = SliderElement(guiRenderer, tr("options.fov").message, 30.0, 110.0, raw(current()), { OptionsSpec.fov(at(it), optionLabels) }) {
             camera.fov = at(it).toFloat()
         }
         slider.discreteStep = { value, forward -> OptionsSpec.stepInteger(value, 30, 110, forward) }

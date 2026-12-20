@@ -41,7 +41,7 @@ object OptionsSpec {
             private val ENGLISH = mapOf(
                 "options.generic_value" to "%s: %s", "options.percent_value" to "%s: %s%%", "options.pixel_value" to "%s: %spx", "options.on" to "On", "options.off" to "Off",
                 "options.gamma" to "Brightness", "options.gamma.min" to "Moody", "options.gamma.default" to "Default", "options.gamma.max" to "Bright",
-                "options.chunkFade.none" to "Off", "options.chunkFade.seconds" to "%1${'$'}s s",
+                "options.chunkFade.none" to "Off", "options.chunkFade.seconds" to "%1${'$'}s s", "options.fov" to "FOV", "options.multiplier" to "%1${'$'}sx",
             )
             val ENGLISH_LABELS = Labels { key, data -> (ENGLISH[key] ?: key).format(*data) }
         }
@@ -69,11 +69,11 @@ object OptionsSpec {
         return percentOrOff(caption, value, labels)
     }
 
-    fun fov(value: Int) = when (value) {
-        70 -> generic("FOV", "Normal")
-        110 -> generic("FOV", "Quake Pro")
-        else -> generic("FOV", value)
-    }
+    fun fov(value: Int, labels: Labels = Labels.ENGLISH_LABELS) = generic(labels.tr("options.fov"), when (value) {
+        70 -> "Normal"
+        110 -> "Quake Pro"
+        else -> value
+    }, labels)
 
     fun chunks(caption: String, value: Int) = generic(caption, "$value Chunks")
     fun maxFramerate(value: Int) = generic("Max Framerate", if (value >= 260) "Unlimited" else "$value FPS")
@@ -100,8 +100,9 @@ object OptionsSpec {
     fun chatOpacity(value: Double) = percent("Chat Text Opacity", 0.9 * value + 0.1)
     fun chatDelay(seconds: Double) = if (seconds == 0.0) "Chat Delay: None" else "Chat Delay: ${decimals(seconds, 1)} second(s)"
     fun chunkFade(caption: String, seconds: Double, labels: Labels = Labels.ENGLISH_LABELS) = generic(caption, if (seconds == 0.0) labels.tr("options.chunkFade.none") else labels.tr("options.chunkFade.seconds", decimals(seconds, 2)), labels)
-    fun notificationTime(value: Double) = generic("Notification Time", "${decimals(value, 1)}x")
-    fun anisotropic(value: Int) = generic("Anisotropic Filtering", "${1 shl value}x")
+    private fun multiplier(value: Any, labels: Labels = Labels.ENGLISH_LABELS) = labels.tr("options.multiplier", value)
+    fun notificationTime(caption: String, value: Double, labels: Labels = Labels.ENGLISH_LABELS) = generic(caption, multiplier(decimals(value, 1), labels), labels)
+    fun anisotropic(value: Int, labels: Labels = Labels.ENGLISH_LABELS) = multiplier(1 shl value, labels)
     fun guiScale(value: Int) = generic("GUI Scale", if (value == 0) "Auto" else value)
     fun scrollSensitivity(value: Double) = generic("Scroll Sensitivity", decimals(value, 2))
 

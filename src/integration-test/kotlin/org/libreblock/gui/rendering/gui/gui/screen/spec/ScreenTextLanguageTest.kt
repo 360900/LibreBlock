@@ -21,6 +21,8 @@ import org.libreblock.gui.rendering.RenderLoader.followLanguage
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.AccessibilityMenu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OptionsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.VideoSettingsMenu
 import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
@@ -107,6 +109,42 @@ class ScreenTextLanguageTest {
             options.renderClouds.set(previous.first)
             options.attackIndicator.set(previous.second)
             options.entityDistanceScaling.set(previous.third)
+        }
+    }
+
+    /** The slider labels of the given captions, with their positions. */
+    private fun SpecScreen.sliders(vararg captions: String) = widgets.filterIsInstance<SliderElement>().mapNotNull { slider ->
+        val text = slider.textElement.chatComponent.message
+        captions.firstOrNull { text.startsWith(it) }?.let { Pair(text, slider.value) }
+    }
+
+    fun `fov, notification time and anisotropy sliders follow a resource reload without moving`() {
+        val session = createSession()
+        session.language = language("first", "options.generic_value" to "%s = %s", "options.multiplier" to "×%s", "options.fov" to "Sicht", "options.notifications.display_time" to "Meldung", "options.maxAnisotropy" to "Filter")
+        val options = GameOptionsManager.options
+        val previous = Triple(options.notificationDisplayTime.value, options.maxAnisotropyBit.value, options.textureFiltering.value)
+        val gui = GuiRenderTestUtil.create(session).apply { context.profile = session.profiles.rendering }
+        val fov = gui.context.profile.camera.fov
+        try {
+            options.notificationDisplayTime.set(1.5)
+            options.maxAnisotropyBit.set(2)
+            options.textureFiltering.set(2)
+            gui.context.profile.camera.fov = 90.0f
+            val menus = listOf(OptionsMenu(gui), AccessibilityMenu(gui), VideoSettingsMenu(gui))
+            val before = menus.flatMap { it.sliders("Sicht", "Meldung", "Filter") }
+            assertEquals(before.map { it.first }, listOf("Sicht = 90", "Meldung = ×1.5", "Filter = ×4"))
+
+            session.language = language("second", "options.generic_value" to "%s: %s", "options.multiplier" to "%s fois", "options.fov" to "Champ", "options.notifications.display_time" to "Avis", "options.maxAnisotropy" to "Filtrage")
+            ScreenText.invalidate()
+            for (menu in menus) menu.tick()
+            val after = menus.flatMap { it.sliders("Champ", "Avis", "Filtrage") }
+            assertEquals(after.map { it.first }, listOf("Champ: 90", "Avis: 1.5 fois", "Filtrage: 4 fois"))
+            assertEquals(after.map { it.second }, before.map { it.second })
+        } finally {
+            options.notificationDisplayTime.set(previous.first)
+            options.maxAnisotropyBit.set(previous.second)
+            options.textureFiltering.set(previous.third)
+            gui.context.profile.camera.fov = fov
         }
     }
 

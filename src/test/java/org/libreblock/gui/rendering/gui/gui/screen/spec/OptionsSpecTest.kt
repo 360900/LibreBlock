@@ -38,6 +38,15 @@ class OptionsSpecTest {
     }
 
     @Test
+    fun `fov caption and multipliers come from the language`() {
+        val texts = mapOf("options.fov" to "Sichtfeld", "options.multiplier" to "×%1\$s")
+        val labels = OptionsSpec.Labels { key, data -> texts[key]?.format(*data) ?: OptionsSpec.Labels.ENGLISH_LABELS.tr(key, *data) }
+        assertEquals("Sichtfeld: 90", OptionsSpec.fov(90, labels))
+        assertEquals("Notification Time: ×1.5", OptionsSpec.notificationTime("Notification Time", 1.5, labels))
+        assertEquals("×4", OptionsSpec.anisotropic(2, labels))
+    }
+
+    @Test
     fun `option labels`() {
         assertEquals("FOV: Normal", OptionsSpec.fov(70))
         assertEquals("FOV: 90", OptionsSpec.fov(90))
@@ -64,8 +73,8 @@ class OptionsSpecTest {
         assertEquals("Chat Delay: 1.5 second(s)", OptionsSpec.chatDelay(1.5))
         assertEquals("Chunk Fade-In: 0.75 s", OptionsSpec.chunkFade("Chunk Fade-In", 0.75))
         assertEquals("Chunk Fade-In: Off", OptionsSpec.chunkFade("Chunk Fade-In", 0.0))
-        assertEquals("Notification Time: 1.0x", OptionsSpec.notificationTime(1.0))
-        assertEquals("Anisotropic Filtering: 4x", OptionsSpec.anisotropic(2))
+        assertEquals("Notification Time: 1.0x", OptionsSpec.notificationTime("Notification Time", 1.0))
+        assertEquals("Anisotropic Filtering: 4x", OptionsSpec.generic("Anisotropic Filtering", OptionsSpec.anisotropic(2)))
         assertEquals("GUI Scale: Auto", OptionsSpec.guiScale(0))
         assertEquals("GUI Scale: 3", OptionsSpec.guiScale(3))
         assertEquals("Scroll Sensitivity: 1.00", OptionsSpec.scrollSensitivity(1.0))

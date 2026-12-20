@@ -48,7 +48,7 @@ class AccessibilityMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
             chatOpacityOption(),
             lineSpacingOption(),
             chatDelayOption(),
-            tr("options.notifications.display_time").message.let { caption -> steppedOption(options.notificationDisplayTime, 5, 100, 10.0) { OptionsSpec.generic(caption, "${OptionsSpec.decimals(it, 1)}x", optionLabels) } },
+            steppedOption(options.notificationDisplayTime, 5, 100, 10.0) { OptionsSpec.notificationTime(tr("options.notifications.display_time").message, it, optionLabels) },
             toggleOption("options.viewBobbing", options.bobView),
             unitOption("options.screenEffectScale", options.screenEffectScale),
             quadratic("options.fovEffectScale", options.fovEffectScale),

@@ -103,6 +103,9 @@ class SliderElement(
         return format?.invoke(value) ?: "$label: ${value.roundToInt()}"
     }
 
+    /** Builds the label again for the same value, after the language or resource packs changed. */
+    fun refreshText() = updateText()
+
     private fun updateText() {
         if (!this::textElement.isInitialized) return
         textElement.text = getDisplayText()

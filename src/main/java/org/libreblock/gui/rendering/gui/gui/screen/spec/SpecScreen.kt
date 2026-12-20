@@ -27,6 +27,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
+import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
 import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
 import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
 import org.libreblock.gui.rendering.gui.gui.AbstractLayout
@@ -333,6 +334,7 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
         if (labels != ScreenText.revision) {
             labels = ScreenText.revision
             for ((button, text) in relabels) button.textElement.text = text()
+            for (entry in placed) (entry.element as? SliderElement)?.refreshText()
             cacheUpToDate = false
         }
         for (entry in placed.toList()) entry.element.tick()

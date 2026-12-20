@@ -65,6 +65,7 @@ class NodeTextInputElement(
 ) : TextInputElement(guiRenderer, value, maxLength, cursorStyles, editable, onChange, background, properties, cutAtSize, parent, scrolls = true) {
     val suggestions = ChatSpec.Suggestions<SuggestionItem>()
     private var usage: List<ChatComponent> = emptyList()
+    private var restrictions: List<ChatComponent> = emptyList()
     private var usageStart = 0
     private var base = ""
     private var kept: String? = null
@@ -107,6 +108,7 @@ class NodeTextInputElement(
     /** Takes the controller's result; a list kept after an insertion stays as it is, and only a text change lets suggestions appear on their own. */
     private fun applyController(controller: CommandBoxController, changed: Boolean) {
         usage = controller.usageLines
+        restrictions = controller.restrictionLines
         usageStart = controller.usageStart
         if (value != kept) show(controller.suggestions, if (changed) !suppressed && ChatSpec.isCommand(value) && auto() else null)
         cacheUpToDate = false
@@ -183,6 +185,10 @@ class NodeTextInputElement(
         return ((position.y.toInt() - list.top) / ChatSpec.ROW_HEIGHT).coerceIn(0, list.rows - 1)
     }
 
+    /** The lines drawn below the input while no list is shown: usage and parse hints only when there is nothing to suggest, the not-allowed lines always. */
+    private val visibleUsage: List<ChatComponent>
+        get() = if (suggestions.items.isEmpty()) usage else restrictions
+
     /** Draws the suggestion list, or the usage hints when none is shown, in screen coordinates. */
     fun renderSuggestions(canvas: HudCanvas, left: Int) {
         val list = list(left) ?: return renderUsage(canvas, left)
@@ -201,6 +207,7 @@ class NodeTextInputElement(
     }
 
     private fun renderUsage(canvas: HudCanvas, left: Int) {
+        val usage = visibleUsage
         if (usage.isEmpty()) return
         val widest = usage.maxOf { canvas.width(it) }
         val text = value
@@ -233,6 +240,7 @@ class NodeTextInputElement(
     /** Computes suggestions for [text] without the command engine. */
     private fun updateLocal(text: String) {
         usageStart = 0
+        restrictions = emptyList()
         try {
             val items = node.getSuggestions(CommandReader(text), createStack()).map { SuggestionItem(it.offset.coerceIn(0, text.length), text.length, it.text, it.tooltip) }
             if (text != kept) show(items, !suppressed && auto())
@@ -311,6 +319,7 @@ class NodeTextInputElement(
     private fun clear() {
         show(emptyList(), false)
         usage = emptyList()
+        restrictions = emptyList()
         kept = null
     }
 
