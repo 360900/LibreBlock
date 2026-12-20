@@ -50,6 +50,10 @@ class FontManager(default: FontType? = null) : ObserverOwner {
     var language: () -> Translator? = { null }
     var missingGlyph: CodePointRenderer = MissingGlyph.create(null)
         private set
+
+    /** The white glyph on the glyph pages, null before the first build */
+    var whiteGlyph: TextureGlyph? = null
+        private set
     val obfuscator = Obfuscator()
     var objects: ((ObjectComponent.ObjectSprite) -> CodePointRenderer)? = null
 
@@ -106,6 +110,7 @@ class FontManager(default: FontType? = null) : ObserverOwner {
             build.fonts = resolved.mapValues { (_, providers) -> Font(providers, build.missingGlyph, options) }
             context.textures.font.prepare(build.pages)
             (build.missingGlyph as? TextureGlyph)?.updateArray()
+            build.whiteGlyph.updateArray()
             val postInit = SimpleLatch(0)
             for (font in build.fonts.values) (font as? PostInitFontType)?.postInit(postInit)
         } catch (error: Throwable) {
@@ -133,6 +138,7 @@ class FontManager(default: FontType? = null) : ObserverOwner {
         }
         current = build
         missingGlyph = build.missingGlyph
+        whiteGlyph = build.whiteGlyph
         missing = build.missing
         fonts = build.fonts
         this.default = default ?: build.missing

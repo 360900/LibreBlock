@@ -327,7 +327,7 @@ class AtlasOwnershipTest {
         val glyph = provider[id]
         val absentInItems = provider[id.copy(atlas = ITEMS.atlasId)]
         context.queue.work()
-        assertSame(absentInItems.draw(), context.textures.debugTexture)
+        assertSame(absentInItems.draw().sprite, context.textures.atlases!![ITEMS]!!.missingSprite)
         val alias = glyph.draw()
         fun checkFrames(color: Int) {
             val atlases = context.textures.atlases!!

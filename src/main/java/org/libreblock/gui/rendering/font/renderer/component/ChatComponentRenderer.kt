@@ -28,6 +28,7 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshBuilder
 import org.libreblock.gui.rendering.font.WorldCharConsumer
 import org.libreblock.gui.rendering.font.manager.FontManager
+import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
 import org.libreblock.gui.rendering.font.renderer.element.TextOffset
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderInfo
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
@@ -43,6 +44,11 @@ interface ChatComponentRenderer<T : ChatComponent> {
 
     companion object : ChatComponentRenderer<ChatComponent> {
         const val TEXT_BLOCK_RESOLUTION = 128
+
+        /** A filled text rectangle (underline, strikethrough, background) drawn with the [white] glyph of the glyph pages; a plain quad before the first font build */
+        fun CharVertexConsumer.addWhiteRectangle(start: Vec2f, end: Vec2f, color: RGBAColor, white: TextureGlyph?, options: GUIVertexOptions?) {
+            if (white == null) addQuad(start, end, color, options) else addChar(start, end, white.texture, white.uvStart, white.uvEnd, 0.0f, 0.0f, color, options)
+        }
 
         override fun render(offset: TextOffset, fontManager: FontManager, properties: TextRenderProperties, info: TextRenderInfo, consumer: CharVertexConsumer?, options: GUIVertexOptions?, text: ChatComponent): TextRenderResults {
             val language = fontManager.language()
@@ -84,7 +90,7 @@ interface ChatComponentRenderer<T : ChatComponent> {
             if (background != null) {
                 val spacing = properties.charSpacing
                 mesh.layer(FormattingProperties.LAYER_BACKGROUND)
-                mesh.addQuad(Vec2f(-properties.scale, (spacing.top - 1.0f) * properties.scale), Vec2f(info.size.x, info.size.y - (spacing.bottom - 1.0f) * properties.scale), background, null)
+                mesh.addWhiteRectangle(Vec2f(-properties.scale, (spacing.top - 1.0f) * properties.scale), Vec2f(info.size.x, info.size.y - (spacing.bottom - 1.0f) * properties.scale), background, fontManager.whiteGlyph, null)
             }
             val size = info.size.x
             info.size.x = maxSize.x // this allows font aligning

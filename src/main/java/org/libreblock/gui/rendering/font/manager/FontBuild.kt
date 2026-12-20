@@ -38,6 +38,7 @@ class FontBuild(val assets: AssetsManager, val array: FontTextureArray) : AutoCl
     val atlas = DynamicGlyphAtlas(array)
 
     val missingGlyph: CodePointRenderer = MissingGlyph.create(this)
+    val whiteGlyph = MissingGlyph.white(this)
     val missing: FontType = Font(emptyList(), missingGlyph)
     var fonts: Map<ResourceLocation, FontType> = emptyMap()
         internal set

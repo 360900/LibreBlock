@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.gui.elements
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.enums.EnumUtil
 import de.bixilon.kutil.enums.ValuesEnum
+import kotlin.math.floor
 
 enum class HorizontalAlignments {
     LEFT,
@@ -33,6 +34,12 @@ enum class HorizontalAlignments {
                 RIGHT -> width - childWidth
                 CENTER -> (width - childWidth) / 2
             }
+        }
+
+        /** Like [getOffset], but a centered line starts at the integer half of [width] minus the integer half of [lineWidth] */
+        fun HorizontalAlignments.getLineOffset(width: Float, lineWidth: Float): Float {
+            if (this != CENTER) return getOffset(width, lineWidth)
+            return floor(width / 2) - floor(lineWidth / 2)
         }
 
         fun HorizontalAlignments.getOffset(size: Vec2f, childSize: Vec2f): Vec2f {

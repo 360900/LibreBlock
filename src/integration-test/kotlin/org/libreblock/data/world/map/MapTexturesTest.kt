@@ -117,6 +117,25 @@ class MapTexturesTest {
     }
 
     @Test
+    fun `a patch arriving during an upload flags the map again`() {
+        val session = session()
+        var uploads = 0
+        session.world.maps.textures.backend = object : MapTextureBackend {
+            override fun upload(entry: MapTextureEntry, record: MapRecord) {
+                if (uploads++ == 0) read(session, "07 00 00 00 01 01 01 00 01 05", ::MapS2CP).handle(session)
+            }
+            override fun freeAll() = Unit
+        }
+        read(session, "07 00 00 00 01 01 00 00 01 04", ::MapS2CP).handle(session)
+        val record = session.world.maps[7]!!
+
+        session.world.maps.textures.extract(7, record)
+        assertTrue(session.world.maps.textures[7]!!.dirty)
+        session.world.maps.textures.extract(7, record)
+        assertEquals(uploads, 2)
+    }
+
+    @Test
     fun `respawn keeps texture clean and reconfiguration frees entries`() {
         val session = session()
         session::sessionId.forceSet(UUID.randomUUID())

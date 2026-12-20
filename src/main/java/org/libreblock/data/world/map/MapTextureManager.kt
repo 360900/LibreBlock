@@ -55,8 +55,8 @@ class MapTextureManager {
                 entry.dirty = true
             }
             if (entry.dirty) {
-                backend?.upload(entry, record)
                 entry.dirty = false
+                backend?.upload(entry, record)
             }
         }
         return entry

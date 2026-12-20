@@ -39,8 +39,13 @@ object MissingGlyph {
         return buffer
     }
 
-    fun create(build: FontBuild?): TextureGlyph {
-        val texture = Texture(MemoryLoader { buffer() }, 0)
+    fun create(build: FontBuild?): TextureGlyph = glyph(build) { buffer() }
+
+    /** The opaque white 5 x 8 glyph of underline and strikethrough rectangles */
+    fun white(build: FontBuild?): TextureGlyph = glyph(build) { RGBA8Buffer(Vec2i(WIDTH, HEIGHT)).apply { for (x in 0 until WIDTH) for (y in 0 until HEIGHT) setRGBA(x, y, 0xFF, 0xFF, 0xFF, 0xFF) } }
+
+    private fun glyph(build: FontBuild?, buffer: () -> RGBA8Buffer): TextureGlyph {
+        val texture = Texture(MemoryLoader(buffer), 0)
         build?.let { it += texture }
         return TextureGlyph(texture, Vec2f(0.0f, 0.0f), Vec2f(1.0f, 1.0f), ADVANCE, WIDTH, HEIGHT)
     }

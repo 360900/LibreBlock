@@ -29,6 +29,7 @@ import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
 import org.libreblock.gui.rendering.font.renderer.component.ChatComponentRenderer
+import org.libreblock.gui.rendering.font.renderer.component.ChatComponentRenderer.Companion.addWhiteRectangle
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextOffset
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderInfo
@@ -249,7 +250,7 @@ open class BillboardTextFeature(
             ChatComponentRenderer.render(TextOffset(), font, properties, info, null, null, text)
             info.rewind()
             val width = info.size.x
-            if (background ushr 24 != 0) consumer.addQuad(Vec2f(-1.0f, -1.0f), Vec2f(width, 9.0f), RGBAColor((background ushr 16) and 0xFF, (background ushr 8) and 0xFF, background and 0xFF, background ushr 24), null)
+            if (background ushr 24 != 0) consumer.addWhiteRectangle(Vec2f(-1.0f, -1.0f), Vec2f(width, 9.0f), RGBAColor((background ushr 16) and 0xFF, (background ushr 8) and 0xFF, background and 0xFF, background ushr 24), font.whiteGlyph, null)
             ChatComponentRenderer.render(TextOffset(), font, properties, info, consumer, null, text)
             return width
         }

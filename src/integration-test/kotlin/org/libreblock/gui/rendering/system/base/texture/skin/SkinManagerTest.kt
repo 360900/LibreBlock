@@ -23,6 +23,7 @@ import org.libreblock.data.accounts.types.offline.OfflineAccount
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.properties.PlayerProperties
+import org.libreblock.data.entities.entities.player.properties.ResolvableProfile
 import org.libreblock.data.entities.entities.player.properties.textures.PlayerTexture
 import org.libreblock.data.entities.entities.player.properties.textures.PlayerTextures
 import org.libreblock.data.entities.entities.player.properties.textures.SkinPlayerTexture
@@ -139,11 +140,31 @@ class SkinManagerTest {
         val skins = SkinManager(textures)
         skins::default.forceSet(DefaultSkinProvider(textures.dynamic, MemoryAssetsManager()))
         SkinManager::class.java.getDeclaredField("resolver").apply { isAccessible = true }.set(skins, ProfileResolver(null))
-        val profile = org.libreblock.data.entities.entities.player.properties.ResolvableProfile(null, "Tester", emptyList(), dynamic = true)
+        val profile = ResolvableProfile(null, "Tester", emptyList(), dynamic = true)
         val first = skins.lookup(profile, null)
         first.join()
         val second = skins.lookup(profile, null)
         assertSame(first, second)
+    }
+
+    /** Queries while a dynamic profile resolves share its one lookup */
+    fun `render cache holds pending dynamic lookups`() {
+        val context = RenderContext::class.java.allocate()
+        context::system.forceSet(DummyRenderSystem(context))
+        val textures = DummyTextureManager(context)
+        val skins = SkinManager(textures)
+        skins::default.forceSet(DefaultSkinProvider(textures.dynamic, MemoryAssetsManager()))
+        val queued = ArrayList<() -> Unit>()
+        var fetches = 0
+        SkinManager::class.java.getDeclaredField("resolver").apply { isAccessible = true }.set(skins, ProfileResolver(NameStore(null), service = { fetches++; null }, pool = { queued += it }))
+        val profile = ResolvableProfile(UUID(0L, 7L), null, emptyList(), dynamic = true)
+        val first = skins.lookup(profile, null)
+        assertFalse(first.isDone)
+        assertSame(skins.lookup(profile, null), first)
+        for (task in queued) task()
+        assertEquals(fetches, 1)
+        first.join()
+        assertSame(skins.lookup(profile, null), first)
     }
 
     fun `load dynamic texture correctly`() {

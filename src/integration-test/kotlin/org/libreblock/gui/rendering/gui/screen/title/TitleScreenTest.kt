@@ -165,7 +165,8 @@ class TitleScreenTest {
         screen.focus(screen.copyright)
         val focused = Glyphs()
         screen.render(Vec2f.EMPTY, focused, null)
-        assertTrue(focused.quads.any { it.first.y >= 239.0f && it.second.y <= 240.0f && it.first.x > 200.0f })
+        val white = screen.guiRenderer.context.font.whiteGlyph!!.texture
+        assertTrue(focused.glyphs.any { it.texture === white && it.y >= 239.0f && it.y < 240.0f && it.x > 200.0f })
         screen.onKey(KeyCodes.KEY_ENTER, KeyChangeTypes.PRESS)
         assertTrue(screen.guiRenderer.gui.screens.firstOrNull() is CreditsAndAttributionScreen)
     }

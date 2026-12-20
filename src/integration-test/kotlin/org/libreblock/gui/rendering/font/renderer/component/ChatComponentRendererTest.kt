@@ -395,6 +395,23 @@ class ChatComponentRendererTest {
         )
     }
 
+    /** A centered line starts at the center minus its width integer-divided by 2 */
+    fun `center alignment uses integer halves`() {
+        val consumer = DummyComponentConsumer()
+        render(TextComponent("cccc\nccc"), fontManager = FontManager(consumer.Font()), consumer = consumer, properties = TextRenderProperties(alignment = HorizontalAlignments.CENTER, shadow = false))
+
+        consumer.assert(
+            DummyComponentConsumer.RenderedCodePoint(Vec2f(10, 10)),
+            DummyComponentConsumer.RenderedCodePoint(Vec2f(11, 10)),
+            DummyComponentConsumer.RenderedCodePoint(Vec2f(12, 10)),
+            DummyComponentConsumer.RenderedCodePoint(Vec2f(13, 10)),
+
+            DummyComponentConsumer.RenderedCodePoint(Vec2f(11, 21)),
+            DummyComponentConsumer.RenderedCodePoint(Vec2f(12, 21)),
+            DummyComponentConsumer.RenderedCodePoint(Vec2f(13, 21)),
+        )
+    }
+
     fun `right alignment`() {
         val consumer = DummyComponentConsumer()
         render(TextComponent("bc\nde\nbc"), fontManager = FontManager(consumer.Font()), consumer = consumer, properties = TextRenderProperties(alignment = HorizontalAlignments.RIGHT, shadow = false))

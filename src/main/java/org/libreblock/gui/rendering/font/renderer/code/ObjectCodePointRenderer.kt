@@ -126,7 +126,7 @@ class ObjectCodePointRenderer(
         /** The static texture of an atlas sprite, uploaded with the next frame when it is new. */
         private fun texture(atlas: TextureAtlasType, sprite: AtlasSprite): Texture {
             val textures = context.textures
-            if (sprite.id == MissingTexture.ID) return textures.debugTexture
+            if (sprite.id == MissingTexture.ID && atlas == TextureAtlasType.BLOCKS) return textures.debugTexture
             val texture = textures.static.sprite(atlas, sprite.id)
             if (!texture.uploaded) context.queue += { textures.static.load(null); textures.static.upload(null) }
             return texture

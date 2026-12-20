@@ -16,7 +16,7 @@ package org.libreblock.gui.rendering.font.renderer.element
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.gui.rendering.font.renderer.CodePointAddResult
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
-import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments.Companion.getOffset
+import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments.Companion.getLineOffset
 
 class TextOffset(
     val initial: Vec2f = Vec2f.EMPTY,
@@ -25,7 +25,7 @@ class TextOffset(
 
 
     fun align(alignment: HorizontalAlignments, width: Float, size: Vec2f) {
-        this.offset.x = initial.x + alignment.getOffset(size.x, width)
+        this.offset.x = initial.x + alignment.getLineOffset(size.x, width)
     }
 
     private fun fits(offset: Float, initial: Float, max: Float, value: Float): Boolean {

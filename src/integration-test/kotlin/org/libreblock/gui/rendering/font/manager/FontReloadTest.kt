@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.font.manager
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
@@ -38,7 +39,17 @@ import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
 import org.libreblock.gui.rendering.font.renderer.code.RasterizedCodePointRenderer
 import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
 import org.libreblock.gui.rendering.font.renderer.component.DummyComponentConsumer
+import org.libreblock.gui.rendering.font.renderer.component.ChatComponentRenderer
+import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
+import org.libreblock.gui.rendering.RenderConstants
+import org.libreblock.gui.rendering.font.renderer.element.TextOffset
+import org.libreblock.gui.rendering.font.renderer.element.TextRenderInfo
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
+import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.font.types.FontType
 import org.libreblock.gui.rendering.font.types.GlyphAtlas
 import org.libreblock.gui.rendering.font.types.font.Font
@@ -398,5 +409,69 @@ class FontReloadTest {
         assertEquals(glyph.advance, 8.0f)
         assertNotNull(glyph.texture.renderData, "the built glyph page was not uploaded")
         assertEquals(context.fontRevision, revision + 1)
+    }
+
+    /** Underlines are drawn with the white glyph of the glyph pages, so their faded fragments are discarded like the glyphs */
+    fun `underlines use the white glyph of the glyph pages`() {
+        val (context, _, _) = create()
+        val textures = ArrayList<ShaderTexture>()
+        var quads = 0
+        val consumer = object : CharVertexConsumer {
+            override fun addQuad(start: Vec2f, end: Vec2f, tint: RGBAColor, options: GUIVertexOptions?) {
+                quads++
+            }
+
+            override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) {
+                textures += texture
+            }
+        }
+        val text = TextComponent("a").underline()
+        val properties = TextRenderProperties(shadow = false)
+        val info = TextRenderInfo(Vec2f.MAX)
+        ChatComponentRenderer.render(TextOffset(), context.font, properties, info, null, null, text)
+        info.rewind()
+        ChatComponentRenderer.render(TextOffset(), context.font, properties, info, consumer, null, text)
+
+        assertEquals(quads, 0)
+        assertEquals(textures.size, 2)
+        val white = textures[1] as Texture
+        assertNotNull(white.renderData, "the white glyph is not on the glyph pages")
+        val buffer = white.data.buffer
+        assertEquals(buffer.size, Vec2i(5, 8))
+        for (x in 0 until 5) for (y in 0 until 8) assertEquals(buffer[x, y].argb, -1)
+    }
+
+    /** Text background fills (world text, name tags) are drawn with the white glyph of the glyph pages too, before the glyphs */
+    fun `background fills use the white glyph of the glyph pages`() {
+        val (context, _, _) = create()
+        val white = context.font.whiteGlyph!!
+        val textures = ArrayList<ShaderTexture>()
+        val tints = ArrayList<RGBAColor>()
+        var quads = 0
+        val consumer = object : CharVertexConsumer {
+            override fun addQuad(start: Vec2f, end: Vec2f, tint: RGBAColor, options: GUIVertexOptions?) {
+                quads++
+            }
+
+            override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) {
+                textures += texture
+                tints += tint
+            }
+        }
+
+        ChatComponentRenderer.render3d(context.font, TextRenderProperties(shadow = false), Vec2f.MAX, consumer, TextComponent("a"))
+        assertEquals(quads, 0)
+        assertEquals(textures.size, 2)
+        assertSame(textures[0], white.texture)
+        assertEquals(tints[0], RenderConstants.TEXT_BACKGROUND_COLOR)
+        assertNotSame(textures[1], white.texture)
+
+        textures.clear(); tints.clear()
+        BillboardTextFeature.render(context.font, TextComponent("a"), 0xFF, 0x40000000, consumer)
+        assertEquals(quads, 0)
+        assertEquals(textures.size, 2)
+        assertSame(textures[0], white.texture)
+        assertEquals(tints[0], RGBAColor(0, 0, 0, 0x40))
+        assertNotSame(textures[1], white.texture)
     }
 }

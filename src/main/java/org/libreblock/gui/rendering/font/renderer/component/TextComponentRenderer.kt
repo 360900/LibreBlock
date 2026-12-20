@@ -22,6 +22,8 @@ import org.libreblock.data.text.formatting.TextColors.argbToRGBA
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.renderer.CodePointAddResult
+import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
+import org.libreblock.gui.rendering.font.renderer.component.ChatComponentRenderer.Companion.addWhiteRectangle
 import org.libreblock.gui.rendering.font.renderer.element.TextOffset
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderInfo
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
@@ -65,7 +67,7 @@ object TextComponentRenderer : ChatComponentRenderer<TextComponent> {
         return false
     }
 
-    private fun CharVertexConsumer.renderEffects(effects: FloatArray, count: Int, properties: TextRenderProperties, strikethrough: Boolean, underlined: Boolean, color: RGBAColor, shadow: RGBAColor?, options: GUIVertexOptions?) {
+    private fun CharVertexConsumer.renderEffects(effects: FloatArray, count: Int, properties: TextRenderProperties, strikethrough: Boolean, underlined: Boolean, color: RGBAColor, shadow: RGBAColor?, white: TextureGlyph?, options: GUIVertexOptions?) {
         val scale = properties.scale
         var index = 0
         while (index < count) {
@@ -73,19 +75,19 @@ object TextComponentRenderer : ChatComponentRenderer<TextComponent> {
             val end = effects[index + 1]
             val y = effects[index + 2] + properties.charSpacing.top * scale
             val shadowOffset = effects[index + 3] * scale
-            if (strikethrough) addEffect(start, end, y + STRIKETHROUGH_TOP * scale, scale, shadowOffset, color, shadow, options)
-            if (underlined) addEffect(start, end, y + UNDERLINE_TOP * scale, scale, shadowOffset, color, shadow, options)
+            if (strikethrough) addEffect(start, end, y + STRIKETHROUGH_TOP * scale, scale, shadowOffset, color, shadow, white, options)
+            if (underlined) addEffect(start, end, y + UNDERLINE_TOP * scale, scale, shadowOffset, color, shadow, white, options)
             index += EFFECT_SIZE
         }
     }
 
-    private fun CharVertexConsumer.addEffect(start: Float, end: Float, top: Float, scale: Float, shadowOffset: Float, color: RGBAColor, shadow: RGBAColor?, options: GUIVertexOptions?) {
+    private fun CharVertexConsumer.addEffect(start: Float, end: Float, top: Float, scale: Float, shadowOffset: Float, color: RGBAColor, shadow: RGBAColor?, white: TextureGlyph?, options: GUIVertexOptions?) {
         if (shadow != null) {
             layer(LAYER_EFFECT)
-            addQuad(Vec2f(start + shadowOffset, top + shadowOffset), Vec2f(end + shadowOffset, top + scale + shadowOffset), shadow, options)
+            addWhiteRectangle(Vec2f(start + shadowOffset, top + shadowOffset), Vec2f(end + shadowOffset, top + scale + shadowOffset), shadow, white, options)
         }
         layer(if (shadow != null) LAYER_EFFECT + LAYER_MAIN else LAYER_EFFECT)
-        addQuad(Vec2f(start, top), Vec2f(end, top + scale), color, options)
+        addWhiteRectangle(Vec2f(start, top), Vec2f(end, top + scale), color, white, options)
     }
 
     override fun render(offset: TextOffset, fontManager: FontManager, properties: TextRenderProperties, info: TextRenderInfo, consumer: CharVertexConsumer?, options: GUIVertexOptions?, text: TextComponent): TextRenderResults {
@@ -184,7 +186,7 @@ object TextComponentRenderer : ChatComponentRenderer<TextComponent> {
         }
         if (effects != null) {
             val count = effectCount
-            val render = { consumer!!.renderEffects(effects, count, properties, strikethrough, underlined, color, shadow, options) }
+            val render = { consumer!!.renderEffects(effects, count, properties, strikethrough, underlined, color, shadow, fontManager.whiteGlyph, options) }
             info.effects?.add(render) ?: render()
         }
 

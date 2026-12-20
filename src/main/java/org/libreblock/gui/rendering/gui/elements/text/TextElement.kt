@@ -27,6 +27,7 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.TextVisit
 import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.gui.rendering.font.renderer.component.ChatComponentRenderer
+import org.libreblock.gui.rendering.font.renderer.component.ChatComponentRenderer.Companion.addWhiteRectangle
 import org.libreblock.gui.rendering.font.renderer.component.TextComponentRenderer
 import org.libreblock.gui.rendering.font.renderer.element.LineRenderInfo
 import org.libreblock.gui.rendering.font.renderer.element.TextOffset
@@ -35,7 +36,7 @@ import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
-import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments.Companion.getOffset
+import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments.Companion.getLineOffset
 import org.libreblock.gui.rendering.gui.elements.text.background.TextBackground
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
@@ -247,16 +248,17 @@ open class TextElement private constructor(
         val end = MVec2f()
 
         val lineHeight = properties.lineHeight
+        val white = context.font.whiteGlyph
 
         for ((index, line) in info.lines.withIndex()) {
-            start.x = offset.x + properties.alignment.getOffset(info.size.x, line.width)
+            start.x = offset.x + properties.alignment.getLineOffset(info.size.x, line.width)
             start.y = offset.y + (index * lineHeight) + (maxOf(index - 1, 0) * properties.lineSpacing)
 
             end.x = start.x + line.width + background.size.horizontal
             end.y = start.y + lineHeight + background.size.vertical
 
 
-            addQuad(start.unsafe, end.unsafe, context.textures.whiteTexture, background.color, options)
+            if (white == null) addQuad(start.unsafe, end.unsafe, context.textures.whiteTexture, background.color, options) else addWhiteRectangle(start.unsafe, end.unsafe, background.color, white, options)
         }
     }
 
@@ -367,7 +369,7 @@ open class TextElement private constructor(
         if (empty || position !in drawnBounds(info)) return null
         val (line, y) = info.getLineAt(properties.lineHeight, properties.lineSpacing, position.y) ?: return null
         val scale = properties.scale
-        val x = (position.x - properties.alignment.getOffset(info.size.x, line.width)) / scale
+        val x = (position.x - properties.alignment.getLineOffset(info.size.x, line.width)) / scale
         val top = y / scale - properties.charSpacing.top
         val fonts = context.font
         var hit: Pair<TextComponent, Vec2f>? = null
