@@ -26,10 +26,15 @@ import org.libreblock.data.builtin.BuiltinRegistries
 import org.libreblock.data.container.creative.ComponentDataFormReader
 import org.libreblock.data.container.stack.DefaultComponentReader
 import org.libreblock.data.container.stack.ItemComponents
+import org.libreblock.data.registries.effects.movement.MovementEffect
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.item.items.Item
+import org.libreblock.data.registries.registries.Registries
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
+import org.libreblock.protocol.versions.Versions
 import org.libreblock.util.nbt.ItemNbt
 import org.libreblock.util.nbt.Snbt
 
@@ -807,7 +812,9 @@ class ItemComponentsSpecTest {
     fun `sparse variant names must be known`() {
         fun read(type: String, value: Any) = ComponentDataFormReader.patch(mapOf(type to value), null).added[ResourceLocation.of(type)]
         assertEquals(99, read("minecraft:rabbit/variant", "evil"))
-        assertEquals(1281, read("minecraft:tropical_fish/pattern", "minecraft:clayfish"))
+        assertEquals(1281, read("minecraft:tropical_fish/pattern", "clayfish"))
+        assertThrows(IllegalArgumentException::class.java) { read("minecraft:tropical_fish/pattern", "minecraft:clayfish") }
+        assertEquals(1281, ComponentDataFormReader.patch(mapOf("minecraft:tropical_fish/pattern" to "minecraft:clayfish"), null, aliases = true).added[ResourceLocation.of("minecraft:tropical_fish/pattern")])
         assertThrows(IllegalArgumentException::class.java) { read("minecraft:rabbit/variant", "toast") }
         assertThrows(IllegalArgumentException::class.java) { read("minecraft:tropical_fish/pattern", "nemo") }
         assertEquals(HashNode.StringNode("evil"), ComponentDataForm.of(ResourceLocation.of("minecraft:rabbit/variant"), 99, null))
@@ -1078,5 +1085,111 @@ class ItemComponentsSpecTest {
         val lock = componentValue("minecraft:lock", mapOf("components" to mapOf("minecraft:creative_slot_lock" to emptyMap<String, Any>())))
         assertEquals(mapOf("components" to emptyMap<String, Any>()), lock)
         assertEquals(HashNode.MapNode(listOf(HashNode.StringNode("components") to HashNode.MapNode(emptyList()))), ComponentDataForm.of(ResourceLocation.of("minecraft:lock"), lock, null))
+    }
+
+    private fun registries() = Registries(false, Versions.AUTOMATIC).apply {
+        item.add(1, object : Item(minecraft("stone")) {})
+        potion.addItem(minecraft("swiftness"), 0)
+        statusEffect.add(1, MovementEffect.Speed)
+        attribute.addItem(minecraft("armor"), 0)
+        putSynced(minecraft("enchantment"), listOf(minecraft("sharpness") to null))
+    }
+
+    @Test
+    fun `data forms with registry context reject names the registries do not have`() {
+        val registries = registries()
+        fun patch(components: Map<String, Any>) = DataFormCodec.patch(components, registries)
+        fun modifier(type: String) = mapOf("minecraft:attribute_modifiers" to listOf(mapOf("type" to type, "id" to "minecraft:x", "amount" to 1.0, "operation" to "add_value")))
+        patch(mapOf("minecraft:use_remainder" to "minecraft:stone", "minecraft:potion_contents" to mapOf("potion" to "minecraft:swiftness"), "minecraft:repairable" to mapOf("items" to "minecraft:stone")) + modifier("minecraft:armor"))
+        for (unknown in listOf(
+            mapOf("minecraft:use_remainder" to "minecraft:missing"),
+            mapOf("minecraft:bundle_contents" to listOf(mapOf("id" to "minecraft:missing"))),
+            mapOf("minecraft:potion_contents" to mapOf("potion" to "minecraft:missing")),
+            mapOf("minecraft:potion_contents" to mapOf("custom_effects" to listOf(mapOf("id" to "minecraft:missing")))),
+            mapOf("minecraft:repairable" to mapOf("items" to listOf("minecraft:stone", "minecraft:missing"))),
+            modifier("minecraft:missing"),
+        )) assertThrows(IllegalArgumentException::class.java, { patch(unknown) }, unknown.toString())
+
+        DataFormCodec.partialPredicate("enchantments", listOf(mapOf("enchantments" to "minecraft:sharpness")), registries)
+        assertThrows(IllegalArgumentException::class.java) { DataFormCodec.partialPredicate("enchantments", listOf(mapOf("enchantments" to "minecraft:missing")), registries) }
+        DataFormCodec.itemPredicate(mapOf("items" to "minecraft:stone"), registries)
+        assertThrows(IllegalArgumentException::class.java) { DataFormCodec.itemPredicate(mapOf("items" to listOf("minecraft:stone", "minecraft:missing")), registries) }
+    }
+
+    @Test
+    fun `show_item names an item the registries have`() {
+        fun hover(id: String) = mapOf("text" to "x", "hover_event" to mapOf("action" to "show_item", "id" to id))
+        assertEquals(hover("minecraft:stone"), TextDataForm.of(hover("minecraft:stone"), registries()))
+        assertThrows(IllegalArgumentException::class.java) { TextDataForm.of(hover("minecraft:missing"), registries()) }
+    }
+
+    @Test
+    fun `template components must be a map`() {
+        assertThrows(IllegalArgumentException::class.java) { ComponentDataFormReader.patch(mapOf("minecraft:use_remainder" to mapOf("id" to "minecraft:stone", "components" to "x")), null) }
+        assertThrows(IllegalArgumentException::class.java) { ComponentDataFormReader.patch(mapOf("minecraft:bundle_contents" to listOf(mapOf("id" to "minecraft:stone", "components" to listOf<Any>()))), null) }
+    }
+
+    @Test
+    fun `enum data forms are bare names`() {
+        fun read(type: String, value: Any) = ComponentDataFormReader.patch(mapOf(type to value), null)
+        val modifier = mapOf("type" to "minecraft:armor", "id" to "minecraft:x", "amount" to 1.0, "operation" to "add_value")
+        read("minecraft:attribute_modifiers", listOf(modifier + ("slot" to "mainhand")))
+        read("minecraft:consumable", mapOf("on_consume_effects" to listOf(mapOf("type" to "clear_all_effects"), mapOf("type" to "minecraft:clear_all_effects"))))
+        for ((type, value) in listOf(
+            "minecraft:attribute_modifiers" to listOf(modifier + ("slot" to "minecraft:mainhand")),
+            "minecraft:consumable" to mapOf("animation" to "minecraft:eat"),
+            "minecraft:base_color" to "minecraft:red",
+            "minecraft:fox/variant" to "minecraft:red",
+            "minecraft:rabbit/variant" to "minecraft:white",
+            "minecraft:firework_explosion" to mapOf("shape" to "minecraft:star"),
+        )) assertThrows(IllegalArgumentException::class.java, { read(type, value) }, type)
+        val slot = mapOf("modifiers" to mapOf("contains" to listOf(mapOf("slot" to "minecraft:mainhand"))))
+        assertThrows(IllegalArgumentException::class.java) { DataFormCodec.partialPredicate("attribute_modifiers", slot, null) }
+    }
+
+    @Test
+    fun `the client's own data also accepts enum names in the default namespace`() {
+        fun read(type: String, value: Any) = ComponentDataFormReader.patch(mapOf(type to value), null, aliases = true).added[ResourceLocation.of(type)]
+        assertEquals(2, read("minecraft:rarity", "minecraft:rare"))
+        assertEquals(14, read("minecraft:base_color", "minecraft:red"))
+        assertEquals(99, read("minecraft:rabbit/variant", "minecraft:evil"))
+        assertEquals(mapOf("minecraft:rarity" to "rare"), DataFormCodec.patch(mapOf("minecraft:rarity" to "minecraft:rare"), aliases = true))
+        assertThrows(IllegalArgumentException::class.java) { DataFormCodec.patch(mapOf("minecraft:rarity" to "minecraft:rare")) }
+        assertThrows(IllegalArgumentException::class.java) { DataFormCodec.patch(mapOf("minecraft:rarity" to "other:rare"), aliases = true) }
+        val slot = mapOf("modifiers" to mapOf("contains" to listOf(mapOf("slot" to "minecraft:mainhand", "operation" to "minecraft:add_value"))))
+        assertEquals(mapOf("modifiers" to mapOf("contains" to listOf(mapOf("operation" to "add_value", "slot" to "mainhand")))), DataFormCodec.partialPredicate("attribute_modifiers", slot, null, aliases = true))
+        val shape = mapOf("explosions" to mapOf("contains" to listOf(mapOf("shape" to "minecraft:star"))))
+        DataFormCodec.partialPredicate("fireworks", shape, null, aliases = true)
+        assertThrows(IllegalArgumentException::class.java) { DataFormCodec.partialPredicate("fireworks", shape, null) }
+    }
+
+    @Test
+    fun `a patch names only known component types, removed or not`() {
+        for (key in listOf("!minecraft:nope", "minecraft:nope")) {
+            assertThrows(IllegalArgumentException::class.java, { ComponentDataFormReader.patch(mapOf(key to emptyMap<String, Any>()), null) }, key)
+            assertThrows(IllegalArgumentException::class.java, { DataFormCodec.patch(mapOf(key to emptyMap<String, Any>())) }, key)
+        }
+        assertEquals(setOf(ResourceLocation.of("minecraft:rarity")), ComponentDataFormReader.patch(mapOf("!minecraft:rarity" to emptyMap<String, Any>()), null).removed)
+    }
+
+    @Test
+    fun `potion effect predicate keys name effects the registries have`() {
+        fun effects(id: String) = mapOf("effects" to mapOf("contains" to listOf(mapOf(id to emptyMap<String, Any>()))))
+        DataFormCodec.partialPredicate("potion_contents", effects("minecraft:speed"), registries())
+        DataFormCodec.partialPredicate("potion_contents", effects("minecraft:missing"), null)
+        assertThrows(IllegalArgumentException::class.java) { DataFormCodec.partialPredicate("potion_contents", effects("minecraft:missing"), registries()) }
+    }
+
+    @Test
+    fun `stored text decodes like the text codec, trying each implicit content`() {
+        val implicit = mapOf("selector" to 5, "nbt" to "a", "entity" to "@s")
+        val nbt = TextDataForm.read(implicit)
+        assertEquals("a", (nbt as Map<*, *>)["nbt"])
+        assertFalse("selector" in nbt)
+        assertThrows(IllegalArgumentException::class.java) { TextDataForm.read(implicit + ("type" to "selector")) }
+        fun pages(text: Any) = mapOf("pages" to mapOf("contains" to listOf(text)))
+        assertEquals(pages(nbt), DataFormCodec.partialPredicate("written_book_content", pages(implicit), null))
+        assertThrows(IllegalArgumentException::class.java) { DataFormCodec.partialPredicate("written_book_content", pages(implicit + ("type" to "selector")), null) }
+        assertEquals(nbt, ComponentDataFormReader.patch(mapOf("minecraft:item_name" to implicit), null).added[ResourceLocation.of("minecraft:item_name")])
     }
 }

@@ -69,10 +69,10 @@ object ComponentDataForm {
                 range(map["speed_multiplier"] as Float, 0.0f, 1.0f)
                 record(value, "can_sprint" to false, "interact_vibrations" to true, "speed_multiplier" to 0.2f)
             }
-            "minecraft:custom_name", "minecraft:item_name" -> text(value, check)
+            "minecraft:custom_name", "minecraft:item_name" -> text(value, registries, check)
             "minecraft:damage_type" -> name(registries, "damage_type", value)
             "minecraft:item_model", "minecraft:tooltip_style", "minecraft:note_block_sound" -> str(value)
-            "minecraft:lore" -> list(value) { text(it, check) }.also { require((it as HashNode.ListNode).elements.size <= 256) { "Too much lore" } }
+            "minecraft:lore" -> list(value) { text(it, registries, check) }.also { require((it as HashNode.ListNode).elements.size <= 256) { "Too much lore" } }
             "minecraft:rarity" -> enumNode(listOf("common", "uncommon", "rare", "epic"), value as Int)
             "minecraft:enchantments", "minecraft:stored_enchantments" -> enchantments(value, registries)
             "minecraft:can_place_on", "minecraft:can_break" -> blockPredicates(value, registries, check).also {
@@ -182,7 +182,7 @@ object ComponentDataForm {
                 "targeting_entity_types" to holderSet(map["targeting_entity_types"], registries, "entity_type"),
                 "visibility" to HashNode.of(map["visibility"]),
             ).also { range(map["visibility"] as Float, 0.0f, 10.0f) }
-            "minecraft:sign_text_front", "minecraft:sign_text_back" -> signText(value, check)
+            "minecraft:sign_text_front", "minecraft:sign_text_back" -> signText(value, registries, check)
             "minecraft:villager/variant", "minecraft:wolf/variant", "minecraft:wolf/sound_variant",
             "minecraft:pig/variant", "minecraft:pig/sound_variant", "minecraft:cow/variant",
             "minecraft:cow/sound_variant", "minecraft:chicken/variant", "minecraft:chicken/sound_variant",
@@ -252,7 +252,8 @@ object ComponentDataForm {
         return HashNode.ListNode((value as List<Any?>).map { HashNode.of(transform(it)) })
     }
 
-    private fun text(value: Any?, check: Boolean): HashNode = HashNode.of(TextDataForm.of(value, check = check))
+    /** With the session [registries], so the synced references a text names keep their names when canonicalized again. */
+    private fun text(value: Any?, registries: Registries?, check: Boolean): HashNode = HashNode.of(TextDataForm.of(value, registries, check = check))
 
     private fun sound(value: Any?, registries: Registries?): HashNode {
         val sound = value as Codecs.IdOr<*>
@@ -281,10 +282,10 @@ object ComponentDataForm {
         @Suppress("UNCHECKED_CAST")
         val inline = holder.value as Map<String, Any?>
         return when (registry) {
-            "trim_material" -> nodeMap("palette_id" to HashNode.of(inline["palette_id"]), "description" to text(inline["description"], check))
+            "trim_material" -> nodeMap("palette_id" to HashNode.of(inline["palette_id"]), "description" to text(inline["description"], registries, check))
             "trim_pattern" -> nodeMap(
                 "asset_id" to HashNode.of(inline["asset_id"]),
-                "description" to text(inline["description"], check),
+                "description" to text(inline["description"], registries, check),
                 "decal" to HashNode.of(inline["decal"]),
             )
             "instrument" -> nodeMap(
@@ -292,7 +293,7 @@ object ComponentDataForm {
                 "use_duration" to HashNode.of(inline["use_duration"]).also { range(inline["use_duration"] as Float, 0.0f, Float.MAX_VALUE) },
                 "range" to HashNode.of(inline["range"]).also { range(inline["range"] as Float, 0.0f, Float.MAX_VALUE, inclusiveMin = false) },
                 "durability_damage" to (inline["durability_damage"] as Int).also { require(it >= 0) { "Negative durability damage" } }.takeIf { it != 0 }?.let { HashNode.of(it) },
-                "description" to text(inline["description"], check),
+                "description" to text(inline["description"], registries, check),
             )
             "jukebox_song", "painting_variant" -> throw IllegalArgumentException("Inline value of a reference-only holder")
             else -> HashNode.of(inline)
@@ -418,7 +419,7 @@ object ComponentDataForm {
         if (slot != "any") entries += HashNode.StringNode("slot") to HashNode.StringNode(slot)
         when (map["display_type"] as Int) {
             1 -> entries += HashNode.StringNode("display") to nodeMap("type" to HashNode.StringNode("hidden"))
-            2 -> entries += HashNode.StringNode("display") to nodeMap("type" to HashNode.StringNode("override"), "value" to text(map["display_value"], check))
+            2 -> entries += HashNode.StringNode("display") to nodeMap("type" to HashNode.StringNode("override"), "value" to text(map["display_value"], registries, check))
         }
         HashNode.MapNode(entries)
     }
@@ -795,7 +796,7 @@ object ComponentDataForm {
     private fun resolvableInt(value: Any?): HashNode = if (value is Int) HashNode.of(value) else HashNode.StringNode(value as String)
     private fun resolvableFloat(value: Any?): HashNode = if (value is Float) HashNode.of(value) else HashNode.StringNode(value as String)
 
-    private fun signText(value: Any?, check: Boolean): HashNode {
+    private fun signText(value: Any?, registries: Registries?, check: Boolean): HashNode {
         val map = value as Map<String, Any?>
         @Suppress("UNCHECKED_CAST")
         val messages = map["messages"] as List<Any?>
@@ -804,8 +805,8 @@ object ComponentDataForm {
         val filtered = map["filtered_messages"] as List<Any?>?
         if (filtered != null) require(filtered.size == 4) { "Filtered sign text needs 4 lines" }
         val entries = mutableListOf<Pair<HashNode, HashNode>>()
-        entries += HashNode.StringNode("messages") to HashNode.ListNode(messages.map { text(it, check) })
-        if (filtered != null && filtered != messages) entries += HashNode.StringNode("filtered_messages") to HashNode.ListNode(filtered.map { text(it, check) })
+        entries += HashNode.StringNode("messages") to HashNode.ListNode(messages.map { text(it, registries, check) })
+        if (filtered != null && filtered != messages) entries += HashNode.StringNode("filtered_messages") to HashNode.ListNode(filtered.map { text(it, registries, check) })
         entries += HashNode.StringNode("color") to enumNode(DYE_COLORS, map["color"] as Int)
         entries += HashNode.StringNode("has_glowing_text") to HashNode.of(map["has_glowing_text"])
         return HashNode.MapNode(entries)

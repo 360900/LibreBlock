@@ -18,6 +18,7 @@ import org.libreblock.data.builtin.BuiltinRegistries
 import org.libreblock.data.builtin.ItemDefaultsTable
 import org.libreblock.data.dialog.DialogCodec
 import org.libreblock.data.registries.biomes.Biome
+import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.identified.ResourceLocationUtil
@@ -297,7 +298,7 @@ object SyncedSchemas {
         NbtComponents.validate(value, null, referenceCallback(references))
     }
 
-    private fun referenceCallback(references: SyncedReferences): (String, String) -> Unit = { registry, value ->
+    private fun referenceCallback(references: SyncedReferences): (String, String) -> Unit = ref@{ registry, value ->
         val target = when (registry) {
             "item" -> ITEM
             "block" -> BLOCK
@@ -313,7 +314,8 @@ object SyncedSchemas {
             "damage_type" -> DAMAGE_TYPE
             "world_clock" -> WORLD_CLOCK
             "timeline" -> TIMELINE
-            else -> throw IllegalArgumentException("Unknown reference registry $registry")
+            // Item component references into other registries: only those the client can resolve are checked, the others are kept as names.
+            else -> ResourceLocation.of(registry).takeIf { it in SyncedRegistries || it.namespace == Namespaces.MINECRAFT && BuiltinRegistries.find(it.path)?.registry != null } ?: return@ref
         }
         if (value.startsWith("#")) references.tag(target, value.substring(1)) else references.element(target, value)
     }

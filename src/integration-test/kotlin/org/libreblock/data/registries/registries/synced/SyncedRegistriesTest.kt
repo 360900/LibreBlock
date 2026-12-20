@@ -898,6 +898,25 @@ class SyncedRegistriesTest {
         }.finish(registries, TagManager(), KnownPackRepository.EMPTY, setOf(item, rl("block")))
     }
 
+    /** Dialogs are built before the block transformers they can name, so a reference is checked once the replacement transformers are bound. */
+    fun `a reconfiguration checks dialog item references against the registries it binds`() {
+        val registries = registries()
+        val transformer = valid(rl("block_transformer"))
+        collector().apply { addEntries(rl("block_transformer"), listOf(rl("old") to transformer)) }.finish(registries)
+        fun dialog(transforms: String) = mapOf(
+            "type" to "minecraft:notice", "title" to "t",
+            "body" to mapOf("type" to "minecraft:item", "item" to mapOf("id" to "minecraft:stone", "components" to mapOf("minecraft:block_transformer" to transforms))),
+        )
+        fun reconfigure(dialog: Map<String, Any>) = collector().apply {
+            addEntries(rl("dialog"), listOf(rl("x") to dialog))
+            addEntries(rl("block_transformer"), listOf(rl("new") to transformer))
+        }.finish(registries)
+
+        reconfigure(dialog("minecraft:new"))
+        assertThrows { reconfigure(dialog("minecraft:old")) }
+        assertThrows { reconfigure(dialog("minecraft:missing")) }
+    }
+
     fun `synchronized tag ids are filtered`() {
         val registries = registries()
         val tags = collector().apply {

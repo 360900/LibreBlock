@@ -214,7 +214,10 @@ object NbtComponents {
                 item["count"]?.let { count ->
                     require(count is Number && count.toInt() in 1..99) { "Invalid show_item count $count" }
                 }
-                item["components"]?.let { components -> checkItemComponents(components, registries, registryAccess || reference != null) }
+                // Collected references resolve once the registries being received are bound, never against the ones they replace.
+                item["components"]?.let { components ->
+                    if (reference == null) checkItemComponents(components, registries, registryAccess) else DataFormCodec.deferReferences(reference) { checkItemComponents(components, null, true) }
+                }
             }
 
             "show_entity" -> {

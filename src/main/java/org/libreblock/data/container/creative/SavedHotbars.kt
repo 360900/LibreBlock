@@ -132,7 +132,7 @@ class SavedHotbars(val path: Path) {
                 val count = (nbt["count"] as Number?)?.toInt() ?: 1
                 if (count !in 1..99) return null
                 @Suppress("UNCHECKED_CAST")
-                val components = (nbt["components"] as Map<String, Any>?)?.let { ComponentDataFormReader.patch(it, registries) } ?: ItemComponents.EMPTY
+                val components = (nbt["components"] as Map<String, Any>?)?.let { ComponentDataFormReader.patch(it, registries, aliases = true) } ?: ItemComponents.EMPTY
                 ItemStack(item, count, components = components)
             } catch (error: Throwable) {
                 null

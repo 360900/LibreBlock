@@ -14,15 +14,25 @@
 package org.libreblock.data.world.chunk.light
 
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.assets.AssetsProgress
 import org.libreblock.data.registries.dimension.DimensionProperties
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.world.World
 import org.libreblock.data.world.chunk.chunk.ChunkData
 import org.libreblock.data.world.chunk.update.SectionMarkEvent
 import org.libreblock.data.world.particle.ExplosionParticles
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.SectionPosition
+import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.PlaySessionStates
+import org.libreblock.protocol.network.session.play.load.ClientLoadTracker
+import org.libreblock.protocol.network.session.play.util.SessionUtil
+import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil
+import org.libreblock.protocol.packets.s2c.play.RespawnS2CP
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil
+import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
@@ -71,6 +81,79 @@ class LightTaskQueueTest {
         queue.frame()
 
         assertEquals(queue.queued(), 0)
+    }
+
+    private fun spawning(session: PlaySession = ChunkFormatTestUtil.session(small)) = session.apply {
+        world.loaded = true
+        state = PlaySessionStates.SPAWNING
+        load::tracker.forceSet(ClientLoadTracker(0L))
+        world.lightTasks.add(10)
+    }
+
+    private fun lightingStep(attached: PlaySession? = null, connecting: PlaySession? = null, assets: AssetsProgress? = null) = RenderContext::class.java.allocate().apply {
+        this::session.forceSet(attached)
+        this.connecting = connecting
+        assetsProgress = assets
+        advancingGameTime = true
+    }.updateLevelLighting()
+
+    fun `frame lighting step runs while the player is spawning and loading`() {
+        val session = spawning()
+        lightingStep(attached = session)
+
+        assertEquals(session.world.lightTasks.queued(), 0)
+    }
+
+    fun `frame lighting step lights the connecting level before it is attached`() {
+        val session = spawning()
+        lightingStep(connecting = session)
+
+        assertEquals(session.world.lightTasks.queued(), 0)
+    }
+
+    fun `frame lighting step waits for the startup assets and advancing time`() {
+        val session = spawning()
+        val assets = AssetsProgress()
+        lightingStep(connecting = session, assets = assets)
+        assertEquals(session.world.lightTasks.queued(), 10)
+        RenderContext::class.java.allocate().apply { this.connecting = session; advancingGameTime = false }.updateLevelLighting()
+        assertEquals(session.world.lightTasks.queued(), 10)
+
+        assets.finish()
+        lightingStep(connecting = session, assets = assets)
+        assertEquals(session.world.lightTasks.queued(), 0)
+    }
+
+    fun `frame lighting step leaves a disconnected or closed session's queue`() {
+        for (end in listOf<PlaySession.() -> Unit>({ state = PlaySessionStates.DISCONNECTED }, { state = PlaySessionStates.KICKED }, { this::closed.forceSet(true) })) {
+            val ended = spawning().apply(end)
+            lightingStep(attached = ended)
+            lightingStep(connecting = ended)
+            assertEquals(ended.world.lightTasks.queued(), 10)
+
+            val next = spawning()
+            lightingStep(attached = ended, connecting = next)
+            assertEquals(ended.world.lightTasks.queued(), 10)
+            assertEquals(next.world.lightTasks.queued(), 0)
+        }
+    }
+
+    fun `a same-level respawn keeps queued light, which the next frame runs while spawning`() {
+        val session = PlayPacketTestUtil.session()
+        session::world.forceSet(World(session))
+        session::util.forceSet(SessionUtil(session))
+        session.world.dimension = session.registries.dimension[minecraft("overworld")]!!.properties
+        session.world.name = minecraft("overworld")
+        session.world.loaded = true
+        session.state = PlaySessionStates.PLAYING
+        session.world.lightTasks.add(10)
+        PlayPacketTestUtil.read(session, "00 13 6D 69 6E 65 63 72 61 66 74 3A 6F 76 65 72 77 6F 72 6C 64 00 00 00 00 00 3F 00", ::RespawnS2CP).handle(session)
+        assertEquals(session.state, PlaySessionStates.SPAWNING)
+        assertTrue(session.load.tracker != null)
+        assertEquals(session.world.lightTasks.queued(), 10)
+
+        lightingStep(attached = session)
+        assertEquals(session.world.lightTasks.queued(), 0)
     }
 
     private fun marks(session: PlaySession): MutableList<SectionPosition> {

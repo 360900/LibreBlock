@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.libreblock.assets.IntegratedAssets
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.registries.effects.movement.MovementEffect
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.registry.RegistryItem
@@ -182,6 +183,8 @@ class ItemComponentPredicatesTest {
         val modifier = mapOf("attribute" to minecraft("attack_damage"), "id" to "minecraft:test", "amount" to 1.0, "operation" to 0, "slot" to 0)
         val sword = stack("diamond_sword", components = mapOf(minecraft("attribute_modifiers") to listOf(modifier)))
         assertTrue(conditionTest("minecraft:attribute_modifiers", """{"modifiers":{"contains":[{"operation":"minecraft:add_value"}]}}""", sword))
+        assertTrue(conditionTest("minecraft:attribute_modifiers", """{"modifiers":{"contains":[{"operation":"add_value"}]}}""", sword))
+        assertFalse(conditionTest("minecraft:attribute_modifiers", """{"modifiers":{"contains":[{"operation":"add_multiplied_base"}]}}""", sword))
         val book = stack("written_book", components = mapOf(minecraft("writable_book_content") to mapOf("pages" to listOf(mapOf("raw" to "a", "filtered" to null)))))
         val predicate = ItemConditionProperty.ComponentPredicate(minecraft("writable_book_content"), mapOf("pages" to "not a collection"), false)
         assertTrue(predicate.test(context(book, Registries(false, Versions.AUTOMATIC))))
@@ -202,6 +205,7 @@ class ItemComponentPredicatesTest {
             putSynced(minecraft("enchantment"), listOf(minecraft("sharpness") to null))
         }
         val sword = stack("diamond_sword", components = mapOf(ItemStackComponents.ENCHANTMENTS to mapOf(0 to 2)))
+        registries.item.add(0, sword.item)
         val chest = stack("chest", components = mapOf(minecraft("container") to listOf(sword)))
         val predicate = condition("minecraft:container", """{"items":{"contains":[{"items":"minecraft:diamond_sword","components":{"minecraft:enchantments":{"minecraft:sharpness":2}}}]}}""")
         val ctx = context(chest, registries)
@@ -215,6 +219,7 @@ class ItemComponentPredicatesTest {
         val registries = Registries(false, Versions.AUTOMATIC).apply {
             putSynced(minecraft("enchantment"), listOf(minecraft("sharpness") to null))
             potion.addItem(minecraft("swiftness"), 0)
+            statusEffect.add(1, MovementEffect.Speed)
         }
         val enchantmentPredicate = DataFormCodec.partialPredicate("enchantments", listOf(mapOf("enchantments" to "minecraft:sharpness", "levels" to mapOf("min" to 3))), registries)
         assertTrue(enchantmentPredicate is List<*>)

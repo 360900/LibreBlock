@@ -13,11 +13,20 @@
 
 package org.libreblock.protocol.protocol.buffers.codec
 
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
+import org.libreblock.data.text.TextComponentDecoder
 import java.util.UUID
 
 /** The canonical data form of a text component; plain text with no style and no siblings is a string node. */
 object TextDataForm {
+
+    /**
+     * Reads a stored text component into its canonical data form: decoded as the codec decodes it, with [registries] and each implicit content
+     * tried in turn (an explicit `type` is not), then canonicalized as by [of].
+     */
+    fun read(value: Any?, registries: Registries? = null, registryAccess: Boolean = true, check: Boolean = true): Any? =
+        of(TextComponentDecoder.decode(value, registryAccess, registries), registries, registryAccess, check)
 
     /**
      * Without [registryAccess], a registry-bound reference inside a show_item component patch fails, as in a context-free decode. Without [check],
@@ -288,6 +297,8 @@ object TextDataForm {
                 "show_item" -> {
                     val id = DataFormCodec.identifier(event["id"])
                     require(id != "minecraft:air") { "show_item can not show air" }
+                    DataFormCodec.reference("item", id)
+                    if (registries != null) require(registries.item[ResourceLocation.of(id)] != null) { "Unknown item $id" }
                     val count = event["count"]?.let { (it as Number).toInt() } ?: 1
                     require(count in 1..99) { "Illegal hover count $count" }
                     val item = linkedMapOf<String, Any?>("action" to "show_item", "id" to id)

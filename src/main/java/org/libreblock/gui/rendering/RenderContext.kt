@@ -72,7 +72,7 @@ import org.libreblock.gui.rendering.util.ScreenshotTaker
 import org.libreblock.input.interaction.spectator.SpectatorMenu
 import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.ticking
+import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.disconnected
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.util.logging.Log
@@ -376,12 +376,21 @@ class RenderContext(
 
     fun <T> joinStep(timings: JoinTimings?, name: String, action: () -> T): T = if (timings == null) action() else timings.step(name, Thread.currentThread() === thread, action)
 
-    /** Runs the level's queued light work when a loaded level exists and the loop is advancing game time. */
+    /** The session of the current connection, published before it is attached: its level exists, and is lit, from the login on. */
+    @Volatile
+    var connecting: PlaySession? = null
+
+    /**
+     * Runs the level's queued light work once the startup asset load finished, while the loop is advancing game time and a loaded level exists:
+     * the attached session's, else the connecting one's. An ended session's level is not lit.
+     */
     fun updateLevelLighting() {
-        val session = session ?: return
-        if (!advancingGameTime || !session.state.ticking || session.load.tracker != null || !session.world.loaded) return
+        if (!advancingGameTime || assetsProgress?.finished == false) return
+        val session = session?.takeIf(::lit) ?: connecting?.takeIf(::lit) ?: return
         session.world.lightTasks.frame()
     }
+
+    private fun lit(session: PlaySession) = !session.closed && !session.state.disconnected && session.world.loaded
 
     init {
         profile.experimental::fps.observe(this, true) { renderStats = if (it) ExperimentalRenderStats() else RenderStats() }

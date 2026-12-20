@@ -518,7 +518,7 @@ object ItemComponentSnbtValidator {
 
     private fun validateDecoded(id: ResourceLocation, value: Any) {
         if (!IntegratedAssets.DEFAULT.loaded) ensureAssets()
-        val reader = DefaultComponentReader(null, keepNames = true)
+        val reader = DefaultComponentReader(null, keepNames = true, aliases = true)
         val decoded = try {
             ComponentDataFormReader.read(id, value, reader)
         } catch (_: ComponentDataFormReader.UnsupportedComponent) {

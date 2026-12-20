@@ -220,7 +220,7 @@ sealed interface ItemSelectProperty {
         override fun decodeCaseValue(raw: Any?, registries: Registries?): Any? {
             if (raw == null) return null
             if (registries == null) return plain(raw)
-            val decoded = DataFormCodec.patch(mapOf(component.toString() to raw), registries)[component.toString()]
+            val decoded = DataFormCodec.patch(mapOf(component.toString() to raw), registries, aliases = true)[component.toString()]
             return plain(decoded)
         }
 

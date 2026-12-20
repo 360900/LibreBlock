@@ -360,6 +360,7 @@ class Client(
                 conn.session = session
                 conn.preparing = false
                 context.joinTimings = timings
+                context.connecting = session
             }
         }
         if (!published) {
@@ -437,6 +438,7 @@ class Client(
             val session = conn.session ?: return null
             conn.session = null
             if (onPlay?.first === session) onPlay = null
+            if (context.connecting === session) context.connecting = null
             session
         }
         conn.timings?.let {

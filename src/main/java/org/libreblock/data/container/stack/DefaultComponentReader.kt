@@ -35,11 +35,12 @@ import org.libreblock.tags.TagManager
 /**
  * Binds a default component in its data form (spec `data/item-defaults`) to the network value a received patch is compared with:
  * ids against [registries], tags against [tags]. Without registries only the built-in tables resolve; an entry that does not resolve is id -1,
- * which no received value equals. With [keepNames], a name that neither the session nor a built-in table can resolve is kept as its string.
+ * which no received value equals. With [keepNames], for a received value, a name into a registry that neither the session nor a built-in table has
+ * is kept as its string, and with registries a name its registry does not have fails.
  * With [contextFree], every registry-bound reference or reference set fails, even one into a built-in registry. Without [check], profile property
  * lists are not checked against their limits, for a value that was already read and is only canonicalized again.
  */
-class DefaultComponentReader(val registries: Registries?, private val tags: TagManager? = null, private val keepNames: Boolean = false, val contextFree: Boolean = false, val check: Boolean = true) {
+class DefaultComponentReader(val registries: Registries?, private val tags: TagManager? = null, private val keepNames: Boolean = false, val contextFree: Boolean = false, val check: Boolean = true, val aliases: Boolean = false) {
 
     /** Fails a registry-bound reference into [registry] when reading without registry context. */
     fun requireRegistryContext(registry: String) {
@@ -204,7 +205,7 @@ class DefaultComponentReader(val registries: Registries?, private val tags: TagM
     }
 
     private fun consumeEffect(map: Map<String, Any?>): Map<String, Any?> {
-        val type = index(CONSUME_EFFECTS, map["type"])
+        val type = CONSUME_EFFECTS.indexOf(DataFormCodec.identifier(map["type"])).also { require(it >= 0) { "Unknown consume effect ${map["type"]}" } }
         val result = linkedMapOf<String, Any?>("type" to type)
         when (type) {
             0 -> {
@@ -237,9 +238,9 @@ class DefaultComponentReader(val registries: Registries?, private val tags: TagM
 
     private fun template(value: Any?): ItemStackTemplate {
         val map = if (value is String) mapOf("id" to value) else map(value)
-        val patch = (map["components"] as? Map<*, *>)?.let { raw ->
+        val patch = map["components"]?.let { raw ->
             @Suppress("UNCHECKED_CAST")
-            ComponentDataFormReader.patch(raw.mapKeys { it.key.toString() } as Map<String, Any>, this)
+            ComponentDataFormReader.patch(DataFormCodec.map(raw).mapKeys { it.key.toString() } as Map<String, Any>, this)
         } ?: ItemComponents.EMPTY
         return ItemStackTemplate(id("item", map["id"]), int(map["count"] ?: 1), patch)
     }
@@ -268,6 +269,7 @@ class DefaultComponentReader(val registries: Registries?, private val tags: TagM
             value is String && value.startsWith("#") -> {
                 val name = ResourceLocation.of(value.substring(1))
                 val type = if (registry.contains(':')) ResourceLocation.of(registry) else minecraft(registry)
+                DataFormCodec.reference(registry, "#$name")
                 Codecs.IdSet(name.toString(), null, tags?.tag(type, name))
             }
             value is String -> Codecs.IdSet(null, intArrayOf(id(registry, value)))
@@ -280,18 +282,29 @@ class DefaultComponentReader(val registries: Registries?, private val tags: TagM
         else -> if (float) float(value) else int(value)
     }
 
-    /** The id of [name] in [registry], -1 when it has none. */
-    fun id(registry: String, name: Any?): Int {
+    /** The index of the enum name [value] in [names]; with [aliases], also of that name in the default namespace. */
+    fun index(names: List<String>, value: Any?): Int = names.indexOf(enumName(value)).also { require(it >= 0) { "Unknown value $value" } }
+
+    /** [value] as an enum name; with [aliases], a name in the default namespace is its bare name. */
+    fun enumName(value: Any?): String = value.toString().let { if (aliases) it.removePrefix("minecraft:") else it }
+
+    /** The id of [name] in [registry], -1 when it has none; with [keepNames] and registries, a received name that does not resolve fails. */
+    fun id(registry: String, name: Any?): Int = known(lookup(registry, name), registry, name)
+
+    private fun lookup(registry: String, name: Any?): Int {
         val entry = ResourceLocation.of(name as String)
+        DataFormCodec.reference(registry, entry.toString())
         return if (registries == null) builtin(registry, entry) else session(registries, registry, entry)
     }
+
+    private fun known(id: Int, registry: String, name: Any?) = id.also { require(it >= 0 || !keepNames || registries == null) { "Unknown $registry: $name" } }
 
     /** The id of [name], or with [keepNames] its canonical name when no session or built-in registry [registry] exists to resolve it. */
     fun ref(registry: String, name: Any?): Any {
         requireRegistryContext(registry)
-        val id = id(registry, name)
+        val id = lookup(registry, name)
         val unresolvable = registry != "item" && registry != "block" && BuiltinRegistries.find(registry)?.registry == null && registries?.synced?.get(minecraft(registry)) == null
-        return if (id < 0 && keepNames && unresolvable) ResourceLocation.of(name as String).toString() else id
+        return if (id < 0 && keepNames && unresolvable) ResourceLocation.of(name as String).toString() else known(id, registry, name)
     }
 
     /** A holder by name: its id, or the kept name as the holder value. */
@@ -321,7 +334,7 @@ class DefaultComponentReader(val registries: Registries?, private val tags: TagM
         val SLOT_GROUPS = listOf("any", "mainhand", "offhand", "hand", "feet", "legs", "chest", "head", "armor", "body", "saddle")
         val EQUIPMENT_SLOTS = listOf("mainhand", "feet", "legs", "chest", "head", "offhand", "body", "saddle")
         val DISPLAYS = listOf("default", "hidden", "override")
-        val CONSUME_EFFECTS = listOf("apply_effects", "remove_effects", "clear_all_effects", "teleport_randomly", "play_sound")
+        val CONSUME_EFFECTS = listOf("apply_effects", "remove_effects", "clear_all_effects", "teleport_randomly", "play_sound").map { "minecraft:$it" }
         val SIDES = listOf("back", "left", "right", "front")
         val RANGE = linkedMapOf("min_reach" to 0.0f, "max_reach" to 3.0f, "min_creative_reach" to 0.0f, "max_creative_reach" to 5.0f, "hitbox_margin" to 0.3f, "mob_factor" to 1.0f)
         val SYNCED_IDS = mapOf(
@@ -345,11 +358,6 @@ class DefaultComponentReader(val registries: Registries?, private val tags: TagM
             is Boolean -> value
             is Number -> value.toDouble() != 0.0
             else -> throw IllegalArgumentException("Expected a boolean: $value")
-        }
-
-        fun index(names: List<String>, value: Any?): Int {
-            val name = value.toString().removePrefix("minecraft:")
-            return names.indexOf(name).also { require(it >= 0) { "Unknown value $value" } }
         }
     }
 }

@@ -256,15 +256,15 @@ class LightDeliveryTest {
         }
     }
 
-    /** The lighting step waits for a loaded, running level. */
-    fun `lighting step waits for level load and advancing time`() {
+    /** The lighting step waits for a loaded level, not for the player to finish spawning. */
+    fun `lighting step waits for level load but not for spawning`() {
         with(Seam()) {
             darkChunk(0)
             darkChunk(1)
             frame(Published(0, 0))
             update(0, blockLayer(p, 9))
             state(PlaySessionStates.SPAWNING)
-            frame(Published(0, 0))
+            frame(Published(9, 0))
             state(PlaySessionStates.PLAYING)
             frame(Published(9, 0))
 

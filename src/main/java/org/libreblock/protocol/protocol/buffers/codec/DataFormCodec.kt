@@ -32,6 +32,27 @@ import java.util.UUID
 object DataFormCodec {
     val PREDICATE_TYPES = BuiltinRegistries["data_component_predicate_type"].entries.map { it.toString() }
 
+    private val deferred = ThreadLocal<((String, String) -> Unit)?>()
+
+    /**
+     * Runs [action] with every registry name it reads reported to [reference] (the registry path, then the id or "#tag"): for data read while the
+     * registries it names are being replaced, read without registries, so its references are resolved once the replacements are bound.
+     */
+    fun <T> deferReferences(reference: (String, String) -> Unit, action: () -> T): T {
+        val previous = deferred.get()
+        deferred.set(reference)
+        try {
+            return action()
+        } finally {
+            deferred.set(previous)
+        }
+    }
+
+    /** Reports [name] in [registry] to the enclosing [deferReferences], if any. */
+    fun reference(registry: String, name: String) {
+        deferred.get()?.invoke(registry, name)
+    }
+
     fun int(value: Any?): Int = number(value).toInt()
     fun unsignedByte(value: Any?): Int = int(value).toByte().toInt() and 0xFF
     fun float(value: Any?): Float = number(value).toFloat()
@@ -235,16 +256,16 @@ object DataFormCodec {
 
     private fun entries(value: Any?): List<Pair<Any?, Any?>> = map(value).entries.map { it.key to it.value }
 
-    /** Without [registryAccess], every registry-bound reference or reference set fails, as in [patch]; [check] is as in [patch]. */
-    fun itemPredicate(value: Any?, registries: Registries?, registryAccess: Boolean = true, check: Boolean = true): Map<String, Any?> = fields(
+    /** Without [registryAccess], every registry-bound reference or reference set fails, as in [patch]; [check] and [aliases] are as in [patch]. */
+    fun itemPredicate(value: Any?, registries: Registries?, registryAccess: Boolean = true, check: Boolean = true, aliases: Boolean = false): Map<String, Any?> = fields(
         value,
-        "items" to holderSets(registryAccess),
+        "items" to holderSets(registryAccess, registries, "item"),
         "count" to ::intRange,
         "components" to { raw ->
             val listed = entries(raw)
             val kept = listed.map { componentId(it.first) to it.second }.filter { ComponentDataForm.hasDataForm(it.first) }
             when {
-                kept.isNotEmpty() -> kept.associateTo(LinkedHashMap()) { (id, child) -> id to componentValue(id, child, registries, registryAccess, check) }
+                kept.isNotEmpty() -> kept.associateTo(LinkedHashMap()) { (id, child) -> id to componentValue(id, child, registries, registryAccess, check, aliases) }
                 raw === DroppedComponents || listed.isNotEmpty() -> DroppedComponents
                 else -> null
             }
@@ -252,15 +273,23 @@ object DataFormCodec {
         "predicates" to { raw ->
             entries(raw).map { (key, child) ->
                 val id = identifier(key.toString())
-                if (id in PREDICATE_TYPES) id to partialPredicate(id, child, registries, registryAccess, check) else componentId(id) to presence(child)
+                if (id in PREDICATE_TYPES) id to partialPredicate(id, child, registries, registryAccess, check, aliases) else componentId(id) to presence(child)
             }.also { requireDistinctPredicates(it.map { (id, _) -> id }) }.ifEmpty { null }?.let(::keyed)
         },
     )
 
-    /** Reads a holder set, which is always registry-bound, so it fails without [registryAccess]. */
-    private fun holderSets(registryAccess: Boolean): (Any?) -> Any = { value ->
+    /**
+     * Reads a holder set, which is always registry-bound, so it fails without [registryAccess]. With [registries], a listed id that [registry] does
+     * not have fails; a registry the session does not have is not checked.
+     */
+    private fun holderSets(registryAccess: Boolean, registries: Registries?, registry: String): (Any?) -> Any = { value ->
         require(registryAccess) { "A holder set needs registry context" }
-        holderSet(value)
+        holderSet(value).also { set ->
+            for (entry in set as? List<*> ?: listOf(set)) {
+                reference(registry, entry as String)
+                if (registries != null && !entry.startsWith("#")) DefaultComponentReader(registries, keepNames = true).ref(registry, entry)
+            }
+        }
     }
 
     /** A repeated predicate type is an error; repeated presence-form entries are kept. */
@@ -282,32 +311,37 @@ object DataFormCodec {
         return keys.mapNotNull { (key, read) -> map[key]?.let(read)?.let { key to it } }.toMap(LinkedHashMap())
     }
 
-    private fun explosion(value: Any?) = fields(value, "shape" to { enumName(it, ItemComponentCodecs.FIREWORK_SHAPES, "firework shape") }, "has_twinkle" to ::bool, "has_trail" to ::bool)
+    private fun explosion(value: Any?, aliases: Boolean) = fields(value, "shape" to { enumName(it, ItemComponentCodecs.FIREWORK_SHAPES, "firework shape", aliases) }, "has_twinkle" to ::bool, "has_trail" to ::bool)
 
-    private fun enumName(value: Any?, names: Collection<String>, what: String) = string(value).removePrefix("minecraft:").also { require(it in names) { "Unknown $what $it" } }
+    /** An enum value by its name; with [aliases], also by that name in the default namespace. */
+    fun enumName(value: Any?, aliases: Boolean): String = string(value).let { if (aliases) it.removePrefix("minecraft:") else it }
 
-    /** Without [registryAccess], every registry-bound reference or reference set fails, as in [patch]; [check] is as in [patch]. */
-    fun partialPredicate(name: String, value: Any?, registries: Registries?, registryAccess: Boolean = true, check: Boolean = true): Any? {
-        val holderSet = holderSets(registryAccess)
+    private fun enumName(value: Any?, names: Collection<String>, what: String, aliases: Boolean) = enumName(value, aliases).also { require(it in names) { "Unknown $what $it" } }
+
+    /** Without [registryAccess], every registry-bound reference or reference set fails, as in [patch]; [check] and [aliases] are as in [patch]. */
+    fun partialPredicate(name: String, value: Any?, registries: Registries?, registryAccess: Boolean = true, check: Boolean = true, aliases: Boolean = false): Any? {
+        fun holderSet(registry: String) = holderSets(registryAccess, registries, registry)
         return when (identifier(name).removePrefix("minecraft:")) {
             "damage" -> fields(value, "durability" to ::intRange, "damage" to ::intRange)
-            "enchantments", "stored_enchantments" -> list(value).map { fields(it, "enchantments" to holderSet, "levels" to ::intRange) }
-            "potion_contents" -> fields(value, "potions" to holderSet, "effects" to { raw ->
+            "enchantments", "stored_enchantments" -> list(value).map { fields(it, "enchantments" to holderSet("enchantment"), "levels" to ::intRange) }
+            "potion_contents" -> fields(value, "potions" to holderSet("potion"), "effects" to { raw ->
                 collection(raw) { effects ->
                     map(effects).entries.associateTo(LinkedHashMap()) { (key, effect) ->
                         require(registryAccess) { "A mob effect reference needs registry context" }
-                        identifier(key.toString()) to fields(effect, "amplifier" to ::intRange, "duration" to ::intRange, "ambient" to ::bool, "visible" to ::bool)
+                        val id = identifier(key.toString())
+                        if (registries == null) reference("mob_effect", id) else DefaultComponentReader(registries, keepNames = true).ref("mob_effect", id)
+                        id to fields(effect, "amplifier" to ::intRange, "duration" to ::intRange, "ambient" to ::bool, "visible" to ::bool)
                     }
                 }
             })
             "custom_data" -> Snbt.write(ItemNbt.normalize(if (value is String) Snbt.read(value) as? Map<*, *> ?: throw IllegalArgumentException("custom_data SNBT is not a compound") else map(value))!!)
-            "container", "bundle_contents" -> fields(value, "items" to { raw -> collection(raw) { itemPredicate(it, registries, registryAccess, check) } })
-            "firework_explosion" -> explosion(value)
-            "fireworks" -> fields(value, "explosions" to { collection(it, ::explosion) }, "flight_duration" to ::intRange)
+            "container", "bundle_contents" -> fields(value, "items" to { raw -> collection(raw) { itemPredicate(it, registries, registryAccess, check, aliases) } })
+            "firework_explosion" -> explosion(value, aliases)
+            "fireworks" -> fields(value, "explosions" to { collection(it) { explosion(it, aliases) } }, "flight_duration" to ::intRange)
             "writable_book_content" -> fields(value, "pages" to { collection(it, ::string) })
             "written_book_content" -> fields(
                 value,
-                "pages" to { raw -> collection(raw) { TextDataForm.of(it, registries, registryAccess, check) } },
+                "pages" to { raw -> collection(raw) { TextDataForm.read(it, registries, registryAccess, check) } },
                 "author" to ::string,
                 "title" to ::string,
                 "generation" to ::intRange,
@@ -316,14 +350,14 @@ object DataFormCodec {
             "attribute_modifiers" -> fields(value, "modifiers" to { raw ->
                 collection(raw) {
                     fields(
-                        it, "attribute" to holderSet, "id" to ::identifier, "amount" to ::doubleRange,
-                        "operation" to { op -> enumName(op, SyncedSchemas.OPERATIONS, "attribute operation") }, "slot" to { slot -> enumName(slot, SyncedSchemas.SLOTS, "equipment slot") },
+                        it, "attribute" to holderSet("attribute"), "id" to ::identifier, "amount" to ::doubleRange,
+                        "operation" to { op -> enumName(op, SyncedSchemas.OPERATIONS, "attribute operation", aliases) }, "slot" to { slot -> enumName(slot, SyncedSchemas.SLOTS, "equipment slot", aliases) },
                     )
                 }
             })
-            "trim" -> fields(value, "material" to holderSet, "pattern" to holderSet)
-            "jukebox_playable" -> fields(value, "song" to holderSet)
-            "villager/variant" -> holderSet(value)
+            "trim" -> fields(value, "material" to holderSet("trim_material"), "pattern" to holderSet("trim_pattern"))
+            "jukebox_playable" -> fields(value, "song" to holderSet("jukebox_song"))
+            "villager/variant" -> holderSet("villager_type")(value)
             else -> throw IllegalArgumentException("Unknown partial predicate $name")
         }
     }
@@ -332,18 +366,19 @@ object DataFormCodec {
      * Canonical data form of a component value: read through the shared schema, then written back from its hash tree. The write-back does not check
      * profile property limits: a property map read here passes, and its limits apply when the value is re-encoded or hashed.
      */
-    private fun componentValue(type: String, value: Any?, registries: Registries?, registryAccess: Boolean, check: Boolean): Any? {
+    private fun componentValue(type: String, value: Any?, registries: Registries?, registryAccess: Boolean, check: Boolean, aliases: Boolean): Any? {
         val id = ResourceLocation.of(type)
-        val network = ComponentDataFormReader.read(id, value, DefaultComponentReader(registries, keepNames = registryAccess, contextFree = !registryAccess, check = check))
+        val network = ComponentDataFormReader.read(id, value, DefaultComponentReader(registries, keepNames = registryAccess, contextFree = !registryAccess, check = check, aliases = aliases))
         return ComponentDataForm.of(id, network, registries, check = false)?.toDataForm() ?: emptyMap<String, Any>()
     }
 
     /**
      * Canonical data form of a component patch; types without a data form are left out. Without [registryAccess], every registry-bound reference
      * or reference set fails, even into a built-in registry, as in a text component decoded without registry context. Without [check], profile
-     * property lists are not checked against their limits, for a value that was already read and is only canonicalized again.
+     * property lists are not checked against their limits, for a value that was already read and is only canonicalized again. With [aliases], for the
+     * client's own data (item models, commands, saved hotbars), an enum name is also accepted in the default namespace.
      */
-    fun patch(value: Any?, registries: Registries? = null, registryAccess: Boolean = true, check: Boolean = true): Map<String, Any?> {
+    fun patch(value: Any?, registries: Registries? = null, registryAccess: Boolean = true, check: Boolean = true, aliases: Boolean = false): Map<String, Any?> {
         val entries = LinkedHashMap<String, Any?>()
         for ((key, child) in map(value)) {
             val id = componentId(string(key).removePrefix("!"))
@@ -352,7 +387,7 @@ object DataFormCodec {
                 require(map(child).isEmpty()) { "Removed component value must be empty" }
                 entries[id] = REMOVED
             } else {
-                val parsed = componentValue(id, child, registries, registryAccess, check)
+                val parsed = componentValue(id, child, registries, registryAccess, check, aliases)
                 if (entries[id] !== REMOVED) entries[id] = parsed
             }
         }

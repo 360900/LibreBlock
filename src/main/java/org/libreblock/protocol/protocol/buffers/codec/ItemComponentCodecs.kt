@@ -22,7 +22,6 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.registry.AbstractRegistry
-import org.libreblock.data.text.TextComponentDecoder
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.protocol.protocol.buffers.RegistryLookups.readHolderId
@@ -68,7 +67,7 @@ object ItemComponentCodecs {
      * The decoder checks both profile property forms as read (a property list against its limits, a property map only by its name count) and
      * expands a map into a list, so the canonical data form is built without checking that list again.
      */
-    private fun InByteBuffer.readText(nbt: Any?): Any? = TextDataForm.of(TextComponentDecoder.decode(nbt), registries, check = false)
+    private fun InByteBuffer.readText(nbt: Any?): Any? = TextDataForm.read(nbt, registries, check = false)
 
     private val InByteBuffer.registries get() = (this as? PlayInByteBuffer)?.session?.registries
     private val OutByteBuffer.registries get() = (this as? PlayOutByteBuffer)?.session?.registries

@@ -36,7 +36,7 @@ object ItemComponentPredicates {
     fun decode(predicate: ResourceLocation, value: Any?, presence: Boolean, registries: Registries?): Any? {
         if (presence) return value
         if (predicate.path == "custom_data") return customData(value)
-        return DataFormCodec.partialPredicate(predicate.path, value, registries)
+        return DataFormCodec.partialPredicate(predicate.path, value, registries, aliases = true)
     }
 
     val TYPES = setOf(
@@ -53,7 +53,7 @@ object ItemComponentPredicates {
         val presence = predicate !in TYPES
         if (presence && predicate.toString() !in ItemComponentCodecs.CODECS) throw ItemDefinitionParseException("Unknown component predicate: $predicate")
         try {
-            if (presence) DataFormCodec.presence(value) else DataFormCodec.partialPredicate(predicate.path, value, null)
+            if (presence) DataFormCodec.presence(value) else DataFormCodec.partialPredicate(predicate.path, value, null, aliases = true)
         } catch (error: Exception) {
             throw ItemDefinitionParseException("Invalid $predicate predicate: ${error.message}")
         }
