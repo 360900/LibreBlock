@@ -122,6 +122,21 @@ class PlayerInventory(
         }
     }
 
+    /** A server write through [container]'s menu [slot]. A write to this inventory's armor, main, hotbar or offhand storage counts as exactly one change; the write and the count hold this inventory's lock, so other writes still count. */
+    fun setMenuItem(container: Container, slot: Int, stack: ItemStack?) {
+        val target = container.slots[slot]
+        if (target.items !== items || target.storage < ARMOR_OFFSET) return container.setItem(slot, stack)
+        items.lock.locked {
+            direct = true
+            try {
+                container.setItem(slot, stack)
+            } finally {
+                direct = false
+            }
+            changes++
+        }
+    }
+
     fun clear() {
         items.clear()
         equipment.clear()

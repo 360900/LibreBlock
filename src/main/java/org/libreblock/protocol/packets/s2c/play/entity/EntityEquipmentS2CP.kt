@@ -27,14 +27,14 @@ import org.libreblock.util.logging.LogMessageType
 
 class EntityEquipmentS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val entityId: Int = buffer.readEntityId()
-    val equipment: Map<EquipmentSlots, ItemStack?>
+    val equipment: List<Pair<EquipmentSlots, ItemStack?>>
 
     init {
-        val equipment: MutableMap<EquipmentSlots, ItemStack?> = mutableMapOf()
+        val equipment: MutableList<Pair<EquipmentSlots, ItemStack?>> = mutableListOf()
         while (true) {
             val slotId = buffer.readByte().toInt()
             val slot = EquipmentSlots.VALUES.getOrNull(slotId and 0x7F) ?: throw InvalidPacketDataError("Unknown equipment slot ${slotId and 0x7F}")
-            equipment[slot] = buffer.readItemStack()
+            equipment += slot to buffer.readItemStack()
             if (slotId >= 0) {
                 break
             }

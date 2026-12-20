@@ -39,7 +39,7 @@ class ContainerItemS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             container.lock.locked {
                 require(slot in 0 until container.size) { "Set slot $slot outside the menu" }
                 if (container is PlayerInventory && slot >= PlayerInventory.HOTBAR_OFFSET && stack != null && (container[slot]?.count ?: 0) < stack.count) stack.popTime = PlayerSlots.POP_TIME
-                container.setItem(slot, stack)
+                items.inventory.setMenuItem(container, slot, stack)
                 container.serverRevision = revision
             }
         }

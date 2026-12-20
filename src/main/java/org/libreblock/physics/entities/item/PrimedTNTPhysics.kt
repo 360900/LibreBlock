@@ -19,6 +19,8 @@ import org.libreblock.physics.PhysicsConstants
 import org.libreblock.physics.entities.EntityPhysics
 
 class PrimedTNTPhysics(entity: PrimedTNT) : EntityPhysics<PrimedTNT>(entity) {
+    override val pushPass get() = true
+    override val selfMovePass get() = true
 
     override fun tick() {
         if (entity.hasGravity) this.velocity.y += GRAVITY

@@ -119,6 +119,12 @@ object InsideBlocksPhysics {
         tickStart = begin
     }
 
+    /** A pass over the box at the current position alone, x innermost, then y, then z, each ascending, with no fall update (legacy minecart moves). */
+    fun EntityPhysics<*>.applyInsideBlocksAtEnd() {
+        val aabb = aabb ?: return
+        runInsideBlocksPass(aabb, listOf(position to position), split = false)
+    }
+
     fun EntityPhysics<*>.applyInsideBlocksSegment(start: Vec3d, end: Vec3d) {
         val aabb = aabb ?: return
         runInsideBlocksPass(aabb, listOf(start to end), split = false)

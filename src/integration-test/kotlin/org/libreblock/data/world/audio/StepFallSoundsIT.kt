@@ -875,6 +875,117 @@ class StepFallSoundsIT {
         assertTrue(setup.sounds.isEmpty())
     }
 
+    fun `24 primed TNT reconstructs the previous vertical velocity`() {
+        val setup = setup(null)
+        val session = setup.session
+        session[0, 64, 0] = session.state("honey_block")
+        val level = Draws(ints = listOf(1, 1))
+        LevelEventTestUtil.setRandom(session, level)
+
+        val slow = session.spawn<Entity>("tnt", Vec3d(1.5, 64.5, 0.5))
+        slow.physics.velocity.put(Vec3d(0.0, -0.1, 0.0))
+        slow.visit()
+        assertEquals(slow.physics.velocity.y, -0.1)
+        assertTrue(level.log.isEmpty())
+
+        val fast = session.spawn<Entity>("tnt", Vec3d(1.5, 64.5, 0.5))
+        fast.physics.velocity.put(Vec3d(0.0, -0.5, 0.0))
+        fast.visit()
+        assertEquals(fast.physics.velocity.y, -0.1274, 1.0E-12)
+        assertEquals(level.log, listOf("int 5"))
+    }
+
+    fun `27 a legacy minecart push runs the push pass and its own end pass`() {
+        val setup = setup(null)
+        val session = setup.session
+        session[0, 64, 0] = session.state("bubble_column").withProperties(BlockProperties.BUBBLE_COLUMN_DRAG to false)
+        val cart = session.spawn<Entity>("minecart", Vec3d(0.3, 64.1, 0.5))
+        cart.physics.velocity.put(Vec3d(0.0, 0.0, 0.0))
+        cart.physics.pistonMove(Vec3d(0.1, 0.0, 0.0))
+        assertEquals(cart.physics.velocity.y, 0.2, 1.0E-12)
+    }
+
+    fun `27 an experimental minecart push runs only the push pass`() {
+        val setup = setup(null)
+        val session = setup.session
+        session.features += minecraft("minecart_improvements")
+        session[0, 64, 0] = session.state("bubble_column").withProperties(BlockProperties.BUBBLE_COLUMN_DRAG to false)
+        val cart = session.spawn<Entity>("minecart", Vec3d(0.3, 64.1, 0.5))
+        cart.physics.velocity.put(Vec3d(0.0, 0.0, 0.0))
+        cart.physics.pistonMove(Vec3d(0.1, 0.0, 0.0))
+        assertEquals(cart.physics.velocity.y, 0.1, 1.0E-12)
+    }
+
+    private fun Setup.pushed(name: String, position: Vec3d, vertical: Double, level: Draws = Draws(ints = listOf(1, 1, 1, 1))): Pair<Entity, Draws> {
+        LevelEventTestUtil.setRandom(session, level)
+        val entity = session.spawn<Entity>(name, position)
+        entity.physics.velocity.put(Vec3d(0.0, vertical, 0.0))
+        return entity to level
+    }
+
+    fun `27 a push only grazing the honey cell within the 0,00001 shrink does not slide`() {
+        val setup = setup(null)
+        setup.session[0, 64, 0] = setup.session.state("honey_block")
+        val (grazing, level) = setup.pushed("tnt", Vec3d(1.49 - 0.000005, 64.5, 0.5), -0.5)
+        grazing.physics.pistonMove(Vec3d(0.0, 0.0, 0.01))
+        assertEquals(grazing.physics.velocity.y, -0.5)
+        assertTrue(level.log.isEmpty())
+
+        val (inside, draws) = setup.pushed("tnt", Vec3d(1.48, 64.5, 0.5), -0.5)
+        inside.physics.pistonMove(Vec3d(0.0, 0.0, 0.01))
+        assertEquals(inside.physics.velocity.y, -0.1274, 1.0E-12)
+        assertEquals(draws.log, listOf("int 5"))
+    }
+
+    fun `27 a downward push adds its descent after honey resets the fall distance, and water zeroes it`() {
+        val setup = setup(null)
+        setup.session[0, 64, 0] = setup.session.state("honey_block")
+        val (tnt, level) = setup.pushed("tnt", Vec3d(1.48, 64.5, 0.5), -0.5)
+        tnt.physics.fallDistance = 3.0f
+        tnt.physics.pistonMove(Vec3d(0.0, -0.3, 0.0))
+        assertEquals(tnt.physics.velocity.y, -0.1274, 1.0E-12)
+        assertEquals(level.log, listOf("int 5"))
+        assertEquals(tnt.physics.fallDistance, 0.3f, 1.0E-5f)
+
+        setup.session[1, 64, 0] = setup.session.state("water")
+        val (wet, draws) = setup.pushed("tnt", Vec3d(1.48, 64.5, 0.5), -0.5)
+        wet.physics.fallDistance = 3.0f
+        wet.physics.pistonMove(Vec3d(0.0, -0.3, 0.0))
+        assertEquals(draws.log, listOf("int 5"))
+        assertEquals(wet.physics.fallDistance, 0.0f)
+    }
+
+    fun `27 a positive Z push meets an upward column before the honey beyond it`() {
+        for (name in listOf("tnt", "minecart", "experimental minecart")) {
+            for (column in listOf(false, true)) {
+                val setup = setup(null)
+                val session = setup.session
+                if (name.startsWith("experimental")) session.features += minecraft("minecart_improvements")
+                session[0, 64, 1] = session.state("honey_block")
+                if (column) session[0, 64, 0] = session.state("bubble_column").withProperties(BlockProperties.BUBBLE_COLUMN_DRAG to false)
+                val (entity, level) = setup.pushed(name.removePrefix("experimental "), Vec3d(0.5, 64.2, 0.55), -0.2)
+                entity.physics.pistonMove(Vec3d(0.0, 0.0, 0.01))
+                if (column) {
+                    assertTrue(entity.physics.velocity.y > -0.2, "$name velocity ${entity.physics.velocity.y}")
+                    assertTrue(level.log.isEmpty(), "$name draws ${level.log}")
+                } else {
+                    assertEquals(entity.physics.velocity.y, -0.1274, 1.0E-12, name)
+                    assertEquals(level.log.first(), "int 5", name)
+                }
+            }
+        }
+    }
+
+    fun `27 primed TNT sweeps a long fall past honey before drag`() {
+        val setup = setup(null)
+        setup.session[0, 64, 0] = setup.session.state("honey_block")
+        val (tnt, level) = setup.pushed("tnt", Vec3d(1.45, 65.5, 0.5), -2.6)
+        tnt.physics.tick()
+        assertTrue(tnt.physics.position.y + 0.98 < 64.0)
+        assertEquals(level.log, listOf("int 5"))
+        assertEquals(tnt.physics.velocity.y, -0.1274 * 0.98, 1.0E-12)
+    }
+
     fun `44 a bounce plays no local sound`() {
         val slime = setup("slime_block")
         val bouncing = slime.player(y = 64.5, onGround = false, velocity = Vec3d(0.0, -1.0, 0.0))
@@ -884,8 +995,13 @@ class StepFallSoundsIT {
         assertTrue(slime.level.log.isEmpty())
 
         val setup = setup("shelf_mushroom")
+        val seeds = Draws()
+        setup.session.world::soundSeeds.forceSet(seeds)
         val player = setup.player(y = 64.5, onGround = false, velocity = Vec3d(0.0, -1.0, 0.0))
-        repeat(3) { player.forceTick() }
+        player.forceTick()
+        assertTrue(player.physics.velocity.y > 0.0)
+        assertEquals(seeds.log, listOf("long"))
+        repeat(2) { player.forceTick() }
         assertTrue(setup.sounds.none { "bounce" in it })
         assertTrue(setup.level.log.isEmpty())
     }

@@ -14,6 +14,7 @@
 package org.libreblock.data.container
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.observer.map.MapObserver.Companion.observeMap
 import org.libreblock.data.container.creative.CreativeTestUtil
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
@@ -147,10 +148,25 @@ class PlayerSlotsPacketTest {
         assertNull(inventory.getInventoryItem(3))
     }
 
+    fun `set equipment applies repeated entries in packet order`() {
+        val session = session()
+        session.world.entities.add(7, null, session.player)
+        val writes = mutableListOf<String>()
+        session.inventory.items::slots.observeMap(this) { change ->
+            for ((slot, stack) in change.adds) if (slot == 36 || slot == 5) writes += "$slot ${stack.item.identifier.path}"
+        }
+        session.equipment(7, 0x80 to session.stack("stone"), 0x85 to session.stack("iron_helmet"), 0x00 to session.stack("dirt")).handle(session)
+        assertEquals(writes, listOf("36 stone", "5 iron_helmet", "36 dirt"))
+        assertStack(session.inventory.getInventoryItem(0), "dirt")
+        assertStack(session.inventory.getInventoryItem(39), "iron_helmet")
+    }
+
     fun `set equipment wire ids`() {
         val session = session()
+        session.world.entities.add(7, null, session.player)
         for ((id, slot) in EquipmentSlots.VALUES.withIndex()) {
-            assertEquals(session.equipment(1, id to null).equipment.keys, setOf(slot))
+            session.equipment(7, id to session.stack("stone", id + 1)).handle(session)
+            assertStack(session.inventory[slot], "stone", id + 1)
         }
         expectThrows(InvalidPacketDataError::class.java) { session.equipment(1, 0x08 to null) }
         expectThrows(InvalidPacketDataError::class.java) { session.equipment(1, 0x80 to null, 0x7F to null) }
@@ -313,6 +329,31 @@ class PlayerSlotsPacketTest {
         assertEquals(inventory.changes, changes)
         session.setSlot(0, 1, 5, session.stack("iron_helmet"))
         session.setSlot(0, 1, 45, session.stack("shield"))
+        assertEquals(inventory.changes, changes + 2)
+        session.setSlot(0, 1, 9, null)
+        session.setSlot(0, 1, 45, session.stack("shield"))
+        assertEquals(inventory.changes, changes + 4)
+        session.chest()
+        session.setSlot(1, 1, 27, null)
+        session.setSlot(1, 1, 0, null)
+        assertEquals(inventory.changes, changes + 5)
+    }
+
+    fun `a write from another thread during a chest set slot still counts`() {
+        val session = session()
+        val inventory = session.inventory
+        val chest = session.chest()
+        val changes = inventory.changes
+        var other: Thread? = null
+        inventory.items::slots.observeMap(this) {
+            if (other != null) return@observeMap
+            other = Thread { inventory.items[10] = session.stack("dirt") }.apply { start() }
+            Thread.sleep(100)
+        }
+        session.setSlot(1, 1, 27, session.stack("stone"))
+        other!!.join(5000)
+        assertStack(chest[27], "stone")
+        assertStack(inventory.items[10], "dirt")
         assertEquals(inventory.changes, changes + 2)
     }
 

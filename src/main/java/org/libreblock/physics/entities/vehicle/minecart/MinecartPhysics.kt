@@ -26,6 +26,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.physics.parts.EntityPushPhysics.pushBy
+import org.libreblock.physics.parts.InsideBlocksPhysics.applyInsideBlocksAtEnd
 import org.libreblock.tags.MinecraftTagTypes
 import kotlin.math.sqrt
 
@@ -123,6 +124,12 @@ class MinecartPhysics(entity: AbstractMinecart) : EntityPhysics<AbstractMinecart
             Shapes.ASCENDING_SOUTH -> rail + Directions.SOUTH
             else -> null
         }
+    }
+
+    override val pushPass get() = true
+
+    override fun moveEndEffects() {
+        if (!entity.experimental) applyInsideBlocksAtEnd()
     }
 
     override fun pistonStep(direction: Directions?, movement: Vec3d) {
