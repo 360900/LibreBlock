@@ -49,6 +49,15 @@ internal class ServerConnectorTest {
     }
 
     @Test
+    fun `the typed address keeps its connection id and query`() {
+        val typed = "my id@127.0.0.1:25566?x=a/b"
+        val connection = ServerConnector.connection(typed, false, 778)
+        assertEquals(typed, connection.serverAddress)
+        assertEquals("127.0.0.1", connection.address.hostname)
+        assertEquals(25566, connection.address.port)
+    }
+
+    @Test
     fun `quick play keeps the raw value`() {
         val connection = ServerConnector.connection("Example.com:25566", false, 778, quickPlay = true)
         assertEquals("Example.com:25566", connection.serverAddress)

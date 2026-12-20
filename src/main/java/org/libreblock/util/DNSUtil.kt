@@ -102,9 +102,20 @@ object DNSUtil {
     }
 
     /**
-     * Replaces invalid chars to avoid copy and paste issues (like spaces, ...)
+     * Trims spaces and quotes around the whole address and replaces invalid chars in the host
+     * to avoid copy and paste issues (like spaces, ...)
      */
     fun fixAddress(hostname: String): String {
+        val trimmed = hostname.trim { it.isWhitespace() || it == '"' || it == '\'' }
+        val queryStart = trimmed.lastIndexOf('?')
+        val address = if (queryStart >= 0) trimmed.substring(0, queryStart) else trimmed
+        val query = if (queryStart >= 0) trimmed.substring(queryStart) else ""
+        val idEnd = address.indexOf('@')
+        val id = if (idEnd >= 0) address.substring(0, idEnd + 1).replace("^(?i)((https|http)://)+".toRegex(), "") else ""
+        return id + cleanHost(if (idEnd >= 0) address.substring(idEnd + 1) else address) + query
+    }
+
+    private fun cleanHost(hostname: String): String {
         val cleaned = hostname
             .replace("(?i)\\s+|\"|'|((https|http)://)+|/".toRegex(), "")
             .replace(',', '.')

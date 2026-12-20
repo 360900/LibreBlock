@@ -109,6 +109,45 @@ internal class DNSUtilTest {
     }
 
     @Test
+    fun `address cleanup leaves the connection id and query typed text alone`() {
+        val typed = "my id@example.com?x=a/b"
+        assertEquals(typed, DNSUtil.fixAddress(typed))
+        assertEquals(
+            HandshakeAddress("example.com?x=a%2Fb&_id=my+id", 25565, 2),
+            AddressBuilder.typed(DNSUtil.fixAddress(typed), "example.com", 25565),
+        )
+        assertEquals(
+            HandshakeAddress("example.com?_id=team%2Fa", 25565, 2),
+            AddressBuilder.typed(DNSUtil.fixAddress("team/a@example.com"), "example.com", 25565),
+        )
+        assertEquals(
+            HandshakeAddress("example.com?x=a+b&_id=a%2Bb%2541", 25565, 2),
+            AddressBuilder.typed(DNSUtil.fixAddress("a+b%41@example.com?x=a b"), "example.com", 25565),
+        )
+    }
+
+    @Test
+    fun `leading spaces and quotes before the connection id are trimmed`() {
+        val typed = "  \"'https://my id@example.com:25566"
+        assertEquals("my id@example.com:25566", DNSUtil.fixAddress(typed))
+        assertEquals(
+            HandshakeAddress("example.com?_id=my+id", 25566, 2),
+            AddressBuilder.typed(DNSUtil.fixAddress(typed), "example.com", 25566),
+        )
+    }
+
+    @Test
+    fun `trailing spaces and quotes after the query are trimmed`() {
+        val typed = "my id@example.com?x=a \"'\t\n"
+        assertEquals("my id@example.com?x=a", DNSUtil.fixAddress(typed))
+        assertEquals(
+            HandshakeAddress("example.com?x=a&_id=my+id", 25565, 2),
+            AddressBuilder.typed(DNSUtil.fixAddress(typed), "example.com", 25565),
+        )
+        assertEquals("example.com?k=V", DNSUtil.fixAddress(" example.com?k=V' "))
+    }
+
+    @Test
     fun `literal IPv4 keeps the IP for connecting and carries the reported name`() {
         val resolved = DNSUtil.resolve("127.0.0.1").single()
         assertEquals("127.0.0.1", resolved.hostname)
