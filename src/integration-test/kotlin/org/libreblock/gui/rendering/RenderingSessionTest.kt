@@ -324,6 +324,27 @@ class RenderingSessionTest {
         }
     }
 
+    fun `F3 and U capture the cull frustum and F3, Shift and U clear it`() {
+        val context = RenderTestUtil.context
+        val input = context.input
+        val frustum = context.camera.frustum
+        DebugShortcuts(context).register()
+        try {
+            input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
+            input.simulate(KeyCodes.KEY_U, KeyChangeTypes.PRESS)
+            input.simulate(KeyCodes.KEY_U, KeyChangeTypes.RELEASE)
+            assertTrue(frustum.capturing)
+            input.simulate(KeyCodes.KEY_LEFT_SHIFT, KeyChangeTypes.PRESS)
+            input.simulate(KeyCodes.KEY_U, KeyChangeTypes.PRESS)
+            input.simulate(KeyCodes.KEY_U, KeyChangeTypes.RELEASE)
+            assertFalse(frustum.capturing)
+        } finally {
+            input.simulate(KeyCodes.KEY_LEFT_SHIFT, KeyChangeTypes.RELEASE)
+            input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
+            frustum.clearCapture()
+        }
+    }
+
     fun `a failed profiling archive is queued system speech`() {
         val session = RenderTestUtil.context.session!!
         val shortcuts = DebugShortcuts(RenderTestUtil.context)

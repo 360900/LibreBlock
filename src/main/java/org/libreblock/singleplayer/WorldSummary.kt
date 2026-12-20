@@ -35,6 +35,7 @@ data class WorldSummary(
     val hardcore: Boolean = false,
     val allowCommands: Boolean = false,
     val experimental: Boolean = false,
+    val dataPacks: List<String> = listOf("vanilla"),
     val fresh: Boolean = false,
 ) {
     enum class Kind { NORMAL, BROKEN, LINK }

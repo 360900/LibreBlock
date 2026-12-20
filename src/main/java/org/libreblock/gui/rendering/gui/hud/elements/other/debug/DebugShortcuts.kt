@@ -189,6 +189,10 @@ class DebugShortcuts(
             feedback("debug.reload_resourcepacks.message")
             PackService.reload(manual = true)
         }
+        chord("debug_capture_frustum", KeyCodes.KEY_U) {
+            val frustum = context.camera.frustum
+            if (context.input.isKeyDown(ModifierKeys.SHIFT)) frustum.clearCapture() else frustum.capture()
+        }
         chord("debug_version", KeyCodes.KEY_V) {
             with(DebugKeyBindings) { session.debugVersion(listOf("${RunConfiguration.APPLICATION_NAME} ${session.version.name} (protocol ${session.version.protocolId})")) }
         }

@@ -24,6 +24,7 @@ import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.camera.MatrixHandler
 import org.libreblock.gui.rendering.camera.WorldOffset
 import org.libreblock.test.ITUtil.allocate
+import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertSame
@@ -68,10 +69,11 @@ class FrustumTest {
         frustum.recalculate()
         assertTrue(frustum.capturing)
         assertSame(live, FRUSTUM[frustum])
+        val revision = frustum.revision
         frustum.clearCapture()
-        frustum.recalculate()
         assertFalse(frustum.capturing)
         assertNotSame(live, FRUSTUM[frustum])
+        assertEquals(frustum.revision, revision + 1)
     }
 
     fun `aabb without world offset`() {

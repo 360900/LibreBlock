@@ -162,6 +162,38 @@ class WorldGenSettingsTest {
         assertIs<WorldGenSettings.Result.NoOverworld>(WorldGenSettings.read(save))
     }
 
+    private fun vanillaDimension(type: String, settings: String, source: Map<String, Any>) = mapOf("type" to type, "generator" to mapOf("type" to "minecraft:noise", "settings" to settings, "biome_source" to source))
+
+    private val stable = mapOf(
+        "minecraft:overworld" to vanillaDimension("minecraft:overworld", "minecraft:overworld", mapOf("type" to "minecraft:multi_noise", "preset" to "minecraft:overworld")),
+        "minecraft:the_nether" to vanillaDimension("minecraft:the_nether", "minecraft:nether", mapOf("type" to "minecraft:multi_noise", "preset" to "minecraft:nether")),
+        "minecraft:the_end" to vanillaDimension("minecraft:the_end", "minecraft:end", mapOf("type" to "minecraft:the_end")),
+    )
+
+    private fun pack(name: String, file: String, json: String) {
+        val path = save.resolve("datapacks/$name/$file")
+        Files.createDirectories(path.parent)
+        Files.writeString(path, json)
+    }
+
+    @Test
+    fun `the open prompt judges the dimensions and data pack registries, not the enabled features`() {
+        level(mapOf("enabled_features" to listOf("minecraft:vanilla", "minecraft:trade_rebalance"), "DataPacks" to mapOf("Enabled" to listOf("vanilla", "file/extra"), "Disabled" to emptyList<String>())))
+        val summary = assertNotNull(WorldFiles.summary(null, "world", root, save, SymlinkAllowList.NONE))
+        assertEquals(listOf("vanilla", "file/extra"), summary.dataPacks)
+        val settings = WorldGenSettings(1L, dimensions = stable)
+        assertFalse(WorldGenSettings.experimental(save, settings, summary.dataPacks))
+        assertFalse(WorldGenSettings.experimental(save, null, summary.dataPacks))
+        assertTrue(WorldGenSettings.experimental(save, settings.copy(dimensions = stable + ("foo:bar" to dimension())), summary.dataPacks))
+        assertTrue(WorldGenSettings.experimental(save, settings.copy(dimensions = stable + ("minecraft:the_end" to dimension("minecraft:overworld"))), summary.dataPacks))
+        pack("other", "data/foo/worldgen/biome/a.json", "{}")
+        assertFalse(WorldGenSettings.experimental(save, settings, summary.dataPacks))
+        pack("extra", "data/foo/worldgen/biome/a.json", "{}")
+        assertTrue(WorldGenSettings.experimental(save, settings, summary.dataPacks))
+        assertTrue(WorldGenSettings.experimental(save, null, summary.dataPacks))
+        assertFalse(WorldGenSettings.experimental(save, settings, listOf("vanilla")))
+    }
+
     @Test
     fun `a valid file with defaults and legacy options`() {
         worldGen(mapOf("seed" to 1L, "legacy_custom_options" to "x", "dimensions" to mapOf("minecraft:overworld" to dimension(mapOf("height" to 384)))))

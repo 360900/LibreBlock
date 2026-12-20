@@ -47,6 +47,7 @@ class FrustumCulling(
 
     fun clearCapture() {
         captured = null
+        recalculate()
     }
 
     fun recalculate() {

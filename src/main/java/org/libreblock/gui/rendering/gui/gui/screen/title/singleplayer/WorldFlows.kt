@@ -221,13 +221,13 @@ class WorldFlows(private val list: SelectWorldScreen) {
                 }
                 WorldGenSettings.Result.Unreadable -> null
             }
-            experimental(level, world, lock, settings?.legacyCustomOptions != null)
+            experimental(level, world, lock, settings?.legacyCustomOptions != null, WorldGenSettings.experimental(store.saveFolder(world), settings, level.dataPacks))
         }
     }
 
-    /** Statement 41 step 8; the server loads the world's settings, so the client asks for worlds with legacy customized options or experimental features enabled. */
-    private fun experimental(level: WorldSummary, world: SingleplayerWorld, lock: WorldStore.Access, customized: Boolean) {
-        if (!customized && !level.experimental) return worldPack(level, world, lock)
+    /** The client asks for worlds with legacy customized options or [unstable] dimensions and data pack registries. */
+    private fun experimental(level: WorldSummary, world: SingleplayerWorld, lock: WorldStore.Access, customized: Boolean, unstable: Boolean) {
+        if (!customized && !unstable) return worldPack(level, world, lock)
         val suffix = if (customized) "customized" else "experimental"
         list.show(BackupConfirmScreen(gui, tr("selectWorld.backupQuestion.$suffix"), tr("selectWorld.backupWarning.$suffix"), onCancel = { cancel(lock) }) { backup, _ ->
             if (backup) backup(lock, level.folder) { worldPack(level, world, lock) } else worldPack(level, world, lock)

@@ -113,6 +113,7 @@ object WorldFiles {
         gameType = WorldSummary.GAME_TYPES.indexOf(world.gameMode.lowercase()).coerceAtLeast(0),
         hardcore = world.hardcore,
         allowCommands = world.allowCommands,
+        dataPacks = world.creation?.enabledPacks ?: listOf("vanilla"),
         fresh = true,
     )
 
@@ -233,6 +234,7 @@ object WorldFiles {
             hardcore = valid && hardcore!!.toInt() != 0,
             allowCommands = (data["allowCommands"] as? Number)?.let { it.toInt() != 0 } ?: (type == 1),
             experimental = WorldSummary.experimental(data["enabled_features"] as? List<*>),
+            dataPacks = ((data["DataPacks"] as? Map<*, *>)?.get("Enabled") as? List<*>)?.filterIsInstance<String>()?.ifEmpty { null } ?: listOf("vanilla"),
         )
     }
 

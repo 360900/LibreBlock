@@ -13,6 +13,7 @@
 
 package org.libreblock.singleplayer
 
+import org.libreblock.singleplayer.creation.CreationPacks
 import java.nio.file.Path
 
 /** The world generation settings of a 26.4 world, `data/minecraft/world_gen_settings.dat` (spec other/gaps-12 statement 14). */
@@ -65,6 +66,16 @@ data class WorldGenSettings(
                 parsed[id] = value
             }
             return WorldGenSettings(seed.toLong(), flag(data["generate_structures"], true), flag(data["bonus_chest"], false), legacy as String?, parsed)
+        }
+
+        /**
+         * Whether the dimensions of [settings] (null for the fresh fallback) with those of the [enabled] packs in [save]'s `datapacks` folder
+         * overriding them, or those packs' registry entries, are not stable; opening such a world asks first.
+         */
+        fun experimental(save: Path, settings: WorldGenSettings?, enabled: List<String>): Boolean {
+            val packs = CreationPacks(save.resolve(WorldRecreation.DATA_PACKS))
+            val dimensions = settings?.dimensions.orEmpty() + packs.dimensions(enabled)
+            return packs.unstable(enabled, dimensions.ifEmpty { null })
         }
 
         private fun flag(value: Any?, default: Boolean) = (value as? Number)?.let { it.toInt() != 0 } ?: default
