@@ -87,6 +87,26 @@ class PredictionIT {
         assertEquals(player.physics.position, Vec3d(0.5, 64.0, 0.5))
     }
 
+    fun `acknowledged state can move the player back after the chunk unloads`() {
+        val player = create()
+        val session = player.session
+        val world = session.world
+        val predictions = session.predictions
+        val block = BlockPosition(-1, 64, 0)
+        val start = player.physics.position
+        world[block] = stone(session)
+        predictions.predict { assertTrue(predictions.set(block, null)) }
+        player.forceTeleport(Vec3d(0.125, 64.0, 0.5))
+        world.chunks.unload(block.chunkPosition)
+
+        predictions.acknowledge(1)
+
+        assertNull(world.chunks[block.chunkPosition])
+        assertNull(predictions[block])
+        assertEquals(player.physics.position, start)
+        assertEquals(player.physics.oldPosition, start)
+    }
+
     fun `teleport after the prediction keeps the position`() {
         val player = create()
         val session = player.session

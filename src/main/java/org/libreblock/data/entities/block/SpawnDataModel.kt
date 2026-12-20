@@ -96,7 +96,9 @@ data class SpawnDataModel(
                 if (raw == null) return null
                 val range = when (raw) {
                     is Number -> raw.toInt().let { intArrayOf(it, it) }
+                    is ByteArray -> if (raw.size == 2) intArrayOf(raw[0].toInt(), raw[1].toInt()) else return null
                     is IntArray -> if (raw.size == 2) intArrayOf(raw[0], raw[1]) else return null
+                    is LongArray -> if (raw.size == 2) intArrayOf(raw[0].toInt(), raw[1].toInt()) else return null
                     is List<*> -> if (raw.size == 2 && raw.all { it is Number }) intArrayOf((raw[0] as Number).toInt(), (raw[1] as Number).toInt()) else return null
                     is Map<*, *> -> {
                         val min = (raw["min_inclusive"] as? Number)?.toInt() ?: return null

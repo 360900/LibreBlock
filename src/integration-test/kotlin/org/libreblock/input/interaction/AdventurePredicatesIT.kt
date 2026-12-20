@@ -576,6 +576,11 @@ class AdventurePredicatesIT {
         assertEquals(reversed["custom_spawn_rules"], emptyMap<String, Any>())
         val outOfBounds = load(listOf(0, 16))
         assertNull(outOfBounds["custom_spawn_rules"])
+
+        assertEquals(load(byteArrayOf(2, 2))["custom_spawn_rules"], mapOf("block_light_limit" to 2))
+        assertEquals(load(longArrayOf(2, 9))["custom_spawn_rules"], mapOf("block_light_limit" to listOf(2, 9)))
+        assertEquals(load(byteArrayOf(2))["custom_spawn_rules"], emptyMap<String, Any>())
+        assertNull(load(longArrayOf(0, 16))["custom_spawn_rules"])
     }
 
     fun `trial spawner entity reuse with custom rules`() {
