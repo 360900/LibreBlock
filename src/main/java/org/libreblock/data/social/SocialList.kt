@@ -92,11 +92,17 @@ object SocialList {
 
     fun sorted(entries: List<Entry>, sort: Sorts, draft: (UUID) -> Boolean = { false }) = entries.sortedWith(comparator(sort, draft))
 
-    /** Live join: clears the removed flag of a listed player, else appends it unsorted on the all tab or when muted or blocked and matching. Returns whether the list changed. */
-    fun join(entries: MutableList<Entry>, uuid: UUID, name: String, tab: Tabs, hidden: Boolean, query: String): Boolean {
-        entries.find { it.uuid == uuid }?.let { it.removed = false; return true }
-        if ((tab != Tabs.ALL && !hidden) || !matches(name, query)) return false
-        entries += Entry(uuid, name)
+    /**
+     * Live join: clears the removed flag of a player already in the tab's [source]; otherwise, on the all tab or when
+     * the player is muted or blocked, adds it to [source] and, when its name matches [query], appends it unsorted to
+     * [shown]. Returns whether either list changed.
+     */
+    fun join(source: MutableList<Entry>, shown: MutableList<Entry>, uuid: UUID, name: String, tab: Tabs, hidden: Boolean, query: String): Boolean {
+        (shown.find { it.uuid == uuid } ?: source.find { it.uuid == uuid })?.let { it.removed = false; return true }
+        if (tab != Tabs.ALL && !hidden) return false
+        val entry = Entry(uuid, name)
+        source += entry
+        if (matches(name, query)) shown += entry
         return true
     }
 
@@ -114,16 +120,16 @@ object SocialList {
         else -> null
     }
 
-    /** The empty state key: by tab when the source is empty, else no results when nothing matches. */
+    /** The empty state key: none while a row is shown, by tab when the source is empty, else no results. */
     fun emptyState(tab: Tabs, sourceEmpty: Boolean, shownEmpty: Boolean) = when {
+        !shownEmpty -> null
         sourceEmpty -> when (tab) {
             Tabs.ALL -> "gui.player_interactions.empty"
             Tabs.MUTED -> "gui.player_interactions.empty_muted"
             Tabs.BLOCKED -> "gui.player_interactions.empty_blocked"
         }
 
-        shownEmpty -> "gui.player_interactions.search.no_results"
-        else -> null
+        else -> "gui.player_interactions.search.no_results"
     }
 
     /** Status line key and its wrapper: blocked before muted. */

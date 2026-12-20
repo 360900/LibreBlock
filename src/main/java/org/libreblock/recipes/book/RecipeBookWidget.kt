@@ -245,8 +245,13 @@ class RecipeBookWidget(
         selectTab(type.tabs.indexOf(tabs[index]))
     }
 
-    /** Moves the selection by [delta] shown tabs without wrapping. */
-    fun moveShownTab(delta: Int) = selectShownTab(selectedShown() + delta)
+    /** Moves the selection by [delta] shown tabs without wrapping; false when no tab lies there. */
+    fun moveShownTab(delta: Int): Boolean {
+        val index = selectedShown() + delta
+        if (index !in tabs.indices) return false
+        selectShownTab(index)
+        return true
+    }
 
     /** Moves the selection by [delta] shown tabs, wrapping. */
     fun cycleShownTab(delta: Int) {

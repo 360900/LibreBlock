@@ -17,8 +17,10 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.assets.MemoryAssetsManager
+import org.libreblock.data.entities.entities.player.additional.AdditionalDataUpdate
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.social.SocialList
 import org.libreblock.data.social.SocialList.Tabs
 import org.libreblock.data.social.SocialManager
 import org.libreblock.data.text.BaseComponent
@@ -34,6 +36,7 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.system.base.texture.skin.SkinManager
 import org.libreblock.gui.rendering.system.base.texture.skin.vanilla.DefaultSkinProvider
+import org.libreblock.modding.event.events.TabListEntryChangeEvent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.util.system.SystemAPI
@@ -110,6 +113,22 @@ class SocialInteractionsLinksTest {
         return field.get(screen) as ChatComponent?
     }
 
+    private fun Fixture.join(uuid: UUID, name: String) {
+        SocialInteractionsScreen::class.java.getDeclaredMethod("update", TabListEntryChangeEvent::class.java).apply { isAccessible = true }
+            .invoke(screen, TabListEntryChangeEvent(session, mapOf(uuid to AdditionalDataUpdate(name = name))))
+    }
+
+    private fun Fixture.search(text: String) {
+        val box = SocialInteractionsScreen::class.java.getDeclaredField("search").apply { isAccessible = true }.get(screen)
+        box.javaClass.getMethod("setValue", String::class.java).invoke(box, text)
+        SocialInteractionsScreen::class.java.getDeclaredMethod("onSearch").apply { isAccessible = true }.invoke(screen)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun Fixture.rows() = (SocialInteractionsScreen::class.java.getDeclaredField("shown").apply { isAccessible = true }.get(screen) as List<SocialList.Entry>).map { it.name }
+
+    private fun Fixture.tab(tab: Tabs) = screen.widgets.filterIsInstance<TabButton>().single { it.tab == tab }.onMouseAction(Vec2f.EMPTY, MouseButtons.LEFT, MouseActions.PRESS, 1)
+
     private fun Fixture.allTexts() = screen.widgets.filterIsInstance<TextElement>()
 
     fun `blocked empty notice shows no blocking help link`() = withScreen {
@@ -134,5 +153,32 @@ class SocialInteractionsLinksTest {
         assertTrue(it.allTexts().none { text -> text.chatComponent.plain == link })
         assertTrue(it.allTexts().none { text -> hasClick(text.chatComponent) })
         assertTrue(it.recorder.urls.isEmpty())
+    }
+
+    fun `live joins filtered out by the search replace the empty notice with no results`() = withScreen {
+        it.tab(Tabs.ALL)
+        it.search("zz")
+        assertEquals(it.component("notice")?.plain, ScreenText.tr(it.renderer.context, "gui.player_interactions.empty").plain)
+        it.join(UUID(0, 11), "Player1")
+        assertEquals(it.rows(), emptyList<String>())
+        assertEquals(it.component("notice")?.plain, ScreenText.tr(it.renderer.context, "gui.player_interactions.search.no_results").plain)
+        it.join(UUID(0, 12), "zzPlayer")
+        it.join(UUID(0, 13), "Azz")
+        assertEquals(it.rows(), listOf("zzPlayer", "Azz"), "matching joins append in arrival order")
+        assertNull(it.component("notice"))
+    }
+
+    fun `a muted player joining the blocked tab is listed above the blocking footer`() = withScreen {
+        val uuid = UUID(0, 21)
+        val muted = it.session.social.manager.muted
+        muted += uuid
+        try {
+            it.join(uuid, "Player2")
+            assertEquals(it.rows(), listOf("Player2"))
+            assertNull(it.component("notice"))
+            assertEquals(it.component("footer")?.plain, ScreenText.tr(it.renderer.context, "gui.socialInteractions.blocking_hint").plain)
+        } finally {
+            muted -= uuid
+        }
     }
 }

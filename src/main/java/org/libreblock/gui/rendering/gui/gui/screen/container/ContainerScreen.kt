@@ -14,6 +14,9 @@
 package org.libreblock.gui.rendering.gui.gui.screen.container
 
 import org.libreblock.gui.rendering.gui.widgets.Composition
+import org.libreblock.gui.rendering.gui.widgets.FocusDirection
+import org.libreblock.gui.rendering.gui.widgets.Rect
+import org.libreblock.gui.rendering.gui.widgets.WidgetContainer
 import org.libreblock.gui.rendering.gui.widgets.WidgetKeys
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
@@ -889,13 +892,44 @@ abstract class ContainerScreen<C : Container>(
     /** Scrolls a list so that its keyboard-focused member [focused] is in view. */
     protected open fun reveal(focused: Any) = Unit
 
+    /**
+     * The widget an arrow [key] moves to from [focused] when its own list has no neighbour there, chosen by the same
+     * rules as widget arrow navigation: the nearest widget overlapping the focused widget's edge strip, else the one
+     * whose facing edge centre is closest beyond that strip. Null when none lies that way.
+     */
+    private fun spatialStep(focused: Any, key: KeyCodes): Any? {
+        val book = recipeBook ?: return null
+        val from = book.bounds(focused) ?: return null
+        val direction = when (key) {
+            KeyCodes.KEY_UP -> FocusDirection.UP
+            KeyCodes.KEY_DOWN -> FocusDirection.DOWN
+            KeyCodes.KEY_LEFT -> FocusDirection.LEFT
+            KeyCodes.KEY_RIGHT -> FocusDirection.RIGHT
+            else -> return null
+        }
+        val candidates = ArrayList<Pair<Any, Rect>>()
+        for (slot in container.slots) if (slot.active) candidates += slot to Rect(left + slot.x - 1, top + slot.y - 1, 18, 18)
+        for ((id, _) in tabOrder.available()) {
+            if (id is SlotSection || id == focused) continue
+            book.bounds(id)?.let { candidates += id to it }
+        }
+        val strip = from.borderStrip(direction)
+        candidates.filter { WidgetContainer.candidateQualifies(it.second, strip, direction) }
+            .minWithOrNull(compareBy(WidgetContainer.arrowComparator(direction)) { it.second })?.let { return it.first }
+        val (rx, ry) = strip.directionSideCenter(direction)
+        return candidates.filter { WidgetContainer.fallbackQualifies(it.second, rx, ry, direction) }
+            .minByOrNull { WidgetContainer.fallbackDistance(it.second, rx, ry, direction) }?.first
+    }
+
     /** Whether [id] has keyboard focus. */
     protected fun keyboardFocused(id: Any) = keyboardInput && tabOrder.focused == id
 
     private fun moveFocus(key: KeyCodes) {
         val focused = tabOrder.focused
         if (focused != null && focused !is MenuSlot) {
-            listStep(focused, key)?.let { tabOrder.focus(it) }
+            val next = listStep(focused, key) ?: spatialStep(focused, key) ?: return
+            tabOrder.focus(next)
+            recipeBook?.onFocusChanged(focused, next)
             return
         }
         val current = focused as? MenuSlot ?: run { tabOrder.focusFirst(); return }

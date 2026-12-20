@@ -231,19 +231,14 @@ interface WidgetContainer : WidgetNode {
             event.fromStrip ?: rect.borderStrip(d.opposite)
         }
         val others = children.filter { it !== current }
-        val primary = others.filter { candidateQualifies(it.rect, strip, d) }.sortedWith(arrowComparator(d))
+        val primary = others.filter { candidateQualifies(it.rect, strip, d) }.sortedWith(compareBy(arrowComparator(d)) { it.rect })
         val subEvent = FocusNavigationEvent.Arrow(d, strip)
         for (c in primary) {
             val path = c.nextFocusPath(subEvent)
             if (path != null) return FocusPath.Path(this, path)
         }
         val (rx, ry) = strip.directionSideCenter(d)
-        val fallback = others.filter { fallbackQualifies(it.rect, rx, ry, d) }.sortedBy { c ->
-            val (cx, cy) = c.rect.opposingEdgeCenter(d)
-            val dx = (cx - rx).toLong()
-            val dy = (cy - ry).toLong()
-            dx * dx + dy * dy
-        }
+        val fallback = others.filter { fallbackQualifies(it.rect, rx, ry, d) }.sortedBy { fallbackDistance(it.rect, rx, ry, d) }
         for (c in fallback) {
             val path = c.nextFocusPath(subEvent)
             if (path != null) return FocusPath.Path(this, path)
@@ -266,9 +261,7 @@ interface WidgetContainer : WidgetNode {
             }
         }
 
-        internal fun arrowComparator(d: FocusDirection): Comparator<WidgetNode> = Comparator { a, b ->
-            val ra = a.rect
-            val rb = b.rect
+        internal fun arrowComparator(d: FocusDirection): Comparator<Rect> = Comparator { ra, rb ->
             val primary = when (d) {
                 FocusDirection.DOWN -> ra.top.compareTo(rb.top)
                 FocusDirection.UP -> rb.bottomEdge.compareTo(ra.bottomEdge)
@@ -276,6 +269,14 @@ interface WidgetContainer : WidgetNode {
                 FocusDirection.LEFT -> rb.rightEdge.compareTo(ra.rightEdge)
             }
             if (primary != 0) primary else if (d.isVertical) ra.left.compareTo(rb.left) else ra.top.compareTo(rb.top)
+        }
+
+        /** Squared distance from the strip's far side centre ([rx], [ry]) to the facing edge centre of [c]. */
+        internal fun fallbackDistance(c: Rect, rx: Int, ry: Int, d: FocusDirection): Long {
+            val (cx, cy) = c.opposingEdgeCenter(d)
+            val dx = (cx - rx).toLong()
+            val dy = (cy - ry).toLong()
+            return dx * dx + dy * dy
         }
 
         internal fun fallbackQualifies(c: Rect, rx: Int, ry: Int, d: FocusDirection): Boolean {

@@ -86,17 +86,51 @@ class SocialListTest {
 
     @Test
     fun `live join and leave`() {
-        val entries = mutableListOf(Entry(a.uuid, "zoe", removed = true))
-        assertTrue(SocialList.join(entries, a.uuid, "zoe", Tabs.MUTED, hidden = false, query = "x"))
-        assertFalse(entries[0].removed)
-        assertTrue(SocialList.join(entries, d.uuid, "charlie", Tabs.ALL, hidden = false, query = "ch"))
-        assertFalse(SocialList.join(entries, b.uuid, "!bob", Tabs.ALL, hidden = false, query = "ch"))
-        assertFalse(SocialList.join(entries, e.uuid, "aaron", Tabs.MUTED, hidden = false, query = ""))
-        assertTrue(SocialList.join(entries, e.uuid, "aaron", Tabs.BLOCKED, hidden = true, query = ""))
-        assertEquals(listOf("zoe", "charlie", "aaron"), entries.map { it.name })
-        assertTrue(SocialList.leave(entries, d.uuid))
-        assertTrue(entries[1].removed)
-        assertFalse(SocialList.leave(entries, b.uuid))
+        val source = mutableListOf(Entry(a.uuid, "zoe", removed = true))
+        val shown = source.toMutableList()
+        assertTrue(SocialList.join(source, shown, a.uuid, "zoe", Tabs.MUTED, hidden = false, query = "x"))
+        assertFalse(shown[0].removed)
+        assertTrue(SocialList.join(source, shown, d.uuid, "charlie", Tabs.ALL, hidden = false, query = "ch"))
+        assertTrue(SocialList.join(source, shown, b.uuid, "!bob", Tabs.ALL, hidden = false, query = "ch"))
+        assertFalse(SocialList.join(source, shown, e.uuid, "aaron", Tabs.MUTED, hidden = false, query = ""))
+        assertTrue(SocialList.join(source, shown, e.uuid, "aaron", Tabs.BLOCKED, hidden = true, query = ""))
+        assertEquals(listOf("zoe", "charlie", "aaron"), shown.map { it.name })
+        assertEquals(listOf("zoe", "charlie", "!bob", "aaron"), source.map { it.name })
+        assertTrue(SocialList.leave(source, d.uuid))
+        assertTrue(shown[1].removed)
+        assertTrue(SocialList.leave(source, b.uuid))
+        assertFalse(SocialList.leave(source, c.uuid))
+    }
+
+    @Test
+    fun `a filtered-out join turns the empty tab notice into no results`() {
+        val source = mutableListOf<Entry>()
+        val shown = mutableListOf<Entry>()
+        assertEquals("gui.player_interactions.empty", SocialList.emptyState(Tabs.ALL, source.isEmpty(), shown.isEmpty()))
+        assertTrue(SocialList.join(source, shown, b.uuid, "!bob", Tabs.ALL, hidden = false, query = "ch"))
+        assertEquals(emptyList(), shown)
+        assertEquals("gui.player_interactions.search.no_results", SocialList.emptyState(Tabs.ALL, source.isEmpty(), shown.isEmpty()))
+        assertFalse(SocialList.join(source, shown, d.uuid, "charlie", Tabs.MUTED, hidden = false, query = "ch"))
+        assertEquals("gui.player_interactions.empty_muted", SocialList.emptyState(Tabs.MUTED, sourceEmpty = true, shownEmpty = true))
+    }
+
+    @Test
+    fun `matching joins append in arrival order without re-sorting`() {
+        val source = mutableListOf(Entry(d.uuid, "charlie"))
+        val shown = source.toMutableList()
+        assertTrue(SocialList.join(source, shown, a.uuid, "zoe", Tabs.ALL, hidden = false, query = ""))
+        assertTrue(SocialList.join(source, shown, e.uuid, "aaron", Tabs.ALL, hidden = false, query = ""))
+        assertEquals(listOf("charlie", "zoe", "aaron"), shown.map { it.name })
+        assertEquals(null, SocialList.emptyState(Tabs.ALL, source.isEmpty(), shown.isEmpty()))
+    }
+
+    @Test
+    fun `a muted-only player joining the blocked tab is listed`() {
+        val source = mutableListOf<Entry>()
+        val shown = mutableListOf<Entry>()
+        assertTrue(SocialList.join(source, shown, a.uuid, "zoe", Tabs.BLOCKED, hidden = true, query = ""))
+        assertEquals(listOf("zoe"), shown.map { it.name })
+        assertEquals(null, SocialList.emptyState(Tabs.BLOCKED, source.isEmpty(), shown.isEmpty()))
     }
 
     @Test
@@ -106,6 +140,8 @@ class SocialListTest {
         assertEquals("gui.player_interactions.empty_blocked", SocialList.emptyState(Tabs.BLOCKED, sourceEmpty = true, shownEmpty = true))
         assertEquals("gui.player_interactions.search.no_results", SocialList.emptyState(Tabs.ALL, sourceEmpty = false, shownEmpty = true))
         assertEquals(null, SocialList.emptyState(Tabs.ALL, sourceEmpty = false, shownEmpty = false))
+        assertEquals(null, SocialList.emptyState(Tabs.ALL, sourceEmpty = true, shownEmpty = false))
+        assertEquals(null, SocialList.emptyState(Tabs.BLOCKED, sourceEmpty = true, shownEmpty = false))
     }
 
     @Test

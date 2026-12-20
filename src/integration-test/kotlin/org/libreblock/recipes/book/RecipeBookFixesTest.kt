@@ -22,6 +22,7 @@ import org.libreblock.data.SoundCategories
 import org.libreblock.data.container.ContainerTestUtil
 import org.libreblock.data.container.creative.CreativeTestUtil
 import org.libreblock.data.container.stack.ItemComponents
+import org.libreblock.data.container.menu.MenuSlot
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.container.types.CraftingMenu
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -41,6 +42,8 @@ import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
+import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
+import org.libreblock.gui.rendering.gui.test.ScreenSpriteTestUtil
 import org.libreblock.gui.rendering.models.item.ItemRender
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
@@ -194,6 +197,34 @@ class RecipeBookFixesTest {
         assertEquals(widget.selected, RecipeBookTypes.CRAFTING.tabs.indexOf(RecipeBookCategories.CRAFTING_BUILDING_BLOCKS))
         keys(gui, KeyCodes.KEY_LEFT_SHIFT, false)
         keys(gui, KeyCodes.KEY_LEFT_CONTROL, false)
+    }
+    fun `up and down at the ends of the tab strip are left to focus navigation`() {
+        val s = createSession()
+        s.player.recipeBook.setOpen(RecipeBookTypes.CRAFTING, true)
+        s.player.recipeBook.add(listOf(Pair(RecipeBookTestUtil.entry(1, RecipeBookCategories.CRAFTING_EQUIPMENT), 0), Pair(RecipeBookTestUtil.entry(2, RecipeBookCategories.CRAFTING_BUILDING_BLOCKS), 0)), false)
+        val (screen, _) = openCrafting(s)
+        val panel = panel(screen)
+        val widget = panel.widget
+        screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
+        val strip = screen.tabOrder.focused!!
+        assertEquals(widget.selected, 0)
+        assertEquals(panel.position(strip), Pair(RecipeBookLayout.tabX(widget.panelX) - 2, RecipeBookLayout.tabY(widget.panelY, 0)))
+        assertFalse(panel.onKey(KeyCodes.KEY_UP, false))
+        screen.onKey(KeyCodes.KEY_UP, KeyChangeTypes.PRESS)
+        assertSame(screen.tabOrder.focused, strip, "nothing lies above the first tab")
+        assertEquals(widget.selected, 0)
+        repeat(widget.tabs.size - 1) { screen.onKey(KeyCodes.KEY_DOWN, KeyChangeTypes.PRESS) }
+        assertSame(screen.tabOrder.focused, strip)
+        val last = RecipeBookTypes.CRAFTING.tabs.indexOf(widget.tabs.last())
+        assertEquals(widget.selected, last)
+        assertFalse(panel.onKey(KeyCodes.KEY_DOWN, false))
+        screen.onKey(KeyCodes.KEY_DOWN, KeyChangeTypes.PRESS)
+        val below = screen.tabOrder.focused
+        assertTrue(below != null && below !== strip, "down at the last tab leaves the strip")
+        val tabBottom = RecipeBookLayout.tabY(widget.panelY, widget.tabs.lastIndex) + 27
+        val belowY = if (below is MenuSlot) screen.top + below.y - 1 else panel.position(below!!)!!.second
+        assertTrue(belowY >= tabBottom, "focus moved below the strip")
+        assertEquals(widget.selected, last)
     }
     fun `keyboard focuses and activates filter page and recipe buttons`() {
         val s = createSession()
@@ -352,6 +383,73 @@ class RecipeBookFixesTest {
         assertEquals(resolver.resolve(a).map { it?.item to it?.components }, first.map { it?.item to it?.components })
         assertNotEquals(resolver.resolve(b).map { it?.item to it?.components }, first.map { it?.item to it?.components })
     }
+    fun `a squeezed tab scales its icon with the sprite`() {
+        val s = createSession()
+        s.player.recipeBook.setOpen(RecipeBookTypes.CRAFTING, true)
+        s.player.recipeBook.add(listOf(Pair(RecipeBookTestUtil.entry(1), 0)), false)
+        val (screen, _) = openCrafting(s)
+        val panel = panel(screen)
+        val compass = s.registries.item[minecraft("compass")]!!
+        val previous = compass.model
+        val sizes = mutableListOf<Vec2f>()
+        compass.model = object : ItemRender {
+            override fun render(gui: GUIRenderer, offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?, size: Vec2f, stack: ItemStack, tints: RGBArray?) { sizes += Vec2f(size.x, size.y) }
+            override fun render(offset: Vec3f, consumer: BlockVertexConsumer, stack: ItemStack, tints: RGBArray?) = Unit
+        }
+        try {
+            panel.widget.tabSqueeze[0] = 7.5f
+            panel.element.draw(Vec2f.EMPTY, Sink(), null, Int.MIN_VALUE, Int.MIN_VALUE)
+        } finally {
+            compass.model = previous
+        }
+        assertEquals(sizes.single().y, sizes.single().x * 1.1f, 1.0e-4f)
+    }
+    fun `search box draws the text field sprite and keeps its shadowed hint while empty`() {
+        val s = createSession()
+        s.player.recipeBook.setOpen(RecipeBookTypes.CRAFTING, true)
+        val (screen, gui) = openCrafting(s)
+        ScreenSpriteTestUtil.load(s, gui, FIELD, HIGHLIGHTED)
+        val panel = panel(screen)
+        val widget = panel.widget
+        fun draw(mouseX: Int = Int.MIN_VALUE, mouseY: Int = Int.MIN_VALUE, keyboard: Boolean = false): RecordingGuiConsumer =
+            RecordingGuiConsumer().also { panel.element.draw(Vec2f.EMPTY, it, null, mouseX, mouseY, RecipeBookElement.Focus(keyboard = keyboard)) }
+        fun sprites(consumer: RecordingGuiConsumer) = ScreenSpriteTestUtil.drawn(gui, consumer, FIELD, HIGHLIGHTED).map { it.first }.distinct()
+        val idle = draw()
+        val frame = ScreenSpriteTestUtil.drawn(gui, idle, FIELD, HIGHLIGHTED)
+        assertEquals(frame.map { it.first }.distinct(), listOf(FIELD))
+        assertEquals(Pair(frame.minOf { it.second.start.x }, frame.minOf { it.second.start.y }), Pair(widget.panelX + 25.0f, widget.panelY + 13.0f))
+        assertEquals(Pair(frame.maxOf { it.second.end.x }, frame.maxOf { it.second.end.y }), Pair(widget.panelX + 106.0f, widget.panelY + 27.0f))
+        val hint = idle.chars.map { it.tint }.distinct()
+        assertEquals(hint.size, 2, "hint and its shadow")
+
+        val overX = widget.panelX + 30
+        val overY = widget.panelY + 18
+        assertEquals(sprites(draw(overX, overY)), listOf(HIGHLIGHTED), "hovered with the mouse")
+        assertEquals(sprites(draw(overX, overY, keyboard = true)), listOf(FIELD), "the mouse does not hover in keyboard mode")
+
+        widget.searchFocused = true
+        val editing = draw()
+        assertEquals(sprites(editing), listOf(HIGHLIGHTED))
+        assertEquals(editing.chars.map { it.tint }.distinct().filter { it in hint }.size, 2, "the empty field keeps its hint and shadow while editing")
+        widget.setSearch("a")
+        assertTrue(draw().chars.none { it.tint in hint }, "no hint once text is typed")
+    }
+    fun `search box without its sprites draws the plain frame`() {
+        val s = createSession()
+        s.player.recipeBook.setOpen(RecipeBookTypes.CRAFTING, true)
+        val (screen, _) = openCrafting(s)
+        val panel = panel(screen)
+        val events = mutableListOf<String>()
+        panel.element.draw(Vec2f.EMPTY, Sink(events), null, Int.MIN_VALUE, Int.MIN_VALUE)
+        fun framed(border: String) = events.zipWithNext().contains(Pair(border, "fill:000000FF"))
+        assertTrue(framed("fill:A0A0A0FF"), events.toString())
+        assertFalse(framed("fill:FFFFFFFF"), events.toString())
+        panel.widget.searchFocused = true
+        events.clear()
+        panel.element.draw(Vec2f.EMPTY, Sink(events), null, Int.MIN_VALUE, Int.MIN_VALUE)
+        assertTrue(framed("fill:FFFFFFFF"), events.toString())
+        assertFalse(framed("fill:A0A0A0FF"), events.toString())
+    }
     fun `wide panel draws after screen widgets and before the carried item`() {
         val s = createSession()
         s.player.recipeBook.setOpen(RecipeBookTypes.CRAFTING, true)
@@ -363,6 +461,10 @@ class RecipeBookFixesTest {
         val foreground = events.indexOf("fill:040506FF")
         val panel = events.indexOf("fill:000000FF")
         assertTrue(foreground >= 0 && panel > foreground, events.toString())
+    }
+    private companion object {
+        const val FIELD = "widget/text_field"
+        const val HIGHLIGHTED = "widget/text_field_highlighted"
     }
     private class OrderScreen(gui: GUIRenderer, menu: CraftingMenu) : ContainerScreen<CraftingMenu>(gui, menu, 176, 166) {
         val book = RecipeBookPanel(this, RecipeBookWidget.ToggleAnchor.CRAFTING, false)

@@ -30,7 +30,7 @@ class RecordingGuiConsumer : GuiVertexConsumer {
     override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?, glintUV: FloatArray?) = Unit
 
     override fun addQuad(startX: Float, startY: Float, endX: Float, endY: Float, texture: ShaderTexture, uvStartX: Float, uvStartY: Float, uvEndX: Float, uvEndY: Float, tint: RGBAColor, options: GUIVertexOptions?) {
-        quads += Quad(Vec2f(startX, startY), Vec2f(endX, endY), texture, Vec2f(uvStartX, uvStartY), tint)
+        quads += Quad(Vec2f(startX, startY), Vec2f(endX, endY), texture, Vec2f(uvStartX, uvStartY), tint, Vec2f(uvEndX, uvEndY))
     }
 
     override fun addQuad(start: Vec2f, end: Vec2f, tint: RGBAColor, options: GUIVertexOptions?) {
@@ -50,7 +50,7 @@ class RecordingGuiConsumer : GuiVertexConsumer {
         override fun toString() = "Char($start..$end, $tint)"
     }
 
-    class Quad(val start: Vec2f, val end: Vec2f, val texture: ShaderTexture?, val uvStart: Vec2f, val tint: RGBAColor) {
+    class Quad(val start: Vec2f, val end: Vec2f, val texture: ShaderTexture?, val uvStart: Vec2f, val tint: RGBAColor, val uvEnd: Vec2f = Vec2f.EMPTY) {
         override fun toString() = "Quad($start..$end, $tint)"
     }
 }

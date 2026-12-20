@@ -17,6 +17,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.container
 import de.bixilon.kutil.os.OSTypes
 import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.gui.rendering.gui.widgets.Composition
+import org.libreblock.gui.rendering.gui.widgets.Rect
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.options.OptionKeys
 import org.libreblock.data.container.menu.MenuSlot
@@ -155,6 +156,21 @@ class RecipeBookPanel(
         else -> null
     }
 
+    /** The absolute rectangle of one of the panel's stops, or null when [id] is not one. */
+    fun bounds(id: Any): Rect? {
+        val (x, y) = position(id) ?: return null
+        val (width, height) = when (id) {
+            STOP_TOGGLE -> Pair(20, 18)
+            STOP_TABS -> Pair(35, 27)
+            STOP_SEARCH -> Pair(81, 14)
+            STOP_FILTER -> Pair(26, 16)
+            STOP_GRID -> Pair(RecipeBookLayout.BUTTON, RecipeBookLayout.BUTTON)
+            STOP_OVERLAY -> Pair(24, 24)
+            else -> Pair(12, 17)
+        }
+        return Rect(x, y, width, height)
+    }
+
     /** Escape on this screen: true when the book took it (overlay closed or narrow book hidden). */
     fun escape(): Boolean {
         val overlay = widget.overlay
@@ -253,6 +269,7 @@ class RecipeBookPanel(
             grid = keyboard && focused === STOP_GRID,
             gridIndex = gridPosition,
             overlay = keyboard && focused === STOP_OVERLAY,
+            keyboard = keyboard,
         )
     }
 
@@ -344,8 +361,7 @@ class RecipeBookPanel(
                     if (widget.tabs.isNotEmpty()) widget.selectShownTab(minOf(Math.floorMod(digit - 1, 10), widget.tabs.size - 1))
                     return true
                 }
-            } else if (key == KeyCodes.KEY_UP || key == KeyCodes.KEY_DOWN) {
-                widget.moveShownTab(if (key == KeyCodes.KEY_UP) -1 else 1)
+            } else if ((key == KeyCodes.KEY_UP || key == KeyCodes.KEY_DOWN) && widget.moveShownTab(if (key == KeyCodes.KEY_UP) -1 else 1)) {
                 return true
             }
         }

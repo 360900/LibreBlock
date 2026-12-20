@@ -22,13 +22,16 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.screen.ScreenCanvas
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerEditBox
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerInput
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.EditBoxModel
 import org.libreblock.gui.rendering.gui.widgets.GlyphWidths
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.protocol.protocol.buffers.play.FurnaceRecipeDisplay
@@ -75,6 +78,7 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
         val grid: Boolean = false,
         val gridIndex: Int = 0,
         val overlay: Boolean = false,
+        val keyboard: Boolean = false,
     )
 
     private fun syncSearch() {
@@ -137,7 +141,7 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
         val hoverY = if (overlay != null) Int.MIN_VALUE else mouseY
         canvas.region(RecipeBookSprites.PANEL, 256, 256, 1, 1, panelX, panelY, RecipeBookLayout.WIDTH, RecipeBookLayout.HEIGHT)
         drawTabs(offset, consumer, options, canvas, hoverX, hoverY)
-        drawSearch(canvas)
+        drawSearch(canvas, hoverX, hoverY, focus.keyboard)
         drawFilter(canvas, hoverX, hoverY, focus.filter)
         drawPage(offset, consumer, options, canvas, hoverX, hoverY, focus)
         if (overlay != null) drawOverlay(canvas, overlay, mouseX, mouseY, focus)
@@ -158,18 +162,23 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
             for ((number, icon) in icons.withIndex()) {
                 val item = session.registries.item[minecraft(icon)] ?: continue
                 val iconX = x + shift + if (icons.size == 1) 9 else 3 + 11 * number
-                canvas.item(ItemStack(item), iconX.toFloat(), y + 13.5f + (5 - 13.5f) * scale)
+                canvas.item(ItemStack(item), iconX.toFloat(), y + 13.5f + (5 - 13.5f) * scale, heightScale = scale)
             }
         }
     }
 
-    private fun drawSearch(canvas: RecipeBookCanvas) {
+    private fun drawSearch(canvas: RecipeBookCanvas, mouseX: Int, mouseY: Int, keyboard: Boolean) {
         val x = panelX + 25
         val y = panelY + 13
-        canvas.fill(x - 1, y - 1, x + 82, y + 15, if (widget.searchFocused) 0xFFFFFFFF.toInt() else 0xFFA0A0A0.toInt())
-        canvas.fill(x, y, x + 81, y + 14, 0xFF000000.toInt())
         syncSearch()
-        if (widget.search.isEmpty()) canvas.text(session.language.forceTranslate(SEARCH_HINT).apply { setFallbackColor(ChatColors.GRAY) }.italic(), x + 4, y + 3, 0xFFA0A0A0.toInt(), false)
+        val sprite = searchBox.model.sprite(!keyboard && inside(mouseX, mouseY, x, y, 81, 14)).path
+        if (ScreenSprites[gui, sprite] != null) {
+            ScreenCanvas(gui, canvas.offset, canvas.consumer, canvas.options).sprite(sprite, x, y, 81, 14)
+        } else {
+            canvas.fill(x - 1, y - 1, x + 82, y + 15, if (sprite == EditBoxModel.TEXT_FIELD_HIGHLIGHTED.path) 0xFFFFFFFF.toInt() else 0xFFA0A0A0.toInt())
+            canvas.fill(x, y, x + 81, y + 14, 0xFF000000.toInt())
+        }
+        if (widget.search.isEmpty()) canvas.text(session.language.forceTranslate(SEARCH_HINT).apply { setFallbackColor(ChatColors.GRAY) }.italic(), x + 4, y + 3, 0xFFA0A0A0.toInt())
         searchBox.draw(canvas.hud, x, y, 0xFFFFFFFF.toInt())
     }
 

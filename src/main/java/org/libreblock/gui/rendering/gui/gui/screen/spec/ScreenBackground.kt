@@ -89,8 +89,8 @@ object ScreenBackground {
         tile(canvas, if (inWorld) ScreenSprites.IN_WORLD_MENU_BACKGROUND else ScreenSprites.MENU_BACKGROUND, 0, 0, canvas.width, canvas.height, ScreenSpec.MENU_TILE)
     }
 
-    /** Tiles a whole texture at [tile] by [tile] over the rectangle, cutting the last row and column. */
-    fun tile(canvas: HudCanvas, path: String, x: Int, y: Int, width: Int, height: Int, tile: Int, offsetX: Int = 0, offsetY: Int = 0) {
+    /** Tiles a whole texture at [tile] by [tileHeight] over the rectangle, cutting the last row and column. */
+    fun tile(canvas: HudCanvas, path: String, x: Int, y: Int, width: Int, height: Int, tile: Int, offsetX: Int = 0, offsetY: Int = 0, tileHeight: Int = tile) {
         val sprite = ScreenSprites[canvas.gui, path] ?: return
         var top = y + offsetY
         while (top < y + height) {
@@ -99,13 +99,13 @@ object ScreenBackground {
                 val x0 = maxOf(left, x)
                 val y0 = maxOf(top, y)
                 val x1 = minOf(left + tile, x + width)
-                val y1 = minOf(top + tile, y + height)
+                val y1 = minOf(top + tileHeight, y + height)
                 if (x1 > x0 && y1 > y0) {
-                    canvas.sprite(sprite, x0.toFloat(), y0.toFloat(), (x1 - x0).toFloat(), (y1 - y0).toFloat(), HudCanvas.WHITE, (x0 - left).toFloat() / tile, (y0 - top).toFloat() / tile, (x1 - left).toFloat() / tile, (y1 - top).toFloat() / tile)
+                    canvas.sprite(sprite, x0.toFloat(), y0.toFloat(), (x1 - x0).toFloat(), (y1 - y0).toFloat(), HudCanvas.WHITE, (x0 - left).toFloat() / tile, (y0 - top).toFloat() / tileHeight, (x1 - left).toFloat() / tile, (y1 - top).toFloat() / tileHeight)
                 }
                 left += tile
             }
-            top += tile
+            top += tileHeight
         }
     }
 

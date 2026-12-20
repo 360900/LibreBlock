@@ -35,6 +35,8 @@ import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageSettingsMenu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.TooltipButtonElement
@@ -118,6 +120,8 @@ class PlayerOptionsScreen(guiRenderer: GUIRenderer, private val entry: SocialLis
     override fun drawForeground(canvas: HudCanvas) {
         val title = text("gui.player_options.title")
         canvas.text(title, ScreenSpec.centeredLeft(width / 2, canvas.width(title)), ScreenSpec.HeaderFooter(width, height, HEADER, FOOTER).titleY)
+        ScreenBackground.tile(canvas, LanguageSettingsMenu.HEADER_IN_WORLD, 0, HEADER - SEPARATOR_HEIGHT, width, SEPARATOR_HEIGHT, ScreenSpec.MENU_TILE, tileHeight = SEPARATOR_HEIGHT)
+        ScreenBackground.tile(canvas, LanguageSettingsMenu.FOOTER_IN_WORLD, 0, height - FOOTER, width, SEPARATOR_HEIGHT, ScreenSpec.MENU_TILE, tileHeight = SEPARATOR_HEIGHT)
     }
 
     override fun onClose() {
@@ -192,6 +196,7 @@ class PlayerOptionsScreen(guiRenderer: GUIRenderer, private val entry: SocialLis
         const val HEADER = 21
         const val TOP_MARGIN = -2
         const val FOOTER = 33
+        const val SEPARATOR_HEIGHT = 2
         const val PORTRAIT_WIDTH = 110
         const val PORTRAIT_HEIGHT = 160
         const val SPACING = 10

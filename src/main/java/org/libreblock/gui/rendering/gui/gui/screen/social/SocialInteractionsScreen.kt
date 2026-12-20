@@ -67,7 +67,7 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val background
     private var tab = Tabs.ALL
     private var sort = SocialList.Sorts.PRESENCE
     private var query = ""
-    private var source: List<SocialList.Entry> = emptyList()
+    private var source: MutableList<SocialList.Entry> = mutableListOf()
     private var shown: MutableList<SocialList.Entry> = mutableListOf()
     private var rows: List<SocialEntryElement> = emptyList()
     private var scroll = 0
@@ -144,11 +144,11 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val background
         var changed = false
         for ((uuid, update) in event.entries) {
             if (update == null) {
-                changed = SocialList.leave(shown, uuid) or changed
+                changed = SocialList.leave(source, uuid) or changed
                 continue
             }
             val name = update.name ?: continue
-            changed = SocialList.join(shown, uuid, name, tab, manager.isMuted(uuid) || social.isAccountBlocked(uuid), query) or changed
+            changed = SocialList.join(source, shown, uuid, name, tab, manager.isMuted(uuid) || social.isAccountBlocked(uuid), query) or changed
         }
         if (changed) refresh()
     }
