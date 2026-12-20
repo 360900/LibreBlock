@@ -529,9 +529,30 @@ class MobTickGapsTest {
         val session = setup.session
         session.world.fill(BlockPosition(-3, 60, -3), BlockPosition(3, 62, 3), session.water())
         val cart = session.spawn<Entity>("minecart", Vec3d(0.5, 61.0, 0.5))
+        assertFalse(cart.hasBaseTick)
         cart.tick()
+        assertTrue(cart.physics.submersion[WaterFluid] > 0.0)
+        assertTrue(cart.physics.inWater)
+        assertFalse(cart.physics.firstTick)
         cart.tick()
         assertTrue(setup.particles.of("bubble").isEmpty())
+    }
+
+    fun `B text display in water runs no fluid update`() {
+        val setup = setup()
+        val session = setup.session
+        session.world.fill(BlockPosition(-3, 60, -3), BlockPosition(3, 62, 3), session.water())
+        val display = session.spawn<Entity>("text_display", Vec3d(0.5, 61.5, 0.5))
+        assertFalse(display.hasBaseTick)
+        display.tick()
+        display.tick()
+        assertTrue(display.physics.submersion.heights.isEmpty())
+        assertFalse(display.physics.inWater)
+        assertTrue(display.physics.firstTick)
+        assertTrue(setup.particles.of("bubble").isEmpty())
+
+        display.physics.submersion.tick()
+        assertTrue(display.physics.inWater)
     }
 
     fun `B primed tnt never splashes`() {
