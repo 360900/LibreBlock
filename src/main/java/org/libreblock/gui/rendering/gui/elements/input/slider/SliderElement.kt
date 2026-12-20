@@ -44,7 +44,7 @@ class SliderElement(
     private val min: Double,
     private val max: Double,
     initialValue: Double,
-    private val format: ((Double) -> String)? = null,
+    private val format: ((Double) -> Any)? = null,
     private val onChange: (Double) -> Unit
 ) : Element(guiRenderer), MouseCapturing, NarratableWidget {
     private val atlas get() = guiRenderer.atlas.getOrNull(ATLAS)
@@ -99,7 +99,7 @@ class SliderElement(
 
     private fun normalize(value: Double) = if (max == min) 0.0 else (value - min) / (max - min)
 
-    private fun getDisplayText(): String {
+    private fun getDisplayText(): Any {
         return format?.invoke(value) ?: "$label: ${value.roundToInt()}"
     }
 

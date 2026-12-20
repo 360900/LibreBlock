@@ -28,6 +28,7 @@ import org.libreblock.gui.narrator.NarrationOutput
 import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
+import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
@@ -45,7 +46,6 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.CheckboxLayout
-import org.libreblock.gui.rendering.gui.widgets.GlyphWidths
 import org.libreblock.gui.rendering.gui.widgets.WidgetSound
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
@@ -111,6 +111,8 @@ class DialogMessageElement(guiRenderer: GUIRenderer, private val message: ChatCo
     }
 
     override fun forceSilentApply() {
+        text.forceSilentApply()
+        _size = Vec2f(width, DialogLogic.messageHeight(text.lines))
         cacheUpToDate = false
     }
 
@@ -280,8 +282,8 @@ class DialogWarningButton(guiRenderer: GUIRenderer, private val tooltip: ChatCom
 
 /** A 17 × 17 checkbox followed by its label (spec ui/dialogs statement 22). */
 class DialogCheckbox(guiRenderer: GUIRenderer, private val content: ChatComponent, checked: Boolean, val color: RGBAColor? = null) : Element(guiRenderer), NarratableWidget {
-    private val layout = CheckboxLayout(content.plain, GlyphWidths { guiRenderer.context.font.default[it]?.advance ?: 0.0f })
-    private val label = DialogText(guiRenderer, TextComponent(layout.lines.joinToString("\n"), color = color), layout.width, DIALOG_TEXT, null)
+    private val label = DialogText(guiRenderer, ChatComponent.EMPTY, 1, color?.let { DIALOG_TEXT.copy(forcedColor = it) } ?: DIALOG_TEXT, null)
+    private var lines = 0
     private var hovered = false
         set(value) {
             field = value
@@ -297,18 +299,31 @@ class DialogCheckbox(guiRenderer: GUIRenderer, private val content: ChatComponen
     override fun narrate(output: NarrationOutput, focused: Boolean) = WidgetNarration.checkbox(output, content.plain, checked, true, focused)
 
     init {
-        _size = Vec2f(layout.width, layout.height)
+        reflow()
+    }
+
+    /** Wraps the original label again with the current fonts, keeping the checked state. */
+    private fun reflow() {
+        val font = guiRenderer.context.font
+        val width = CheckboxLayout.width(TextLayout.width(content, font))
+        val lines = TextLayout.clampLines(content, width.toFloat(), CheckboxLayout.MAX_LINES, font)
+        this.lines = lines.size
+        label.prefMaxSize = Vec2f(width.toFloat(), 1.0E9f)
+        label.text = BaseComponent(lines.flatMapIndexed { index, line -> if (index == 0) listOf(line) else listOf(TextComponent("\n"), line) })
+        label.forceSilentApply()
+        _size = Vec2f(width, CheckboxLayout.height(lines.size))
     }
 
     override fun forceSilentApply() {
+        reflow()
         cacheUpToDate = false
     }
 
-    private fun labelOffset() = Vec2f(BOX + GAP, (8 - label.size.y / 2).toInt())
+    private fun labelOffset() = Vec2f(CheckboxLayout.BOX + CheckboxLayout.GAP, CheckboxLayout.labelTop(lines))
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val name = (if (checked) "widget/checkbox_selected" else "widget/checkbox") + if (hovered) "_highlighted" else ""
-        DialogSprites[guiRenderer, name]?.let { AtlasImageElement(guiRenderer, it, Vec2f(BOX, BOX)).render(offset, consumer, options) }
+        DialogSprites[guiRenderer, name]?.let { AtlasImageElement(guiRenderer, it, Vec2f(CheckboxLayout.BOX, CheckboxLayout.BOX)).render(offset, consumer, options) }
         label.render(offset + labelOffset(), consumer, options)
     }
 
@@ -345,11 +360,6 @@ class DialogCheckbox(guiRenderer: GUIRenderer, private val content: ChatComponen
 
     override fun onClose() {
         onMouseLeave()
-    }
-
-    private companion object {
-        const val BOX = 17
-        const val GAP = 4
     }
 }
 

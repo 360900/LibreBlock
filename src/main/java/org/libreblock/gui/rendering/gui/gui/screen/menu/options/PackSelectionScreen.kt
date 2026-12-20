@@ -25,7 +25,6 @@ import org.libreblock.client.resourcepack.PackFolderWatcher
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
@@ -396,14 +395,7 @@ class PackSelectionScreen(guiRenderer: GUIRenderer, private val target: Target =
         fun clamped(text: ChatComponent, width: Int): ChatComponent = if (TextLayout.width(text, context.font) <= width) text else TextLayout.ellipsis(text, width.toFloat(), context.font)
 
         /** At most two wrapped lines, the last one shortened for a `...` in the style of the text (ui/widgets statement 85). */
-        fun lines(text: ChatComponent, width: Int): List<ChatComponent> {
-            val lines = TextLayout.split(text, width.toFloat(), context.font).map { it.text }
-            if (lines.size <= PackScreenSpec.DESCRIPTION_LINES) return lines
-            val last = lines[PackScreenSpec.DESCRIPTION_LINES - 1]
-            val ellipsis = TextLayout.pieces(text).firstOrNull()?.copy(message = TextLayout.ELLIPSIS) ?: TextComponent(TextLayout.ELLIPSIS)
-            val cut = TextLayout.prefix(last, TextLayout.widthF(last, context.font) - TextLayout.width(ellipsis, context.font), context.font)
-            return lines.subList(0, PackScreenSpec.DESCRIPTION_LINES - 1) + listOf<ChatComponent>(BaseComponent(cut, ellipsis))
-        }
+        fun lines(text: ChatComponent, width: Int): List<ChatComponent> = TextLayout.clampLines(text, width.toFloat(), PackScreenSpec.DESCRIPTION_LINES, context.font)
 
         private fun image(pack: Pack): DynamicImageElement? {
             val texture = icon(pack) ?: return null

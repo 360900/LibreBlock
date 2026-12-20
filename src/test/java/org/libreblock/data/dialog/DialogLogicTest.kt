@@ -15,6 +15,7 @@ package org.libreblock.data.dialog
 import org.junit.jupiter.api.Test
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -216,6 +217,13 @@ class DialogLogicTest {
         assertEquals(Pair(280, 5), DialogLogic.warningPosition(x, 6, 320, 240))
         assertEquals(Pair(200, 6), DialogLogic.warningPosition(200, 6, 320, 240))
         assertEquals(Pair(0, 5), DialogLogic.warningPosition(-1, 6, 30, 240))
+    }
+
+    @Test
+    fun `header and footer rows centre rounding half up`() {
+        assertEquals(7, ScreenSpec.alignY(DialogLogic.HEADER_HEIGHT, DialogLogic.WARNING_SIZE))
+        assertEquals(6, ScreenSpec.alignY(DialogLogic.WARNING_SIZE, DialogLogic.LINE_HEIGHT))
+        assertEquals(7, ScreenSpec.alignY(33, DialogLogic.BUTTON_HEIGHT))
     }
 
     @Test

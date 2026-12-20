@@ -38,6 +38,10 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
     @Volatile private var frozenParts: List<ChatComponent>? = null
     val parts: List<ChatComponent> get() = dynamic?.parts() ?: frozenParts ?: java.util.List.copyOf(_parts).also { frozenParts = it }
 
+    /** The style of a decoded root without text of its own, with an empty message; its children may override it. Null otherwise. */
+    var rootStyle: TextComponent? = null
+        private set
+
     constructor(parts: List<ChatComponent>) {
         _parts += parts
     }
@@ -50,6 +54,8 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
 
     constructor(translator: Translator? = null, parent: TextComponent? = null, json: Map<String, Any>, restricted: Boolean = false) {
         val style = style(json, parent, translator, restricted)
+        // a root without text of its own shows only through its children, so its style is kept apart
+        if (TextComponentDecoder.contentType(json) == "text" && (json["text", ""]?.nullCast<String>() ?: "").isEmpty()) rootStyle = style
         val extraData = json["extra"].toJsonList() ?: emptyList()
         fun extras(): List<ChatComponent> = extraData.map { ChatComponent.ofTree(it, translator, style, restricted) }
 
@@ -115,7 +121,7 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
             parts += part.copy()
         }
 
-        return BaseComponent(parts)
+        return BaseComponent(parts).also { it.rootStyle = rootStyle?.copy() as TextComponent? }
     }
 
     override val ansi: String
@@ -167,6 +173,7 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
         } else {
             for (part in _parts) part.setFallbackColor(color)
         }
+        rootStyle?.setFallbackColor(color)
         return this
     }
 
@@ -267,7 +274,7 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
         if (dynamic != null) return if (dynamic.initialized && parts.isEmpty()) null else this
         return when {
             parts.isEmpty() -> null
-            parts.size == 1 -> parts.first().trim()
+            parts.size == 1 -> parts.first().trim()?.let { if (overridesRoot(it)) (it as TextComponent).also { piece -> piece.root = rootStyle } else it }
             else -> {
                 val parts: MutableList<ChatComponent> = mutableListOf()
                 for (part in this.parts) {
@@ -276,9 +283,15 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
                 if (parts.isEmpty()) return null
                 if (parts.size == 1) parts.first()
                 if (this.parts.size == parts.size) return this
-                return BaseComponent(parts)
+                return BaseComponent(parts).also { it.rootStyle = rootStyle }
             }
         }
+    }
+
+    /** Whether [part], the only one left, is styled apart from the root, so unwrapping it must keep the root style on it. */
+    private fun overridesRoot(part: ChatComponent): Boolean {
+        val root = rootStyle ?: return false
+        return part is TextComponent && !part.sameStyle(root)
     }
 
     override fun iterator(): Iterator<ChatComponent> {

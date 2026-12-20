@@ -45,6 +45,9 @@ open class TextComponent(
     var raw: String? = null
     var rawParent: TextComponent? = null
 
+    /** The style of the decoded root this piece was the only child of, when the root had no text of its own and this piece overrides its style. */
+    var root: TextComponent? = null
+
     /** Shares the budget slot of the piece right before it in the same parts list, as a later part of one source piece */
     var continuation = false
 
@@ -181,7 +184,7 @@ open class TextComponent(
     }
 
     override fun copy(): ChatComponent {
-        return copy(message = message, formatting = formatting.copy()).also { it.raw = raw; it.rawParent = rawParent }
+        return copy(message = message, formatting = formatting.copy()).also { it.raw = raw; it.rawParent = rawParent; it.root = root }
     }
 
     override fun hashCode(): Int {

@@ -84,20 +84,28 @@ class CheckboxLayout(label: String, glyphs: GlyphWidths, maxWidth: Int? = null, 
     val tooltip: Any?
 
     init {
-        val natural = BOX + GAP + glyphs.width(label)
+        val natural = width(glyphs.width(label))
         width = minOf(natural, maxWidth ?: natural)
         val wrapped = TextWrap.wrap(label, width, glyphs).map { label.substring(it.begin, it.end) }
         lines = if (wrapped.size > MAX_LINES) listOf(wrapped[0], glyphs.ellipsize(wrapped[1], glyphs.width(wrapped[1]))) else wrapped
-        height = maxOf(BOX, GlyphWidths.LINE_HEIGHT * lines.size)
+        height = height(lines.size)
         this.tooltip = if (wrapped.size > MAX_LINES) tooltip else null
     }
 
-    fun labelPosition(x: Int, y: Int) = Pair(x + BOX + GAP, y + 8 - GlyphWidths.LINE_HEIGHT * lines.size / 2)
+    fun labelPosition(x: Int, y: Int) = Pair(x + BOX + GAP, y + labelTop(lines.size))
 
     companion object {
         const val BOX = 17
         const val GAP = 4
         const val MAX_LINES = 2
+
+        /** Natural width for a label [labelWidth] wide. */
+        fun width(labelWidth: Int) = BOX + GAP + labelWidth
+
+        fun height(lines: Int) = maxOf(BOX, GlyphWidths.LINE_HEIGHT * lines)
+
+        /** Label top below the checkbox top: 8 less half the label height, truncated. */
+        fun labelTop(lines: Int) = 8 - GlyphWidths.LINE_HEIGHT * lines / 2
 
         fun sprite(checked: Boolean, highlighted: Boolean) =
             minecraft((if (checked) "widget/checkbox_selected" else "widget/checkbox") + if (highlighted) "_highlighted" else "")
@@ -253,8 +261,23 @@ class CycleModel<T>(
         return true
     }
 
+    /** The value a forward press would select, from the list in force for [alt]. */
+    fun next(alt: Boolean): T {
+        val list = list(alt)
+        return list[Math.floorMod(index + 1, list.size)]
+    }
+
+    /** Takes [value] from outside, at its position in the default list or −1 when absent, as on creation; reports no change. */
+    fun select(value: T) {
+        if (value == this.value) return
+        index = values.indexOf(value)
+        this.value = value
+    }
+
+    private fun list(alt: Boolean) = if (alt && alternate != null) alternate else values
+
     private fun cycle(delta: Int, alt: Boolean) {
-        val list = if (alt && alternate != null) alternate else values
+        val list = list(alt)
         index = Math.floorMod(index + delta, list.size)
         value = list[index]
         onChange(value)

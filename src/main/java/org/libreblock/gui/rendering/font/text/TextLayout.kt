@@ -203,6 +203,24 @@ object TextLayout {
         return prefix
     }
 
+    /** The style of [text]'s root: its decoded root style, the piece itself (or the root it was unwrapped from), else its first styled piece. */
+    fun rootStyle(text: ChatComponent): TextComponent? = when (text) {
+        is BaseComponent -> text.rootStyle ?: pieces(text).firstOrNull()
+        is TextComponent -> text.root ?: text
+        else -> null
+    }
+
+    /** [text] wrapped at [width] into at most [maxLines] lines; when more are needed the last kept line is cut to end with `...` in the root style of [text]. */
+    fun clampLines(text: ChatComponent, width: Float, maxLines: Int, fonts: FontManager): List<ChatComponent> {
+        val lines = split(text, width, fonts).map { it.text }
+        if (lines.size <= maxLines) return lines
+        val last = lines[maxLines - 1]
+        val style = rootStyle(text)
+        val ellipsis = if (style == null) TextComponent(ELLIPSIS) else TextComponent(ELLIPSIS, style.color, style.formatting.copy(), style.font, style.clickEvent, style.hoverEvent, style.shadowColor, style.insertion)
+        val cut = prefix(last, widthF(last, fonts) - width(ellipsis, fonts), fonts)
+        return lines.subList(0, maxLines - 1) + listOf<ChatComponent>(BaseComponent(cut, ellipsis))
+    }
+
     fun split(text: ChatComponent, width: Float, fonts: FontManager): List<Line> = split(text, width) { piece, codePoint -> wrapAdvance(fonts, piece, codePoint) }
 
     fun split(text: ChatComponent, width: Float, glyphAdvance: (TextComponent, Int) -> Float): List<Line> {

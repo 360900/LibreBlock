@@ -47,6 +47,7 @@ import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.EscapeHandler
 import org.libreblock.gui.rendering.gui.gui.screen.ScreenCanvas
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.MouseCapturing
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
@@ -62,8 +63,21 @@ import org.libreblock.util.logging.LogMessageType
 
 /** A server-driven dialog: header with title and warning button, scrollable body, footer buttons (spec ui/dialogs statements 25 to 28). */
 class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: PlaySession? = guiRenderer.context.session) : Screen(guiRenderer), EscapeHandler, NarratableScreen {
-    private class Leaf(val element: Element, val x: Int, val y: Int)
-    private class Block(val width: Int, val height: Int, val leaves: List<Leaf>)
+    private class Leaf(val element: Element, var x: Int = 0, var y: Int = 0)
+
+    /** A body row; [measure] places its leaves again from their current sizes and gives the row's width and height. */
+    private class Block(val leaves: List<Leaf>, private val measure: (List<Leaf>) -> Pair<Int, Int>) {
+        var width = 0
+            private set
+        var height = 0
+            private set
+
+        fun update() {
+            val (width, height) = measure(leaves)
+            this.width = width
+            this.height = height
+        }
+    }
 
     private val title = TextElement(guiRenderer, dialog.title, background = null, properties = DIALOG_TEXT)
     private val warning = DialogWarningButton(guiRenderer, translate("menu.custom_screen_info.tooltip")) { DialogScreens.warn(guiRenderer, session) }
@@ -108,7 +122,7 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
 
     fun values() = DialogLogic.values(inputs.map { (key, value) -> key to value() })
 
-    private fun single(element: Element) = Block(element.size.x.toInt(), element.size.y.toInt(), listOf(Leaf(element, 0, 0)))
+    private fun single(element: Element) = Block(listOf(Leaf(element))) { Pair(element.size.x.toInt(), element.size.y.toInt()) }
 
     private fun message(message: DialogBody.PlainMessage) = DialogMessageElement(guiRenderer, message.contents, message.width) { click(it) }
 
@@ -134,9 +148,13 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
         }
         val item = DialogItemElement(guiRenderer, stack, body.width, body.height, body.showDecorations, body.showTooltip)
         val description = body.description?.let { message(it) } ?: return single(item)
-        val descriptionHeight = description.size.y.toInt()
-        val height = maxOf(body.height, descriptionHeight)
-        return Block(body.width + ITEM_SPACING + description.width, height, listOf(Leaf(item, 0, (height - body.height) / 2), Leaf(description, body.width + ITEM_SPACING, (height - descriptionHeight) / 2)))
+        return Block(listOf(Leaf(item), Leaf(description, body.width + ITEM_SPACING))) { (itemLeaf, descriptionLeaf) ->
+            val descriptionHeight = description.size.y.toInt()
+            val height = maxOf(body.height, descriptionHeight)
+            itemLeaf.y = (height - body.height) / 2
+            descriptionLeaf.y = (height - descriptionHeight) / 2
+            Pair(body.width + ITEM_SPACING + description.width, height)
+        }
     }
 
     private fun input(input: DialogInput): Block = when (val control = input.control) {
@@ -149,7 +167,7 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
             if (!control.labelVisible) single(box) else {
                 val label = DialogText(guiRenderer, control.label, Int.MAX_VALUE / 2, DIALOG_TEXT, null)
                 val labelHeight = DialogLogic.LINE_HEIGHT + LABEL_SPACING
-                Block(maxOf(label.size.x.toInt(), control.width), labelHeight + height, listOf(Leaf(label, 0, 0), Leaf(box, 0, labelHeight)))
+                Block(listOf(Leaf(label), Leaf(box, 0, labelHeight))) { Pair(maxOf(label.size.x.toInt(), control.width), labelHeight + height) }
             }
         }
 
@@ -167,7 +185,7 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
 
         is DialogInputControl.NumberRange -> {
             val initial = DialogLogic.rangePosition(control, DialogLogic.rangeInitial(control)).toDouble()
-            val slider = SliderElement(guiRenderer, "", 0.0, 1.0, initial, { translate(control.labelFormat, control.label, DialogLogic.formatRange(DialogLogic.rangeValue(control, it))).plain }) {}
+            val slider = SliderElement(guiRenderer, "", 0.0, 1.0, initial, { translate(control.labelFormat, control.label, DialogLogic.formatRange(DialogLogic.rangeValue(control, it))) }) {}
             slider.size = Vec2f(control.width, DialogLogic.BUTTON_HEIGHT)
             inputs += input.key to { DialogLogic.numberValue(DialogLogic.rangeValue(control, slider.value)) }
             single(slider)
@@ -187,7 +205,7 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
             else -> return null
         }
         val grid = DialogLogic.grid(buttons.map { it.width }, columns)
-        return Block(grid.width, grid.height, buttons.mapIndexed { index, button -> Leaf(button(button), grid.positions[index].first, grid.positions[index].second) })
+        return Block(buttons.mapIndexed { index, button -> Leaf(button(button), grid.positions[index].first, grid.positions[index].second) }) { Pair(grid.width, grid.height) }
     }
 
     private fun footer(): List<Element> = when (val type = dialog.type) {
@@ -216,9 +234,13 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
         super.forceSilentApply()
         val width = size.x.toInt()
         val height = size.y.toInt()
+        // fonts may have changed: text is wrapped and measured again from the original labels
+        title.forceSilentApply()
+        for (element in body) if (element is DialogCheckbox || element is DialogMessageElement || element is DialogText) element.forceSilentApply()
+        for (block in blocks) block.update()
         val (titleX, warningX) = DialogLogic.header(width, title.size.x.toInt())
-        val rowY = (DialogLogic.HEADER_HEIGHT - DialogLogic.WARNING_SIZE) / 2
-        positions[title] = Vec2f(titleX, rowY + (DialogLogic.WARNING_SIZE - DialogLogic.LINE_HEIGHT) / 2)
+        val rowY = ScreenSpec.alignY(DialogLogic.HEADER_HEIGHT, DialogLogic.WARNING_SIZE)
+        positions[title] = Vec2f(titleX, rowY + ScreenSpec.alignY(DialogLogic.WARNING_SIZE, DialogLogic.LINE_HEIGHT))
         val (x, y) = DialogLogic.warningPosition(warningX, rowY, width, height)
         positions[warning] = Vec2f(x, y)
 
@@ -236,12 +258,13 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
 
         val spacing = if (dialog.type is DialogType.Notice || dialog.type is DialogType.Confirmation) DialogLogic.FOOTER_SPACING else 0
         var left = (width - (footer.sumOf { it.size.x.toInt() } + spacing * (footer.size - 1))) / 2
-        val footerY = height - footerHeight + (footerHeight - DialogLogic.BUTTON_HEIGHT) / 2
+        val footerY = height - footerHeight + ScreenSpec.alignY(footerHeight, DialogLogic.BUTTON_HEIGHT)
         for (button in footer) {
             positions[button] = Vec2f(left, footerY)
             left += button.size.x.toInt() + spacing
         }
         cacheUpToDate = false
+        refreshHover()
     }
 
     private fun position(element: Element): Vec2f {
@@ -308,6 +331,7 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
         if (keyboard && element in body) {
             val top = positions[element]?.y?.toInt() ?: 0
             scroll = DialogLogic.scrollTo(scroll, top, top + element.size.y.toInt(), layout.view, layout.maxScroll)
+            refreshHover()
         }
         cacheUpToDate = false
     }
@@ -325,6 +349,7 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
         grab = null
     }
 
+    /** The pointer stays still while the content under it moves: hover and text hover follow the content. */
     private fun refreshHover() {
         val (position, absolute) = mouse ?: return
         val hit = at(position)
@@ -332,6 +357,8 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
             hovered?.onMouseLeave()
             hovered = hit?.first
             hit?.let { it.first.onMouseEnter(it.second, absolute) }
+        } else {
+            hit?.let { it.first.onMouseMove(it.second, absolute) }
         }
     }
 

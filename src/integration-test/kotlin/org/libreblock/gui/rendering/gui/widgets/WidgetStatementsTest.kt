@@ -19,8 +19,13 @@ import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.FormattingCodes
+import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.world.audio.AbstractAudioPlayer
+import org.libreblock.gui.rendering.font.text.TextLayout
+import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogCheckbox
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
@@ -84,5 +89,16 @@ class WidgetStatementsTest {
         checkbox.onClose()
         renderer.updateCursor()
         assertEquals(renderer.context.window.cursorShape, CursorShapes.ARROW)
+    }
+
+    fun `checkbox label keeps its style over at most two lines`() {
+        val renderer = GuiRenderTestUtil.create(createSession())
+        val checkbox = DialogCheckbox(renderer, BaseComponent(TextComponent("a\nb", color = ChatColors.RED).bold(), TextComponent("\nc")), false)
+        val label = (checkbox.javaClass.getDeclaredField("label").apply { isAccessible = true }.get(checkbox) as TextElement).chatComponent
+        val pieces = TextLayout.pieces(label).filter { it.message.isNotBlank() }
+        val text = pieces.joinToString("") { it.message }
+        assertTrue(text.startsWith("a") && text.endsWith(TextLayout.ELLIPSIS) && "c" !in text, text)
+        assertTrue(pieces.all { it.color == ChatColors.RED && FormattingCodes.BOLD in it.formatting })
+        assertEquals(checkbox.size.y, 18.0f)
     }
 }
