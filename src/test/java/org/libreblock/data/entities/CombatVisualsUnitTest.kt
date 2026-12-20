@@ -199,15 +199,11 @@ class CombatVisualsUnitTest {
 
     @Test
     fun `item break particle rotation convention`() {
-        val velocity = EntityAngles.rotateY(EntityAngles.rotateX(Vec3d(0.0, 0.15, 0.0), -90.0f), -0.0f)
-        assertEquals(velocity.x, 0.0, 1.0E-6)
-        assertEquals(velocity.y, 0.0, 1.0E-6)
-        assertEquals(velocity.z, 0.15, 1.0E-6)
+        val velocity = EntityAngles.rotateItemParticle(Vec3d(0.0, 0.15, 0.0), 90.0f, 0.0f)
+        assertEquals(Vec3d(0.0, 0.0, 0.15), velocity)
 
-        val offset = EntityAngles.rotateY(EntityAngles.rotateX(Vec3d(0.0, -0.6, 0.6), -90.0f), -0.0f)
-        assertEquals(offset.x, 0.0, 1.0E-6)
-        assertEquals(offset.y, -0.6, 1.0E-6)
-        assertEquals(offset.z, -0.6, 1.0E-6)
+        val offset = EntityAngles.rotateItemParticle(Vec3d(0.0, -0.6, 0.6), 90.0f, 0.0f)
+        assertEquals(Vec3d(0.0, -0.6, -0.6), offset)
     }
 
     @Test

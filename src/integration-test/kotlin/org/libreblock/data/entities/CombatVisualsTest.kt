@@ -356,11 +356,11 @@ class CombatVisualsTest {
         assertEquals(particles.spawns.size, 5)
         val first = particles.spawns[0]
         assertEquals(first.type, minecraft("item"))
-        assertEquals(first.position.x, 0.0, 1.0E-5)
+        assertEquals(first.position.x, 0.0)
         assertEquals(first.position.y, 65.02, 1.0E-4)
-        assertEquals(first.position.z, -0.6, 1.0E-5)
-        assertEquals(first.velocity.x, 0.0, 1.0E-5)
-        assertEquals(first.velocity.y, 0.05, 1.0E-5)
+        assertEquals(first.position.z, -0.6)
+        assertEquals(first.velocity.x, 0.0)
+        assertEquals(first.velocity.y, 0.05)
         assertEquals(first.velocity.z, 0.15, 1.0E-5)
     }
 

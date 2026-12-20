@@ -534,7 +534,8 @@ class MobClientTicksTest {
         panda.tick()
         assertFalse(panda.isSneezing)
         assertEquals(panda.sneezeTimer, 0)
-        assertEquals(recorder.spawns.count { it.type == minecraft("sneeze") }, 1)
+        val sneeze = recorder.spawns.single { it.type == minecraft("sneeze") }
+        assertEquals(sneeze.position.y, panda.physics.eyeY - 0.1)
     }
 
     fun `panda sit and sneeze trackers`() {
@@ -672,6 +673,21 @@ class MobClientTicksTest {
         assertEquals(spawns.size, 8)
         val angle = -57.29578f * VanillaMath.DEGREES_TO_RADIANS
         for (spawn in spawns) assertVec(spawn.position, VanillaMath.sin(angle) / 2.0, 0.0, VanillaMath.cos(angle) / 2.0, 0.0)
+    }
+
+    fun `fox eat particles at right angles use pinned table values`() {
+        val (session, recorder) = session()
+        val fox = spawn<Fox>(session, "fox")
+        fox.forceRotate(EntityRotation(90.0f, 90.0f))
+        fox.equipment[EquipmentSlots.MAIN_HAND] = ItemStack(session.registries.item[minecraft("stone")]!!)
+        fox.random = Fixed()
+        assertTrue(fox.handleEvent(45))
+        val spawns = recorder.spawns.filter { it.type == minecraft("item") }
+        assertEquals(spawns.size, 8)
+        for (spawn in spawns) {
+            assertEquals(spawn.position, Vec3d.EMPTY)
+            assertEquals(spawn.velocity, Vec3d(-(0.5 * 0.1 + 0.1), 0.05, 0.0))
+        }
     }
 
     fun `fox interest and crouch trackers`() {

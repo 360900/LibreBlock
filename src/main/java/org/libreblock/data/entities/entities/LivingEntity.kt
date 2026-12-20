@@ -546,8 +546,8 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
             var velocity = Vec3d((random.nextFloat() - 0.5) * 0.1, random.nextFloat() * 0.1 + 0.1, 0.0)
             val y = -random.nextFloat() * 0.6 - 0.3
             var offset = Vec3d((random.nextFloat() - 0.5) * 0.3, y, 0.6)
-            velocity = EntityAngles.rotateY(EntityAngles.rotateX(velocity, -pitch), -yaw)
-            offset = EntityAngles.rotateY(EntityAngles.rotateX(offset, -pitch), -yaw)
+            velocity = EntityAngles.rotateItemParticle(velocity, pitch, yaw)
+            offset = EntityAngles.rotateItemParticle(offset, pitch, yaw)
             particle(EntityEffects.ITEM, Vec3d(position.x, eye, position.z) + offset, velocity.plus(y = 0.05), data)
         }
     }

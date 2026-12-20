@@ -127,7 +127,7 @@ class Panda(session: PlaySession, entityType: EntityType, data: EntityData, posi
         val offset = (dimensions.x + 1.0f) * 0.5f
         val yaw = bodyYaw * VanillaMath.DEGREES_TO_RADIANS
         val velocity = physics.velocity
-        particle(SNEEZE, Vec3d(position.x - offset * VanillaMath.sin(yaw), position.y + eyeHeight - 0.1f, position.z + offset * VanillaMath.cos(yaw)), Vec3d(velocity.x, 0.0, velocity.z))
+        particle(SNEEZE, Vec3d(position.x - offset * VanillaMath.sin(yaw), position.y + eyeHeight - 0.1, position.z + offset * VanillaMath.cos(yaw)), Vec3d(velocity.x, 0.0, velocity.z))
         entitySound(SNEEZE_SOUND, 1.0f, 1.0f)
         val area = physics.aabb?.grow(SNEEZE_RADIUS) ?: return
         for (entity in session.world.entities) {

@@ -28,6 +28,7 @@ import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.item.behavior.ItemBehaviorHelpers
 import org.libreblock.physics.VanillaMath
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
@@ -44,10 +45,10 @@ class Fox(session: PlaySession, entityType: EntityType, data: EntityData, positi
                 val position = physics.position
                 val pitch = physics.rotation.pitch
                 val yaw = physics.rotation.yaw
-                val look = EntityEffects.viewVector(pitch, yaw)
+                val look = ItemBehaviorHelpers.viewVector(pitch, yaw)
                 repeat(8) {
                     var velocity = Vec3d((random.nextFloat() - 0.5) * 0.1, random.nextFloat() * 0.1 + 0.1, 0.0)
-                    velocity = EntityAngles.rotateY(EntityAngles.rotateX(velocity, -pitch), -yaw)
+                    velocity = EntityAngles.rotateItemParticle(velocity, pitch, yaw)
                     particle(EntityEffects.ITEM, Vec3d(position.x + look.x / 2.0, position.y, position.z + look.z / 2.0), velocity.plus(y = 0.05), data)
                 }
             }

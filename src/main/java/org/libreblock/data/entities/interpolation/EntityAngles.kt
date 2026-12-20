@@ -15,6 +15,7 @@ package org.libreblock.data.entities.interpolation
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.physics.VanillaMath
+import org.libreblock.util.math.SineTable
 
 /** Angle arithmetic of entity/client-entities, Notation. */
 object EntityAngles {
@@ -57,20 +58,31 @@ object EntityAngles {
     private fun rad(degrees: Float) = degrees * (Math.PI.toFloat() / 180.0f)
 
     fun rotateX(vector: Vec3d, degrees: Float): Vec3d {
-        val cos = VanillaMath.cos(rad(degrees)).toDouble()
-        val sin = VanillaMath.sin(rad(degrees)).toDouble()
-        return Vec3d(vector.x, vector.y * cos + vector.z * sin, vector.z * cos - vector.y * sin)
+        val angle = rad(degrees)
+        return rotateX(vector, VanillaMath.cos(angle).toDouble(), VanillaMath.sin(angle).toDouble())
     }
 
+    private fun rotateX(vector: Vec3d, cos: Double, sin: Double) =
+        Vec3d(vector.x, vector.y * cos + vector.z * sin, vector.z * cos - vector.y * sin)
+
     fun rotateY(vector: Vec3d, degrees: Float): Vec3d {
-        val cos = VanillaMath.cos(rad(degrees)).toDouble()
-        val sin = VanillaMath.sin(rad(degrees)).toDouble()
-        return Vec3d(vector.x * cos + vector.z * sin, vector.y, vector.z * cos - vector.x * sin)
+        val angle = rad(degrees)
+        return rotateY(vector, VanillaMath.cos(angle).toDouble(), VanillaMath.sin(angle).toDouble())
     }
+
+    private fun rotateY(vector: Vec3d, cos: Double, sin: Double) =
+        Vec3d(vector.x * cos + vector.z * sin, vector.y, vector.z * cos - vector.x * sin)
 
     fun rotateZ(vector: Vec3d, degrees: Float): Vec3d {
         val cos = VanillaMath.cos(rad(degrees)).toDouble()
         val sin = VanillaMath.sin(rad(degrees)).toDouble()
         return Vec3d(vector.x * cos + vector.y * sin, vector.y * cos - vector.x * sin, vector.z)
+    }
+
+    fun rotateItemParticle(vector: Vec3d, pitch: Float, yaw: Float): Vec3d {
+        val pitchRadians = rad(-pitch).toDouble()
+        val yawRadians = rad(-yaw).toDouble()
+        val pitched = rotateX(vector, SineTable.cos(pitchRadians).toDouble(), SineTable.sin(pitchRadians).toDouble())
+        return rotateY(pitched, SineTable.cos(yawRadians).toDouble(), SineTable.sin(yawRadians).toDouble())
     }
 }
