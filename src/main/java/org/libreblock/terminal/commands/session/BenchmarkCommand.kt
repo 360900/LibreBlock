@@ -14,6 +14,8 @@
 package org.libreblock.terminal.commands.session
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
+import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
 import de.bixilon.kutil.math.MathConstants.PIf
 import de.bixilon.kutil.math.Trigonometry.sin
 import org.libreblock.commands.nodes.ArgumentNode
@@ -29,7 +31,6 @@ import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.util.Backports.nextDoublePort
 import org.libreblock.util.Backports.nextFloatPort
-import org.libreblock.util.Backports.nextIntPort
 import org.libreblock.util.KUtil.startInit
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
 import java.util.*
@@ -42,6 +43,7 @@ object BenchmarkCommand : SessionCommand {
     )
 
 
+    /** Adds [count] entities around the player off the calling thread, between two frames, and moves them every tick. */
     private fun benchmark(session: PlaySession, count: Int, factory: (position: Vec3d, rotation: EntityRotation, id: Int) -> Entity) {
         val offset = session.player.physics.position
         val random = Random()
@@ -55,8 +57,18 @@ object BenchmarkCommand : SessionCommand {
             entity.startInit()
             entity.data[Entity.NO_GRAVITY_DATA] = true
             entities += entity
-            session.world.entities.add(random.nextIntPort(100000, 200000), null, entity)
             // TODO: make them move randomly?
+        }
+        // Between two frames, like a packet, and off the calling thread: chat runs commands on the render thread, which must not wait for the frame lock.
+        // Only free ids: one in use would replace that entity, an earlier benchmark one included.
+        DefaultThreadPool += ThreadPoolRunnable(forcePool = true) {
+            session.ticker.exclusive {
+                var next = BENCHMARK_IDS
+                for (entity in entities) {
+                    while (session.world.entities[next] != null) next++
+                    session.world.entities.add(next++, null, entity)
+                }
+            }
         }
 
         var progress = 0.0f
@@ -88,4 +100,7 @@ object BenchmarkCommand : SessionCommand {
 
         benchmark(stack.session, count) { position, rotation, id -> PrimedTNT(stack.session, type, EntityData(stack.session, Int2ObjectOpenHashMap()), position, rotation) }
     }
+
+    /** Above the ids a server hands out early in a session. */
+    private const val BENCHMARK_IDS = 100000
 }

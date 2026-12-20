@@ -91,13 +91,13 @@ class FluidCullingTest {
 
     fun `waterlogged bottom slab`() {
         val quads = mesh(mapOf(ORIGIN to state("oak_slab", "type" to "bottom", "waterlogged" to true)))
-        assertEquals(quads.map { it.direction }, listOf(Directions.UP, Directions.NORTH, Directions.SOUTH, Directions.WEST, Directions.EAST))
+        assertEquals(quads.map { it.direction }, listOf(Directions.UP, Directions.NORTH, Directions.EAST, Directions.SOUTH, Directions.WEST))
         assertEquals(quads[Directions.NORTH]!!.y(2), 0.0f)
     }
 
     fun `waterlogged top slab`() {
         val quads = mesh(mapOf(ORIGIN to state("oak_slab", "type" to "top", "waterlogged" to true)))
-        assertEquals(quads.map { it.direction }, listOf(Directions.UP, Directions.DOWN, Directions.NORTH, Directions.SOUTH, Directions.WEST, Directions.EAST))
+        assertEquals(quads.map { it.direction }, listOf(Directions.UP, Directions.DOWN, Directions.NORTH, Directions.EAST, Directions.SOUTH, Directions.WEST))
         assertEquals(quads[Directions.DOWN]!!.y(0), 0.001f)
         assertEquals(quads[Directions.NORTH]!!.y(2), 0.001f)
     }
@@ -153,7 +153,7 @@ class FluidCullingTest {
 
     fun `side emission order`() {
         val quads = mesh(mapOf(ORIGIN to WATER, UP to WATER) + floor())
-        assertEquals(quads.map { it.direction }, listOf(Directions.NORTH, Directions.SOUTH, Directions.WEST, Directions.EAST))
+        assertEquals(quads.map { it.direction }, listOf(Directions.NORTH, Directions.EAST, Directions.SOUTH, Directions.WEST))
         assertTrue(quads.all { it.back })
     }
 

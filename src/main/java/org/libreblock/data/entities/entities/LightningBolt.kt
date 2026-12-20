@@ -13,8 +13,6 @@
 package org.libreblock.data.entities.entities
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
-import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
-import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
 import org.libreblock.config.options.OptionsSpec
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.entities.EntityEffects.localSound
@@ -28,7 +26,6 @@ import org.libreblock.protocol.network.session.play.PlaySession
 class LightningBolt(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d) : Entity(session, entityType, data, position, EntityRotation(0.0f, 0.0f)) {
     val flashes = Flashes({ random.nextLong() }, { random.nextInt(it) }, { random.nextFloat() })
     override val defaultAABB get() = null
-    private var removing = false
 
     override fun rendersAt(distance2: Double, viewScale: Double) = visible(distance2, viewScale)
 
@@ -40,9 +37,7 @@ class LightningBolt(session: PlaySession, entityType: EntityType, data: EntityDa
             localSound(IMPACT, physics.position, 2.0f, impact, SoundCategories.WEATHER)
         }
         if (set) world.environment.flash = 2
-        if (!flashes.removed || removing) return
-        removing = true
-        DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { world.entities.remove(this) }
+        if (flashes.removed) discard()
     }
 
     /** The bolt's life, restarts and seed (rendering/sky, rule 56). */

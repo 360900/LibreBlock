@@ -13,47 +13,59 @@
 
 package org.libreblock.data.world.entities
 
-import de.bixilon.kutil.collections.iterator.AsyncIteration.async
-import de.bixilon.kutil.concurrent.pool.ThreadPool
 import org.libreblock.data.entities.entities.Entity
-import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.world.positions.ChunkPosition
 
+/** Ticks the entities one after another on the ticking thread; entity ticks and their discards only run there. */
 class EntityTicker(val entities: WorldEntities) {
+    /** The ticking chunks of the running traversal, null between traversals. */
+    private var ticking: Set<ChunkPosition>? = null
+    private val discarded = ArrayList<Entity>()
 
-    private fun tickEntity(entity: Entity) {
+    private fun tickEntity(entity: Entity, ticking: Set<ChunkPosition>) {
         if (entity.removed || entity.isFrozen) return
-        if (!entity.tryTick()) {
-            // not ticked
-            return
-        }
+        entity.forceTick()
 
         for (passenger in entity.attachment.passengerList) {
-            tickPassenger(entity, passenger)
+            tickPassenger(entity, passenger, ticking)
         }
     }
 
     /** Passenger recursion (entity/interpolation-tracking 8c). */
-    private fun tickPassenger(vehicle: Entity, entity: Entity) {
+    private fun tickPassenger(vehicle: Entity, entity: Entity, ticking: Set<ChunkPosition>) {
         if (entity.removed || entity.attachment.vehicle !== vehicle) {
             if (entity.attachment.vehicle === vehicle) entity.attachment.dismount()
             return
         }
-        if (entity !is PlayerEntity && !entity.isTicking) return
+        if (!entities.isTicking(entity) { it in ticking }) return
 
         entity.tickRiding()
 
         for (passenger in entity.attachment.passengerList) {
-            tickPassenger(entity, passenger)
+            tickPassenger(entity, passenger, ticking)
         }
     }
 
+    /** Drops [entity] from the world, or once the running traversal ends when an entity tick discards it. */
+    fun discard(entity: Entity) {
+        if (ticking != null) discarded += entity else entities.remove(entity)
+    }
 
     fun tick() {
-        entities.snapshot().async(priority = ThreadPool.Priorities.HIGH) {
-            if (it.attachment.vehicle != null || !it.isTicking) {
-                return@async
+        val snapshot = entities.snapshot()
+        // Chunks loaded or unloaded meanwhile count from the next traversal on.
+        val ticking = snapshot.firstOrNull()?.session?.world?.chunks?.tickingSnapshot() ?: return
+        this.ticking = ticking
+        try {
+            for (entity in snapshot) {
+                if (entity.attachment.vehicle != null || !entities.isTicking(entity) { it in ticking }) continue
+                tickEntity(entity, ticking)
             }
-            tickEntity(it)
+        } finally {
+            this.ticking = null
+            val discarded = this.discarded.toList()
+            this.discarded.clear()
+            for (entity in discarded) entities.remove(entity)
         }
     }
 }

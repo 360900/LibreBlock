@@ -25,6 +25,7 @@ import org.libreblock.data.entities.entities.boss.enderdragon.EnderDragonPart
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.shapes.shape.Shape
+import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import org.libreblock.protocol.network.session.play.PlaySession
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
@@ -122,12 +123,18 @@ class WorldEntities : Iterable<Entity> {
         entity.onRemove()
     }
 
+    /** Removal asked for by an entity tick: kept in the world until the running traversal ends. */
+    fun discard(entity: Entity) = ticker.discard(entity)
+
     fun remove(entityId: Int) {
         remove(this[entityId] ?: return)
     }
 
     /** In the ticking set (entity/interpolation-tracking 4). */
-    fun isTicking(entity: Entity) = entity is PlayerEntity || entity.session.world.chunks.isTicking(entity.physics.positionInfo.chunkPosition)
+    fun isTicking(entity: Entity) = isTicking(entity) { entity.session.world.chunks.isTicking(it) }
+
+    /** Players always tick, other entities while their chunk is [ticking]. */
+    inline fun isTicking(entity: Entity, ticking: (ChunkPosition) -> Boolean) = entity is PlayerEntity || ticking(entity.physics.positionInfo.chunkPosition)
 
     override fun iterator(): Iterator<Entity> = snapshot().iterator()
 

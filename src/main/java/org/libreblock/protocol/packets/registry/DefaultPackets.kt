@@ -441,7 +441,7 @@ object DefaultPackets {
             registerPlay("hurt_animation", ::DamageTiltS2CP)
             registerPlay("animate", ::EntityAnimationS2CP)
             registerPlay("update_attributes", ::EntityAttributesS2CP, threadSafe = false)
-            registerPlay("take_item_entity", ::EntityCollectS2CP)
+            registerPlay("take_item_entity", ::EntityCollectS2CP, threadSafe = false)
             registerPlay("damage_event", ::EntityDamageS2CP)
             registerPlay("set_entity_data", ::EntityDataS2CP, threadSafe = false)
             registerPlay("set_equipment", ::EntityEquipmentS2CP, threadSafe = false)

@@ -14,6 +14,8 @@
 package org.libreblock.data.entities
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
+import de.bixilon.kutil.exception.Broken
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
@@ -26,7 +28,9 @@ import org.libreblock.data.entities.interpolation.InterpolationPath
 import org.libreblock.data.entities.interpolation.LinearInterpolator
 import org.libreblock.data.entities.interpolation.SteppedInterpolator
 import org.libreblock.data.registries.entities.DefaultEntityFactories
+import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
+import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
@@ -37,6 +41,7 @@ import org.libreblock.test.IT
 import org.testng.Assert.*
 import org.testng.annotations.Test
 import java.util.*
+import kotlin.time.Duration.Companion.seconds
 
 /** entity/client-entities, test vectors and behaviors. */
 @Test(groups = ["entities"])
@@ -299,5 +304,69 @@ class ClientEntitiesTest {
         val age = player.age
         repeat(3) { session.world.entities.tick() }
         assertEquals(player.age, age + 3)
+    }
+
+    fun `world tick runs every entity in order on the ticking thread`() {
+        val session = createSession(1)
+        val ticks = Collections.synchronizedList(ArrayList<RecordingEntity.Tick>())
+        val entities = List(64) { RecordingEntity(session, ticks).apply { init(); session.world.entities.add(null, null, this) } }
+        // An idle worker would take part of an iteration spread over the pool.
+        assertTrue(DefaultThreadPool.awaitIdle(10.seconds), "the pool stayed busy")
+        session.world.entities.tick()
+        assertEquals(ticks.map { it.entity }, entities)
+        assertTrue(ticks.all { it.thread === Thread.currentThread() }, ticks.toString())
+    }
+
+    fun `a vehicle discarded in its tick drops its rider at once and leaves the world after the traversal`() {
+        val session = createSession(1)
+        val ticks = Collections.synchronizedList(ArrayList<RecordingEntity.Tick>())
+        val vehicle = RecordingEntity(session, ticks) { discard() }.apply { init(); session.world.entities.add(1, null, this) }
+        val seen = mutableListOf<Boolean>()
+        val middle = RecordingEntity(session, ticks) { seen += vehicle in session.world.entities }.apply { init(); session.world.entities.add(2, null, this) }
+        val rider = RecordingEntity(session, ticks).apply { init(); session.world.entities.add(3, null, this) }
+        assertTrue(rider.attachment.mount(vehicle))
+        assertTrue(DefaultThreadPool.awaitIdle(10.seconds), "the pool stayed busy")
+
+        session.world.entities.tick()
+
+        assertEquals(ticks.map { it.entity to it.riding }, listOf(vehicle to false, middle to false, rider to false))
+        assertEquals(seen, listOf(true))
+        assertNull(rider.attachment.vehicle)
+        assertFalse(vehicle in session.world.entities)
+        assertTrue(vehicle.removed)
+        assertNull(session.world.entities[1])
+    }
+
+    fun `discard outside a traversal removes at once`() {
+        val session = createSession(1)
+        val entity = RecordingEntity(session, ArrayList()).apply { init(); session.world.entities.add(1, null, this) }
+        entity.discard()
+        assertFalse(entity in session.world.entities)
+    }
+
+    private class RecordingEntity(session: PlaySession, private val ticks: MutableList<Tick>, position: Vec3d = Vec3d(0.5, 64.0, 0.5), private val onTick: RecordingEntity.() -> Unit = {}) : Entity(session, EntityType(Companion.identifier, null, 1.0f, 1.0f, factory = Companion), EntityData(session), position, EntityRotation.EMPTY) {
+        private var riding = false
+
+        data class Tick(val entity: Entity, val thread: Thread, val riding: Boolean)
+
+        override fun tickRiding() {
+            riding = true
+            try {
+                super.tickRiding()
+            } finally {
+                riding = false
+            }
+        }
+
+        override fun tick() {
+            ticks += Tick(this, Thread.currentThread(), riding)
+            super.tick()
+            onTick()
+        }
+
+        companion object : EntityFactory<RecordingEntity> {
+            override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) = Broken()
+            override val identifier = libreblock("recording")
+        }
     }
 }
