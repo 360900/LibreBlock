@@ -192,4 +192,45 @@ class ClientChunksCompileTest {
         assertNull(queue.poll(camera))
         assertNotNull(queue.resort(SectionPosition(1, 4, 0), "next") {})
     }
+
+    /** A commit that reached the queue while builds are being cancelled waits for the cancellation and then drops; one in progress finishes before the cancellation runs. */
+    fun `commits are paused while builds are cancelled`() {
+        val queue = SectionCompileQueue<Unit>()
+        val task = queue.add(SectionPosition(1, 4, 0), false, Unit)
+        val commits = java.util.Collections.synchronizedList(ArrayList<String>())
+        val paused = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val canceller = Thread {
+            queue.paused {
+                paused.countDown()
+                release.await()
+                task.cancelled = true
+                commits += "cancelled"
+            }
+        }.apply { start() }
+        paused.await()
+        var committed: Boolean? = null
+        val worker = Thread { committed = queue.commit(task) { commits += "commit" } }.apply { start() }
+        Thread.sleep(50)
+        assertTrue(worker.isAlive)
+        assertEquals(commits.toList(), emptyList<String>())
+        release.countDown()
+        canceller.join(5000)
+        worker.join(5000)
+        assertEquals(committed, false)
+        assertEquals(commits.toList(), listOf("cancelled"))
+
+        val next = queue.add(SectionPosition(1, 4, 0), false, Unit)
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val finish = java.util.concurrent.CountDownLatch(1)
+        val running = Thread { queue.commit(next) { entered.countDown(); finish.await(); commits += "commit" } }.apply { start() }
+        entered.await()
+        val cancel = Thread { queue.paused { next.cancelled = true; commits += "cancelled" } }.apply { start() }
+        Thread.sleep(50)
+        assertTrue(cancel.isAlive)
+        finish.countDown()
+        running.join(5000)
+        cancel.join(5000)
+        assertEquals(commits.toList(), listOf("cancelled", "commit", "cancelled"))
+    }
 }

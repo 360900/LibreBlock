@@ -158,6 +158,7 @@ class FishingBobberRenderer(renderer: EntitiesRenderer, entity: FishingBobber) :
             shader.screenSize = Vec2f(size.x.toFloat(), size.y.toFloat())
             shader.lineWidth = FishingLine.width(size.x)
             shader.color = ChatColors.WHITE
+            shader.clip = false
             super.draw(mesh)
         }
     }

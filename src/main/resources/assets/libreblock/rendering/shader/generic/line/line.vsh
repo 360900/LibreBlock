@@ -25,20 +25,36 @@ uniform vec2 uScreenSize;
 uniform float uLineWidth;
 uniform float uViewScale;
 uniform bool uOrthographic;
+uniform bool uClip;
 
 out vec3 finFragmentPosition;
 out vec4 finColor;
 
 #include "libreblock:color"
 
-// view-space clip plane of world lines (rendering/shaders-core 38), mirrored by LineProjection
+// view-space clip plane of gizmo lines, mirrored by the tests' LineProjection
 #define CLIP_Z -0.05f
 
 void main() {
-    finFragmentPosition = vinPosition;
     finColor = getRGBAColor(floatBitsToUint(vinColor));
-    vec3 position = (uViewMatrix * vec4(vinPosition, 1.0f)).xyz;
-    vec3 along = mat3(uViewMatrix) * vinDirection;
+    vec3 world = vinPosition;
+    vec3 direction = vinDirection;
+    // one orientation for both endpoints of a line, whatever order they were added in
+    if (direction.x < 0.0f || (direction.x == 0.0f && (direction.y < 0.0f || (direction.y == 0.0f && direction.z < 0.0f)))) direction = -direction;
+    vec3 position = (uViewMatrix * vec4(world, 1.0f)).xyz;
+    vec3 along = mat3(uViewMatrix) * direction;
+    // gizmo endpoints are clipped in unscaled view space, before layering and the shrink, and fog uses the clipped point
+    if (uClip && position.z > CLIP_Z) {
+        if (along.z == 0.0f) {
+            finFragmentPosition = world;
+            gl_Position = vec4(2.0f, 2.0f, 2.0f, 1.0f);
+            return;
+        }
+        float t = (CLIP_Z - position.z) / along.z;
+        position += along * t;
+        world += direction * t;
+    }
+    finFragmentPosition = world;
     if (uOrthographic) {
         position.z += 1.0f / 512.0f;
     } else {
@@ -47,27 +63,17 @@ void main() {
     }
     position *= uViewScale;
     along *= uViewScale;
-    if (position.z > CLIP_Z) {
-        if (along.z == 0.0f) {
-            gl_Position = vec4(2.0f, 2.0f, 2.0f, 1.0f);
-            return;
-        }
-        position += along * ((CLIP_Z - position.z) / along.z);
-    }
+    vec4 start = uProjectionMatrix * vec4(position, 1.0f);
     if (vinDirection == vec3(0.0f)) {
-        vec4 clip = uProjectionMatrix * vec4(position, 1.0f);
         vec2 corner = vec2(vinSide == 1.0f || vinSide == 2.0f ? 1.0f : -1.0f, vinSide >= 2.0f ? 1.0f : -1.0f);
-        gl_Position = clip + vec4(corner * uLineWidth * vinWidth / uScreenSize * clip.w, 0.0f, 0.0f);
+        gl_Position = start + vec4(corner * uLineWidth * vinWidth / uScreenSize * start.w, 0.0f, 0.0f);
         return;
     }
-    vec4 start = uProjectionMatrix * vec4(position, 1.0f);
-    vec4 end = uProjectionMatrix * vec4(position + (along.z > 0.0f ? -along : along), 1.0f);
-    vec3 ndc1 = start.xyz / start.w;
-    vec3 ndc2 = end.xyz / end.w;
-    vec2 screenDir = (ndc2.xy - ndc1.xy) * uScreenSize;
+    // the screen direction of the line as a homogeneous difference: the same at every point of the line, finite at and across w = 0
+    vec4 delta = uProjectionMatrix * vec4(along, 0.0f);
+    vec2 screenDir = (delta.xy * start.w - start.xy * delta.w) * uScreenSize;
     float len = length(screenDir);
-    vec2 direction = len > 0.0f ? screenDir / len : vec2(1.0f, 0.0f);
-    vec2 offset = vec2(-direction.y, direction.x) * uLineWidth * vinWidth / uScreenSize;
-    if (offset.x < 0.0f) offset = -offset;
-    gl_Position = vec4((ndc1 + vec3(offset * vinSide, 0.0f)) * start.w, start.w);
+    vec2 normal = len > 0.0f ? screenDir / len : vec2(1.0f, 0.0f);
+    vec2 offset = vec2(-normal.y, normal.x) * uLineWidth * vinWidth / uScreenSize;
+    gl_Position = vec4(start.xy + offset * vinSide * start.w, start.zw);
 }

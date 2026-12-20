@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.gui.mesh.consumer
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.collections.primitive.floats.HeapFloatList
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -59,7 +60,7 @@ class ClippedGuiVertexConsumerTest {
         override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) = Unit
     }
 
-    private class Cache : CachedGuiVertexConsumer {
+    private class Cache(override val framebuffer: Vec2f? = null) : CachedGuiVertexConsumer {
         override val data = HeapFloatList(64)
         override val halfSize = Vec2f(50, 50)
         override val white: ShaderTexture = Plain
@@ -154,5 +155,41 @@ class ClippedGuiVertexConsumerTest {
         val base = vertices.filter { (it.texture and ItemGlint.OVERLAY) == 0 }
         assertEquals(4, base.size)
         assertTrue(base.all { it.tint == white.rgba })
+    }
+
+    @Test
+    fun `scissors round to framebuffer pixels`() {
+        val fractional = ClippedGuiVertexConsumer.framebufferRect(10.3f, 20.3f, 50.6f, 60.7f, 2.0f, Vec2f(1000, 800))!!
+        assertEquals(listOf(10.0f, 20.5f, 50.5f, 60.5f), fractional.toList())
+        val clamped = ClippedGuiVertexConsumer.framebufferRect(0.0f, 0.0f, 600.0f, 500.0f, 2.0f, Vec2f(1000, 800))!!
+        assertEquals(listOf(0.0f, 0.0f, 500.0f, 400.0f), clamped.toList())
+        val odd = ClippedGuiVertexConsumer.framebufferRect(1.0f, 1.0f, 4.0f, 4.0f, 1.5f, Vec2f(1000, 800))!!
+        // gui scale 1.5: left floor(1.5) = 1, top 1.5, height floor(6 - 1.5) = 4 below the bottom edge 6, so the top edge lands on pixel 2
+        val pixels = odd.map { it * 1.5f }
+        listOf(1.0f, 2.0f, 6.0f, 6.0f).forEachIndexed { index, expected -> assertTrue(near(pixels[index], expected), "$pixels") }
+        assertNull(ClippedGuiVertexConsumer.framebufferRect(10.0f, 10.0f, 10.4f, 20.0f, 2.0f, Vec2f(1000, 800)))
+        assertNull(ClippedGuiVertexConsumer.framebufferRect(10.0f, 10.0f, 20.0f, 10.3f, 2.0f, Vec2f(1000, 800)))
+        assertNull(ClippedGuiVertexConsumer.framebufferRect(10.0f, 10.0f, 5.0f, 20.0f, 2.0f, Vec2f(1000, 800)))
+    }
+
+    @Test
+    fun `quads are cut at the framebuffer scissor and skipped by a zero-size one`() {
+        val cache = Cache(Vec2f(200, 200))
+        cache.scissor(10.3f, 20.3f, 50.6f, 60.7f).addQuad(0.0f, 0.0f, 100.0f, 100.0f, texture, 0.0f, 0.0f, 1.0f, 1.0f, white, null)
+        val vertices = cache.vertices()
+        assertEquals(4, vertices.size)
+        assertTrue(near(vertices.minOf { it.x }, 10.0f) && near(vertices.maxOf { it.x }, 50.5f), "$vertices")
+        assertTrue(near(vertices.minOf { it.y }, 20.5f) && near(vertices.maxOf { it.y }, 60.5f), "$vertices")
+
+        val empty = Cache(Vec2f(200, 200))
+        empty.scissor(10.0f, 10.0f, 10.4f, 20.0f).addQuad(0.0f, 0.0f, 100.0f, 100.0f, texture, 0.0f, 0.0f, 1.0f, 1.0f, white, null)
+        val child = Cache()
+        child.addQuad(0.0f, 0.0f, 20.0f, 20.0f, texture, 0.0f, 0.0f, 1.0f, 1.0f, white, null)
+        empty.scissor(10.0f, 10.0f, 10.4f, 20.0f).add(child)
+        assertEquals(0, empty.vertices().size)
+
+        val plain = Cache()
+        plain.scissor(10.3f, 20.3f, 50.6f, 60.7f).addQuad(0.0f, 0.0f, 100.0f, 100.0f, texture, 0.0f, 0.0f, 1.0f, 1.0f, white, null)
+        assertTrue(near(plain.vertices().minOf { it.x }, 10.3f), "without framebuffer pixels the scissor stays in GUI pixels")
     }
 }

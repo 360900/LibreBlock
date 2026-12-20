@@ -34,6 +34,7 @@ class DummyNativeShader(
     override var optionalUniforms = false
     val samplers: MutableMap<String, Int> = mutableMapOf()
     val uints: MutableMap<String, Int> = mutableMapOf()
+    val booleans: MutableMap<String, Boolean> = mutableMapOf()
 
     override fun load() {
         loaded = true
@@ -66,7 +67,9 @@ class DummyNativeShader(
     override fun setRGBColor(uniform: String, color: RGBColor) = Unit
     override fun setRGBAColor(uniform: String, color: RGBAColor) = Unit
 
-    override fun setBoolean(uniform: String, boolean: Boolean) = Unit
+    override fun setBoolean(uniform: String, boolean: Boolean) {
+        booleans[uniform] = boolean
+    }
 
     override fun setTexture(uniform: String, textureId: Int) {
         samplers[uniform] = textureId

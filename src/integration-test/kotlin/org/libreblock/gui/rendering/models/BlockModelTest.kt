@@ -14,21 +14,39 @@
 package org.libreblock.gui.rendering.models
 
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.gui.rendering.models.ModelTestUtil.bake
 import org.libreblock.gui.rendering.models.ModelTestUtil.block
 import org.libreblock.gui.rendering.models.ModelTestUtil.createAssets
 import org.libreblock.gui.rendering.models.ModelTestUtil.createLoader
+import org.libreblock.gui.rendering.models.baked.BakedModelTestUtil.assertFace
+import org.libreblock.gui.rendering.models.baked.BakedModelTestUtil.createTextureManager
 import org.libreblock.gui.rendering.models.block.BlockModel
 import org.libreblock.gui.rendering.models.block.element.ModelElement
 import org.libreblock.gui.rendering.models.block.element.face.FaceUV
 import org.libreblock.gui.rendering.models.block.element.face.ModelFace
 import org.libreblock.gui.rendering.models.block.element.face.ModelFace.Companion.fallbackUV
+import org.libreblock.gui.rendering.models.block.state.apply.SingleBlockStateApply
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 import org.libreblock.gui.rendering.models.raw.display.ModelDisplay
 import org.libreblock.gui.rendering.models.raw.light.GUILights
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3fUtil.rad
+import org.libreblock.data.registries.dimension.CardinalLight
+import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.SectionPosition
+import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshesBuilder
+import org.libreblock.gui.rendering.chunk.mesh.TerrainMeshBuilder
+import org.libreblock.gui.rendering.chunk.mesher.light.TerrainLightAccess
+import org.libreblock.gui.rendering.chunk.mesher.light.TerrainLighting
+import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
+import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureLoader
+import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureRenderData
+import org.libreblock.test.IT
+import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.annotations.Test
 
@@ -111,6 +129,27 @@ class BlockModelTest {
         val model = loadModel("""{"textures":{"particle":{"sprite":"block/stone"}}}""")
 
         assertEquals(minecraft("textures/block/stone.png"), model.textures?.get("particle"))
+    }
+
+    fun `elements have no shade key, directional shade always applies`() {
+        val model = loadModel("""{"textures":{"test":"block/test"},"elements":[{"from":[0,0,0],"to":[16,16,16],"shade":false,"faces":{"north":{"texture":"#test"}}}]}""")
+        val baked = SingleBlockStateApply(model).bake(createTextureManager("block/test"))!!
+
+        baked.assertFace(Directions.NORTH, shade = 0.8f)
+
+        // the emitted terrain quad: flat light, open on every side, north directional shade 0.8 × 255 = 204 at every corner
+        val face = baked.faces[Directions.NORTH.ordinal].single()
+        face.texture.apply { this::loader.forceSet(DummyTextureLoader); load(RenderContext::class.java.allocate()); renderData = DummyTextureRenderData; transparency = TextureTransparencies.OPAQUE }
+        val stone = IT.REGISTRIES.block[minecraft("stone")]!!.states.default
+        val lighting = TerrainLighting(object : TerrainLightAccess {
+            override fun state(x: Int, y: Int, z: Int) = if (x == 0 && y == 0 && z == 0) stone else null
+            override fun light(x: Int, y: Int, z: Int) = if (state(x, y, z) == null) 0xF0 else 0x00
+        }, CardinalLight.DEFAULT)
+        lighting.begin(stone, BlockPosition(0, 0, 0), false)
+        val mesh = ChunkMeshesBuilder::class.java.allocate()
+        mesh::opaque.forceSet(TerrainMeshBuilder(RenderContext::class.java.allocate(), SectionPosition(0, 0, 0)))
+        face.render(Vec3f.EMPTY, mesh, null, lighting, TextureTransparencies.OPAQUE, IntArray(4), IntArray(4))
+        assertEquals(mesh.opaque.face(0)[2], 204 or (204 shl 8) or (204 shl 16) or (204 shl 24))
     }
 
     fun `texture references are followed after the child slots are merged`() {
@@ -200,7 +239,6 @@ class BlockModelTest {
                         Directions.WEST to ModelFace("#west", null, 0, -1, Directions.WEST),
                         Directions.EAST to ModelFace("#east", null, 0, -1, Directions.EAST),
                     ),
-                    shade = true,
                     rotation = null,
                 )),
                 textures = mapOf(

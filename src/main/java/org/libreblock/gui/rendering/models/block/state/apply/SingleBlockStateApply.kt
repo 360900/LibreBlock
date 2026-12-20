@@ -28,7 +28,6 @@ import org.libreblock.gui.rendering.models.block.state.baked.BakedFaceArrays
 import org.libreblock.gui.rendering.models.block.state.baked.BakedModel
 import org.libreblock.gui.rendering.models.block.state.baked.BakingUtil.compact
 import org.libreblock.gui.rendering.models.block.state.baked.BakingUtil.compactProperties
-import org.libreblock.gui.rendering.models.block.state.baked.Shades
 import org.libreblock.gui.rendering.models.block.state.baked.Shades.Companion.shade
 import org.libreblock.gui.rendering.models.block.state.baked.cull.side.FaceProperties
 import org.libreblock.gui.rendering.models.loader.BlockLoader
@@ -127,9 +126,9 @@ data class SingleBlockStateApply(
         val rect = face.uv ?: ModelFace.fallbackUV(direction, element.from, element.to)
         val transparency = if (model.isForcedTranslucent(face.texture)) TextureTransparencies.TRANSLUCENT else texture.getTransparency(rect.start.x, rect.start.y, rect.end.x, rect.end.y)
         val properties = if (element.rotation == null) positions.properties(quad.direction, transparency) else null
-        val shade = if (element.shade) (element.shadeDirection ?: quad.direction) else null
+        val shade = element.shadeDirection ?: quad.direction
 
-        return BakedFace(BakedFaceArrays.intern(positions), UnpackedUVArray(BakedFaceArrays.intern(uv)), shade?.shade ?: Shades.NONE, face.tintIndex, quad.cull, texture, properties, quad.direction, shade, element.lightEmission, transparency)
+        return BakedFace(BakedFaceArrays.intern(positions), UnpackedUVArray(BakedFaceArrays.intern(uv)), shade.shade, face.tintIndex, quad.cull, texture, properties, quad.direction, shade, element.lightEmission, transparency)
     }
 
     private fun FloatArray.properties(direction: Directions, transparency: TextureTransparencies): FaceProperties? {

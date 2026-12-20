@@ -20,11 +20,17 @@ out lowp vec4 finTintColor;
 
 #ifdef SHADER_TYPE_FRAGMENT
 in lowp vec4 finTintColor;
+#ifdef PER_FACE_TINT
+in lowp vec4 finBackTintColor;
+#define finFaceTintColor (gl_FrontFacing ? finTintColor : finBackTintColor)
+#else
+#define finFaceTintColor finTintColor
+#endif
 
 
 void applyTint() {
-    if (finTintColor.a <= 0.0f) discard;
-    foutColor *= finTintColor;
+    if (finFaceTintColor.a <= 0.0f) discard;
+    foutColor *= finFaceTintColor;
 }
 #endif
 

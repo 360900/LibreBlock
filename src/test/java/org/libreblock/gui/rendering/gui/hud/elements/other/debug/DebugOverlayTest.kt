@@ -543,19 +543,11 @@ class DebugOverlayTest {
     }
 
     @Test
-    fun `profiler digits, 3d crosshair, hitboxes, world visualizers and game test highlights`() {
+    fun `profiler digits, hitboxes, world visualizers and game test highlights`() {
         assertEquals(0, DebugChartsElement.digit(org.libreblock.config.key.KeyCodes.KEY_0))
         assertEquals(0, DebugChartsElement.digit(org.libreblock.config.key.KeyCodes.KEY_KP_0))
         assertEquals(9, DebugChartsElement.digit(org.libreblock.config.key.KeyCodes.KEY_KP_9))
         assertNull(DebugChartsElement.digit(org.libreblock.config.key.KeyCodes.KEY_A))
-
-        val axes = org.libreblock.gui.rendering.gui.hud.elements.other.CrosshairHUDElement.projectAxes(0.0f, 0.0f, 10.0f)
-        val xAxis = axes.first { it.color == org.libreblock.gui.rendering.gui.hud.elements.other.CrosshairHUDElement.COLOR_X }
-        val yAxis = axes.first { it.color == org.libreblock.gui.rendering.gui.hud.elements.other.CrosshairHUDElement.COLOR_Y }
-        val zAxis = axes.first { it.color == org.libreblock.gui.rendering.gui.hud.elements.other.CrosshairHUDElement.COLOR_Z }
-        assertEquals(-10.0f, xAxis.dx, 0.01f)
-        assertEquals(-10.0f, yAxis.dy, 0.01f)
-        assertEquals(1.0f, zAxis.depth, 0.01f)
 
         assertTrue(org.libreblock.gui.rendering.entities.feature.hitbox.HitboxFeature.shouldSkip(invisible = true, isCameraEntity = false, firstPerson = false))
         assertTrue(org.libreblock.gui.rendering.entities.feature.hitbox.HitboxFeature.shouldSkip(invisible = false, isCameraEntity = true, firstPerson = true))

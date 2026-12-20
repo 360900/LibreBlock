@@ -129,6 +129,7 @@ class HitboxFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
         shader.screenSize = Vec2f(context.window.size.x.toFloat(), context.window.size.y.toFloat())
         shader.lineWidth = LINE_WIDTH
         shader.color = HitboxGeometry.WHITE
+        shader.clip = true
         super.draw(mesh)
     }
 

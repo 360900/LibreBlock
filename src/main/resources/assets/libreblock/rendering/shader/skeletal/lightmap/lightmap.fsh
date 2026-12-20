@@ -18,6 +18,7 @@
 #define ALPHA_CUTOUT 0.1f
 #endif
 
+#define PER_FACE_TINT
 #include "libreblock:transparency"
 
 #include "libreblock:tint"
@@ -52,8 +53,8 @@ void main() {
     #endif
     if (texel.a < ALPHA_CUTOUT) discard;
     if (finDissolveArray != 0xFFFFFFFFu) {
-        if (finTintColor.a < getTexture(finDissolveArray, vec3(finDissolveUV, finDissolveLayer)).a) discard;
-        foutColor *= vec4(finTintColor.rgb, 1.0f);
+        if (finFaceTintColor.a < getTexture(finDissolveArray, vec3(finDissolveUV, finDissolveLayer)).a) discard;
+        foutColor *= vec4(finFaceTintColor.rgb, 1.0f);
     } else {
         applyTint();
     }

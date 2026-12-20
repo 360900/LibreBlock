@@ -40,6 +40,7 @@ uniform uint uDissolve;// the dissolve mask, sampled at the same texture coordin
 uniform vec2 uDissolveScale;
 uniform mat4 uTextureMatrix;// rendering/shaders-core rule 19, applied to the texture coordinate of the render types that scroll it (rule 27)
 uniform bool uCardinalLight;// false for the render types without cardinal lighting
+uniform bool uPerFaceLight;// false for the default-lit render types, whose back faces are lit by the normal
 
 flat out uint finDissolveArray;
 flat out float finDissolveLayer;
@@ -48,7 +49,10 @@ out vec2 finDissolveUV;
 
 void main() {
     run_skeletal(floatBitsToUint(vinTransformNormal), vinPosition);
-    if (!uCardinalLight) finTintColor = vec4(1.0f);
+    if (!uCardinalLight) {
+        finTintColor = vec4(1.0f);
+    }
+    if (!uCardinalLight || !uPerFaceLight) finBackTintColor = finTintColor;
     uint texture = floatBitsToUint(vinTexture);
     vec2 uv = (uTextureMatrix * vec4(vinUV, 0.0f, 1.0f)).xy;
     if (uTextureOverride == NO_TEXTURE_OVERRIDE) {
@@ -61,7 +65,8 @@ void main() {
     finDissolveLayer = float(animation_extractLayer(uDissolve));
     finDissolveUV = vinUV * uDissolveScale;
 
-    finTintColor *= uTintColor;
-    finTintColor.a *= uTintAlpha;
+    vec4 tint = vec4(uTintColor.rgb, uTintColor.a * uTintAlpha);
+    finTintColor *= tint;
+    finBackTintColor *= tint;
     finLight = getLight(uLight & 0xFFu);
 }

@@ -147,6 +147,7 @@ class ChunkBorderRenderer(
         shader.screenSize = Vec2f(size.x.toFloat(), size.y.toFloat())
         shader.lineWidth = 1.0f
         shader.color = ChatColors.WHITE
+        shader.clip = true
     }
 
     private fun draw() {

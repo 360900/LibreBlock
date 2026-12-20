@@ -17,7 +17,6 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.json.JsonObject
 import de.bixilon.kutil.json.JsonUtil.toJsonObject
-import de.bixilon.kutil.primitive.BooleanUtil.toBoolean
 import de.bixilon.kutil.primitive.IntUtil.toInt
 import org.libreblock.data.direction.Directions
 import org.libreblock.gui.rendering.models.block.BlockModel
@@ -29,7 +28,6 @@ data class ModelElement(
     val from: Vec3f,
     val to: Vec3f,
     val faces: Map<Directions, ModelFace>,
-    val shade: Boolean = true,
     val rotation: ElementRotation? = null,
     val shadeDirection: Directions? = null,
     val lightEmission: Int = 0,
@@ -57,13 +55,12 @@ data class ModelElement(
             val from = position(data["from"])
             val to = position(data["to"])
 
-            val shade = data["shade"]?.toBoolean() ?: true
             val rotation = data["rotation"]?.toJsonObject()?.let { ElementRotation.deserialize(it) }
             val shadeDirection = data["shade_direction_override"]?.let { Directions[it.toString()] }
             val lightEmission = data["light_emission"]?.toInt() ?: 0
             if (lightEmission !in 0..15) throw IllegalArgumentException("Invalid light emission: $lightEmission")
 
-            return ModelElement(from, to, faces, shade, rotation, shadeDirection, lightEmission)
+            return ModelElement(from, to, faces, rotation, shadeDirection, lightEmission)
         }
     }
 }

@@ -118,6 +118,7 @@ class BlockOutlineRenderer(
         val size = context.window.size
         shader.viewMatrix = context.camera.matrix.viewMatrix
         shader.projectionMatrix = context.camera.matrix.projectionMatrix
+        shader.clip = false
         shader.screenSize = Vec2f(size.x.toFloat(), size.y.toFloat())
         for (pass in BlockOutlineLogic.passes(outline.highContrast, outline.translucent, BlockOutlineLogic.lineWidth(size.x))) {
             if (pass.phase != phase) continue
@@ -153,10 +154,7 @@ class BlockOutlineRenderer(
         if (outline != null || next != null) unload = true
     }
 
-    private fun visible(): Boolean {
-        val camera = session.camera.entity
-        return BlockOutlineLogic.visible(profile.enabled, camera is PlayerEntity, context.renderer[GUIRenderer]?.hudHidden != true, context.panoramic)
-    }
+    private fun visible() = visible(profile.enabled, session.camera.entity, context.renderer[GUIRenderer], context.panoramic)
 
     override fun prepareDrawAsync() {
         val target = session.camera.target.target.nullCast<BlockTarget>()
@@ -202,6 +200,9 @@ class BlockOutlineRenderer(
     data class Pass(val color: RGBAColor, val width: Float, val biased: Boolean = false)
 
     companion object : RendererBuilder<BlockOutlineRenderer> {
+
+        /** Whether the outline is drawn: enabled, a player camera, the [gui]'s HUD shown and no panorama capture. */
+        fun visible(enabled: Boolean, camera: Entity?, gui: GUIRenderer?, panoramic: Boolean) = BlockOutlineLogic.visible(enabled, camera is PlayerEntity, gui?.hudHidden == true, panoramic)
 
         /** The build gate: build ability, else the spectator interactable test in the local game mode, else the adventure predicates. */
         fun allowed(session: PlaySession, target: BlockTarget): Boolean {

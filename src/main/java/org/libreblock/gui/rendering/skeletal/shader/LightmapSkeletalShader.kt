@@ -47,6 +47,9 @@ class LightmapSkeletalShader(native: NativeShader, buffer: FloatUniformBuffer) :
     /** The texture matrix of rendering/shaders-core rule 19 in the coordinates of the mesh's layer, and whether the draw has cardinal lighting (rule 27). */
     var textureMatrix by uniform("uTextureMatrix", Mat4f())
     var cardinalLight by uniform("uCardinalLight", true)
+
+    /** Whether back faces are lit by the reversed normal, as the per-face lit materials are; the default-lit ones light both sides by the normal. */
+    var perFaceLight by uniform("uPerFaceLight", true)
     override val lightmap: LightmapBuffer by lightmap()
 
     companion object {

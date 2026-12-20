@@ -68,7 +68,9 @@ import org.libreblock.gui.rendering.chunk.mesh.TerrainPacking
 import org.libreblock.gui.rendering.chunk.mesh.cache.ChunkMeshCache
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypeMap
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
+import org.libreblock.gui.rendering.chunk.fade.ChunkFade
 import org.libreblock.gui.rendering.chunk.sections.SectionMeshManager
+import org.libreblock.gui.rendering.entities.visibility.VisibilityManager
 import org.libreblock.gui.rendering.chunk.sorting.TranslucentSorting
 import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
 import org.libreblock.gui.rendering.chunk.util.ChunkRendererChangeListener
@@ -116,6 +118,8 @@ import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.BitSet
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -981,6 +985,108 @@ class ChunkRendererTest {
         world.chunks.unload(position)
         context.events.fire(WorldUpdateEvent(session, ChunkUnloadUpdate(chunk)))
         context.queue.work()
+    }
+
+    fun `a section keeps its fade start through an empty recompile until its column is discarded`() {
+        val renderer = create()
+        renderer.load(0, 0)
+        val position = BlockPosition(1, 2, 3)
+        val first = renderer.blockEntityMesh(position).first
+        renderer.loaded += first
+        first.fadeStart = 0L
+        renderer.loaded -= position.sectionPosition
+        val second = renderer.blockEntityMesh(position).first
+        renderer.loaded += second
+        assertEquals(second.fadeStart, 0L)
+
+        renderer.discard(position.chunkPosition)
+        val third = renderer.blockEntityMesh(position).first
+        renderer.loaded += third
+        assertTrue(third.fadeStart > 0L)
+    }
+
+    /** rendering/terrain: a first empty mesh starts the fade, whose entities wait for visibility 0.3; empty recompiles and remeshes keep it. */
+    fun `entities follow the fade of a first empty mesh and keep it through empty recompiles and remeshes`() {
+        val renderer = create()
+        renderer.load(0, 0)
+        val position = BlockPosition(1, 2, 3)
+        val section = position.sectionPosition
+        assertNull(renderer.loaded.fadeStart(section))
+
+        renderer.loaded -= section
+        val start = renderer.loaded.fadeStart(section)!!
+        assertTrue(renderer.getSectionVisibility(position) < ChunkFade.ENTITY_VISIBILITY)
+        assertFalse(VisibilityManager.sectionGate(false, true, renderer.getSectionVisibility(position)))
+        renderer.loaded -= section
+        assertEquals(renderer.loaded.fadeStart(section), start)
+        val mesh = renderer.blockEntityMesh(position).first
+        renderer.loaded += mesh
+        assertEquals(mesh.fadeStart, start)
+
+        mesh.fadeStart = 0L
+        renderer.loaded -= section
+        assertEquals(renderer.getSectionVisibility(position), 1.0f)
+        assertTrue(VisibilityManager.sectionGate(false, true, renderer.getSectionVisibility(position)))
+        val remeshed = renderer.blockEntityMesh(position).first
+        renderer.loaded += remeshed
+        assertEquals(remeshed.fadeStart, 0L)
+        assertTrue(VisibilityManager.sectionGate(false, true, renderer.getSectionVisibility(position)))
+
+        renderer.discard(position.chunkPosition)
+        assertNull(renderer.loaded.fadeStart(section))
+    }
+
+    /** The empty meshes a graph built off the render thread finds are staged: set once the graph is accepted, dropped with a graph of an earlier epoch. */
+    fun `a rebuilt graph sets its empty meshes only once accepted for the current epoch`() {
+        val renderer = create()
+        renderer.loadAround()
+        renderer.frame()
+        val sections = renderer.sections
+        val rebuilt = SectionMeshManager::class.java.getDeclaredField("rebuilt").apply { isAccessible = true }
+        for (i in 0 until 400) if (rebuilt[sections] == null) sleep(5.milliseconds)
+        val stale = rebuilt[sections]!!
+        val discovered = stale.javaClass.getDeclaredField("discovered").apply { isAccessible = true }[stale] as Collection<*>
+        assertFalse(discovered.isEmpty())
+        val found = discovered.first() as SectionPosition
+        assertNull(sections.graph)
+        assertFalse(sections.hasMesh(found))
+        assertNull(renderer.loaded.fadeStart(found))
+
+        SectionMeshManager::class.java.getDeclaredMethod("reset", Boolean::class.javaPrimitiveType).apply { isAccessible = true }(sections, false)
+        rebuilt[sections] = stale
+        sections.update()
+        assertNull(sections.graph)
+        assertFalse(sections.hasMesh(found))
+        assertNull(renderer.loaded.fadeStart(found))
+
+        assertTrue(renderer.frames { sections.graph != null && sections.hasMesh(found) })
+        assertNotNull(renderer.loaded.fadeStart(found))
+    }
+
+    /** Reset and column discards cancel builds with commits held off, so a commit in progress finishes first and none publishes after them. */
+    fun `reset and discard wait for a commit in progress`() {
+        val renderer = create()
+        renderer.loadAround()
+        renderer.frame()
+        val sections = renderer.sections
+        val reset = SectionMeshManager::class.java.getDeclaredMethod("reset", Boolean::class.javaPrimitiveType).apply { isAccessible = true }
+        val discard = SectionMeshManager::class.java.declaredMethods.single { it.name.startsWith("discard") && it.parameterTypes.contentEquals(arrayOf(Long::class.javaPrimitiveType)) }.apply { isAccessible = true }
+        val calls = listOf<() -> Unit>({ reset(sections, false) }, { discard(sections, ChunkPosition(0, 0).raw) })
+        for (call in calls) {
+            val task = sections.queue.add(SectionPosition(0, 4, 0), false, 0L)
+            val entered = CountDownLatch(1)
+            val finish = CountDownLatch(1)
+            val commit = Thread { sections.queue.commit(task) { entered.countDown(); finish.await() } }.apply { start() }
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            val done = AtomicBoolean(false)
+            val caller = Thread { call(); done.set(true) }.apply { start() }
+            sleep(50.milliseconds)
+            assertFalse(done.get())
+            finish.countDown()
+            commit.join(5000)
+            caller.join(5000)
+            assertTrue(done.get())
+        }
     }
 
     fun `block entities draw from the view eye until their column is forgotten`() {

@@ -34,6 +34,7 @@ class GuiMeshBuilder(
     index: IntList,
 ) : QuadMeshBuilder(context, GUIMeshStruct, 0, data = data, index = index), CachedGuiVertexConsumer {
     override val white = context.textures.whiteTexture.texture
+    override val framebuffer: Vec2f get() = Vec2f(context.window.size)
     private val floatsPerQuad = PrimitiveTypes.QUAD.vertices * struct.floats
     private val indicesPerQuad = if (remap) 2 * PrimitiveTypes.TRIANGLE.vertices else PrimitiveTypes.QUAD.vertices
     private val quadCount get() = data.size / floatsPerQuad

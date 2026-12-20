@@ -16,6 +16,7 @@ package org.libreblock.protocol.network.session.play.load
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.concurrent.lock.RWLock
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.world.positions.ChunkPosition
@@ -61,6 +62,7 @@ class ClientLoadTest {
         val loaded = LoadedMeshes::class.java.allocate()
         loaded.setField("lock", RWLock.rwlock())
         loaded.setField("meshes", HashMap<ChunkPosition, Int2ObjectOpenHashMap<ChunkMeshes>>())
+        loaded.setField("fades", HashMap<ChunkPosition, Int2LongOpenHashMap>())
         chunkRenderer.setField("sections", sections)
         chunkRenderer.setField("loaded", loaded)
         chunkRenderer.setField("profile", createProfiles().block)

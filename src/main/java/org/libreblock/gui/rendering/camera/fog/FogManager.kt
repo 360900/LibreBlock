@@ -150,6 +150,12 @@ class FogManager(
 
     fun use(shader: AbstractShader) = shader.update()
 
+    /** Draws [shader] without fog until its next [use] or [draw]. */
+    fun disable(shader: AbstractShader) {
+        shader.use()
+        shader.native.setUInt("uFogFlags", 0)
+    }
+
     private fun AbstractShader.update() {
         use()
         val native = native

@@ -127,8 +127,8 @@ class ChunkRenderer(
 
     /** Visibility of the section of [position], see [ChunkFade] */
     fun getSectionVisibility(position: BlockPosition): Float {
-        val mesh = loaded[position.sectionPosition] ?: return 1.0f
-        return ChunkFade.visibility(System.currentTimeMillis() - mesh.fadeStart, profile.rendering.chunkFade)
+        val start = loaded.fadeStart(position.sectionPosition) ?: return 1.0f
+        return ChunkFade.visibility(System.currentTimeMillis() - start, profile.rendering.chunkFade)
     }
 
     override fun registerLayers() {

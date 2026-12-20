@@ -86,6 +86,9 @@ class SectionCompileQueue<T> {
         return taken
     }
 
+    /** Runs [block] with commits held off: a commit in progress finishes first, and one waiting sees the cancellations [block] makes. */
+    fun <R> paused(block: () -> R): R = synchronized(commits) { block() }
+
     /** Runs [commit] unless [task] was cancelled. Commits are serialized, so a build cancelled before its replacement was created never commits after it. */
     fun commit(task: Task<T>, commit: () -> Unit): Boolean = synchronized(commits) {
         if (task.cancelled) return false

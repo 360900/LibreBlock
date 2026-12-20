@@ -1,0 +1,86 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.chunk.entities.renderer.banner
+
+import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.data.colors.DyeColors
+import org.libreblock.data.entities.block.banner.BannerBlockEntity
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModelRegistry
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
+import org.libreblock.data.world.chunk.light.types.LightLevel
+import org.libreblock.gui.rendering.models.loader.SkeletalLoader
+import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalModel
+import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalTransform
+import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
+import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
+import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
+import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
+import org.libreblock.gui.rendering.util.mesh.Mesh
+import org.libreblock.gui.rendering.util.mesh.integrated.PositionOnlyMeshStruct
+import org.testng.Assert.assertEquals
+import org.testng.annotations.Test
+
+/** Entity solid and the banner pattern are default lit, their back faces lit by the normal; per-face lit entities light back faces by the reversed normal (rendering/shaders-core). */
+@Suppress("UNCHECKED_CAST")
+@Test(groups = ["rendering"])
+class BannerLightingTest {
+    private val context: RenderContext = EntityRendererTestUtil.createContext()
+    private val session = context.requireSession()
+
+    private fun model(): BakedSkeletalModel {
+        val mesh = Mesh(DummyVertexBuffer(context.system as DummyRenderSystem, PositionOnlyMeshStruct)).apply { load() }
+        return BakedSkeletalModel(mesh, BakedSkeletalTransform(0, Vec3f.EMPTY, emptyMap()), 1, emptyMap())
+    }
+
+    private fun Any.load(field: String) {
+        val pass = BannerBlockEntityRenderer::class.java.getDeclaredField(field).apply { isAccessible = true }.get(this)
+        (pass.javaClass.getDeclaredField("instance").apply { isAccessible = true }.get(pass) as SkeletalInstance).load()
+    }
+
+    fun `banner pattern is default lit beside a per-face lit entity`() {
+        context::thread.forceSet(Thread.currentThread())
+        val baked = SkeletalLoader::class.java.getDeclaredField("baked").apply { isAccessible = true }.get(context.models.skeletal) as MutableMap<ResourceLocation, BakedSkeletalModel>
+        for (name in listOf(BlockEntityModelRegistry.bannerBody(false), BlockEntityModelRegistry.bannerFlagBase(false), BlockEntityModelRegistry.bannerFlag(false, "base"), BlockEntityModelRegistry.bannerFlag(false, "minecraft:creeper"))) baked[name] = model()
+        val banner = BannerBlockEntity(session, BlockPosition(0, 0, 25), session.registries.block[minecraft("white_banner")]!!.states.default)
+        banner.patterns += BannerBlockEntity.Layer("minecraft:creeper", DyeColors.RED)
+        val renderer = BannerBlockEntityRenderer(banner, context)
+        for (field in listOf("body", "flag", "baseLayer")) renderer.load(field)
+        val entity = model().createInstance(context).apply { load() }
+
+        val shader = context.skeletal.lightmapShader
+        val native = shader.native as DummyNativeShader
+        entity.draw(LightLevel.MAX, ChatColors.WHITE.rgb())
+        assertEquals(shader.perFaceLight, true)
+
+        val layers = BannerBlockEntityRenderer::class.java.getDeclaredMethod("layers").apply { isAccessible = true }.invoke(renderer) as List<*>
+        assertEquals(layers.size, 1)
+        for (layer in layers) {
+            val pass = layer!!.javaClass.getDeclaredField("pass").apply { isAccessible = true }.get(layer)
+            (pass.javaClass.getDeclaredField("instance").apply { isAccessible = true }.get(pass) as SkeletalInstance).load()
+        }
+        renderer.draw()
+        assertEquals(native.booleans["uPerFaceLight"], false)
+        assertEquals(shader.perFaceLight, false)
+
+        entity.draw(LightLevel.MAX, ChatColors.WHITE.rgb())
+        assertEquals(native.booleans["uPerFaceLight"], true)
+        assertEquals(shader.perFaceLight, true)
+    }
+}

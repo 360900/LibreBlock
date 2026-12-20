@@ -29,6 +29,9 @@ interface CachedGuiVertexConsumer : GuiVertexConsumer {
     val halfSize: Vec2f
     val white: ShaderTexture
 
+    /** The size in framebuffer pixels of the target, which scissors round to; null to keep them in GUI pixels. */
+    val framebuffer: Vec2f? get() = null
+
     override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?, glintUV: FloatArray?) {
         val color = options.finalTint(tint)
         val mode = options?.glint ?: 0

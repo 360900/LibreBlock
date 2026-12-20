@@ -22,6 +22,7 @@ import org.libreblock.gui.rendering.gui.mesh.GuiMeshBuilder
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
+import kotlin.math.floor
 
 /**
  * A GUI scissor: everything drawn is cut to the rectangle (x0, y0)..(x1, y1) in GUI pixels, texture coordinates cut in proportion.
@@ -40,16 +41,20 @@ class ClippedGuiVertexConsumer(
     /** The cached consumer below the scissor, which children can add their own caches to through [add] */
     val cached: CachedGuiVertexConsumer? = parent as? CachedGuiVertexConsumer ?: (parent as? ClippedGuiVertexConsumer)?.cached
 
+    /** The rectangle drawn into in GUI pixels: the scissor rounded to framebuffer pixels when the target has them, null when it covers none. */
+    private val bounds: FloatArray? = cached?.framebuffer.let { if (it == null) floatArrayOf(x0, y0, x1, y1) else framebufferRect(x0, y0, x1, y1, it.x / (2.0f * cached!!.halfSize.x), it) }
+
     /** Appends the quads of a child's [cache], cut to the scissor in mesh space */
     fun add(cache: CachedGuiVertexConsumer) {
         val target = cached?.data ?: return
+        val bounds = bounds ?: return
         val data = cache.data.toArray()
         val half = cache.halfSize
         val stride = GuiMeshBuilder.GUIMeshStruct.floats
-        val left = x0 / half.x - 1.0f
-        val right = x1 / half.x - 1.0f
-        val bottom = 1.0f - y1 / half.y
-        val top = 1.0f - y0 / half.y
+        val left = bounds[0] / half.x - 1.0f
+        val right = bounds[2] / half.x - 1.0f
+        val bottom = 1.0f - bounds[3] / half.y
+        val top = 1.0f - bounds[1] / half.y
         for (quad in 0..data.size - QUAD * stride step QUAD * stride) {
             val texture = data[quad + 4]
             val textureBits = texture.toRawBits()
@@ -85,9 +90,10 @@ class ClippedGuiVertexConsumer(
     private fun foilV(bits: Int) = ((bits ushr 16) and 0xFFFF).toShort().toFloat() / 65536.0f
 
     override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?, glintUV: FloatArray?) {
-        if ((positions.indices step 2).all { positions[it] in x0..x1 && positions[it + 1] in y0..y1 }) return parent.addQuad(positions, uv, texture, tint, options, glintUV)
+        val (left, top, right, bottom) = bounds ?: return
+        if ((positions.indices step 2).all { positions[it] in left..right && positions[it + 1] in top..bottom }) return parent.addQuad(positions, uv, texture, tint, options, glintUV)
         var polygon = List(positions.size / 2) { floatArrayOf(positions[it * 2], positions[it * 2 + 1], uv[it].u, uv[it].v, glintUV?.get(it * 2) ?: 0.0f, glintUV?.get(it * 2 + 1) ?: 0.0f) }
-        polygon = cut(cut(cut(cut(polygon, 0, x0, 1.0f), 0, x1, -1.0f), 1, y0, 1.0f), 1, y1, -1.0f)
+        polygon = cut(cut(cut(cut(polygon, 0, left, 1.0f), 0, right, -1.0f), 1, top, 1.0f), 1, bottom, -1.0f)
         for (index in 1 until polygon.size - 1 step 2) {
             val corners = intArrayOf(0, index, index + 1, minOf(index + 2, polygon.size - 1))
             val clipped = FloatArray(positions.size)
@@ -140,10 +146,11 @@ class ClippedGuiVertexConsumer(
     }
 
     private fun clip(sx: Float, sy: Float, ex: Float, ey: Float, u0: Float, v0: Float, u1: Float, v1: Float): FloatArray? {
-        val left = maxOf(minOf(sx, ex), x0)
-        val right = minOf(maxOf(sx, ex), x1)
-        val top = maxOf(minOf(sy, ey), y0)
-        val bottom = minOf(maxOf(sy, ey), y1)
+        val bounds = bounds ?: return null
+        val left = maxOf(minOf(sx, ex), bounds[0])
+        val right = minOf(maxOf(sx, ex), bounds[2])
+        val top = maxOf(minOf(sy, ey), bounds[1])
+        val bottom = minOf(maxOf(sy, ey), bounds[3])
         if (left >= right || top >= bottom) return null
         fun u(x: Float) = if (ex == sx) u0 else u0 + (u1 - u0) * (x - sx) / (ex - sx)
         fun v(y: Float) = if (ey == sy) v0 else v0 + (v1 - v0) * (y - sy) / (ey - sy)
@@ -156,6 +163,23 @@ class ClippedGuiVertexConsumer(
 
     companion object {
         private const val QUAD = 4
+
+        /**
+         * The GUI scissor ([left], [top])..([right], [bottom]) in GUI pixels as the framebuffer scissor covers it, in GUI pixels again (rendering/shaders-core):
+         * left = floor(left × scale), top = top × scale, right and bottom clamped to the [framebuffer], width and height floored, the scissor's bottom at floor(bottom).
+         * Null when the width or height is 0, which skips the draw.
+         */
+        fun framebufferRect(left: Float, top: Float, right: Float, bottom: Float, scale: Float, framebuffer: Vec2f): FloatArray? {
+            val x = floor(left * scale)
+            val y = top * scale
+            val r = minOf(right * scale, framebuffer.x)
+            val b = minOf(bottom * scale, framebuffer.y)
+            val width = maxOf(0.0f, floor(r - x))
+            val height = maxOf(0.0f, floor(b - y))
+            if (width == 0.0f || height == 0.0f) return null
+            val end = floor(b)
+            return floatArrayOf(x / scale, (end - height) / scale, (x + width) / scale, end / scale)
+        }
 
         /** Draws only inside (x0, y0)..(x1, y1), intersected with the scissor of this consumer if it has one */
         fun GuiVertexConsumer.scissor(x0: Float, y0: Float, x1: Float, y1: Float): ClippedGuiVertexConsumer {

@@ -14,6 +14,7 @@
 #version 330 core
 
 #define FOG
+#define PER_FACE_TINT
 
 #include "libreblock:transparency"
 

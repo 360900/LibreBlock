@@ -79,7 +79,7 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
     private var epoch = 0
     private var rebuildDue = true
     @Volatile private var rebuilding = false
-    @Volatile private var rebuilt: SectionGraph? = null
+    @Volatile private var rebuilt: Rebuild? = null
     private var rebuildKey: List<Any>? = null
 
     private var culling: FrustumCulling.BoxTest? = null
@@ -107,7 +107,8 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
         resetRequested = true
     }
 
-    private fun reset(newWorld: Boolean) {
+    /** Clears every mesh and build; commits wait until it is done, so no build cancelled here publishes into the new epoch. */
+    private fun reset(newWorld: Boolean) = queue.paused {
         epoch++
         tracker = SectionDirtyTracker(distance, minSection, sections)
         queue.clear()
@@ -133,7 +134,7 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
     }
 
     /** The renderer is unloaded: no build starts and running builds drop their mesh. */
-    fun close() {
+    fun close() = queue.paused {
         closed = true
         queue.clear()
         for (task in running.values) task.cancelled = true
@@ -141,7 +142,8 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
         snapshots.clear()
     }
 
-    private fun discard(column: ChunkPosition) {
+    /** Drops a column that left the mesh grid; commits wait until it is done, so none of its cancelled builds publishes after it. */
+    private fun discard(column: ChunkPosition) = queue.paused {
         renderer.discard(column)
         empty.removeIf { it.chunkPosition == column }
         if (column !in loadedColumns) forget(column)
@@ -366,11 +368,7 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
         }
         rebuilt?.let {
             rebuilt = null
-            it.source = this
-            for (position in deferred) it.propagate(position)
-            deferred.clear()
-            graph = it
-            listRequested = true
+            accept(it)
         }
         if (rebuildDue && !rebuilding) rebuild(center, smartCulling)
 
@@ -398,6 +396,21 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
         if (culling.test(x, y, z, x + 16, y + 16, z + 16) != FrustumResults.OUTSIDE) listRequested = true
     }
 
+    /** Render thread: takes a graph built off thread if it belongs to this epoch, then the empty meshes it found that are still in the grid and still without a mesh; a stale graph and its findings are dropped. */
+    private fun accept(rebuild: Rebuild) {
+        if (rebuild.epoch != epoch) return
+        val graph = rebuild.graph
+        graph.source = this
+        while (true) {
+            val position = rebuild.discovered.poll() ?: break
+            if (position in tracker && isEmpty(position) && visibility(position) == null) setEmptyMesh(position)
+        }
+        for (position in deferred) graph.propagate(position)
+        deferred.clear()
+        this.graph = graph
+        listRequested = true
+    }
+
     private fun rebuild(center: SectionPosition, smartCulling: Boolean) {
         rebuildDue = false
         rebuilding = true
@@ -409,7 +422,7 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
             try {
                 val graph = SectionGraph(source, center, camera, distance, smartCulling)
                 graph.build()
-                if (epoch == this.epoch) rebuilt = graph
+                if (epoch == this.epoch) rebuilt = Rebuild(graph, epoch, source.discovered)
             } finally {
                 rebuilding = false
             }
@@ -427,14 +440,25 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
     override fun isEmpty(position: SectionPosition) = position in emptySections
     override fun inGrid(position: SectionPosition) = position in tracker
     override fun visibility(position: SectionPosition): FaceVisibility? = if (position in empty) FaceVisibility.ALL else renderer.loaded[position]?.visibility
+    /** The graph found a section without blocks and without a mesh: it gets the empty mesh, which starts its fade. */
     override fun setEmptyMesh(position: SectionPosition) {
+        renderer.loaded -= position
         empty += position
         changed = true
     }
 
+    /** A graph built off the render thread for [epoch], with the empty meshes it found staged in [discovered] until [accept]. */
+    private class Rebuild(val graph: SectionGraph, val epoch: Int, val discovered: ConcurrentLinkedQueue<SectionPosition>)
+
+    /** The graph build's view of the loaded and empty sets as of its start; the empty meshes it finds are staged instead of set. */
     private inner class Snapshot(private val loaded: Set<ChunkPosition>, private val empty: Set<SectionPosition>) : SectionGraph.Source by this {
+        val discovered = ConcurrentLinkedQueue<SectionPosition>()
+
         override fun isLoaded(column: ChunkPosition) = column in loaded
         override fun isEmpty(position: SectionPosition) = position in empty
+        override fun setEmptyMesh(position: SectionPosition) {
+            discovered += position
+        }
     }
 
     companion object {

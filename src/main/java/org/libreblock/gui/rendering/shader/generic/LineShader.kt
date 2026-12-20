@@ -25,7 +25,7 @@ import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.shader.types.FogShader
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
 
-/** Lines expanded to screen-space quads (rendering/shaders-core, behavior 38). */
+/** Lines expanded to screen-space quads (rendering/shaders-core). */
 class LineShader(
     native: NativeShader,
 ) : Shader(native), FogShader {
@@ -46,6 +46,9 @@ class LineShader(
     var viewScale by uniform("uViewScale", BlockOutlineLogic.SHRINK)
     var color by uniform("uColor", RGBAColor(0, 0, 0, 255))
 
+    /** Whether endpoints behind the view-space plane z = -0.05 are clipped, which only gizmo lines are: every draw sets it, as renderers share this program. */
+    var clip by uniform("uClip", false)
+
     /** The pixel-width gizmo line pipeline. */
     fun useGizmo(context: RenderContext, width: Float) {
         use()
@@ -54,6 +57,7 @@ class LineShader(
         screenSize = Vec2f(context.window.size)
         lineWidth = width
         color = ChatColors.WHITE
+        clip = true
     }
 
     init {

@@ -423,6 +423,22 @@ class GLSLShaderCompileTest {
         assertTrue("cardinalLight(normal)" in code && "getShade(" !in code, code)
     }
 
+    @Test
+    fun `skeletal models light back faces with the reversed normal`() {
+        for (name in listOf("skeletal/lightmap/lightmap", "skeletal/normal/normal", "entities/player/player")) {
+            val vertex = ResourceLocation("libreblock", "rendering/shader/$name.vsh")
+            val lit = preprocess(vertex, assets[vertex].readAsString())
+            assertTrue(Regex("""finBackTintColor\s*=\s*vec4\(vec3\(cardinalLight\(\s*-\s*normal\s*\)\)""").containsMatchIn(lit), "$name:\n$lit")
+            val fragment = ResourceLocation("libreblock", "rendering/shader/$name.fsh")
+            val code = preprocess(fragment, assets[fragment].readAsString())
+            assertTrue(Regex("""gl_FrontFacing\s*\?\s*finTintColor\s*:\s*finBackTintColor""").containsMatchIn(code) && "vec4(finTintColor.rgb" !in code, "$name:\n$code")
+        }
+        val vertex = ResourceLocation("libreblock", "rendering/shader/skeletal/lightmap/lightmap.vsh")
+        val lit = preprocess(vertex, assets[vertex].readAsString())
+        assertTrue("uniform bool uPerFaceLight;" in lit && Regex("""if\s*\(\s*!\s*uCardinalLight\s*\|\|\s*!\s*uPerFaceLight\s*\)\s*finBackTintColor\s*=\s*finTintColor;""").containsMatchIn(lit), "default-lit materials light back faces by the normal:\n$lit")
+        assertTrue(lit.indexOf("finBackTintColor = finTintColor;") < lit.indexOf("finBackTintColor *= tint;"), lit)
+    }
+
     /** rendering/shaders-core 27: entity shading applies the standard fog once, the first-person arm included */
     @Test
     fun `first-person arm is fogged once`() {

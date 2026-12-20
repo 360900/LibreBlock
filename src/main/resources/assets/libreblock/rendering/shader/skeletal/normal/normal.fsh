@@ -19,6 +19,7 @@ void main() { foutDepth = gl_FragCoord.z; }
 #else
 
 #define FOG
+#define PER_FACE_TINT
 #ifndef ALPHA_CUTOUT
 #define ALPHA_CUTOUT 0.1f
 #endif

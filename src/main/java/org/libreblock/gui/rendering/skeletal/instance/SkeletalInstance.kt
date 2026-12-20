@@ -80,6 +80,7 @@ class SkeletalInstance(
         shader.glint = 0
         shader.texture = LightmapSkeletalShader.NO_TEXTURE
         shader.dissolve = LightmapSkeletalShader.NO_TEXTURE
+        shader.perFaceLight = true
         shader.swirl(null)
         draw(shader)
     }
@@ -94,9 +95,10 @@ class SkeletalInstance(
      * draws the rest opaque (rendering/shaders-core rule 27, entity cutout dissolve). A [swirl] draws in the energy swirl render type: additive,
      * without cardinal lighting and with the texture translated by [swirl] in the coordinates of the mesh's layer. A [scroll] is the breeze wind
      * render type: lit and blended as given, without cardinal lighting and with the texture translated by [scroll]. [eyes] and [emissive] are the
-     * emissive render types: eyes additionally has no cardinal light and no overlay and culls back faces.
+     * emissive render types: eyes additionally has no cardinal light and no overlay and culls back faces. [perFace] lights back faces by the
+     * reversed normal; default-lit materials such as the banner pattern light them by the normal.
      */
-    fun draw(light: LightLevel, tint: RGBColor, blending: Boolean = false, alpha: Float = 1.0f, overlay: Int = OverlayTexture.NO_OVERLAY, glint: Int = 0, texture: TextureOverride? = null, decal: Boolean = false, dissolve: TextureOverride? = null, swirl: Vec2f? = null, scroll: Vec2f? = null, eyes: Boolean = false, emissive: Boolean = false, culled: Boolean = false) {
+    fun draw(light: LightLevel, tint: RGBColor, blending: Boolean = false, alpha: Float = 1.0f, overlay: Int = OverlayTexture.NO_OVERLAY, glint: Int = 0, texture: TextureOverride? = null, decal: Boolean = false, dissolve: TextureOverride? = null, swirl: Vec2f? = null, scroll: Vec2f? = null, eyes: Boolean = false, emissive: Boolean = false, culled: Boolean = false, perFace: Boolean = !culled) {
         when {
             eyes -> context.system.set(EYES)
             swirl != null -> context.system.set(ADDITIVE)
@@ -118,6 +120,7 @@ class SkeletalInstance(
         }
         shader.dissolve = dissolve?.texture?.shaderId ?: LightmapSkeletalShader.NO_TEXTURE
         if (dissolve != null) shader.dissolveScale = dissolve.scale
+        shader.perFaceLight = perFace
         shader.swirl(swirl ?: scroll, eyes)
         draw(shader)
     }

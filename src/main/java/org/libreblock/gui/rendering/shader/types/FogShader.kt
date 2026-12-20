@@ -23,6 +23,9 @@ interface FogShader : AbstractShader, CameraPositionShader {
     /** Whether the shader defines FOG_TERRAIN and reads the improved fog sky background. */
     val terrainFog: Boolean get() = false
 
+    /** Draws this shader without fog until the fog manager next updates it. */
+    fun disableFog() = fog.disable(this)
+
     fun fog(default: FogManager = native.context.camera.fog): AnyShaderUniform<FogManager> {
         return uniform("fog", default) { native, _, value -> value.use(this) }
     }

@@ -16,6 +16,8 @@ uniform mat4 uViewProjectionMatrix;
 #include "libreblock:skeletal/buffer"
 #include "libreblock:skeletal/shade"
 
+out lowp vec4 finBackTintColor;
+
 
 void run_skeletal(uint inTransformNormal, vec3 inPosition) {
     mat4 transform = uSkeletalTransforms[(inTransformNormal >> 12u) & 0x7Fu];
@@ -24,5 +26,6 @@ void run_skeletal(uint inTransformNormal, vec3 inPosition) {
     vec3 normal = transformNormal(decodeNormal(inTransformNormal & 0xFFFu), transform);
 
     finTintColor = vec4(vec3(cardinalLight(normal)), 1.0f);
+    finBackTintColor = vec4(vec3(cardinalLight(-normal)), 1.0f);
     finFragmentPosition = position.xyz;
 }

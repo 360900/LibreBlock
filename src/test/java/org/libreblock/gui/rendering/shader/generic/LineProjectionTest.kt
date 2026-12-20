@@ -27,7 +27,7 @@ import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.test.assertNotNull
 
-/** Screen-space lines clip against the view-space plane z = -0.05 (rendering/shaders-core 38), so chunk border posts spanning the world height keep their pixel width (ui/debug-overlay 8.2). */
+/** Screen-space gizmo lines clip against the view-space plane z = -0.05 (rendering/shaders-core), so chunk border posts spanning the world height keep their pixel width (ui/debug-overlay). */
 class LineProjectionTest {
     private val screen = Vec2f(1280.0f, 720.0f)
     private val projection = CameraUtil.perspective(1.2f, screen.x / screen.y, CameraDefinition.NEAR_PLANE, 1024.0f, true)
@@ -81,6 +81,82 @@ class LineProjectionTest {
         assertEquals(near.y, far.y, 1.0E-6f)
         assertTrue(near.w > 0.0f)
         assertNull(vertex(0.0f, Vec3f(-1.0f, 0.0f, -3.0f), Vec3f(1.0f, 0.0f, 0.0f), 1.0f))
+    }
+
+    @Test
+    fun `only gizmo lines clip against the near plane`() {
+        val position = Vec3f(0.5f, 0.0f, 0.02f)
+        val direction = Vec3f(1.0f, 0.0f, 0.0f)
+        assertNull(vertex(0.0f, position, direction, 0.0f))
+        val outline = assertNotNull(LineProjection.vertex(view(0.0f), projection, screen, 1.0f, 1.0f, position, direction, 0.0f, 4.0f, clip = false))
+        val projected = projection * (view(0.0f) * Vec4f(position.x, position.y, position.z, 1.0f))
+        assertEquals(projected.x, outline.x, 1.0E-5f)
+        assertEquals(projected.w, outline.w, 1.0E-5f)
+        val source = LineShader::class.java.getResourceAsStream("/assets/libreblock/rendering/shader/generic/line/line.vsh")!!.use { it.readAllBytes().decodeToString() }
+        assertTrue("if (uClip && position.z > CLIP_Z)" in source)
+    }
+
+    private val source get() = LineShader::class.java.getResourceAsStream("/assets/libreblock/rendering/shader/generic/line/line.vsh")!!.use { it.readAllBytes().decodeToString() }
+
+    @Test
+    fun `gizmo endpoints clip before layering and the shrink and fog at the clipped point`() {
+        val front = Vec3f(0.3f, 0.0f, 5.0f)
+        val rear = Vec3f(0.3f, 0.0f, -500.0f)
+        val direction = Vec3f(rear.x - front.x, rear.y - front.y, rear.z - front.z)
+        val scale = 0.99f
+        val clipped = assertNotNull(LineProjection.vertex(view(0.0f), projection, screen, 1.0f, scale, rear, direction, 0.0f, 4.0f))
+        val expected = projection * Vec4f(0.3f * scale, 0.0f, LineProjection.CLIP_Z * scale, 1.0f)
+        val viewX = (view(0.0f) * Vec4f(rear.x, rear.y, rear.z, 1.0f)).x
+        val expectedX = (projection * Vec4f(viewX * scale, 0.0f, LineProjection.CLIP_Z * scale, 1.0f)).x
+        // the clip point is found from an endpoint 500 blocks away, so it is exact to float precision at that distance
+        assertEquals(expected.w, clipped.w, 1.0E-4f)
+        assertEquals(expectedX, clipped.x, 1.0E-4f)
+        assertEquals(expected.z, clipped.z, 1.0E-4f)
+
+        val fogged = assertNotNull(LineProjection.fog(view(0.0f), rear, direction))
+        assertEquals(-LineProjection.CLIP_Z, fogged.z, 1.0E-4f)
+        assertTrue(hypot(fogged.x, fogged.z) < 0.5f, "the rear endpoint is fogged where it was clipped, not 500 blocks away: $fogged")
+        assertEquals(rear, LineProjection.fog(view(0.0f), rear, direction, clip = false))
+        assertEquals(front, LineProjection.fog(view(0.0f), front, direction))
+
+        val code = source
+        val clip = code.indexOf("if (uClip && position.z > CLIP_Z)")
+        assertTrue(clip >= 0 && clip < code.indexOf("position *= LAYERING;") && clip < code.indexOf("position *= uViewScale;"), code)
+        assertTrue("world += direction * t;" in code && "finFragmentPosition = world;" in code && "finFragmentPosition = vinPosition;" !in code, code)
+    }
+
+    @Test
+    fun `outline width stays constant at and across w = 0`() {
+        val a = Vec3f(-1.0f, 0.3f, 3.0f)
+        val b = Vec3f(2.0f, -0.5f, -4.0f)
+        val direction = Vec3f(b.x - a.x, b.y - a.y, b.z - a.z)
+        val zero = Vec3f(a.x + direction.x * 3.0f / 7.0f, a.y + direction.y * 3.0f / 7.0f, 0.0f)
+        fun outline(position: Vec3f, dir: Vec3f, side: Float) = assertNotNull(LineProjection.vertex(view(0.0f), projection, screen, 1.0f, 1.0f, position, dir, side, 4.0f, clip = false))
+
+        val at = outline(zero, direction, 1.0f)
+        assertEquals(0.0f, at.w, 1.0E-5f)
+        assertTrue(at.x.isFinite() && at.y.isFinite() && at.z.isFinite(), "$at")
+        assertTrue(outline(zero, direction, -1.0f).let { it.x.isFinite() && it.y.isFinite() })
+
+        // reversed directions, as either endpoint may be added first, give the same quad
+        for (dir in listOf(direction, Vec3f(-direction.x, -direction.y, -direction.z))) {
+            val plusA = outline(a, dir, 1.0f)
+            val minusA = outline(a, dir, -1.0f)
+            val plusB = outline(b, dir, 1.0f)
+            val minusB = outline(b, dir, -1.0f)
+            assertTrue(plusA.w > 0.0f && plusB.w < 0.0f)
+            for (t in floatArrayOf(0.0f, 0.2f, 0.4f, 0.55f, 0.6f, 0.8f, 1.0f)) {
+                fun lerp(p: Vec4f, q: Vec4f) = Vec4f(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t, p.z + (q.z - p.z) * t, p.w + (q.w - p.w) * t)
+                val plus = lerp(plusA, plusB)
+                val minus = lerp(minusA, minusB)
+                val dx = (plus.x - minus.x) / plus.w * screen.x / 2.0f
+                val dy = (plus.y - minus.y) / plus.w * screen.y / 2.0f
+                assertEquals(plus.w, minus.w, 1.0E-5f)
+                assertEquals(4.0f, hypot(dx, dy), 1.0E-2f, "t = $t")
+            }
+        }
+        val code = source
+        assertTrue("vec2 screenDir = (delta.xy * start.w - start.xy * delta.w) * uScreenSize;" in code && "/ start.w" !in code && "if (offset.x < 0.0f)" !in code, code)
     }
 
     @Test
