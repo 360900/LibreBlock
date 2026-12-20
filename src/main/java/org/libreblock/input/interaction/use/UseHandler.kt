@@ -129,7 +129,7 @@ class UseHandler(
                     if (result == Results.FAIL) return
                 }
             }
-            if (stack != null) {
+            if (inventory[hand] != null) {
                 val result = useItem(hand)
                 if (result.success) {
                     player.hands.resetHeight(hand)
@@ -152,10 +152,11 @@ class UseHandler(
             if (stack != null && player.abilities.infiniteMaterials && (current == null || current.item == stack.item && current.count < stack.count)) inventory[hand] = stack
             return own
         }
-        val item = stack?.item
-        if (stack == null || target.entity !is LivingEntity) return Results.PASS
-        if (item is ItemInteractEntityAtHandler) item.interactEntityAt(session, target, hand, stack).result.let { if (it.success) return it }
-        return if (predictions.interact(target.entity, stack)) Results.SUCCESS else Results.PASS
+        val held = inventory[hand]
+        val item = held?.item
+        if (held == null || target.entity !is LivingEntity) return Results.PASS
+        if (item is ItemInteractEntityAtHandler) item.interactEntityAt(session, target, hand, held).result.let { if (it.success) return it }
+        return if (predictions.interact(target.entity, held)) Results.SUCCESS else Results.PASS
     }
 
     /** Statement 54. */

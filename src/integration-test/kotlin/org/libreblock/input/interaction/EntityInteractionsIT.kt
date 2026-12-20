@@ -39,6 +39,7 @@ import org.libreblock.data.entities.entities.monster.Allay
 import org.libreblock.data.entities.entities.monster.SulfurCube
 import org.libreblock.data.entities.entities.npc.villager.Villager
 import org.libreblock.data.entities.entities.player.Hands
+import org.libreblock.data.entities.entities.properties.riding.VehicleEquipment
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.vehicle.FurnaceMinecart
 import org.libreblock.data.entities.entities.vehicle.boat.Boat
@@ -53,10 +54,13 @@ import org.libreblock.data.world.WorldTestUtil.fill
 import org.libreblock.data.world.audio.EntityFollowingSound
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.input.camera.PlayerMovementInput
+import org.libreblock.input.interaction.InteractionSpecUtil.packets
 import org.libreblock.input.interaction.use.EntityInteractions
 import org.libreblock.input.interaction.use.UseHandler.Results
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.packets.c2s.play.entity.interact.EntityInteractPositionC2SP
+import org.libreblock.protocol.packets.c2s.play.item.UseItemC2SP
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.Tag
@@ -123,9 +127,15 @@ class EntityInteractionsIT {
         player.forceTeleport(Vec3d(0.5, 64.0, 2.5))
         session.camera.interactions.init()
         player.testGamemode(gamemode)
+        session.tags = tags()
+        return Setup(session, player, particles, audio)
+    }
+
+    /** The fixture tags, with [cannotBeAgeLocked] as the entity types that refuse the golden dandelion. */
+    private fun tags(cannotBeAgeLocked: List<String> = listOf("zombie_horse", "skeleton_horse", "villager")): TagManager {
         fun <T : RegistryItem> tags(registry: (String) -> T?, vararg tags: Pair<String, List<String>>) = TagList(tags.associate { (tag, values) -> minecraft(tag) to Tag(values.map { registry(it)!! }.toSet()) })
         val dyes = listOf("white_dye", "red_dye", "blue_dye")
-        session.tags = TagManager(
+        return TagManager(
             mapOf(
                 MinecraftTagTypes.ITEM to tags(
                     { registries.item[minecraft(it)] },
@@ -138,10 +148,9 @@ class EntityInteractionsIT {
                     "fishes" to listOf("cod", "salmon"), "bee_food" to listOf("wither_rose", "poppy", "open_eyeblossom"), "armadillo_food" to listOf("spider_eye"), "panda_food" to listOf("bamboo"),
                     "piglin_loved" to listOf("gold_ingot"),
                 ),
-                MinecraftTagTypes.ENTITY_TYPE to tags({ registries.entityType[minecraft(it)] }, "cannot_be_age_locked" to listOf("zombie_horse", "skeleton_horse", "villager")),
+                MinecraftTagTypes.ENTITY_TYPE to tags({ registries.entityType[minecraft(it)] }, "cannot_be_age_locked" to cannotBeAgeLocked),
             ).unsafeCast(),
         )
-        return Setup(session, player, particles, audio)
     }
 
     private fun stack(name: String, count: Int = 1, components: Map<String, Any?> = emptyMap()) = ItemStack(registries.item[minecraft(name)]!!, count, components = ItemComponents(components.mapKeys { minecraft(it.key) }))
@@ -377,6 +386,57 @@ class EntityInteractionsIT {
         assertFalse(baby.ageLocked)
         assertEquals(baby.unhappyTimer, 0)
         assertEquals(setup.hand!!.count, 1)
+
+        setup.session.tags = tags(cannotBeAgeLocked = listOf("zombie_horse", "skeleton_horse"))
+        assertEquals(setup.interact(baby), Results.PASS)
+        assertTrue(baby.ageLocked)
+        assertEquals(baby.dandelionCooldown, 40)
+        assertNull(setup.hand)
+    }
+
+    private fun Setup.sleepingBaby(): Villager {
+        session.tags = tags(cannotBeAgeLocked = listOf("zombie_horse", "skeleton_horse"))
+        val baby: Villager = spawn("villager")
+        baby.baby()
+        baby.set("LIVING_ENTITY_BED_POSITION", BlockPosition(0, 64, 0))
+        return baby
+    }
+
+    fun `the use key on a sleeping villager takes the last dandelion without an item use`() {
+        val setup = setup()
+        val session = setup.session
+        val baby = setup.sleepingBaby()
+        setup.hold("golden_dandelion")
+        session.camera.target::result.forceSet(EntityTarget(baby.physics.position, 2.0, Directions.SOUTH, baby))
+        session.packets()
+        session.camera.interactions.use.start()
+        val packets = session.packets()
+        val interactions = packets.filterIsInstance<EntityInteractPositionC2SP>()
+        assertEquals(interactions.map { it.hand }, listOf(Hands.MAIN, Hands.OFF))
+        assertEquals(interactions.first().entityId, baby.id)
+        assertTrue(packets.none { it is UseItemC2SP })
+        assertTrue(baby.ageLocked)
+        assertEquals(baby.dandelionCooldown, 40)
+        assertNull(setup.hand)
+        assertNull(setup.player.swing.active)
+    }
+
+    fun `the last dandelion is not equipped on a sleeping villager after the own step takes it`() {
+        val setup = setup()
+        val equippable = mapOf("equippable" to mapOf("slot" to "head", "equip_on_interact" to true))
+        val baby = setup.sleepingBaby()
+        assertTrue(VehicleEquipment.canUse(baby, EquipmentSlots.HEAD))
+        setup.hold("golden_dandelion", count = 2, components = equippable)
+        assertEquals(setup.interact(baby), Results.SUCCESS)
+        assertEquals(setup.hand!!.count, 1)
+
+        val last = setup.sleepingBaby()
+        setup.hold("golden_dandelion", components = equippable)
+        assertNull(last.equipment[EquipmentSlots.HEAD])
+        assertEquals(setup.interact(last), Results.PASS)
+        assertTrue(last.ageLocked)
+        assertEquals(last.dandelionCooldown, 40)
+        assertNull(setup.hand)
     }
 
     fun `wandering traders and zombie villagers`() {
