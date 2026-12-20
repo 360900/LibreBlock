@@ -18,7 +18,23 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import org.libreblock.protocol.address.AddressBuilder
 import org.libreblock.protocol.address.HandshakeAddress
+import org.libreblock.protocol.address.ServerAddress
+import org.xbill.DNS.Cache
+import org.xbill.DNS.DClass
+import org.xbill.DNS.EDNSOption
+import org.xbill.DNS.Flags
+import org.xbill.DNS.Lookup
+import org.xbill.DNS.Message
+import org.xbill.DNS.Name
+import org.xbill.DNS.Resolver
+import org.xbill.DNS.Section
+import org.xbill.DNS.SRVRecord
+import org.xbill.DNS.TSIG
 import java.net.InetAddress
+import java.time.Duration
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionStage
+import java.util.concurrent.Executor
 
 internal class DNSUtilTest {
 
@@ -105,7 +121,7 @@ internal class DNSUtilTest {
             assertEquals(HandshakeAddress("Example.com", 25566, 2), AddressBuilder.typed(DNSUtil.fixAddress(typed), resolved.reportedHostname, resolved.port))
         }
         val withId = DNSUtil.resolve("https://Id@Example.com:25566?k=V").single()
-        assertEquals(HandshakeAddress("Example.com?k=V&_id=Id", 25566, 2), AddressBuilder.typed(DNSUtil.fixAddress("https://Id@Example.com:25566?k=V"), withId.reportedHostname, withId.port))
+        assertEquals(HandshakeAddress("Example.com?k=V&_id=https%3A%2F%2FId", 25566, 2), AddressBuilder.typed(DNSUtil.fixAddress("https://Id@Example.com:25566?k=V"), withId.reportedHostname, withId.port))
     }
 
     @Test
@@ -127,13 +143,15 @@ internal class DNSUtilTest {
     }
 
     @Test
-    fun `leading spaces and quotes before the connection id are trimmed`() {
+    fun `the connection id is kept exactly as typed`() {
         val typed = "  \"'https://my id@example.com:25566"
-        assertEquals("my id@example.com:25566", DNSUtil.fixAddress(typed))
+        assertEquals(typed, DNSUtil.fixAddress(typed))
         assertEquals(
-            HandshakeAddress("example.com?_id=my+id", 25566, 2),
+            HandshakeAddress("example.com?_id=++%22%27https%3A%2F%2Fmy+id", 25566, 2),
             AddressBuilder.typed(DNSUtil.fixAddress(typed), "example.com", 25566),
         )
+        assertEquals(HandshakeAddress("example.com?_id=http%3A%2F%2Fx", 25565, 2), AddressBuilder.typed(DNSUtil.fixAddress("http://x@example.com"), "example.com", 25565))
+        assertEquals(HandshakeAddress("example.com?_id=%27id", 25565, 2), AddressBuilder.typed(DNSUtil.fixAddress("'id@example.com"), "example.com", 25565))
     }
 
     @Test
@@ -168,5 +186,55 @@ internal class DNSUtilTest {
         assertEquals("example.com?x=1", DNSUtil.resolveTransfer("example.com?x=1", 25566).single().hostname)
         assertEquals("id@example.com", DNSUtil.resolveTransfer("id@example.com", 25566).single().hostname)
         assertEquals(25566, DNSUtil.resolveTransfer("example.com?x=1", 25566).single().port)
+    }
+
+    private class SrvResolver : Resolver {
+        val queries = ArrayList<Name>()
+
+        override fun setPort(port: Int) = Unit
+        override fun setTCP(flag: Boolean) = Unit
+        override fun setIgnoreTruncation(flag: Boolean) = Unit
+        override fun setEDNS(version: Int, payloadSize: Int, flags: Int, options: List<EDNSOption>?) = Unit
+        override fun setTSIGKey(key: TSIG?) = Unit
+        override fun setTimeout(timeout: Duration) = Unit
+
+        override fun send(query: Message): Message {
+            val name = query.question.name
+            queries += name
+            val response = query.clone()
+            response.header.setFlag(Flags.QR.toInt())
+            response.addRecord(SRVRecord(name, DClass.IN, 60, 0, 0, 25566, Name.fromString("srv.example.net.")), Section.ANSWER)
+            return response
+        }
+
+        override fun sendAsync(query: Message, executor: Executor): CompletionStage<Message> = CompletableFuture.completedFuture(send(query))
+    }
+
+    private fun withSrv(test: (SrvResolver) -> Unit) {
+        val resolver = Lookup.getDefaultResolver()
+        val search = Lookup.getDefaultSearchPath()
+        val srv = SrvResolver()
+        Lookup.setDefaultResolver(srv)
+        Lookup.setDefaultSearchPath(emptyList<Name>())
+        Lookup.setDefaultCache(Cache(DClass.IN), DClass.IN)
+        try {
+            test(srv)
+        } finally {
+            Lookup.setDefaultResolver(resolver)
+            Lookup.setDefaultSearchPath(search)
+            Lookup.setDefaultCache(Cache(DClass.IN), DClass.IN)
+        }
+    }
+
+    @Test
+    fun `an SRV redirect is looked up for every host on the default port`() = withSrv { srv ->
+        assertEquals(ServerAddress("srv.example.net", 25566), DNSUtil.resolve("127.0.0.1").single())
+        assertEquals(ServerAddress("srv.example.net", 25566), DNSUtil.resolve("a".repeat(64)).single())
+        assertEquals(ServerAddress("srv.example.net", 25566), DNSUtil.resolveTransfer("example.com", 25565).single())
+        assertEquals(listOf("_minecraft._tcp.127.0.0.1.", "_minecraft._tcp.", "_minecraft._tcp.example.com."), srv.queries.map { it.toString() })
+        srv.queries.clear()
+        assertEquals("127.0.0.1", DNSUtil.resolve("127.0.0.1:25566").single().hostname)
+        assertEquals("example.com", DNSUtil.resolveTransfer("example.com", 25566).single().hostname)
+        assertEquals(emptyList<Name>(), srv.queries)
     }
 }

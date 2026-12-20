@@ -240,9 +240,9 @@ class SecureChat(
         val time = now()
         val salt = random.nextLong()
         val acknowledgement = tracker.generate()
-        val signatures: MutableMap<String, ByteArray> = linkedMapOf()
+        val signatures: MutableList<Pair<String, ByteArray>> = mutableListOf()
         for ((name, value) in arguments) {
-            sign(MessageBody(value, time, salt, acknowledgement.lastSeen))?.let { signatures[name] = it.bytes }
+            sign(MessageBody(value, time, salt, acknowledgement.lastSeen))?.let { signatures += name to it.bytes }
         }
         val packet = try {
             ChatCommandSignedC2SP(command, time, salt, signatures, acknowledgement)

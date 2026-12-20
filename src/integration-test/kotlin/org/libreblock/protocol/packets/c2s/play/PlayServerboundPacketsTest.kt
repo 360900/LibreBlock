@@ -333,13 +333,13 @@ class PlayServerboundPacketsTest {
     }
 
     fun `signed chat command`() {
-        val signatures = (0 until 8).associate { ('a' + it).toString() to ByteArray(256) }
+        val signatures = (0 until 8).map { ('a' + it).toString() to ByteArray(256) }
         val packet = ChatCommandSignedC2SP("a", Instant.ofEpochMilli(0), salt = 0, signature = signatures, acknowledgement = Acknowledgement.EMPTY)
         val expected = mutableListOf<Byte>()
         expected.addAll(bytes(0x01, 0x61).toList())
         expected.addAll(ByteArray(16).toList())
         expected += 0x08.toByte()
-        for (name in signatures.keys) {
+        for ((name, _) in signatures) {
             expected += name.length.toByte()
             expected.addAll(name.toByteArray().toList())
             expected.addAll(ByteArray(256).toList())

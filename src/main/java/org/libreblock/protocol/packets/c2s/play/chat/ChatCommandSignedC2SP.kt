@@ -27,13 +27,13 @@ class ChatCommandSignedC2SP(
     val command: String,
     val time: Instant = Instant.now(),
     val salt: Long,
-    val signature: Map<String, ByteArray>,
+    val signature: List<Pair<String, ByteArray>>,
     val acknowledgement: Acknowledgement,
 ) : PlayC2SPacket {
 
     init {
         require(signature.size <= MAX_SIGNED_ARGUMENTS) { "${signature.size} argument signatures above $MAX_SIGNED_ARGUMENTS" }
-        for (argument in signature.keys) require(argument.length <= MAX_ARGUMENT_NAME) { "Argument name $argument above $MAX_ARGUMENT_NAME" }
+        for ((argument, _) in signature) require(argument.length <= MAX_ARGUMENT_NAME) { "Argument name $argument above $MAX_ARGUMENT_NAME" }
     }
 
     override fun write(buffer: PlayOutByteBuffer) {

@@ -45,7 +45,7 @@ internal class ServerConnectorTest {
 
     @Test
     fun `the connection id survives the cleanup with its case`() {
-        assertEquals(HandshakeAddress("example.com?_id=MyId", 25566, 2), handshake("https://MyId@example.com:25566"))
+        assertEquals(HandshakeAddress("example.com?_id=https%3A%2F%2FMyId", 25566, 2), handshake("https://MyId@example.com:25566"))
     }
 
     @Test

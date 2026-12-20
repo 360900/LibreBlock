@@ -146,8 +146,9 @@ class SecureChatSessionTest {
 
     private fun PlaySession.type(text: String) = ChatNode.CHAT.execute(CommandReader(text), CommandStack(this))
 
-    private fun verify(packet: ChatCommandSignedC2SP, session: PlaySession, local: LocalChatSession, name: String, value: String, index: Int) {
-        val signature = MessageSignature(packet.signature[name]!!)
+    private fun verify(packet: ChatCommandSignedC2SP, session: PlaySession, local: LocalChatSession, name: String, value: String, index: Int, entry: Int = 0) {
+        assertEquals(packet.signature[entry].first, name)
+        val signature = MessageSignature(packet.signature[entry].second)
         assertTrue(MessageSigningUtil.verify(keys.public, signature, MessageLink(index, session.player.uuid, local.sessionId), MessageBody(value, packet.time, packet.salt, packet.acknowledgement.lastSeen)))
     }
 
@@ -159,7 +160,7 @@ class SecureChatSessionTest {
         session.type("/say a b")
         val packet = session.assertPacket(ChatCommandSignedC2SP::class.java)
         assertEquals(packet.command, "say a b")
-        assertEquals(packet.signature.keys, setOf("message"))
+        assertEquals(packet.signature.map { it.first }, listOf("message"))
         verify(packet, session, local, "message", "a b", 4)
         val next = local.sign(session.player.uuid, MessageBody("x", now, 0L, LastSeenMessageList.EMPTY))!!
         assertTrue(MessageSigningUtil.verify(keys.public, next, MessageLink(5, session.player.uuid, local.sessionId), MessageBody("x", now, 0L, LastSeenMessageList.EMPTY)))
@@ -172,7 +173,7 @@ class SecureChatSessionTest {
         session.secureChat.local = local
         session.type("/msg Steve hi")
         val packet = session.assertPacket(ChatCommandSignedC2SP::class.java)
-        assertEquals(packet.signature.keys, setOf("message"))
+        assertEquals(packet.signature.map { it.first }, listOf("message"))
         verify(packet, session, local, "message", "hi", 0)
     }
 
@@ -187,6 +188,17 @@ class SecureChatSessionTest {
         session.type("/gamemode creative")
         assertEquals(session.assertPacket(CommandC2SP::class.java).command, "gamemode creative")
         assertEquals(session.secureChat.tracker.offset, 1)
+    }
+
+    fun `repeated argument names each get an entry and an index`() {
+        val (session, _) = session()
+        val local = LocalChatSession(UUID.randomUUID(), pair())
+        session.secureChat.local = local
+        session.secureChat.sendCommand("x a b", listOf("message" to "a", "message" to "b"))
+        val packet = session.assertPacket(ChatCommandSignedC2SP::class.java)
+        assertEquals(packet.signature.map { it.first }, listOf("message", "message"))
+        verify(packet, session, local, "message", "a", 0)
+        verify(packet, session, local, "message", "b", 1, entry = 1)
     }
 
     fun `signed command without session`() {

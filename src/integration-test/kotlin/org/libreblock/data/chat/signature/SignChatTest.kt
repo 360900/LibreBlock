@@ -345,7 +345,7 @@ class SignChatTest {
         session.secureChat.tick()
         assertSession(session)
         val command = session.assertPacket(ChatCommandSignedC2SP::class.java)
-        assertEquals(command.signature.keys, setOf("message"))
+        assertEquals(command.signature.map { it.first }, listOf("message"))
         session.type("hello")
         assertSigned(session, "hello", 1)
         assertFalse(server.signChat)

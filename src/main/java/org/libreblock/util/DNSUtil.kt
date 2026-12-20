@@ -52,16 +52,15 @@ object DNSUtil {
     private fun resolveHost(hostname: String, port: Int): List<ServerAddress> {
         val raw = if (hostname.startsWith("[") && hostname.endsWith("]")) hostname.substring(1, hostname.length - 1) else hostname
         val literal = normalizeAddress(raw)
-        val host = literal ?: AddressBuilder.ascii(raw)
-        if (host.isEmpty()) return listOf(ServerAddress("localhost", port))
-        val reported = if (literal != null) reportedHost(literal) else host
-        val original = ServerAddress(host, port, reportedHostname = reported)
-        if (port != ProtocolDefinition.DEFAULT_PORT || literal != null) {
-            // port provided or a literal IP, skip srv check
-            return listOf(original)
+        val ascii = AddressBuilder.ascii(raw)
+        val original = when {
+            literal != null -> ServerAddress(literal, port, reportedHostname = reportedHost(literal))
+            ascii.isEmpty() -> ServerAddress("localhost", port)
+            else -> ServerAddress(ascii, port, reportedHostname = ascii)
         }
+        if (port != ProtocolDefinition.DEFAULT_PORT) return listOf(original)
 
-        val query = "_minecraft._tcp.$host"
+        val query = "_minecraft._tcp.$ascii"
         val records = catchAll { Lookup(query, Type.SRV).run() } ?: return listOf(original)
         val record = records.firstOrNull { it is SRVRecord } as? SRVRecord ?: return listOf(original)
         return listOf(ServerAddress(record.target.toString(true), record.port))
@@ -102,17 +101,16 @@ object DNSUtil {
     }
 
     /**
-     * Trims spaces and quotes around the whole address and replaces invalid chars in the host
-     * to avoid copy and paste issues (like spaces, ...)
+     * Trims spaces and quotes after the address and replaces invalid chars in the host
+     * to avoid copy and paste issues (like spaces, ...); the connection id before an `@` is kept as typed.
      */
     fun fixAddress(hostname: String): String {
-        val trimmed = hostname.trim { it.isWhitespace() || it == '"' || it == '\'' }
+        val trimmed = hostname.trimEnd { it.isWhitespace() || it == '"' || it == '\'' }
         val queryStart = trimmed.lastIndexOf('?')
         val address = if (queryStart >= 0) trimmed.substring(0, queryStart) else trimmed
         val query = if (queryStart >= 0) trimmed.substring(queryStart) else ""
         val idEnd = address.indexOf('@')
-        val id = if (idEnd >= 0) address.substring(0, idEnd + 1).replace("^(?i)((https|http)://)+".toRegex(), "") else ""
-        return id + cleanHost(if (idEnd >= 0) address.substring(idEnd + 1) else address) + query
+        return address.substring(0, idEnd + 1) + cleanHost(address.substring(idEnd + 1)) + query
     }
 
     private fun cleanHost(hostname: String): String {
