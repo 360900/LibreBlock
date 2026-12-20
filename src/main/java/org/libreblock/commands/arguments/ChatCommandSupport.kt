@@ -393,7 +393,7 @@ sealed interface UnattendedCommandOutcome {
     ) : UnattendedCommandOutcome {
         sealed interface PrimaryButton {
             data class RunCommand(val key: String = RUN_COMMAND_KEY) : PrimaryButton
-            data class SuggestCommand(val key: String = SUGGEST_COMMAND_KEY, val chatText: String) : PrimaryButton
+            data class SuggestCommand(val key: String = SUGGEST_COMMAND_KEY) : PrimaryButton
             data class CopyToClipboard(val copyText: String) : PrimaryButton
         }
     }
@@ -428,7 +428,7 @@ object UnattendedCommandChecker {
             CommandCheck.Results.SIGNATURE_REQUIRED -> UnattendedCommandOutcome.Confirm(
                 messageKey = UnattendedCommandOutcome.SIGNATURE_REQUIRED_KEY,
                 command = command,
-                primaryButton = if (!hasFollowUpScreen && normalContext.canSendCommands()) UnattendedCommandOutcome.Confirm.PrimaryButton.SuggestCommand(chatText = "/$command") else UnattendedCommandOutcome.Confirm.PrimaryButton.CopyToClipboard(copyText = "/$command"),
+                primaryButton = if (!hasFollowUpScreen && normalContext.canSendCommands()) UnattendedCommandOutcome.Confirm.PrimaryButton.SuggestCommand() else UnattendedCommandOutcome.Confirm.PrimaryButton.CopyToClipboard(copyText = "/$command"),
                 cancelButtonKey = cancelKey,
             )
         }

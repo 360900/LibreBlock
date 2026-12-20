@@ -194,6 +194,13 @@ class ChatSuggestionListTest {
         assertEquals(input.value, "/hel")
         assertEquals(list.items.map { it.text }, listOf("help"))
         assertFalse(list.shown)
+        key(KeyCodes.KEY_DOWN)
+        assertEquals(input.value, "/he")
+        assertTrue(list.shown)
+        escape()
+        key(KeyCodes.KEY_UP)
+        assertEquals(input.value, "/hel")
+        assertFalse(list.shown)
 
         profiles.gui.chat.autoSuggestions = false
         assertTrue(key(KeyCodes.KEY_TAB))

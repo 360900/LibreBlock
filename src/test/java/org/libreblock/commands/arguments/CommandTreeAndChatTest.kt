@@ -114,7 +114,7 @@ class CommandTreeAndChatTest {
         assertIs<UnattendedCommandOutcome.Confirm>(sayOutcome)
         assertEquals(UnattendedCommandOutcome.SIGNATURE_REQUIRED_KEY, sayOutcome.messageKey)
         assertIs<UnattendedCommandOutcome.Confirm.PrimaryButton.SuggestCommand>(sayOutcome.primaryButton)
-        assertEquals("/say hi", sayOutcome.primaryButton.chatText)
+        assertEquals("say hi", sayOutcome.command)
 
         // With follow-up screen -> copy to clipboard
         val sayFollowUp = UnattendedCommandChecker.check("say hi", dispatcher, level0, hasFollowUpScreen = true)

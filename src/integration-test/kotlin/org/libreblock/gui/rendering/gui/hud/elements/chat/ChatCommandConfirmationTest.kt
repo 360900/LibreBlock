@@ -30,6 +30,7 @@ import org.libreblock.data.text.events.click.SendMessageClickEvent
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.elements.input.node.NodeTextInputElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.ChatConfirmScreen
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.network.client.test.TestNetwork
@@ -74,7 +75,7 @@ class ChatCommandConfirmationTest {
 
     private inline fun <reified T> top(gui: GUIRenderer) = (gui.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout as? T
 
-    fun `signature required run command from chat copies the command instead of suggesting it`() {
+    private fun withPlay(test: (gui: GUIRenderer, play: PlaySession, sent: () -> List<C2SPacket>, recorder: Recorder) -> Unit) {
         LibreBlockSIT.setup()
         LibreBlockPropertiesLoader.load()
         IntegratedLanguage.load("en_us")
@@ -105,30 +106,80 @@ class ChatCommandConfirmationTest {
                 addChild(CommandNode26.Literal("say").addChild(CommandNode26.Argument("message", MessageArgumentType, executable = true)))
             })
             val network = play.connection as TestNetwork
-            fun sent(): List<C2SPacket> = generateSequence { network.take() }.toList()
-
-            fire { ChatElement.open(gui, "") }
-            awaitFrames()
-            val chat = top<ChatElement>(gui) ?: error("the chat screen is open")
-            sent()
-
-            val click = ChatElement::class.java.getDeclaredMethod("click", ClickEvent::class.java).apply { isAccessible = true }
-            fire { click.invoke(chat, SendMessageClickEvent("/say hi")) }
-            awaitFrames()
-
-            val confirm = top<ChatConfirmScreen>(gui) ?: error("the confirmation screen is open")
-            val labels = listOf("chat.copy", "gui.back").map { play.language.forceTranslate(minecraft(it)).message }
-            assertEquals(confirm.buttons.map { it.textElement.chatComponent.message }, labels)
-
-            fire { confirm.buttons[0].submit() }
-            awaitFrames()
-            assertEquals(recorder.calls, listOf("clipboard /say hi"))
-            assertTrue(sent().none { it is CommandC2SP }, "copying must not send the command")
-            assertTrue(top<ChatElement>(gui) != null, "the accept action returns to the chat screen")
+            test(gui, play, { generateSequence { network.take() }.toList() }, recorder)
         } finally {
             SystemUtil.api = previous
             client.stop()
             session?.assets?.unload()
         }
+    }
+
+    fun `signature required run command from chat copies the command instead of suggesting it`() = withPlay { gui, play, sent, recorder ->
+        fire { ChatElement.open(gui, "") }
+        awaitFrames()
+        val chat = top<ChatElement>(gui) ?: error("the chat screen is open")
+        sent()
+
+        val click = ChatElement::class.java.getDeclaredMethod("click", ClickEvent::class.java).apply { isAccessible = true }
+        fire { click.invoke(chat, SendMessageClickEvent("/say hi")) }
+        awaitFrames()
+
+        val confirm = top<ChatConfirmScreen>(gui) ?: error("the confirmation screen is open")
+        val labels = listOf("chat.copy", "gui.back").map { play.language.forceTranslate(minecraft(it)).message }
+        assertEquals(confirm.buttons.map { it.textElement.chatComponent.message }, labels)
+
+        fire { confirm.buttons[0].submit() }
+        awaitFrames()
+        assertEquals(recorder.calls, listOf("clipboard /say hi"))
+        assertTrue(sent().none { it is CommandC2SP }, "copying must not send the command")
+        assertTrue(top<ChatElement>(gui) != null, "the accept action returns to the chat screen")
+    }
+
+    fun `signature required run command without a screen uses the confirm layout and inserts the command into command chat`() = withPlay { gui, play, sent, _ ->
+        val chat = gui.gui[ChatElement].layout
+        chat.javaClass.getDeclaredField("draft").apply { isAccessible = true }.set(chat, "/me ")
+        fire { SendMessageClickEvent.run(gui, "/say hi") }
+        awaitFrames()
+
+        val confirm = top<ChatConfirmScreen>(gui) ?: error("the confirmation screen is open")
+        val labels = listOf("multiplayer.confirm_command.suggest_command", "gui.cancel").map { play.language.forceTranslate(minecraft(it)).message }
+        assertEquals(confirm.buttons.map { it.textElement.chatComponent.message }, labels)
+        assertTrue(confirm.buttons.all { it.size.x == ChatConfirmScreen.COMMAND_BUTTON_WIDTH })
+
+        fire { confirm.buttons[0].submit() }
+        awaitFrames()
+        assertTrue(top<ChatElement>(gui) === chat, "the accept action opens the chat screen")
+        assertEquals((chat.javaClass.getDeclaredField("input").apply { isAccessible = true }.get(chat) as NodeTextInputElement).value, "/me say hi")
+        assertTrue(sent().none { it is CommandC2SP }, "suggesting must not send the command")
+    }
+
+    fun `suggesting into a chat covered by another screen replaces its input with the command`() = withPlay { gui, _, sent, _ ->
+        val input = { chat: ChatElement -> (chat.javaClass.getDeclaredField("input").apply { isAccessible = true }.get(chat) as NodeTextInputElement).value }
+
+        fire { ChatElement.open(gui, "/me hello") }
+        awaitFrames()
+        val chat = top<ChatElement>(gui) ?: error("the chat screen is open")
+        val click = ChatElement::class.java.getDeclaredMethod("click", ClickEvent::class.java).apply { isAccessible = true }
+        fire { click.invoke(chat, SendMessageClickEvent("/say hi")) }
+        awaitFrames()
+        assertTrue(top<ChatConfirmScreen>(gui) != null, "the confirmation screen covers the chat")
+        assertEquals(input(chat), "/me hello")
+
+        fire { ChatElement.suggest(gui, "say hi") }
+        awaitFrames()
+        assertTrue(top<ChatElement>(gui) === chat, "the chat screen is open again")
+        assertEquals(gui.gui.elementOrder.size, 1)
+        assertEquals(input(chat), "/say hi")
+
+        fire { ChatElement.open(gui, "/me hello") }
+        fire { gui.gui.clear(preserveChat = true) }
+        fire { SendMessageClickEvent.run(gui, "/say hi") }
+        awaitFrames()
+        val confirm = top<ChatConfirmScreen>(gui) ?: error("the confirmation screen is open over the kept chat")
+        fire { confirm.buttons[0].submit() }
+        awaitFrames()
+        assertTrue(top<ChatElement>(gui) === chat, "the accept action opens the chat screen")
+        assertEquals(input(chat), "/say hi")
+        assertTrue(sent().none { it is CommandC2SP }, "suggesting must not send the command")
     }
 }

@@ -24,6 +24,9 @@ import org.libreblock.data.text.events.hover.TextHoverEvent
 import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.gui.narrator.NarrationElements
+import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.NarrationTriggers
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -101,8 +104,28 @@ class ChatRestrictedPromptTest {
 
     private val full: String get() = context.session!!.language.forceTranslate(minecraft("chat_screen.restricted")).plain
 
+    private fun narration(): List<String> {
+        val parts = mutableListOf<String>()
+        chat.narrateTitle(object : NarrationOutput {
+            override val trigger get() = NarrationTriggers.SYSTEM
+            override fun tr(key: String, vararg data: Any?) = key
+            override fun add(type: NarrationElements, vararg text: String) { parts += "$type ${text.joinToString()}" }
+            override fun nest() = this
+        })
+        return parts
+    }
+
+    private fun usage(): String = narration().single { it.startsWith("${NarrationElements.USAGE} ") }.removePrefix("${NarrationElements.USAGE} ")
+
+    private fun translated(key: String) = context.session!!.language.forceTranslate(minecraft(key)).plain
+
     fun `full chat has no prompt`() = run(ChatModes.EVERYTHING) {
         assertNull(prompt)
+        assertEquals(usage(), translated("chat_screen.usage"))
+    }
+
+    fun `the narration speaks the prompt after the usage`() = run(ChatModes.NOTHING) {
+        assertEquals(usage(), "${translated("chat_screen.usage")}. ${translated("chat_screen.restricted.narration")}")
     }
 
     fun `commands-only chat shows the red underlined prompt on a line of its own above the chat`() = run(ChatModes.COMMANDS_ONLY) {

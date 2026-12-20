@@ -138,7 +138,7 @@ object DialogActions {
             check != CommandCheck.Results.SIGNATURE_REQUIRED -> DialogScreens.translate(guiRenderer, "multiplayer.confirm_command.run_command") to send
             DialogScreens.targetIsNone(screen, target) && session.createCommandContext().canSendCommands() -> DialogScreens.translate(guiRenderer, "multiplayer.confirm_command.suggest_command") to {
                 DialogScreens.switch(screen, target)
-                ChatElement.open(guiRenderer, "/$command")
+                ChatElement.suggest(guiRenderer, command)
             }
 
             else -> DialogScreens.translate(guiRenderer, "chat.copy") to {

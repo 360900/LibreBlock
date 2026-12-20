@@ -21,7 +21,6 @@ import org.libreblock.gui.rendering.gui.gui.screen.edit.LecternScreen
 import org.libreblock.gui.rendering.gui.gui.screen.edit.SignEditScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.AbstractConfirmationMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.ChatConfirmScreen
-import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.ConfirmCommandDialog
 import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.GameModeSwitcherScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogConfirmScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreen
@@ -44,7 +43,7 @@ object ScreenInterruption {
     /** Statement 4. */
     fun allowedInPortal(screen: Any) = screen is ChatElement || screen is RespawnMenu || screen is CreditsRollScreen || pauses(screen)
 
-    fun confirmation(screen: Any) = screen is ConfirmScreen || screen is AbstractConfirmationMenu || screen is ChatConfirmScreen || screen is DialogConfirmScreen || screen is ConfirmCommandDialog
+    fun confirmation(screen: Any) = screen is ConfirmScreen || screen is AbstractConfirmationMenu || screen is ChatConfirmScreen || screen is DialogConfirmScreen
 
     /** Statement 5: [closesOnEscape] is whether [screen] closes on Escape now, null for no screen. */
     fun interruptible(screen: Any?, closesOnEscape: Boolean, teardown: Boolean): Boolean {
