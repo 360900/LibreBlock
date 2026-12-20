@@ -25,6 +25,7 @@ import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.animal.Parrot
 import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.registries.blocks.flags.BlockFlags
 import org.libreblock.data.registries.blocks.flags.FluidKind
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacingOrNull
@@ -33,7 +34,6 @@ import org.libreblock.data.registries.blocks.shapes.BlockShapes
 import org.libreblock.data.registries.blocks.shapes.ShapeContext
 import org.libreblock.data.registries.blocks.shapes.shapeProperties
 import org.libreblock.data.registries.blocks.state.BlockState
-import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.blocks.types.properties.offset.RandomOffsetBlock
@@ -863,7 +863,7 @@ object LevelEventHandler {
         playSound(session, sound, SoundCategories.BLOCK, position.center, 1.0f, 1.0f)
         val type = type(session, SCULK_CHARGE_POP) ?: return
         val state = session.world[position]
-        val full = state != null && BlockStateFlags.FULL_COLLISION in state.flags
+        val full = state != null && BlockFlags.full(session.world, position, state)
         val spread = if (full) 0.45f else 0.25f
         repeat(if (full) 40 else 20) {
             val rx = 2.0f * random.nextFloat() - 1.0f

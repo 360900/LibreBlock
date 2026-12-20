@@ -34,7 +34,7 @@ object OutOfBlockPusher {
         val iterator = WorldIterator(box, world, positionInfo.chunk)
         val context = EntityCollisionContext(entity, aabb = box)
         for ((at, state) in iterator) {
-            val flags = BlockFlags.live(state, world.getBlockEntityOrNull(at)) ?: continue
+            val flags = BlockFlags.live(world, at, state) ?: continue
             if (!flags.suffocates(entity.session.tags, state.block)) continue
             val shape = iterator.getCollisionShape(at, state, context) ?: continue
             if ((shape + at).intersects(box)) return true

@@ -15,6 +15,7 @@ package org.libreblock.data.registries.misc.event.world
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.SoundCategories
+import org.libreblock.data.entities.block.container.storage.ShulkerBoxBlockEntity
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.registries.blocks.properties.BlockProperties
@@ -910,6 +911,27 @@ class LevelEventsTest {
         assertEquals(audio.played.size, 0)
         assertEquals(particles.counts[minecraft("sculk_charge")], 6)
         assertEquals(particles.spawns[0].position, Vec3d(0.5, 63.85, 0.5))
+    }
+
+    fun `3006 pop on a shulker box follows its lid`() {
+        val session = util.session()
+        val (particles, _) = util.setup(session)
+        session.camera(0.5, 64.5, 0.5)
+        val position = BlockPosition(0, 64, 0)
+        session.block(position, "shulker_box")
+        sound(session, 3006, data = 0)
+        assertEquals(particles.counts[minecraft("sculk_charge_pop")], 40)
+        particles.counts.clear()
+        val entity = session.world.getBlockEntity(position) as ShulkerBoxBlockEntity
+        entity.apply { setBlockActionData(1, 1); tick() }
+        sound(session, 3006, data = 0)
+        assertEquals(particles.counts[minecraft("sculk_charge_pop")], 20)
+        particles.counts.clear()
+        entity.setBlockActionData(1, 0)
+        entity.tick()
+        assertEquals(entity.status, ShulkerBoxBlockEntity.Status.CLOSED)
+        sound(session, 3006, data = 0)
+        assertEquals(particles.counts[minecraft("sculk_charge_pop")], 40)
     }
 
     fun `3006 fallback spread is a single-precision product`() {

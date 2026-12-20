@@ -28,12 +28,14 @@ import org.libreblock.data.registries.blocks.shapes.int
 import org.libreblock.data.registries.blocks.shapes.bool
 import org.libreblock.data.registries.blocks.shapes.str
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.materials.PushReactions
 import org.libreblock.data.registries.shapes.ShapeInterner
 import org.libreblock.data.registries.shapes.shape.Shape
+import org.libreblock.data.world.World
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.util.KUtil.toResourceLocation
 
@@ -172,6 +174,21 @@ object BlockFlags {
             else -> state.stateFlags
         }
     }
+
+    /** Whether the flags of [state] depend on its block entity. */
+    private fun isLive(state: BlockState) = when (BlockShapes[state.block.identifier]?.rule) {
+        Rule.SHULKER, Rule.MOVING_PISTON -> true
+        else -> false
+    }
+
+    /** [live] for [state] at [position] in [world], looking the block entity up only for states whose flags depend on it. */
+    fun live(world: World, position: BlockPosition, state: BlockState?): StateFlags? {
+        if (state == null) return null
+        return if (isLive(state)) live(state, world.getBlockEntityOrNull(position)) else state.stateFlags
+    }
+
+    /** Whether [state] at [position] in [world] has a full collision cube, by its live flags or, without flags, by the state's own collision. */
+    fun full(world: World, position: BlockPosition, state: BlockState): Boolean = live(world, position, state)?.full ?: (BlockStateFlags.FULL_COLLISION in state.flags)
 
     private fun Map<String, Any>.data(): BlockFlagData {
         val fire = this["fire"] as List<*>?

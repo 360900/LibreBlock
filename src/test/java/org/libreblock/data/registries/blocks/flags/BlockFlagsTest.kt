@@ -272,12 +272,18 @@ class BlockFlagsTest {
         }
         val stone = state("stone")
         val stoneBlock = block("stone")
-        assertTrue(stone.suffocates(null, stoneBlock))
+        val bound = TagManager(mapOf(MinecraftTagTypes.BLOCK to TagList(mapOf(tag to Tag(setOf(stoneBlock))))))
+        assertFalse(stone.suffocates(null, stoneBlock))
         assertFalse(stone.suffocates(empty, stoneBlock))
+        assertFalse(stone.suffocates(TagManager(), stoneBlock))
+        assertTrue(stone.suffocates(bound, stoneBlock))
         assertFalse(stone.blocksView(AABB(0.0, 0.0, 0.0, 0.1, 0.1, 0.1), tags = empty, block = stoneBlock))
-        assertTrue(stone.blocksView(AABB(0.0, 0.0, 0.0, 0.1, 0.1, 0.1), block = stoneBlock))
+        assertFalse(stone.blocksView(AABB(0.0, 0.0, 0.0, 0.1, 0.1, 0.1), block = stoneBlock))
+        assertFalse(stone.blocksView(AABB(0.0, 0.0, 0.0, 0.1, 0.1, 0.1), tags = bound))
+        assertTrue(stone.blocksView(AABB(0.0, 0.0, 0.0, 0.1, 0.1, 0.1), tags = bound, block = stoneBlock))
         val soulSand = state("soul_sand")
         assertTrue(soulSand.suffocates(empty, block("soul_sand")))
+        assertTrue(soulSand.suffocates(null, block("soul_sand")))
         val closedBox = state("shulker_box", closed = true)
         assertTrue(closedBox.suffocates(empty, block("shulker_box")))
         assertTrue(closedBox.blocksView(AABB(0.0, 0.0, 0.0, 0.1, 0.1, 0.1), tags = empty, block = block("shulker_box")))
@@ -494,11 +500,18 @@ class BlockFlagsTest {
         assertFalse(table.blocksView(box(0.1, 0.75, 0.1, 0.2, 0.9, 0.2)))
         val stairs = state("oak_stairs", "facing" to "north", "half" to "bottom", "shape" to "straight")
         assertFalse(stairs.blocksView(box(0.1, 0.6, 0.6, 0.2, 0.7, 0.7)))
-        assertTrue(state("stone").blocksView(box(0.0, 0.0, 0.0, 0.1, 0.1, 0.1)))
+        val stone = object : RegistryItem() {
+            override val identifier = minecraft("stone")
+        }
+        val slab = object : RegistryItem() {
+            override val identifier = minecraft("petrified_oak_slab")
+        }
+        val tags = TagManager(mapOf(MinecraftTagTypes.BLOCK to TagList(mapOf(minecraft("causes_suffocation") to Tag(setOf(stone, slab))))))
+        assertTrue(state("stone").blocksView(box(0.0, 0.0, 0.0, 0.1, 0.1, 0.1), tags = tags, block = stone))
         assertFalse(state("petrified_oak_slab", "type" to "bottom").blocksView(box(0.1, 0.1, 0.1, 0.2, 0.2, 0.2)))
         assertTrue(state("oak_slab", "type" to "bottom").blocksView(box(0.1, 0.1, 0.1, 0.2, 0.2, 0.2)))
         assertFalse(state("petrified_oak_slab", "type" to "top").blocksView(box(0.1, 0.6, 0.1, 0.2, 0.7, 0.2)))
-        assertTrue(state("petrified_oak_slab", "type" to "double").blocksView(box(0.1, 0.1, 0.1, 0.2, 0.2, 0.2)))
+        assertTrue(state("petrified_oak_slab", "type" to "double").blocksView(box(0.1, 0.1, 0.1, 0.2, 0.2, 0.2), tags = tags, block = slab))
     }
 
     @Test

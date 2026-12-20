@@ -50,7 +50,7 @@ class WallOverlay(context: RenderContext) : SimpleOverlay(context) {
         var found: Pair<BlockPosition, BlockState>? = null
         for (position in HudSpec.nearPlaneBlocks(near)) {
             val state = session.world[position] ?: continue
-            if (BlockFlags.live(state, session.world.getBlockEntityOrNull(position))?.blocksView(box, position, session.tags, state.block) != true) continue
+            if (BlockFlags.live(session.world, position, state)?.blocksView(box, position, session.tags, state.block) != true) continue
             found = Pair(position, state)
             break
         }

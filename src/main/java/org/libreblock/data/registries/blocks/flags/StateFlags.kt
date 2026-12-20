@@ -59,8 +59,8 @@ class StateFlags(
     fun face(direction: String) = faces[DIRECTIONS.indexOf(direction)]
     fun face(direction: Int) = faces[direction]
 
-    /** Whether [block] counts as suffocating: always for untagged states, otherwise when [tags] has no `minecraft:causes_suffocation` tag bound or [block] is in it. */
-    private fun causesSuffocation(tags: TagManager?, block: RegistryItem?) = !tagged || block == null || tags == null || !tags.bound(MinecraftTagTypes.BLOCK, CAUSES_SUFFOCATION) || tags.isIn(MinecraftTagTypes.BLOCK, CAUSES_SUFFOCATION, block)
+    /** Whether [block] counts as suffocating: always for untagged states, otherwise only when [block] is in `minecraft:causes_suffocation` of [tags]; missing tags, a missing block or a tag never received mean it is not. */
+    private fun causesSuffocation(tags: TagManager?, block: RegistryItem?) = !tagged || (tags != null && block != null && tags.isIn(MinecraftTagTypes.BLOCK, CAUSES_SUFFOCATION, block))
 
     fun suffocates(tags: TagManager?, block: RegistryItem) = suffocates && causesSuffocation(tags, block)
 

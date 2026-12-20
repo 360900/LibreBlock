@@ -60,8 +60,8 @@ data class ShapeContext(
     val empty get() = !placement && !fluidsSolid && !heightOnly && item == null && !sneaking && entityBottom == EMPTY_BOTTOM
 
     fun with(entity: BlockEntity?, movingDirection: String? = null): ShapeContext = when (entity) {
-        is ShulkerBoxBlockEntity -> copy(lid = entity.progress.toDouble(), closed = entity.status == ShulkerBoxBlockEntity.Status.CLOSED)
-        is PistonBlockEntity -> entity.movedState?.let { copy(movingPiston = MovingPiston(it.block.identifier, it.shapeProperties(), entity.facing.name.lowercase(), entity.extending, entity.source, entity.progress.toDouble()), movingDirection = movingDirection) } ?: this
+        is ShulkerBoxBlockEntity -> entity.animation.let { copy(lid = it.progress.toDouble(), closed = it.closed) }
+        is PistonBlockEntity -> entity.motion.let { motion -> motion.movedState?.let { copy(movingPiston = MovingPiston(it.block.identifier, it.shapeProperties(), motion.facing.name.lowercase(), motion.extending, motion.source, motion.progress.toDouble()), movingDirection = movingDirection) } } ?: this
         else -> this
     }
 

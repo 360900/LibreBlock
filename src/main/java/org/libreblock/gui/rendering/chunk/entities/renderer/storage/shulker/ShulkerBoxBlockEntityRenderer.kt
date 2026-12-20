@@ -48,7 +48,7 @@ class ShulkerBoxBlockEntityRenderer(
     override fun texture() = SpecialModel.sprite(BlockEntityRenderLogic.shulkerSprite(color(entity)))
 
     override fun partPoses(): Map<String, PartPose> {
-        val progress = BlockEntityRenderLogic.shulkerProgress(entity.previousProgress, entity.progress, partial)
+        val progress = entity.animation.let { BlockEntityRenderLogic.shulkerProgress(it.previousProgress, it.progress, partial) }
         return mapOf(
             "lid" to PartPose(
                 rotation = Vec3f(0.0f, Math.toRadians((270.0f * progress).toDouble()).toFloat(), 0.0f),

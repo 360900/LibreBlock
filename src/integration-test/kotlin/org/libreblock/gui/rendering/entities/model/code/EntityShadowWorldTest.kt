@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.entities.model.code
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.block.container.storage.ShulkerBoxBlockEntity
 import org.libreblock.data.entities.entities.animal.Pig
 import org.libreblock.data.entities.entities.item.FallingBlockEntity
 import org.libreblock.data.entities.entities.monster.Shulker
@@ -64,6 +65,36 @@ class EntityShadowWorldTest {
         assertNull(floor("mud"))
         assertNull(floor("farmland"))
         assertNull(floor("oak_slab"))
+    }
+
+    fun `shulker box takes a piece while its lid is at 0`() {
+        val session = world(null)
+        val position = BlockPosition(0, 63, 0)
+        session[0, 63, 0] = session.state("shulker_box")
+        val entity = session.world.getBlockEntityOrNull(position) as ShulkerBoxBlockEntity
+        assertEquals(EntityShadowPieces.floor(session.world, position), AABB.BLOCK)
+        entity.setBlockActionData(1, 1)
+        entity.tick()
+        assertNull(EntityShadowPieces.floor(session.world, position))
+        repeat(10) { entity.tick() }
+        assertEquals(entity.status, ShulkerBoxBlockEntity.Status.OPENED)
+        entity.setBlockActionData(1, 0)
+        entity.tick()
+        while (entity.status != ShulkerBoxBlockEntity.Status.CLOSED) {
+            assertNull(EntityShadowPieces.floor(session.world, position))
+            entity.tick()
+        }
+        assertEquals(EntityShadowPieces.floor(session.world, position), AABB.BLOCK)
+    }
+
+    fun `shulker box without its block entity takes a piece`() {
+        val session = world(null)
+        val position = BlockPosition(0, 63, 0)
+        session[0, 63, 0] = session.state("shulker_box")
+        assertNotNull(session.world.getBlockEntityOrNull(position))
+        session.world.chunks[position.chunkPosition]!![position.sectionHeight]!!.entities[position.inSectionPosition] = null
+        assertNull(session.world.getBlockEntityOrNull(position))
+        assertEquals(EntityShadowPieces.floor(session.world, position), AABB.BLOCK)
     }
 
     fun `missing chunk takes no piece`() {

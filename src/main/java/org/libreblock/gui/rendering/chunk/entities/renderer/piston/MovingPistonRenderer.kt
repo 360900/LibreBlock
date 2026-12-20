@@ -25,12 +25,13 @@ import org.libreblock.gui.rendering.chunk.entities.renderer.MeshBlockEntityRende
 class MovingPistonRenderer(entity: PistonBlockEntity, context: RenderContext) : MeshBlockEntityRenderer<PistonBlockEntity>(entity, context) {
 
     override fun draw(system: BlockEntityRenderSystem) {
-        val moved = entity.movedState ?: return
+        val motion = entity.motion
+        val moved = motion.movedState ?: return
         if (moved.isAir()) return
-        val progress = BlockEntityRenderLogic.pistonProgress(entity.previousProgress, entity.progress, system.partial)
-        val movement = entity.movement
+        val progress = BlockEntityRenderLogic.pistonProgress(motion.previousProgress, motion.progress, system.partial)
+        val movement = motion.direction
         val source = entity.position - movement
-        val plan = BlockEntityRenderLogic.pistonPlan(progress, moved.block.identifier.path == "piston_head", entity.source, entity.extending)
+        val plan = BlockEntityRenderLogic.pistonPlan(progress, moved.block.identifier.path == "piston_head", motion.source, motion.extending)
 
         val drawn = when {
             plan.head -> head(moved, plan.short!!) ?: return
@@ -38,7 +39,7 @@ class MovingPistonRenderer(entity: PistonBlockEntity, context: RenderContext) : 
             else -> moved
         }
         val matrix = cameraMatrix()
-        matrix.translateAssign(BlockEntityRenderLogic.pistonOffset(entity.facing, progress, entity.extending))
+        matrix.translateAssign(BlockEntityRenderLogic.pistonOffset(motion.facing, progress, motion.extending))
         blockMesh("moved", drawn, source)?.let { drawBlock(it, matrix.unsafe, BlockEntityRenderLogic.pistonLight(source, system::light), drawn.settings, drawn.cutout) }
 
         if (!plan.base) return

@@ -41,14 +41,21 @@ import org.libreblock.protocol.network.session.play.PlaySession
 class ShulkerBoxBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : StorageBlockEntity(session, position, state, 27) {
     enum class Status { CLOSED, OPENING, OPENED, CLOSING }
 
-    var status: Status = Status.CLOSED
+    /** One tick's lid status and progress; replaced whole, so readers on other threads never mix two ticks. */
+    class Animation(val status: Status, val progress: Float, val previousProgress: Float) {
+        val closed get() = status == Status.CLOSED
+    }
+
+    @Volatile
+    var animation = Animation(Status.CLOSED, 0.0f, 0.0f)
         private set
+    private val animationLock = Any()
+
+    val status get() = animation.status
     var openerCount = 0
         private set
-    var progress: Float = 0.0f
-        private set
-    var previousProgress: Float = 0.0f
-        private set
+    val progress get() = animation.progress
+    val previousProgress get() = animation.previousProgress
 
     override fun update(state: BlockState) {
         assert(state.block is ShulkerBoxBlock)
@@ -69,39 +76,44 @@ class ShulkerBoxBlockEntity(session: PlaySession, position: BlockPosition, state
 
     override fun onOpen() {
         super.onOpen()
-        status = Status.OPENING
+        setStatus(Status.OPENING)
     }
 
     override fun onClose() {
         super.onClose()
-        status = Status.CLOSING
+        setStatus(Status.CLOSING)
+    }
+
+    private fun setStatus(status: Status) = synchronized(animationLock) {
+        animation.let { animation = Animation(status, it.progress, it.previousProgress) }
     }
 
     override fun tick() {
-        previousProgress = progress
-        when (status) {
-            Status.CLOSED -> progress = 0.0f
+        val (before, after) = synchronized(animationLock) {
+            val before = animation
+            val previous = before.progress
+            val after = when (before.status) {
+                Status.CLOSED -> Animation(Status.CLOSED, 0.0f, previous)
+                Status.OPENING -> (previous + 0.1f).let { if (it >= 1.0f) Animation(Status.OPENED, 1.0f, previous) else Animation(Status.OPENING, it, previous) }
+                Status.OPENED -> Animation(Status.OPENED, 1.0f, previous)
+                Status.CLOSING -> (previous - 0.1f).let { if (it <= 0.0f) Animation(Status.CLOSED, 0.0f, previous) else Animation(Status.CLOSING, it, previous) }
+            }
+            animation = after
+            Pair(before, after)
+        }
+        when (before.status) {
             Status.OPENING -> {
-                progress += 0.1f
-                if (previousProgress == 0.0f) neighbourUpdate()
-                if (progress >= 1.0f) {
-                    progress = 1.0f
-                    status = Status.OPENED
-                    neighbourUpdate()
-                }
-                push()
+                if (after.previousProgress == 0.0f) neighbourUpdate()
+                if (after.status == Status.OPENED) neighbourUpdate()
+                push(after)
             }
 
-            Status.OPENED -> progress = 1.0f
             Status.CLOSING -> {
-                progress -= 0.1f
-                if (previousProgress == 1.0f) neighbourUpdate()
-                if (progress <= 0.0f) {
-                    progress = 0.0f
-                    status = Status.CLOSED
-                    neighbourUpdate()
-                }
+                if (after.previousProgress == 1.0f) neighbourUpdate()
+                if (after.status == Status.CLOSED) neighbourUpdate()
             }
+
+            else -> Unit
         }
     }
 
@@ -115,11 +127,11 @@ class ShulkerBoxBlockEntity(session: PlaySession, position: BlockPosition, state
         }
     }
 
-    private fun push() {
+    private fun push(animation: Animation) {
         val world = session.world
         val facing = state.getOrNull(BlockProperties.FACING) ?: Directions.UP
-        val a = 1.0 + previousProgress.toDouble()
-        val b = 1.0 + progress.toDouble()
+        val a = 1.0 + animation.previousProgress.toDouble()
+        val b = 1.0 + animation.progress.toDouble()
         val x = position.x.toDouble()
         val y = position.y.toDouble()
         val z = position.z.toDouble()
@@ -140,25 +152,24 @@ class ShulkerBoxBlockEntity(session: PlaySession, position: BlockPosition, state
         }
     }
 
-    private var liveState: BlockState? = null
-    private var liveProgress = Float.NaN
-    private var liveStatus: Status? = null
-    private var cachedLiveFlags: StateFlags? = null
+    /** Flags computed for one state, lid progress and closed flag; replaced whole so the key always matches the flags. */
+    private class LiveFlags(val state: BlockState, val progress: Float, val closed: Boolean, val flags: StateFlags?)
+
+    @Volatile
+    private var live: LiveFlags? = null
 
     /** State flags including this box's lid progress and animation state, cached until either changes. */
     fun liveFlags(blockState: BlockState = state): StateFlags? {
-        if (liveState == blockState && liveProgress == progress && liveStatus == status) return cachedLiveFlags
-        val flags = BlockFlags.state(blockState.block.identifier, blockState.shapeProperties(), lid = progress.toDouble(), closed = status == Status.CLOSED)
-        liveState = blockState
-        liveProgress = progress
-        liveStatus = status
-        cachedLiveFlags = flags
+        val animation = animation
+        live?.let { if (it.state == blockState && it.progress == animation.progress && it.closed == animation.closed) return it.flags }
+        val flags = BlockFlags.state(blockState.block.identifier, blockState.shapeProperties(), lid = animation.progress.toDouble(), closed = animation.closed)
+        live = LiveFlags(blockState, animation.progress, animation.closed, flags)
         return flags
     }
 
     private fun shape(context: ShapeContext): Shape? = BlockShapes[state.block.identifier]?.collision(state.shapeProperties(), context = context)
 
-    private val context get() = ShapeContext(lid = progress.toDouble(), closed = status == Status.CLOSED)
+    private val context get() = animation.let { ShapeContext(lid = it.progress.toDouble(), closed = it.closed) }
 
     fun getCollisionShape(): Shape? = shape(context)
     fun getOutlineShape(): Shape? = BlockShapes[state.block.identifier]?.outline(state.shapeProperties(), context = context)

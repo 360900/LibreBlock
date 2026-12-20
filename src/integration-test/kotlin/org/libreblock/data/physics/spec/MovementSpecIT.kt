@@ -520,6 +520,7 @@ class MovementSpecIT {
 
     fun `55 suffocation push`() {
         val session = world()
+        session.tag(minecraft("causes_suffocation"), "stone")
         session[0, 64, 0] = IT.BLOCK_1
         val player = session.spawn()
         player.physics().tryPushOutOfBlock()
@@ -528,6 +529,7 @@ class MovementSpecIT {
 
     fun `69 suffocation push ignores yaw`() {
         val session = world()
+        session.tag(minecraft("causes_suffocation"), "stone")
         session[0, 64, 0] = IT.BLOCK_1
         val player = session.spawn(yaw = 90.0f)
         player.physics().tryPushOutOfBlock()
@@ -536,6 +538,7 @@ class MovementSpecIT {
 
     fun `70 suffocation push with blocked neighbour`() {
         val session = world()
+        session.tag(minecraft("causes_suffocation"), "stone")
         for (y in 64..65) {
             session[0, y, 0] = IT.BLOCK_1
             session[1, y, 0] = IT.BLOCK_1
@@ -1284,11 +1287,11 @@ class MovementSpecIT {
     }
 
     fun `3a the suffocation push follows the local game mode`() {
-        val local = localSpectator(world().apply { this[0, 64, 0] = IT.BLOCK_1 }.spawn())
+        val local = localSpectator(world().apply { this[0, 64, 0] = IT.BLOCK_1; tag(minecraft("causes_suffocation"), "stone") }.spawn())
         local.physics().tryPushOutOfBlock()
         local.velocity(0.0, 0.0, 0.0, 0.0)
 
-        val entry = entrySpectator(world().apply { this[0, 64, 0] = IT.BLOCK_1 }.spawn())
+        val entry = entrySpectator(world().apply { this[0, 64, 0] = IT.BLOCK_1; tag(minecraft("causes_suffocation"), "stone") }.spawn())
         entry.physics().tryPushOutOfBlock()
         entry.velocity(0.1, 0.0, 0.0, 0.0)
     }

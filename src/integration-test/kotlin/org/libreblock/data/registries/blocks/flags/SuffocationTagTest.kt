@@ -46,6 +46,8 @@ class SuffocationTagTest {
         assertEquals(blocksView(state("dirt"), tags), true)
         assertEquals(suffocates(state("stone_slab", "double"), tags), false)
         assertEquals(suffocates(state("stone_slab", "double"), tags("stone_slab")), true)
-        assertEquals(suffocates(state("stone"), TagManager()), true)
+        assertEquals(suffocates(state("stone"), TagManager()), false)
+        assertEquals(blocksView(state("stone"), TagManager()), false)
+        assertEquals(suffocates(state("soul_sand"), TagManager()), true)
     }
 }

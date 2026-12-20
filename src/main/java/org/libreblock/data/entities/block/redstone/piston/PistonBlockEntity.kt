@@ -44,16 +44,35 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import kotlin.math.abs
 
 open class PistonBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : BlockEntity(session, position, state), BlockActionEntity {
-    var movedState: BlockState? = null
-    var facing: Directions = Directions.DOWN
-    var progress = 0.0f
-    var previousProgress = 0.0f
+    /** The moving block, its direction and progress; replaced whole, so readers on other threads never mix two updates. */
+    class Movement(val movedState: BlockState?, val facing: Directions, val extending: Boolean, val source: Boolean, val progress: Float, val previousProgress: Float) {
+        val direction get() = if (extending) facing else facing.inverted
+    }
+
+    @Volatile
+    var motion = Movement(null, Directions.DOWN, extending = false, source = false, progress = 0.0f, previousProgress = 0.0f)
         private set
-    var extending = false
-    var source = false
+
+    private val motionLock = Any()
+
+    val movedState get() = motion.movedState
+    val facing get() = motion.facing
+    val progress get() = motion.progress
+    val previousProgress get() = motion.previousProgress
+    val extending get() = motion.extending
+    val source get() = motion.source
     private var linger = 0
 
-    val movement: Directions get() = if (extending) facing else facing.inverted
+    private fun Movement.at(progress: Float, previousProgress: Float) = Movement(movedState, facing, extending, source, progress, previousProgress)
+
+    /** Publishes [next] unless [motion] was replaced since [expected] was read, so a tick never undoes a newer movement. */
+    private fun replace(expected: Movement, next: Movement): Boolean = synchronized(motionLock) {
+        if (motion !== expected) return false
+        motion = next
+        true
+    }
+
+    val movement: Directions get() = motion.direction
     val offset: Vec3d
         get() = if (extending) {
             Vec3d(facing.x * (progress - 1.0), facing.y * (progress - 1.0), facing.z * (progress - 1.0))
@@ -61,60 +80,53 @@ open class PistonBlockEntity(session: PlaySession, position: BlockPosition, stat
             Vec3d(facing.x * (1.0 - progress), facing.y * (1.0 - progress), facing.z * (1.0 - progress))
         }
 
-    private var liveState: BlockState? = null
-    private var liveMoved: BlockState? = null
-    private var liveFacing: Directions? = null
-    private var liveExtending = false
-    private var liveSource = false
-    private var liveProgress = Float.NaN
-    private var cachedLiveFlags: StateFlags? = null
+    /** Flags computed for one state and motion; replaced whole so the key always matches the flags. */
+    private class LiveFlags(val state: BlockState, val motion: Movement, val flags: StateFlags?)
+
+    @Volatile
+    private var live: LiveFlags? = null
 
     /** State flags including this moving piston's block entity data, cached until any input changes. */
     fun liveFlags(blockState: BlockState = state): StateFlags? {
-        val moved = movedState
-        if (liveState == blockState && liveMoved == moved && liveFacing == facing && liveExtending == extending && liveSource == source && liveProgress == progress) return cachedLiveFlags
-        val moving = moved?.let { MovingPiston(it.block.identifier, it.shapeProperties(), facing.name.lowercase(), extending, source, progress.toDouble()) }
+        val motion = motion
+        live?.let { if (it.state == blockState && it.motion.sameShape(motion)) return it.flags }
+        val moving = motion.movedState?.let { MovingPiston(it.block.identifier, it.shapeProperties(), motion.facing.name.lowercase(), motion.extending, motion.source, motion.progress.toDouble()) }
         val flags = BlockFlags.state(blockState.block.identifier, blockState.shapeProperties(), moving = moving)
-        liveState = blockState
-        liveMoved = moved
-        liveFacing = facing
-        liveExtending = extending
-        liveSource = source
-        liveProgress = progress
-        cachedLiveFlags = flags
+        live = LiveFlags(blockState, motion, flags)
         return flags
     }
+
+    private fun Movement.sameShape(other: Movement) = movedState == other.movedState && facing == other.facing && extending == other.extending && source == other.source && progress == other.progress
 
     override fun setBlockActionData(type: Int, data: Int) = Unit
 
     fun setMovement(moved: BlockState?, facing: Directions, extending: Boolean, source: Boolean, progress: Float) {
-        this.movedState = moved?.takeIf { BlockPlacement.featureEnabled(it.block, session.features) }
-        this.facing = facing
-        this.extending = extending
-        this.source = source
-        this.progress = progress
-        this.previousProgress = progress
+        val next = Movement(moved?.takeIf { BlockPlacement.featureEnabled(it.block, session.features) }, facing, extending, source, progress, progress)
+        synchronized(motionLock) { this.motion = next }
         this.linger = 0
     }
 
     override fun tick() {
-        previousProgress = progress
-        if (previousProgress >= 1.0f) {
+        var before: Movement
+        do {
+            val current = motion
+            before = current.at(current.progress, current.progress)
+        } while (!replace(current, before))
+        if (before.previousProgress >= 1.0f) {
             if (++linger <= 5) return
             finish()
             return
         }
-        val next = progress + 0.5f
-        val delta = next - progress
+        val next = before.progress + 0.5f
+        val delta = next - before.progress
         push(delta)
         drag(delta)
-        progress = minOf(next, 1.0f)
+        replace(before, before.at(minOf(next, 1.0f), before.previousProgress))
     }
 
     /** Finishing of block/entities, Piston: an early finish requested by a block event. */
     fun finishNow() {
-        progress = 1.0f
-        previousProgress = 1.0f
+        synchronized(motionLock) { motion = motion.at(1.0f, 1.0f) }
         finish(early = true)
     }
 
@@ -271,8 +283,10 @@ open class PistonBlockEntity(session: PlaySession, position: BlockPosition, stat
     }
 
     fun drawnOffset(partial: Float): Vec3d {
-        val p = previousProgress + (progress - previousProgress) * partial.coerceIn(0.0f, 1.0f)
-        return if (extending) {
+        val motion = motion
+        val facing = motion.facing
+        val p = motion.previousProgress + (motion.progress - motion.previousProgress) * partial.coerceIn(0.0f, 1.0f)
+        return if (motion.extending) {
             Vec3d(facing.x * (p - 1.0), facing.y * (p - 1.0), facing.z * (p - 1.0))
         } else {
             Vec3d(facing.x * (1.0 - p), facing.y * (1.0 - p), facing.z * (1.0 - p))

@@ -14,10 +14,10 @@
 package org.libreblock.gui.rendering.entities.model.code
 
 import de.bixilon.kutil.math.simple.DoubleMath.floor
+import org.libreblock.data.registries.blocks.flags.BlockFlags
 import org.libreblock.data.registries.blocks.flags.StateFlags
 import org.libreblock.data.registries.blocks.shapes.BlockShapes
 import org.libreblock.data.registries.blocks.shapes.shapeProperties
-import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.data.registries.blocks.types.properties.shape.outline.OutlinedBlock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -82,7 +82,7 @@ object EntityShadowPieces {
     /** B5.1, B5.3 and B5.4 in [world]: the outline bounds of the block at [position], null when it takes no piece. */
     fun floor(world: World, position: BlockPosition): AABB? {
         val state = world[position] ?: return null
-        if (state.isAir() || state.block.identifier in INVISIBLE || BlockStateFlags.FULL_COLLISION !in state.flags) return null
+        if (state.isAir() || state.block.identifier in INVISIBLE || !BlockFlags.full(world, position, state)) return null
         val outline = BlockShapes[state.block.identifier]?.outline(state.shapeProperties(), position) ?: (state.block as? OutlinedBlock)?.getOutlineShape(state)
         return StateFlags.bounds(outline)
     }
