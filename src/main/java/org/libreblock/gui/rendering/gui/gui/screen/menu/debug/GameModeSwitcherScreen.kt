@@ -37,6 +37,7 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.input.key.KeyDisplayNames
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.gui.rendering.title.ReloadOverlay
 import org.libreblock.protocol.packets.c2s.play.entity.player.ChangeGameModeC2SP
 
 /** Game mode switcher of ui/controls statement 66, opened by F3+F4; drawn per spec ui/gaps part B. */
@@ -71,15 +72,19 @@ class GameModeSwitcherScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Na
         private var recorded: Pair<Int, Int>? = null
 
         /** One GUI frame with the pointer at GUI pixel (x, y) on a [width] by [height] GUI. */
-        fun frame(x: Int, y: Int, width: Int, height: Int): Frame {
+        fun frame(x: Int, y: Int, width: Int, height: Int) = frame(Pair(x, y), width, height)
+
+        /** One GUI frame in which the pointer does not count as moved and nothing is recorded. */
+        fun still() = frame(null, 0, 0)
+
+        private fun frame(pointer: Pair<Int, Int>?, width: Int, height: Int): Frame {
             val name = highlighted
-            val pointer = Pair(x, y)
-            val moved = (recorded ?: pointer.also { recorded = it }) != pointer
+            val hovered = pointer?.takeIf { (recorded ?: it.also { recorded = it }) != it }?.let { slotAt(it.first, it.second, width, height) }
             val selection = ArrayList<Int>()
             for (slot in ORDER.indices) {
                 if (shown[slot]) selection += slot
                 shown[slot] = ORDER[slot] == highlighted
-                if (moved && slotAt(x, y, width, height) == slot) highlighted = ORDER[slot]
+                if (hovered == slot) highlighted = ORDER[slot]
             }
             return Frame(name, selection)
         }
@@ -97,9 +102,19 @@ class GameModeSwitcherScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Na
         }
     }
 
+    /**
+     * Advances the frame state only on frames that draw the switcher: none while the reload overlay covers it, no hover while it fades out.
+     * The pointer comes from the window and is scaled with the current GUI scale, so a resize or a move under the overlay counts once the switcher shows again.
+     */
     override fun drawAsync() {
-        val pointer = guiRenderer.currentMousePosition
-        val frame = state.frame(pointer.x.toInt(), pointer.y.toInt(), size.x.toInt(), size.y.toInt())
+        val frame = when (guiRenderer.overlayPhase) {
+            ReloadOverlay.Phases.COVERED -> return
+            ReloadOverlay.Phases.FADE_OUT -> state.still()
+            else -> {
+                val pointer = with(guiRenderer) { context.input.mousePosition.scale() }
+                state.frame(pointer.x.toInt(), pointer.y.toInt(), size.x.toInt(), size.y.toInt())
+            }
+        }
         if (frame == drawn) return
         drawn = frame
         cacheUpToDate = false

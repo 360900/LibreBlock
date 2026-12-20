@@ -44,6 +44,12 @@ class ReloadOverlay(
     /** If the screen below is not drawn this frame. */
     val hidesScreen get() = !state.frame(TitleSpec.millis()).screen
 
+    /** What the overlay does to the screen below this frame. */
+    fun phase(): Phases = state.phase(TitleSpec.millis())
+
+    /** The screen below shows while fading in, is not drawn while covered and shows again, without hover, while fading out. */
+    enum class Phases { FADE_IN, COVERED, FADE_OUT }
+
     /** Advances the overlay by one rendered frame and checks for completion when a client tick is due, returns false once it removed itself. */
     fun update(): Boolean {
         val now = TitleSpec.millis()
@@ -104,6 +110,12 @@ class ReloadOverlay(
             if (fadeIn && (fadeInStart < 0 || now - fadeInStart < 1000L)) return false
             fadeOutStart = now
             return true
+        }
+
+        fun phase(now: Long) = when {
+            !frame(now).screen -> Phases.COVERED
+            fadeOut(now) >= 1.0f -> Phases.FADE_OUT
+            else -> Phases.FADE_IN
         }
 
         fun frame(now: Long): Frame {

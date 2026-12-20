@@ -107,7 +107,11 @@ class GUIRenderer(
     /** The resource reload overlay drawn above every screen while it is active. */
     @Volatile
     var overlay: ReloadOverlay? = null
-    private var overlayHiding = false
+
+    /** The reload overlay's phase on the frame being prepared and drawn, null without overlay; resolved before the screens prepare. */
+    @Volatile
+    var overlayPhase: ReloadOverlay.Phases? = null
+        private set
 
     /** Shows the resource reload overlay until [complete] holds and it has faded out; reload work that blocks frames goes in [work], which runs once the overlay covers the screen. The open screen is laid out again when the fade-out starts (spec ui/title-loading statements 14 and 19). */
     fun showReload(fadeIn: Boolean, complete: () -> Boolean, work: (() -> Unit)? = null, progress: () -> Float = { if (complete()) 1.0f else 0.0f }) {
@@ -303,6 +307,16 @@ class GUIRenderer(
     val levelLoading get() = (gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout is TerrainScreen
 
     override fun prepareDrawAsync() {
+        var overlay = overlay
+        if (overlay != null && !overlay.update()) {
+            this.overlay = null
+            val expired = overlay
+            context.queue += { expired.element.unload() }
+            overlay = null
+        }
+        val phase = overlay?.phase()
+        if (phase == ReloadOverlay.Phases.COVERED && overlayPhase != ReloadOverlay.Phases.COVERED) gui.clearHover()
+        overlayPhase = phase
         hud?.drawAsync(levelLoading)
         gui.drawAsync()
         preedit.drawAsync()
@@ -314,22 +328,11 @@ class GUIRenderer(
             it.drawAsync()
             it.prepareAsync()
         }
-        val overlay = overlay
-        if (overlay != null) {
-            if (!overlay.update()) {
-                this.overlay = null
-                context.queue += { overlay.element.unload() }
-            } else {
-                overlay.element.prepareAsync()
-            }
-        }
-        val hiding = this.overlay?.hidesScreen == true
-        if (hiding && !overlayHiding) gui.clearHover()
-        overlayHiding = hiding
+        overlay?.element?.prepareAsync()
     }
 
     override fun draw() {
-        if (!overlayHiding) {
+        if (overlayPhase != ReloadOverlay.Phases.COVERED) {
             hud?.draw()
             context.renderer[TitleBackgroundRenderer]?.takeUnless { it.skip }?.draw()
             gui.draw()

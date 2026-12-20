@@ -145,4 +145,16 @@ class GameModeSwitcherScreenTest {
         assertEquals(Frame(Gamemodes.CREATIVE, emptyList()), state.frame(0, 0))
         assertEquals(Frame(Gamemodes.CREATIVE, listOf(0)), state.frame(0, 0))
     }
+
+    @Test
+    fun `a still frame draws without hover and keeps the recorded pointer`() {
+        val state = State(Gamemodes.CREATIVE)
+        state.frame(0, 0)
+        state.relayout()
+        assertEquals(Frame(Gamemodes.CREATIVE, emptyList()), state.still())
+        assertEquals(Frame(Gamemodes.CREATIVE, listOf(0)), state.still())
+        assertEquals(Gamemodes.CREATIVE, state.highlighted)
+        assertEquals(Frame(Gamemodes.CREATIVE, listOf(0)), state.frame(250, 110))
+        assertEquals(Gamemodes.ADVENTURE, state.highlighted)
+    }
 }
