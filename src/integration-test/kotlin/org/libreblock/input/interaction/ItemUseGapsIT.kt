@@ -233,7 +233,7 @@ class ItemUseGapsIT {
             assertEquals(player.using?.stack?.item, stack.item)
             assertEquals(session.packets().filterIsInstance<BlockInteractC2SP>().size, 1)
             assertEquals(player.items.inventory[Hands.MAIN]?.count, 3)
-            assertEquals(player.hands.height[0], if (infinite) 0.0f else 1.0f)
+            assertEquals(player.hands.height[0], 1.0f)
         }
     }
 
@@ -465,6 +465,20 @@ class ItemUseGapsIT {
         session.useStart(position, Directions.UP)
         assertEquals(player.items.inventory[EquipmentSlots.MAIN_HAND]?.count, 5)
         assertEquals(session.world[position], session.state("waxed_exposed_cut_copper_stairs", *properties))
+    }
+
+    /** A block use without a predicted swing keeps the hand height, even with infinite materials. */
+    fun `creative use of a pressed button keeps the hand height`() {
+        val player = modern()
+        val session = player.session
+        val position = BlockPosition(2, 64, 2)
+        session.world[position] = session.state("oak_button", "powered" to "true")
+        player.abilities = Abilities(infiniteMaterials = true)
+        player.items.inventory[EquipmentSlots.MAIN_HAND] = player.stack("stick")
+        player.hands.height[Hands.MAIN.ordinal] = 1.0f
+        session.useStart(position, Directions.UP)
+        assertNull(player.swing.active)
+        assertEquals(player.hands.height[Hands.MAIN.ordinal], 1.0f)
     }
 
     fun `creative keeps a single honeycomb used for waxing`() {

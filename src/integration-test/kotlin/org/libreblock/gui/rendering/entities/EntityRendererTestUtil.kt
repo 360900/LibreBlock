@@ -34,6 +34,7 @@ import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.scoreboard.ScoreboardManager
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.camera.Camera
+import org.libreblock.gui.rendering.camera.CameraTicker
 import org.libreblock.gui.rendering.entities.factory.DefaultEntityModels
 import org.libreblock.gui.rendering.entities.feature.register.EntityRenderFeatures
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
@@ -69,6 +70,7 @@ object EntityRendererTestUtil {
         context::session.forceSet(session)
         context.requireSession()::player.forceSet(LocalPlayerEntity(TestAccount, session, SignatureKeyManagement(session, session.account)))
         context::input.forceSet(InputManager(context))
+        context::cameraTicker.forceSet(CameraTicker())
         context::camera.forceSet(Camera(context))
         context::light.forceSet(RenderLight(context))
         context::skeletal.forceSet(SkeletalManager(context))

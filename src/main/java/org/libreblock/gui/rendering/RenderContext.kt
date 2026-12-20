@@ -35,6 +35,7 @@ import org.libreblock.gui.narrator.Narrator
 import org.libreblock.gui.narrator.NarratorBackend
 import org.libreblock.gui.rendering.RenderLoader.reloadResources
 import org.libreblock.gui.rendering.camera.Camera
+import org.libreblock.gui.rendering.camera.CameraTicker
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
 import org.libreblock.gui.rendering.entities.model.code.EntityLight
@@ -110,6 +111,8 @@ class RenderContext(
     val system = RenderSystemFactory.factory?.create(this) ?: throw IllegalStateException("Expected a rendering api factory, but none is set.")
     lateinit var camera: Camera
     val cameraOrNull: Camera? get() = if (this::camera.isInitialized) camera else null
+    /** Eye-height and field-of-view smoothing: starts at 0 once per client and is never reset (rendering/camera). */
+    val cameraTicker = CameraTicker()
 
     @Volatile
     var panoramic = false

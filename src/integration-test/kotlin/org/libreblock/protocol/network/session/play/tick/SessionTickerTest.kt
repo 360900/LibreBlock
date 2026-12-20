@@ -14,6 +14,7 @@
 package org.libreblock.protocol.network.session.play.tick
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.config.options.GameOptionsManager
@@ -39,11 +40,17 @@ import org.libreblock.input.interaction.InteractionManager.Keys
 import org.libreblock.input.interaction.InteractionSpecUtil.create
 import org.libreblock.input.interaction.InteractionSpecUtil.packets
 import org.libreblock.input.interaction.InteractionSpecUtil.stone
+import org.libreblock.local.LocalConnection
+import org.libreblock.local.generator.VoidGenerator
+import org.libreblock.local.storage.MemoryStorage
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.setDeferred
 import org.libreblock.protocol.network.session.play.load.WorldLoadReasons
+import org.libreblock.protocol.network.session.play.util.SessionUtil
 import org.libreblock.protocol.packets.c2s.common.PongC2SP
+import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.read
+import org.libreblock.protocol.packets.s2c.play.ReconfigureS2CP
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
@@ -178,6 +185,48 @@ class SessionTickerTest {
         tick(ticker)
         assertNull(session.camera.effect.id)
         assertEquals(session.camera.effect.active, false)
+    }
+
+    /** The renderer tick runs only while a level is loaded: not during reconfiguration, again once a login creates the level. */
+    fun `renderer ticks wait for a level after reconfiguration`() {
+        val session = createSession()
+        session::util.forceSet(SessionUtil(session))
+        session.world.loaded = true
+        val ticker = SessionTicker(session).apply { init() }
+        var ticks = 0
+        ticker.registerRenderer { ticks++ }
+        val previous = TickTimer.GAME.paused
+        try {
+            TickTimer.GAME.paused = false
+            tick(ticker)
+            assertEquals(ticks, 1)
+            read(session, "", ::ReconfigureS2CP).handle(session)
+            tick(ticker)
+            assertEquals(ticks, 1)
+            session.world.create()
+            tick(ticker)
+            assertEquals(ticks, 2)
+        } finally {
+            TickTimer.GAME.paused = previous
+        }
+    }
+
+    fun `renderer ticks run once a local world has loaded`() {
+        val session = createSession()
+        session::util.forceSet(SessionUtil(session))
+        session.world.loaded = false
+        LocalConnection({ VoidGenerator }, { MemoryStorage(it) }).apply { detach() }.connect(session)
+        val ticker = SessionTicker(session).apply { init() }
+        var ticks = 0
+        ticker.registerRenderer { ticks++ }
+        val previous = TickTimer.GAME.paused
+        try {
+            TickTimer.GAME.paused = false
+            tick(ticker)
+            assertEquals(ticks, 1)
+        } finally {
+            TickTimer.GAME.paused = previous
+        }
     }
 
     fun `paused ticks still tick interactions`() {

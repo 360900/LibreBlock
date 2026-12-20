@@ -510,6 +510,15 @@ class BlockEntityModelVectorTest {
         assertEquals(BlockEntityRenderLogic.structureCellIndex(1, 2, 3, 4, 5), 3 * 4 * 5 + 2 * 4 + 1)
     }
 
+    /** A rotated or mirrored structure box has its corners swapped; the tinted edges still leave the minimum corner. */
+    fun `structure box tints the minimum corner of swapped corners`() {
+        val edges = BlockEntityRenderLogic.structureEdges(Vec3f(3.0f, 0.0f, 2.0f), Vec3f(1.0f, 1.0f, 0.0f))
+        assertEquals(edges[0].from, Vec3f(1.0f, 0.0f, 0.0f))
+        assertEquals(edges[0].to, Vec3f(3.0f, 0.0f, 0.0f))
+        assertEquals(edges[1].to, Vec3f(1.0f, 1.0f, 0.0f))
+        assertEquals(edges[2].to, Vec3f(1.0f, 0.0f, 2.0f))
+    }
+
     fun `test instance two part gate`() {
         val origin = BlockPosition(0, 0, 0)
         assertTrue(BlockEntityRenderGate.passes("test_instance_block", origin, Vec3d(0.5, 500.5, 0.5), 12))

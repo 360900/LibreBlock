@@ -19,8 +19,10 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.boss.enderdragon.EnderDragon
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.gui.rendering.camera.view.person.CameraPlacement
 import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
 import org.libreblock.gui.rendering.entities.feature.FeatureDrawable
 import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
@@ -60,7 +62,7 @@ class HitboxFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
         val position = info.position
         val current = entity.physics.position
         val offset = Vec3d(renderer.renderer.context.camera.offset.offset)
-        val rotation = info.rotation
+        val rotation = if (entity is LivingEntity && entity !is LocalPlayerEntity) EntityRotation(CameraPlacement.headYaw(info.partial, entity.oldHeadYaw, entity.physics.headYaw), info.rotation.pitch) else info.rotation
         val vehicle = entity.attachment.vehicle?.physics?.position
         val aabb = entity.physics.aabb
         val eyeHeight = entity.eyeHeight

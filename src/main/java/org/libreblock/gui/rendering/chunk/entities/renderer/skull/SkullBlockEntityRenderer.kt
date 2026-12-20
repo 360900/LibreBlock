@@ -29,15 +29,12 @@ import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModelRegistry
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
-import org.libreblock.gui.rendering.chunk.entities.model.CodeModelEmitter
 import org.libreblock.gui.rendering.chunk.entities.model.CodeModelRenderer
 import org.libreblock.gui.rendering.chunk.entities.model.updateModel
-import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
+import org.libreblock.gui.rendering.entities.renderer.living.humanoid.WornHead
 import org.libreblock.gui.rendering.models.item.special.SpecialItemModels
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
-import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
-import org.libreblock.gui.rendering.util.mesh.Mesh
 
 class SkullBlockEntityRenderer(
     override val entity: SkullBlockEntity,
@@ -64,8 +61,6 @@ class SkullBlockEntityRenderer(
     private var instanceName: ResourceLocation? = null
     private var instance: SkeletalInstance? = null
     private val skin get() = if (profiled) ProfileSkins.resolve(context, entity.profile) else null
-    private var mesh: Mesh? = null
-    private var meshSkin: DynamicTexture? = null
     private var light = LightLevel.MAX
 
     override fun update(light: LightLevel) {
@@ -74,20 +69,13 @@ class SkullBlockEntityRenderer(
 
     override fun load() = Unit
 
-    override fun unload() {
-        mesh?.unload()
-        mesh = null
-    }
+    override fun unload() = Unit
 
-    override fun drop() {
-        context.queue += { unload() }
-    }
+    override fun drop() = Unit
 
     override fun draw() {
         val camera = context.camera.offset.offset
         val matrix = MMat4f().apply { translateAssign(Vec3f(entity.position.x - camera.x, entity.position.y - camera.y, entity.position.z - camera.z)) } * blockMatrix()
-        val skin = this.skin
-        if (skin != null && skin.state == DynamicTextureState.LOADED) return drawSkin(matrix, skin)
         val instance = instance()
         if (usesZOffset(kind, profiled)) {
             val view = context.camera
@@ -97,8 +85,11 @@ class SkullBlockEntityRenderer(
             instance.matrix.set(matrix.unsafe)
         }
         instance.updateModel(definition, poses())
-        instance.draw(light, ChatColors.WHITE.rgb(), profiled)
+        instance.draw(light, ChatColors.WHITE.rgb(), profiled, texture = skinOverride())
     }
+
+    /** The loaded skin of a player head with a profile, drawn by the same model, shading and pose as the default skin it replaces; null until it loads. */
+    fun skinOverride(): SkeletalInstance.TextureOverride? = if (profiled) WornHead.profileSkin(context, WornHead.Skull(kind, entity.profile)) else null
 
     override fun crumbling(): List<BlockEntityRenderer.Crumbling> {
         val skin = this.skin?.takeIf { it.state == DynamicTextureState.LOADED }
@@ -138,19 +129,6 @@ class SkullBlockEntityRenderer(
 
             else -> emptyMap()
         }
-    }
-
-    private fun drawSkin(matrix: MMat4f, skin: DynamicTexture) {
-        val system = BlockEntityRenderSystem.of(context)
-        system.load()
-        if (meshSkin !== skin) unload()
-        val mesh = this.mesh ?: BlockMeshBuilder(context).apply { CodeModelEmitter.emit(BlockEntityModels.HUMANOID_HEAD, MMat4f().unsafe, this, skin) }.bake().also { it.load(); this.mesh = it; meshSkin = skin }
-        context.system.reset(faceCulling = false, blending = true)
-        val shader = system.block
-        shader.use()
-        shader.matrix = matrix.unsafe
-        shader.tint = system.color(light)
-        mesh.draw()
     }
 
     companion object {

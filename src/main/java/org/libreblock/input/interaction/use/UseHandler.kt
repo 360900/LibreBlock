@@ -122,7 +122,7 @@ class UseHandler(
                     val result = useOn(target, hand)
                     if (result.success) {
                         val after = inventory[hand]
-                        if (stack != null && after != null && after.item == stack.item && (player.abilities.infiniteMaterials || after.count != stack.count)) player.hands.resetHeight(hand)
+                        if (result == Results.SUCCESS && stack != null && after != null && after.item == stack.item && (player.abilities.infiniteMaterials || after.count != stack.count)) player.hands.resetHeight(hand)
                         if (result == Results.SUCCESS) interactions.swing(hand, InteractionComponents.INTERACT_ANIMATION, stack)
                         return
                     }

@@ -93,6 +93,7 @@ class LocalConnection(
         Log.log(LogMessageType.NETWORK, LogLevels.INFO) { "Loading local world" }
         chunks.storage.load(session.world)
         DefaultThreadPool += { chunks.update() }
+        session.world.create()
         Log.log(LogMessageType.NETWORK, LogLevels.INFO) { "Loaded local world!" }
 
         session.player.physics.forceTeleport(Vec3d(0.5, 20.0, 0.5)) // TODO: teleport on ground (after world is loaded)

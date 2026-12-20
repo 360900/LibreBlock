@@ -24,6 +24,11 @@ import org.libreblock.gui.rendering.camera.view.ViewManager
 class Camera(
     val context: RenderContext,
 ) {
+    /** Eye-height and field-of-view smoothing of the client, kept across worlds and sessions. */
+    val ticker get() = context.cameraTicker
+    private val session = context.requireSession()
+    private val tick = Runnable { ticker.tick(session.camera.entity.eyeHeight, matrix.fovTarget()) }
+
     val fog = FogManager(context)
     val matrix = MatrixHandler(context, this)
 
@@ -33,14 +38,16 @@ class Camera(
 
     val offset = WorldOffset(this)
 
-    val ticker = CameraTicker()
-
     fun init() {
         matrix.init()
         view.init()
-        val session = context.requireSession()
         session.camera::entity.observe(this) { session.camera.entity = it }
-        session.ticker.registerRenderer { ticker.tick(session.camera.entity.eyeHeight, matrix.fovTarget()) }
+        session.ticker.registerRenderer(tick)
+    }
+
+    /** Stops the renderer tick of this camera, so a session attached again does not tick a detached camera. */
+    fun unload() {
+        session.ticker -= tick
     }
 
     fun draw() {

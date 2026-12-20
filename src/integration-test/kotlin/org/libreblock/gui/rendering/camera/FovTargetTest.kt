@@ -20,9 +20,11 @@ import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.test.IT
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertSame
 import org.testng.annotations.Test
 
 @Test(groups = ["rendering"])
@@ -35,5 +37,16 @@ class FovTargetTest {
         player.attributes.getOrCreate(MinecraftAttributes.MOVEMENT_SPEED).base = 0.13
         assertEquals(MatrixHandler.fovTarget(player, true, 1.0f), 1.15f, 1e-5f)
         assertEquals(MatrixHandler.fovTarget(player, true, 0.5f), 1.075f, 1e-5f)
+    }
+
+    /** The smoothing starts at 0 once per client, so a camera for another world keeps it. */
+    @Test
+    fun `eye height and field of view smoothing survive a new world`() {
+        val context = EntityRendererTestUtil.createContext()
+        context.cameraTicker.tick(1.62f, 1.0f)
+        val camera = Camera(context)
+        assertSame(camera.ticker, context.cameraTicker)
+        assertEquals(camera.ticker.eye, 0.81f, 1e-5f)
+        assertEquals(camera.ticker.fov, 0.5f, 1e-5f)
     }
 }

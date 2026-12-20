@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.reflection.ReflectionUtil.field
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
+import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
 import org.libreblock.data.entities.entities.display.TextDisplayEntity
 import org.libreblock.data.entities.entities.player.PlayerEntity
@@ -102,6 +103,20 @@ class HitboxFeatureTest {
         hitbox.renderer.entity.draw()
         hitbox.update(1.0.seconds)
         assertNotSame(mesh, hitbox.mesh)
+    }
+
+    /** Another player's view arrow follows its head yaw, not its body yaw. */
+    fun `view arrow of another player follows its head`() {
+        val hitbox = create(RemotePlayerEntity)
+        val player = hitbox.renderer.entity as PlayerEntity
+        hitbox.update(0.0.seconds)
+        val mesh = hitbox.mesh
+        player.setHeadRotation(90.0f)
+        player.oldHeadYaw = 90.0f
+        player.draw()
+        hitbox.update(1.0.seconds)
+        assertNotSame(mesh, hitbox.mesh)
+        assertEquals(HitboxFeature::class.java.getDeclaredField("rotation").apply { isAccessible = true }.get(hitbox), EntityRotation(90.0f, player.renderInfo.rotation.pitch))
     }
 
     fun `update hitbox of a still player after a scale change`() {

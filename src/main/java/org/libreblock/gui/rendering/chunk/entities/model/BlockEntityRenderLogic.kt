@@ -589,11 +589,11 @@ object BlockEntityRenderLogic {
 
     data class StructureEdge(val from: Vec3f, val to: Vec3f, val color: Int)
 
-    /** The twelve box edges; the three leaving [min] along +X, +Y and +Z are tinted. */
-    fun structureEdges(min: Vec3f, max: Vec3f): List<StructureEdge> {
+    /** The twelve edges of the box spanned by two opposite corners; the three leaving its minimum corner along +X, +Y and +Z are tinted. */
+    fun structureEdges(a: Vec3f, b: Vec3f): List<StructureEdge> {
         val white = STRUCTURE_WHITE
-        val (x0, y0, z0) = Triple(min.x, min.y, min.z)
-        val (x1, y1, z1) = Triple(max.x, max.y, max.z)
+        val (x0, y0, z0) = Triple(minOf(a.x, b.x), minOf(a.y, b.y), minOf(a.z, b.z))
+        val (x1, y1, z1) = Triple(maxOf(a.x, b.x), maxOf(a.y, b.y), maxOf(a.z, b.z))
         return listOf(
             StructureEdge(Vec3f(x0, y0, z0), Vec3f(x1, y0, z0), structureTint(STRUCTURE_ORIGIN_EDGES[0])),
             StructureEdge(Vec3f(x0, y0, z0), Vec3f(x0, y1, z0), structureTint(STRUCTURE_ORIGIN_EDGES[1])),

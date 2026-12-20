@@ -45,6 +45,7 @@ class SessionTicker(private val session: PlaySession) {
     private val tasks: MutableList<Runnable> = CopyOnWriteArrayList()
     private val skipPaused: MutableSet<Runnable> = CopyOnWriteArraySet()
     private val level: MutableSet<Runnable> = HashSet()
+    private val renderer: MutableSet<Runnable> = CopyOnWriteArraySet()
     private val lock = Lock.lock()
     private val running = AtomicBoolean(false)
     private val frame = ReentrantLock()
@@ -158,6 +159,7 @@ class SessionTicker(private val session: PlaySession) {
         if (!paused && session.world.loaded) session.world.ticks.tick()
         for (task in tasks) {
             if (paused && task in skipPaused) continue
+            if (task in renderer && !session.world.loaded) continue
             try {
                 task.run()
             } catch (error: Throwable) {
@@ -206,9 +208,10 @@ class SessionTicker(private val session: PlaySession) {
         tasks += skipPaused(runnable)
     }
 
-    /** The renderer tick, which runs before the entity ticks of the same client tick (other/gaps-12). */
+    /** The renderer tick, which runs before the entity ticks of the same client tick (other/gaps-12), only while a level is loaded and unpaused (rendering/camera). */
     fun registerRenderer(runnable: Runnable) {
         skipPaused += runnable
+        renderer += runnable
         val index = tasks.indexOf(entities)
         if (index < 0) tasks += runnable else tasks.add(index, runnable)
     }
@@ -218,6 +221,7 @@ class SessionTicker(private val session: PlaySession) {
     operator fun minusAssign(runnable: Runnable) {
         tasks -= runnable
         skipPaused -= runnable
+        renderer -= runnable
     }
 
     private companion object {

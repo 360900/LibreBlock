@@ -19,6 +19,7 @@ import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.Rendering
+import org.libreblock.gui.rendering.camera.CameraTicker
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.types.dummy.DummyFontType
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -52,6 +53,7 @@ object GuiRenderTestUtil {
         context::system.forceSet(DummyRenderSystem(context))
         context::textures.forceSet(DummyTextureManager(context))
         context::realtime.forceSet(TickTimer())
+        context::cameraTicker.forceSet(CameraTicker())
 
         context.textures::whiteTexture.forceSet(CodeTexturePart(DummyTexture(), size = Vec2i(16, 16)))
 

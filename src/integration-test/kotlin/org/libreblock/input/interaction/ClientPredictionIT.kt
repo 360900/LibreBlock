@@ -596,7 +596,7 @@ class ClientPredictionIT {
         assertNull(player.swing.active)
     }
 
-    fun `spectator use on block resets the hand height only with infinite materials`() {
+    fun `spectator use on block keeps the hand height`() {
         for (infinite in listOf(false, true)) {
             val player = create(floor = true)
             val session = player.session
@@ -611,7 +611,7 @@ class ClientPredictionIT {
             assertEquals(session.packets().filterIsInstance<BlockInteractC2SP>().size, 1)
             assertNull(player.swing.active)
             assertEquals(player.items.inventory[EquipmentSlots.MAIN_HAND]?.count, 1)
-            assertEquals(player.hands.height[0], if (infinite) 0.0f else 1.0f)
+            assertEquals(player.hands.height[0], 1.0f)
         }
     }
 

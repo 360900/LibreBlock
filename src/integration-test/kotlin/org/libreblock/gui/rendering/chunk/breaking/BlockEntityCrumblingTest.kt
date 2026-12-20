@@ -20,6 +20,7 @@ import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.entities.block.banner.BannerBlockEntity
 import org.libreblock.data.entities.block.container.storage.ChestBlockEntity
 import org.libreblock.data.entities.block.skull.SkullBlockEntity
+import org.libreblock.data.entities.entities.player.properties.textures.metadata.SkinModel
 import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacing
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -40,15 +41,23 @@ import org.libreblock.gui.rendering.models.loader.ModelLoader
 import org.libreblock.gui.rendering.models.loader.SkeletalLoader
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalModel
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalTransform
+import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
+import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
 import org.libreblock.gui.rendering.system.base.texture.skin.ExpiringCache
 import org.libreblock.gui.rendering.system.base.texture.skin.PlayerSkin
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
+import org.libreblock.gui.rendering.system.dummy.texture.DummyDynamicTexture
+import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureLoader
+import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureRenderData
+import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.integrated.PositionOnlyMeshStruct
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.concurrent.CompletableFuture
@@ -129,6 +138,25 @@ class BlockEntityCrumblingTest {
         val renderer = skull(false)
         assertFalse(renderer.crumbling().single().blending)
         profile(renderer.entity)
+        assertTrue(renderer.crumbling().single().blending)
+    }
+
+    /** The loaded skin of a player head is drawn by the skeletal model of its default skin, so it keeps the default skin's shading and pose. */
+    fun `player head draws its loaded skin over the default skin model`() {
+        val renderer = skull(false)
+        val profile = mapOf("id" to intArrayOf(0, 0, 0, 2))
+        val skin = DummyDynamicTexture(profile)
+        val cache = ProfileSkins::class.java.getDeclaredField("cache").apply { isAccessible = true }.get(ProfileSkins) as ExpiringCache<Any, CompletableFuture<PlayerSkin?>?>
+        cache.getOrPut(profile) { CompletableFuture.completedFuture(PlayerSkin(skin, null, null, SkinModel.WIDE, false)) }
+        renderer.entity.profile = profile
+        context.textures.static.create(minecraft(BlockEntityModelRegistry.playerHeadTexture(BlockEntityRenderLogic.profileSkinIndex(profile))).texture()).apply {
+            this::loader.forceSet(DummyTextureLoader); load(context); renderData = DummyTextureRenderData; transparency = TextureTransparencies.OPAQUE
+        }
+
+        assertNull(renderer.skinOverride())
+        skin.state = DynamicTextureState.LOADED
+        val override = renderer.skinOverride()!!
+        assertSame(override.texture, skin)
         assertTrue(renderer.crumbling().single().blending)
     }
 

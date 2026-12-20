@@ -43,6 +43,8 @@ import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.tick.SessionTicker
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -214,8 +216,13 @@ class RenderingSessionTest {
         val session = context.session!!
         val shaders = context.system.shader.toList()
         val map = context.mapDrawer!!
+        val smoothing = context.camera.ticker
+        smoothing.tick(1.62f, 1.0f)
+        val eye = smoothing.eye
+        val fov = smoothing.fov
 
         rendering.detachSession()
+        assertEquals(rendererTicks(session), 0, "the detached camera still ticks")
 
         assertNull(context.session)
         val registered = context.system.shader.toSet()
@@ -230,7 +237,13 @@ class RenderingSessionTest {
 
         rendering.attachSession(session)
         assertSame(context.session, session)
+        assertSame(context.camera.ticker, smoothing)
+        assertEquals(smoothing.eye, eye)
+        assertEquals(smoothing.fov, fov)
+        assertEquals(rendererTicks(session), 1)
     }
+
+    private fun rendererTicks(session: PlaySession) = (SessionTicker::class.java.getDeclaredField("renderer").apply { isAccessible = true }.get(session.ticker) as Set<*>).size
 
     /** The block entity render system holds its session's fog, shaders and ticker, so a static cache of it kept every ended session's world alive. */
     fun `block entity render system is dropped with its session`() {
