@@ -72,6 +72,7 @@ import org.testng.Assert.assertTrue
 import org.testng.annotations.AfterMethod
 import org.testng.annotations.BeforeMethod
 import org.testng.annotations.Test
+import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -208,6 +209,39 @@ class SingleplayerManagerTest {
             assertNull(properties["level-name"])
             assertEquals("Adventure", world.gameMode)
             assertEquals("Hard", world.difficulty)
+        } finally {
+            manager.stop()
+        }
+    }
+
+    /** A rename whose level.dat swap failed midway leaves only level.dat_old: the save still starts as the existing world, never as a new one. */
+    fun `a save left with only its old level data after a failed rename is not created anew`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Saved", gameMode = "Creative", difficulty = "Peaceful", seed = "42"))
+        val save = Files.createDirectories(store.directory(world).resolve(ServerConfig.WORLD))
+        val buffer = OutByteBuffer()
+        buffer.writeNBT(mapOf("Data" to mapOf("LevelName" to "Saved", "GameType" to 2, "difficulty_settings" to mapOf("difficulty" to "hard", "hardcore" to 0.toByte(), "locked" to 1.toByte()))), false, true)
+        GZIPOutputStream(Files.newOutputStream(LevelData.file(save))).use { it.write(buffer.toArray()) }
+        val failing = object : WorldFiles.FileSteps() {
+            override fun move(from: Path, to: Path) {
+                if (to.fileName.toString() == LevelData.FILE) throw IOException("Disk full")
+                super.move(from, to)
+            }
+        }
+        assertFalse(WorldFiles.replace(save, WorldFiles.read(LevelData.file(save)) + ("Data" to mapOf("LevelName" to "Renamed")), failing))
+        assertFalse(Files.exists(LevelData.file(save)))
+        assertTrue(Files.exists(LevelData.old(save)))
+
+        val runtime = TestRuntime { fake() }
+        val manager = manager(store, runtime)
+        try {
+            manager.start(world, "Player")
+            assertNull(runtime.config!!.creation)
+            val properties = ServerFiles.read(store.directory(world))
+            assertEquals("adventure", properties["gamemode"])
+            assertEquals("hard", properties["difficulty"])
+            assertNull(properties["level-name"])
+            assertNull(properties["level-seed"])
         } finally {
             manager.stop()
         }

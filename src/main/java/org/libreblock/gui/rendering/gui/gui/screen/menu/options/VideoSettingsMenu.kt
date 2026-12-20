@@ -60,10 +60,10 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
         header(tr("options.video.display.header"))
         big(resolution())
         small(
-            mapped("options.framerateLimit", 1, VideoOptionsSpec.UNLIMITED_FPS / 10, { options.maxFps.value / 10 }, { options.maxFps.set(it * 10) }) { if (it * 10 >= VideoOptionsSpec.UNLIMITED_FPS) tr("options.framerateLimit.max").message else tr("options.framerate", it * 10).message },
+            mapped("options.framerateLimit", 1, { VideoOptionsSpec.UNLIMITED_FPS / 10 }, { options.maxFps.value / 10 }, { options.maxFps.set(it * 10) }) { if (it * 10 >= VideoOptionsSpec.UNLIMITED_FPS) tr("options.framerateLimit.max").message else tr("options.framerate", it * 10).message },
             toggle("options.vsync", options.enableVsync),
             cycle("options.inactivityFpsLimit", options.inactivityFpsLimit, listOf("minimized", GameOptions.AFK)) { tr("options.inactivityFpsLimit.$it").message },
-            mapped("options.guiScale", 0, maxOf(1, options.maxGuiScale()), { options.guiScale.value }, { options.guiScale.set(it) }) { if (it == 0) tr("options.guiScale.auto").message else "$it" },
+            mapped("options.guiScale", 0, { maxOf(1, options.maxGuiScale()) }, { options.guiScale.value }, { options.guiScale.set(it) }) { if (it == 0) tr("options.guiScale.auto").message else "$it" },
             toggle("options.fullscreen", options.fullscreen) { window.fullscreen = it; options.fullscreen.set(window.fullscreen) },
             toggle("options.exclusiveFullscreen", options.exclusiveFullscreen) { options.exclusiveFullscreen.set(it); window.refreshFullscreen() },
             tr("options.gamma").message.let { caption -> slider(caption, 0.0, 1.0, options.gamma.value, { OptionsSpec.brightness(it, optionLabels) }) { changed(null) { options.gamma.set(it) } } },
@@ -74,22 +74,22 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
         header(tr("options.video.quality.header"))
         big(preset())
         small(
-            mapped("options.biomeBlendRadius", 0, 7, { options.biomeBlendRadius.value }, { options.biomeBlendRadius.set(it) }, true) { ScreenText.trOrNull(context, OptionsSpec.biomeBlendKey(it))?.message ?: "${2 * it + 1}x${2 * it + 1}" },
-            mapped("options.renderDistance", 2, options.maxDistance, { options.renderDistance.value }, { options.renderDistance.set(it) }, true, label = ::chunks),
+            mapped("options.biomeBlendRadius", 0, { 7 }, { options.biomeBlendRadius.value }, { options.biomeBlendRadius.set(it) }, true) { ScreenText.trOrNull(context, OptionsSpec.biomeBlendKey(it))?.message ?: "${2 * it + 1}x${2 * it + 1}" },
+            mapped("options.renderDistance", 2, { options.maxDistance }, { options.renderDistance.value }, { options.renderDistance.set(it) }, true, label = ::chunks),
             cycle("options.prioritizeChunkUpdates", options.prioritizeChunkUpdates, listOf(0, 1, 2)) { tr("options.prioritizeChunkUpdates.${CHUNK_BUILDER[it]}").message },
-            mapped("options.simulationDistance", options.simulationDistance.min, options.maxDistance, { options.simulationDistance.value }, { options.simulationDistance.set(it) }, true, label = ::chunks),
+            mapped("options.simulationDistance", options.simulationDistance.min, { options.maxDistance }, { options.simulationDistance.value }, { options.simulationDistance.set(it) }, true, label = ::chunks),
             toggle("options.ao", options.ao),
             cycle("options.renderClouds", options.renderClouds, listOf("false", "fast", "true")) { tr(when (it) { "false" -> "options.off"; "fast" -> "options.clouds.fast"; else -> "options.clouds.fancy" }).message },
             cycle("options.particles", options.particles, listOf(0, 1, 2)) { tr("options.particles.${PARTICLES[it]}").message },
-            mapped("options.mipmapLevels", 0, 4, { options.mipmapLevels.value }, { options.mipmapLevels.set(it) }, off = true) { "$it" },
+            mapped("options.mipmapLevels", 0, { 4 }, { options.mipmapLevels.value }, { options.mipmapLevels.set(it) }, off = true) { "$it" },
             toggle("options.entityShadows", options.entityShadows),
-            mapped("options.entityDistanceScaling", 2, 20, { (options.entityDistanceScaling.value * 4.0).toInt() }, { options.entityDistanceScaling.set(it / 4.0) }, percent = true) { "${it * 25}" },
-            mapped("options.accessibility.menu_background_blurriness", 0, 10, { options.menuBackgroundBlurriness.value }, { options.menuBackgroundBlurriness.set(it) }, off = true) { "$it" },
-            mapped("options.renderCloudsDistance", 2, 128, { options.cloudRange.value }, { options.cloudRange.set(it) }, label = ::chunks),
+            mapped("options.entityDistanceScaling", 2, { 20 }, { (options.entityDistanceScaling.value * 4.0).toInt() }, { options.entityDistanceScaling.set(it / 4.0) }, percent = true) { "${it * 25}" },
+            mapped("options.accessibility.menu_background_blurriness", 0, { 10 }, { options.menuBackgroundBlurriness.value }, { options.menuBackgroundBlurriness.set(it) }, off = true) { "$it" },
+            mapped("options.renderCloudsDistance", 2, { 128 }, { options.cloudRange.value }, { options.cloudRange.set(it) }, label = ::chunks),
             toggle("options.cutoutLeaves", options.cutoutLeaves),
-            mapped("options.weatherRadius", 3, 10, { options.weatherRadius.value }, { options.weatherRadius.set(it) }) { tr("options.blocks", it).message },
+            mapped("options.weatherRadius", 3, { 10 }, { options.weatherRadius.value }, { options.weatherRadius.set(it) }) { tr("options.blocks", it).message },
             cycle("options.textureFiltering", options.textureFiltering, listOf(0, 1, 2)) { tr("options.textureFiltering.${FILTERING[it]}").message },
-            mapped("options.maxAnisotropy", 1, 3, { options.maxAnisotropyBit.value }, { options.maxAnisotropyBit.set(it) }, active = { options.textureFiltering.value == ANISOTROPIC }) { OptionsSpec.anisotropic(it, optionLabels) },
+            mapped("options.maxAnisotropy", 1, { 3 }, { options.maxAnisotropyBit.value }, { options.maxAnisotropyBit.set(it) }, active = { options.textureFiltering.value == ANISOTROPIC }) { OptionsSpec.anisotropic(it, optionLabels) },
             toggle("options.improvedFog", options.improvedFog),
             toggle("options.improvedTransparency", options.improvedTransparency),
         )
@@ -127,10 +127,13 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
         canvas.text(text, ScreenSpec.centeredLeft(width / 2, canvas.width(text)), titleY + ScreenSpec.FONT_HEIGHT + 2, ScreenSpec.WARNING_COLOR)
     }
 
-    /** After the keep steps, a window now on another monitor applies the waiting sliders and rebuilds the list (spec ui/gaps A4). */
+    /**
+     * After the keep steps, a window now on another monitor applies the waiting sliders and rebuilds the list.
+     * Otherwise, as on a return from GUI Settings or a resize, the rows re-read their options in place, so the GUI Scale range follows the new cap.
+     */
     override fun relayoutKeep() {
         super.relayoutKeep()
-        if (window.monitor == monitor) return
+        if (window.monitor == monitor) return refresh()
         flush()
         rebuildList {
             refreshers.clear()
@@ -174,10 +177,10 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
         return button
     }
 
-    /** An integer slider over `[min, max]`; [delay] applies 600 ms after the last change (statement 36), [off] reads OFF at 0. */
-    private fun mapped(key: String, min: Int, max: Int, get: () -> Int, set: (Int) -> Unit, delay: Boolean = false, off: Boolean = false, percent: Boolean = false, active: () -> Boolean = { true }, label: (Int) -> String): SliderElement {
+    /** An integer slider over `[min, max]`, its cap re-read on each refresh; [delay] applies 600 ms after the last change, [off] reads OFF at 0. */
+    private fun mapped(key: String, min: Int, max: () -> Int, get: () -> Int, set: (Int) -> Unit, delay: Boolean = false, off: Boolean = false, percent: Boolean = false, active: () -> Boolean = { true }, label: (Int) -> String): SliderElement {
         lateinit var slider: SliderElement
-        slider = intSlider(tr(key).message, min, max, get(), {
+        slider = intSlider(tr(key).message, min, max(), get(), {
             val caption = tr(key).message
             when {
                 off && it == 0 -> OptionsSpec.off(caption, optionLabels)
@@ -189,7 +192,8 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
             if (delay) delayed(key) { set(it); refresh() } else changed(slider) { set(it) }
         }
         refreshers += Pair(slider) {
-            if (!isPending(key)) slider.value = min + VideoOptionsSpec.sliderPosition(get().coerceIn(min, max), min, max) * (max - min)
+            val top = max()
+            if (!isPending(key)) slider.range(min.toDouble(), top.toDouble(), min + VideoOptionsSpec.sliderPosition(get().coerceIn(min, top), min, top) * (top - min))
             slider.disabled = !active()
         }
         if (!delay) slider.onRelease = { refresh() }

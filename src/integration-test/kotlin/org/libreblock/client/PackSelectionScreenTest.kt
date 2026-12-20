@@ -85,6 +85,21 @@ class PackSelectionScreenTest {
         Files.writeString(folder / name / "pack.mcmeta", """{"pack": {"description": "$description", $format}}""")
     }
 
+    /** A folder pack whose `pack.mcmeta` holds [description] as raw JSON. */
+    private fun raw(name: String, description: String) {
+        Files.createDirectories(folder / name)
+        Files.writeString(folder / name / "pack.mcmeta", """{"pack": {"description": $description, "min_format": 104, "max_format": 104}}""")
+    }
+
+    private fun type(context: RenderContext, screen: PackSelectionScreen, text: String) {
+        fire(context) {
+            screen.focus(screen.search)
+            screen.search.value = ""
+            for (char in text) context.events.fire(CharInputEvent(context, char.code))
+        }
+        awaitFrames(context, 1)
+    }
+
     private fun profile() = PackService::class.java.getDeclaredField("profile").apply { isAccessible = true }.get(PackService) as ResourcesProfile
 
     private fun reset() {
@@ -434,6 +449,43 @@ class PackSelectionScreenTest {
         assertNull(screen.model.available.selected)
         assertEquals(screen.model.available.focused?.pack?.id, "file/Alpha")
         assertFalse(screen.model.available.focused in screen.model.available.rows)
+        await { screen.countdown.value == 0 }
+    }
+
+    fun `search matches the plain description with its legacy codes`() = run { context, gui ->
+        val screen = open(context, gui)
+        pack("Gamma", "§2Moss")
+        await { "file/Gamma" in ids(screen.model.available) }
+        fire(context) {
+            screen.focus(screen.search)
+            for (char in "2moss") context.events.fire(CharInputEvent(context, char.code))
+        }
+        awaitFrames(context, 1)
+        assertEquals(ids(screen.model.available), listOf("file/Gamma"))
+        await { screen.countdown.value == 0 }
+    }
+
+    fun `search reads descriptions as text components and skips malformed packs`() = run { context, gui ->
+        val screen = open(context, gui)
+        val key = "pack.source.builtin"
+        raw("Amber", "\"[\\\"Amber\\\"]\"")
+        raw("Cobalt", """{"translate": "$key"}""")
+        raw("Delta", """[["Deep", "er"], [" Moss"]]""")
+        raw("Echo", """{"color": "red"}""")
+        raw("Foxtrot", "[]")
+        await { "file/Delta" in ids(screen.model.available) }
+        assertEquals(ids(screen.model.available), listOf("file/Alpha", "file/Amber", "file/Beta", "file/Cobalt", "file/Delta", "file/Zold"))
+        val amber = screen.model.available.rows.first { it.pack?.id == "file/Amber" }.pack!!
+        assertEquals(screen.description(amber).plain, "[\"Amber\"]")
+
+        type(context, screen, "[")
+        assertEquals(ids(screen.model.available), listOf("file/Amber"))
+        type(context, screen, ScreenText.tr(context, key).plain.lowercase())
+        assertEquals(ids(screen.model.available), listOf("file/Cobalt"))
+        type(context, screen, "deeper moss")
+        assertEquals(ids(screen.model.available), listOf("file/Delta"))
+        type(context, screen, "rough")
+        assertEquals(ids(screen.model.available), listOf("file/Alpha"))
         await { screen.countdown.value == 0 }
     }
 

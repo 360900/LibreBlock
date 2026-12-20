@@ -52,6 +52,7 @@ import org.libreblock.gui.rendering.gui.widgets.WidgetSound
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.singleplayer.SingleplayerManager
 import org.libreblock.singleplayer.WorldStore
 import org.libreblock.singleplayer.WorldSummary
 import java.util.Date
@@ -60,6 +61,8 @@ import java.util.Date
 class SelectWorldScreen(
     guiRenderer: GUIRenderer,
     val store: WorldStore = WorldStore(),
+    /** The server manager the optimizer runs the world with. */
+    val managers: (WorldStore) -> SingleplayerManager = { SingleplayerManager(it) },
     private val loader: (WorldStore) -> List<WorldSummary> = { it.summaries() },
 ) : WorldScreen(guiRenderer), EscapeHandler {
     private val title = tr("selectWorld.title")

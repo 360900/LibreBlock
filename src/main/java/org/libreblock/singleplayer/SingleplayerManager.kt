@@ -624,8 +624,8 @@ class SingleplayerManager(
 
     /** Copies the save's game mode, difficulty and hardcore flag into the world list entry; null when the save is unreadable. */
     private fun readLevel(world: SingleplayerWorld, directory: Path): LevelData? {
-        val file = LevelData.file(directory.resolve(ServerConfig.WORLD))
-        if (!Files.exists(file)) return null
+        val save = directory.resolve(ServerConfig.WORLD)
+        val file = LevelData.file(save).takeIf { Files.exists(it) } ?: LevelData.old(save).takeIf { Files.exists(it) } ?: return null
         val level = try {
             LevelData.read(file)
         } catch (error: IOException) {
@@ -773,7 +773,7 @@ class SingleplayerManager(
     private fun launchOnce(ports: PortPair, installed: InstalledRuntime): SingleplayerEndpoint {
         val world = world!!
         val directory = directory!!
-        val existing = Files.exists(LevelData.file(directory.resolve(ServerConfig.WORLD)))
+        val existing = LevelData.exists(directory.resolve(ServerConfig.WORLD))
         val level = if (existing) readLevel(world, directory) else null
         // The start copies the save's default game mode into `server.properties`.
         staleDefault = null

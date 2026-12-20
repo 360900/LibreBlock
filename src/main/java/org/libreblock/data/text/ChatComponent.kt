@@ -151,14 +151,21 @@ interface ChatComponent {
                 else BaseComponent(translator, parent, raw.unsafeCast(), restricted).trim() ?: EMPTY
             }
 
-            is List<*> -> when (val first = raw.firstOrNull()?.let { if (it is Map<*, *> && it.size == 1 && it.containsKey("")) it[""] else it }) {
-                null -> EMPTY
-                is Map<*, *> -> ofTree(first + ("extra" to ((first["extra"] as? List<*> ?: emptyList<Any>()) + raw.subList(1, raw.size))), translator, parent, restricted)
-                else -> ofTree(mapOf("text" to first.toString(), "extra" to raw.subList(1, raw.size)), translator, parent, restricted)
-            }
+            is List<*> -> listNode(raw)?.let { ofTree(it, translator, parent, restricted) } ?: EMPTY
 
             is Number, is Boolean -> plain(raw.toString(), parent, restricted)
             else -> of(raw, translator, parent, restricted = restricted)
+        }
+
+        /** A list as one component: its first entry, itself a list again when nested, with the other entries appended to its siblings; null when empty. */
+        private fun listNode(raw: List<*>): Map<*, *>? {
+            val first = raw.firstOrNull()?.let { if (it is Map<*, *> && it.size == 1 && it.containsKey("")) it[""] else it } ?: return null
+            val head = when (first) {
+                is Map<*, *> -> first
+                is List<*> -> listNode(first) ?: return null
+                else -> mapOf("text" to first.toString())
+            }
+            return head + ("extra" to ((head["extra"] as? List<*> ?: emptyList<Any>()) + raw.subList(1, raw.size)))
         }
 
         fun String.chat(): ChatComponent {

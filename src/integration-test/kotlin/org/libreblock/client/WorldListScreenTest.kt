@@ -839,6 +839,67 @@ class WorldListScreenTest {
         assertTrue(clientLocked(store, alpha))
         assertTrue(saveLocked(store, alpha))
         assertTrue(store.summaries().isEmpty())
+        manager.stop()
+        assertFalse(clientLocked(store, alpha))
+        assertFalse(saveLocked(store, alpha))
+    }
+
+    /**
+     * Opens Optimize on the only world, after [backup] or skipping it, and returns its title; [edit] runs while the Edit screen holds the world.
+     * The runtime waits until the title was read, then fails, and the manager releases the world it kept locked.
+     */
+    private fun optimizeTitle(context: RenderContext, gui: GUIRenderer, store: WorldStore, backup: Boolean, edit: () -> Unit = {}): String {
+        val runtime = BlockingRuntime()
+        val manager = SingleplayerManager(store, runtime, accepted = { true })
+        OtherProfileManager.selected.singleplayer.eula = true
+        try {
+            val list = open(context, gui, SelectWorldScreen(gui, store, managers = { manager }))
+            await { !list.model.loading }
+            fire(context) { list.flows.edit(list.model.entries.single()) }
+            await { screen<EditWorldScreen>(gui) != null }
+            edit()
+            fire(context) { screen<EditWorldScreen>(gui)!!.optimize.onSubmit() }
+            await { screen<BackupConfirmScreen>(gui) != null }
+            fire(context) {
+                val confirm = screen<BackupConfirmScreen>(gui)!!
+                (if (backup) confirm.confirm else confirm.widgets[confirm.widgets.indexOf(confirm.confirm) + 1] as ButtonElement).onSubmit()
+            }
+            await { screen<OptimizeScreen>(gui) != null }
+            return screen<OptimizeScreen>(gui)!!.narrationTitle
+        } finally {
+            runtime.release.countDown()
+            await { screen<TitleScreen>(gui) != null }
+            manager.stop()
+        }
+    }
+
+    private fun optimizeTitle(context: RenderContext, name: String) = ScreenText.tr(context, "optimizeWorld.title", name).plain
+
+    fun `the optimize title shows an empty level name`() = run { context, gui, store ->
+        val alpha = world(store, "Alpha", 100)
+        level(store.saveFolder(alpha), "", 100)
+        assertEquals(optimizeTitle(context, gui, store, backup = false), optimizeTitle(context, ""))
+        assertFalse(clientLocked(store, alpha))
+        assertFalse(saveLocked(store, alpha))
+    }
+
+    /** The backup is named after the folder, the title after the LevelName the save holds when Optimize starts, not the one the list read. */
+    fun `the optimize title reads the level name the backup saved`() = run { context, gui, store ->
+        val alpha = world(store, "Alpha", 100)
+        level(store.saveFolder(alpha), "Listed Name", 100)
+        val title = optimizeTitle(context, gui, store, backup = true) { level(store.saveFolder(alpha), "Saved Name", 100) }
+        assertEquals(title, optimizeTitle(context, "Saved Name"))
+        val backups = Files.list(store.backups).use { files -> files.map { it.fileName.toString() }.toList() }
+        assertEquals(backups.size, 1)
+        assertTrue(backups.single().endsWith("_${alpha.directoryName}.zip"))
+        assertFalse(clientLocked(store, alpha))
+        assertFalse(saveLocked(store, alpha))
+    }
+
+    fun `the optimize title of a world not saved yet is its stored name`() = run { context, gui, store ->
+        val fresh = store.create(SingleplayerWorld(name = "Fresh"))
+        assertEquals(optimizeTitle(context, gui, store, backup = false), optimizeTitle(context, "Fresh"))
+        assertFalse(clientLocked(store, fresh))
     }
 
     /** Statement 21: the list reloads after a cancelled start only once its world is free again; Escape does nothing (ui/screens 11). */
@@ -1161,6 +1222,18 @@ class WorldListScreenTest {
         assertEquals(spoken { gui.onKey(KeyCodes.KEY_DOWN, KeyChangeTypes.PRESS); gui.onKey(KeyCodes.KEY_DOWN, KeyChangeTypes.RELEASE) }, 0, "navigation speaks nothing at once")
         await { said.size > before }
         assertTrue(System.nanoTime() - pressed >= 150_000_000L, "navigation spoke in the keyboard pass 200 ms after the key")
+    }
+
+    /** A server runtime that can not be resolved once [release] opens, so the optimizer shows until then and fails without a download. */
+    private class BlockingRuntime : SingleplayerRuntime {
+        val release = CountDownLatch(1)
+        override fun resolve(gameVersion: String): RuntimeManifest {
+            release.await(30, TimeUnit.SECONDS)
+            throw IOException("No runtime for $gameVersion")
+        }
+
+        override fun install(manifest: RuntimeManifest, progress: (String) -> Unit): InstalledRuntime = throw UnsupportedOperationException()
+        override fun server(directory: Path, config: ServerConfig, runtime: InstalledRuntime): ServerHandle = throw UnsupportedOperationException()
     }
 
     /** A server runtime that can not be resolved, so a start fails once the world is locked. */

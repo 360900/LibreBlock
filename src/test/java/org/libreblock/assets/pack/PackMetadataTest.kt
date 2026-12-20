@@ -98,6 +98,19 @@ class PackMetadataTest {
     }
 
     @Test
+    fun `a description that is no text component drops the pack`() {
+        fun description(json: String) = PackMetadata.read("""{"pack": {"description": $json, "min_format": 104, "max_format": 104}}""".toByteArray())
+        assertNull(description("""{"color": "red"}"""))
+        assertNull(description("[]"))
+        assertNull(description("""[["A"], []]"""))
+        assertNull(description("""{"text": "A", "color": "nope"}"""))
+        assertNull(description("42"))
+        assertEquals("[\"Amber\"]", description(""""[\"Amber\"]"""")!!.description)
+        assertEquals(listOf(listOf("Deep", "er"), " Moss"), description("""[["Deep", "er"], " Moss"]""")!!.description)
+        assertEquals(mapOf("translate" to "pack.source.builtin"), description("""{"translate": "pack.source.builtin"}""")!!.description)
+    }
+
+    @Test
     fun `trailing content is ignored`() {
         assertNotNull(PackMetadata.read("""{"pack": {"description": "d", "min_format": 104, "max_format": 104}} garbage""".toByteArray()))
     }

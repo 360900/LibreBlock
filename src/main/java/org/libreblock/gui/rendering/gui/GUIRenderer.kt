@@ -76,8 +76,6 @@ class GUIRenderer(
     var scaledSize: Vec2f by observed(Vec2f(context.window.size))
     var windowSize: Vec2f = Vec2f(context.window.size)
         private set
-    var systemScale: Vec2f = context.window.systemScale
-        private set
     val gui = GUIManager(this)
     var hud: HUDManager? = null
         private set
@@ -201,7 +199,6 @@ class GUIRenderer(
             updateResolution(Vec2f(it))
         }
 
-        context.window::systemScale.observeRendering(this) { updateResolution(systemScale = it) }
         profile::scale.observeRendering(this) { updateResolution(scale = it) }
         profile::allowCursorChanges.observeRendering(this) { updateCursor() }
         profile::forceUnicodeFont.observeRendering(this) { updateResolution() }
@@ -216,16 +213,14 @@ class GUIRenderer(
         popper.postInit()
     }
 
-    private fun updateResolution(windowSize: Vec2f = Vec2f(context.window.size), scale: Float = profile.scale, systemScale: Vec2f = context.window.systemScale) {
+    private fun updateResolution(windowSize: Vec2f = Vec2f(context.window.size), scale: Float = profile.scale) {
         this.windowSize = windowSize
-        this.systemScale = systemScale
-        val framebuffer = windowSize / systemScale
         val options = GameOptionsManager.options
-        options.maxGuiScale = { HudSpec.scale(framebuffer.x.toInt(), framebuffer.y.toInt()).scale }
-        val size = HudSpec.scale(framebuffer.x.toInt(), framebuffer.y.toInt(), scale.toInt(), profile.forceUnicodeFont)
+        options.maxGuiScale = { HudSpec.scale(windowSize.x.toInt(), windowSize.y.toInt(), forcedUnicode = profile.forceUnicodeFont).scale }
+        val size = HudSpec.scale(windowSize.x.toInt(), windowSize.y.toInt(), scale.toInt(), profile.forceUnicodeFont)
         guiScale = size.scale
         scaledSize = Vec2f(size.width, size.height)
-        halfSize = framebuffer / (2.0f * size.scale)
+        halfSize = windowSize / (2.0f * size.scale)
         resolutionUpdate = true
 
         gui.onScreenChange()

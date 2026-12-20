@@ -90,7 +90,7 @@ class PointerGrabTest {
 
     /** Positions in GUI pixels, as the window reports them: also outside its bounds while a button is held. */
     private fun move(x: Float, y: Float) {
-        fire { gui.onMouseMove(Vec2f(x, y) * (gui.guiScale * context.window.systemScale.x)) }
+        fire { gui.onMouseMove(Vec2f(x, y) * gui.guiScale.toFloat()) }
         awaitFrames(1)
     }
 

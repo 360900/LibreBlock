@@ -26,7 +26,7 @@ import org.libreblock.singleplayer.SingleplayerWorld
  */
 class OptimizeScreen(
     guiRenderer: GUIRenderer, private val list: SelectWorldScreen, private val world: SingleplayerWorld, levelName: String, eraseCache: Boolean,
-    private val manager: SingleplayerManager = SingleplayerManager(list.store),
+    private val manager: SingleplayerManager = list.managers(list.store),
 ) : WorldScreen(guiRenderer), EscapeHandler {
     private val title = tr("optimizeWorld.title", levelName)
     override val narrationTitle get() = title.plain

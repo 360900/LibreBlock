@@ -28,7 +28,7 @@ import org.libreblock.gui.rendering.system.window.WindowFactory
 
 class DummyWindow(private val context: RenderContext? = null) : Window {
     override val heldObservers = ObserverOwner.holder()
-    override val systemScale by observed(Vec2f(1.0f))
+    override var systemScale by observed(Vec2f(1.0f))
     override var size by observed(Vec2i(1, 1))
     override var minSize: Vec2i = Vec2i.EMPTY
     override var maxSize: Vec2i = Vec2i.EMPTY

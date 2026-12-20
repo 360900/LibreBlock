@@ -56,6 +56,8 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.TooltipButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.MultiplayerWarningScreen
 import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugHUDElement
+import org.libreblock.gui.rendering.gui.mesh.GuiMeshCache
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
@@ -160,6 +162,61 @@ class OptionScreenRowsTest {
         fire { options.preferredGraphicsBackend.set("opengl") }
         awaitFrames(2)
         assertEquals(scroll(screen), 0.0)
+    }
+
+    fun `the GUI scale clamp counts force Unicode`() = run { profiles ->
+        fire {
+            profiles.gui.forceUnicodeFont = true
+            context.window.size = Vec2i(1280, 720)
+        }
+        awaitFrames(2)
+        fire { options.guiScale.set(4) }
+        assertEquals(options.guiScale.value, 4)
+    }
+
+    /** A display scale of 2 leaves the window at 640 by 360 points while the framebuffer has 1280 by 720 pixels: scale, cap and debug scale use the pixels. */
+    fun `GUI and debug scale follow the framebuffer pixels`() = run { profiles ->
+        fire {
+            profiles.gui.forceUnicodeFont = true
+            (context.window as DummyWindow).systemScale = Vec2f(2.0f)
+            context.window.size = Vec2i(1280, 720)
+        }
+        awaitFrames(2)
+        assertEquals(gui.guiScale, 4)
+        assertEquals(gui.scaledSize, Vec2f(320.0f, 180.0f))
+        assertEquals(options.maxGuiScale(), 4)
+        assertEquals(gui.halfSize * (2.0f * gui.guiScale), Vec2f(1280.0f, 720.0f))
+        assertEquals(context.system.viewport, Vec2i(1280, 720))
+        val debug = DebugHUDElement.canvas(gui, Vec2f.EMPTY, GuiMeshCache(context, gui.halfSize), null)
+        assertEquals(Pair(debug.width, debug.height), Pair(640, 360))
+        fire { gui.onMouseMove(Vec2f(640.0f, 360.0f)) }
+        assertEquals(gui.currentMousePosition, Vec2f(160.0f, 90.0f))
+    }
+
+    /** GUI Settings switches the Unicode font, which raises the cap from 3 to 4; back on Video Settings the slider reaches 4 and keeps its scroll and focus. */
+    fun `the GUI scale slider follows the cap after GUI Settings`() = run { profiles ->
+        fire { context.window.size = Vec2i(1280, 720) }
+        awaitFrames(2)
+        val screen = open { VideoSettingsMenu(gui) }
+        val slider = screen.widgets.first { it is SliderElement && label(it).startsWith(t("options.guiScale")) } as SliderElement
+        assertEquals(slider.max, 3.0)
+        fire { screen.onScroll(Vec2f.EMPTY, Vec2f(0.0f, -1.0f)) }
+        val scrolled = scroll(screen)
+        assertTrue(scrolled > 0.0)
+        fire { screen.focus(slider) }
+        open { GUISettingsMenu(gui) }
+        fire { profiles.gui.forceUnicodeFont = true }
+        awaitFrames(2)
+        fire { gui.gui.pop() }
+        awaitFrames(2)
+        assertTrue(top<VideoSettingsMenu>() === screen)
+        assertTrue(slider in screen.widgets)
+        assertEquals(slider.max, 4.0)
+        assertEquals(scroll(screen), scrolled)
+        assertTrue(screen.focusedElement === slider)
+        fire { slider.value = slider.max }
+        assertEquals(options.guiScale.value, 4)
+        assertEquals(label(slider), value("options.guiScale", 4))
     }
 
     private class HeaderGlyphs : GuiVertexConsumer {

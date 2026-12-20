@@ -141,15 +141,18 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
     protected fun steppedOption(option: GameOption<Double>, min: Int, max: Int, divisor: Double, format: (Double) -> String): SliderElement =
         intSlider("", min, max, Math.round(option.value * divisor).toInt(), { format(it / divisor) }, { Math.round(option.value * divisor).toInt() }) { option.set(it / divisor) }
 
-    /** An integer slider over `[min, max]` using the integer slider mapping of ui/options-video. */
+    /** An integer slider over `[min, max]` using the integer slider mapping of ui/options-video; it follows a later [SliderElement.range]. */
     protected fun intSlider(caption: String, min: Int, max: Int, initial: Int, format: (Int) -> String, stored: (() -> Int)? = null, apply: (Int) -> Unit): SliderElement {
-        fun value(position: Double) = VideoOptionsSpec.sliderValue((position - min) / (max - min), min, max)
-        fun raw(stored: Int) = min + VideoOptionsSpec.sliderPosition(stored.coerceIn(min, max), min, max) * (max - min)
-        val start = raw(initial)
-        val slider = SliderElement(guiRenderer, caption, min.toDouble(), max.toDouble(), start, { format(value(it)) }) { apply(value(it)) }
-        slider.discreteStep = { position, forward -> OptionsSpec.stepInteger(position, min, max, forward) }
-        stored?.let { getter -> slider.onRelease = { slider.value = raw(getter()) } }
-        return slider
+        var slider: SliderElement? = null
+        fun low() = slider?.min?.toInt() ?: min
+        fun high() = slider?.max?.toInt() ?: max
+        fun value(position: Double) = VideoOptionsSpec.sliderValue((position - low()) / (high() - low()), low(), high())
+        fun raw(stored: Int) = low() + VideoOptionsSpec.sliderPosition(stored.coerceIn(low(), high()), low(), high()) * (high() - low())
+        val created = SliderElement(guiRenderer, caption, min.toDouble(), max.toDouble(), raw(initial), { format(value(it)) }) { apply(value(it)) }
+        slider = created
+        created.discreteStep = { position, forward -> OptionsSpec.stepInteger(position, low(), high(), forward) }
+        stored?.let { getter -> created.onRelease = { created.value = raw(getter()) } }
+        return created
     }
 
     /** An integer slider on an `options.txt` entry that reads OFF at 0 (Menu Background Blur). */

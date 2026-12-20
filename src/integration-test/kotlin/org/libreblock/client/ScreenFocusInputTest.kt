@@ -104,7 +104,7 @@ class ScreenFocusInputTest {
             awaitFrames(context, 2)
             val screen = screen<AccessibilityMenu>(guiRenderer)!!
             val first = screen.widgets[1] as AbstractButtonElement
-            val scale = guiRenderer.guiScale * context.window.systemScale.x
+            val scale = guiRenderer.guiScale.toFloat()
             fire(context) { guiRenderer.onMouseMove(Vec2f(-5.0f, 20.0f) * scale) }
             awaitFrames(context, 1)
             fire(context) { screen.focus(first) }

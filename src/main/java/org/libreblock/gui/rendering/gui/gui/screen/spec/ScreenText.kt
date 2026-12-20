@@ -70,6 +70,9 @@ object ScreenText {
         }
     }
 
+    /** The language [tr] reads for [context]: the session's language view, else the client language; null leaves the integrated language. */
+    fun translator(context: RenderContext?): Translator? = session(context)?.languageView ?: client(context)
+
     private fun session(context: RenderContext?): PlaySession? = try {
         context?.session
     } catch (_: UninitializedPropertyAccessException) {

@@ -192,6 +192,14 @@ internal class ChatComponentTest {
     }
 
     @Test
+    fun `a list nested first in a list is one component with the rest as its siblings`() {
+        val nested = ChatComponent.of(listOf(listOf(mapOf("text" to "Deep", "color" to "red"), "er"), " Moss"))
+        val flat = ChatComponent.of(mapOf("text" to "Deep", "color" to "red", "extra" to listOf("er", " Moss")))
+        assertEquals(nested.plain, "Deeper Moss")
+        assertEquals(nested.legacy, flat.legacy)
+    }
+
+    @Test
     fun `convert to json 3`() {
         val text = ChatComponent.of("dummy§knext")
         assertEquals(text.toJson(), listOf(mapOf("text" to "dummy"), mapOf("text" to "next", "obfuscated" to true)))

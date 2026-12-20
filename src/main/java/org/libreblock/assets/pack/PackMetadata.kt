@@ -14,6 +14,7 @@
 package org.libreblock.assets.pack
 
 import com.fasterxml.jackson.core.JsonParser
+import org.libreblock.data.text.TextComponentDecoder
 import org.libreblock.util.json.Jackson
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -68,9 +69,15 @@ class PackMetadata(
 
         private fun Any?.section(name: String): Map<*, *> = this as? Map<*, *> ?: throw PackMetadataException("$name is not an object")
 
+        /** The `description` of section `pack`: a text component that must decode without error, else the pack is not listed (data/resource-packs). */
         fun readDescription(pack: Map<*, *>): Any {
             val description = pack["description"]
             if (description !is String && description !is Map<*, *> && description !is List<*>) throw PackMetadataException("Missing or invalid description")
+            try {
+                TextComponentDecoder.decode(description, registries = false)
+            } catch (error: IllegalArgumentException) {
+                throw PackMetadataException("Invalid description: ${error.message}")
+            }
             return description
         }
 

@@ -448,8 +448,8 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
 
         fun canvas(guiRenderer: GUIRenderer, offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?): HudCanvas {
             val profile = guiRenderer.environment.profiles.gui
-            val framebuffer = Vec2f(guiRenderer.context.window.size) / guiRenderer.context.window.systemScale
-            val (scale, width, height) = viewport(framebuffer.x.toInt(), framebuffer.y.toInt(), guiRenderer.environment.profiles.gui.hud.debugScale, guiRenderer.guiScale, guiRenderer.environment.profiles.gui.forceUnicodeFont) ?: return HudCanvas(guiRenderer, offset, consumer, options)
+            val framebuffer = guiRenderer.context.window.size
+            val (scale, width, height) = viewport(framebuffer.x, framebuffer.y, guiRenderer.environment.profiles.gui.hud.debugScale, guiRenderer.guiScale, guiRenderer.environment.profiles.gui.forceUnicodeFont) ?: return HudCanvas(guiRenderer, offset, consumer, options)
             return HudCanvas(guiRenderer, offset, consumer, options, scale, width, height)
         }
 

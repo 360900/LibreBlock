@@ -48,8 +48,7 @@ object ScreenBackground {
         val faces = Array(6) { ScreenSprites[canvas.gui, ScreenSprites.PANORAMA + Panorama.suffix(it)] }
         if (faces.all { it != null } && faces.all { pixels(it!!) == pixels(faces[0]!!) }) {
             val aspect = if (canvas.gui.context.environmentOrNull != null) {
-                val framebuffer = canvas.gui.windowSize / canvas.gui.systemScale
-                framebuffer.x / framebuffer.y
+                canvas.gui.windowSize.let { it.x / it.y }
             } else width.toFloat() / height
             for (face in 0 until 6) {
                 val sprite = faces[face]!!

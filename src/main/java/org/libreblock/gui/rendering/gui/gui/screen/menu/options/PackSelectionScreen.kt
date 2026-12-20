@@ -15,6 +15,7 @@
 package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.assets.pack.Pack
 import org.libreblock.assets.pack.PackDrop
 import org.libreblock.assets.pack.PackRepository
@@ -58,16 +59,15 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer.C
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.CursorRequestTracker
 import org.libreblock.gui.rendering.gui.widgets.ScrollArea
+import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
+import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.singleplayer.creation.CreationPacks
 import org.libreblock.util.system.SystemUtil
-import java.awt.RenderingHints
-import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.nio.file.Path
 import javax.imageio.ImageIO
 
@@ -111,7 +111,7 @@ class PackSelectionScreen(guiRenderer: GUIRenderer, private val target: Target =
 
     private val title = tr(target.title)
     private val hint = TextComponent(tr("pack.dropInfo").message, color = ChatColors.GRAY)
-    val model = PackScreenModel(PackSelectionModel(target.repository)) { Pair(name(it).message, description(it).message) }
+    val model = PackScreenModel(PackSelectionModel(target.repository)) { Pair(name(it).plain, description(it).plain) }
     val search = add(TextBoxElement(guiRenderer, maxLength = PackScreenSpec.SEARCH_LENGTH, onChangeCallback = { searched() }, hint = TextComponent(tr("gui.packSelection.search").message, color = ChatColors.GRAY).italic()).apply { size = Vec2f(PackScreenSpec.SEARCH_WIDTH, PackScreenSpec.SEARCH_HEIGHT) })
     val available = add(ListElement(model.available, "pack.available.title"))
     val selected = add(ListElement(model.selected, "pack.selected.title"))
@@ -152,7 +152,8 @@ class PackSelectionScreen(guiRenderer: GUIRenderer, private val target: Target =
 
     fun name(pack: Pack): ChatComponent = (pack.title as? PackText)?.let { tr(it.key) } ?: TextComponent(pack.title.toString())
 
-    fun description(pack: Pack, parent: TextComponent? = null): ChatComponent = (pack.description as? PackText)?.let { ScreenText.tr(context, it.key, parent = parent) } ?: ChatComponent.of(pack.description, parent = parent)
+    /** The description as the text component its `pack.mcmeta` holds: a string is literal text, never JSON read again, and translations use the screen's language. */
+    fun description(pack: Pack, parent: TextComponent? = null): ChatComponent = (pack.description as? PackText)?.let { ScreenText.tr(context, it.key, parent = parent) } ?: ChatComponent.ofTree(pack.description, ScreenText.translator(context), parent, false)
 
     /** Puts the description inside its source label; the description keeps its own formatting */
     fun decorated(pack: Pack): ChatComponent {
@@ -177,12 +178,12 @@ class PackSelectionScreen(guiRenderer: GUIRenderer, private val target: Target =
 
     private fun icon(pack: Pack): DynamicTexture? {
         if (pack.id in icons) return icons[pack.id]
-        val bytes = try {
-            pack.open().use { it.root("pack.png") }?.let { fit(it) }
+        val icon = try {
+            pack.open().use { it.root("pack.png") }?.let { bytes -> fit(bytes)?.let { Pair(bytes.contentHashCode(), it) } }
         } catch (_: Throwable) {
             null
         }
-        val texture = if (bytes == null) unknownIcon() else context.textures.dynamic.pushRaw("pack-icon:${pack.id}:${bytes.contentHashCode()}") { bytes }
+        val texture = if (icon == null) unknownIcon() else context.textures.dynamic.push("pack-icon:${pack.id}:${icon.first}") { icon.second }
         icons[pack.id] = texture
         return texture
     }
@@ -193,7 +194,7 @@ class PackSelectionScreen(guiRenderer: GUIRenderer, private val target: Target =
         } catch (_: Throwable) {
             null
         } ?: return null
-        return context.textures.dynamic.pushRaw("pack-icon:unknown", async = false) { data }
+        return context.textures.dynamic.push("pack-icon:unknown", async = false) { data }
     }
 
     override fun layout(width: Int, height: Int) {
@@ -462,17 +463,45 @@ class PackSelectionScreen(guiRenderer: GUIRenderer, private val target: Target =
         private const val ICON_PIXELS = 64
         private val ICON_SIZE = Vec2f(PackScreenSpec.ICON, PackScreenSpec.ICON)
 
-        /** The whole image stretched with nearest sampling to the size of the dynamic textures; null when it does not decode. */
-        fun fit(bytes: ByteArray): ByteArray? {
-            val image = ImageIO.read(ByteArrayInputStream(bytes)) ?: return null
-            if (image.width == ICON_PIXELS && image.height == ICON_PIXELS) return bytes
-            val scaled = BufferedImage(ICON_PIXELS, ICON_PIXELS, BufferedImage.TYPE_INT_ARGB)
-            scaled.createGraphics().apply {
-                setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR)
-                drawImage(image, 0, 0, ICON_PIXELS, ICON_PIXELS, null)
-                dispose()
+        /** Icons up to this many pixels decode whole, so their sampling is exact; larger ones decode subsampled to keep the memory bounded. */
+        const val EXACT_PIXELS = 1024 * 1024
+
+        /**
+         * The whole image stretched to [ICON_PIXELS] squared with nearest sampling (ui/pack-selection), in one pass over the decoded rows;
+         * null when it does not decode. Output texel i samples source texel floor((i + 0.5) * size / [ICON_PIXELS]), as the GPU would.
+         * An image above [EXACT_PIXELS] of any size is read with ImageIO subsampling: every step-th texel from half a step in, which is the same texel
+         * when its sides are whole multiples of [ICON_PIXELS] and else at most half a step away, so the decoded image stays below twice the icon size.
+         */
+        fun fit(bytes: ByteArray): TextureBuffer? = ImageIO.createImageInputStream(ByteArrayInputStream(bytes))?.use { input ->
+            val reader = ImageIO.getImageReaders(input).takeIf { it.hasNext() }?.next() ?: return null
+            try {
+                reader.input = input
+                val width = reader.getWidth(0)
+                val height = reader.getHeight(0)
+                if (width <= 0 || height <= 0) return null
+                val param = reader.defaultReadParam
+                val exact = width.toLong() * height <= EXACT_PIXELS
+                val stepX = if (exact) 1 else maxOf(1, width / ICON_PIXELS)
+                val stepY = if (exact) 1 else maxOf(1, height / ICON_PIXELS)
+                param.setSourceSubsampling(stepX, stepY, stepX / 2, stepY / 2)
+                val image = reader.read(0, param)
+                fun index(output: Int, size: Int, step: Int, decoded: Int): Int {
+                    val source = ((2L * output + 1) * size / (2L * ICON_PIXELS)).toInt()
+                    return Math.round((source - step / 2).toDouble() / step).toInt().coerceIn(0, decoded - 1)
+                }
+                val columns = IntArray(ICON_PIXELS) { index(it, width, stepX, image.width) }
+                val buffer = RGBA8Buffer(Vec2i(ICON_PIXELS, ICON_PIXELS))
+                for (y in 0 until ICON_PIXELS) {
+                    val row = index(y, height, stepY, image.height)
+                    for (x in 0 until ICON_PIXELS) {
+                        val argb = image.getRGB(columns[x], row)
+                        buffer.setRGBA(x, y, (argb shr 16) and 0xFF, (argb shr 8) and 0xFF, argb and 0xFF, (argb ushr 24) and 0xFF)
+                    }
+                }
+                buffer
+            } finally {
+                reader.dispose()
             }
-            return ByteArrayOutputStream().also { ImageIO.write(scaled, "png", it) }.toByteArray()
         }
     }
 }

@@ -27,6 +27,7 @@ import org.libreblock.singleplayer.SingleplayerWorld
 import org.libreblock.singleplayer.WorldFiles
 import org.libreblock.singleplayer.WorldStore
 import org.libreblock.singleplayer.WorldSummary
+import org.libreblock.singleplayer.server.LevelData
 import org.libreblock.util.system.SystemUtil
 import java.nio.file.Files
 import java.time.LocalDateTime
@@ -108,8 +109,10 @@ class EditWorldScreen(
             return@open leave()
         }
         if (access.saved && WorldFiles.issue(save.resolve(WorldFiles.LEVEL)) != null && WorldFiles.issue(save.resolve(WorldFiles.LEVEL_OLD)) == null) WorldFiles.restore(save, LocalDateTime.now())
+        // ui/world-list: the title is the save's LevelName, read while the locks hold it; a world not saved yet keeps the name its summary gives it
+        val title = (if (access.saved) LevelData.name(save) else null) ?: summary.levelName
         access.close()
-        list.show(OptimizeScreen(guiRenderer, list, world, summary.levelName.ifEmpty { world.name }, eraseCache))
+        list.show(OptimizeScreen(guiRenderer, list, world, title, eraseCache))
     }
 
     override fun layout(width: Int, height: Int) {

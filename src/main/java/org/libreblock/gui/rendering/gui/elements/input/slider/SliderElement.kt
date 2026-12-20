@@ -41,13 +41,17 @@ import kotlin.math.roundToInt
 class SliderElement(
     guiRenderer: GUIRenderer,
     private val label: String,
-    private val min: Double,
-    private val max: Double,
+    min: Double,
+    max: Double,
     initialValue: Double,
     private val format: ((Double) -> Any)? = null,
     private val onChange: (Double) -> Unit
 ) : Element(guiRenderer), MouseCapturing, NarratableWidget {
     private val atlas get() = guiRenderer.atlas.getOrNull(ATLAS)
+    var min: Double = min
+        private set
+    var max: Double = max
+        private set
 
     lateinit var textElement: TextElement
     private var isHovered = false
@@ -86,6 +90,13 @@ class SliderElement(
             model.width = size.x.toInt()
             model.setValue(normalize(value))
         }
+
+    /** Moves the slider's range to `[min, max]` and places the handle on [value], keeping focus, hover and drag state. */
+    fun range(min: Double, max: Double, value: Double) {
+        this.min = min
+        this.max = max
+        this.value = value
+    }
 
     init {
         textElement = TextElement(guiRenderer, getDisplayText(), background = null, parent = this)
