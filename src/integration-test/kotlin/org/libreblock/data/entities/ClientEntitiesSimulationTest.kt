@@ -253,6 +253,27 @@ class ClientEntitiesSimulationTest {
         assertEquals(hook.state, FishingBobber.States.HOOKED_IN_ENTITY)
     }
 
+    fun `hook bobs over a waterlogged block`() {
+        val (session, _) = session(1)
+        session.world[BlockPosition(0, 0, 0)] = IT.REGISTRIES.block[minecraft("oak_slab")]!!.states.default.withProperties(BlockProperties.WATERLOGGED to true)
+        val hook = spawn<FishingBobber>(session, "fishing_bobber", Vec3d(0.5, 0.7, 0.5))
+        hook.owner = player(session)
+        hook.physics.velocity.put(Vec3d(1.0, -1.0, 1.0))
+        hook.tick()
+        assertEquals(hook.state, FishingBobber.States.BOBBING)
+        assertEquals(hook.physics.velocity.unsafe, Vec3d(0.3, -0.2, 0.3))
+    }
+
+    fun `hook pull leaves an eye of ender alone`() {
+        val (session, _) = session()
+        val eye = spawn<ThrownEyeOfEnder>(session, "eye_of_ender", entityId = 5)
+        val hook = spawn<FishingBobber>(session, "fishing_bobber", Vec3d(0.0, 0.0, 4.0))
+        hook.owner = player(session)
+        hook.data[session.registries.getEntityDataIndex(FishingBobber.HOOKED_ENTITY_DATA)!!] = 6
+        assertTrue(hook.handleEvent(31))
+        assertEquals(eye.physics.velocity.unsafe, Vec3d.EMPTY)
+    }
+
     fun `rod is cast only while the active hook exists`() {
         val (session, _) = session()
         val owner = player(session, 2)

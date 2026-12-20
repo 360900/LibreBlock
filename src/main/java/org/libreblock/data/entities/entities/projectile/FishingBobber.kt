@@ -28,7 +28,6 @@ import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.projectile.ProjectileMotion.BlockHit
 import org.libreblock.data.entities.interpolation.EntityInterpolator
 import org.libreblock.data.entities.interpolation.LinearInterpolator
-import org.libreblock.data.registries.blocks.types.fluid.FluidHolder
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
@@ -104,9 +103,9 @@ class FishingBobber(session: PlaySession, entityType: EntityType, data: EntityDa
         val position = physics.position
         val block = BlockPosition(position.x.floor, position.y.floor, position.z.floor)
         val state = session.world[block] ?: return 0.0f
-        val fluid = state.block.nullCast<FluidHolder>()?.fluid as? WaterFluid ?: return 0.0f
-        if (fluid.matches(session.world[block + Directions.UP])) return 1.0f
-        return fluid.getHeight(state)
+        val water = session.registries.fluid[WaterFluid] ?: return 0.0f
+        if (!water.matches(state)) return 0.0f
+        return water.cellHeight(state, session.world[block + Directions.UP])
     }
 
     /** Fishing hook client tick (entity/client-entities 44). */
