@@ -13,7 +13,6 @@
 
 package org.libreblock.input.interaction.use
 
-import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.data.SoundCategories
@@ -260,10 +259,7 @@ class ContainerReactions(private val use: UseHandler) {
         return Reaction.SUCCESS
     }
 
-    private fun spawn(particle: BucketBehavior.SpawnedParticle) {
-        val type = session.registries.particleType[particle.type] ?: return
-        LevelEventHandler.insert(session, type, particle.position, MVec3d(particle.velocity.x, particle.velocity.y, particle.velocity.z), alwaysVisible = particle.forced)
-    }
+    private fun spawn(particle: BucketBehavior.SpawnedParticle) = LevelEventHandler.insertParticle(session, particle)
 
     /** Statements 13 and 14. */
     private fun cauldron(path: String, target: BlockTarget, stack: ItemStack?): Reaction {

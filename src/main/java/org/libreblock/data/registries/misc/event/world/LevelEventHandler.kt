@@ -39,6 +39,7 @@ import org.libreblock.data.registries.blocks.types.properties.offset.RandomOffse
 import org.libreblock.data.registries.blocks.types.properties.shape.outline.OutlinedBlock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.item.behavior.BucketBehavior
 import org.libreblock.data.registries.particle.ParticleType
 import org.libreblock.data.registries.particle.data.BlockParticleData
 import org.libreblock.data.registries.particle.data.CodecParticleData
@@ -1112,6 +1113,12 @@ object LevelEventHandler {
 
     /** Inserts an ordinary particle through the shared particle insertion rules. */
     fun insertParticle(session: PlaySession, type: ParticleType, position: Vec3d, velocity: MVec3d) = insert(session, type, position, velocity)
+
+    /** Inserts a particle a predicted use spawns; a forced one (campfire douse smoke) is shown whatever the particle setting and distance. */
+    fun insertParticle(session: PlaySession, particle: BucketBehavior.SpawnedParticle) {
+        val type = session.registries.particleType[particle.type] ?: return
+        insert(session, type, particle.position, MVec3d(particle.velocity.x, particle.velocity.y, particle.velocity.z), alwaysVisible = particle.forced, override = if (particle.forced) true else null)
+    }
 
     internal fun insert(
         session: PlaySession,

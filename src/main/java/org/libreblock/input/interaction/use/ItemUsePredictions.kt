@@ -740,10 +740,7 @@ class ItemUsePredictions(private val use: UseHandler) {
 
         override fun playPlayerSound(sound: ResourceLocation, volume: Float, pitch: Float) = callbacks.playPlayerSound(sound, volume, pitch)
 
-        override fun spawnParticle(particle: BucketBehavior.SpawnedParticle) {
-            val type = session.registries.particleType[particle.type] ?: return
-            LevelEventHandler.insert(session, type, particle.position, MVec3d(particle.velocity.x, particle.velocity.y, particle.velocity.z))
-        }
+        override fun spawnParticle(particle: BucketBehavior.SpawnedParticle) = LevelEventHandler.insertParticle(session, particle)
 
         override fun createItem(id: ResourceLocation) = session.registries.item[id]?.let { ItemStack(it, 1) }
         override fun swingMainHandDefault() = swingMainHand()

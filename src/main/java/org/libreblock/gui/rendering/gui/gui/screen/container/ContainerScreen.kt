@@ -170,6 +170,7 @@ abstract class ContainerScreen<C : Container>(
         session.player.items.opened = container
         if (recipeBook != null) session.player.recipeBook.screen = container
         container.onOpen()
+        container.beforeSlotRebuild = ::leaveRebuiltSlots
         if (!initialized) {
             initialized = true
             updateLayout()
@@ -202,6 +203,7 @@ abstract class ContainerScreen<C : Container>(
         leaveRecipeBookScreen()
         if (closed) return
         closed = true
+        if (container.beforeSlotRebuild == ::leaveRebuiltSlots) container.beforeSlotRebuild = null
         guiRenderer.releaseCursor(this)
         if (lastHoveredBundle >= 0) {
             ContainerClicks.deselectBundle(container, lastHoveredBundle)
@@ -259,9 +261,7 @@ abstract class ContainerScreen<C : Container>(
         val canvas = ContainerSprites.Canvas(hud)
         val mx = mouseX.toInt()
         val my = mouseY.toInt()
-        val narrowBook = recipeBook?.let { it.visible && screenWidth() < ContainerFormulas.WIDE_SCREEN } == true
-        hoveredSlot = if (narrowBook) null else slotAt(mouseX, mouseY)
-        updateBundleHover()
+        val narrowBook = refreshHover()
         updateCursor()
 
         val effect = if (showEffects) effectsPlan(effectRows(session), left, top, imageWidth, screenWidth(), mx, my) { canvas.hud.width(it) } else null
@@ -631,6 +631,21 @@ abstract class ContainerScreen<C : Container>(
         return ContainerFormulas.outside(x, y, left, top, imageWidth, imageHeight, visible)
     }
 
+    /** Hit-tests the pointer again and leaves a bundle slot no longer under it; returns whether a narrow-screen recipe book covers the slots. */
+    private fun refreshHover(): Boolean {
+        val narrowBook = recipeBook?.let { it.visible && screenWidth() < ContainerFormulas.WIDE_SCREEN } == true
+        hoveredSlot = if (narrowBook) null else slotAt(mouseX, mouseY)
+        updateBundleHover()
+        return narrowBook
+    }
+
+    /** The slots are about to be replaced (a creative tab change): the hovered bundle slot is left while it is still in place. */
+    private fun leaveRebuiltSlots() {
+        if (lastHoveredBundle >= 0) ContainerClicks.deselectBundle(container, lastHoveredBundle)
+        lastHoveredBundle = -1
+        hoveredSlot = null
+    }
+
     private fun updateBundleHover() {
         val current = hoveredSlot?.takeIf { s -> s.stack?.let { ItemRules.inTag(session, ContainerClicks.BUNDLES, it) } == true }?.index ?: -1
         if (lastHoveredBundle >= 0 && lastHoveredBundle != current) {
@@ -644,9 +659,7 @@ abstract class ContainerScreen<C : Container>(
         mouseY = absolute.y.toDouble()
         keyboardInput = false
         ContainerGUIManager.lastInputKeyboard = false
-        val narrowBook = recipeBook?.let { it.visible && screenWidth() < ContainerFormulas.WIDE_SCREEN } == true
-        hoveredSlot = if (narrowBook) null else slotAt(mouseX, mouseY)
-        updateBundleHover()
+        val narrowBook = refreshHover()
         if (!narrowBook) input.drag(hoveredSlot)
         for (box in editBoxes) box.drag(mouseX)
         recipeBook?.element?.searchBox?.drag(mouseX)
@@ -727,7 +740,9 @@ abstract class ContainerScreen<C : Container>(
     override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
         mouseX = position.x.toDouble()
         mouseY = position.y.toDouble()
-        // Bundle scroll first
+        // The slot under the pointer may have changed since the last frame (a resize or a slot rebuild): hit-test before choosing the bundle.
+        updateLayout()
+        refreshHover()
         val slot = hoveredSlot
         if (slot != null && handleBundleScroll(slot, scrollOffset.x.toDouble(), scrollOffset.y.toDouble())) {
             cacheUpToDate = false
@@ -741,7 +756,7 @@ abstract class ContainerScreen<C : Container>(
             cacheUpToDate = false
             return true
         }
-        return true
+        return false
     }
 
     protected open fun onScreenScroll(x: Double, y: Double, dx: Double, dy: Double): Boolean = false

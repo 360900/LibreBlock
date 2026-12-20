@@ -234,7 +234,7 @@ class ContainerInput(val container: Container, private val send: (slot: Int, but
 
     /** The quick-drag preview count of a slot before the stack size cap, or -1 when the slot is not part of the drag. */
     fun preview(slot: MenuSlot): Int {
-        if (slot !in dragSlots || dragSlots.size < 2) return -1
+        if (slot !in dragSlots) return -1
         val carried = carried ?: return -1
         return Container.placeCount(dragType, carried, dragSlots.size) + (slot.stack?.count ?: 0)
     }

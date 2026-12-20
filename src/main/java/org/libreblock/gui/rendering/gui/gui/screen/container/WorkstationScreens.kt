@@ -943,7 +943,8 @@ class LoomScreen(gui: GUIRenderer, container: LoomMenu) : ContainerScreen<LoomMe
     }
 
     override fun onScreenScroll(x: Double, y: Double, dx: Double, dy: Double): Boolean {
-        if (x !in (left + 60).toDouble()..(left + 131).toDouble() || y !in (top + 13).toDouble()..(top + 69).toDouble()) return false
+        if (x < left + 60 || x >= left + 116 || y < top + 13 || y >= top + 69) return false
+        syncInputs()
         scroll.amount = ContainerFormulas.LOOM.wheel(scrollAmount, dy, contentHeight) ?: return false
         return true
     }
@@ -1096,7 +1097,8 @@ class StonecutterScreen(gui: GUIRenderer, container: StonecutterMenu) : Containe
     }
 
     override fun onScreenScroll(x: Double, y: Double, dx: Double, dy: Double): Boolean {
-        if (x !in (left + 52).toDouble()..(left + 131).toDouble() || y !in (top + 15).toDouble()..(top + 69).toDouble()) return false
+        if (x < left + 52 || x >= left + 116 || y < top + 15 || y >= top + 69) return false
+        syncInput()
         scroll.amount = ContainerFormulas.STONECUTTER.wheel(scrollAmount, dy, contentHeight) ?: return false
         return true
     }
@@ -1322,7 +1324,8 @@ class MerchantScreen(gui: GUIRenderer, container: MerchantMenu) : ContainerScree
     }
 
     override fun onScreenScroll(x: Double, y: Double, dx: Double, dy: Double): Boolean {
-        if (x !in (left + 5).toDouble()..(left + 100).toDouble() || y !in (top + 18).toDouble()..(top + 157).toDouble()) return false
+        if (x < left + 5 || x >= left + 93 || y < top + 18 || y >= top + 157) return false
+        syncScroll()
         scrollAmount = ContainerFormulas.MERCHANT.wheel(scrollAmount, dy, contentHeight) ?: return false
         return true
     }

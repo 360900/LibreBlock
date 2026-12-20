@@ -112,6 +112,7 @@ class CreativeMenu(session: PlaySession, val playerInventory: PlayerInventory, p
     }
 
     fun rebuildSlots() {
+        beforeSlotRebuild?.invoke()
         slots.clear()
         slotRebuilds++
         destroySlot = null

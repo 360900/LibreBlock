@@ -138,6 +138,96 @@ class ContainerFocusAndClickFixesTest {
         assertEquals(sent.map { it.first }, listOf(9, 10))
     }
 
+    fun `a one-slot drag previews its placed count while the carried stack stays whole`() {
+        val s = createSession()
+        val chest = ContainerTestUtil.createChest(s)
+        chest.floating = s.item("stone", 10)
+        val input = ContainerInput(chest) { _, _, _ -> }
+        input.press(0, chest.slots[0], false, ContainerInput.Modifiers(), 0L)
+        input.drag(chest.slots[0])
+        assertEquals(input.dragSlots, setOf(chest.slots[0]))
+        assertEquals(input.preview(chest.slots[0]), 10)
+        assertEquals(input.carriedCount(), 10)
+        input.endDrag()
+    }
+
+    fun `scroll lists take the wheel only inside their list rectangle`() {
+        val s = createSession()
+        val gui = gui(s)
+        fun wheel(screen: ContainerScreen<*>, x: Int, y: Int) = screen.onScroll(Vec2f((screen.left + x).toFloat(), (screen.top + y).toFloat()), Vec2f(0f, -1f))
+
+        val loom = LoomMenu(s, ContainerTestUtil.menuType("loom"), null, 4).also { s.player.items.containers[4] = it }
+        loom.setItem(2, s.item("flower_banner_pattern", 1, ItemComponents(added = mapOf(ItemRules.PROVIDES_BANNER_PATTERNS to Codecs.IdSet(null, IntArray(20) { it })))))
+        loom.setItem(0, s.item("white_banner"))
+        loom.setItem(1, s.item("red_dye"))
+        assertEquals(loom.selectable.size, 20)
+        val loomScreen = LoomScreen(gui, loom).apply { onOpen() }
+        for ((x, y) in listOf(60 to 13, 115 to 68)) {
+            loomScreen.scroll.amount = 0.0
+            assertTrue(wheel(loomScreen, x, y))
+            assertEquals(loomScreen.scrollAmount, 14.0, "loom $x $y")
+        }
+        for ((x, y) in listOf(59 to 13, 116 to 13, 60 to 12, 60 to 69, 119 to 20)) {
+            loomScreen.scroll.amount = 0.0
+            assertFalse(wheel(loomScreen, x, y))
+            assertEquals(loomScreen.scrollAmount, 0.0, "loom $x $y")
+        }
+
+        s.player.items.recipes.stonecutter = List(16) { RecipesS2CP.StonecutterRecipe(Codecs.IdSet(null, intArrayOf(s.id("stone"))), ItemSlotDisplay(s.id("stone_slab"))) }
+        val cutter = StonecutterMenu(s, ContainerTestUtil.menuType("stonecutter"), null, 5).also { s.player.items.containers[5] = it }
+        cutter.setItem(0, s.item("stone"))
+        val cutterScreen = StonecutterScreen(gui, cutter).apply { onOpen() }
+        for ((x, y) in listOf(52 to 15, 115 to 68)) {
+            cutterScreen.scroll.amount = 0.0
+            assertTrue(wheel(cutterScreen, x, y))
+            assertEquals(cutterScreen.scrollAmount, 18.0, "stonecutter $x $y")
+        }
+        for ((x, y) in listOf(51 to 15, 116 to 15, 52 to 14, 52 to 69, 119 to 20)) {
+            cutterScreen.scroll.amount = 0.0
+            assertFalse(wheel(cutterScreen, x, y))
+            assertEquals(cutterScreen.scrollAmount, 0.0, "stonecutter $x $y")
+        }
+
+        val merchant = MerchantMenu(s, ContainerTestUtil.menuType("merchant"), null, 6).also { s.player.items.containers[6] = it }
+        merchant.update(List(10) { Trade(s.item("emerald"), s.item("bread"), null, true, 0, 12, 1, 0, 0.0f, 0) }, 1, 0, true, false)
+        for ((x, y, expected) in listOf(Triple(5, 18, 20.0), Triple(92, 156, 20.0), Triple(4, 18, 0.0), Triple(93, 18, 0.0), Triple(5, 17, 0.0), Triple(5, 157, 0.0), Triple(94, 30, 0.0))) {
+            val screen = MerchantScreen(gui, merchant).apply { onOpen() }
+            assertEquals(wheel(screen, x, y), expected > 0.0, "merchant $x $y")
+            assertEquals(screen.scrollAmount, expected, "merchant $x $y")
+        }
+    }
+
+    fun `scroll lists sync their inputs before the wheel moves them`() {
+        val s = createSession()
+        val gui = gui(s)
+        fun wheel(screen: ContainerScreen<*>, x: Int, y: Int, amount: Float) = screen.onScroll(Vec2f((screen.left + x).toFloat(), (screen.top + y).toFloat()), Vec2f(0f, amount))
+
+        val recipe = { input: String -> RecipesS2CP.StonecutterRecipe(Codecs.IdSet(null, intArrayOf(s.id(input))), ItemSlotDisplay(s.id("stone_slab"))) }
+        s.player.items.recipes.stonecutter = List(16) { recipe("stone") } + List(16) { recipe("granite") }
+        val cutter = StonecutterMenu(s, ContainerTestUtil.menuType("stonecutter"), null, 5).also { s.player.items.containers[5] = it }
+        cutter.setItem(0, s.item("stone"))
+        val cutterScreen = StonecutterScreen(gui, cutter).apply { onOpen() }
+        assertTrue(wheel(cutterScreen, 60, 20, -1f))
+        assertEquals(cutterScreen.scrollAmount, 18.0)
+        // A new input rebuilds the list at the top before this wheel applies, so the next redraw keeps the wheel's offset.
+        cutter.setItem(0, s.item("granite"))
+        assertTrue(wheel(cutterScreen, 60, 20, -1f))
+        assertEquals(cutterScreen.scrollAmount, 18.0)
+        invoke(cutterScreen, "syncInput")
+        assertEquals(cutterScreen.scrollAmount, 18.0)
+
+        val merchant = MerchantMenu(s, ContainerTestUtil.menuType("merchant"), null, 6).also { s.player.items.containers[6] = it }
+        val trades = { count: Int -> List(count) { Trade(s.item("emerald"), s.item("bread"), null, true, 0, 12, 1, 0, 0.0f, 0) } }
+        merchant.update(trades(10), 1, 0, true, false)
+        val merchantScreen = MerchantScreen(gui, merchant).apply { onOpen() }
+        repeat(4) { assertTrue(wheel(merchantScreen, 20, 30, -1f)) }
+        assertEquals(merchantScreen.scrollAmount, 61.0)
+        // Eight offers leave a maximum of 21: the wheel clamps to it first, then one notch up gives 1.
+        merchant.update(trades(8), 1, 0, true, false)
+        assertTrue(wheel(merchantScreen, 20, 30, 1f))
+        assertEquals(merchantScreen.scrollAmount, 1.0)
+    }
+
     fun `drag preview turns yellow only when capped`() {
         val s = createSession()
         val chest = ContainerTestUtil.createChest(s)

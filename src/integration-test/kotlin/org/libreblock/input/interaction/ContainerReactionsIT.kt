@@ -36,6 +36,8 @@ import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.test.testEntryGamemode
 import org.libreblock.util.KUtil.startInit
+import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import java.util.Random
 import java.util.UUID
 import org.libreblock.data.entities.entities.player.local.Abilities
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
@@ -57,6 +59,7 @@ import org.libreblock.input.interaction.use.ContainerReactions
 import org.libreblock.modding.event.events.OpenBlockEditorEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.packets.c2s.common.SettingsC2SP.ParticleStatuses
 import org.libreblock.protocol.packets.c2s.C2SPacket
 import org.libreblock.protocol.packets.c2s.play.block.BlockInteractC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.HotbarSlotC2SP
@@ -433,6 +436,30 @@ class ContainerReactionsIT {
         particles.spawns.clear()
         session.use()
         assertTrue(particles.spawns.isEmpty())
+    }
+
+    fun `shovel douse smoke is forced on the minimal particle setting`() {
+        val player = player()
+        val session = player.session
+        // The shared test profiles must not carry Minimal into other tests.
+        session::profiles.forceSet(createProfiles())
+        val particles = session.particles()
+        session.profiles.particle.status = ParticleStatuses.MINIMAL
+        session.tag(MinecraftTagTypes.ITEM, "douses_campfires", "iron_shovel")
+        val properties = arrayOf("facing" to "north", "signal_fire" to "false", "waterlogged" to "false")
+        player.hold("iron_shovel")
+        val random = object : Random(0L) {
+            val bounds = ArrayList<Int>()
+            override fun nextInt(bound: Int): Int {
+                bounds += bound
+                return 1
+            }
+        }
+        LevelEventTestUtil.setRandom(session, random)
+        session.place("campfire", "lit" to "true", *properties)
+        session.use()
+        assertEquals(random.bounds, List(20) { 10 })
+        assertEquals(particles.spawns.map { it.type }, List(20) { minecraft("campfire_cosy_smoke") })
     }
 
     fun `campfire input consumes`() {

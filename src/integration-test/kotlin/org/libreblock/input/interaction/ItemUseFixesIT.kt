@@ -14,7 +14,9 @@ package org.libreblock.input.interaction
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.camera.target.targets.BlockTarget
+import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.container.creative.CreativeTestUtil
 import org.libreblock.data.container.equipment.EquipmentSlots
@@ -47,6 +49,7 @@ import org.libreblock.input.interaction.InteractionSpecUtil.stone
 import org.libreblock.input.interaction.InteractionSpecUtil.tags
 import org.libreblock.input.interaction.use.UseHandler
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.packets.c2s.common.SettingsC2SP.ParticleStatuses
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
@@ -104,6 +107,24 @@ class ItemUseFixesIT {
         }
         assertEquals(place("white_carpet")?.block?.identifier, minecraft("water"))
         assertEquals(place("oak_pressure_plate")?.block?.identifier, minecraft("oak_pressure_plate"))
+    }
+
+    fun `bucket douse smoke is forced on the minimal particle setting`() {
+        val player = modern(pitch = 90f)
+        val session = player.session
+        // The shared test profiles must not carry Minimal into other tests.
+        session::profiles.forceSet(createProfiles())
+        val (particles, _) = LevelEventTestUtil.setup(session)
+        session.profiles.particle.status = ParticleStatuses.MINIMAL
+        val random = CountingRandom(List(20) { 1 })
+        LevelEventTestUtil.setRandom(session, random)
+        session.world[BlockPosition(0, 63, 0)] = session.state("campfire", "lit" to "true", "facing" to "north", "signal_fire" to "false", "waterlogged" to "false")
+        val bucket = player.stack("water_bucket")
+        player.items.inventory[Hands.MAIN] = bucket
+        assertEquals(session.camera.interactions.use.predictions.useItem(Hands.MAIN, bucket).kind, UseResultKind.SUCCESS)
+        assertEquals(random.bounds, List(20) { 10 })
+        assertEquals(particles.spawns.size, 20)
+        assertTrue(particles.spawns.all { it.type == minecraft("campfire_cosy_smoke") })
     }
 
     fun `bucket pickup of an unsurvivable drained block leaves air`() {

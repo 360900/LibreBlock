@@ -57,6 +57,9 @@ abstract class Container(
     var slotRebuilds = 0
         protected set
 
+    /** Runs just before the slot list is replaced, while the outgoing slots are still in place (the screen leaves its hovered slot). */
+    var beforeSlotRebuild: (() -> Unit)? = null
+
     open val inventory: PlayerInventory get() = session.player.items.inventory
     val infiniteMaterials get() = session.player.abilities.infiniteMaterials
     val spectator get() = session.player.gamemode == Gamemodes.SPECTATOR
