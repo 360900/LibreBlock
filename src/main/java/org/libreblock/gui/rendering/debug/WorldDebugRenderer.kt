@@ -22,6 +22,7 @@ import org.libreblock.data.registries.blocks.shapes.collision.context.CollisionC
 import org.libreblock.data.registries.blocks.shapes.collision.context.EntityCollisionContext
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
 import org.libreblock.data.registries.blocks.types.fluid.FluidHolder
 import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
 import org.libreblock.data.registries.fluid.Fluid
@@ -315,6 +316,7 @@ class WorldDebugRenderer(
         }
 
         fun collisionShape(state: BlockState, position: BlockPosition, session: PlaySession, context: CollisionContext? = null): Shape? {
+            (state.block as? FluidBlock)?.let { return it.getCollisionShape(session.world, context, position, state) }
             if (BlockStateFlags.FULL_COLLISION in state.flags) return Shape.FULL
             if (BlockStateFlags.COLLISIONS !in state.flags) return null
             val block = state.block as? CollidableBlock ?: return null

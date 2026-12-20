@@ -420,12 +420,14 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
         }
         if (verticalCollision) {
             val before = velocity.y
-            val restitution = getRestitution(getOnState(FALL_OFFSET), requested.y < 0.0, before)
+            val state = getOnState(FALL_OFFSET)
+            val restitution = getRestitution(state, requested.y < 0.0, before)
             velocity.y = if (restitution == 0.0 || before == 0.0) 0.0 else {
                 val progress = collision.y / before
                 val drag = 1.0 + progress * (getVerticalDrag() - 1.0)
                 (progress * getGravity(before) - before) * drag * restitution
             }
+            if (velocity.y != 0.0 && requested.y < 0.0 && state?.block?.identifier == SHELF_MUSHROOM) entity.session.world.soundSeeds.nextLong()
         }
         stepped(collision)
         applyVelocityMultiplier()
@@ -462,19 +464,41 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
 
         val vertical = updateCollision(adjusted.unsafe, collisionMovement.unsafe)
 
-        handleFalling(collisionMovement.y, vertical)
-
-
-        checkBlockCollisions()
+        if (if (pushed) pushPass else selfMovePass) {
+            landed(vertical, step = false)
+            moveEndEffects()
+            applyPushedInsideBlocks(start)
+        } else {
+            handleFalling(collisionMovement.y, vertical)
+            checkBlockCollisions()
+        }
 
         applyVelocityMultiplier()
     }
 
+    /** Whether a piston push of this entity runs the movement-aware inside-block pass with its own fall update. */
+    protected open val pushPass: Boolean get() = false
+
+    /** Whether every self move of this entity runs that pass, before the caller's drag. */
+    protected open val selfMovePass: Boolean get() = false
+
+    /** Block effects of a move that runs the inside-block pass, before that pass. */
+    protected open fun moveEndEffects() = Unit
+
     private fun handleFalling(movement: Double, collided: Boolean) {
         val position = getLandingPosition()
-        val state = positionInfo.chunk?.get(position.inChunkPosition)
+        val state = entity.session.world[position]
 
         fall(movement, this.onGround, state, position)
+        landed(collided, state, position, step = true)
+    }
+
+    private fun landed(collided: Boolean, step: Boolean) {
+        val position = getLandingPosition()
+        landed(collided, positionInfo.chunk?.get(position.inChunkPosition), position, step)
+    }
+
+    private fun landed(collided: Boolean, state: BlockState?, position: BlockPosition, step: Boolean) {
         if (!collided) return
 
         if (state == null) {
@@ -487,7 +511,7 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
             handleLanding()
         }
 
-        if (onGround && state.block is StepHandler && !entity.isSneaking) {
+        if (step && onGround && state.block is StepHandler && !entity.isSneaking) {
             state.block.onEntityStep(entity, this, position, state)
         }
     }
@@ -546,6 +570,7 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
         const val FALL_OFFSET = 0.2f
         private val WALLS = minecraft("walls")
         private val FENCE_GATES = minecraft("fence_gates")
+        private val SHELF_MUSHROOM = minecraft("shelf_mushroom")
         private const val COLLISION_EPSILON = 1.0E-5f.toDouble()
         private const val MINOR_EPSILON = 1.0E-5f.toDouble()
         private const val MINOR_ANGLE = 0.13962634f.toDouble()

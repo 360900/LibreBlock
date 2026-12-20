@@ -23,7 +23,6 @@ import de.bixilon.kutil.math.simple.DoubleMath.floor
 import de.bixilon.kutil.memory.allocator.LongAllocator
 import de.bixilon.kutil.memory.allocator.TemporaryAllocator
 import org.libreblock.data.Axes
-import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.entities.properties.FluidWalker
 import org.libreblock.data.registries.blocks.MinecraftBlocks
 import org.libreblock.data.registries.blocks.shapes.collision.CollisionPredicate
@@ -116,27 +115,22 @@ class CollisionShape(
         }
         this.entityBoxes = entityBoxes
 
-        val fluidWalker = entityContext?.entity as? FluidWalker
+        val fluidWalker = entityContext?.entity is FluidWalker
 
         for ((position, state, chunk) in WorldIterator(aabbs, world, chunk)) {
             val block = state.block
             val faces = aabbs.faces(position)
             if (faces == 3 || faces == 2 && block.identifier != MinecraftBlocks.MOVING_PISTON) continue
             if (entityContext != null && entityContext.isMinecartBlocked(position)) continue
-            if (faces == 0 && fluidWalker != null && block is FluidBlock && fluidWalker.canWalkOnFluid(block.fluid, state)) {
-                if (state[FluidBlock.LEVEL] == 0) {
-                    if (entityContext.aabb.min.y > position.y + 0.5 - 9.999999747378752E-6) {
-                        val above = world[position + Directions.UP]
-                        if (above == null || !block.fluid.matches(above)) {
-                            val liquidShape = LAVA_WALK_SHAPE
-                            if (!(position in aabb && liquidShape.intersects(aabb, -position))) {
-                                positions[index] = position.raw
-                                shapes[index] = liquidShape
-                                index++
-                            }
-                            continue
-                        }
+            if (faces == 0 && fluidWalker && block is FluidBlock) {
+                val liquidShape = block.getCollisionShape(world, context, position, state)
+                if (liquidShape != null) {
+                    if (!(position in aabb && liquidShape.intersects(aabb, -position))) {
+                        positions[index] = position.raw
+                        shapes[index] = liquidShape
+                        index++
                     }
+                    continue
                 }
             }
             if (BlockStateFlags.COLLISIONS !in state.flags || block !is CollidableBlock) continue
@@ -232,7 +226,6 @@ class CollisionShape(
 
 
     companion object {
-        private val LAVA_WALK_SHAPE = AABB(0.0, 0.0, 0.0, 1.0, 0.5, 1.0)
         private val POSITIONS = LongAllocator()
         private val SHAPES = object : TemporaryAllocator<Array<Shape?>>() {
             override fun getSize(value: Array<Shape?>) = value.size

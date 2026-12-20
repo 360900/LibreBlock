@@ -14,6 +14,7 @@
 package org.libreblock.physics.handlers.movement
 
 import org.libreblock.data.Tickable
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.data.registries.effects.attributes.AttributeOperations
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
@@ -33,13 +34,14 @@ class PowderSnowHandler(
         if (ticks <= 0) {
             return 0.0f
         }
-        if (physics.positionInfo.chunk?.get(physics.getLandingPosition().inChunkPosition).isAir()) return 0.0f
+        if (entity.session.world[physics.getLandingPosition()].isAir()) return 0.0f
 
         val scale = minOf(ticks, 140) / 140.0f
         return scale * -0.05f
     }
 
     override fun tick() {
+        if (entity !is LocalPlayerEntity) return // the server sets the slowness of every other entity, it reaches the client with its synced attributes
         val slowness = calculateSlowness()
         if (slowness == this.slowness || (slowness > 0.0f && IntegratedAttributeModifiers.POWDER_SNOW_SLOW !in container)) {
             return

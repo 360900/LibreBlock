@@ -20,6 +20,7 @@ import org.libreblock.data.registries.blocks.shapes.collision.context.CollisionC
 import org.libreblock.data.registries.blocks.shapes.collision.context.EntityCollisionContext
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
 import org.libreblock.data.registries.blocks.types.fluid.FluidHolder
 import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
 import org.libreblock.data.registries.shapes.aabb.AABB
@@ -130,8 +131,9 @@ class WorldIterator(
     }
 
     fun getCollisionShape(position: BlockPosition, state: BlockState, context: CollisionContext?): Shape? {
-        if (BlockStateFlags.COLLISIONS !in state.flags || state.block !is CollidableBlock) return null
         if (context is EntityCollisionContext && context.isMinecartBlocked(position)) return null
+        (state.block as? FluidBlock)?.let { return it.getCollisionShape(world, context, position, state) }
+        if (BlockStateFlags.COLLISIONS !in state.flags || state.block !is CollidableBlock) return null
         if (BlockStateFlags.FULL_COLLISION in state.flags) return Shape.FULL
         val block = state.block
         val entity = chunk?.getBlockEntity(position.inChunkPosition) ?: world.getBlockEntityOrNull(position)

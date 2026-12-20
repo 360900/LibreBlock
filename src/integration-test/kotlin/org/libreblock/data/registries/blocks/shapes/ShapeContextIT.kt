@@ -29,6 +29,7 @@ import org.libreblock.data.physics.PhysicsTestUtil.createPlayer
 import org.libreblock.data.registries.blocks.BlockStateTestUtil.state
 import org.libreblock.data.registries.blocks.handler.entity.EntityCollisionHandler
 import org.libreblock.data.registries.blocks.shapes.collision.context.EntityCollisionContext
+import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.outline.OutlinedBlock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -190,6 +191,58 @@ class ShapeContextIT {
         val aabb = AABB(Vec3d(0.2, 64.6, 0.2), Vec3d(0.8, 65.6, 0.8))
         val collisions = CollisionShape(session.world, EntityCollisionContext(strider, strider.physics, aabb), aabb, Vec3d.EMPTY, null)
         assertTrue(collisions.intersects(AABB(Vec3d(0.2, 64.1, 0.2), Vec3d(0.4, 64.4, 0.4))))
+    }
+
+    fun `shared collision query gives a strider the lava standing shape`() {
+        val session = player().session
+        val strider = session.registries.entityType[minecraft("strider")]!!.build(session, Vec3d(0.5, 64.5, 0.5), EntityRotation.EMPTY, null, UUID.randomUUID())!! as Strider
+        strider.init()
+        val lava = s("lava")
+        session.world[position] = lava
+        val context = EntityCollisionContext.of(strider)!!
+        fun query(state: BlockState = lava) = WorldIterator(AABB.BLOCK + position, session.world).getCollisionShape(position, state, context)
+        assertEquals(query(), AABB(Vec3d(0.0, 0.0, 0.0), Vec3d(1.0, 0.5, 1.0)))
+        assertNull(WorldIterator(AABB.BLOCK + position, session.world).getCollisionShape(position, lava, null))
+        assertNull(query(s("water")))
+        session.world[position + Directions.UP] = s("lava", "level" to "3")
+        assertNull(query())
+    }
+
+    private fun LocalPlayerEntity.strider(position: Vec3d): Strider {
+        val strider = session.registries.entityType[minecraft("strider")]!!.build(session, position, EntityRotation.EMPTY, null, UUID.randomUUID())!! as Strider
+        strider.init()
+        return strider
+    }
+
+    fun `descending strider steps from snow onto lava by its own y`() {
+        val player = player()
+        val session = player.session
+        session.world[position] = s("snow", "layers" to "4")
+        val lava = position + Directions.EAST
+        session.world[lava] = s("lava")
+        val strider = player.strider(Vec3d(0.5, 64.6, 0.5))
+        strider.physics.move(Vec3d(0.6, -0.3, 0.0))
+        assertEquals(strider.physics.position.x, 1.1, 1.0E-9)
+        assertEquals(strider.physics.position.y, 64.5, 1.0E-9)
+        assertTrue(strider.physics.onGround)
+        assertEquals(strider.physics.supportingBlock, lava)
+    }
+
+    fun `strider camera ray hits the lava standing shape`() {
+        val player = player()
+        val session = player.session
+        session.world[position] = s("lava")
+        session.world[position + Directions.DOWN] = s("stone")
+        val origin = Vec3d(0.5, 70.5, 0.5)
+        val down = Vec3d(0.0, -1.0, 0.0)
+        assertEquals(session.camera.target.visualRay(origin, down, 10.0)!!.blockPosition, position + Directions.DOWN)
+        player.testEntryGamemode(Gamemodes.SPECTATOR)
+        session.camera.entity = player.strider(Vec3d(0.5, 64.6, 0.5))
+        assertEquals(session.camera.entity::class, Strider::class)
+        val hit = session.camera.target.visualRay(origin, down, 10.0)!!
+        assertEquals(hit.blockPosition, position)
+        assertEquals(hit.position.y, 64.5, 1.0E-9)
+        assertEquals(hit.distance, 6.0, 1.0E-9)
     }
 
     fun `bubble column checks the block above at its own position`() {

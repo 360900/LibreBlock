@@ -52,7 +52,8 @@ interface OutlinedBlock {
 
         fun held(session: PlaySession) = camera(session)?.let { held(it) }
 
-        private fun camera(session: PlaySession): Entity? {
+        /** The camera entity, or the local player without one. */
+        fun camera(session: PlaySession): Entity? {
             val camera: SessionCamera? = session.camera
             val entity: Entity? = camera?.entity
             val player: Entity? = session.player

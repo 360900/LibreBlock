@@ -13,9 +13,11 @@
 
 package org.libreblock.gui.rendering.debug
 
+import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.container.creative.CreativeTestUtil
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.EntityTestUtil
 import org.libreblock.data.entities.entities.animal.Sheep
 import org.libreblock.data.physics.PhysicsTestUtil.createPlayer
@@ -34,6 +36,7 @@ import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.util.*
 
 /** Solid faces, supporting block and water level visualizers. */
 @Test(groups = ["gui"])
@@ -66,6 +69,22 @@ class WorldDebugRendererTest {
         val (position, shape) = WorldDebugRenderer.supportShape(session.world, player)!!
         assertEquals(position, BlockPosition(1, 64, 0))
         assertEquals(shape, WorldDebugRenderer.collisionShape(slab, BlockPosition(1, 64, 0), session))
+    }
+
+    fun `strider standing on lava shows the lava standing shape as its support`() {
+        val session = createSession(1)
+        session.registries.parent = CreativeTestUtil.vanilla
+        createPlayer(session)
+        val lava = BlockPosition(0, 64, 0)
+        session.world[lava] = s("lava")
+        val strider = session.registries.entityType[minecraft("strider")]!!.build(session, Vec3d(0.5, 64.6, 0.5), EntityRotation.EMPTY, null, UUID.randomUUID())!!
+        strider.init()
+        strider.physics.move(Vec3d(0.0, -0.2, 0.0))
+        assertEquals(strider.physics.supportingBlock, lava)
+        val (position, shape) = WorldDebugRenderer.supportShape(session.world, strider)!!
+        assertEquals(position, lava)
+        assertEquals(shape, AABB(Vec3d(0.0, 0.0, 0.0), Vec3d(1.0, 0.5, 1.0)))
+        assertNull(WorldDebugRenderer.collisionShape(s("lava"), lava, session))
     }
 
     fun `supporting blocks are red for the player and green for other entities`() {

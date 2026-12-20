@@ -38,8 +38,11 @@ import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.shapes.BlockShapes
 import org.libreblock.data.registries.blocks.shapes.ShapeContext
 import org.libreblock.data.registries.blocks.shapes.shapeProperties
+import org.libreblock.data.registries.blocks.shapes.collision.context.CollisionContext
+import org.libreblock.data.registries.blocks.shapes.collision.context.EntityCollisionContext
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
 import org.libreblock.data.registries.blocks.types.fluid.FluidHolder
 import org.libreblock.data.registries.blocks.types.properties.shape.outline.OutlinedBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.outline.resolveOutlineShape
@@ -188,8 +191,10 @@ class TargetHandler(
 
     /** The first block visual shape hit, ignoring fluids. */
     fun visualRay(origin: Vec3d, front: Vec3d, maxDistance: Double): BlockTarget? {
-        val context = OutlinedBlock.context(session)
-        return traverse(origin, origin + front * maxDistance, FluidModes.NONE) { state, position -> visual(state, position, context) }.target as? BlockTarget
+        val camera = OutlinedBlock.camera(session)
+        val context = ShapeContext.of(camera)
+        val collision = camera?.let { EntityCollisionContext.of(it) }
+        return traverse(origin, origin + front * maxDistance, FluidModes.NONE) { state, position -> visual(state, position, context, collision) }.target as? BlockTarget
     }
 
     private fun traverse(start: Vec3d, end: Vec3d, mode: FluidModes, shape: (BlockState, BlockPosition) -> Shape? = ::outline): Ray {
@@ -279,7 +284,9 @@ class TargetHandler(
         return shape + position
     }
 
-    private fun visual(state: BlockState, position: BlockPosition, context: ShapeContext): Shape? {
+    /** The visual shape of [state], moved to [position]: a liquid's is its collision shape for the camera entity. */
+    private fun visual(state: BlockState, position: BlockPosition, context: ShapeContext, collision: CollisionContext?): Shape? {
+        (state.block as? FluidBlock)?.let { return it.getCollisionShape(session.world, collision, position, state)?.plus(position) }
         val shape = BlockShapes[state.block.identifier] ?: return outline(state, position)
         return shape.visual(state.shapeProperties(), position, context.with(session.world.getBlockEntity(position)))?.plus(position)
     }

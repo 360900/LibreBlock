@@ -14,16 +14,24 @@
 package org.libreblock.data.registries.blocks.types.fluid
 
 import de.bixilon.kutil.cast.CastUtil.nullCast
+import org.libreblock.data.direction.Directions
+import org.libreblock.data.entities.entities.properties.FluidWalker
 import org.libreblock.data.registries.blocks.light.CustomLightProperties
 import org.libreblock.data.registries.blocks.properties.list.MapPropertyList
 import org.libreblock.data.registries.blocks.properties.primitives.IntProperty
 import org.libreblock.data.registries.blocks.settings.BlockSettings
+import org.libreblock.data.registries.blocks.shapes.BlockShapes
+import org.libreblock.data.registries.blocks.shapes.ShapeContext
+import org.libreblock.data.registries.blocks.shapes.collision.context.CollisionContext
+import org.libreblock.data.registries.blocks.shapes.collision.context.EntityCollisionContext
+import org.libreblock.data.registries.blocks.shapes.shapeProperties
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.blocks.types.properties.LightedBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.outline.OutlinedBlock
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.shapes.shape.Shape
+import org.libreblock.data.world.World
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.models.loader.legacy.CustomModel
 import org.libreblock.gui.rendering.tint.TintManager
@@ -44,6 +52,15 @@ abstract class FluidBlock(identifier: ResourceLocation, settings: BlockSettings)
     }
 
     override fun getOutlineShape(session: PlaySession, position: BlockPosition, state: BlockState): Shape? = null
+
+    /** The liquid's collision shape for [context], relative to [position]: the liquid-standing shape of a fluid walker whose bottom ([EntityCollisionContext.entityBottom]) is above it, otherwise none. */
+    fun getCollisionShape(world: World, context: CollisionContext?, position: BlockPosition, state: BlockState): Shape? {
+        if (context !is EntityCollisionContext) return null
+        val walker = context.entity as? FluidWalker ?: return null
+        if (!walker.canWalkOnFluid(fluid, state)) return null
+        val above = if (fluid.matches(world[position + Directions.UP])) identifier else null
+        return BlockShapes[identifier]?.collision(state.shapeProperties(), position, ShapeContext.of(context).copy(fluidWalker = true, fluidAbove = above))
+    }
 
     override val lightProperties get() = LIGHT_PROPERTIES
 
