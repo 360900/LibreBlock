@@ -36,6 +36,7 @@ import org.libreblock.data.entities.entities.vehicle.AbstractMinecart
 import org.libreblock.data.entities.entities.properties.riding.VehicleEquipment
 import org.libreblock.data.predicates.AdventurePredicates
 import org.libreblock.data.registries.blocks.flags.BlockFlags
+import org.libreblock.data.registries.blocks.flags.FluidKind
 import org.libreblock.data.registries.blocks.placement.BlockPlacement
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.Shapes
@@ -44,6 +45,7 @@ import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.data.registries.blocks.survival.BlockSurvival
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
+import org.libreblock.data.registries.fluid.FluidStates.fluidKind
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -624,7 +626,7 @@ class ItemUsePredictions(private val use: UseHandler) {
     /** Filling a bottle, with item/use-gaps: the client never knows a cloud's owner, so only the water branch runs. */
     private fun fillBottle(hand: Hands, stack: ItemStack): ItemUseOutcome {
         val hit = targets.fluidRay(TargetHandler.FluidModes.SOURCE_ONLY) as? BlockTarget ?: return ItemUseOutcome.PASS
-        if (hit.state.block.identifier != WATER && hit.state.properties[BlockProperties.WATERLOGGED] != true) return ItemUseOutcome.PASS
+        if (hit.state.fluidKind != FluidKind.WATER) return ItemUseOutcome.PASS
         val potion = session.registries.item[POTION] ?: return ItemUseOutcome.PASS
         val water = ItemStack(potion, components = ItemComponents(added = mapOf(POTION_CONTENTS to mapOf("potion_id" to 0, "custom_color" to null, "custom_effects" to emptyList<Any>(), "custom_name" to null))))
         callbacks.playPlayerSound(BOTTLE_FILL, 1.0f, 1.0f)

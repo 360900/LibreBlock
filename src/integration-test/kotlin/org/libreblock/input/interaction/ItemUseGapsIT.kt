@@ -454,6 +454,25 @@ class ItemUseGapsIT {
         assertEquals(cloud.radius, 3.0f)
     }
 
+    fun `glass bottles fill locally from submerged plants and bubble columns`() {
+        val player = create(pitch = 90.0f).apply { session.registries.parent = CreativeTestUtil.vanilla }
+        val session = player.session
+        val sounds = session.sounds()
+        val predictions = session.camera.interactions.use.predictions
+        val bottle = player.stack("glass_bottle")
+        for (block in listOf("seagrass", "tall_seagrass", "kelp", "kelp_plant", "bubble_column")) {
+            session.world[BlockPosition(0, 63, 0)] = session.state(block)
+            player.items.inventory[Hands.MAIN] = bottle
+            sounds.played.clear()
+
+            assertEquals(predictions.useItem(Hands.MAIN, bottle).kind, UseResultKind.SUCCESS, block)
+            val potion = player.items.inventory[Hands.MAIN]!!
+            assertEquals(potion.item.identifier, minecraft("potion"), block)
+            assertEquals((potion.components.added[minecraft("potion_contents")] as Map<*, *>)["potion_id"], 0, block)
+            assertEquals(sounds.played.single().sound, minecraft("item.bottle.fill"), block)
+        }
+    }
+
     private fun LocalPlayerEntity.sneak(sneak: Boolean = true) {
         input = PlayerMovementInput(sneak = sneak)
     }

@@ -247,9 +247,7 @@ abstract class ContainerScreen<C : Container>(
 
     override fun tick() {
         super.tick()
-        // Close on next tick if player dies or is removed
-        val player = session.player
-        if (player.healthCondition.hp <= 0.0) {
+        if (!session.player.isAlive) {
             closeFromClient()
             return
         }

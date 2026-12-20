@@ -770,17 +770,17 @@ object ItemTooltipGenerator {
     private fun appendEnchantments(stack: ItemStack, componentId: String, ctx: TooltipContext, lines: MutableList<ChatComponent>) {
         val map = ItemData[stack, componentId] as? Map<*, *> ?: return
         if (map.isEmpty()) return
+        val order = ctx.tooltipOrder.ifEmpty { ctx.tags?.get(minecraft("enchantment"))?.get(minecraft("tooltip_order"))?.map { it.identifier }.orEmpty() }
 
         val resolved = LinkedHashMap<ResourceLocation, Pair<EnchantmentMeta, Int>>()
         for ((k, v) in map) {
             val level = (v as? Number)?.toInt() ?: continue
-            if (level <= 0) continue
             val meta = resolveEnchantment(k, ctx) ?: continue
+            if (level <= 0 && meta.id in order) continue
             resolved[meta.id] = meta to level
         }
         if (resolved.isEmpty()) return
 
-        val order = ctx.tooltipOrder.ifEmpty { ctx.tags?.get(minecraft("enchantment"))?.get(minecraft("tooltip_order"))?.map { it.identifier }.orEmpty() }
         for ((_, entry) in EnchantmentValues.tooltipOrder(resolved, order)) lines += entry.first.name(entry.second, ctx.translator)
     }
 

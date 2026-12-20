@@ -19,6 +19,8 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.Trade
 import org.libreblock.data.container.creative.CreativeTabs
+import org.libreblock.data.container.creative.CreativeTestUtil
+import org.libreblock.data.container.creative.withGui
 import org.libreblock.data.container.menu.ItemRules
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
@@ -38,22 +40,25 @@ import org.libreblock.gui.rendering.gui.gui.screen.container.*
 import org.libreblock.gui.rendering.gui.gui.screen.container.recipe.RecipeBookElement
 import org.libreblock.gui.rendering.gui.gui.screen.edit.LecternScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.GuiMeshCache
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
-import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
-import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
-import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
-import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.input.key.manager.InputManager
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.protocol.network.session.play.PacketTestUtil.assertNoPacket
+import org.libreblock.protocol.network.session.play.PacketTestUtil.assertPacket
 import org.libreblock.protocol.network.session.play.PacketTestUtil.test
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.packets.c2s.play.container.CloseContainerC2SP
 import org.libreblock.protocol.packets.c2s.play.container.ContainerButtonC2SP
 import org.libreblock.protocol.packets.c2s.play.recipe.RecipeBookC2SP
+import org.libreblock.protocol.packets.s2c.play.container.CloseContainerS2CP
 import org.libreblock.protocol.packets.s2c.play.container.OpenContainerS2CP
 import org.libreblock.protocol.packets.s2c.play.recipes.RecipesS2CP
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
@@ -551,6 +556,70 @@ class ContainerFocusAndClickFixesTest {
         assertNull(packet.containerType)
         packet.handle(s)
         assertSame(s.player.items.opened, chest)
+    }
+
+    private fun PlaySession.serverClose(id: Int) {
+        val out = PlayOutByteBuffer(this).apply { writeVarInt(id) }
+        CloseContainerS2CP(PlayInByteBuffer(out.toArray(), this)).handle(this)
+    }
+
+    fun `a server close for any window id closes the current chest without replying`() {
+        val s = createSession()
+        s.withGui {
+            ContainerGUIManager.register(this)
+            for (id in listOf(1, 0, 2, 3)) {
+                val previous = ContainerTestUtil.createChest(s, id = 1)
+                s.player.items.opened = previous
+                val chest = ContainerTestUtil.createChest(s, id = 2)
+                s.player.items.opened = chest
+                context.queue.work()
+                assertSame((gui.screens.single() as ChestScreen).container, chest)
+                assertSame(s.player.items.containers[1], previous)
+
+                s.serverClose(id)
+                context.queue.work()
+                assertNull(s.player.items.opened, "window id $id")
+                assertNull(s.player.items.containers[chest.id])
+                assertTrue(gui.screens.isEmpty())
+                s.assertNoPacket()
+            }
+        }
+    }
+
+    fun `a server close for window zero closes the creative inventory without replying`() {
+        val s = CreativeTestUtil.session()
+        s.withGui {
+            ContainerGUIManager.register(this)
+            ContainerGUIManager.openInventory(s)
+            context.queue.work()
+            assertTrue(gui.screens.single() is CreativeScreen)
+
+            s.serverClose(0)
+            context.queue.work()
+            assertNull(s.player.items.opened)
+            assertTrue(gui.screens.isEmpty())
+            s.assertNoPacket()
+        }
+    }
+
+    fun `removing a living player closes the chest on the next screen tick`() {
+        val s = createSession()
+        val chest = ContainerTestUtil.createChest(s)
+        val player = s.player
+        s.world.entities.add(1, null, player)
+        s.withGui {
+            ContainerGUIManager.setContainer(this, chest)
+            val screen = gui.screens.single() as ChestScreen
+            s.world.entities.remove(player)
+            assertTrue(player.health > 0.0)
+            assertSame(player.items.opened, chest)
+
+            screen.tick()
+            assertNull(player.items.opened)
+            assertTrue(gui.screens.isEmpty())
+            s.assertPacket(CloseContainerC2SP(chest.id))
+            s.assertNoPacket()
+        }
     }
 
     fun `the loom result quick move neither swings nor keeps a crafting remainder rule`() {

@@ -224,7 +224,7 @@ class AnvilMenu(session: PlaySession, type: ContainerType, title: ChatComponent?
                     }
                     compatible = true
                     next = minOf(next, (entry["max_level"] as Number).toInt())
-                    enchantments[id] = next
+                    enchantments[id] = next.coerceAtMost(255)
                     val fee = (entry["anvil_cost"] as Number).toInt().let { if (book) maxOf(1, it / 2) else it }
                     price += fee * next
                     if (input.count > 1) price = COUNT_PRICE

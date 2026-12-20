@@ -56,7 +56,7 @@ import org.testng.annotations.Test
 class AnvilMenuTest {
     private val enchantment = minecraft("enchantment")
     private val item = minecraft("item")
-    private val names = listOf("sharpness", "smite", "unbreaking", "silk_touch", "fortune", "e")
+    private val names = listOf("sharpness", "smite", "unbreaking", "silk_touch", "fortune", "e", "high_level")
 
     private fun entry(supported: String, max: Int, cost: Int, exclusive: String? = null) = listOfNotNull("supported_items" to supported, "max_level" to max, "anvil_cost" to cost, exclusive?.let { "exclusive_set" to it }).toMap()
 
@@ -72,6 +72,7 @@ class AnvilMenuTest {
                 minecraft("silk_touch") to entry("#minecraft:pickaxes", 1, 8, "#minecraft:exclusive_set/mining"),
                 minecraft("fortune") to entry("#minecraft:pickaxes", 3, 4, "#minecraft:exclusive_set/mining"),
                 minecraft("e") to entry("#minecraft:pickaxes", 5, 1073741824),
+                minecraft("high_level") to entry("#minecraft:pickaxes", 256, 2),
             ))
             addTags(mapOf(
                 enchantment to mapOf(minecraft("exclusive_set/damage") to intArrayOf(0, 1), minecraft("exclusive_set/mining") to intArrayOf(3, 4)),
@@ -195,6 +196,14 @@ class AnvilMenuTest {
         assertEquals(menu.cost, 3)
         menu.put(menu.sword(), menu.sword("enchantments" to ench("smite" to 3)))
         assertEquals(menu.cost, 6)
+    }
+
+    fun `book merges cap the written level without reducing the fee`() {
+        val menu = anvil()
+        menu.creative()
+        menu.put(menu.stack("iron_pickaxe", 1, "enchantments" to ench("high_level" to 255)), menu.book("high_level" to 255))
+        assertEquals(menu.result!!.enchantments(), ench("high_level" to 255))
+        assertEquals(menu.cost, 256)
     }
 
     fun `exclusive enchantments add a penalty and block the merge`() {

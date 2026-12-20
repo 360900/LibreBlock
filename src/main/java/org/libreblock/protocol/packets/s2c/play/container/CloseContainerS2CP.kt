@@ -12,7 +12,6 @@
  */
 package org.libreblock.protocol.packets.s2c.play.container
 
-import org.libreblock.data.container.types.PlayerInventory
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -24,8 +23,11 @@ class CloseContainerS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val containerId: Int = buffer.readVarInt()
 
     override fun handle(session: PlaySession) {
-        val container = session.player.items.containers[containerId] ?: session.player.items.opened ?: return
-        container.close(force = true)
+        val items = session.player.items
+        val opened = items.opened
+        val container = items.containers[containerId]
+        if (container !== opened) container?.close(force = true)
+        opened?.close(force = true)
     }
 
     override fun log(reducedLog: Boolean) {
