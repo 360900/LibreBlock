@@ -214,8 +214,8 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
     private val blockItems: Map<Block, Item> by lazy {
         val map: MutableMap<Block, Item> = HashMap()
         for (block in registries.block.ordered()) {
-            val pick = BlockFlags[block.identifier]?.pick ?: block.identifier
-            registries.item[pick]?.let { map[block] = it }
+            val item = BlockFlags[block.identifier]?.let { it.item ?: continue } ?: block.identifier
+            registries.item[item]?.let { map[block] = it }
         }
         map
     }

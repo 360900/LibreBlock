@@ -17,7 +17,9 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.container.creative.withGui
+import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.statistics.StatisticsCounter
 import org.libreblock.data.registries.statistics.StatisticsLists
 import org.libreblock.gui.narrator.NarrationElements
@@ -231,5 +233,23 @@ class StatisticsScreenTest {
             assertTrue(screen.narratables().last().focused)
             assertEquals(screen.field("tooltip"), null)
         }
+    }
+
+    /** Mined blocks add their own item: none for blocks without one, and seeds take the mined count of the stem that is their item's block. */
+    fun `items tab maps mined blocks through their own item`() {
+        val (renderer, screen) = create()
+        val session = renderer.context.session!!
+        val block = { name: String -> session.registries.block[minecraft(name)]!! }
+        session.player.statistics!!.apply {
+            for (name in listOf("kelp_plant", "potted_dandelion", "candle_cake", "wall_torch")) this[StatisticsLists.MINED, block(name)] = 1
+            this[StatisticsLists.MINED, block("attached_pumpkin_stem")] = 5
+            this[StatisticsLists.MINED, block("pumpkin_stem")] = 2
+        }
+        screen.receive()
+        val items = (screen.field("lists") as List<*>)[1]!!
+        val rows = items.javaClass.getDeclaredField("rows").apply { isAccessible = true }.get(items) as List<*>
+        assertEquals(rows.map { (it as Item).identifier }.toSet(), setOf(minecraft("stone"), minecraft("torch"), minecraft("pumpkin_seeds")))
+        val itemBlocks = StatisticsScreen::class.java.getDeclaredMethod("getItemBlocks").apply { isAccessible = true }.invoke(screen) as Map<*, *>
+        assertEquals((itemBlocks[session.registries.item[minecraft("pumpkin_seeds")]] as Block?)?.identifier, minecraft("pumpkin_stem"))
     }
 }
