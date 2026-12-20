@@ -32,7 +32,9 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.system.opengl.GlDebugMessages
 import org.libreblock.gui.rendering.system.window.SurfaceState
 import org.libreblock.modding.loader.ModLoader
+import org.libreblock.properties.LibreBlockP
 import org.libreblock.properties.LibreBlockProperties
+import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.singleplayer.SingleplayerSessions
@@ -53,7 +55,7 @@ import java.util.concurrent.CompletionException
 import java.util.concurrent.locks.LockSupport
 import kotlin.system.exitProcess
 
-/** Crash reports of the client, the stored crash and the crash sequence (spec other/gaps-9 Part 1). */
+/** Crash reports of the client, the stored crash and the crash sequence */
 object ClientCrashes {
     val FILE_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH.mm.ss")
     const val STARTUP = "Startup"
@@ -66,7 +68,7 @@ object ClientCrashes {
     @Volatile var phase = STARTUP
     @Volatile var ticks = 0L
     @Volatile var created = System.currentTimeMillis()
-    /** LibreBlock's own size for the memory reserve (other/client-lifecycle-telemetry 8 names no size). */
+    /** LibreBlock's own size for the memory reserve; the reference names no size. */
     const val RESERVE_BYTES = 10 * 1024 * 1024
     /** After this long in the crash sequence the process halts, whatever still runs. */
     const val HALT_MS = 30000L
@@ -106,7 +108,7 @@ object ClientCrashes {
         TaskScheduler.errorHandler = ::poolError
     }
 
-    /** Released first when memory runs out: before the recovery (other/client-lifecycle-telemetry 8) and before the crash sequence fills its report (statement 7). */
+    /** Released first when memory runs out: before the out-of-memory recovery and before the crash sequence fills its report. */
     fun release() {
         reserve = null
     }
@@ -146,10 +148,10 @@ object ClientCrashes {
         watchdog?.let { LockSupport.unpark(it) }
     }
 
-    /** Whether [error] is a fatal error kind (statement 1.2) that the real client hands to its main loop. */
+    /** Whether [error] is a fatal error kind that the real client hands to its main loop. */
     fun fatalKind(error: Throwable) = enabled && error !is Exception
 
-    /** A fatal error kind raised off the main thread by work 26.4 does on it (packet decoding and handling, joining the server): it is thrown on the main thread at its next frame, reaching the main loop as statement 1.8.3 says (the first out-of-memory error then recovers, a later one crashes). */
+    /** A fatal error kind raised off the main thread by work 26.4 does on it (packet decoding and handling, joining the server): it is thrown on the main thread at its next frame, reaching the main loop (the first out-of-memory error then recovers, a later one crashes). */
     fun forward(error: Throwable): Boolean {
         if (!fatalKind(error)) return false
         if (fatal == null) {
@@ -210,7 +212,7 @@ object ClientCrashes {
         reload.finished = true
     }
 
-    /** A crash of a worker thread, relayed to the main thread (statement 1.3). */
+    /** A crash of a worker thread, relayed to the main thread. */
     @Synchronized
     fun relayWorker(thread: Thread, error: Throwable) {
         var cause = error
@@ -226,7 +228,7 @@ object ClientCrashes {
         if (current == null) stored = report else if (current.error !== report.error && current.error.suppressed.size < MAX_SUPPRESSED) current.error.addSuppressed(report.error)
     }
 
-    /** A crash recorded by the client, filled at once and replacing any stored one (statement 1.4). */
+    /** A crash recorded by the client, filled at once and replacing any stored one. */
     fun record(title: String, error: Throwable) {
         val report = CrashReport.of(error, title)
         fill(report, hostEntries = false)
@@ -239,7 +241,7 @@ object ClientCrashes {
         stored = report
     }
 
-    /** Statement 1.5: the stored crash, thrown on the main thread when it runs [tasks]; a fatal error handed over by [forward] is thrown first, as it is, in every frame. */
+    /** The stored crash, thrown on the main thread when it runs [tasks]; a fatal error handed over by [forward] is thrown first, as it is, in every frame. */
     fun check(tasks: Boolean = true) {
         fatal?.let {
             fatal = null
@@ -263,7 +265,7 @@ object ClientCrashes {
 
     private val TERMINAL = setOf("finish_configuration", "start_configuration")
 
-    /** The `Incoming Packet` and `Connection` sections of statement 1.8.2. */
+    /** The `Incoming Packet` and `Connection` sections of a crash while handling a packet. */
     fun packet(report: CrashReport, name: String, state: ProtocolStates?, session: PlaySession? = null) {
         val packet = report.section("Incoming Packet", 1)
         packet["Type"] = "clientbound/${if (':' in name) name else "minecraft:$name"}"
@@ -280,7 +282,7 @@ object ClientCrashes {
         }
     }
 
-    /** A scheduled main-thread task (statement 1.2): ordinary exceptions are logged and dropped, fatal errors and reported out-of-memory or stack overflow pass. */
+    /** A scheduled main-thread task: ordinary exceptions are logged and dropped, fatal errors and reported out-of-memory or stack overflow pass. */
     fun runTask(task: Runnable) {
         if (!enabled) return ignoreAll { task.run() } ?: Unit
         try {
@@ -297,10 +299,10 @@ object ClientCrashes {
         return cause is OutOfMemoryError || cause is StackOverflowError
     }
 
-    /** Statement 1.1: a reported error keeps its report, anything else (a completion wrapper too) is an `Unexpected error`. */
+    /** A main loop error: a reported error keeps its report, anything else (a completion wrapper too) is an `Unexpected error`. */
     fun mainLoop(error: Throwable) = (error as? ReportedException)?.report ?: CrashReport("Unexpected error", error)
 
-    /** Statement 1.7.1. */
+    /** The render step wrapper: the `Render Frame` report with its `Render Frame Details` section. */
     fun renderFrame(error: Throwable, postEffects: List<Any>): CrashReport {
         val report = CrashReport.of(error, "Render Frame")
         val section = report.section("Render Frame Details", 1)
@@ -309,7 +311,7 @@ object ClientCrashes {
         return report
     }
 
-    /** Statement 1.7.2; [session] is null once the level is gone. */
+    /** The level tick wrapper: the `Exception in world tick` report with its `Affected level` section; [session] is null once the level is gone. */
     fun worldTick(error: Throwable, session: PlaySession?): CrashReport {
         val report = CrashReport.of(error, "Exception in world tick")
         affectedLevel(report, session)
@@ -320,7 +322,7 @@ object ClientCrashes {
 
     private fun seconds(seconds: Double) = String.format(Locale.ROOT, "%.3fs", seconds)
 
-    /** Statement 5. */
+    /** The location text of a block position in a level from [minY] to [maxY]. */
     fun location(x: Int, y: Int, z: Int, minY: Int, maxY: Int): String {
         val cx = x shr 4
         val cz = z shr 4
@@ -353,7 +355,7 @@ object ClientCrashes {
         section["Client ticks"] = clientTicks(ticks)
     }
 
-    /** The entries of statement 4.3 for [session]'s level. */
+    /** The level entries of a crash report for [session]'s level. */
     fun level(section: CrashReportSection, session: PlaySession) {
         val world = session.world
         section.detail("Players in level") {
@@ -446,7 +448,7 @@ object ClientCrashes {
      * code, null while no language is loaded; [optionsLoaded] whether the options entries are written.
      */
     fun clientDetails(section: CrashReportSection, client: Client?, language: String? = selectedLanguage(client), optionsLoaded: Boolean = GameOptionsManager.enabled) {
-        section.detail("Launched Version") { LibreBlockProperties.general.name }
+        section["Launched Version"] = launchedVersion()
         section.detail("Backend library") { "LWJGL version ${Version.getVersion()}" }
         val context = client?.context
         section.detail("Window size") { context?.window?.size?.let { "${it.x}x${it.y}" } ?: "<not initialized>" }
@@ -493,7 +495,7 @@ object ClientCrashes {
         section["Locale"] = Locale.getDefault()
         section["System encoding"] = System.getProperty("sun.jnu.encoding") ?: "<not set>"
         section["File encoding"] = System.getProperty("file.encoding") ?: "<not set>"
-        section["CPU"] = CPU
+        section["CPU"] = if (NativeLibraries.jnaFailure != null) "<unknown>" else CPU
     }
 
     private fun selectedLanguage(client: Client?): String? = catchAll {
@@ -501,6 +503,16 @@ object ClientCrashes {
         session.settingsManager.language
     }
 
+    private const val UNKNOWN_VERSION = "unknown"
+
+    /** The version name of this build; read from the build info when a crash comes before it was loaded */
+    fun launchedVersion(): String {
+        val loaded: LibreBlockP? = LibreBlockProperties
+        loaded?.let { return it.general.name }
+        return catchAll { (LibreBlockPropertiesLoader.read() ?: LibreBlockPropertiesLoader.UNKNOWN).general.name } ?: UNKNOWN_VERSION
+    }
+
+    /** The processor text, read once; not read once JNA, which the reading needs, failed to load */
     private val CPU: String by lazy {
         try {
             "${Runtime.getRuntime().availableProcessors()}x ${oshi.SystemInfo().hardware.processor.processorIdentifier.name.replace(Regex("\\s+"), " ")}"
@@ -513,7 +525,7 @@ object ClientCrashes {
 
     fun fileName(time: LocalDateTime) = "crash-${FILE_TIME.format(time)}-client.txt"
 
-    /** Statement 7.1: saves [report] once, null on failure. */
+    /** Saves [report] once, null on failure. */
     fun save(report: CrashReport, folder: File = folder(), time: LocalDateTime = LocalDateTime.now()): File? {
         report.file?.let { return it }
         return try {
@@ -527,7 +539,7 @@ object ClientCrashes {
         }
     }
 
-    /** Statement 7: the report on standard output, saved, then the launcher marker; standard output is closed. Each step survives running out of memory. */
+    /** The report on standard output, saved, then the launcher marker; standard output is closed. Each step survives running out of memory. */
     private fun print(report: CrashReport, out: PrintStream, folder: File = folder()): File? {
         catchAll { Log.log(LogMessageType.GENERAL, LogLevels.FATAL) { "Game crashed: ${report.title}" } }
         catchAll { out.println(report.text()) } ?: catchAll { out.println(report.title) }
@@ -538,7 +550,7 @@ object ClientCrashes {
         return file
     }
 
-    /** Statement 7 up to the exit: the reserve is released before anything allocates, the halt watchdog armed, the report filled, printed and saved, then [stop] runs; the exit code. Never throws. */
+    /** The crash sequence up to the exit: the reserve is released before anything allocates, the halt watchdog armed, the report filled, printed and saved, then [stop] runs; the exit code. Never throws. */
     fun sequence(report: CrashReport, out: PrintStream, fill: (CrashReport) -> Unit, stop: () -> Unit, folder: File = folder()): Int {
         release()
         arm()
@@ -549,7 +561,7 @@ object ClientCrashes {
         return code
     }
 
-    /** A main loop crash (statement 1.1): the reserve is released and the halt watchdog armed before the report is made; the process ends even when nothing can be allocated. */
+    /** A main loop crash: the reserve is released and the halt watchdog armed before the report is made; the process ends even when nothing can be allocated. */
     fun crash(error: Throwable): Nothing {
         release()
         arm()
@@ -558,7 +570,7 @@ object ClientCrashes {
         throw error
     }
 
-    /** The crash sequence of statement 7; ends the process, at the latest [HALT_MS] after it began. Another thread crashing meanwhile waits for that end. */
+    /** The crash sequence; ends the process, at the latest [HALT_MS] after it began. Another thread crashing meanwhile waits for that end. */
     fun crash(report: CrashReport, out: PrintStream = Log.SYSTEM_OUT_STREAM, client: Client? = Client.active, fill: Boolean = true): Nothing {
         release()
         if (crashing) {
@@ -576,8 +588,11 @@ object ClientCrashes {
         catchAll { client?.session?.terminate() }
     }
 
-    /** The startup failures of statement 8.4 and 8.5. */
+    /** A failure while starting up, in the stage [stage]. */
     fun startup(stage: String, error: Throwable): Nothing = closing(-1) { startupReport(stage, error) }
+
+    /** A native library or one of its folders failed at startup. */
+    fun natives(error: Throwable): Nothing = closing(NativeLibraries.EXIT) { startupReport(NativeLibraries.TITLE, error) }
 
     /** Closing down after the main loop failed: with crash handling on, the client ends with the game shutdown report. */
     fun shutdown(error: Throwable) {

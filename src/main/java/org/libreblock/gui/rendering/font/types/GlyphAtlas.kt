@@ -39,6 +39,7 @@ class GlyphAtlas(
     private var y = 0
     private var row = 0
     val pages = ArrayList<Texture>()
+    val sheets = ArrayList<GlyphSheet>()
 
     private fun page() {
         val buffer = if (colored) RGBA8Buffer(Vec2i(size)) else A8Buffer(Vec2i(size))
@@ -46,6 +47,7 @@ class GlyphAtlas(
         val texture = Texture(MemoryLoader { page[0]!!.also { page[0] = null } }, 0) // handed over once, so the pixels go once the layer is uploaded
         build?.let { it += texture }
         pages += texture
+        sheets += GlyphSheet(texture, colored)
         this.buffer = buffer; this.texture = texture
         x = 0; y = 0; row = 0
     }

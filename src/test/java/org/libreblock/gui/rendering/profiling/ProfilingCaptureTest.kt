@@ -85,6 +85,9 @@ class ProfilingCaptureTest {
         assertEquals("@tick,\"a,b\"\r\n1,1.0\r\n", ProfilingCapture.csv(listOf(ProfilingCapture.Sampler("a,b", "x").apply { values[1] = 1.0 })))
         val gap = ProfilingCapture.Sampler("s", "x").apply { values[1] = 1.0; values[3] = 3.0 }
         assertEquals("@tick,s\r\n1,1.0\r\n2,0.0\r\n3,3.0\r\n", ProfilingCapture.csv(listOf(gap)))
+        // project deviation: a sampler that never got a sample does not start the rows at the lowest frame
+        val unmeasured = ProfilingCapture.Sampler("cpu#1", "cpu")
+        assertEquals("@tick,cpu#0,cpu#1\r\n1,12.5,0.0\r\n2,50.0,0.0\r\n", ProfilingCapture.csv(listOf(cpu, unmeasured)))
     }
 
     @Test

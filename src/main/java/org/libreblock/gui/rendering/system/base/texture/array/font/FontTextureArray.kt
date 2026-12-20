@@ -27,6 +27,9 @@ import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffe
 import org.libreblock.gui.rendering.system.base.texture.loader.MemoryLoader
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 import java.util.IdentityHashMap
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -136,6 +139,22 @@ abstract class FontTextureArray(
                 atlas.upload()
             }
         }
+    }
+
+    /** The RGBA pixels of the uploaded layer of [page], copied from the GPU; null when it holds no layer. On the render thread */
+    open fun read(page: Texture): RGBA8Buffer? = null
+
+    /** The RGBA pixels of the uploaded layers of [pages], by page; pages without a layer are left out, and so are those whose layer can not be read back, with a warning. On the render thread */
+    open fun read(pages: Collection<Texture>): Map<Texture, RGBA8Buffer> {
+        val read = IdentityHashMap<Texture, RGBA8Buffer>()
+        for (page in pages) {
+            try {
+                read(page)?.let { read[page] = it }
+            } catch (error: Exception) {
+                Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Could not read back the font page $page: $error" }
+            }
+        }
+        return read
     }
 
     /** Gives a [page] of the next upload its [layer] in its [array] until [upload] places it; [uvEnd] is the part of the layer it covers, null if all of it */

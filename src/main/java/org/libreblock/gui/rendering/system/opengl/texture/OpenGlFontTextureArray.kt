@@ -25,6 +25,7 @@ import org.libreblock.gui.rendering.system.base.texture.data.TextureData
 import org.libreblock.gui.rendering.font.types.GlyphAtlas
 import org.libreblock.gui.rendering.system.opengl.error.OpenGlError
 import org.libreblock.gui.rendering.system.opengl.error.OpenGlException
+import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
@@ -36,6 +37,7 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import org.lwjgl.opengl.GL30.*
+import org.lwjgl.system.MemoryUtil
 import java.nio.ByteBuffer
 import java.util.IdentityHashMap
 import java.util.concurrent.CompletableFuture
@@ -216,6 +218,35 @@ class OpenGlFontTextureArray(
         parts = staged
         added.clear()
         refresh()
+    }
+
+    override fun read(page: Texture): RGBA8Buffer? = read(listOf(page))[page]
+
+    /** Pulls each array that holds one of [pages] back from the GPU once and slices their layers from it */
+    override fun read(pages: Collection<Texture>): Map<Texture, RGBA8Buffer> {
+        val current = synchronized(this) { parts.filter { it.handle >= 0 } }
+        val layers = IdentityHashMap<Part, MutableList<Pair<Texture, Int>>>()
+        for (page in pages) {
+            val data = page.renderData as? OpenGlTextureData ?: continue
+            val part = current.firstOrNull { it.unit == data.array } ?: continue
+            if (data.index >= part.used) continue
+            layers.getOrPut(part) { ArrayList() } += page to data.index
+        }
+        val read = IdentityHashMap<Texture, RGBA8Buffer>()
+        val size = resolution * resolution * 4
+        for ((part, wanted) in layers) {
+            val pixels = MemoryUtil.memAlloc(size * part.capacity)
+            try {
+                bind(part)
+                gl { glGetTexImage(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels) }
+                for ((page, layer) in wanted) read[page] = RGBA8Buffer(Vec2i(resolution)).apply { data.put(0, pixels, layer * size, size) }
+            } catch (error: Exception) {
+                Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not read back the font texture array on unit ${part.unit}: $error" }
+            } finally {
+                MemoryUtil.memFree(pixels)
+            }
+        }
+        return read
     }
 
     override fun place(page: Texture, array: Int, layer: Int, uvEnd: Vec2f?) {

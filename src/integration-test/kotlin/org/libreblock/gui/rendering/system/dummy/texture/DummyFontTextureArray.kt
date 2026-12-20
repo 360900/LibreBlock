@@ -21,13 +21,28 @@ import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.array.font.FontCompressions
 import org.libreblock.gui.rendering.system.base.texture.array.font.FontTextureArray
+import org.libreblock.gui.rendering.system.base.texture.data.TextureData
+import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+import java.util.WeakHashMap
 
 class DummyFontTextureArray(context: RenderContext) : FontTextureArray(context, GlyphAtlas.PAGE_SIZE, FontCompressions.NONE) {
     override val index = context.system.textureUnits.allocate()
 
+    /** The pixels of the uploaded colour pages, as the GPU would hold them */
+    private val layers = WeakHashMap<Texture, RGBA8Buffer>()
+
+    override fun read(page: Texture): RGBA8Buffer? = synchronized(layers) { layers[page]?.copy() }
+
     override fun upload(pages: List<Texture>) {
+        synchronized(layers) {
+            layers.clear()
+            for (texture in pages) {
+                val data: TextureData? = texture.data
+                (data?.buffer as? RGBA8Buffer)?.let { layers[texture] = it.copy() }
+            }
+        }
         for (texture in pages) {
             texture.renderData = DummyTextureRenderData
             if (texture.loader !is DummyTextureLoader) continue

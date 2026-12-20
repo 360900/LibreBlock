@@ -22,7 +22,7 @@ import java.nio.file.InvalidPathException
 import java.nio.file.Path
 import java.util.Locale
 
-/** The host entries of the system section (spec other/gaps-9 statement 6.2). */
+/** The host entries of the system section. */
 object CrashSystemDetails {
     private const val MIB = 1048576
     val STORAGE = listOf("jna.tmpdir", "org.lwjgl.system.SharedLibraryExtractPath", "io.netty.native.workdir", "java.io.tmpdir")
@@ -87,7 +87,8 @@ object CrashSystemDetails {
         section.detail("Memory (heap)") { usage(memory.heapMemoryUsage) }
         section.detail("Memory (non-heap)") { usage(memory.nonHeapMemoryUsage) }
         section["CPUs"] = runtime.availableProcessors()
-        val system = runCatching { SystemInfo() }
+        // the hardware and software groups read the system through JNA: once it failed to load they fail with its error, without trying again
+        val system = NativeLibraries.jnaFailure?.let { Result.failure(it) } ?: runCatching { SystemInfo() }
         group(section, "hardware") {
             val hardware = system.getOrThrow().hardware
             group(section, "processor") {

@@ -353,8 +353,8 @@ class DebugShortcuts(
 
     /**
      * A CPU whose ticks did not advance since its baseline (two readings within one OS tick) keeps its previous load and its baseline,
-     * so the next read measures the longer interval. Until every CPU has a load the read repeats each frame and no CPU is sampled,
-     * so a capture never shows a 0 % load that only means "too short to measure".
+     * so the next read measures the longer interval; a CPU never measured yet has no load and takes no sample, so a capture never shows
+     * a 0 % load that only means "too short to measure". The reads still follow the first sample and the 501 ms rule.
      */
     private fun readCpuLoad(wall: Long) {
         val ticks = cpuTicks()
@@ -366,7 +366,7 @@ class DebugShortcuts(
         }
         cpuBaseline = baseline
         cpuLoad = load
-        if (load.none { it.isNaN() }) cpuRead = wall
+        cpuRead = wall
     }
 
     /** The end samplers, then the stop of a finished capture. */
@@ -374,7 +374,10 @@ class DebugShortcuts(
         val capture = capture ?: return
         val wall = wall()
         if (capture.frame >= 1 && (cpuRead == Long.MIN_VALUE || wall - cpuRead > CPU_REREAD_MS)) readCpuLoad(wall)
-        if (cpuRead != Long.MIN_VALUE) for ((index, load) in cpuLoad.withIndex()) capture.sample("cpu#$index", ProfilingCapture.CPU, load)
+        for ((index, load) in cpuLoad.withIndex()) {
+            capture.register("cpu#$index", ProfilingCapture.CPU)
+            if (!load.isNaN()) capture.sample("cpu#$index", ProfilingCapture.CPU, load)
+        }
         val runtime = Runtime.getRuntime()
         capture.sample(HEAP, ProfilingCapture.JVM, ((runtime.totalMemory() - runtime.freeMemory()) / 1048576.0f).toDouble())
         for (source in profilingSources) source.sample()?.let { capture.sample(source.column, source.category, it.toDouble()) }
@@ -408,13 +411,15 @@ class DebugShortcuts(
         if (ClientCrashes.enabled) ClientCrashes.relayWorker(Thread.currentThread(), error) else message("Failed to save profiling archive: $error")
     }
 
-    /** Spec other/gaps-9 Part 4. */
+    /** The F3 + S dump of the atlases, their sprite lists and the glyph and palette sheets. */
     private fun dumpTextures() {
         val home = RunConfiguration.home.toFile()
         val dir = File(home, TextureDump.FOLDER)
         val created = dir.mkdirs() || dir.isDirectory
         feedback("debug.dump_dynamic_textures", TextComponent(home.toPath().relativize(dir.toPath()).toString()).underline().clickEvent(OpenFileClickEvent(dir.absolutePath)))
-        context.textures.atlases?.let { TextureDump.dump(it, context.renderer[EntitiesRenderer]?.trims?.sheets() ?: emptyMap(), dir, created) }
+        // no folder, no image: the sheets are not even read
+        val sheets = if (!created) emptyMap() else TextureDump.glyphSheets(context.font.sheets(), context.textures.font) + (context.renderer[EntitiesRenderer]?.trims?.sheets() ?: emptyMap())
+        TextureDump.dump(context.textures.atlases, sheets, dir, created)
     }
 
     private fun blocked() = context.reducedDebugInfo

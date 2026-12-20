@@ -75,6 +75,7 @@ import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
+import org.testng.SkipException
 import org.testng.annotations.Test
 import java.io.File
 import java.lang.ref.WeakReference
@@ -766,15 +767,38 @@ class RenderingSessionTest {
     }
 
     /**
-     * Frame 1 reads the same ticks as the capture start: nothing is sampled and frame 2 reads again (25 % since the start).
-     * The re-read past 501 ms sees no advance either, so frame 3 keeps 25 %; the next re-read measures from the frame 2 reading (75 %).
+     * Frame 1 reads the same ticks as the capture start: no CPU is measured, so none is sampled, and frame 2 does not read again within 501 ms.
+     * The re-read at frame 3 measures from the start (25 %); the one at frame 4 sees no advance and keeps 25 %; frame 5 measures from frame 3 (75 %).
+     * The rows start at the first sampled frame.
      */
-    fun `a cpu read without advanced ticks keeps the previous load or waits for the first one`() {
+    fun `a cpu read without advanced ticks keeps the previous load and an unmeasured cpu is not sampled`() {
         val start = cpuTicks(100, 900)
         val second = cpuTicks(125, 975)
-        val profiled = profile(listOf(start, start, second, second, cpuTicks(200, 1000)), listOf(1_000_000L, 1_000_001L, 1_000_503L, 1_001_005L))
-        assertEquals(profiled.reads, 5, "the baseline, frame 1, frame 2, then the re-reads at frames 3 and 4")
-        assertEquals(profiled.cpu.drop(1), listOf(cpuRow(2, "25.0"), cpuRow(3, "25.0"), cpuRow(4, "75.0"), ""))
+        val profiled = profile(listOf(start, start, second, second, cpuTicks(200, 1000)), listOf(1_000_000L, 1_000_001L, 1_000_503L, 1_001_005L, 1_001_507L))
+        assertEquals(profiled.reads, 5, "the baseline, frame 1, then the re-reads at frames 3, 4 and 5")
+        assertEquals(profiled.cpu.drop(1), listOf(cpuRow(3, "25.0"), cpuRow(4, "25.0"), cpuRow(5, "75.0"), ""))
+    }
+
+    /**
+     * CPU 0 advances by frame 1, the others not before the re-read at frame 2: frame 1 samples CPU 0 only, the others have no sample there (written 0.0).
+     * At frame 2 CPU 0 keeps its 25 % and the others measure 25 % from the start; frame 3 measures 75 % for all.
+     * The CPUs that are never measured in a capture keep their columns, and the rows still only cover the sampled frames.
+     */
+    fun `cpus measured and unmeasured at the same read`() {
+        val cpus = Runtime.getRuntime().availableProcessors()
+        if (cpus < 2) throw SkipException("needs two CPUs")
+        val start = cpuTicks(100, 900)
+        val first = Array(cpus) { if (it == 0) longArrayOf(125L, 0L, 0L, 975L, 0L, 0L, 0L, 0L) else start[it] }
+        val profiled = profile(listOf(start, first, cpuTicks(125, 975), cpuTicks(200, 1000)), listOf(1_000_000L, 1_000_503L, 1_001_005L))
+        assertEquals(profiled.reads, 4, "the baseline, frame 1 and the re-reads at frames 2 and 3")
+        assertEquals(profiled.cpu.first().split(',').toSet(), setOf("@tick") + (0 until cpus).map { "cpu#$it" })
+        val one = (listOf("1", "25.0") + List(cpus - 1) { "0.0" }).joinToString(",")
+        assertEquals(profiled.cpu.drop(1), listOf(one, cpuRow(2, "25.0"), cpuRow(3, "75.0"), ""))
+
+        val never = Array(cpus) { if (it == 0) longArrayOf(125L, 0L, 0L, 975L, 0L, 0L, 0L, 0L) else start[it] }
+        val idle = profile(listOf(start, never, never), listOf(1_000_000L, 1_000_503L))
+        assertEquals(idle.cpu.first().split(',').toSet(), setOf("@tick") + (0 until cpus).map { "cpu#$it" })
+        assertEquals(idle.cpu.drop(1), listOf(one, (listOf("2", "25.0") + List(cpus - 1) { "0.0" }).joinToString(","), ""))
     }
 
     /** A world load failing at any step throws its own error, the undo of the half prepared session raises none (a skeletal manager or camera not created yet), the session, ticking until it is released, no longer reads the camera, and the next attach works. */

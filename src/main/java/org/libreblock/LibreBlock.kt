@@ -39,6 +39,7 @@ import org.libreblock.client.ClientOptions
 import org.libreblock.client.ShutdownWatchdog
 import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.client.crash.CrashReport
+import org.libreblock.client.crash.NativeLibraries
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.profile.profiles.eros.ErosProfileManager
 import org.libreblock.config.profile.profiles.other.OtherProfileManager
@@ -58,6 +59,7 @@ import org.libreblock.terminal.RunConfiguration
 import org.libreblock.terminal.arguments.CommandLineArguments
 import org.libreblock.updater.LibreBlockUpdater
 import org.libreblock.util.KUtil
+import org.libreblock.util.collections.MemoryOptions
 import org.libreblock.util.json.Jackson
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -76,7 +78,6 @@ object LibreBlock {
         val assets = SimpleLatch(1)
         DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { IntegratedAssets.DEFAULT.load(); assets.dec() }
         DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { Jackson.init(); LibreBlockPropertiesLoader.init() }
-        DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { KUtil.initBootClasses() }
         val arguments = try {
             CommandLineArguments
         } catch (error: Throwable) {
@@ -93,6 +94,9 @@ object LibreBlock {
         ShutdownWatchdog.enabled = true
         ClientCrashes.enabled = true
         ClientCrashes.prepare()
+        NativeLibraries.load(!RenderingOptions.disabled, MemoryOptions.native)
+        // after the native libraries: the system information it loads needs JNA
+        DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { KUtil.initBootClasses() }
         Log.log(LogMessageType.OTHER, LogLevels.INFO) { "Starting LibreBlock..." }
         Log.log(LogMessageType.OTHER, LogLevels.VERBOSE) { "We are running on ${PlatformInfo.OS.name.lowercase()} with an ${PlatformInfo.ARCHITECTURE.name.lowercase()} cpu. Java version is ${Runtime.version()}!" }
 
@@ -202,7 +206,7 @@ object LibreBlock {
         postBoot()
     }
 
-    /** The startup stage of spec other/gaps-9 statement 8.4, the title of a startup report. */
+    /** The startup stage reached, the title of a startup report. */
     @Volatile private var stage = "Pre-bootstrap"
 
     @JvmStatic

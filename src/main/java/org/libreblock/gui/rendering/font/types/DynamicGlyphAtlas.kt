@@ -96,6 +96,10 @@ class DynamicGlyphAtlas(private val array: FontTextureArray) {
         return result
     }
 
+    /** The pages of the current upload of the array */
+    @Synchronized
+    fun sheets(): List<GlyphSheet> = if (generation != array.generation) emptyList() else pages.map { it.sheet }
+
     /** Uploads the changed rows of every page, one upload per changed page; on the render thread */
     fun upload() {
         val uploads = synchronized(this) {
@@ -109,6 +113,7 @@ class DynamicGlyphAtlas(private val array: FontTextureArray) {
     private data class Upload(val texture: Texture, val y: Int, val rows: A8Buffer)
 
     private class Page(val texture: Texture) {
+        val sheet = GlyphSheet(texture, false)
         var buffer: A8Buffer? = null
         var full = false
         private var start = 0

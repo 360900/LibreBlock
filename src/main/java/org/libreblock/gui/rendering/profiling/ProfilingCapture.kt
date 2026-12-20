@@ -65,7 +65,7 @@ class ProfilingCapture(
         samplers.getOrPut(name) { Sampler(name, category) }
     }
 
-    /** Statement 31: a new frame starts. */
+    /** A new frame starts. */
     fun startFrame(now: Long) {
         frame++
         frameStart = now
@@ -91,7 +91,7 @@ class ProfilingCapture(
 
     fun profile(nanos: Long) = ProfileDump(profile, frame, nanos, VERSION)
 
-    /** Statement 36: the archive entries, in writing order. */
+    /** The archive entries, in writing order. */
     fun entries(nanos: Long): List<Pair<String, ByteArray>> {
         val entries = ArrayList<Pair<String, ByteArray>>()
         entries += "system.txt" to system().joinToString(System.lineSeparator()) { "${it.first}: ${it.second}" }.toByteArray(StandardCharsets.UTF_8)
@@ -127,7 +127,7 @@ class ProfilingCapture(
 
         fun level(integrated: String?, server: String?) = integrated ?: server ?: "unknown"
 
-        /** Statement 35.1. */
+        /** Whether [value] is at least three times [previous]. */
         fun deviates(previous: Long, value: Long) = value > previous && (value - previous).toDouble() / previous >= 2.0
 
         fun sanitize(name: String) = buildString { for (char in name) append(if (char in 'a'..'z' || char in '0'..'9' || char in "_-/.") char else '_') }
@@ -136,10 +136,14 @@ class ProfilingCapture(
 
         private fun field(text: String) = if (text.any { it == ',' || it == '"' || it == '\r' || it == '\n' }) "\"${text.replace("\"", "\"\"")}\"" else text
 
-        /** Statement 36.3: one row per frame between the first and last sample, CRLF line ends. */
+        /**
+         * One row per frame between the first and last sample of the category, CRLF line ends; a category without any sample has one row at the lowest frame.
+         * Deviation from the reference: a sampler without samples (a CPU whose load could never be measured) does not move the first row to the lowest frame,
+         * which would write a row for each of about two billion frames; the rows only cover the frames sampled.
+         */
         fun csv(samplers: List<Sampler>): String {
-            val first = samplers.minOf { it.values.keys.minOrNull() ?: Int.MIN_VALUE }
-            val last = samplers.maxOf { it.values.keys.maxOrNull() ?: Int.MIN_VALUE }
+            val first = samplers.mapNotNull { it.values.keys.minOrNull() }.minOrNull() ?: Int.MIN_VALUE
+            val last = samplers.mapNotNull { it.values.keys.maxOrNull() }.maxOrNull() ?: Int.MIN_VALUE
             val builder = StringBuilder()
             builder.append(field("@tick"))
             for (sampler in samplers) builder.append(',').append(field(sampler.name))
@@ -162,7 +166,7 @@ class ProfilingCapture(
             return name
         }
 
-        /** Statement 36: the unique archive name, with the counter before the suffix. */
+        /** The unique archive name, with the counter before the suffix. */
         fun archiveName(time: LocalDateTime, level: String, version: String, exists: (String) -> Boolean): String {
             val base = sanitizeName("${NAME_TIME.format(time)}-$level-$version").take(251)
             var index = 0
@@ -173,7 +177,7 @@ class ProfilingCapture(
             }
         }
 
-        /** Statement 36.7: writes the archive under [directory]; folder failures are thrown as they are, archive failures as [ArchiveFailure]. */
+        /** Writes the archive under [directory]; folder failures are thrown as they are, archive failures as [ArchiveFailure]. */
         fun write(directory: Path, name: (exists: (String) -> Boolean) -> String, entries: List<Pair<String, ByteArray>>): File {
             Files.createDirectories(directory)
             val temporary = Files.createTempDirectory("libreblock-profiling")

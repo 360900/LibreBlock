@@ -56,6 +56,7 @@ import org.libreblock.gui.rendering.font.types.font.Font
 import org.libreblock.gui.rendering.font.types.font.FontOptions
 import org.libreblock.gui.rendering.font.types.font.FontProvider
 import org.libreblock.gui.rendering.font.types.truetype.TrueTypeFontType
+import org.libreblock.gui.rendering.renderer.renderer.RendererManager
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.array.font.FontCompressions
@@ -65,6 +66,7 @@ import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.texture.DummyFontTextureArray
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
+import org.libreblock.gui.rendering.textures.TextureDump
 import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.libreblock.test.ITUtil.allocate
 import org.libreblock.util.KUtil.toResourceLocation
@@ -78,6 +80,9 @@ import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.nio.file.Files
+import java.util.concurrent.Executor
 import javax.imageio.ImageIO
 
 /** Fonts are rebuilt from the pack stack after it changes (rendering/text statements 1, 2 and 11; data/translations-fonts statements 20, 21 and 28). */
@@ -139,6 +144,49 @@ class FontReloadTest {
         stack.reload(listOf(stack.packs.first()))
         reload(context)
         assertEquals(context.font.default['a'.code]!!.advance, 5.0f)
+    }
+
+    /** A bitmap sheet of one 8 by 8 cell, the pixel at 1, 1 opaque with the red [red] */
+    private fun red(red: Int): ByteArray {
+        val image = BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB).apply { setRGB(1, 1, (0xFF shl 24) or (red shl 16)) }
+        return ByteArrayOutputStream().also { ImageIO.write(image, "png", it) }.toByteArray()
+    }
+
+    /**
+     * Two F3 + S presses around a font reload, the first still writing when the second comes: each press reads the colour glyph sheets back from the font texture array,
+     * and the images are written in the order of the presses, so the sheet of the reloaded font is the file left, even when the background tasks run newest first.
+     */
+    fun `overlapping texture dumps across a font reload leave the newer glyph sheet`() {
+        val vanilla = MemoryAssetsManager().apply {
+            push("font/default.json".toResourceLocation(), bitmap("sheet", "a"))
+            push("textures/font/sheet.png".toResourceLocation(), red(0x40))
+        }
+        val user = MemoryAssetsManager().apply { push("textures/font/sheet.png".toResourceLocation(), red(0x80)) }
+        val vanillaPack = PackSources.vanilla { AssetsManagerPackResources(vanilla) }
+        val userPack = Pack("user", "user", PackSource.FOLDER, false, PackPosition.TOP, false, null, PackSources.VANILLA_METADATA) { AssetsManagerPackResources(user, "user") }
+        val stack = PackStackAssetsManager(vanilla, listOf(vanillaPack)).apply { load(null) }
+        val context = context(stack)
+        // no renderer is drawn: a manager without any, as the reload tells the interface renderer about the new fonts
+        context::renderer.forceSet(RendererManager::class.java.allocate().apply { RendererManager::class.java.getDeclaredField("renderers").apply { isAccessible = true }.set(this, linkedMapOf<Any, Any>()) })
+        context.font = FontManager.create(context, SimpleLatch(0))
+        val folder = Files.createTempDirectory("texture-dump").toFile()
+        val pending = ArrayDeque<Runnable>()
+        val background = Executor { pending += it }
+        fun press() = TextureDump.dump(null, TextureDump.glyphSheets(context.font.sheets(), context.textures.font), folder, true, background)
+        try {
+            val first = press()
+            stack.reload(listOf(stack.packs.first(), userPack))
+            context.reloadFonts(null)
+            val second = press()
+            while (pending.isNotEmpty()) pending.removeLast().run()
+            assertTrue(first.isDone)
+            second.join()
+            val image = ImageIO.read(File(folder, "minecraft_default_0_0.png"))
+            assertEquals(image.getRGB(1, 1) shr 16 and 0xFF, 0x80)
+            assertEquals(image.getRGB(0, 0), 0xFF000000.toInt(), "transparent texels are opaque black")
+        } finally {
+            folder.deleteRecursively()
+        }
     }
 
     fun `a missing or failed default font fails the build`() {

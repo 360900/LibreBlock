@@ -32,6 +32,7 @@ import org.libreblock.gui.rendering.font.renderer.code.MissingGlyph
 import org.libreblock.gui.rendering.font.renderer.code.ObjectCodePointRenderer
 import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
 import org.libreblock.gui.rendering.font.types.FontType
+import org.libreblock.gui.rendering.font.types.GlyphSheet
 import org.libreblock.gui.rendering.font.types.PostInitFontType
 import org.libreblock.gui.rendering.font.types.font.EmptyFont
 import org.libreblock.gui.rendering.font.types.font.Font
@@ -97,6 +98,9 @@ class FontManager(default: FontType? = null) : ObserverOwner {
             for (font in fonts.values) (font as? Font)?.update(value)
             current?.atlas?.clear()
         }
+
+    /** The glyph pages of every font, those of all its providers, in creation order */
+    fun sheets(): Map<ResourceLocation, List<GlyphSheet>> = fonts.mapValues { (_, font) -> (font as? Font)?.providers?.flatMap { it.type.sheets() }?.distinct()?.sortedBy { it.order } ?: emptyList() }
 
     /** The font of a text; unknown and failed fonts are the missing font */
     operator fun get(name: ResourceLocation?): FontType? = if (name == null) null else fonts[name] ?: missing

@@ -23,6 +23,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.font.manager.FontBuild
 import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
 import org.libreblock.gui.rendering.font.types.GlyphAtlas
+import org.libreblock.gui.rendering.font.types.GlyphSheet
 import org.libreblock.gui.rendering.font.types.GlyphAtlas.Companion.updateArray
 import org.libreblock.gui.rendering.font.types.PostInitFontType
 import org.libreblock.gui.rendering.font.types.factory.FontCodecException
@@ -35,9 +36,12 @@ import org.libreblock.gui.rendering.textures.TextureUtil.texture
 
 class BitmapFontType(
     val chars: Int2ObjectOpenHashMap<CodePointRenderer>,
+    private val sheets: List<GlyphSheet> = emptyList(),
 ) : PostInitFontType {
     private var postInit = false
     override val codePoints: IntSet get() = chars.keys
+
+    override fun sheets() = sheets
 
     override fun get(codePoint: Int): CodePointRenderer? {
         return chars[codePoint]
@@ -119,7 +123,7 @@ class BitmapFontType(
                 }
             }
             chars.trim()
-            return BitmapFontType(chars)
+            return BitmapFontType(chars, atlas.sheets.toList())
         }
     }
 }

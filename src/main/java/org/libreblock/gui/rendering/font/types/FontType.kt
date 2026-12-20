@@ -23,5 +23,8 @@ interface FontType {
 
     val missingGlyph: CodePointRenderer? get() = null
 
+    /** The glyph pages this provider draws from */
+    fun sheets(): List<GlyphSheet> = emptyList()
+
     operator fun get(codePoint: Int): CodePointRenderer?
 }

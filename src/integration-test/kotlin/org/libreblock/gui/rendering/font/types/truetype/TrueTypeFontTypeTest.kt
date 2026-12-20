@@ -143,6 +143,26 @@ class TrueTypeFontTypeTest {
         type.close()
     }
 
+    /** The sheets of a font are those it drew into since the atlas was last rebuilt */
+    fun `sheets are forgotten when the atlas is rebuilt`() {
+        val array = array()
+        val atlas = DynamicGlyphAtlas(array)
+        val type = load(atlas = atlas)
+        val other = load(atlas = atlas)
+        assertEquals(type.sheets(), emptyList<Any>())
+        type['A'.code]!!.draw()
+        assertEquals(type.sheets().size, 1)
+        atlas.clear()
+        assertEquals(type.sheets(), emptyList<Any>(), "the glyphs of the font are gone with the rebuild")
+        other['B'.code]!!.draw()
+        assertEquals(other.sheets().size, 1)
+        assertEquals(type.sheets(), emptyList<Any>(), "a page drawn into by another font after the rebuild")
+        type['A'.code]!!.draw()
+        assertEquals(type.sheets().map { it.texture }, other.sheets().map { it.texture })
+        type.close()
+        other.close()
+    }
+
     fun `a closed font draws the missing glyph and rasterizes nothing`() {
         val array = array()
         val type = load(atlas = DynamicGlyphAtlas(array))

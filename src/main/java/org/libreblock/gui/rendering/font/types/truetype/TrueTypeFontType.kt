@@ -26,10 +26,12 @@ import org.libreblock.gui.rendering.font.manager.FontBuild
 import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
 import org.libreblock.gui.rendering.font.renderer.code.GlyphRenderer
 import org.libreblock.gui.rendering.font.renderer.code.RasterizedCodePointRenderer
+import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.font.types.DynamicGlyphAtlas
 import org.libreblock.gui.rendering.font.types.FontType
 import org.libreblock.gui.rendering.font.types.GlyphAtlas
+import org.libreblock.gui.rendering.font.types.GlyphSheet
 import org.libreblock.gui.rendering.font.types.empty.EmptyCodeRenderer
 import org.libreblock.gui.rendering.font.types.factory.FontCodecException
 import org.libreblock.gui.rendering.font.types.factory.FontCodecException.Companion.float
@@ -37,6 +39,7 @@ import org.libreblock.gui.rendering.font.types.factory.FontCodecException.Compan
 import org.libreblock.gui.rendering.font.types.factory.FontTypeFactory
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
+import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -48,6 +51,8 @@ import org.lwjgl.util.freetype.FreeType.*
 import java.io.IOException
 import java.lang.ref.Cleaner
 import java.nio.ByteBuffer
+import java.util.Collections
+import java.util.IdentityHashMap
 
 /**
  * A TrueType font: the metrics of a glyph are read when it is first looked up, which the font build does for every glyph it uses,
@@ -63,6 +68,9 @@ class TrueTypeFontType private constructor(
     private val missing: CodePointRenderer,
 ) : FontType, AutoCloseable {
     private val glyphs = Int2ObjectOpenHashMap<CodePointRenderer>()
+    /** The pages of [atlas] this font rendered glyphs into since the atlas was last rebuilt, at [pagesEpoch]; under its own lock */
+    private val pages: MutableSet<Texture> = Collections.newSetFromMap(IdentityHashMap())
+    private var pagesEpoch = 0
     private val cleanable = CLEANER.register(this, face)
     override val codePoints: IntSet get() = indices.keys
 
@@ -70,6 +78,32 @@ class TrueTypeFontType private constructor(
     override fun close() = cleanable.clean()
 
     override fun get(codePoint: Int): CodePointRenderer? = synchronized(face) { metrics(codePoint) }
+
+    override fun sheets(): List<GlyphSheet> {
+        val epoch = atlas.epoch()
+        val current = synchronized(pages) {
+            rebuilt(epoch)
+            if (pages.isEmpty()) return emptyList()
+            Collections.newSetFromMap(IdentityHashMap<Texture, Boolean>()).apply { addAll(pages) }
+        }
+        return atlas.sheets().filter { it.texture in current }
+    }
+
+    /** Forgets the pages of earlier builds once the atlas was rebuilt at [epoch]: its glyphs are rendered again, maybe into other pages; under the lock of [pages] */
+    private fun rebuilt(epoch: Int) {
+        if (epoch <= pagesEpoch) return
+        pages.clear()
+        pagesEpoch = epoch
+    }
+
+    /** Notes the page of this glyph, added to the atlas at [epoch]; a glyph of a build that is gone already is not noted */
+    private fun CodePointRenderer.track(epoch: Int) = also {
+        if (this !is TextureGlyph) return@also
+        synchronized(pages) {
+            rebuilt(epoch)
+            if (epoch == pagesEpoch) pages += texture
+        }
+    }
 
     private fun metrics(codePoint: Int): CodePointRenderer? {
         glyphs[codePoint]?.let { return it }
@@ -86,7 +120,7 @@ class TrueTypeFontType private constructor(
         val rows = slot.bitmap().rows()
         val left = slot.bitmap_left()
         val top = slot.bitmap_top()
-        val glyph = if (width <= 0 || rows <= 0 || !GlyphAtlas.fits(width, rows)) glyph(advance, left, top, width, rows, oversample, atlas, missing) { _, _ -> 0 } else LazyGlyph(index, advance, width, rows, left, top)
+        val glyph = if (width <= 0 || rows <= 0 || !GlyphAtlas.fits(width, rows)) atlas.epoch().let { epoch -> glyph(advance, left, top, width, rows, oversample, atlas, missing) { _, _ -> 0 }.track(epoch) } else LazyGlyph(index, advance, width, rows, left, top)
         glyphs[codePoint] = glyph
         return glyph
     }
@@ -115,7 +149,7 @@ class TrueTypeFontType private constructor(
                 if (bitmap.pixel_mode().toInt() != GRAY) throw IOException("Glyph $index is not grayscale: ${bitmap.pixel_mode()}")
                 val pitch = bitmap.pitch()
                 val pixels = bitmap.buffer(pitch * bitmap.rows()) ?: throw IOException("Glyph $index has no bitmap")
-                glyph(advance, bitmapLeft, bitmapTop, minOf(pixelWidth, bitmap.width()), minOf(pixelHeight, bitmap.rows()), oversample, atlas, missing) { x, y -> pixels[y * pitch + x].toInt() and 0xFF }
+                glyph(advance, bitmapLeft, bitmapTop, minOf(pixelWidth, bitmap.width()), minOf(pixelHeight, bitmap.rows()), oversample, atlas, missing) { x, y -> pixels[y * pitch + x].toInt() and 0xFF }.track(epoch)
             } catch (error: IOException) {
                 Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not render glyph $index: $error" }
                 missing
