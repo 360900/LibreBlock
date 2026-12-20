@@ -147,10 +147,13 @@ object BlockEvents {
         return state.path == "piston" || state.path == "sticky_piston" || BlockFlags[state.block.identifier]?.push == PushReactions.NORMAL
     }
 
-    private fun BlockState.fluidBlock(session: PlaySession): BlockState? = when {
-        path == "water" || path == "lava" -> this
-        fluidContent.kind == FluidKind.WATER -> session.registries.block[minecraft("water")]?.states?.default
-        else -> null
+    private fun BlockState.fluidBlock(session: PlaySession): BlockState? {
+        val fluid = fluidContent
+        return when {
+            path == "water" || path == "lava" -> if (fluid.falling) withProperties(BlockProperties.FLUID_LEVEL to fluid.blockLevel) else this
+            fluid.kind == FluidKind.WATER -> session.registries.block[minecraft("water")]?.states?.default
+            else -> null
+        }
     }
 
     /** Move verdict of world/block-events, Piston and sticky piston item 2. */

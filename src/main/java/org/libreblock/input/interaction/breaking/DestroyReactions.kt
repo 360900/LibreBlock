@@ -81,7 +81,6 @@ object DestroyReactions {
             FluidKind.LAVA -> LAVA
             FluidKind.NONE, FluidKind.OTHER -> return null
         }
-        val level = if (fluid.source) 0 else 8 - fluid.level + if (fluid.falling) 8 else 0
-        return session.registries.block[block]?.states?.default?.withProperties(BlockProperties.FLUID_LEVEL to level)
+        return session.registries.block[block]?.states?.default?.withProperties(BlockProperties.FLUID_LEVEL to fluid.blockLevel)
     }
 }

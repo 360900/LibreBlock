@@ -1019,6 +1019,28 @@ class BlockEventSpecTest {
         }
     }
 
+    fun `retract replaces falling liquid and updates its neighbors`() {
+        val position = BlockPosition(0, 64, 0)
+        val front = position + Directions.EAST
+        val neighbor = front + Directions.EAST
+        val fence = state("oak_fence")
+        for (id in listOf("water", "lava")) {
+            val liquid = state(id)
+            val replacement = properties(liquid, "level" to 8)
+            for (level in 9..15) {
+                val session = session()
+                session.block(position, piston(Directions.EAST, extended = true))
+                session.block(front, properties(liquid, "level" to level))
+                session.block(neighbor, properties(fence, "west" to true))
+
+                event(session, position, 1, 5)
+
+                assertEquals(session.world[front], replacement, "$id level $level")
+                assertEquals(session.world[neighbor], fence, "$id level $level")
+            }
+        }
+    }
+
     fun `45 extended piston empty front`() {
         val session = session()
         val position = BlockPosition(0, 64, 0)

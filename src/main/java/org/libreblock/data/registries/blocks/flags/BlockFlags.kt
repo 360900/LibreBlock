@@ -81,6 +81,7 @@ data class FluidContent(
     val fluid: ResourceLocation? = null,
 ) {
     val empty get() = kind == FluidKind.NONE
+    val blockLevel get() = if (source) 0 else 8 - level + if (falling) 8 else 0
 
     fun sameFluid(other: FluidContent): Boolean = kind == other.kind && (kind != FluidKind.OTHER || fluid == other.fluid)
 
