@@ -32,7 +32,6 @@ import org.libreblock.gui.rendering.font.types.factory.FontCodecException.Compan
 import org.libreblock.gui.rendering.font.types.factory.FontTypeFactory
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.textures.TextureUtil.readPng
-import org.libreblock.gui.rendering.textures.TextureUtil.texture
 
 class BitmapFontType(
     val chars: Int2ObjectOpenHashMap<CodePointRenderer>,
@@ -82,11 +81,13 @@ class BitmapFontType(
             parse(data)
         }
 
-        override fun files(data: JsonObject) = listOf(parse(data).file.texture())
+        private fun textureFile(file: ResourceLocation) = file.copy(path = "textures/${file.path}")
+
+        override fun files(data: JsonObject) = listOf(textureFile(parse(data).file))
 
         override fun build(build: FontBuild, data: JsonObject): BitmapFontType {
             val definition = parse(data)
-            val buffer = build.assets[definition.file.texture()].readPng()
+            val buffer = build.assets[textureFile(definition.file)].readPng()
             return load(buffer, GlyphAtlas(build, colored = true), definition, build.missingGlyph)
         }
 

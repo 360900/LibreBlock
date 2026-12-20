@@ -21,6 +21,7 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet
 import it.unimi.dsi.fastutil.ints.IntSet
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.font.manager.FontBuild
 import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
@@ -263,11 +264,16 @@ class TrueTypeFontType private constructor(
             if (this != 0) throw IOException("Freetype error $this: $action")
         }
 
-        override fun files(data: JsonObject) = listOf(data.location("file").prefix("font/"))
+        private fun fontFile(data: JsonObject): ResourceLocation {
+            val file = data.location("file")
+            return file.copy(path = "font/${file.path}")
+        }
+
+        override fun files(data: JsonObject) = listOf(fontFile(data))
 
         override fun build(build: FontBuild, data: JsonObject): TrueTypeFontType {
             val definition = parse(data)
-            val bytes = build.assets[data.location("file").prefix("font/")].use { it.readAllBytes() }
+            val bytes = build.assets[fontFile(data)].use { it.readAllBytes() }
             return load(bytes, definition, build.atlas, build.missingGlyph).also { build.register(it) }
         }
 
