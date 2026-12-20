@@ -71,6 +71,7 @@ import org.libreblock.gui.rendering.title.ReloadOverlay
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
@@ -297,17 +298,21 @@ class RenderingSessionTest {
         assertNull(shader.get(), "the texture arrays still hold the dropped system's shader")
     }
 
-    /** The camera, skeletal manager and camera input (through fog and matrices), the debug shortcuts and the tutorial's host hold their session; left in place they kept the ended session's world alive on the menus. */
     fun `what holds the session is dropped with it`() {
         val rendering = RenderTestUtil.rendering
         val context = RenderTestUtil.context
         val session = context.session!!
-        context.debugShortcuts = DebugShortcuts(context)
+        val shortcuts = context.debugShortcuts!!
+        rendering.runOnRenderThread {
+            f3(KeyCodes.KEY_L)
+            assertNotNull(shortcuts.capture)
+        }
         Tutorial.instance.host = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(Tutorial.Host::class.java)) { _, _, _ -> null } as Tutorial.Host
         val camera = context.camera
 
         rendering.detachSession()
-        assertNull(context.debugShortcuts)
+        assertSame(context.debugShortcuts, shortcuts)
+        assertNull(shortcuts.capture)
         assertNull(Tutorial.instance.host)
         assertTrue(runCatching { context.camera }.isFailure)
         assertTrue(runCatching { context.skeletal }.isFailure)
@@ -343,7 +348,6 @@ class RenderingSessionTest {
         val crash = install { now }
         val input = context.input
         val reduced = context.environment.profiles.gui.hud.reducedDebugInfo
-        DebugShortcuts(context).register()
         context.environment.profiles.gui.hud.reducedDebugInfo = true
         try {
             input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
@@ -432,7 +436,6 @@ class RenderingSessionTest {
         val refreshes = intArrayOf(0)
         val refresh = { refreshes[0]++; Unit }
         input.addDebugActionsListener(refresh)
-        DebugShortcuts(context).register()
         try {
             input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
             input.simulate(KeyCodes.KEY_C, KeyChangeTypes.PRESS)
@@ -465,7 +468,6 @@ class RenderingSessionTest {
         val context = RenderTestUtil.context
         val input = context.input
         val frustum = context.camera.frustum
-        DebugShortcuts(context).register()
         try {
             input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
             input.simulate(KeyCodes.KEY_U, KeyChangeTypes.PRESS)
@@ -482,7 +484,7 @@ class RenderingSessionTest {
         }
     }
 
-    /** Runs [test] with permission 2, full debug info and [target] under the crosshair, only one F3 + I chord registered and the clipboard recorded in the list it gets. */
+    /** Runs [test] with permission 2, full debug info and [target] under the crosshair, recording the clipboard. */
     private fun inspect(target: Any, test: (TestNetwork, MutableList<String>) -> Unit) {
         val context = RenderTestUtil.context
         val session = context.session!!
@@ -500,9 +502,6 @@ class RenderingSessionTest {
                 clipboard += data
             }
         }
-        // earlier tests registered more shortcut instances on the same chord
-        context.input.bindings.unregister(libreblock("debug_inspect"))
-        DebugShortcuts(context).register()
         try {
             context.environment.profiles.gui.hud.reducedDebugInfo = false
             session.player.permissionLevel = 2
@@ -601,8 +600,6 @@ class RenderingSessionTest {
         val spoken = mutableListOf<String>()
         session.profiles.gui.chat.narrator = NarratorModes.SYSTEM
         session.chat.narrator.speaker = ChatNarrator.Speaker { text, _, _ -> spoken += text }
-        context.input.bindings.unregister(name)
-        DebugShortcuts(context).register()
         try {
             bindings[name] = KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_J))
             withScreen(object : InputHandler {}) {
@@ -714,7 +711,7 @@ class RenderingSessionTest {
 
     private fun cpuRow(frame: Int, load: String) = (listOf("$frame") + List(Runtime.getRuntime().availableProcessors()) { load }).joinToString(",")
 
-    /** Starts a capture with F3 + L, the tick counters reading [readings] one after another, then runs one frame per wall clock time in [walls]. */
+    /** Starts a capture with the supplied CPU tick [readings], then runs one frame per wall clock time in [walls]. */
     private fun profile(readings: List<Array<LongArray>>, walls: List<Long>): Profiled {
         val rendering = RenderTestUtil.rendering
         val context = RenderTestUtil.context
@@ -722,20 +719,16 @@ class RenderingSessionTest {
         var reads = 0
         var wall = walls.first()
         val shortcuts = DebugShortcuts(context, cpuTicks = { reads++; queue.removeFirst() }, wall = { wall })
-        val previous = context.debugShortcuts
         val world = context.session!!.world
-        val loaded = world.loaded
-        rendering.runOnRenderThread { shortcuts.register() }
-        assertEquals(reads, 0)
         var result: Profiled? = null
-        rendering.runOnRenderThread {
+        assertTrue(rendering.runOnRenderThread {
+            val previous = context.debugShortcuts
+            val loaded = world.loaded
             try {
                 world.loaded = true
                 context.debugShortcuts = shortcuts
-                context.input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
-                context.input.simulate(KeyCodes.KEY_L, KeyChangeTypes.PRESS)
-                context.input.simulate(KeyCodes.KEY_L, KeyChangeTypes.RELEASE)
-                context.input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
+                assertEquals(reads, 0)
+                shortcuts.toggleProfiling()
                 val capture = shortcuts.capture!!
                 val startReads = reads
                 for (frameWall in walls) {
@@ -746,15 +739,16 @@ class RenderingSessionTest {
                 }
                 result = Profiled(startReads, reads, capture.metrics())
             } finally {
+                shortcuts.cancelProfiling()
                 context.debugShortcuts = previous
                 world.loaded = loaded
             }
-        }
+        })
         return result!!
     }
 
     /** The tick readings, per CPU: 10 % busy since boot at the capture start, then 25 % busy from the capture start to frame 1, then 50 % busy (IO wait counting as idle) up to the re-read. */
-    fun `F3 and L reads the cpu load at the first sample and takes the extract samples during extraction`() {
+    fun `profiling reads CPU load on the first frame and samples during render extraction`() {
         val cpus = Runtime.getRuntime().availableProcessors()
         val profiled = profile(listOf(cpuTicks(100, 900), cpuTicks(125, 975), cpuTicks(175, 1000, 25)), listOf(1_000_000L, 1_000_501L, 1_000_502L))
         assertEquals(profiled.startReads, 1, "the baseline is read when the capture starts")

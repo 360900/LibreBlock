@@ -169,7 +169,7 @@ class KeyBindsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), Escape
 
     /** Binds [id] to the saved key [key]: its options file line and, when it has one, its live binding follow (ui/controls statement 78). */
     fun set(id: String, key: String) {
-        options.keys[id]?.set(key)
+        options.setBinding(id, key)
         val name = OptionKeys.BINDINGS[id]
         val binding = name?.let { profile.bindings[it] }
         if (name != null && binding != null) {

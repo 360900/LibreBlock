@@ -34,6 +34,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.input.key.DefaultKeyBindings
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugChartsElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugCrash
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugOverlayToggle
 import org.libreblock.gui.rendering.gui.widgets.WidgetInputTracker
@@ -217,6 +218,7 @@ class InputManager(
             KeyChangeTypes.REPEAT -> {
                 bindings.onKey(code, true, handler, now(), repeat = true, layoutKey = context.window.layoutKey(code))
                 if (handler != null) screenChords(code, true, consumed, now(), repeat = true)
+                if (!consumed) navigateProfiler(code)
                 notifyDebugActions()
                 return
             }
@@ -238,6 +240,7 @@ class InputManager(
 
         bindings.onKey(code, pressed, handler, time, except = DefaultKeyBindings.HOTKEYS, layoutKey = context.window.layoutKey(code))
         if (handler != null) screenChords(code, pressed, consumed, time)
+        if (pressed && !consumed) navigateProfiler(code)
         notifyDebugActions()
         // a release the screen took still ends F3's use as a modifier
         if (consumed && !pressed && code == bindings.debugModifierKey()) {
@@ -251,6 +254,11 @@ class InputManager(
         }
 
         this.handler.checkSkip(code, pressed, handler)
+    }
+
+    private fun navigateProfiler(code: KeyCodes) {
+        if (context.session == null || isDebugModifierDown()) return
+        context.renderer[GUIRenderer]?.hud?.get(DebugChartsElement)?.layout?.navigate(code)
     }
 
     /** With a screen open, the debug chords get the keys it did not take. */

@@ -208,12 +208,25 @@ class GameOptionsTest {
     }
 
     @Test
-    fun `bare and malformed key names unbind and loading continues`() {
-        val options = loaded("key_key.jump:key.keyboard", "key_key.attack:key.mouse", "key_key.drop:key.keyboardx5", "soundCategory_music:0.5")
+    fun `key names skip one character after the prefix and bad integers only unbind`() {
+        val options = loaded("key_key.forward:key.keyboardX7", "key_key.attack:key.mouseX9", "key_key.jump:key.keyboard.abc", "key_key.drop:key.keyboard.-5", "soundCategory_music:0.5")
+        assertEquals("key.keyboard.d", options.keys["key.forward"]!!.value)
+        assertEquals("key.mouse.9", options.keys["key.attack"]!!.value)
         assertEquals(KeyNames.UNKNOWN, options.keys["key.jump"]!!.value)
-        assertEquals(KeyNames.UNKNOWN, options.keys["key.attack"]!!.value)
-        assertEquals(KeyNames.UNKNOWN, options.keys["key.drop"]!!.value)
+        assertEquals("key.keyboard.-5", options.keys["key.drop"]!!.value)
         assertEquals(0.5, options.sounds["music"]!!.value)
+    }
+
+    @Test
+    fun `bare key prefixes abort the rest of loading`() {
+        for (prefix in listOf("key.keyboard", "key.mouse")) {
+            val options = options()
+            assertFalse(options.load(listOf("version:5136", "key_key.forward:key.keyboard.d", "key_key.jump:$prefix", "key_key.drop:key.keyboard.j", "soundCategory_music:0.5")))
+            assertEquals("key.keyboard.d", options.keys["key.forward"]!!.value)
+            assertEquals("key.keyboard.space", options.keys["key.jump"]!!.value)
+            assertEquals("key.keyboard.q", options.keys["key.drop"]!!.value)
+            assertEquals(1.0, options.sounds["music"]!!.value)
+        }
     }
 
     @Test

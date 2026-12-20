@@ -20,9 +20,6 @@ import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.profiler.stack.StackedProfiler.Companion.invoke
-import org.libreblock.config.key.KeyActions
-import org.libreblock.config.key.KeyBinding
-import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.options.OptionsSpec
 import org.libreblock.config.profile.profiles.rendering.textures.TextureFiltering
 import org.libreblock.data.entities.block.BlockEntityRenderGate
@@ -52,7 +49,6 @@ import org.libreblock.gui.rendering.chunk.sorting.TranslucentSorting
 import org.libreblock.gui.rendering.chunk.util.ChunkRendererChangeListener
 import org.libreblock.gui.rendering.chunk.visible.VisibleMeshes
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
-import org.libreblock.gui.rendering.input.key.DebugKeyBindings.debugFeedback
 import org.libreblock.gui.rendering.renderer.renderer.AsyncRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
@@ -158,16 +154,6 @@ class ChunkRenderer(
                 sections.requestReset()
                 paused = false
             }
-        }
-
-        context.input.bindings.register(libreblock("clear_chunk_cache"), KeyBinding(
-            KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3),
-            KeyActions.PRESS to setOf(KeyCodes.KEY_A),
-        )) {
-            if (context.input.debugCrash.suppressing()) return@register
-            world.biomes.clearTints()
-            sections.requestReset()
-            session.debugFeedback("debug.reload_chunks.message")
         }
 
         profile.rendering::antiMoirePattern.observe(this) { sections.requestReset() }

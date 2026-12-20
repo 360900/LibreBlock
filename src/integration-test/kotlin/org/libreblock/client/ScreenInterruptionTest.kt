@@ -21,8 +21,10 @@ import org.libreblock.assets.AssetsLoader
 import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.client.crash.ReportedException
 import org.libreblock.commands.arguments.UnattendedCommandOutcome
+import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.options.GameOptionsManager
+import org.libreblock.config.options.OptionKeys
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
 import org.libreblock.data.abilities.Gamemodes
@@ -72,7 +74,9 @@ import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldWaiti
 import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.TutorialHost
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugChartsElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugCrash
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.properties.LibreBlockPropertiesLoader
@@ -370,6 +374,30 @@ class ScreenInterruptionTest {
         assertFalse(debug.overlayVisible)
     }
 
+    fun `a held digit keeps navigating the visible profiler pie`() = play {
+        run {
+            val charts = it.hud!![DebugChartsElement]!!
+            val separator = HudSpec.PROFILER_SEPARATOR
+            val branch = "root${separator}draw"
+            val leaf = "$branch${separator}world"
+            key(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
+            key(KeyCodes.KEY_1, KeyChangeTypes.PRESS)
+            key(KeyCodes.KEY_1, KeyChangeTypes.RELEASE)
+            key(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
+            context.profilerSnapshot = mapOf("root" to 100L, branch to 100L, leaf to 100L)
+            charts.prepareAsync()
+
+            key(KeyCodes.KEY_1, KeyChangeTypes.PRESS)
+            assertEquals(charts.layout.profilerPath, branch)
+            key(KeyCodes.KEY_1, KeyChangeTypes.REPEAT)
+            assertEquals(charts.layout.profilerPath, leaf)
+            key(KeyCodes.KEY_1, KeyChangeTypes.RELEASE)
+            assertEquals(charts.layout.profilerPath, leaf)
+            key(KeyCodes.KEY_KP_0, KeyChangeTypes.REPEAT)
+            assertEquals(charts.layout.profilerPath, branch)
+        }
+    }
+
     fun `the narrator hotkey takes the layout B and reads the text focus when the key comes`() = play {
         var mode = NarratorModes.OFF
         val narrator = Narrator(object : NarratorBackend {
@@ -474,6 +502,77 @@ class ScreenInterruptionTest {
             assertTrue(gui.screens.single() is TitleScreen)
         } finally {
             client.stop()
+        }
+    }
+
+    fun `title screen runs debug chords without a world`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        val tooltips = ContainerGUIManager.advancedTooltips
+        val transparency = GameOptionsManager.options.improvedTransparency.value
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            val gui = context.renderer[GUIRenderer]!!.gui
+            val controls = context.environment.profiles.controls
+            val pause = controls.pauseOnLostFocus
+            assertTrue(context.rendering.runOnRenderThread {
+                val queuedSpeech = mutableListOf<String>()
+                val narrator = Narrator(object : NarratorBackend {
+                    override val active = true
+                    override fun say(text: String, interrupt: Boolean, volume: Float) {
+                        if (!interrupt) queuedSpeech += text
+                    }
+                    override fun clear() = Unit
+                }, { NarratorModes.SYSTEM })
+                RenderContext::class.java.getDeclaredField("_narrator").apply { isAccessible = true }.set(context, narrator)
+
+                fun key(code: KeyCodes, change: KeyChangeTypes) = context.events.fire(KeyInputEvent(context, code, change))
+                fun chord(code: KeyCodes, overlay: Boolean = false) {
+                    key(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
+                    key(code, KeyChangeTypes.PRESS)
+                    key(code, KeyChangeTypes.RELEASE)
+                    key(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
+                    assertEquals(context.debug.overlayVisible, overlay, code.toString())
+                    assertTrue(gui.screens.single() is TitleScreen, gui.screens.toString())
+                }
+
+                chord(KeyCodes.KEY_H)
+                assertEquals(ContainerGUIManager.advancedTooltips, !tooltips)
+                chord(KeyCodes.KEY_P)
+                assertEquals(controls.pauseOnLostFocus, !pause)
+                chord(KeyCodes.KEY_X)
+                assertEquals(GameOptionsManager.options.improvedTransparency.value, !transparency)
+                for (key in listOf(KeyCodes.KEY_A, KeyCodes.KEY_D, KeyCodes.KEY_I, KeyCodes.KEY_N, KeyCodes.KEY_V)) chord(key)
+
+                val actions = mutableListOf<String>()
+                val sharedKeyActions = listOf("clear_chunk_cache", "debug_clear_chat", "debug_version")
+                for (path in sharedKeyActions) {
+                    val name = libreblock(path)
+                    val binding = controls.bindings.getValue(name)
+                    context.input.bindings.register(name, binding) { actions += path }
+                    controls.bindings[name] = KeyBinding(binding).also { OptionKeys.rebind(it, "key.keyboard.v") }
+                }
+                chord(KeyCodes.KEY_V)
+                assertEquals(actions, sharedKeyActions)
+
+                chord(KeyCodes.KEY_L)
+                val shortcuts = context.debugShortcuts!!
+                val capture = shortcuts.capture!!
+                shortcuts.profilingFrameStart(System.nanoTime())
+                assertSame(shortcuts.capture, capture)
+                assertEquals(capture.frame, 1)
+                chord(KeyCodes.KEY_L)
+                assertTrue(capture.stopRequested)
+                shortcuts.cancelProfiling()
+                chord(KeyCodes.KEY_F4, overlay = true)
+                assertTrue(queuedSpeech.isEmpty(), queuedSpeech.toString())
+            })
+        } finally {
+            client.stop()
+            ContainerGUIManager.advancedTooltips = tooltips
+            GameOptionsManager.options.improvedTransparency.set(transparency)
         }
     }
 

@@ -29,6 +29,7 @@ import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugShortcuts
 import org.libreblock.gui.rendering.input.key.DebugKeyBindings
 import org.libreblock.gui.rendering.input.key.DefaultKeyBindings
 import org.libreblock.gui.rendering.map.GpuMapTextureBackend
@@ -226,6 +227,7 @@ object RenderLoader {
         renderer[GUIRenderer]?.initPlay()
         input.initPlay()
         DebugKeyBindings.registerPlay(this)
+        debugShortcuts?.registerPlay()
         textures.static.load(null)
         textures.static.upload(null)
         renderer[GUIRenderer]?.postInitPlay()
@@ -234,6 +236,7 @@ object RenderLoader {
     /** Every step runs, also for a session whose preparation stopped half way; the first error is thrown, later ones are suppressed in it. */
     fun RenderContext.unloadPlay() {
         val cleanup = Cleanup()
+        if (session != null) debugShortcuts?.cancelProfiling()
         cleanup.step { renderer[GUIRenderer]?.unloadPlay() }
         cleanup.step { clearFirstPerson() }
         cleanup.step { cameraOrNull?.unload() }
@@ -257,7 +260,6 @@ object RenderLoader {
         cleanup.step { textures.static.unloadSession() }
         cleanup.step { textures.atlases = null }
         // the context outlives its sessions: what still references the session would keep its whole world alive on the menus
-        debugShortcuts = null
         this::camera.forceSet(unsafeNull())
         this::skeletal.forceSet(unsafeNull())
         cleanup.finish()
@@ -299,6 +301,7 @@ object RenderLoader {
         input.init()
         DefaultKeyBindings.register(this)
         DebugKeyBindings.register(this)
+        debugShortcuts = DebugShortcuts(this).also { it.register() }
         window::size.observeRendering(this, true) { system.viewport = it }
 
         latch.dec() // initial count from rendering

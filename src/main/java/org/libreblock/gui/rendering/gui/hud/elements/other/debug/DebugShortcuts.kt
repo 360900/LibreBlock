@@ -66,7 +66,7 @@ import java.nio.file.Path
 import java.time.LocalDateTime
 import kotlin.math.ceil
 
-/** Hold-to-crash timer of spec ui/debug-overlay, Behavior 6.3, timed per other/gaps-9 statement 10. */
+/** Times the debug crash hold and its countdown reports. */
 class DebugCrashHold {
     private var start = 0L
     private var last = 0L
@@ -156,7 +156,7 @@ class DebugCrash(private val input: InputManager, private val clock: () -> Long 
     }
 }
 
-/** Rebound modifier vs overlay toggle key semantics of spec ui/debug-overlay, Behavior 6.1 and 6.2. */
+/** Handles the overlay toggle when it shares the debug modifier's key or has a key of its own. */
 class DebugOverlayToggle(
     var modifierKey: KeyCodes? = KeyCodes.KEY_F3,
     var toggleKey: KeyCodes? = KeyCodes.KEY_F3,
@@ -198,7 +198,6 @@ class DebugShortcuts(
     private val cpuTicks: () -> Array<LongArray> = { PROCESSOR.processorCpuLoadTicks },
     private val wall: () -> Long = System::currentTimeMillis,
 ) {
-    private val session = context.requireSession()
     @Volatile var capture: ProfilingCapture? = null
         private set
     val profiling get() = capture != null
@@ -206,25 +205,28 @@ class DebugShortcuts(
     private var cpuLoad = DoubleArray(0)
     private var cpuRead = 0L
     private var profilingSources: List<ProfilingSources.Source> = emptyList()
+    private var profilingInWorld = false
 
     /** Registers the debug chords. The environment attribute options chord belongs to development builds only, so F3 + 5 is not handled at all. */
     fun register() {
-        chord("debug_copy_location", KeyCodes.KEY_C, condition = { !blocked() }) {
-            if (blocked()) return@chord
-            val physics = session.player.physics
-            val position = physics.position
-            SystemUtil.api?.setClipboard(DebugFormat.copyLocation(session.world.name.toString(), position.x, position.y, position.z, physics.rotation.yaw, physics.rotation.pitch))
-            feedback("debug.copy_location.message")
+        chord("clear_chunk_cache", KeyCodes.KEY_A) {
+            if (context.session != null) context.renderer[ChunkRenderer]?.let {
+                it.world.biomes.clearTints()
+                it.sections.requestReset()
+            }
+            feedback("debug.reload_chunks.message")
         }
+        chord("debug_clear_chat", KeyCodes.KEY_D) { context.renderer[GUIRenderer]?.hud?.get(ChatElement)?.layout?.clear() }
         chord("debug_advanced_tooltips", KeyCodes.KEY_H) {
             ContainerGUIManager.advancedTooltips = !ContainerGUIManager.advancedTooltips
             feedback(if (ContainerGUIManager.advancedTooltips) "debug.advanced_tooltips.on" else "debug.advanced_tooltips.off")
         }
         chord("debug_inspect", KeyCodes.KEY_I) { inspect() }
-        chord(PROFILING.path, KeyCodes.KEY_L) { toggleProfiling() }
         chord("debug_spectate", KeyCodes.KEY_N) {
-            if (session.player.permissionLevel < GameModeSwitcherScreen.GAME_MASTER) return@chord feedback("debug.creative_spectator.error")
-            session.connection.send(ChangeGameModeC2SP(DebugActions.spectatorSwitch(session.player.localGamemode, session.player.previousGamemode)))
+            val session = context.session ?: return@chord
+            val player = session.player
+            if (player.permissionLevel < GameModeSwitcherScreen.GAME_MASTER) return@chord feedback("debug.creative_spectator.error")
+            session.connection.send(ChangeGameModeC2SP(DebugActions.spectatorSwitch(player.localGamemode, player.previousGamemode)))
         }
         chord("debug_focus_pause", KeyCodes.KEY_P) {
             val controls = context.environment.profiles.controls
@@ -238,12 +240,12 @@ class DebugShortcuts(
             feedback("debug.reload_resourcepacks.message")
             PackService.reload(manual = true)
         }
-        chord("debug_capture_frustum", KeyCodes.KEY_U) {
-            val frustum = context.camera.frustum
-            if (context.input.isKeyDown(ModifierKeys.SHIFT)) frustum.clearCapture() else frustum.capture()
-        }
+        chord(PROFILING.path, KeyCodes.KEY_L) { toggleProfiling() }
         chord("debug_version", KeyCodes.KEY_V) {
-            with(DebugKeyBindings) { session.debugVersion(listOf("${RunConfiguration.APPLICATION_NAME} ${session.version.name} (protocol ${session.version.protocolId})")) }
+            val session = context.session ?: return@chord
+            val version = session.version
+            val line = "${RunConfiguration.APPLICATION_NAME} ${version.name} (protocol ${version.protocolId})"
+            with(DebugKeyBindings) { session.debugVersion(listOf(line)) }
         }
         chord("debug_oit", KeyCodes.KEY_X) {
             val option = GameOptionsManager.options.improvedTransparency
@@ -251,15 +253,31 @@ class DebugShortcuts(
             GameOptionsManager.save()
             feedback(if (option.value) "debug.improvedTransparency.on" else "debug.improvedTransparency.off")
         }
+    }
+
+    fun registerPlay() {
+        val session = context.requireSession()
+        chord("debug_copy_location", KeyCodes.KEY_C, condition = { !blocked() }) {
+            if (blocked()) return@chord
+            val physics = session.player.physics
+            val position = physics.position
+            SystemUtil.api?.setClipboard(DebugFormat.copyLocation(session.world.name.toString(), position.x, position.y, position.z, physics.rotation.yaw, physics.rotation.pitch))
+            feedback("debug.copy_location.message")
+        }
         chord(GameModeSwitcherScreen.SWITCH.path, KeyCodes.KEY_F4, condition = { context.renderer[GUIRenderer]?.gui?.elementOrder?.isEmpty() == true }) {
             val renderer = context.renderer[GUIRenderer] ?: return@chord
             if (renderer.gui.elementOrder.isNotEmpty()) return@chord
             if (session.player.permissionLevel < GameModeSwitcherScreen.GAME_MASTER) return@chord feedback("debug.gamemodes.error")
             renderer.gui.push(GameModeSwitcherScreen(renderer))
         }
+        chord("debug_capture_frustum", KeyCodes.KEY_U) {
+            val frustum = context.camera.frustum
+            if (context.input.isKeyDown(ModifierKeys.SHIFT)) frustum.clearCapture() else frustum.capture()
+        }
     }
 
     private fun inspect() {
+        val session = context.session ?: return
         if (blocked()) return
         val target = session.camera.target.target ?: return
         val shift = context.input.isKeyDown(ModifierKeys.SHIFT)
@@ -273,7 +291,7 @@ class DebugShortcuts(
                     val tx = session.debugSubscriber.registerTagQuery { nbt ->
                         val tag = (nbt as? Map<*, *>)?.let { DebugFormat.tagText(it) }
                         SystemUtil.api?.setClipboard(DebugFormat.setblockCommand(pos.x, pos.y, pos.z, id, props, tag))
-                        feedback("debug.inspect.server.block")
+                        with(DebugKeyBindings) { session.debugFeedback("debug.inspect.server.block") }
                     }
                     session.connection.send(BlockNbtC2SP(tx, pos))
                 } else {
@@ -294,7 +312,7 @@ class DebugShortcuts(
                         val stripped = (nbt as? Map<String, Any?>)?.let { DebugFormat.stripEntityNbt(it) }
                         val tag = stripped?.takeIf { it.isNotEmpty() }?.let { DebugFormat.tagText(it) }
                         SystemUtil.api?.setClipboard(DebugFormat.summonCommand(id, pos.x, pos.y, pos.z, tag))
-                        feedback("debug.inspect.server.entity")
+                        with(DebugKeyBindings) { session.debugFeedback("debug.inspect.server.entity") }
                     }
                     session.connection.send(EntityNbtC2SP(tx, entityId))
                 } else {
@@ -305,8 +323,8 @@ class DebugShortcuts(
         }
     }
 
-    /** Spec other/gaps-9 statement 30: a press while a capture runs asks it to stop at the end of the frame. */
-    private fun toggleProfiling() {
+    /** Starts a profiling capture, or requests that the active capture stop at the end of the frame. */
+    fun toggleProfiling() {
         capture?.let { it.stopRequested = true; return }
         val report = CrashReport("Profiling", Throwable())
         CrashSystemDetails.fill(report.system)
@@ -322,29 +340,35 @@ class DebugShortcuts(
         cpuBaseline = cpuTicks()
         cpuLoad = DoubleArray(0)
         cpuRead = Long.MIN_VALUE
+        profilingInWorld = context.session != null
         this.capture = capture
         feedback("debug.profiling.start", PROFILING_DURATION_MS / 1000, KeyDisplayNames.of(context, BindingsManager.DEBUG_MODIFIER), KeyDisplayNames.of(context, context.input.bindings.key(PROFILING) ?: KeyCodes.UNKNOWN))
     }
 
-    /** Statements 31 and 33: a new frame, or a cancel once the level is gone. */
+    /** Starts a frame, or cancels a capture started in a world once the level is gone. */
     fun profilingFrameStart(now: Long) {
         val capture = capture ?: return
-        if (context.session !== session || !session.world.loaded) {
-            this.capture = null
-            profilingSources = emptyList()
+        if (profilingInWorld && context.session?.world?.loaded != true) {
+            cancelProfiling()
             return
         }
         capture.startFrame(now)
+    }
+
+    fun cancelProfiling() {
+        capture = null
+        profilingSources = emptyList()
+        profilingInWorld = false
     }
 
     /** The samplers read while the frame's render data is extracted. */
     fun profilingExtract() {
         val capture = capture ?: return
         val renderer = context.renderer[ChunkRenderer]
-        if (renderer != null) {
+        if (context.session != null && renderer != null) {
             capture.sample("totalChunks", ProfilingCapture.CHUNK_RENDERING, renderer.loaded.sections.toDouble())
             capture.sample("renderedChunks", ProfilingCapture.CHUNK_RENDERING, renderer.meshes.meshes.maxOf { it.size }.toDouble())
-            capture.sample("lastViewDistance", ProfilingCapture.CHUNK_RENDERING, session.world.view.viewDistance.toDouble())
+            capture.sample("lastViewDistance", ProfilingCapture.CHUNK_RENDERING, renderer.world.view.viewDistance.toDouble())
             capture.sample("freeBufferCount", ProfilingCapture.CHUNK_DISPATCHING, renderer.sections.freeWorkers.toDouble())
             capture.sample("compileQueueSize", ProfilingCapture.CHUNK_DISPATCHING, renderer.sections.queue.size.toDouble())
         }
@@ -382,23 +406,25 @@ class DebugShortcuts(
         capture.sample(HEAP, ProfilingCapture.JVM, ((runtime.totalMemory() - runtime.freeMemory()) / 1048576.0f).toDouble())
         for (source in profilingSources) source.sample()?.let { capture.sample(source.column, source.category, it.toDouble()) }
         if (!capture.endFrame(now, segment)) return
-        this.capture = null
-        profilingSources = emptyList()
+        cancelProfiling()
         stopProfiling(capture, now)
     }
 
-    /** Statements 34 and 36. */
+    /** Queues the stop feedback and saves the capture archive on an IO worker. */
     private fun stopProfiling(capture: ProfilingCapture, now: Long) {
+        val session = context.session
         val nanos = now - capture.start
-        context.queue += { feedback("commands.debug.stopped", *ProfilingCapture.stopped(nanos, capture.frame)) }
-        val manager = SingleplayerSessions.manager(session)
-        val level = ProfilingCapture.level(manager?.worldName, session.server?.name)
+        context.queue += { if (context.session === session) feedback("commands.debug.stopped", *ProfilingCapture.stopped(nanos, capture.frame)) }
+        val manager = session?.let(SingleplayerSessions::manager)
+        val level = ProfilingCapture.level(manager?.worldName, session?.server?.name)
         val time = LocalDateTime.now()
         DefaultIOPool += ThreadPoolRunnable(forcePool = true) {
             try {
                 val archive = ProfilingCapture.write(Path.of(ProfilingCapture.FOLDER), { exists -> ProfilingCapture.archiveName(time, level, ProfilingCapture.VERSION, exists) }, capture.entries(nanos))
                 val shown = Path.of(ProfilingCapture.FOLDER, archive.name).toString()
-                context.queue += { feedback("debug.profiling.stop", TextComponent(shown).underline().clickEvent(OpenFileClickEvent(archive.parentFile.absolutePath))) }
+                context.queue += {
+                    if (context.session === session) feedback("debug.profiling.stop", TextComponent(shown).underline().clickEvent(OpenFileClickEvent(archive.parentFile.absolutePath)))
+                }
             } catch (error: ProfilingCapture.ArchiveFailure) {
                 if (manager == null) profilingFailed(error.cause ?: error)
             } catch (error: Exception) {
@@ -431,10 +457,13 @@ class DebugShortcuts(
         }
     }
 
-    /** A chat line with the bold `debug.prefix`, yellow for feedback and red for warnings (ui/controls statement 60). */
-    private fun feedback(key: String, vararg data: Any?, warning: Boolean = false) = with(DebugKeyBindings) { session.debugFeedback(key, warning, *data) }
+    private fun feedback(key: String, vararg data: Any?, warning: Boolean = false) {
+        val session = context.session ?: return
+        with(DebugKeyBindings) { session.debugFeedback(key, warning, *data) }
+    }
 
     private fun message(text: Any, warning: Boolean = false) {
+        val session = context.session ?: return
         session.chat.client(DebugChatMessage(ChatComponent.of(text, translator = session.languageView), warning))
     }
 

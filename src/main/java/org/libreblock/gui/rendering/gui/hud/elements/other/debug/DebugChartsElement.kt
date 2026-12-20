@@ -24,7 +24,6 @@ import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
-import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.LayoutedElement
@@ -36,8 +35,6 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
-import org.libreblock.gui.rendering.system.window.KeyChangeTypes
-import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.packets.c2s.play.PingC2SP
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.util.Initializable
@@ -51,7 +48,7 @@ class DebugChartsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layou
     val toggles = HudSpec.ChartToggles()
     var profilerPath = "root"
         private set
-    private var lastChildren: List<HudSpec.ProfilerChild> = emptyList()
+    private var drawnSnapshot: Map<String, Long> = emptyMap()
 
     override val layoutOffset: Vec2f get() = Vec2f.EMPTY
 
@@ -60,14 +57,14 @@ class DebugChartsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layou
         register(BindingsManager.DEBUG_CHART_FPS, KeyCodes.KEY_2) { toggles.press(HudSpec.Chart.FPS, overlayShown) }
         register(BindingsManager.DEBUG_CHART_NETWORK, KeyCodes.KEY_3) { toggles.press(HudSpec.Chart.NETWORK, overlayShown) }
         register(BindingsManager.DEBUG_LIGHTMAP, KeyCodes.KEY_4) { context.debug.toggleLightmap(); false }
-        context.events.listen<KeyInputEvent> { event ->
-            if (event.change != KeyChangeTypes.PRESS) return@listen
-            if (!overlayShown || !toggles.profiler) return@listen
-            if (context.input.isDebugModifierDown()) return@listen
-            val digit = digit(event.code) ?: return@listen
-            profilerPath = HudSpec.profilerNavigate(profilerPath, digit, lastChildren)
-            cacheUpToDate = false
-        }
+    }
+
+    internal fun navigate(code: KeyCodes) {
+        val digit = digit(code) ?: return
+        if (drawnSnapshot.isEmpty() || !pieShown) return
+        val children = HudSpec.profilerNode(drawnSnapshot, profilerPath).children
+        profilerPath = HudSpec.profilerNavigate(profilerPath, digit, children)
+        cacheUpToDate = false
     }
 
     private fun register(name: ResourceLocation, key: KeyCodes, press: () -> Boolean) {
@@ -92,7 +89,7 @@ class DebugChartsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layou
      */
     fun updateProfiler(drawn: Boolean) {
         val active = drawn && pieShown && !context.heavyThrottled
-        if (!active) lastChildren = emptyList()
+        if (!active) drawnSnapshot = emptyMap()
         context.profilerPieActive = active
     }
 
@@ -182,9 +179,10 @@ class DebugChartsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layou
     }
 
     private fun profilerPie(canvas: HudCanvas) {
-        val snapshot = context.profilerSnapshot.ifEmpty { lastChildren = emptyList(); return }
+        val snapshot = context.profilerSnapshot
+        drawnSnapshot = snapshot
+        if (snapshot.isEmpty()) return
         val node = HudSpec.profilerNode(snapshot, profilerPath)
-        lastChildren = node.children
         val globalText = HudSpec.profilerPercent(node.header)
         val globalComponent = text(globalText)
         val prefixWidth = canvas.width(text("[0] "))

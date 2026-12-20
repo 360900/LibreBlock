@@ -326,7 +326,14 @@ class BindingsManager(
             }
         }
         
-        for ((name, state) in bindings) {
+        val entries = bindings.entries
+        // Shared F3 keys run every matching action in table order.
+        val dispatch = if (satisfiedBindings.keys.count { it in DEBUG_COMBINATION_ORDER } > 1) {
+            entries.sortedBy { (name, _) ->
+                if (name in satisfiedBindings) DEBUG_COMBINATION_ORDER[name] ?: Int.MAX_VALUE else Int.MAX_VALUE
+            }
+        } else entries
+        for ((name, state) in dispatch) {
             if (only != null && name !in only || name in except) continue
             if (handler != null && !state.binding.ignoreConsumer) {
                 continue
@@ -458,8 +465,9 @@ class BindingsManager(
     /** The key of [name]: from its registered binding, else the key the options file sets for a binding the client lists without handling. */
     fun boundKey(name: ResourceLocation): KeyCodes? {
         if (name in bindings) return key(name)
-        val option = GameOptionsManager.options.keys[OptionKeys.id(name) ?: return null] ?: return null
-        return InputKey.parse(option.value).toCode()
+        val options = GameOptionsManager.options
+        val option = options.keys[OptionKeys.id(name) ?: return null] ?: return null
+        return InputKey.parse(options.keyForBinding(option)).toCode()
     }
 
     /** Sets the toggle-capable bindings up without marking them for restore. */
@@ -484,6 +492,12 @@ class BindingsManager(
         val SPECTATOR_OUTLINES = libreblock("spectator_outlines")
         val REPEAT_RECIPE_OR_TRADE = libreblock("repeat_recipe_or_trade")
         val NARRATOR = libreblock("narrator")
+
+        // The options table lists the combinations in their action order; the crash hold is checked separately.
+        private val DEBUG_COMBINATION_ORDER = OptionKeys.BINDINGS.entries
+            .filter { (id, name) -> id.startsWith("key.debug.") && name != DEBUG_OVERLAY && name != DEBUG_MODIFIER && name != DEBUG_CRASH }
+            .mapIndexed { index, (_, name) -> name to index }
+            .toMap()
 
         /** Matched by the key the keyboard layout puts on the physical key while at their default */
         private val LAYOUT_BINDINGS = setOf(NARRATOR)

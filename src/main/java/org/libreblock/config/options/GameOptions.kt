@@ -33,6 +33,8 @@ class GameOptions(
     windows: Boolean = PlatformInfo.OS == OSTypes.WINDOWS,
 ) {
     private val ordered = ArrayList<GameOption<*>>()
+    /** Values the active lookup keeps for bindings read before an abort. */
+    private var keysBeforeAbortedLoad = emptyMap<String, String>()
     var applyingPreset = false
         private set
 
@@ -182,6 +184,13 @@ class GameOptions(
 
     operator fun get(key: String) = ordered.find { it.key == key }
 
+    internal fun keyForBinding(option: KeyOption) = keysBeforeAbortedLoad[option.id] ?: option.value
+
+    internal fun setBinding(id: String, name: String) {
+        keysBeforeAbortedLoad = keysBeforeAbortedLoad - id
+        keys[id]?.set(name)
+    }
+
     internal fun changed(option: GameOption<*>) {
         if (option.presetControlled && !applyingPreset) graphicsPreset.value = CUSTOM
         onChange(option)
@@ -216,7 +225,7 @@ class GameOptions(
         }
     }
 
-    /** Reads `options.txt` lines; returns false when a JSON syntax error aborted the rest of the load. */
+    /** Reads `options.txt` lines; returns false when loading aborts. */
     fun load(lines: List<String>): Boolean {
         val raw = LinkedHashMap<String, String>()
         for (line in lines) {
@@ -233,12 +242,16 @@ class GameOptions(
             Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Failed to upgrade options: $exception" }
             return false
         }
+        val previousKeys = keys.mapValues { (_, option) -> keyForBinding(option) }
         try {
             for (option in ordered) option.read(raw[option.key] ?: continue)
-        } catch (exception: OptionsSyntaxException) {
+        } catch (exception: Exception) {
+            if (exception !is OptionsSyntaxException && exception !is IndexOutOfBoundsException) throw exception
+            keysBeforeAbortedLoad = previousKeys.filter { (id, name) -> keys.getValue(id).value != name }
             Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Failed to load options: ${exception.message}" }
             return false
         }
+        keysBeforeAbortedLoad = emptyMap()
         return true
     }
 

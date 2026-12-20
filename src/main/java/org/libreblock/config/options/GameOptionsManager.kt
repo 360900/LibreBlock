@@ -357,8 +357,9 @@ object GameOptionsManager : ObserverOwner {
     fun syncKey(name: ResourceLocation, binding: KeyBinding): Boolean {
         if (!enabled) return false
         val option = options.keys[OptionKeys.id(name) ?: return false] ?: return false
-        if (option.value != option.initial) return OptionKeys.rebind(binding, option.value)
-        option.set(OptionKeys.name(binding))
+        val key = options.keyForBinding(option)
+        if (key != option.initial) return OptionKeys.rebind(binding, key)
+        if (key == option.value) option.set(OptionKeys.name(binding))
         return false
     }
 

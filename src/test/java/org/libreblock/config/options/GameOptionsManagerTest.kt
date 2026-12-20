@@ -23,6 +23,9 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.libreblock.assets.pack.PackOptions
 import org.libreblock.assets.pack.PackRepository
+import org.libreblock.config.key.KeyActions
+import org.libreblock.config.key.KeyBinding
+import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.storage.ProfileStorage
 import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.config.profile.profiles.account.AccountProfile
@@ -58,6 +61,26 @@ class GameOptionsManagerTest {
     private fun attach(vararg lines: String) = GameOptions(maxHeap = 2_000_000_000L, locale = Locale.ENGLISH, windows = false).also {
         it.load(listOf("version:5136", *lines))
         GameOptionsManager.attach(profiles, it)
+    }
+
+    @Test
+    fun `aborting the options read leaves the active key lookup alone`() {
+        val enabled = GameOptionsManager.enabled
+        try {
+            GameOptionsManager.enabled = true
+            val options = attach("key_key.forward:key.keyboard.d", "key_key.jump:key.keyboard")
+            val forward = OptionKeys.BINDINGS.getValue("key.forward")
+            val binding = KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_W))
+            assertFalse(GameOptionsManager.syncKey(forward, binding))
+            assertEquals("key.keyboard.w", OptionKeys.name(binding))
+            assertEquals("key.keyboard.d", options.keys.getValue("key.forward").value)
+
+            assertTrue(options.load(listOf("version:5136", "key_key.forward:key.keyboardX7")))
+            assertTrue(GameOptionsManager.syncKey(forward, binding))
+            assertEquals("key.keyboard.d", OptionKeys.name(binding))
+        } finally {
+            GameOptionsManager.enabled = enabled
+        }
     }
 
     @AfterEach

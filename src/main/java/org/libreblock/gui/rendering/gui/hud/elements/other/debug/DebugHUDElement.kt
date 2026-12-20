@@ -18,7 +18,6 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.camera.target.targets.EntityTarget
 import org.libreblock.config.key.KeyActions
-import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.registries.blocks.flags.FluidContent
 import org.libreblock.data.registries.blocks.registry.codec.BlockStateDataCodec
@@ -57,26 +56,19 @@ import org.libreblock.protocol.network.session.play.channel.vanila.BrandHandler.
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.terminal.RunConfiguration
-import org.libreblock.util.Initializable
 import org.libreblock.util.SystemInformation
 import java.lang.management.ManagementFactory
 import java.lang.management.MemoryUsage
 
 /** The debug overlay of spec ui/debug-overlay, Behavior 1 to 4. */
-class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, Initializable {
+class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement {
     private val session = context.requireSession()
     private val debug = context.debug
     private val allocation = AllocationRate()
-    private val shortcuts = DebugShortcuts(context)
     private var entries: List<ResourceLocation> = emptyList()
     private var previousLeft: List<DebugGroups> = emptyList()
     private var previousRight: List<DebugGroups> = emptyList()
     override val layoutOffset: Vec2f = Vec2f.EMPTY
-
-    override fun postInit() {
-        context.debugShortcuts = shortcuts
-        shortcuts.register()
-    }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val entries = debug.enabled()

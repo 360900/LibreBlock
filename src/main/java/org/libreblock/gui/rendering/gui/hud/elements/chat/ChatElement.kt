@@ -235,10 +235,6 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
 
         context.input.bindings.register(libreblock("open_chat"), KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_T))) { open(false) }
         context.input.bindings.register(libreblock("open_command_chat"), KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_SLASH))) { open(true) }
-        context.input.bindings.register(libreblock("debug_clear_chat"), KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_D))) {
-            if (!context.input.debugCrash.suppressing()) clear(false)
-        }
-
         internal.postInit()
     }
 
@@ -472,9 +468,10 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
 
     override fun narratables() = emptyList<NarratableEntry>()
 
-    /** Screen narration (statement 29, ui/narration 51): the title, the usage and, while the input is not empty, the message one level deeper. */
+    /** Screen narration: the title, the usage with the restricted prompt when shown and, while the input is not empty, the message one level deeper. */
     override fun narrateTitle(output: NarrationOutput) {
-        val usage = translate("chat_screen.usage").plain
+        val prompt = restricted?.let { ChatLayout.restrictedPrompt(chatProfile.chatMode) }?.let { translate("$it.narration").plain }
+        val usage = translate("chat_screen.usage").plain.let { if (prompt == null) it else WidgetNarration.join(it, prompt) }
         WidgetNarration.chatScreen(output, narrationTitle, usage, input.value.takeIf { it.isNotEmpty() }?.let { translate("chat_screen.message", null, it).plain })
     }
 
@@ -639,8 +636,8 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
             KeyCodes.KEY_ENTER, KeyCodes.KEY_KP_ENTER -> submit()
             KeyCodes.KEY_PAGE_UP -> scroll(ChatLayout.pageStep(linesPerPage))
             KeyCodes.KEY_PAGE_DOWN -> scroll(-ChatLayout.pageStep(linesPerPage))
-            KeyCodes.KEY_UP -> history.move(-1, input.value)?.let { setInput(it, auto = false) }
-            KeyCodes.KEY_DOWN -> history.move(1, input.value)?.let { setInput(it, auto = false) }
+            KeyCodes.KEY_UP -> history.move(-1, input.value)?.let { setInput(it, auto = history.position == history.entries.size) }
+            KeyCodes.KEY_DOWN -> history.move(1, input.value)?.let { setInput(it, auto = history.position == history.entries.size) }
             else -> return super<AbstractLayout>.onKey(key, type)
         }
         return true
@@ -830,6 +827,17 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         fun open(guiRenderer: GUIRenderer, text: String) {
             guiRenderer.gui.open(ChatElement)
             guiRenderer.gui[ChatElement].layout.setInput(text, auto = START)
+        }
+
+        /**
+         * Opens the chat in command mode and inserts [command] at the cursor, after the `/` or a restored command draft.
+         * A chat that is still open (also covered by another screen or kept for after one) has its input replaced by the command instead.
+         */
+        fun suggest(guiRenderer: GUIRenderer, command: String) {
+            val chat = guiRenderer.gui[ChatElement].layout
+            if (chat.active) return open(guiRenderer, "/$command")
+            chat.open(true)
+            chat.insert(command)
         }
 
         fun visibility(mode: ChatModes) = when (mode) {
