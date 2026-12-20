@@ -167,6 +167,14 @@ class ServerPackManager(
         }
     }
 
+    /** Runs the scheduled updates now instead of on their tasks, while no activation is pending (its reload finishes it) */
+    fun flush() {
+        while (scheduled && activation == null) {
+            scheduled = false
+            update()
+        }
+    }
+
     fun update() {
         var downloading = false
         val batch = ArrayList<ServerPackEntry>()

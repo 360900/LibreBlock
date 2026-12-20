@@ -332,6 +332,22 @@ class ServerPackManagerTest {
         assertEquals(PromptState.PENDING, manager.promptState)
     }
 
+    @Test
+    fun `leaving with a reload that completes at once deletes the packs before it returns`() {
+        manager = ServerPackManager(downloads, ServerPackReloads(source) { manager.reloadSucceeded() }) { tasks += it }
+        handler = ServerPackHandler(manager, ui)
+        handler.connect({ id, response -> replies += Pair(id, response) }, ServerPackStatus.ENABLED)
+        push(a)
+        replies(a to ACCEPTED, a to DOWNLOADED, a to APPLIED)
+        handler.leave(false)
+        assertEquals(emptyList<Any>(), manager.entries)
+        assertEquals(emptyList<Any>(), source.packs)
+        assertFalse(manager.activationPending)
+        drain()
+        replies()
+        assertEquals(emptyList<Any>(), manager.entries)
+    }
+
 
     @Test
     fun `an old download batch cannot affect a replacement connection`() {

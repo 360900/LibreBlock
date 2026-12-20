@@ -130,6 +130,8 @@ class ServerPackHandler(val manager: ServerPackManager, var ui: ServerPackUi) {
         manager.replies = logOnlyReplies()
         manager.promptState = PromptState.PENDING
         manager.update()
+        // A reload that already finished scheduled the update deleting the unloaded packs: leaving ends with it, not after the next connection bound.
+        manager.flush()
     }
 
     private fun pushAll(requests: List<PackPushRequest>) {

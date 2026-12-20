@@ -107,6 +107,7 @@ import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit.SECONDS
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -2214,10 +2215,18 @@ class ConnectFlowTest {
         TransferS2CP(PlayInByteBuffer(out.toArray(), session)).handle(session)
     }
 
+    /** Waits until the pack thread ran every task queued before and every task those queued in turn (leave, scheduled updates). */
     private fun awaitPacks() {
-        val drained = CountDownLatch(1)
-        PackService.run { drained.countDown() }
-        assertTrue(drained.await(30, SECONDS))
+        val queue = (PackService::class.java.getDeclaredField("executor").apply { isAccessible = true }.get(PackService) as ThreadPoolExecutor).queue
+        do {
+            val drained = CountDownLatch(1)
+            val idle = AtomicBoolean()
+            PackService.run {
+                idle.set(queue.isEmpty())
+                drained.countDown()
+            }
+            assertTrue(drained.await(30, SECONDS))
+        } while (!idle.get())
     }
 
     private fun testPack(folder: Path): Path {
