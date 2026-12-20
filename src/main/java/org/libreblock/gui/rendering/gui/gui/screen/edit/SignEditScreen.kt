@@ -97,6 +97,8 @@ class SignEditScreen(guiRenderer: GUIRenderer, val position: BlockPosition, val 
         return true
     }
 
+    override fun narration() = translate(if (hanging) "hanging_sign.edit" else "sign.edit").plain
+
     override fun drawBackground(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         drawCentered(translate(if (hanging) "hanging_sign.edit" else "sign.edit"), width / 2, (HEADER - 9) / 2, EditScreenSpec.TITLE_COLOR, consumer, options, offset)
         val sprite = EditScreenSprites[guiRenderer, if (hanging) "hanging_sign/$wood" else if (wall) "sign/$wood/wall" else "sign/$wood"] ?: return

@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.container
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.mat.mat4.f.Mat4f
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.gui.narrator.NarratableEntry
 import org.libreblock.gui.narrator.WidgetNarration
@@ -53,10 +54,13 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips.colored
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips.tr
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.GlyphWidths
 import org.libreblock.gui.rendering.map.GuiMapDrawer
 import org.libreblock.gui.rendering.models.item.special.SpecialItemModels
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -216,6 +220,8 @@ class AnvilScreen(gui: GUIRenderer, container: AnvilMenu) : ContainerScreen<Anvi
             AnvilField.Press.NONE -> false
         }
     }
+
+    override val textFieldFocused get() = field.focused && field.editable
 
     override fun onTextFieldKey(key: KeyCodes, repeat: Boolean, mods: ContainerInput.Modifiers): Boolean {
         if (!field.focused || !field.editable) return false
@@ -545,19 +551,15 @@ class EnchantmentScreen(gui: GUIRenderer, container: EnchantmentMenu) : Containe
         }
     }
 
-    /** The book inside (14, 14) to (52, 45) (gaps-10 statements 2 to 7), placed by [bookMatrix] and clipped to that rectangle. */
+    /** The book inside (14, 14) to (52, 45), placed by [bookMatrix], culled, depth tested and clipped to that rectangle. */
     private fun drawBook(canvas: ContainerSprites.Canvas) {
         val p = bookPartial(session.world.runsNormally, session.world.environment.partial)
         val open = previousOpen + p * (bookOpen - previousOpen)
         val flip = previousFlip + p * (bookFlip - previousFlip)
-        val poses = BlockEntityRenderLogic.bookPoses(bookOpenness(open), pageFlip(flip, 0.25f), pageFlip(flip, 0.75f))
         val textures = context.textures.static
-        val quads = CodeModelEmitter.quads(BlockEntityModels.BOOK, MMat4f().unsafe, poses).mapNotNull { quad ->
-            val texture = textures[quad.texture]?.takeIf { it.state == TextureStates.LOADED } ?: return@mapNotNull null
-            val uv = PackedUVArray().apply { for (vertex in 0 until 4) this[vertex] = texture.transformUV(quad.uvs[vertex * 2], quad.uvs[vertex * 2 + 1]) }
-            EntityPortrait.Quad(quad.positions, uv, texture, -1)
-        }
-        drawPortrait(canvas, quads, bookMatrix(open, left + BOOK_X, top + BOOK_Y), BOOK_X, BOOK_Y, BOOK_X + BOOK_WIDTH, BOOK_Y + BOOK_HEIGHT)
+        val quads = bookQuads(open, flip) { file -> textures[file]?.takeIf { it.state == TextureStates.LOADED } }
+        val hud = canvas.hud
+        drawBookQuads(quads, open, left, top, hud.offset, hud.scale, hud.consumer, hud.options)
     }
 
     override fun drawExtraTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int): Boolean {
@@ -641,12 +643,29 @@ class EnchantmentScreen(gui: GUIRenderer, container: EnchantmentMenu) : Containe
             rotateX(180.0f)
         }.unsafe
 
+        /** The book model's quads at open amount [open] and flip [flip], each with its texture from [texture], none without one. */
+        fun bookQuads(open: Float, flip: Float, texture: (ResourceLocation) -> ShaderTexture?): List<EntityPortrait.Quad> {
+            val poses = BlockEntityRenderLogic.bookPoses(bookOpenness(open), pageFlip(flip, 0.25f), pageFlip(flip, 0.75f))
+            return CodeModelEmitter.quads(BlockEntityModels.BOOK, MMat4f().unsafe, poses).mapNotNull { quad ->
+                val shader = texture(quad.texture) ?: return@mapNotNull null
+                val uv = PackedUVArray().apply { for (vertex in 0 until 4) this[vertex] = shader.transformUV(quad.uvs[vertex * 2], quad.uvs[vertex * 2 + 1]) }
+                EntityPortrait.Quad(quad.positions, uv, shader, -1)
+            }
+        }
+
+        /** Draws the book [quads] at open amount [open] for the image at ([left], [top]), GUI pixels mapped by [offset] and [scale]. */
+        fun drawBookQuads(quads: List<EntityPortrait.Quad>, open: Float, left: Int, top: Int, offset: Vec2f, scale: Float, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+            val x0 = left + BOOK_X
+            val y0 = top + BOOK_Y
+            GuiPortrait.draw(quads, bookMatrix(open, x0, y0), x0, y0, x0 + BOOK_WIDTH, y0 + BOOK_HEIGHT, offset, scale, consumer, options, depthTested = true)
+        }
+
         /** The off-screen target of the book in pixels at GUI scale [scale] (gaps-10 statement 7). */
         fun bookTarget(scale: Int) = Pair(BOOK_WIDTH * scale, BOOK_HEIGHT * scale)
 
         /** The Tab stops (Keyboard Tab order): the option list (rank 7, its first active option), then the slot groups. */
         fun tabStops(order: TabOrder, menu: EnchantmentMenu) {
-            order.add(OPTIONS_STOP, 7) { (0 until 3).firstOrNull { menu.active(it) }?.let { OptionFocus(it) } }
+            order.add(OPTIONS_STOP, 7, member = { it is OptionFocus }) { (0 until 3).firstOrNull { menu.active(it) }?.let { OptionFocus(it) } }
             order.addSlots(menu)
         }
 
@@ -822,6 +841,9 @@ class ListScroll(val list: ContainerFormulas.ScrollList, private val remember: B
     }
 }
 
+/** The first of [count] buttons in [columns] columns and rows of [rowHeight] pixels that a list scrolled by [amount] draws. */
+private fun firstVisible(amount: Double, rowHeight: Int, columns: Int, count: Int) = minOf(amount.toInt() / rowHeight * columns, count - 1).coerceAtLeast(0)
+
 /** loom: 4x4 pattern scroll list with remembered scroll, empty icons and 6-layer error (Animated widgets, Loom). */
 class LoomScreen(gui: GUIRenderer, container: LoomMenu) : ContainerScreen<LoomMenu>(gui, container) {
     override val titleY get() = 4
@@ -834,7 +856,7 @@ class LoomScreen(gui: GUIRenderer, container: LoomMenu) : ContainerScreen<LoomMe
     private val contentHeight get() = if (showButtons) ((container.selectable.size + 3) / 4) * 14 else 0
 
     override fun addExtraTabStops() {
-        tabOrder.add(LIST_STOP, 7) { if (showButtons) PatternFocus(0) else null }
+        tabOrder.add(LIST_STOP, 7, member = { it is PatternFocus }) { if (showButtons) PatternFocus(firstVisible(scrollAmount, 14, 4, container.selectable.size)) else null }
     }
 
     private fun syncInputs() {
@@ -1004,7 +1026,7 @@ class StonecutterScreen(gui: GUIRenderer, container: StonecutterMenu) : Containe
     private val contentHeight get() = ((recipes.size + 3) / 4) * 18
 
     override fun addExtraTabStops() {
-        tabOrder.add(LIST_STOP, 7) { if (recipes.isNotEmpty()) RecipeFocus(0) else null }
+        tabOrder.add(LIST_STOP, 7, member = { it is RecipeFocus }) { if (recipes.isNotEmpty()) RecipeFocus(firstVisible(scrollAmount, 18, 4, recipes.size)) else null }
     }
 
     private fun syncInput() {
@@ -1222,7 +1244,7 @@ class MerchantScreen(gui: GUIRenderer, container: MerchantMenu) : ContainerScree
 
     override fun rebuildTabOrder() {
         tabOrder.clear()
-        tabStops(tabOrder, container)
+        tabStops(tabOrder, container) { scrollAmount }
     }
 
     private fun syncScroll() {
@@ -1365,9 +1387,9 @@ class MerchantScreen(gui: GUIRenderer, container: MerchantMenu) : ContainerScree
             return language.tr("merchant.title", base, language.tr("merchant.level.${menu.level}"))
         }
 
-        /** The Tab stops (Keyboard Tab order): the trade list (rank 3, its first button), then the slot groups. */
-        fun tabStops(order: TabOrder, menu: MerchantMenu) {
-            order.add(TRADES_STOP, 3) { if (menu.offers.isNotEmpty()) TradeFocus(0) else null }
+        /** The Tab stops (Keyboard Tab order): the trade list (rank 3, its first button drawn at the [scroll] amount), then the slot groups. */
+        fun tabStops(order: TabOrder, menu: MerchantMenu, scroll: () -> Double = { 0.0 }) {
+            order.add(TRADES_STOP, 3, member = { it is TradeFocus }) { if (menu.offers.isNotEmpty()) TradeFocus(firstVisible(scroll(), 20, 1, menu.offers.size)) else null }
             order.addSlots(menu)
         }
 

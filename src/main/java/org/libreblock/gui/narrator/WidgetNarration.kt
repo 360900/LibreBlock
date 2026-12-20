@@ -13,6 +13,8 @@
 
 package org.libreblock.gui.narrator
 
+import de.bixilon.kutil.os.OSTypes
+import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.gui.narrator.NarrationElements.HINT
 import org.libreblock.gui.narrator.NarrationElements.POSITION
 import org.libreblock.gui.narrator.NarrationElements.TITLE
@@ -48,9 +50,9 @@ object WidgetNarration {
         usage(output, enabled, focused, "narration.button.usage.focused", "narration.button.usage.hovered")
     }
 
-    /** Statement 16; statement 17 for icon-only buttons ([icon]), whose title is the name alone. */
-    fun cycle(output: NarrationOutput, cycle: CycleNarration, enabled: Boolean, focused: Boolean, tooltip: String? = null, icon: Boolean = false) {
-        output.add(TITLE, buttonTitle(output, if (icon) cycle.name else output.tr("options.generic_value", cycle.name, cycle.value)))
+    /** A cycle button: "name: value" as title, or the name alone for icon-only buttons ([icon]); a screen may replace the [title]. */
+    fun cycle(output: NarrationOutput, cycle: CycleNarration, enabled: Boolean, focused: Boolean, tooltip: String? = null, icon: Boolean = false, title: String? = null) {
+        output.add(TITLE, title ?: buttonTitle(output, if (icon) cycle.name else output.tr("options.generic_value", cycle.name, cycle.value)))
         tooltip(output, tooltip)
         val next = if (cycle.showsName || icon) output.tr("options.generic_value", cycle.name, cycle.next) else cycle.next
         usage(output, enabled, focused, "narration.cycle_button.usage.focused", "narration.cycle_button.usage.hovered", next)
@@ -138,7 +140,7 @@ object WidgetNarration {
      * Statement 23: [hint] is the tab's extra narration (empty except for loading tabs), replaced by the tooltip narration when present;
      * [bar] names a named bar; [index] counts every tab of the bar in its order.
      */
-    fun tab(output: NarrationOutput, label: String, hint: String, tooltip: String?, index: Int, count: Int, bar: String?, focused: Boolean, mac: Boolean) {
+    fun tab(output: NarrationOutput, label: String, hint: String, tooltip: String?, index: Int, count: Int, bar: String?, focused: Boolean, mac: Boolean = PlatformInfo.OS == OSTypes.MAC) {
         output.add(TITLE, output.tr("gui.narrate.tab", label))
         output.add(HINT, hint)
         tooltip(output, tooltip)

@@ -246,7 +246,7 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val background
         val focusedTab = focusedElement as? TabButton
         val bar = NarratableEntry(tabs, focusedTab != null, hoveredTab != null) { output ->
             val button = WidgetNarration.narratedRow(output.trigger, hoveredTab, tabs[tab.ordinal]) ?: return@NarratableEntry
-            WidgetNarration.tab(output, button.label().plain, "", null, button.tab.ordinal, tabs.size, null, focusedTab != null, false)
+            WidgetNarration.tab(output, button.label().plain, "", null, button.tab.ordinal, tabs.size, null, focusedTab != null)
         }
         return listOf(bar) + placed.filter { it.visible && it.element.canFocus && it.element !is TabButton }.map {
             val element = it.element
@@ -351,7 +351,7 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val background
             canvas.fill(x, TAB_HEIGHT - 2, x + underline, TAB_HEIGHT - 1, color)
         }
 
-        override fun narrate(output: NarrationOutput, focused: Boolean) = WidgetNarration.tab(output, label().plain, "", null, tab.ordinal, Tabs.entries.size, null, focused, false)
+        override fun narrate(output: NarrationOutput, focused: Boolean) = WidgetNarration.tab(output, label().plain, "", null, tab.ordinal, Tabs.entries.size, null, focused)
 
         override fun forceSilentApply() {
             cacheUpToDate = false

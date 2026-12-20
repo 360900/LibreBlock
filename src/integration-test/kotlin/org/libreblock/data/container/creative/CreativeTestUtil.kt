@@ -39,7 +39,6 @@ import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.types.dummy.DummyFontType
 import org.libreblock.gui.rendering.gui.GUIRenderer
-import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.versions.Versions
@@ -117,10 +116,9 @@ object CreativeTestUtil {
     val ItemStack.id get() = item.identifier.path
 }
 
-/** A dummy GUI on [CreativeTabs.SEARCH], restoring the selected tab and last input after the test. */
+/** A dummy GUI on [CreativeTabs.SEARCH], restoring the selected tab after the test. */
 fun PlaySession.withGui(test: GUIRenderer.() -> Unit) {
     val previous = CreativeInventory.selected
-    val keyboard = ContainerGUIManager.lastInputKeyboard
     val context = Rendering(RenderEnvironment.from(this)).context
     context.session = this
     context.window.size = Vec2i(427, 240)
@@ -136,6 +134,5 @@ fun PlaySession.withGui(test: GUIRenderer.() -> Unit) {
         context.system.destroy()
         context.window.destroy()
         CreativeInventory.selected = previous
-        ContainerGUIManager.lastInputKeyboard = keyboard
     }
 }

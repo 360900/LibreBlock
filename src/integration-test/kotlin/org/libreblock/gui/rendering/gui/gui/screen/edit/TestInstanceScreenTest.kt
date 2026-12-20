@@ -15,7 +15,12 @@ package org.libreblock.gui.rendering.gui.gui.screen.edit
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.data.entities.block.sign.SignBlockEntity
+import org.libreblock.data.entities.block.sign.SignSides
+import org.libreblock.data.entities.block.structure.StructureBlockEntity
+import org.libreblock.data.entities.block.test.TestBlockBlockEntity
 import org.libreblock.data.entities.block.test.TestInstanceBlockBlockEntity
+import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.registries.blocks.TestBlocks
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.TextComponent
@@ -35,6 +40,7 @@ import org.libreblock.gui.rendering.gui.widgets.InputType
 import org.libreblock.gui.rendering.gui.widgets.ScrollArea
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil
+import org.libreblock.test.IT
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -54,6 +60,26 @@ class TestInstanceScreenTest {
         val collector = NarrationCollector()
         collector.update(NarrationTriggers.KEYBOARD) { entry.narrate(it.nest()) }
         return collector.collect(true)
+    }
+
+    fun `editor screens narrate their titles`() {
+        val instance = screen()
+        val renderer = instance.guiRenderer
+        val session = renderer.context.requireSession()
+        fun state(name: String) = session.registries.block[minecraft(name)]?.states?.default ?: TestBlocks.TestBlock(minecraft(name)).states.default
+        fun sign(name: String) = SignEditScreen(renderer, BlockPosition(0, 0, 0), SignSides.FRONT, SignBlockEntity(session, BlockPosition(0, 0, 0), IT.REGISTRIES.block["minecraft:$name"]!!.states.default))
+        val screens = mapOf(
+            instance to "block.minecraft.test_instance_block",
+            StructureBlockScreen(renderer, StructureBlockEntity(session, BlockPosition(0, 0, 0), state("structure_block"))) to "block.minecraft.structure_block",
+            TestBlockScreen(renderer, TestBlockBlockEntity(session, BlockPosition(0, 0, 0), state("test_block"))) to "block.minecraft.test_block",
+            sign("oak_sign") to "sign.edit",
+            sign("oak_hanging_sign") to "hanging_sign.edit",
+            BookEditScreen(renderer, Hands.MAIN, listOf("")).signing to "book.sign.title",
+        )
+        for ((screen, key) in screens) {
+            assertTrue(screen.narrationTitle.isNotEmpty(), key)
+            assertEquals(screen.narrationTitle, screen.translate(key).plain)
+        }
     }
 
     /** The status panel is the second of 12 candidates; its title is the current status text, cleared on resize. */

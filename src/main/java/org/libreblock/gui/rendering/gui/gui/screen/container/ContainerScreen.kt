@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.gui.gui.screen.container
 
 import org.libreblock.gui.rendering.gui.widgets.Composition
+import org.libreblock.gui.rendering.gui.widgets.WidgetKeys
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
@@ -83,7 +84,7 @@ abstract class ContainerScreen<C : Container>(
     override val menuBlur get() = false
     override val isInGameInterface get() = true
     val input = ContainerInput(container) { slot, button, mode -> sendClick(slot, button, mode) }
-    val tabOrder = TabOrder()
+    val tabOrder = TabOrder { !bookCovers }
 
     var left = 0
         protected set
@@ -96,8 +97,12 @@ abstract class ContainerScreen<C : Container>(
         protected set
     var hoveredSlot: MenuSlot? = null
         protected set
-    var keyboardInput = false
-        protected set
+
+    /** Whether the last input was the keyboard: the client's input type (ui/widgets "Input model"), which the events this screen gets keep current. */
+    val keyboardInput get() = guiRenderer.widgetInput.inputType.isKeyboard
+
+    /** A visible recipe book on a narrow screen covers the screen: its slots and the toggle are hidden, so they are no Tab stops, candidates or targets. */
+    protected val bookCovers get() = recipeBook?.let { it.visible && screenWidth() < ContainerFormulas.WIDE_SCREEN } == true
 
     protected open val titleX get() = 8
     protected open val titleY get() = 6
@@ -129,7 +134,7 @@ abstract class ContainerScreen<C : Container>(
 
     override var canPop = false
 
-    val focusedSlot: MenuSlot? get() = if (keyboardInput) tabOrder.focused as? MenuSlot else null
+    val focusedSlot: MenuSlot? get() = if (keyboardInput && !bookCovers) tabOrder.focused as? MenuSlot else null
 
     /** Whether active effects are shown beside the screen, hiding HUD effects. */
     open fun hidesHudEffects(): Boolean {
@@ -175,10 +180,7 @@ abstract class ContainerScreen<C : Container>(
             initialized = true
             updateLayout()
             rebuildTabOrder()
-            if (guiRenderer.widgetInput.inputType.isKeyboard) {
-                keyboardInput = true
-                openFocus(tabOrder, true)
-            }
+            if (keyboardInput) openFocus(tabOrder, true)
         }
         cacheUpToDate = false
     }
@@ -633,7 +635,7 @@ abstract class ContainerScreen<C : Container>(
 
     /** Hit-tests the pointer again and leaves a bundle slot no longer under it; returns whether a narrow-screen recipe book covers the slots. */
     private fun refreshHover(): Boolean {
-        val narrowBook = recipeBook?.let { it.visible && screenWidth() < ContainerFormulas.WIDE_SCREEN } == true
+        val narrowBook = bookCovers
         hoveredSlot = if (narrowBook) null else slotAt(mouseX, mouseY)
         updateBundleHover()
         return narrowBook
@@ -657,8 +659,7 @@ abstract class ContainerScreen<C : Container>(
     override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
         mouseX = absolute.x.toDouble()
         mouseY = absolute.y.toDouble()
-        keyboardInput = false
-        ContainerGUIManager.lastInputKeyboard = false
+        guiRenderer.widgetInput.onMouseMove(mouseX, mouseY)
         val narrowBook = refreshHover()
         if (!narrowBook) input.drag(hoveredSlot)
         for (box in editBoxes) box.drag(mouseX)
@@ -673,13 +674,12 @@ abstract class ContainerScreen<C : Container>(
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
         mouseX = position.x.toDouble()
         mouseY = position.y.toDouble()
-        keyboardInput = false
-        ContainerGUIManager.lastInputKeyboard = false
+        guiRenderer.widgetInput.onMouseButton()
         val btn = mapMouseButton(button)
         val mods = modifiers()
         val code = KeyCodes.entries.first { MouseButtons[it] == button }
         val pick = ContainerGUIManager.bound(guiRenderer, ContainerGUIManager.PICK_ITEM, code)
-        var narrowBook = recipeBook?.let { it.visible && screenWidth() < ContainerFormulas.WIDE_SCREEN } == true
+        var narrowBook = bookCovers
         hoveredSlot = if (narrowBook) null else slotAt(mouseX, mouseY)
 
         if (action == MouseActions.PRESS) {
@@ -693,7 +693,7 @@ abstract class ContainerScreen<C : Container>(
             if (book != null) {
                 // A toggle press changes the image position (and narrow state); route the rest of this press with the new layout.
                 updateLayout()
-                narrowBook = book.visible && screenWidth() < ContainerFormulas.WIDE_SCREEN
+                narrowBook = bookCovers
                 hoveredSlot = if (narrowBook) null else slotAt(mouseX, mouseY)
                 if (taken) {
                     cacheUpToDate = false
@@ -740,6 +740,7 @@ abstract class ContainerScreen<C : Container>(
     override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
         mouseX = position.x.toDouble()
         mouseY = position.y.toDouble()
+        guiRenderer.widgetInput.onMouseWheel()
         // The slot under the pointer may have changed since the last frame (a resize or a slot rebuild): hit-test before choosing the bundle.
         updateLayout()
         refreshHover()
@@ -773,6 +774,7 @@ abstract class ContainerScreen<C : Container>(
     }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
+        guiRenderer.widgetInput.onKeyEvent(WidgetKeys.fromKeyCode(key, repeat = type == KeyChangeTypes.REPEAT), true, capturesTextInput)
         recipeBook?.onKeyEvent()
         onKeyEvent()
         val mods = modifiers()
@@ -823,8 +825,6 @@ abstract class ContainerScreen<C : Container>(
             // Tab and arrow navigation; the key still reaches the slot key handling below
             val arrow = key == KeyCodes.KEY_UP || key == KeyCodes.KEY_DOWN || key == KeyCodes.KEY_LEFT || key == KeyCodes.KEY_RIGHT
             if (key == KeyCodes.KEY_TAB || arrow) {
-                keyboardInput = true
-                ContainerGUIManager.lastInputKeyboard = true
                 if (arrow) {
                     moveFocus(key)
                 } else {
@@ -861,6 +861,12 @@ abstract class ContainerScreen<C : Container>(
     }
 
     protected open fun onTextFieldKey(key: KeyCodes, repeat: Boolean, mods: ContainerInput.Modifiers): Boolean = false
+
+    /** Whether a focused text field of the screen itself (not the recipe book's) takes the keys. */
+    protected open val textFieldFocused: Boolean get() = false
+
+    override val capturesTextInput get() = recipeBook?.searchFocused == true || textFieldFocused
+
     protected open fun onScreenKey(key: KeyCodes, repeat: Boolean, mods: ContainerInput.Modifiers): Boolean = false
     protected open fun activateFocusedWidget(): Boolean {
         val book = recipeBook ?: return false

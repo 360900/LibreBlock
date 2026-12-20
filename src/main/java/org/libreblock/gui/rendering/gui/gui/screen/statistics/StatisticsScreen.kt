@@ -35,6 +35,7 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.narrator.NarratableEntry
 import org.libreblock.gui.narrator.NarratableScreen
 import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.NarrationTriggers
 import org.libreblock.gui.narrator.RowNarration
 import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -144,7 +145,7 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
             val hovered = mouse?.let { list.indexAt(it.x, it.y) }
             entries += NarratableEntry(list, focus == Focus.LIST, hovered != null) { output ->
                 val index = WidgetNarration.narratedRow(output.trigger, hovered, list.selected.takeIf { it >= 0 }) ?: return@NarratableEntry
-                list.narrate(output, index)
+                list.narrate(output, index, output.trigger != NarrationTriggers.KEYBOARD && hovered != null)
             }
         }
         val doneHovered = mouse != null && mouse.x >= doneX && mouse.y >= doneY && mouse.x < doneX + done.size.x && mouse.y < doneY + done.size.y
@@ -314,7 +315,8 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
 
         open fun rowTitle(output: NarrationOutput, index: Int): String? = null
 
-        open fun narrate(output: NarrationOutput, index: Int) = WidgetNarration.selectionList(output, rowTitle(output, index), index, size, focused)
+        /** Narrates row [index], the hovered row when [pointed], else the selected one. */
+        open fun narrate(output: NarrationOutput, index: Int, pointed: Boolean) = WidgetNarration.selectionList(output, rowTitle(output, index), index, size, focused)
     }
 
     private inner class GeneralList : StatisticsList(14, true) {
@@ -345,15 +347,15 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
             return ContainerTooltips.buildLines(session, stack, ContainerGUIManager.advancedTooltips).drop(1).joinToString("\n") { it.plain }.takeIf { it.isNotEmpty() }
         }
 
-        /** A widget-row list: the hovered column button of the header, or the item of a row. */
-        override fun narrate(output: NarrationOutput, index: Int) {
-            val column = (if (guiRenderer.widgetInput.inputType.isKeyboard) focusedColumn else mouse?.let { buttonAt(it.x, it.y) })?.takeIf { index == 0 }
+        /** A widget-row list: the header's column button under the pointer when the header is the hovered row, else its focused one; or the item of a row. */
+        override fun narrate(output: NarrationOutput, index: Int, pointed: Boolean) {
+            val column = if (index != 0) null else if (pointed) mouse?.let { buttonAt(it.x, it.y) } else focusedColumn
             val widget: ((NarrationOutput) -> Unit)? = when {
                 index > 0 -> { it ->
                     val item = rows[index - 1]
                     WidgetNarration.item(it, session.language.forceTranslate(item.translationKey).plain, if (item in shownTooltips) tooltipHint(item) else null)
                 }
-                column != null -> { it -> RowNarration.statColumn(it, columnName(column).plain) }
+                column != null -> { it -> RowNarration.statColumn(it, columnName(column).plain, column == focusedColumn) }
                 else -> null
             }
             WidgetNarration.widgetRow(output, widget, column ?: 0, if (index == 0) COLUMNS.size else 1, index, size)

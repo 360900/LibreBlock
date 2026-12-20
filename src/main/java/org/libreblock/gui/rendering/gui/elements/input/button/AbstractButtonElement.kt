@@ -119,7 +119,7 @@ abstract class AbstractButtonElement(
 
     override fun narrate(output: NarrationOutput, focused: Boolean) {
         val tooltip = tooltipNarration?.invoke()
-        cycle?.let { return WidgetNarration.cycle(output, it(), !disabled, focused, tooltip, iconCycle) }
+        cycle?.let { return WidgetNarration.cycle(output, it(), !disabled, focused, tooltip, iconCycle, narrationTitle?.invoke(output)) }
         WidgetNarration.button(output, narrationTitle?.invoke(output) ?: WidgetNarration.buttonTitle(output, textElement.chatComponent.plain), !disabled, focused, tooltip)
     }
 

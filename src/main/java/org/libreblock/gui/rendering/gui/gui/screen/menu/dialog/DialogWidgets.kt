@@ -143,7 +143,8 @@ class DialogItemElement(guiRenderer: GUIRenderer, private val stack: ItemStack?,
     private val item = RawItemElement(guiRenderer, RawItemElement.DEFAULT_SIZE, stack, null, decorations)
     private var popper: ItemInfoPopper? = null
     private var hint: String? = null
-    override val canFocus get() = tooltip
+    /** Focusable with or without its tooltip, so Tab reaches every item the screen narrates. */
+    override val canFocus get() = true
 
     init {
         _size = Vec2f(width, height)
@@ -353,7 +354,7 @@ class DialogCheckbox(guiRenderer: GUIRenderer, private val content: ChatComponen
 }
 
 /** A button cycling through values: click +1, Shift+click −1, wheel up −1, wheel down +1. */
-class DialogCycleButton(guiRenderer: GUIRenderer, width: Int, private val count: Int, initial: Int, private val label: (Int) -> ChatComponent, private val name: ChatComponent, private val display: (Int) -> ChatComponent) : ButtonElement(guiRenderer, label(initial), onSubmit = {}), NarratableWidget {
+class DialogCycleButton(guiRenderer: GUIRenderer, width: Int, private val count: Int, initial: Int, private val label: (Int) -> ChatComponent, private val name: ChatComponent, private val display: (Int) -> ChatComponent, private val showsName: Boolean) : ButtonElement(guiRenderer, label(initial), onSubmit = {}), NarratableWidget {
     var index = initial
         private set
 
@@ -364,7 +365,7 @@ class DialogCycleButton(guiRenderer: GUIRenderer, width: Int, private val count:
 
     override fun narrate(output: NarrationOutput, focused: Boolean) {
         val next = DialogLogic.cycle(index, count, 1)
-        WidgetNarration.cycle(output, CycleNarration(name.plain, display(index).plain, display(next).plain), true, focused)
+        WidgetNarration.cycle(output, CycleNarration(name.plain, display(index).plain, display(next).plain, showsName), true, focused)
     }
 
     fun move(delta: Int) {

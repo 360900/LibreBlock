@@ -121,18 +121,22 @@ class SelectWorldScreen(
         if (set.isEmpty()) return flows.create(toTitle = true)
         icons.clear()
         model.fill(set)
-        changed()
+        refilled()
     }
 
     private fun searched() {
-        if (model.search(search.value)) changed()
+        if (model.search(search.value)) refilled()
+    }
+
+    private fun refilled() {
+        changed()
+        guiRenderer.gui.narration.changed(this)
     }
 
     fun changed() {
         updateButtons()
         list.cacheUpToDate = false
         cacheUpToDate = false
-        guiRenderer.gui.narration.changed(this)
     }
 
     /** Statement 27. */

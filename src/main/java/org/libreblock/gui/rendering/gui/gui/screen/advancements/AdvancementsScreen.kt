@@ -27,6 +27,8 @@ import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.gui.narrator.NarratableEntry
+import org.libreblock.gui.narrator.NarratableScreen
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
@@ -63,7 +65,7 @@ internal class AdvancementWidgetViews<T>(private val create: (AdvancementWidget)
 }
 
 /** The advancements screen (spec ui/advancements-stats statements 6 to 26). */
-class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), AbstractLayout<Element> {
+class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), AbstractLayout<Element>, NarratableScreen {
     private val session = context.requireSession()
     private val advancements = session.advancements
     private val done = ButtonElement(guiRenderer, translate("gui.done")) { guiRenderer.gui.pop() }
@@ -89,6 +91,12 @@ class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstra
         done.parent = this
         done.size = Vec2f(200, 20)
     }
+
+    /** Whether Done, the screen's only focusable widget, holds keyboard focus: Tab and Shift+Tab focus it, the selection keys then activate it. */
+    private var doneFocused = false
+
+    override val narrationTitle get() = translate("gui.advancements").plain
+    override fun narratables() = listOf(NarratableEntry.widget(done, doneFocused, activeElement === done && !guiRenderer.widgetInput.inputType.isKeyboard))
 
     private fun translate(key: String, vararg data: Any?) = session.language.forceTranslate(minecraft(key), *data)
 
@@ -326,6 +334,11 @@ class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstra
             guiRenderer.gui.pop()
             return true
         }
+        if (key == KeyCodes.KEY_TAB && type != KeyChangeTypes.RELEASE) {
+            doneFocused = true
+            return true
+        }
+        if (doneFocused && done.onKey(key, type)) return true
         return super<AbstractLayout>.onKey(key, type)
     }
 

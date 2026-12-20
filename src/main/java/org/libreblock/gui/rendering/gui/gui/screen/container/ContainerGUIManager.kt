@@ -44,7 +44,6 @@ object ContainerGUIManager {
             GameOptionsManager.options.advancedItemTooltips.set(value)
             GameOptionsManager.save()
         }
-    var lastInputKeyboard = false
 
     val INVENTORY = libreblock("local_inventory")
     val DROP = libreblock("drop_item")

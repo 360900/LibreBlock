@@ -22,6 +22,7 @@ import org.libreblock.client.ClientTestUtil.asActive
 import org.libreblock.commands.arguments.CommandDispatcher
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.dialog.DialogAction
 import org.libreblock.data.dialog.DialogAfterAction
 import org.libreblock.data.dialog.DialogCodec
@@ -42,6 +43,7 @@ import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasElement
 import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogActions
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogCheckbox
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogConfirmScreen
@@ -74,6 +76,7 @@ import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.system.SystemAPI
 import org.libreblock.util.system.SystemUtil
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
@@ -343,7 +346,7 @@ class DialogFlowTest {
     fun `dialog narration names hidden labels and options`() = withPlay { context, gui, play ->
         val dialog = dialog(
             play,
-            "body" to mapOf("type" to "minecraft:item", "item" to "minecraft:stone", "description" to "desc"),
+            "body" to listOf(mapOf("type" to "minecraft:item", "item" to "minecraft:stone", "description" to "desc"), mapOf("type" to "minecraft:item", "item" to "minecraft:dirt", "show_tooltip" to 0.toByte())),
             "inputs" to listOf(
                 mapOf("type" to "minecraft:text", "key" to "t", "label" to "Secret", "label_visible" to 0.toByte(), "initial" to "hi"),
                 mapOf("type" to "minecraft:single_option", "key" to "o", "label" to "Pick", "label_visible" to 0.toByte(), "options" to listOf("a", mapOf("id" to "b", "display" to "Bee"))),
@@ -362,10 +365,30 @@ class DialogFlowTest {
         val entries = narratable!!.narratables()
         assertEquals(entries.first().rank, -10)
         assertTrue(speak(entries.first()).contains(ScreenText.tr(context, "menu.custom_screen_info.button_narration").plain))
-        assertTrue(speak(entries.first { it.element is DialogItemElement }).isNotEmpty())
-        assertTrue(speak(entries.first { it.element is DialogEditBox }).contains(ScreenText.tr(context, "gui.narrate.editBox", "Secret", "hi").plain))
+        assertEquals(entries.count { it.element is DialogItemElement }, 2)
+        assertTrue(entries.filter { it.element is DialogItemElement }.all { speak(it).isNotEmpty() })
+        val box = entries.first { it.element is DialogEditBox }
+        assertTrue(speak(box).contains(ScreenText.tr(context, "gui.narrate.editBox", "Secret", "hi").plain))
+        val warning = ScreenText.tr(context, "menu.custom_screen_info.input.tooltip").plain
+        assertFalse(speak(box).contains(warning))
+        context.rendering.runOnRenderThread { (box.element as DialogEditBox).apply { focused = true; " a@b.cd".forEach { onCharPress(it.code) } } }
+        assertTrue(speak(box).contains(warning), speak(box))
         val cycle = speak(entries.first { it.element is DialogCycleButton })
-        assertTrue(cycle.contains(ScreenText.tr(context, "options.generic_value", "Pick", "a").plain) && cycle.contains(ScreenText.tr(context, "options.generic_value", "Pick", "Bee").plain))
+        assertTrue(cycle.contains(ScreenText.tr(context, "options.generic_value", "Pick", "a").plain), cycle)
+        assertTrue(cycle.contains(ScreenText.tr(context, "narration.cycle_button.usage.hovered", "Bee").plain), cycle)
+        assertFalse(cycle.contains(ScreenText.tr(context, "options.generic_value", "Pick", "Bee").plain), cycle)
+
+        val dirt = entries.filter { it.element is DialogItemElement }[1].element
+        var focused: NarratableEntry? = null
+        repeat(entries.size) {
+            if (focused?.element === dirt) return@repeat
+            context.rendering.runOnRenderThread { screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS) }
+            focused = narratable.narratables().singleOrNull { it.focused }
+        }
+        assertSame(focused?.element, dirt, "Tab reaches the item without a tooltip")
+        val stack = DialogItemElement::class.java.getDeclaredField("stack").apply { isAccessible = true }.get(dirt) as ItemStack
+        assertEquals(stack.item.identifier.toString(), "minecraft:dirt")
+        assertEquals(speak(focused!!), ScreenText.tr(context, "narration.item", ContainerTooltips.hoverName(play, stack).plain).plain, "its name and no hint")
     }
     fun `waiting screen ticks once and narrates its active button`() = withPlay { context, gui, _ ->
         val screen = WaitingScreen(gui)

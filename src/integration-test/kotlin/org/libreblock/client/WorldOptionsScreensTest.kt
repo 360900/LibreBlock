@@ -75,6 +75,7 @@ import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import kotlin.time.Duration.Companion.seconds
@@ -411,7 +412,31 @@ class WorldOptionsScreensTest {
         assertEquals(pos(screen, header), Vec2f(213 - header.size.x.toInt() / 2, 39))
     }
 
+    fun `game rules wheel hovers the rule that moved under the pointer`() = run {
+        val screen = rules()
+        fire { GameRulesScreen.receive(gui, GameRules.enabled(session.features).associate { it.identifier to GameRules.format(it.default) }) }
+        val field = GameRulesScreen::class.java.getDeclaredField("hovered").apply { isAccessible = true }
+        fun hovered() = field.get(screen) as GameRulesScreen.Row.Rule?
+        val first = (1 until screen.rows.size - 1).first { screen.rows[it] is GameRulesScreen.Row.Rule && screen.rows[it + 1] is GameRulesScreen.Row.Rule }
+        val notch = GameRulesScreen.ENTRY_HEIGHT / 2
+        val pointer = Vec2f(213, GameRulesScreen.HEADER + 2 + GameRulesScreen.ENTRY_HEIGHT * first + 5 - notch * 2 * (first / 2))
+        fire { screen.onScroll(pointer, Vec2f(0, -2 * (first / 2))) }
+        fire { screen.onMouseMove(pointer, pointer) }
+        assertSame(hovered(), screen.rows[first])
+        fire { screen.onScroll(pointer, Vec2f(0, -2)) }
+        assertSame(hovered(), screen.rows[first + 1], "the wheel moved the next rule under the still pointer")
+    }
+
     private fun row(screen: GameRulesScreen, path: String) = screen.rows.first { it is GameRulesScreen.Row.Rule && it.rule.id == path }.element
+
+    fun `boolean game rules narrate the switch to the next value`() = run {
+        val screen = rules()
+        fire { GameRulesScreen.receive(gui, mapOf(minecraft("keep_inventory") to "false")) }
+        val narration = Recorder()
+        fire { (row(screen, "keep_inventory") as ButtonElement).narrate(narration, true) }
+        assertTrue(narration.parts.first().startsWith("TITLE gui.narrate.button(options.generic_value("), narration.parts.toString())
+        assertEquals(narration.parts.last(), "USAGE narration.cycle_button.usage.focused(${t("options.on")})")
+    }
 
     fun `game rules done and cancel`() = run {
         var screen = rules()

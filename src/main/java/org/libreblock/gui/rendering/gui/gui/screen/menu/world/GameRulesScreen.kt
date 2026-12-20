@@ -20,6 +20,7 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.world.gamerule.GameRules
+import org.libreblock.gui.narrator.CycleNarration
 import org.libreblock.gui.narrator.NarrationOutput
 import org.libreblock.gui.narrator.WorldNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -116,12 +117,13 @@ class GameRulesScreen(guiRenderer: GUIRenderer, private val creation: Creation? 
         fun narration(output: NarrationOutput) = WorldNarration.ruleNarration(output, ScreenText.trOrNull(context, rule.description)?.plain, GameRules.format(rule.default))
         if (rule.default is Boolean) {
             lateinit var button: ButtonElement
-            fun label() = tr(if (edits.working[rule] == true) "options.on" else "options.off")
+            fun label(on: Boolean = edits.working[rule] == true) = tr(if (on) "options.on" else "options.off")
             button = ButtonElement(guiRenderer, label()) {
                 edits.working[rule] = edits.working[rule] != true
                 button.textElement.text = label()
             }
             button.narrationTitle = { output -> WorldNarration.booleanRule(output, tr(rule.key).plain, label().plain, narration(output)) }
+            button.cycle = { CycleNarration(tr(rule.key).plain, label().plain, label(edits.working[rule] != true).plain, false) }
             button.size = Vec2f(CONTROL_WIDTH, ScreenSpec.BUTTON_HEIGHT)
             return button
         }
@@ -206,6 +208,7 @@ class GameRulesScreen(guiRenderer: GUIRenderer, private val creation: Creation? 
         scroll = (scroll - scrollOffset.y * (ENTRY_HEIGHT / 2)).coerceIn(0.0, maxScroll(height).toDouble())
         hide()
         forceSilentApply()
+        onMouseMove(position, guiRenderer.currentMousePosition) // the rows moved under the pointer
         return true
     }
 

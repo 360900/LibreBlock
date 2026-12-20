@@ -158,6 +158,7 @@ class BookEditScreen(guiRenderer: GUIRenderer, val hand: Hands, pages: List<Stri
 
 /** Book signing screen paired with [editor] (statements 14 and 15). */
 class BookSignScreen(guiRenderer: GUIRenderer, val editor: BookEditScreen) : EditScreen(guiRenderer) {
+    override fun narration() = translate("book.sign.title").plain
     var savedTitle = ""
         private set
     private lateinit var title: EditTextInput

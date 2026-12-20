@@ -153,6 +153,7 @@ class JigsawScreen(guiRenderer: GUIRenderer, val entity: JigsawBlockEntity) : Ed
 /** Structure block editor (statements 32 and 33). */
 class StructureBlockScreen(guiRenderer: GUIRenderer, val entity: StructureBlockEntity) : EditScreen(guiRenderer) {
     override val narratesOnResize get() = true
+    override fun narration() = translate("block.minecraft.structure_block").plain
     private val name = EditTextInput(guiRenderer, entity.name, 128, FIELD, typed = EditScreenSpec::structureNameChar, narration = "structure_block.structure_name")
     private val position = arrayOf(entity.posX, entity.posY, entity.posZ).zip(AXES).map { (value, axis) -> field(value.toString(), 15, "structure_block.position.$axis") }
     private val sizes = arrayOf(entity.sizeX, entity.sizeY, entity.sizeZ).zip(AXES).map { (value, axis) -> field(value.toString(), 15, "structure_block.size.$axis") }
@@ -295,6 +296,7 @@ class StructureBlockScreen(guiRenderer: GUIRenderer, val entity: StructureBlockE
 
 /** Test block editor (statement 34). */
 class TestBlockScreen(guiRenderer: GUIRenderer, val entity: TestBlockBlockEntity) : EditScreen(guiRenderer) {
+    override fun narration() = translate("block.minecraft.test_block").plain
     private val initialMessage = entity.message
     private var mode = entity.mode
     private val message = field(initialMessage, 128, "test_block.message")
@@ -331,6 +333,7 @@ class TestBlockScreen(guiRenderer: GUIRenderer, val entity: TestBlockBlockEntity
 
 /** Test instance block editor (statements 35 and 36). */
 class TestInstanceScreen(guiRenderer: GUIRenderer, val entity: TestInstanceBlockBlockEntity) : EditScreen(guiRenderer) {
+    override fun narration() = translate("block.minecraft.test_instance_block").plain
     private lateinit var id: EditTextInput
     private lateinit var sizes: List<EditTextInput>
     private lateinit var rotation: ButtonElement

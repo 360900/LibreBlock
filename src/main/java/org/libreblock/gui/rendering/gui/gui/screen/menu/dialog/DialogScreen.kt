@@ -160,7 +160,7 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
         }
 
         is DialogInputControl.SingleOption -> {
-            val button = DialogCycleButton(guiRenderer, control.width, control.options.size, DialogLogic.initialOption(control), { optionLabel(control, it) }, control.label, { DialogLogic.optionDisplay(control.options[it]) })
+            val button = DialogCycleButton(guiRenderer, control.width, control.options.size, DialogLogic.initialOption(control), { optionLabel(control, it) }, control.label, { DialogLogic.optionDisplay(control.options[it]) }, control.labelVisible)
             inputs += input.key to { DialogLogic.optionValue(control.options[button.index]) }
             single(button)
         }

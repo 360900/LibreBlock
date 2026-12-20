@@ -28,8 +28,13 @@ import org.libreblock.config.profile.profiles.other.OtherProfileManager
 import org.libreblock.data.accounts.types.offline.OfflineAccount
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.text.TextComponent
+import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
 import org.libreblock.gui.narrator.NarrationCollector
 import org.libreblock.gui.narrator.NarrationTriggers
+import org.libreblock.gui.narrator.Narrator
+import org.libreblock.gui.narrator.NarratorBackend
+import org.libreblock.gui.narrator.ScreenNarrator
+import org.libreblock.gui.rendering.gui.gui.GUIManager
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -60,6 +65,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldError
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldFlows
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldMessageScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldWaitingScreen
+import org.libreblock.gui.rendering.gui.widgets.InputType
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -98,6 +104,7 @@ import java.nio.file.Files
 import java.io.IOException
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -1105,6 +1112,55 @@ class WorldListScreenTest {
         val text = collector.collect(true)
         assertTrue(text.contains(ScreenText.tr(context, "narrator.position.list", 1, 2).message))
         assertTrue(text.contains(ScreenText.tr(context, "narration.selection.usage").message))
+    }
+
+    fun `world list refills speak at once and real navigation only in the delayed keyboard pass`() = run { context, gui, store ->
+        world(store, "Alpha", 100)
+        world(store, "Beta", 200)
+        val said = CopyOnWriteArrayList<String>()
+        val narrator = Narrator(object : NarratorBackend {
+            override val active = true
+            override fun say(text: String, interrupt: Boolean, volume: Float) {
+                said += text
+            }
+
+            override fun clear() = Unit
+        }, { NarratorModes.ALL })
+        GUIManager::class.java.getDeclaredField("narration\$delegate").apply { isAccessible = true }.set(gui.gui, lazyOf(ScreenNarrator(narrator)))
+        val release = CountDownLatch(1)
+        val screen = open(context, gui, SelectWorldScreen(gui, store) { release.await(); it.summaries() })
+        fire(context) {
+            gui.widgetInput.setType(InputType.MOUSE)
+            val row = Vec2f(screen.list.size.x / 2 - WorldListSpec.ROW_WIDTH / 2 + 20, WorldListSpec.rowTop(0, 0.0) + 5.0f)
+            screen.list.onMouseMove(row, row)
+        }
+        awaitFrames(context, 2)
+        val beforeLoad = said.size
+        release.countDown()
+        await { !screen.model.loading && screen.model.entries.size == 2 }
+        awaitFrames(context, 1)
+        assertTrue(said.drop(beforeLoad).any { "Alpha" in it || "Beta" in it }, "the summaries' refill spoke the hovered row without any input: $said")
+
+        fun spoken(action: () -> Unit): Int {
+            val count = AtomicInteger(-1)
+            fire(context) {
+                val before = said.size
+                action()
+                count.set(said.size - before)
+            }
+            await { count.get() >= 0 }
+            return count.get()
+        }
+        assertEquals(spoken { screen.model.select(screen.model.entries[1]); screen.focus(screen.list); screen.changed() }, 0)
+        assertTrue(spoken { screen.focus(screen.search); screen.search.value = "alp" } > 0, "a search refill speaks at once")
+
+        assertTrue(spoken { screen.search.value = "" } > 0)
+        assertEquals(spoken { gui.widgetInput.setType(InputType.KEYBOARD_ARROW); screen.focus(screen.list) }, 0)
+        val before = said.size
+        val pressed = System.nanoTime()
+        assertEquals(spoken { gui.onKey(KeyCodes.KEY_DOWN, KeyChangeTypes.PRESS); gui.onKey(KeyCodes.KEY_DOWN, KeyChangeTypes.RELEASE) }, 0, "navigation speaks nothing at once")
+        await { said.size > before }
+        assertTrue(System.nanoTime() - pressed >= 150_000_000L, "navigation spoke in the keyboard pass 200 ms after the key")
     }
 
     /** A server runtime that can not be resolved, so a start fails once the world is locked. */

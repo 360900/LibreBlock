@@ -20,23 +20,27 @@ import org.libreblock.data.container.menu.MenuSlot
 import org.libreblock.data.container.menu.SlotSection
 import org.libreblock.data.container.types.BrewingStandMenu
 
-/** Keyboard Tab order for container screens (spec inventory/containers, Menu layouts, Keyboard Tab order). */
-class TabOrder {
+/** Keyboard Tab order for container screens (spec inventory/containers, Menu layouts, Keyboard Tab order); slot groups are stops only while [slotsShown]. */
+class TabOrder(private val slotsShown: () -> Boolean = { true }) {
     private val stops = ArrayList<Stop>()
     var focused: Any? = null
         private set
 
-    fun add(id: Any, rank: Int, focusable: () -> Any?) {
-        stops += Stop(id, rank, stops.size, focusable)
+    /**
+     * Adds the stop [id]: [focusable] gives the target that entering it focuses, or null while it is skipped; [member] tells the targets inside it
+     * that arrow keys reach, so that Tab leaves the stop from any of them.
+     */
+    fun add(id: Any, rank: Int, member: (Any?) -> Boolean = { false }, focusable: () -> Any?) {
+        stops += Stop(id, rank, stops.size, focusable, member)
     }
 
-    /** Adds one stop per non-empty [SlotSection] of [container] in section order, each focusing its first active slot. */
+    /** Adds one stop per non-empty [SlotSection] of [container] in section order, each focusing its first active slot while the slots are shown. */
     fun addSlots(container: Container) {
         val grouped = container.slots.groupBy { it.section }
         for (section in SlotSection.entries) {
             val list = grouped[section] ?: continue
             val rank = if (container is BrewingStandMenu && section == SlotSection.FUEL) 3 else section.rank
-            add(section, rank) { list.firstOrNull { it.active } }
+            add(section, rank) { if (slotsShown()) list.firstOrNull { it.active } else null }
         }
     }
 
@@ -68,7 +72,7 @@ class TabOrder {
             return null
         }
         val current = active.indexOfFirst { (stop, target) ->
-            target == focused || stop.id == focused || (focused is MenuSlot && stop.id == (focused as MenuSlot).section)
+            target == focused || stop.id == focused || stop.member(focused) || (focused is MenuSlot && stop.id == (focused as MenuSlot).section)
         }
         val next = when {
             current < 0 -> if (backward) active.lastIndex else 0
@@ -86,7 +90,7 @@ class TabOrder {
         return first
     }
 
-    private data class Stop(val id: Any, val rank: Int, val order: Int, val focusable: () -> Any?)
+    private data class Stop(val id: Any, val rank: Int, val order: Int, val focusable: () -> Any?, val member: (Any?) -> Boolean)
 
     companion object {
 

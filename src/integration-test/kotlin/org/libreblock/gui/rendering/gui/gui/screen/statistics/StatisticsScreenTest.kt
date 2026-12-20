@@ -190,6 +190,7 @@ class StatisticsScreenTest {
         renderer.widgetInput.setType(InputType.MOUSE)
         val mouse = Recorder(NarrationTriggers.MOUSE).also { screen.narratables()[1].narrate(it) }.parts
         assertTrue(mouse.any { "stat_type.minecraft.broken" in it }, mouse.toString())
+        assertTrue("USAGE narration.button.usage.hovered" in mouse, mouse.toString())
 
         renderer.widgetInput.setType(InputType.KEYBOARD_TAB)
         val keyboard = Recorder(NarrationTriggers.KEYBOARD).also { screen.narratables()[1].narrate(it) }.parts
@@ -215,11 +216,22 @@ class StatisticsScreenTest {
             assertEquals(screen.focus(), Pair(false, true))
             assertEquals(items.call("getFocusedColumn"), 0)
             assertTrue(screen.narrateList().any { "stat_type.minecraft.mined" in it })
+            assertTrue("USAGE narration.button.usage.focused" in screen.narrateList())
             assertTrue(screen.field("tooltip") is TextPopper)
             screen.onKey(KeyCodes.KEY_LEFT, KeyChangeTypes.PRESS)
             screen.onKey(KeyCodes.KEY_RIGHT, KeyChangeTypes.PRESS)
             assertEquals(items.call("getFocusedColumn"), 1)
             assertTrue(screen.narrateList().any { "stat_type.minecraft.broken" in it })
+
+            val mouse = StatisticsScreen::class.java.getDeclaredField("mouse").apply { isAccessible = true }
+            mouse.set(screen, Vec2f((StatisticsLists.rowLeft(scaledSize.x.toInt()) + 2 + StatisticsLists.columnX(2) - 18 + 5).toFloat(), 34.0f)._0)
+            widgetInput.setType(InputType.MOUSE)
+            val keyboardPass = screen.narrateList()
+            assertTrue(keyboardPass.any { "stat_type.minecraft.broken" in it } && keyboardPass.none { "stat_type.minecraft.crafted" in it }, "a keyboard pass narrates the focused column: $keyboardPass")
+            val mousePass = Recorder(NarrationTriggers.MOUSE).also { screen.narratables()[1].narrate(it) }.parts
+            assertTrue(mousePass.any { "stat_type.minecraft.crafted" in it } && "USAGE narration.button.usage.hovered" in mousePass, "a mouse pass narrates the column under the pointer: $mousePass")
+            mouse.set(screen, null)
+            widgetInput.setType(InputType.KEYBOARD_ARROW)
             assertTrue(screen.onKey(KeyCodes.KEY_ENTER, KeyChangeTypes.PRESS))
             val sort = items.javaClass.getDeclaredField("sort").apply { isAccessible = true }.get(items) as StatisticsLists.Sort
             assertEquals(Pair(sort.column, sort.direction), Pair(1, -1))

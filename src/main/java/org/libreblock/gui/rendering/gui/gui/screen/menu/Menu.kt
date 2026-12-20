@@ -237,17 +237,17 @@ abstract class Menu(
 
     override val narrationTitle get() = (rows.firstOrNull()?.singleOrNull() as? TextElement)?.chatComponent?.plain ?: ""
 
-    override fun narratables(): List<NarratableEntry> = elements.flatMap { element ->
-        when {
-            element is ScrollListElement && element.items.isNotEmpty() && element.items.all { it is NarratableRow } -> {
-                val rows = element.items.map { it as NarratableRow }
-                val focusedRow = if (element === focused) rows.firstOrNull { it.rowSelected } else null
-                listOf(NarratableRow.list(element, rows, focusedRow, rows.firstOrNull { it.rowHovered && !guiRenderer.widgetInput.inputType.isKeyboard }))
-            }
-            element is ScrollListElement -> element.items.filterIsInstance<Narratable>().map { it.narratable() }
-            element.canFocus -> listOf(NarratableEntry.widget(element, element === focused, element === activeElement && !guiRenderer.widgetInput.inputType.isKeyboard))
-            else -> emptyList()
+    override fun narratables(): List<NarratableEntry> = elements.flatMap { narratables(it) }
+
+    protected open fun narratables(element: Element): List<NarratableEntry> = when {
+        element is ScrollListElement && element.items.isNotEmpty() && element.items.all { it is NarratableRow } -> {
+            val rows = element.items.map { it as NarratableRow }
+            val focusedRow = if (element === focused) rows.firstOrNull { it.rowSelected } else null
+            listOf(NarratableRow.list(element, rows, focusedRow, rows.firstOrNull { it.rowHovered && !guiRenderer.widgetInput.inputType.isKeyboard }))
         }
+        element is ScrollListElement -> element.items.filterIsInstance<Narratable>().map { it.narratable() }
+        element.canFocus -> listOf(NarratableEntry.widget(element, element === focused, element === activeElement && !guiRenderer.widgetInput.inputType.isKeyboard))
+        else -> emptyList()
     }
 
     fun focus(element: Element?) {

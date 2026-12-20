@@ -106,6 +106,11 @@ class ScreenNarrator(private val narrator: Narrator, private val keyboard: () ->
         if (this.screen === screen && narrator.backend.active) narrate(screen, true, NarrationTriggers.SYSTEM)
     }
 
+    /** A pass of changed parts with system trigger for [screen] while it is being built, before it is shown (ui/narration). */
+    fun building(screen: NarratableScreen) {
+        if (narrator.backend.active) narrate(screen, true, NarrationTriggers.SYSTEM)
+    }
+
     fun keyboardAction() {
         schedule.keyboard(clock())
     }

@@ -15,8 +15,6 @@
 package org.libreblock.gui.rendering.gui.gui.screen.container
 
 import org.libreblock.gui.rendering.gui.widgets.Composition
-import de.bixilon.kutil.os.OSTypes
-import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.container.ClientContainer
 import org.libreblock.data.container.Container
@@ -429,9 +427,20 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
 
     override val narratesOnResize get() = true
 
+    /** The tab bar without the current tab is no Tab stop, but stays a candidate, in its bar order, while the pointer is over one of its tabs. */
+    override fun narratables(): List<NarratableEntry> {
+        val entries = super.narratables()
+        val bar = if (keyboardInput) null else tabAt(mouseX, mouseY)?.let { if (it.top) TOP_BAR_STOP else BOTTOM_BAR_STOP }
+        if (bar == null || entries.any { it.element === bar }) return entries
+        val entry = stopNarratable(bar, 0) ?: return entries
+        val other = entries.indexOfFirst { it.element === TOP_BAR_STOP || it.element === BOTTOM_BAR_STOP }
+        val at = if (other < 0) 0 else if (bar === TOP_BAR_STOP) other else other + 1
+        return entries.toMutableList().apply { add(at, entry) }
+    }
+
     /** The two named tab bars and the search box (ui/narration 38). */
     override fun stopNarratable(id: Any, rank: Int): NarratableEntry? {
-        if (id === SEARCH_STOP) return NarratableEntry(id, keyboardInput && tabOrder.focused === id, false, rank) { WidgetNarration.editBox(it, it.tr("itemGroup.search"), container.searchText) }
+        if (id === SEARCH_STOP) return NarratableEntry(id, textFieldFocused, !keyboardInput && inSearch(mouseX, mouseY), rank) { WidgetNarration.editBox(it, it.tr("itemGroup.search"), container.searchText) }
         if (id !== TOP_BAR_STOP && id !== BOTTOM_BAR_STOP) return super.stopNarratable(id, rank)
         val top = id === TOP_BAR_STOP
         val tabs = visibleTabs().filter { it.top == top }
@@ -440,7 +449,7 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
         return NarratableEntry(id, focused, hovered != null, rank) { output ->
             val tab = WidgetNarration.narratedRow(output.trigger, hovered, container.tab.takeIf { it in tabs }) ?: return@NarratableEntry
             val bar = output.tr(if (top) "narration.tab_navigation.top" else "narration.tab_navigation.bottom")
-            WidgetNarration.tab(output, CreativeTooltip.translate(session, tab.translationKey).plain, "", null, tabs.indexOf(tab), tabs.size, bar, focused, PlatformInfo.OS == OSTypes.MAC)
+            WidgetNarration.tab(output, CreativeTooltip.translate(session, tab.translationKey).plain, "", null, tabs.indexOf(tab), tabs.size, bar, focused)
         }
     }
 
@@ -486,6 +495,8 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
 
     override fun requestedCursor(): CursorShapes? = scrollbarCursor(container, draggingScrollbar, mouseX.toInt() - left, mouseY.toInt() - top)
 
+    private fun inSearch(x: Double, y: Double) = x >= left + 82 && x < left + 162 && y >= top + 6 && y < top + 15
+
     private fun tabAt(x: Double, y: Double) = visibleTabs().firstOrNull { tab ->
         val tx = left + tabX(tab)
         val ty = top + tabY(tab)
@@ -508,7 +519,7 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
             return true
         }
         if (container.tab == CreativeTabs.SEARCH) {
-            val inSearch = x >= left + 82 && x < left + 162 && y >= top + 6 && y < top + 15
+            val inSearch = inSearch(x, y)
             if (inSearch) {
                 searchFocused = true
                 search.press(x, mods.shift, pressCount)
@@ -534,6 +545,8 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
     override fun onScreenScroll(x: Double, y: Double, dx: Double, dy: Double): Boolean = container.scrollWheel(dy)
 
     override fun sendClick(slot: Int, button: Int, mode: Int) = container.creativeClick(slot, button, mode)
+
+    override val textFieldFocused get() = container.tab == CreativeTabs.SEARCH && searchFocused
 
     override fun onTextFieldKey(key: KeyCodes, repeat: Boolean, mods: ContainerInput.Modifiers): Boolean {
         if (container.tab != CreativeTabs.SEARCH || !searchFocused) return false

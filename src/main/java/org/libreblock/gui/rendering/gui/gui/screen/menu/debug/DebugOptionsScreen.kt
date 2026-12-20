@@ -19,6 +19,11 @@ import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.gui.narrator.NarratableEntry
+import org.libreblock.gui.narrator.NarrationElements
+import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.RowNarration
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
@@ -54,6 +59,7 @@ class DebugOptionsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED
 
     init {
         this += TextElement(guiRenderer, "Debug Options", background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
+        guiRenderer.gui.narration.building(this)
         search = TextBoxElement(guiRenderer, placeholder = "Search...", onChangeCallback = { rebuild(); guiRenderer.gui.narration.changed(this) })
         this += search
         add(
@@ -103,6 +109,25 @@ class DebugOptionsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED
         guiRenderer.context.input.removeDebugActionsListener(onDebugActions)
     }
 
+    /** The row under the current pointer while the last input was the mouse, with the pointer's position in that row. */
+    private fun pointedRow(): Pair<EntryRow, Vec2f>? {
+        if (guiRenderer.widgetInput.inputType.isKeyboard) return null
+        val origin = position(list) ?: return null
+        val (row, local) = list.getAt(guiRenderer.currentMousePosition - layoutOffset - origin) ?: return null
+        return Pair(row as? EntryRow ?: return null, local)
+    }
+
+    /** The entry list is one widget-row list: the hovered row's button, or only the list position where the pointer is on the row but not on its button. */
+    override fun narratables(element: Element): List<NarratableEntry> {
+        if (element !== list) return super.narratables(element)
+        if (list.items.isEmpty()) return emptyList()
+        val pointed = pointedRow()
+        return listOf(NarratableEntry(list, false, pointed != null) { output ->
+            val (row, local) = pointed ?: return@NarratableEntry
+            WidgetNarration.widgetRow(output, row.takeIf { it.onButton(local) }?.let { it::narrate }, 0, 1, list.items.indexOf(row), list.items.size)
+        })
+    }
+
     private fun rebuild() {
         val reduced = guiRenderer.context.reducedDebugInfo
         val entries = visibleEntries(debug.restricted, search.value)
@@ -133,10 +158,25 @@ class DebugOptionsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED
             size = Vec2f(PREFERRED_WIDTH, ROW_HEIGHT)
         }
 
+        /** Whether [position] in this row is on its button, which leaves a margin of 1 pixel above and below. */
+        fun onButton(position: Vec2f) = position.y >= 1.0f && position.y < ROW_HEIGHT - 1.0f && position.x < button.size.x
+
         private fun statusLabel(status: DebugEntryStatus?): String = when (status ?: DebugEntryStatus.NEVER) {
             DebugEntryStatus.ALWAYS_ON -> "Always On"
             DebugEntryStatus.IN_OVERLAY -> "In Overlay"
             DebugEntryStatus.NEVER -> "Never"
+        }
+
+        fun narrate(output: NarrationOutput) {
+            val status = debug[entry] ?: DebugEntryStatus.NEVER
+            val state = when (status) {
+                DebugEntryStatus.ALWAYS_ON -> RowNarration.DebugStates.ALWAYS
+                DebugEntryStatus.IN_OVERLAY -> RowNarration.DebugStates.IN_OVERLAY
+                DebugEntryStatus.NEVER -> RowNarration.DebugStates.NEVER
+            }
+            output.add(NarrationElements.TITLE, RowNarration.debugButton(output, entry.path, dimmed, state, statusLabel(status)))
+            WidgetNarration.tooltip(output, REDUCED_TOOLTIP.takeIf { dimmed })
+            output.add(NarrationElements.USAGE, output.tr("narration.cycle_button.usage.hovered", statusLabel(cycleStatus(status))))
         }
 
         private fun label(): ChatComponent {

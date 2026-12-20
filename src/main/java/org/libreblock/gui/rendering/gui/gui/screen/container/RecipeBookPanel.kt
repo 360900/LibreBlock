@@ -68,7 +68,7 @@ class RecipeBookPanel(
         tabOrder.add(STOP_GRID, 0) { if (visible && !overlayOpen && widget.buttons.isNotEmpty()) STOP_GRID else null }
         tabOrder.add(STOP_PREV, 0) { if (visible && widget.page > 0) STOP_PREV else null }
         tabOrder.add(STOP_NEXT, 0) { if (visible && widget.page < widget.pages - 1) STOP_NEXT else null }
-        tabOrder.add(STOP_TOGGLE, if (isPlayerInventory) 9 else 0) { STOP_TOGGLE }
+        tabOrder.add(STOP_TOGGLE, if (isPlayerInventory) 9 else 0) { if (toggleShown) STOP_TOGGLE else null }
     }
 
     fun onFocusChanged(prev: Any?, next: Any?) {
@@ -90,8 +90,9 @@ class RecipeBookPanel(
     private val shift get() = screen.guiRenderer.isKeyDown(ModifierKeys.SHIFT)
     private fun controlDown() = screen.guiRenderer.isKeyDown(if (PlatformInfo.OS == OSTypes.MAC) ModifierKeys.SUPER else ModifierKeys.CONTROL)
 
-    /** Keyboard activation of a recipe book stop. */
+    /** Keyboard activation of a recipe book stop; a spectator's keys are ignored. */
     fun activateFocused(id: Any?): Boolean {
+        if (screen.container.spectator) return false
         when (id) {
             STOP_TOGGLE -> {
                 if (!toggleShown) return true
@@ -179,30 +180,34 @@ class RecipeBookPanel(
 
     private fun toggleHovered(x: Int, y: Int) = element.toggleHovered(x, y)
 
-    /** The narration candidate of one of the panel's stops, or null when [id] is not one. */
+    /**
+     * The narration candidate of one of the panel's stops, or null when [id] is not one. Hover uses the hit tests of the mouse input; an open overlay
+     * takes every press, so nothing behind it is hovered. The search box is focused while it has edit focus, whatever the last input.
+     */
     fun narratable(id: Any, rank: Int, focused: Boolean, keyboard: Boolean, mouseX: Int, mouseY: Int): NarratableEntry? {
         val language = session.language
         fun tabName(shown: Int): String = widget.tabs.getOrNull(shown)?.let { language.tr(it.translationKey) }?.plain ?: language.tr("gui.recipebook.tab.all").plain
+        val pointer = !keyboard && !overlayOpen
         return when (id) {
-            STOP_TOGGLE -> NarratableEntry(id, focused, !keyboard && toggleHovered(mouseX, mouseY), rank) { RecipeBookNarration.toggle(it, visible, true, focused, language.tr(TOGGLE_TOOLTIP).plain) }
-            STOP_PREV, STOP_NEXT -> NarratableEntry(id, focused, false, rank) { RecipeBookNarration.page(it, id === STOP_NEXT, widget.page, widget.pages, focused) }
-            STOP_SEARCH -> NarratableEntry(id, focused, false, rank) { WidgetNarration.editBox(it, it.tr("gui.recipebook.search_box"), widget.search) }
-            STOP_FILTER -> NarratableEntry(id, focused, false, rank) {
+            STOP_TOGGLE -> NarratableEntry(id, focused, pointer && toggleShown && toggleHovered(mouseX, mouseY), rank) { RecipeBookNarration.toggle(it, visible, true, focused, language.tr(TOGGLE_TOOLTIP).plain) }
+            STOP_PREV, STOP_NEXT -> NarratableEntry(id, focused, pointer && element.pageHovered(id === STOP_NEXT, mouseX, mouseY), rank) { RecipeBookNarration.page(it, id === STOP_NEXT, widget.page, widget.pages, focused) }
+            STOP_SEARCH -> NarratableEntry(id, searchFocused, pointer && element.searchHovered(mouseX, mouseY), rank) { WidgetNarration.editBox(it, it.tr("gui.recipebook.search_box"), widget.search) }
+            STOP_FILTER -> NarratableEntry(id, focused, pointer && element.filterHovered(mouseX, mouseY), rank) {
                 RecipeBookNarration.filter(it, it.tr(RecipeBookWidget.filterTooltip(widget.type, widget.filterButton)), it.tr(RecipeBookWidget.filterTooltip(widget.type, !widget.filterButton)), focused)
             }
             STOP_TABS -> {
-                val hovered = if (keyboard) null else element.tabAt(mouseX, mouseY).takeIf { it >= 0 }
+                val hovered = if (!pointer) null else element.tabAt(mouseX, mouseY).takeIf { it >= 0 }
                 val selected = if (widget.selected in widget.type.tabs.indices) widget.tabs.indexOf(widget.type.tabs[widget.selected]).takeIf { it >= 0 } else null
                 if (hovered == null && selected == null) return null
                 NarratableEntry(id, focused, hovered != null, rank) { output ->
                     val shown = WidgetNarration.narratedRow(output.trigger, hovered, selected) ?: return@NarratableEntry
-                    WidgetNarration.tab(output, tabName(shown), "", null, shown, widget.tabs.size, null, focused, false)
+                    WidgetNarration.tab(output, tabName(shown), "", null, shown, widget.tabs.size, null, focused)
                 }
             }
             STOP_GRID -> {
-                val hovered = if (keyboard) null else element.buttonAt(mouseX, mouseY).takeIf { it in widget.buttons.indices }
+                val hovered = if (!pointer) null else element.buttonAt(mouseX, mouseY).takeIf { it in widget.buttons.indices }
                 NarratableEntry(id, focused, hovered != null, rank) { output ->
-                    val child = WidgetNarration.narratedRow(output.trigger, hovered, if (focused && widget.buttons.isNotEmpty()) 0 else null) ?: return@NarratableEntry
+                    val child = WidgetNarration.narratedRow(output.trigger, hovered, if (focused && widget.buttons.isNotEmpty()) gridPosition else null) ?: return@NarratableEntry
                     val collection = widget.buttons[child]
                     val stack = element.displayed(collection)
                     val name = stack?.let { ContainerTooltips.hoverName(session, it).plain } ?: ""
@@ -216,7 +221,7 @@ class RecipeBookPanel(
                 val hovered = if (keyboard || overlay == null) null else overlay.at(mouseX, mouseY).takeIf { it >= 0 }
                 NarratableEntry(id, focused, hovered != null, rank) { output ->
                     val current = widget.overlay ?: return@NarratableEntry
-                    val child = WidgetNarration.narratedRow(output.trigger, hovered, if (focused && current.entries.isNotEmpty()) 0 else null) ?: return@NarratableEntry
+                    val child = WidgetNarration.narratedRow(output.trigger, hovered, if (focused && current.entries.isNotEmpty()) current.focus.coerceIn(current.entries.indices) else null) ?: return@NarratableEntry
                     val entry = current.entries[child]
                     val stack = element.resolve(entry.display.result).firstOrNull { it != null }
                     val name = stack?.let { ContainerTooltips.hoverName(session, it).plain } ?: ""

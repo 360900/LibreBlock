@@ -76,7 +76,7 @@ class RowNarrationTest {
         assertEquals("Selected: Jumps 12", RowNarration.generalStat(output, "Jumps", "12"))
         assertEquals("Selected: You killed 2 Zombies. Zombie killed you 1 time", RowNarration.mobStat(output, "You killed 2 Zombies", "Zombie killed you 1 time"))
         val pass = NarrationCollector()
-        pass.update(NarrationTriggers.MOUSE, NarrationTexts::english) { RowNarration.statColumn(it, "Mined") }
+        pass.update(NarrationTriggers.MOUSE, NarrationTexts::english) { RowNarration.statColumn(it, "Mined", false) }
         assertEquals("Mined button. Mined. Left-click to activate", pass.collect(true))
     }
 }

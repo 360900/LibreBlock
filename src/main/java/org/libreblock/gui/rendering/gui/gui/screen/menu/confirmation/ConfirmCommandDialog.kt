@@ -19,6 +19,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
@@ -41,6 +42,11 @@ class ConfirmCommandDialog(
         return language.forceTranslate(minecraft(key), *args)
     }
 
+    private val title = tr(outcome.titleKey)
+    private val body = tr(outcome.messageKey, TextComponent(outcome.command).color(ChatColors.YELLOW))
+
+    override val narrationTitle get() = WidgetNarration.join(title.plain, body.plain)
+
     fun show() {
         guiRenderer.gui.push(this)
     }
@@ -50,10 +56,6 @@ class ConfirmCommandDialog(
     }
 
     init {
-        val title = tr(outcome.titleKey)
-        val commandLiteral = TextComponent(outcome.command).color(ChatColors.YELLOW)
-        val body = tr(outcome.messageKey, commandLiteral)
-
         add(TextElement(guiRenderer, title, background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 1.5f)))
         add(TextElement(guiRenderer, body, background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER)))
         add(SpacerElement(guiRenderer, Vec2f(0, 30)))

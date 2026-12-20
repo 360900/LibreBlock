@@ -76,7 +76,7 @@ class DialogEditBox(
     override val canFocus get() = true
     override val capturesTextInput get() = input.capturesTextInput
 
-    override fun narrate(output: NarrationOutput, focused: Boolean) = WidgetNarration.editBox(output, name.plain, value)
+    override fun narrate(output: NarrationOutput, focused: Boolean) = WidgetNarration.editBox(output, name.plain, value, warning.plain.takeIf { pii })
 
     init {
         _size = Vec2f(width, height)

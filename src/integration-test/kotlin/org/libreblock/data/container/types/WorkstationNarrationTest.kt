@@ -38,6 +38,14 @@ import org.libreblock.protocol.packets.s2c.play.recipes.RecipesS2CP
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.play.ItemSlotDisplay
 import org.testng.Assert.assertEquals
+import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.container.creative.CreativeInventory
+import org.libreblock.data.container.creative.CreativeTabs
+import org.libreblock.data.container.creative.CreativeTestUtil
+import org.libreblock.data.container.creative.withGui
+import org.libreblock.gui.rendering.gui.gui.screen.container.CreativeScreen
+import org.libreblock.test.testGamemode
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
 /** Container buttons and button groups narrate their own titles, positions and usages. */
@@ -150,5 +158,17 @@ class WorkstationNarrationTest {
 
         assertEquals(screen.hover(speed.x + 4, speed.y + 4), listOf("TITLE $effect", "USAGE narration.button.usage.hovered"))
         assertEquals(screen.hover(cancel.x + 4, cancel.y + 4), listOf("TITLE gui.narrate.button($label)", "HINT $label", "USAGE narration.button.usage.hovered"))
+    }
+
+    fun `creative bar without the current tab and the search box are candidates while hovered`() {
+        val session = CreativeTestUtil.session()
+        session.player.testGamemode(Gamemodes.CREATIVE)
+        session.withGui {
+            CreativeInventory.selected = CreativeTabs.SEARCH
+            val screen = CreativeScreen(this, session.player.items.inventory).apply { onOpen() }
+            val tab = screen.hover(CreativeScreen.tabX(CreativeTabs.COMBAT) + 5, CreativeScreen.tabY(CreativeTabs.COMBAT) + 5)
+            assertTrue(tab.any { it.startsWith("POSITION narrator.position.tab.named(narration.tab_navigation.bottom, ") }, tab.toString())
+            assertEquals(screen.hover(90, 10).first(), "TITLE gui.narrate.editBox(itemGroup.search, )")
+        }
     }
 }

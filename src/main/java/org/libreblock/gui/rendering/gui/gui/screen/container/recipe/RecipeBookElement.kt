@@ -118,6 +118,12 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
 
     fun toggleHovered(x: Int, y: Int) = inside(x, y, widget.toggleX, widget.toggleY, 20, 18)
 
+    /** Whether (x, y) is on the search box. */
+    fun searchHovered(x: Int, y: Int) = inside(x, y, panelX + 25, panelY + 13, 81, 14)
+
+    /** Whether (x, y) is on the next ([next]) or previous page button while it is shown. */
+    fun pageHovered(next: Boolean, x: Int, y: Int) = (if (next) nextShown else previousShown) && inside(x, y, panelX + if (next) 93 else 38, panelY + 137, 12, 17)
+
     /** The toggle button. */
     fun drawToggle(canvas: RecipeBookCanvas, mouseX: Int, mouseY: Int) {
         canvas.sprite(if (toggleHovered(mouseX, mouseY)) "recipe_book/button_highlighted" else "recipe_book/button", widget.toggleX, widget.toggleY, 20, 18)
@@ -167,7 +173,7 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
         searchBox.draw(canvas.hud, x, y, 0xFFFFFFFF.toInt())
     }
 
-    private fun filterHovered(x: Int, y: Int) = inside(x, y, panelX + 110, panelY + 12, 26, 16)
+    fun filterHovered(x: Int, y: Int) = inside(x, y, panelX + 110, panelY + 12, 26, 16)
 
     private fun drawFilter(canvas: RecipeBookCanvas, mouseX: Int, mouseY: Int, focused: Boolean) {
         canvas.sprite(RecipeBookWidget.filterSprite(type, widget.filterButton, filterHovered(mouseX, mouseY) || focused), panelX + 110, panelY + 12, 26, 16)
@@ -182,8 +188,8 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
         for ((position, collection) in widget.buttons.withIndex()) {
             drawButton(offset, consumer, options, position, collection, inside(mouseX, mouseY, buttonX(position), buttonY(position), 25, 25) || position == focused)
         }
-        if (previousShown) canvas.sprite(RecipeBookWidget.pageSprite(false, focus.prev || inside(mouseX, mouseY, panelX + 38, panelY + 137, 12, 17)), panelX + 38, panelY + 137, 12, 17)
-        if (nextShown) canvas.sprite(RecipeBookWidget.pageSprite(true, focus.next || inside(mouseX, mouseY, panelX + 93, panelY + 137, 12, 17)), panelX + 93, panelY + 137, 12, 17)
+        if (previousShown) canvas.sprite(RecipeBookWidget.pageSprite(false, focus.prev || pageHovered(false, mouseX, mouseY)), panelX + 38, panelY + 137, 12, 17)
+        if (nextShown) canvas.sprite(RecipeBookWidget.pageSprite(true, focus.next || pageHovered(true, mouseX, mouseY)), panelX + 93, panelY + 137, 12, 17)
     }
 
     /** The displayed stack of a button. */
@@ -275,8 +281,8 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
         val tab = tabAt(mouseX, mouseY)
         if (tab >= 0) return listOf(language.forceTranslate(widget.tabs[tab]?.let { minecraft(it.translationKey) } ?: TAB_ALL))
         if (filterHovered(mouseX, mouseY)) return listOf(language.forceTranslate(minecraft(RecipeBookWidget.filterTooltip(type, widget.filterButton))))
-        if (previousShown && inside(mouseX, mouseY, panelX + 38, panelY + 137, 12, 17)) return listOf(language.forceTranslate(minecraft("gui.recipebook.previous_page")))
-        if (nextShown && inside(mouseX, mouseY, panelX + 93, panelY + 137, 12, 17)) return listOf(language.forceTranslate(minecraft("gui.recipebook.next_page")))
+        if (pageHovered(false, mouseX, mouseY)) return listOf(language.forceTranslate(minecraft("gui.recipebook.previous_page")))
+        if (pageHovered(true, mouseX, mouseY)) return listOf(language.forceTranslate(minecraft("gui.recipebook.next_page")))
         val (stack, more) = card(mouseX, mouseY) ?: return null
         return RecipeBookCanvas.lines(stack, session) + more
     }
@@ -304,7 +310,7 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
             widget.pressOverlayAt(it.at(x, y), button == MouseButtons.LEFT, shift)
             return true
         }
-        val search = inside(x, y, panelX + 25, panelY + 13, 81, 14)
+        val search = searchHovered(x, y)
         widget.searchFocused = search || (button == MouseButtons.LEFT && inside(x, y, panelX + 8, panelY + 13, 17, 14))
         if (widget.searchFocused) {
             syncSearch()
@@ -321,11 +327,11 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
                 widget.selectTab(type.tabs.indexOf(widget.tabs[tab]))
                 return true
             }
-            if (previousShown && inside(x, y, panelX + 38, panelY + 137, 12, 17)) {
+            if (pageHovered(false, x, y)) {
                 widget.changePage(-1)
                 return true
             }
-            if (nextShown && inside(x, y, panelX + 93, panelY + 137, 12, 17)) {
+            if (pageHovered(true, x, y)) {
                 widget.changePage(1)
                 return true
             }

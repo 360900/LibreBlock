@@ -20,6 +20,9 @@ import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.narrator.NarratableWidget
+import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
@@ -64,7 +67,7 @@ class OutOfMemoryScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
     }
 
     /** The focusable text panel of other/gaps-6 statement 24.1 with this screen's values (statement 3.2). */
-    private class Panel(guiRenderer: GUIRenderer, text: String) : Element(guiRenderer) {
+    private class Panel(guiRenderer: GUIRenderer, private val text: String) : Element(guiRenderer), NarratableWidget {
         val lines = TextWrap.wrap(text, WRAP, GlyphWidths { guiRenderer.context.font.default[it]?.advance ?: 0.0f }).map { text.substring(it.begin, it.end) }
         private var focused = false
         override val canFocus get() = true
@@ -72,6 +75,8 @@ class OutOfMemoryScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
         init {
             _size = Vec2f(WIDTH, panelHeight(lines.size))
         }
+
+        override fun narrate(output: NarrationOutput, focused: Boolean) = WidgetNarration.text(output, text)
 
         override fun onFocusChange(focused: Boolean) {
             this.focused = focused
