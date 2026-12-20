@@ -116,6 +116,7 @@ class ItemUseGapsIT {
     private fun simple(name: String) = mapOf("type" to "minecraft:simple", "state" to mapOf("id" to name))
     private val airAbove = tag("minecraft:air", listOf(0, 1, 0))
     private fun rules(vararg rules: Pair<Map<String, Any?>, Any>) = mapOf("type" to "minecraft:rule_based", "rules" to rules.map { mapOf("if_true" to it.first, "then" to it.second) })
+    private fun decodePredicate(predicate: Map<String, Any?>) = SyncedSchemas.decode(transformer, listOf(mapOf("block_state_provider" to rules(predicate to simple("minecraft:dirt")))))
 
     private val shovel = listOf(mapOf("block_state_provider" to rules(allOf(tag("minecraft:turns_into_dirt_path"), airAbove) to simple("minecraft:dirt_path")), "sound" to "minecraft:item.shovel.flatten", "disallowed_faces" to listOf("down")))
     private val hoe = listOf(
@@ -247,14 +248,37 @@ class ItemUseGapsIT {
     }
 
     fun `offset out of range fails decoding`() {
-        fun validate(predicate: Map<String, Any?>) = SyncedSchemas.decode(transformer, listOf(mapOf("block_state_provider" to rules(predicate to simple("minecraft:dirt")))))
-        assertThrows(IllegalArgumentException::class.java) { validate(blocks("minecraft:stone", listOf(0, 17, 0))) }
-        validate(blocks("minecraft:stone", listOf(0, -16, 0)))
-        validate(blocks("minecraft:stone", listOf(0, Int.MIN_VALUE, 0)))
-        assertThrows(IllegalArgumentException::class.java) { validate(mapOf("type" to "minecraft:unknown")) }
-        assertThrows(IllegalArgumentException::class.java) { validate(mapOf("type" to "minecraft:volume_match", "min" to listOf(1, 0, 0), "max" to listOf(0, 0, 0), "match" to mapOf("type" to "minecraft:true"))) }
-        assertThrows(IllegalArgumentException::class.java) { validate(mapOf("type" to "minecraft:height_range", "min_inclusive" to mapOf("absolute" to 2032), "max_inclusive" to mapOf("absolute" to 0))) }
-        validate(mapOf("type" to "minecraft:unobstructed", "offset" to listOf(0, 500, 0)))
+        assertThrows(IllegalArgumentException::class.java) { decodePredicate(blocks("minecraft:stone", listOf(0, 17, 0))) }
+        decodePredicate(blocks("minecraft:stone", listOf(0, -16, 0)))
+        decodePredicate(blocks("minecraft:stone", listOf(0, Int.MIN_VALUE, 0)))
+        assertThrows(IllegalArgumentException::class.java) { decodePredicate(mapOf("type" to "minecraft:unknown")) }
+        assertThrows(IllegalArgumentException::class.java) { decodePredicate(mapOf("type" to "minecraft:volume_match", "min" to listOf(1, 0, 0), "max" to listOf(0, 0, 0), "match" to mapOf("type" to "minecraft:true"))) }
+        assertThrows(IllegalArgumentException::class.java) { decodePredicate(mapOf("type" to "minecraft:height_range", "min_inclusive" to mapOf("absolute" to 2032), "max_inclusive" to mapOf("absolute" to 0))) }
+        decodePredicate(mapOf("type" to "minecraft:unobstructed", "offset" to listOf(0, 500, 0)))
+    }
+
+    fun `offset lists reject lossy integer conversions`() {
+        val matching = blocks("minecraft:stone")
+        val volume = mapOf("type" to "minecraft:volume_match", "min" to intArrayOf(-16, 0, 0), "match" to matching)
+        val unobstructed = mapOf("type" to "minecraft:unobstructed")
+        decodePredicate(matching + ("offset" to intArrayOf(0, 16, -16)))
+        decodePredicate(volume + ("max" to listOf(16L, 0L, 0L)))
+        for (invalid in listOf(listOf(0.0, 16.5, 0.0), listOf(0L, 4_294_967_296L, 0L))) {
+            assertThrows(IllegalArgumentException::class.java) { decodePredicate(matching + ("offset" to invalid)) }
+            assertThrows(IllegalArgumentException::class.java) { decodePredicate(volume + ("max" to invalid)) }
+            assertThrows(IllegalArgumentException::class.java) { decodePredicate(unobstructed + ("offset" to invalid)) }
+        }
+    }
+
+    fun `height anchors reject lossy integer conversions`() {
+        fun range(min: Number, max: Number) = mapOf(
+            "type" to "minecraft:height_range", "min_inclusive" to mapOf("absolute" to min), "max_inclusive" to mapOf("absolute" to max),
+        )
+        decodePredicate(range(-2032, 2031))
+        assertThrows(IllegalArgumentException::class.java) { decodePredicate(range(-0.5, 2031)) }
+        for (invalid in listOf<Number>(2031.5f, Double.NaN, 4_294_967_296L)) {
+            assertThrows(IllegalArgumentException::class.java) { decodePredicate(range(-2032, invalid)) }
+        }
     }
 
     fun `matching blocks below`() {

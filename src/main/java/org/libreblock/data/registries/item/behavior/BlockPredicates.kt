@@ -63,12 +63,18 @@ object BlockPredicates {
 
     fun type(predicate: Map<*, *>) = predicate["type"]?.toString()?.removePrefix("minecraft:")
 
-    /** The offset field (statement 3) as (x, y, z), or null when malformed. */
-    fun offset(value: Any?): IntArray? = when (value) {
-        null -> intArrayOf(0, 0, 0)
-        is IntArray -> value.takeIf { it.size == 3 }
-        is List<*> -> if (value.size == 3 && value.all { it is Number }) IntArray(3) { (value[it] as Number).toInt() } else null
-        else -> null
+    /** The offset as (x, y, z), or null when malformed. */
+    fun offset(value: Any?): IntArray? {
+        return when (value) {
+            null -> intArrayOf(0, 0, 0)
+            is IntArray -> value.takeIf { it.size == 3 }
+            is List<*> -> {
+                if (value.size != 3) return null
+                IntArray(3) { value[it].exactInt() ?: return null }
+            }
+
+            else -> null
+        }
     }
 
     /** The block state of its full form (`id`, `properties`; data/block-states 6.6), or null when the block is unknown. */
@@ -261,7 +267,7 @@ object BlockPredicates {
             "height_range" -> for (key in arrayOf("min_inclusive", "max_inclusive")) {
                 val anchor = map[key] as? Map<*, *> ?: throw IllegalArgumentException("Missing $key")
                 require(anchor.size == 1 && anchor.keys.single().toString() in ANCHORS) { "Invalid vertical anchor $anchor" }
-                require((anchor.values.single() as? Number)?.toInt() in MIN_ANCHOR..MAX_ANCHOR) { "Vertical anchor out of range" }
+                require(anchor.values.single().exactInt() in MIN_ANCHOR..MAX_ANCHOR) { "Vertical anchor must be an integer in $MIN_ANCHOR..$MAX_ANCHOR: $anchor" }
             }
 
             "below_heightmap" -> {
@@ -306,6 +312,11 @@ object BlockPredicates {
             }
             else -> throw IllegalArgumentException("Invalid $field: $value")
         }
+    }
+
+    private fun Any?.exactInt(): Int? {
+        val number = this as? Number ?: return null
+        return number.toInt().takeIf { it.toDouble() == number.toDouble() }
     }
 
     private fun checkOffset(value: Any?, required: Boolean): IntArray {
