@@ -329,22 +329,28 @@ class LecternScreen(guiRenderer: GUIRenderer, val container: LecternMenu) : Book
     }
 
     override fun controls(width: Int) {
-        if (!session.player.abilities.mayBuild) return super.controls(width)
+        if (!session.player.abilities.mayBuild) {
+            button(translate("gui.done"), EditScreenSpec.wideButton(width)) { onEscape() }
+            return
+        }
         button(translate("gui.done"), EditScreenSpec.leftButton(width)) { onEscape() }
         button(translate("lectern.take_book"), EditScreenSpec.rightButton(width)) { state.pressTakeBook() }
     }
 
     private fun refresh() {
-        val stack = container.book
-        if (stack !== book || changes < 0) {
-            book = stack
-            setPages(BookContent.pages(session, stack, session.account.textFiltering) ?: emptyList())
-        }
         if (container.pageChanges != changes) {
             changes = container.pageChanges
+            read(container.pageBook)
             model.show(container.page)
             update()
         }
+        read(container.book)
+    }
+
+    private fun read(stack: ItemStack?) {
+        if (stack === book) return
+        book = stack
+        setPages(BookContent.pages(session, stack, session.account.textFiltering) ?: emptyList())
     }
 
     override fun tick() {

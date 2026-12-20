@@ -318,7 +318,7 @@ class RecipeBookPanel(
             return false
         }
         val previous = widget.overlay?.opener
-        val taken = element.press(mouseX, mouseY, BUTTONS.getOrNull(button) ?: return false, count)
+        val taken = element.press(mouseX, mouseY, BUTTONS.getOrNull(button) ?: if (overlayOpen) MouseButtons.LAST else return false, count)
         val overlay = widget.overlay
         if (previous == null && overlay != null) {
             focusOverlay(overlay, overlay.opener)

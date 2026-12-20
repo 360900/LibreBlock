@@ -264,6 +264,21 @@ class ScreenInterruptionTest {
         run { it.gui.clear() }
     }
 
+    fun `the lectern done button of a player who may not build sends the close`() = play {
+        play.player.abilities = play.player.abilities.copy(mayBuild = false)
+        val lectern = LecternMenu(play, ContainerTestUtil.menuType("lectern"), null, 5)
+        play.player.items.containers[5] = lectern
+        play.player.items.opened = lectern
+        run {
+            ContainerGUIManager.setContainer(it, lectern)
+            val screen = screens.single() as LecternScreen
+            screen.forceSilentApply()
+            (screen.narratables().single { entry -> entry.element is ButtonElement }.element as ButtonElement).submit()
+        }
+        assertTrue(screens.isEmpty())
+        assertEquals(sent().filterIsInstance<CloseContainerC2SP>().single().containerId, 5)
+    }
+
     /** An F3 combination also runs with the debug options screen open and refreshes it. */
     fun `f3 f6 interrupts escapable screens only`() = play {
         val debug = context.debug

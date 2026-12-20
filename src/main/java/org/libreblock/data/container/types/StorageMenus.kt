@@ -130,10 +130,17 @@ class LecternMenu(session: PlaySession, type: ContainerType, title: ChatComponen
     var pageChanges = 0
         private set
 
+    /** The book in slot 0 when data slot 0 last changed, the content that page is clamped against. */
+    @Volatile
+    var pageBook: ItemStack? = null
+        private set
+
     override fun setData(index: Int, value: Int) {
         val changed = index == 0 && value != data[0]
         super.setData(index, value)
-        if (changed) pageChanges++
+        if (!changed) return
+        pageBook = book
+        pageChanges++
     }
 
     fun button(button: Int) = session.connection.send(ContainerButtonC2SP(id, button))

@@ -114,7 +114,7 @@ class LoomMenu(session: PlaySession, type: ContainerType, title: ChatComponent?,
     override fun quickMove(index: Int): ItemStack? {
         val stack = slots[index].stack ?: return null
         return when {
-            index == 3 -> moveResult(index, 4, 40)
+            index == 3 -> move(index, 4, 40, true)?.also { slots[index].onTake(it) }
             index < 3 -> move(index, 4, 40, false)
             ItemRules.banner(stack) -> move(index, 0, 1, false)
             dye(stack) -> move(index, 1, 2, false)

@@ -225,7 +225,9 @@ class CreativeMenu(session: PlaySession, val playerInventory: PlayerInventory, p
             if (button and 3 == 2) sync.broadcast()
             return
         }
+        val extra = (mode == PICKUP || mode == QUICK_MOVE) && button != 0 && button != 1
         if (outside) {
+            if (extra) return
             val carried = floating ?: return
             val dropAll = tab == CreativeTabs.INVENTORY || button == 0
             if (!sync.drop(if (dropAll) carried else carried.with(count = 1)!!)) return
@@ -242,7 +244,7 @@ class CreativeMenu(session: PlaySession, val playerInventory: PlayerInventory, p
         }
 
         if (slot is CreativeGridSlot) {
-            if (!slot.mayPickup()) return
+            if (extra || !slot.mayPickup()) return
             val stack = slot.stack
             val carried = floating
             when (mode) {

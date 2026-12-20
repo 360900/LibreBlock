@@ -137,7 +137,10 @@ abstract class ContainerScreen<C : Container>(
 
     override var canPop = false
 
-    val focusedSlot: MenuSlot? get() = if (keyboardInput && !bookCovers) tabOrder.focused as? MenuSlot else null
+    val focusedSlot: MenuSlot? get() = if (keyboardInput) heldSlot else null
+
+    /** The slot holding keyboard focus whatever the last input, while it is active. */
+    private val heldSlot: MenuSlot? get() = if (bookCovers) null else (tabOrder.focused as? MenuSlot)?.takeIf { it.active }
 
     /** Whether active effects are shown beside the screen, hiding HUD effects. */
     open fun hidesHudEffects(): Boolean {
@@ -708,14 +711,16 @@ abstract class ContainerScreen<C : Container>(
                 return true
             }
             if (narrowBook) return true
-            onSlotPress(btn, hoveredSlot, isOutside(mouseX, mouseY), mods, System.currentTimeMillis(), pick, ContainerGUIManager.swapButton(guiRenderer, code))
+            onSlotPress(btn, hoveredSlot, isOutside(mouseX, mouseY), mods, System.currentTimeMillis(), pick, ContainerGUIManager.swapButton(guiRenderer, code), heldSlot)
             cacheUpToDate = false
             return true
         }
         if (action == MouseActions.RELEASE) {
-            for (box in editBoxes) box.release()
-            recipeBook?.element?.searchBox?.release()
-            onScreenMouseRelease(mouseX, mouseY, btn)
+            if (!input.swallowRelease) {
+                for (box in editBoxes) box.release()
+                recipeBook?.element?.searchBox?.release()
+                onScreenMouseRelease(mouseX, mouseY, btn)
+            }
             onSlotRelease(btn, hoveredSlot, isOutside(mouseX, mouseY), mods, pick)
             cacheUpToDate = false
             return true
@@ -729,8 +734,8 @@ abstract class ContainerScreen<C : Container>(
         ContainerClicks.click(container, slot, button, mode)
     }
 
-    protected open fun onSlotPress(button: Int, slot: MenuSlot?, outside: Boolean, mods: ContainerInput.Modifiers, time: Long, pickItem: Boolean, swap: Int? = null) {
-        input.press(button, slot, outside, mods, time, pickItem, swap)
+    protected open fun onSlotPress(button: Int, slot: MenuSlot?, outside: Boolean, mods: ContainerInput.Modifiers, time: Long, pickItem: Boolean, swap: Int? = null, focused: MenuSlot? = null) {
+        input.press(button, slot, outside, mods, time, pickItem, swap, focused)
     }
 
     protected open fun onSlotRelease(button: Int, slot: MenuSlot?, outside: Boolean, mods: ContainerInput.Modifiers, pickItem: Boolean) {
@@ -1085,12 +1090,11 @@ abstract class ContainerScreen<C : Container>(
             MouseButtons.LEFT, MouseButtons.BUTTON_1 -> 0
             MouseButtons.RIGHT, MouseButtons.BUTTON_2 -> 1
             MouseButtons.MIDDLE, MouseButtons.BUTTON_3 -> 2
-            MouseButtons.BUTTON_4 -> 3
-            MouseButtons.BUTTON_5 -> 4
-            MouseButtons.BUTTON_6 -> 5
-            MouseButtons.BUTTON_7 -> 6
-            MouseButtons.BUTTON_8 -> 7
-            MouseButtons.LAST -> 7
+            MouseButtons.BUTTON_4 -> 4
+            MouseButtons.BUTTON_5 -> 5
+            MouseButtons.BUTTON_6 -> 6
+            MouseButtons.BUTTON_7 -> 7
+            MouseButtons.BUTTON_8, MouseButtons.LAST -> 8
         }
     }
 }

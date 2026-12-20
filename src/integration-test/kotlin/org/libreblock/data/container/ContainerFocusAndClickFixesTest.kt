@@ -18,6 +18,7 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.Trade
+import org.libreblock.data.container.creative.CreativeTabs
 import org.libreblock.data.container.menu.ItemRules
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
@@ -43,18 +44,23 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
+import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.input.key.manager.InputManager
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.protocol.network.session.play.PacketTestUtil.assertNoPacket
 import org.libreblock.protocol.network.session.play.PacketTestUtil.test
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.packets.c2s.play.container.ContainerButtonC2SP
 import org.libreblock.protocol.packets.c2s.play.recipe.RecipeBookC2SP
+import org.libreblock.protocol.packets.s2c.play.container.OpenContainerS2CP
 import org.libreblock.protocol.packets.s2c.play.recipes.RecipesS2CP
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.play.*
 import org.libreblock.recipes.book.*
 import org.libreblock.tags.*
+import org.libreblock.test.testInfiniteMaterials
 import org.testng.Assert.*
 import org.testng.annotations.Test
 
@@ -488,6 +494,120 @@ class ContainerFocusAndClickFixesTest {
         gui.hold(KeyCodes.KEY_LEFT_CONTROL, false)
         assertNull(panel.widget.overlay)
         assertSame(screen.tabOrder.focused, grid)
+    }
+
+    fun `an extra mouse button release leaves the creative carried stack alone`() {
+        val s = createSession()
+        s.player.testInfiniteMaterials()
+        val creative = ContainerTestUtil.createCreative(s)
+        for (tab in listOf(CreativeTabs.BUILDING_BLOCKS, CreativeTabs.INVENTORY)) {
+            creative.selectTab(tab, listOf(s.item("granite")))
+            creative.floating = s.item("stone", 3)
+            creative.creativeClick(null, 4, Container.PICKUP, outside = true)
+            assertEquals(creative.floating?.count, 3, tab.toString())
+        }
+        creative.selectTab(CreativeTabs.BUILDING_BLOCKS, listOf(s.item("granite")))
+        creative.creativeClick(creative.slots[0], 4, Container.PICKUP, false)
+        creative.creativeClick(creative.slots[0], 5, Container.QUICK_MOVE, false)
+        assertEquals(creative.floating?.count, 3)
+        s.assertNoPacket()
+    }
+
+    fun `a lectern page is clamped against the book present when it arrives`() {
+        val s = createSession()
+        val lectern = LecternMenu(s, ContainerTestUtil.menuType("lectern"), null, 5).also { s.player.items.containers[5] = it }
+        fun book(pages: Int) = s.item("writable_book", 1, ItemComponents(added = mapOf(LecternState.WRITABLE_BOOK_CONTENT to mapOf("pages" to List(pages) { "p$it" }))))
+        lectern.setItem(0, book(3))
+        val screen = LecternScreen(gui(s), lectern)
+        screen.tick()
+        lectern.setData(0, 5)
+        lectern.setItem(0, book(6))
+        screen.tick()
+        assertEquals(screen.model.page, 2)
+    }
+
+    fun `a focused mount slot that becomes inactive loses keyboard actions`() {
+        val s = createSession()
+        val type = s.registries.entityType[minecraft("horse")]!!
+        fun tags(saddle: Boolean) = TagManager(mapOf(MinecraftTagTypes.ENTITY_TYPE to TagList(mapOf(HorseMenu.CAN_EQUIP_SADDLE to Tag<RegistryItem>(if (saddle) setOf(type) else emptySet())))))
+        s.tags = tags(true)
+        val menu = HorseMenu(s, 2, 0, Horse(s, type, EntityData(s), Vec3d.EMPTY, EntityRotation.EMPTY)).also { s.player.items.containers[2] = it }
+        val screen = HorseScreen(gui(s), menu).apply { onOpen() }
+        screen.key(KeyCodes.KEY_TAB)
+        assertSame(screen.focusedSlot, menu.slots[0])
+        s.tags = tags(false)
+        assertNull(screen.focusedSlot)
+    }
+
+    fun `an unknown menu id leaves the open menu`() {
+        val s = createSession()
+        val chest = ContainerTestUtil.createChest(s)
+        s.player.items.opened = chest
+        val out = PlayOutByteBuffer(s)
+        out.writeVarInt(3)
+        out.writeVarInt(9999)
+        out.writeNBT("Box")
+        val packet = OpenContainerS2CP(PlayInByteBuffer(out.toArray(), s))
+        assertNull(packet.containerType)
+        packet.handle(s)
+        assertSame(s.player.items.opened, chest)
+    }
+
+    fun `the loom result quick move neither swings nor keeps a crafting remainder rule`() {
+        val s = createSession()
+        val loom = LoomMenu(s, ContainerTestUtil.menuType("loom"), null, 4)
+        loom.setItem(0, s.item("white_banner", 2))
+        loom.setItem(1, s.item("red_dye", 2))
+        for (index in 4 until 40) loom.slots[index].stack = s.item("stone", 64)
+        loom.slots[39].stack = s.item("white_banner", 15)
+        loom.slots[3].stack = s.item("white_banner", 2)
+        loom.click(3, 0, Container.QUICK_MOVE)
+        assertEquals(loom[39]?.count, 16)
+        assertEquals(loom[3]?.count, 1)
+        assertNull(s.player.swing.active)
+        assertEquals(loom[0]?.count, 1)
+        assertEquals(loom[1]?.count, 1)
+    }
+
+    fun `extra mouse buttons keep their number and a bound swap falls back to the focused slot`() {
+        assertEquals(listOf(MouseButtons.BUTTON_4, MouseButtons.BUTTON_5, MouseButtons.BUTTON_8).map { ContainerScreen.mapMouseButton(it) }, listOf(4, 5, 8))
+        val s = createSession()
+        val inv = ContainerTestUtil.createInventory(s)
+        val sent = ArrayList<Triple<Int, Int, Int>>()
+        val input = ContainerInput(inv) { slot, button, mode -> sent += Triple(slot, button, mode) }
+        inv.setItem(9, s.item("stone"))
+        input.press(4, null, false, ContainerInput.Modifiers(), 0L, swap = 0, focused = inv.slots[9])
+        assertEquals(sent, listOf(Triple(9, 0, Container.SWAP)))
+    }
+
+    fun `an open recipe overlay takes an extra button press and closes`() {
+        val s = createSession()
+        val menu = CraftingMenu(s, ContainerTestUtil.menuType("crafting"), null, 1).also { s.player.items.containers[1] = it; s.player.items.opened = it }
+        s.player.recipeBook.setOpen(RecipeBookTypes.CRAFTING, true)
+        s.player.recipeBook.add((1..5).map { Pair(RecipeBookEntry(20 + it, ShapelessRecipeDisplay(emptyList(), ItemSlotDisplay(s.id("stone")), EmptySlotDisplay), 2, RecipeBookCategories.CRAFTING_BUILDING_BLOCKS, emptyList()), 0) }, replace = true)
+        val screen = CraftingScreen(gui(s), menu).apply { onOpen() }
+        val panel = invoke(screen, "getRecipeBook") as RecipeBookPanel
+        panel.widget.tick()
+        panel.widget.openOverlay(0, 0, 0)
+        assertNotNull(panel.widget.overlay)
+        assertTrue(panel.onMousePress(1000.0, 1000.0, 4))
+        assertNull(panel.widget.overlay)
+    }
+
+    fun `the release swallowed after the recipe book toggle reaches no widget`() {
+        val s = createSession()
+        var released = 0
+        val screen = object : ChestScreen(gui(s), ContainerTestUtil.createChest(s)) {
+            override fun onScreenMouseRelease(x: Double, y: Double, button: Int) {
+                released++
+            }
+        }.apply { onOpen() }
+        screen.input.swallowRelease = true
+        screen.onMouseAction(Vec2f.EMPTY, MouseButtons.LEFT, MouseActions.RELEASE, 1)
+        assertEquals(released, 0)
+        assertFalse(screen.input.swallowRelease)
+        screen.onMouseAction(Vec2f.EMPTY, MouseButtons.LEFT, MouseActions.RELEASE, 1)
+        assertEquals(released, 1)
     }
 
     private object NoVertices : GuiVertexConsumer {
