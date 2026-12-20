@@ -16,6 +16,7 @@ package org.libreblock.data.registries.registries.synced
 import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponentDecoder
 
 /** The armor trim tooltip lines (data/synced-registries, 5.10). */
 object SyncedTooltips {
@@ -23,7 +24,7 @@ object SyncedTooltips {
 
     fun trim(material: Map<*, *>, pattern: Map<*, *>, translator: Translator?): List<ChatComponent> {
         val materialText = text(material["description"])
-        val patternText = text(pattern["description"]).filterKeys { it !in STYLE } + materialText.filterKeys { it in STYLE }
+        val patternText = text(pattern["description"]) + materialText.filter { (key, value) -> key in STYLE && value != null }
         return listOf(
             ChatComponent.of(mapOf("translate" to "item.minecraft.smithing_template.upgrade", "color" to "gray"), translator),
             BaseComponent(" ", ChatComponent.of(patternText, translator)),
@@ -33,7 +34,7 @@ object SyncedTooltips {
 
     private fun text(value: Any?): Map<Any?, Any?> = when (value) {
         is Map<*, *> -> LinkedHashMap(value)
-        is List<*> -> linkedMapOf("text" to "", "extra" to value)
+        is List<*> -> text(TextComponentDecoder.decode(value))
         else -> linkedMapOf("text" to value.toString())
     }
 }

@@ -80,6 +80,7 @@ open class EntityItemOwner(val entity: Entity) : ItemOwnerView {
     private val local get() = entity as? LocalPlayerEntity
 
     override val living get() = entity is LivingEntity
+    override val livingRandom get() = livingEntity?.random
     override val player get() = entity is PlayerEntity
     override val localPlayer get() = entity === session.player
     override val camera get() = entity === session.camera.entity

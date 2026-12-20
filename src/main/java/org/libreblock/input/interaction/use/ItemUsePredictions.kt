@@ -567,7 +567,7 @@ class ItemUsePredictions(private val use: UseHandler) {
 
     private fun onRelease(stack: ItemStack, remaining: Int): Boolean = when (stack.item.identifier.path) {
         "bow" -> PerItemPredictions.releaseBow(72000 - remaining, hasAmmo(allowRockets = false), session.world.random)
-        "crossbow" -> PerItemPredictions.releaseCrossbow(stack, remaining, session.registries)
+        "crossbow" -> PerItemPredictions.releaseCrossbow(stack, remaining, player.random, session.registries)
         "trident" -> releaseTrident(stack, remaining)
         "spyglass" -> {
             PerItemPredictions.stopSpyglass(callbacks)

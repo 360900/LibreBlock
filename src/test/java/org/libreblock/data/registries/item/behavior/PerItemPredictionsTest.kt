@@ -101,8 +101,9 @@ class PerItemPredictionsTest {
             ),
         )
         // Edge case: 0 / 0.0f = NaN -> false; 1 / 0.0f = +Inf -> true
-        assertFalse(PerItemPredictions.releaseCrossbow(qc5Loaded, remainingTicks = 72000))
-        assertTrue(PerItemPredictions.releaseCrossbow(qc5Loaded, remainingTicks = 71999))
+        val random = Random(0)
+        assertFalse(PerItemPredictions.releaseCrossbow(qc5Loaded, remainingTicks = 72000, random = random))
+        assertTrue(PerItemPredictions.releaseCrossbow(qc5Loaded, remainingTicks = 71999, random = random))
     }
 
     @Test

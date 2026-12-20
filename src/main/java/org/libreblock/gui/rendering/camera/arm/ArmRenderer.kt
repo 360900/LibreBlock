@@ -231,7 +231,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
             val charged = UseAnimations.isChargedCrossbow(stack)
             HandTransforms.itemArm(matrix, s, v)
             if (using != null && remaining > 0 && !charged) {
-                HandTransforms.crossbowCharge(matrix, s, time, UseAnimations.chargeTicks(stack, player.session.registries))
+                HandTransforms.crossbowCharge(matrix, s, time, UseAnimations.chargeTicks(stack, player.random, player.session.registries))
             } else {
                 HandTransforms.itemSwing(matrix, s, type, a)
                 if (charged && a < 0.001f && hand == Hands.MAIN) HandTransforms.crossbowCharged(matrix, s)

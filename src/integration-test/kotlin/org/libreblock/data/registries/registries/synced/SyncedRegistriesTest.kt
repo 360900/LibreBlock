@@ -16,6 +16,7 @@ package org.libreblock.data.registries.registries.synced
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.biomes.GrassColorModifiers
@@ -47,13 +48,22 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.gui.rendering.entities.model.code.HumanoidAnimation
+import org.libreblock.gui.rendering.models.item.BakedItemModel
+import org.libreblock.gui.rendering.models.item.DisplayContext
+import org.libreblock.gui.rendering.models.item.EntityItemOwner
+import org.libreblock.gui.rendering.models.item.ItemModelEnvironment
+import org.libreblock.gui.rendering.models.item.ItemRangeProperty
+import org.libreblock.gui.rendering.models.item.ItemResolveContext
 import org.libreblock.gui.rendering.tint.BiomeInfoNoise
 import org.libreblock.gui.rendering.tint.sampler.SampledColor
 import org.libreblock.gui.rendering.tint.tints.grass.GrassTintCalculator
 import org.libreblock.gui.rendering.tint.tints.plants.DryFoliageTintCalculator
 import org.libreblock.gui.rendering.tint.tints.plants.FoliageTintCalculator
+import org.libreblock.physics.ItemUsing
 import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
@@ -61,6 +71,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.packets.s2c.configuration.KnownPacksS2CP.KnownPack
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
+import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
 import org.libreblock.tags.TagManager
@@ -71,6 +82,7 @@ import org.testng.Assert.assertNull
 import org.testng.Assert.assertThrows
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.util.Random
 
 @Test(groups = ["registries"])
 class SyncedRegistriesTest {
@@ -358,9 +370,10 @@ class SyncedRegistriesTest {
 
     fun `crossbow charge ticks`() {
         val linear = mapOf("type" to "minecraft:add", "value" to mapOf("type" to "minecraft:linear", "base" to -0.25f, "per_level_above_first" to -0.25f))
-        assertEquals(EnchantmentValues.crossbowChargeTicks(listOf(linear to 3)), 10)
-        assertEquals(EnchantmentValues.crossbowChargeTicks(listOf(mapOf("type" to "minecraft:add", "value" to -2.0f) to 1)), 0)
-        assertEquals(EnchantmentValues.crossbowChargeTicks(emptyList()), 25)
+        val random = Random(0)
+        assertEquals(EnchantmentValues.crossbowChargeTicks(listOf(linear to 3), random), 10)
+        assertEquals(EnchantmentValues.crossbowChargeTicks(listOf(mapOf("type" to "minecraft:add", "value" to -2.0f) to 1), random), 0)
+        assertEquals(EnchantmentValues.crossbowChargeTicks(emptyList(), random), 25)
     }
 
     fun `instrument use`() {
@@ -479,6 +492,27 @@ class SyncedRegistriesTest {
         assertEquals(colors(lines[2]).last(), ChatColors.YELLOW)
     }
 
+    fun `trim tooltip keeps pattern style fields the material does not define`() {
+        val material = mapOf("text" to "Alloy", "color" to "aqua", "bold" to false)
+        val pattern = mapOf("text" to "Wave", "color" to "red", "bold" to true, "italic" to true, "font" to "lb:trim")
+        val materialList = listOf(material, " finish")
+        val patternList = listOf(pattern, mapOf("text" to " detail", "color" to "white"))
+        for ((materialDescription, patternDescription) in listOf(material to pattern, materialList to patternList)) {
+            val lines = SyncedTooltips.trim(mapOf("description" to materialDescription), mapOf("description" to patternDescription), null)
+            val text = lines[1].getTextAt(2)
+            assertEquals(text.color, ChatColors.AQUA)
+            assertTrue(FormattingCodes.ITALIC in text.formatting)
+            assertFalse(FormattingCodes.BOLD in text.formatting)
+            assertEquals(text.font, ResourceLocation.of("lb:trim"))
+            if (patternDescription is List<*>) {
+                assertEquals(lines[1].message, " Wave detail")
+                assertEquals(lines[1].getTextAt(6).color, ChatColors.WHITE)
+                assertEquals(lines[2].message, " Alloy finish")
+                assertEquals(lines[2].getTextAt(7).color, ChatColors.AQUA)
+            }
+        }
+    }
+
     private fun tooltip(item: String, registries: Registries, tags: TagManager = TagManager(), vararg components: Pair<String, Any>): List<ChatComponent> {
         val stack = ItemStack(object : Item(rl(item)) {}, components = ItemComponents(added = components.associate { (key, value) -> rl(key) to value }))
         return ItemTooltipGenerator.generate(stack, ItemTooltipGenerator.TooltipContext(registries = registries, tags = tags)).drop(1)
@@ -542,10 +576,71 @@ class SyncedRegistriesTest {
             ))
         }.finish(registries)
         fun stack(item: String, vararg enchantments: Pair<String, Int>) = ItemStack(object : Item(rl(item)) {}, components = ItemComponents(added = mapOf(rl("enchantments") to enchantments.associate { (name, level) -> rl(name) to level })))
-        assertEquals(PerItemPredictions.crossbowChargeDuration(stack("crossbow", "quick_charge" to 3), registries), 10)
-        assertEquals(PerItemPredictions.crossbowChargeDuration(stack("crossbow"), registries), 25)
+        val random = Random(0)
+        assertEquals(PerItemPredictions.crossbowChargeDuration(stack("crossbow", "quick_charge" to 3), random, registries), 10)
+        assertEquals(PerItemPredictions.crossbowChargeDuration(stack("crossbow"), random, registries), 25)
         assertEquals(PerItemPredictions.riptideSpinStrength(stack("trident", "riptide" to 3), registries), 3.0f)
         assertEquals(PerItemPredictions.riptideSpinStrength(stack("trident"), registries), 0.0f)
+    }
+
+    private val randomCharge = mapOf("crossbow_charge_time" to mapOf("type" to "remove_binomial", "chance" to 0.5f))
+
+    fun `crossbow pose and item pull draw charge time from the holder`() {
+        val session = createSession()
+        enchanted(randomCharge, session.registries)
+        val player = session.player
+        val crossbow = stack("crossbow", "x" to 1)
+        player.items.inventory[Hands.MAIN] = crossbow
+        player.using = ItemUsing(Hands.MAIN, crossbow, 72000 - 2).apply { tick = 2 }
+        val draws = ArrayDeque(listOf(0.25f, 0.75f, 0.75f, 0.75f))
+        player.random = object : Random(0) {
+            override fun nextFloat() = draws.removeFirst()
+        }
+
+        val progress = HumanoidAnimation.crossbowCharge(player)
+        assertEquals(draws.size, 2)
+        assertEquals(progress, 0.4f)
+
+        val environment = object : ItemModelEnvironment {
+            override val registries = session.registries
+            override val missing: BakedItemModel get() = error("No baked model needed")
+            override fun definition(id: ResourceLocation) = null
+        }
+        val context = ItemResolveContext(crossbow, DisplayContext.FIRST_PERSON_RIGHT_HAND, null, EntityItemOwner(player), 0, environment)
+        assertEquals(ItemRangeProperty.CrossbowPull.get(context), 0.08f)
+        assertTrue(draws.isEmpty())
+
+        val bow = stack("bow", "x" to 1)
+        player.items.inventory[Hands.MAIN] = bow
+        player.using = ItemUsing(Hands.MAIN, bow, 72000 - 2).apply { tick = 2 }
+        assertEquals(HumanoidAnimation.crossbowCharge(player), 0.0f)
+    }
+
+    fun `crossbow release draws charge time from the player`() {
+        val session = createSession()
+        enchanted(randomCharge, session.registries)
+        val player = session.player
+        val crossbow = stack("crossbow", "x" to 1)
+        val cooldown = rl("use_cooldown") to mapOf("seconds" to 1.0f)
+        val unloaded = crossbow.copy(components = ItemComponents(crossbow.components.added + cooldown))
+        val arrow = ItemStackTemplate(session.registries.item.getId(session.registries.item[rl("arrow")]!!), 1, ItemComponents())
+        val loaded = unloaded.copy(components = ItemComponents(unloaded.components.added + (rl("charged_projectiles") to listOf(arrow))))
+        val draws = ArrayDeque(listOf(0.25f, 0.75f, 0.25f, 0.75f))
+        player.random = object : Random(0) {
+            override fun nextFloat() = draws.removeFirst()
+        }
+        val predictions = session.camera.interactions.use.predictions
+        player.items.inventory[Hands.MAIN] = unloaded
+        player.using = ItemUsing(Hands.MAIN, unloaded, 72000 - 5)
+        predictions.release()
+        assertEquals(draws.size, 2)
+        assertFalse(unloaded in player.items.cooldown)
+
+        player.items.inventory[Hands.MAIN] = loaded
+        player.using = ItemUsing(Hands.MAIN, loaded, 72000 - 5)
+        predictions.release()
+        assertTrue(draws.isEmpty())
+        assertTrue(loaded in player.items.cooldown)
     }
 
     fun `enchantment tooltip from synchronized entries`() {
@@ -1011,7 +1106,7 @@ class SyncedRegistriesTest {
     fun `bare effect component keys apply at runtime`() {
         val registries = registries()
         enchanted(mapOf("crossbow_charge_time" to mapOf("type" to "add", "value" to -0.25f), "attributes" to listOf(speed)), registries)
-        assertEquals(PerItemPredictions.crossbowChargeDuration(stack("crossbow", "x" to 1), registries), 20)
+        assertEquals(PerItemPredictions.crossbowChargeDuration(stack("crossbow", "x" to 1), Random(0), registries), 20)
         assertEquals(tooltip("book", registries, TagManager(), "enchantments" to linkedMapOf(rl("x") to 3)).last().message, "attribute.modifier.plus.2(20, attribute.name.movement_speed)")
     }
 
@@ -1036,7 +1131,7 @@ class SyncedRegistriesTest {
         val lines = tooltip("book", registries, TagManager(), "enchantments" to linkedMapOf(rl("x") to 0))
         assertTrue(lines.none { it.message.startsWith("attribute.modifier") })
         assertEquals(errors.size, 1)
-        assertEquals(PerItemPredictions.crossbowChargeDuration(stack("crossbow", "x" to 0), registries), 25)
+        assertEquals(PerItemPredictions.crossbowChargeDuration(stack("crossbow", "x" to 0), Random(0), registries), 25)
         assertEquals(PerItemPredictions.riptideSpinStrength(stack("trident", "x" to 0), registries), 0.0f)
         assertEquals(errors.size, 3)
         assertEquals(PerItemPredictions.riptideSpinStrength(stack("trident", "x" to 1), registries), 1.0f)
@@ -1049,7 +1144,7 @@ class SyncedRegistriesTest {
         val session = PlaySession(NetworkConnection(ServerAddress("h"), false), template.account, template.version, template.profiles)
         val lookup = mapOf("type" to "minecraft:lookup", "values" to listOf(1.0f), "fallback" to 2.0f)
         enchanted(mapOf("minecraft:crossbow_charge_time" to mapOf("type" to "minecraft:add", "value" to lookup)), session.registries)
-        PerItemPredictions.crossbowChargeDuration(stack("crossbow", "x" to 0), session.registries)
+        PerItemPredictions.crossbowChargeDuration(stack("crossbow", "x" to 0), Random(0), session.registries)
         assertTrue(session.error is PacketHandleException)
     }
 

@@ -133,9 +133,9 @@ object PerItemPredictions {
         return floor(chargeTime * 20.0f).toInt()
     }
 
-    fun crossbowChargeDuration(stack: ItemStack, registries: Registries? = null): Int {
+    fun crossbowChargeDuration(stack: ItemStack, random: Random, registries: Registries? = null): Int {
         val effects = enchantmentEffects(stack, "crossbow_charge_time", registries)
-        if (effects != null) registries?.evaluateSynced { EnchantmentValues.crossbowChargeTicks(effects) }?.let { return it }
+        if (effects != null) registries?.evaluateSynced { EnchantmentValues.crossbowChargeTicks(effects, random) }?.let { return it }
         return crossbowChargeDuration(ItemData.enchantment(stack, "minecraft:quick_charge", registries))
     }
 
@@ -169,20 +169,18 @@ object PerItemPredictions {
     private val BINDING_CURSE = minecraft("binding_curse")
 
     /** rendering/entity-models 25: the used ticks, clamped to the charge duration, divided by that duration. */
-    fun crossbowChargeProgress(stack: ItemStack, usedTicks: Int, registries: Registries? = null): Float {
-        val duration = crossbowChargeDuration(stack, registries)
+    fun crossbowChargeProgress(stack: ItemStack, usedTicks: Int, random: Random, registries: Registries? = null): Float {
+        val duration = crossbowChargeDuration(stack, random, registries)
         return usedTicks.coerceIn(0, duration).toFloat() / duration
     }
 
     /** Statement 17: crossbow release check. */
-    fun releaseCrossbow(stack: ItemStack, remainingTicks: Int, registries: Registries? = null): Boolean {
-        val charged = ItemData.templates(stack, "minecraft:charged_projectiles")
-        if (charged.isEmpty()) return false
-        val duration = crossbowChargeDuration(stack, registries)
+    fun releaseCrossbow(stack: ItemStack, remainingTicks: Int, random: Random, registries: Registries? = null): Boolean {
+        val duration = crossbowChargeDuration(stack, random, registries)
         val elapsed = 72000 - remainingTicks
         val ratio = elapsed.toFloat() / duration.toFloat()
         val progress = if (ratio > 1.0f) 1.0f else ratio
-        return progress >= 1.0f
+        return progress >= 1.0f && ItemData.templates(stack, "minecraft:charged_projectiles").isNotEmpty()
     }
 
     /** Statement 18: trident next-damage-breaks check. */

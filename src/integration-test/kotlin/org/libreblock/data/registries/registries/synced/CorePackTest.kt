@@ -60,6 +60,7 @@ import org.testng.Assert.assertNull
 import org.testng.Assert.assertThrows
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.util.Random
 
 /** Entries a server lists without data resolve from the tables of specs `data/core-pack-world`, `data/core-pack-items`, `data/core-pack-variants` and `data/core-pack-blocks`. */
 @Test(groups = ["registries"])
@@ -296,8 +297,9 @@ class CorePackTest {
         assertEquals(listOf("attribute", "operation").map { attribute("aqua_affinity")[it] }, listOf("minecraft:submerged_mining_speed", "add_multiplied_total"))
 
         val charge = effects("quick_charge")["minecraft:crossbow_charge_time"]
-        assertEquals((0..3).map { level -> EnchantmentValues.crossbowChargeTicks(if (level == 0) emptyList() else listOf(charge to level)) }, listOf(25, 20, 15, 10))
-        assertEquals(listOf(5, 6).map { EnchantmentValues.crossbowChargeTicks(listOf(charge to it)) }, listOf(0, 0))
+        val random = Random(0)
+        assertEquals((0..3).map { level -> EnchantmentValues.crossbowChargeTicks(if (level == 0) emptyList() else listOf(charge to level), random) }, listOf(25, 20, 15, 10))
+        assertEquals(listOf(5, 6).map { EnchantmentValues.crossbowChargeTicks(listOf(charge to it), random) }, listOf(0, 0))
         val spin = effects("riptide")["minecraft:trident_spin_attack_strength"]
         assertEquals((1..3).map { EnchantmentValues.apply(spin, it, 0.0f) }, listOf(1.5f, 2.25f, 3.0f))
 

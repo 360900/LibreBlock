@@ -30,6 +30,7 @@ import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 import org.libreblock.gui.rendering.models.raw.display.ModelDisplay
 import org.libreblock.gui.rendering.models.raw.light.GUILights
 import org.libreblock.gui.rendering.models.util.CuboidUtil
+import java.util.Random
 
 object ItemTestUtil {
     val CUBE = Directions.VALUES.map { ItemQuad(CuboidUtil.positions(it, Vec3f.EMPTY, Vec3f.ONE), FloatArray(8), it) }
@@ -107,5 +108,7 @@ class TestOwner(
     override var teamColor: Int? = null,
     var cooldown: Float = 0.0f,
 ) : ItemOwnerView {
+    private val random = Random(0)
+    override val livingRandom get() = random.takeIf { living }
     override fun cooldown(stack: ItemStack, partialTick: Float) = cooldown
 }

@@ -59,10 +59,13 @@ object HumanoidAnimation {
 
     fun ModelPose.arm(arm: Arms) = this[if (arm == Arms.RIGHT) "right_arm" else "left_arm"]
 
-    /** Behavior 19 to 21 and 24 to 28: reset, head, walk, passenger, crouch and arm poses, without swing, bob and swim. */
-    /** Behavior 25: the charge fraction of the crossbow [entity] is using, 0 while it uses nothing. */
-    fun crossbowCharge(entity: LivingEntity) = entity.usingItem?.let { PerItemPredictions.crossbowChargeProgress(it, entity.usingTicks, entity.session.registries) } ?: 0.0f
+    fun crossbowCharge(entity: LivingEntity): Float {
+        val stack = entity.usingItem ?: return 0.0f
+        if (PerItemPredictions.useAnimation(stack) != "crossbow") return 0.0f
+        return PerItemPredictions.crossbowChargeProgress(stack, entity.usingTicks, entity.random, entity.session.registries)
+    }
 
+    /** Behavior 19 to 21 and 24 to 28: reset, head, walk, passenger, crouch and arm poses, without swing, bob and swim. */
     fun setup(pose: ModelPose, state: LivingRenderState, input: Input = Input(), bob: Boolean = true) {
         pose.reset()
         val head = pose["head"]

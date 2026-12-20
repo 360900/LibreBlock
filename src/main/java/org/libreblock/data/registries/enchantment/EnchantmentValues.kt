@@ -85,7 +85,7 @@ object EnchantmentValues {
     }
 
     /** Crossbow charge ticks for the `crossbow_charge_time` effects of the item's enchantments, each with its level. */
-    fun crossbowChargeTicks(effects: List<Pair<Any?, Int>>, random: Random = Random()): Int {
+    fun crossbowChargeTicks(effects: List<Pair<Any?, Int>>, random: Random): Int {
         var seconds = CROSSBOW_CHARGE_SECONDS
         for ((effect, level) in effects) seconds = apply(effect, level, seconds, random)
         return floor(maxOf(0.0f, seconds) * 20.0f).toInt()

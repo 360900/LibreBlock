@@ -20,6 +20,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.data.registries.item.behavior.PerItemPredictions
 import org.libreblock.data.registries.registries.Registries
+import java.util.Random
 
 /** Item use animations (protocol/item-components ids) and the first-person item rules 42, 56 and 57 of spec rendering/camera. */
 enum class UseAnimations {
@@ -96,6 +97,6 @@ enum class UseAnimations {
         }
 
         /** Rule 56: charge ticks from the crossbow's `minecraft:crossbow_charge_time` enchantment effects. */
-        fun chargeTicks(stack: ItemStack, registries: Registries? = null) = PerItemPredictions.crossbowChargeDuration(stack, registries)
+        fun chargeTicks(stack: ItemStack, random: Random, registries: Registries? = null) = PerItemPredictions.crossbowChargeDuration(stack, random, registries)
     }
 }

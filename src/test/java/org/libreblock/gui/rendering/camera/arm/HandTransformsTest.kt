@@ -25,6 +25,7 @@ import org.libreblock.data.entities.entities.animation.BinaryAnimator
 import org.libreblock.data.entities.entities.swing.SwingTypes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.items.Item
+import java.util.Random
 
 /** Spec rendering/camera rules 46 and 54 to 62. */
 class HandTransformsTest {
@@ -158,9 +159,10 @@ class HandTransformsTest {
     @Test
     fun `crossbow charge ticks`() {
         val crossbow = object : Item(minecraft("crossbow")) {}
+        val random = Random(0)
         fun stack(level: Int) = ItemStack(crossbow, components = ItemComponents(mapOf(minecraft("enchantments") to mapOf("minecraft:quick_charge" to level))))
-        assertEquals(listOf(25, 20, 15, 10), (0..3).map { UseAnimations.chargeTicks(stack(it)) })
-        assertEquals(25, UseAnimations.chargeTicks(ItemStack(crossbow)))
+        assertEquals(listOf(25, 20, 15, 10), (0..3).map { UseAnimations.chargeTicks(stack(it), random) })
+        assertEquals(25, UseAnimations.chargeTicks(ItemStack(crossbow), random))
     }
 
     @Test
