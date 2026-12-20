@@ -60,7 +60,7 @@ class GameRulesScreen(guiRenderer: GUIRenderer, private val creation: Creation? 
     val search = add(TextBoxElement(guiRenderer, onChangeCallback = { searched() }, hint = TextComponent(tr("gui.game_rule.search").message, color = ChatColors.GRAY).italic()).apply { size = Vec2f(SEARCH_WIDTH, SEARCH_HEIGHT) })
     val done = button(tr("gui.done")) { done() }
     val cancel = button(tr("gui.cancel")) { onEscape() }
-    private val glyphs = GlyphWidths { guiRenderer.context.font.default[it]?.advance?.toInt() ?: 0 }
+    private val glyphs = GlyphWidths { guiRenderer.context.font.default[it]?.advance ?: 0.0f }
     var rows: List<Row> = emptyList()
         private set
     var scroll = 0.0

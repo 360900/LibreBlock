@@ -55,7 +55,7 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
         }
     private var lastFrame = clock()
     private var swallowChar = false
-    val searchBox = ContainerEditBox(81, 14, RecipeBookWidget.MAX_SEARCH, GlyphWidths { gui.context.font.default[it]?.advance?.toInt() ?: 0 }).apply {
+    val searchBox = ContainerEditBox(81, 14, RecipeBookWidget.MAX_SEARCH, GlyphWidths { gui.context.font.default[it]?.advance ?: 0.0f }).apply {
         model.bordered = true
         model.listener = { widget.setSearch(it) }
         model.compositions = gui.preedit

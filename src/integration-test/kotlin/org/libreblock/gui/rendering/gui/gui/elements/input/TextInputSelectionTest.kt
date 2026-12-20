@@ -17,6 +17,7 @@ package org.libreblock.gui.rendering.gui.gui.elements.input
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
@@ -26,6 +27,7 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
+import org.libreblock.gui.rendering.gui.widgets.EditBoxModel
 import org.libreblock.gui.rendering.input.key.manager.InputManager
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.test.ITUtil.allocate
@@ -48,12 +50,14 @@ class TextInputSelectionTest {
     private class Box(guiRenderer: GUIRenderer, value: String, parent: Element, maxLength: Int = Int.MAX_VALUE) : TextInputElement(guiRenderer, value, maxLength, parent = parent) {
         val mark get() = Pair(textElement.markStartPosition, textElement.markEndPosition)
         val glyph get() = TextElement(guiRenderer, "k", background = null, properties = textElement.properties).info.lines.first().width
+        val cursorX get() = cursorOffset.x
+        val textProperties get() = textElement.properties
 
         fun press(x: Float, count: Int = 1) = onMouseAction(Vec2f(x, 1.0f), MouseButtons.LEFT, MouseActions.PRESS, count)
     }
 
     /** 60 wide: ten 6-pixel `m` glyphs of the dummy font, as the edit box vectors of ui/widgets. */
-    private class Field(guiRenderer: GUIRenderer, parent: Element) : TextInputElement(guiRenderer, parent = parent, scrolls = true) {
+    private class Field(guiRenderer: GUIRenderer, parent: Element, maxLength: Int = EditBoxModel.DEFAULT_MAX_LENGTH) : TextInputElement(guiRenderer, maxLength = maxLength, parent = parent, scrolls = true) {
         init {
             prefMaxSize = Vec2f(60.0f, 12.0f)
         }
@@ -248,5 +252,25 @@ class TextInputSelectionTest {
         val box = Box(renderer, "hello", Parent(renderer))
         box.onKey(KeyCodes.KEY_A, KeyChangeTypes.PRESS)
         assertEquals(box.mark, Pair(-1, -1))
+    }
+
+    fun `cursor position measures plain strings literally`() {
+        val renderer = renderer()
+        val parent = Parent(renderer)
+        for (text in listOf("\"\"", "[1]", "{}", "\"Bob\"")) {
+            val box = Box(renderer, text + "x", parent)
+            box._pointer = text.length
+            box.forceSilentApply()
+            val expected = TextElement(renderer, TextComponent(text), background = null, properties = box.textProperties).size.x
+            assertEquals(box.cursorX, expected, text)
+        }
+    }
+
+    fun `fractional advances scroll at their summed width`() {
+        val renderer = renderer()
+        val field = Field(renderer, Parent(renderer), maxLength = 100)
+        field.value = "d".repeat(50)
+        assertEquals(field.state, Pair(50, 10))
+        assertEquals(field.screenX(13), 5)
     }
 }

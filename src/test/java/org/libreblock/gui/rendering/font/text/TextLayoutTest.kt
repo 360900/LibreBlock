@@ -25,6 +25,7 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.EmptyPiece
 import org.libreblock.data.text.KeybindContents
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.TextVisit
 import org.libreblock.data.text.bidi.VisualTextComponent
 import org.libreblock.data.text.events.hover.EntityHoverEvent
 import org.libreblock.data.text.formatting.FormattingCodes
@@ -61,6 +62,19 @@ class TextLayoutTest {
         assertEquals(10, width("§Lab"))
         assertEquals(8, width("§xab"))
         assertEquals(8, width("ab§"))
+    }
+
+    @Test
+    fun `plain strings keep quotes and are not JSON`() {
+        assertEquals(20, width("\"ab\""))
+        assertEquals("\"ab\"", TextLayout.raw("\"ab\"", false).message)
+        assertEquals("""{"text":"ab"}""", TextLayout.raw("""{"text":"ab"}""", false).message)
+    }
+
+    @Test
+    fun `raw strings merge neighbouring pieces with the same style`() {
+        assertEquals(listOf("ab"), TextVisit.styledPieces(TextLayout.raw("§na§nb", false)).map { it.message })
+        assertEquals(listOf("a", "b"), TextVisit.styledPieces(TextLayout.raw("§na§lb", false)).map { it.message })
     }
 
     @Test

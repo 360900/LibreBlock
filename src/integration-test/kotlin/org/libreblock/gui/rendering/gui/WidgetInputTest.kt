@@ -35,6 +35,7 @@ import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
+import org.libreblock.gui.rendering.gui.widgets.EditBoxModel
 import org.libreblock.gui.rendering.gui.widgets.InputType
 import org.libreblock.gui.rendering.input.key.manager.InputManager
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
@@ -225,6 +226,15 @@ class WidgetInputTest {
         val box = TextBoxElement(renderer)
         box.value = "a".repeat(40)
         assertEquals(box.value.length, 32)
+    }
+
+    fun `text boxes scroll with fractional advances`() {
+        val renderer = renderer()
+        val box = TextBoxElement(renderer).apply { size = Vec2f(11.0f, 20.0f) }
+        box.value = "dddddd"
+        val model = TextBoxElement::class.java.getDeclaredField("model").apply { isAccessible = true }.get(box) as EditBoxModel
+        assertEquals(model.visibleText, "dd")
+        assertEquals(model.viewStart, 4)
     }
 
     fun `the cursor blinks from focus and typing does not restart it`() {

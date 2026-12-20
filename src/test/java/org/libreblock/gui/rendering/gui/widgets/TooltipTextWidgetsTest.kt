@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test
 import kotlin.test.*
 
 class TooltipTextWidgetsTest {
-    private val glyphs = GlyphWidths { 6 }
+    private val glyphs = GlyphWidths { 6f }
 
     @Test
     fun `beside the cursor placement`() {

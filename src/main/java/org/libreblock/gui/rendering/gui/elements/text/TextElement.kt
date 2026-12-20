@@ -175,7 +175,7 @@ open class TextElement private constructor(
         val raw = raw
         val shaped = if (raw != null && language != null) TextLayout.raw(raw, language.rightToLeft) else null
         val text = shaped ?: component
-        val reorder = shaped == null && language != null && (language.rightToLeft || TextLayout.requiresReordering(text.message))
+        val reorder = shaped == null && language != null
         val info = TextRenderInfo(Vec2f.MAX)
         if (!empty) {
             if (reorder) ChatComponentRenderer.render(TextOffset(), context.font, properties, info, null, null, text) else ChatComponentRenderer.renderVisual(TextOffset(), context.font, properties, info, null, null, text)
@@ -417,11 +417,10 @@ open class TextElement private constructor(
 
         companion object {
 
-            /** [value] as a component; a string is probed for JSON once and kept as the raw string when it is plain text */
+            /** [value] as a component; a string is kept as the raw plain text string */
             fun of(value: Any, translator: Translator?): Source {
                 if (value !is String) return Source(ChatComponent.of(value, translator), null)
-                val json = ChatComponent.json(value) ?: return Source(ChatComponent.of(value, translator, ignoreJson = true), value)
-                return Source(ChatComponent.ofJson(json, translator), null)
+                return Source(ChatComponent.of(value, translator, ignoreJson = true), value)
             }
         }
     }

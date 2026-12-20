@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test
 import kotlin.test.*
 
 class MultiLineEditBoxTest {
-    private val glyphs = GlyphWidths { 6 }
+    private val glyphs = GlyphWidths { 6f }
 
     private fun box(value: String, height: Int = 100, limit: Int? = null) = MultiLineEditModel(0, 0, 68, height, glyphs, characterLimit = limit).apply { setValue(value) }
     private fun MultiLineEditModel.key(layout: Int, mods: Int = 0) = onKey(WidgetKeyEvent(0, layout, mods))

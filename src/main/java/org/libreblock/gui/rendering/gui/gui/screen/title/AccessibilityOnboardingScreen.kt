@@ -140,7 +140,7 @@ class AccessibilityOnboardingScreen(guiRenderer: GUIRenderer, private val next: 
 
     /** The focusable title text panel (statement 24.1), narrated as focusable text (ui/narration 34). */
     private inner class TextPanel(val text: ChatComponent) : Element(guiRenderer), NarratableWidget {
-        val lines: List<String> = TextWrap.wrap(text.message, WRAP, GlyphWidths { context.font.default[it]?.advance?.toInt() ?: 0 }).map { text.message.substring(it.begin, it.end) }
+        val lines: List<String> = TextWrap.wrap(text.message, WRAP, GlyphWidths { context.font.default[it]?.advance ?: 0.0f }).map { text.message.substring(it.begin, it.end) }
         private var focused = false
 
         init {

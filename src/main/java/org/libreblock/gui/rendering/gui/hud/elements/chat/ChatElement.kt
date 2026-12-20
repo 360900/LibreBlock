@@ -203,7 +203,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
     /** Statement 17e: [pieces] in the display order of the current language (rendering/text statement 38), as the text element draws them. */
     private fun visual(pieces: List<TextComponent>): List<TextComponent> {
         val language = context.font.language() ?: return pieces
-        if (language.preReload || !language.rightToLeft && !TextLayout.requiresReordering(pieces.joinToString("") { it.message })) return pieces
+        if (language.preReload) return pieces
         return TextLayout.visualOrder(pieces, language.rightToLeft)
     }
 

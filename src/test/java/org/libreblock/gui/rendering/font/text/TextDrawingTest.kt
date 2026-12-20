@@ -21,6 +21,8 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.libreblock.data.language.translate.Translator
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.LegacyComponentReader
@@ -153,6 +155,18 @@ class TextDrawingTest {
             Quad(Vec2f(9.0f, 28.0f), Vec2f(15.0f, 29.0f), 0.0f, 0.0f, 0xFFFFFFFF.toInt(), false),
             Quad(Vec2f(15.0f, 28.0f), Vec2f(18.0f, 29.0f), 0.0f, 0.0f, 0xFFFFFFFF.toInt(), false),
         ), draw(TextComponent("ab").underline()).filter { !it.glyph })
+    }
+
+    @Test
+    fun `same style neighbours share one extension`() {
+        val language = fonts.language
+        fonts.language = { object : Translator { override fun translate(key: ResourceLocation?, parent: TextComponent?, restricted: Boolean, vararg data: Any?): ChatComponent? = null } }
+        try {
+            val text = BaseComponent(TextComponent("a").underline(), TextComponent("b").underline())
+            assertEquals(listOf(9.0f to 15.0f, 15.0f to 18.0f), draw(text).filter { !it.glyph }.map { it.start.x to it.end.x })
+        } finally {
+            fonts.language = language
+        }
     }
 
     @Test

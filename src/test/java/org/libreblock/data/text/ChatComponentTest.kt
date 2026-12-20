@@ -374,16 +374,22 @@ internal class ChatComponentTest {
     }
 
     @Test
-    fun `remove quotes around legacy text`() { // tree.ac
-        val string = """"§2Join the Other Server? Find it at §6Port 25566§2!""""
-        val text = ChatComponent.of(string)
-
-        val expected = BaseComponent(
-            TextComponent("Join the Other Server? Find it at ").color(ChatColors.DARK_GREEN),
-            TextComponent("Port 25566").color(ChatColors.GOLD),
-            TextComponent("!").color(ChatColors.DARK_GREEN),
+    fun `network text component parses json strings`() {
+        assertEquals(TextComponent("Kicked"), ChatComponent.of("\"Kicked\"", restricted = true))
+        assertEquals(TextComponent("Joined \"server\"\nnow"), ChatComponent.of("\"Joined \\\"server\\\"\\nnow\"", restricted = true))
+        assertEquals("Kicked", ChatComponent.json("\"Kicked\""))
+        assertEquals(TextComponent("\"a\" b"), ChatComponent.of("\"a\" b"))
+        assertEquals(TextComponent("\"a\" b"), ChatComponent.of("\"a\" b", restricted = true))
+        assertEquals(null, ChatComponent.json("\"a\" b"))
+        val legacy = """"§2Join the Other Server? Find it at §6Port 25566§2!""""
+        assertEquals(
+            BaseComponent(
+                TextComponent("Join the Other Server? Find it at ").color(ChatColors.DARK_GREEN),
+                TextComponent("Port 25566").color(ChatColors.GOLD),
+                TextComponent("!").color(ChatColors.DARK_GREEN),
+            ),
+            ChatComponent.of(legacy, restricted = true),
         )
-        assertEquals(text, expected)
     }
 
     @Test

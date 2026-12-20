@@ -30,7 +30,7 @@ class PreeditTest {
 
     private class Source(override var stored: Composition?, override var screenOpen: Boolean = true) : CompositionSource
 
-    private fun box(source: CompositionSource): EditBoxModel = EditBoxModel(0, 0, 150, 20, GlyphWidths { 6 }) { now }.apply { compositions = source }
+    private fun box(source: CompositionSource): EditBoxModel = EditBoxModel(0, 0, 150, 20, GlyphWidths { 6f }) { now }.apply { compositions = source }
 
     @Test
     fun `selection inside the text splits three blocks`() {
@@ -148,7 +148,7 @@ class PreeditTest {
 
     @Test
     fun `multi-line popup anchors at the unscrolled cursor`() {
-        val box = MultiLineEditModel(0, 0, 100, 36, GlyphWidths { 6 })
+        val box = MultiLineEditModel(0, 0, 100, 36, GlyphWidths { 6f })
         box.compositions = Source(Composition.convert("か", -1, 0))
         box.setValue((1..8).joinToString("\n") { "line" })
         box.scroll.amount = 18.0

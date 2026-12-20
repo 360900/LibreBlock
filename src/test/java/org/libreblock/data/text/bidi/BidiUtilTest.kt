@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.TextVisit
 import org.libreblock.data.text.bidi.BidiUtil.VisualChar
 import org.libreblock.data.text.formatting.color.ChatColors
 
@@ -106,7 +107,18 @@ class BidiUtilTest {
         val blue = TextComponent("ב").color(ChatColors.BLUE)
         assertEquals(BaseComponent(TextComponent("ב").color(ChatColors.BLUE), TextComponent("א").color(ChatColors.RED)), BidiUtil.visual(BaseComponent(red, blue), true))
         val latin = BaseComponent(TextComponent("a"), TextComponent("b"))
-        assertSame(latin, BidiUtil.visual(latin, false))
+        val visual = BidiUtil.visual(latin, false)
+        assertEquals("ab", visual.message)
+        assertEquals(listOf("ab"), TextVisit.styledPieces(visual).map { it.message })
+    }
+
+    @Test
+    fun `same style pieces merge in left to right text`() {
+        val red = ChatColors.RED
+        val same = BaseComponent(TextComponent("ab", color = red).underline(), TextComponent("cd", color = red).underline())
+        assertEquals(listOf("abcd"), TextVisit.styledPieces(BidiUtil.visual(same, false)).map { it.message })
+        val different = BaseComponent(TextComponent("ab").underline(), TextComponent("cd").bold().underline())
+        assertEquals(listOf("ab", "cd"), TextVisit.styledPieces(BidiUtil.visual(different, false)).map { it.message })
     }
 
     @Test
@@ -138,5 +150,36 @@ class BidiUtilTest {
 
         val merged = BidiUtil.visualPieces(listOf(TextComponent("a", color = ChatColors.RED), TextComponent("b", color = ChatColors.RED)), false)
         assertEquals(listOf("ab"), merged.map { it.message })
+    }
+
+    private fun <S> both(pieces: List<Pair<String, S>>): Pair<List<Pair<VisualChar<S>, Boolean>>, List<Pair<VisualChar<S>, Boolean>>> {
+        val logical: MutableList<Pair<VisualChar<S>, Boolean>> = ArrayList()
+        val bidi: MutableList<Pair<VisualChar<S>, Boolean>> = ArrayList()
+        BidiUtil.visualLogical(pieces) { char, rtl -> logical += char to rtl }
+        BidiUtil.visualBidi(pieces, false) { char, rtl -> bidi += char to rtl }
+        return logical to bidi
+    }
+
+    @Test
+    fun `left to right text without bidi pass matches it`() {
+        var checked = 0
+        for (codePoint in 0..0x10FFFF) {
+            if (codePoint in 0xD800..0xDFFF || !Character.isDefined(codePoint)) continue
+            val char = String(Character.toChars(codePoint))
+            if (BidiUtil.needsBidi(char)) continue
+            checked++
+            for (pieces in listOf(listOf(char to 0), listOf("a$char" to 0, "${char}1 b" to 0, char to 1, "c\n$char" to 1))) {
+                val (logical, bidi) = both(pieces)
+                assertEquals(bidi, logical, "U+%04X".format(codePoint))
+            }
+        }
+        assert(checked > 1000)
+        val (logical, bidi) = both(listOf("ab\uD800c" to "red", "\uDC00 \uD83D\uDE00d" to "red", "e\n\u2029f" to "blue", "" to "red", "g" to "red"))
+        assertEquals(bidi, logical)
+        assertEquals(true, BidiUtil.needsBidi("a\u05D0"))
+        assertEquals(true, BidiUtil.needsBidi("1\u0660"))
+        assertEquals(true, BidiUtil.needsBidi("a\u202Eb"))
+        assertEquals(true, BidiUtil.needsBidi("a\u064B"))
+        assertEquals(false, BidiUtil.needsBidi("Hello, world! 1.5% \u00E9"))
     }
 }

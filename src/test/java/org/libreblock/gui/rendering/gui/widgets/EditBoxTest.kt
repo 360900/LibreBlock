@@ -20,7 +20,7 @@ class EditBoxTest {
     private var now = 0L
 
     private fun box(value: String? = null): EditBoxModel {
-        val box = EditBoxModel(0, 0, 68, 20, GlyphWidths { 6 }) { now }
+        val box = EditBoxModel(0, 0, 68, 20, GlyphWidths { 6f }) { now }
         box.setFocused(true, InputType.KEYBOARD_TAB)
         value?.let { box.setValue(it) }
         return box
@@ -43,14 +43,14 @@ class EditBoxTest {
 
     @Test
     fun `value set before the size shows after resize`() {
-        val short = EditBoxModel(0, 0, 0, 20, GlyphWidths { 6 }) { now }
+        val short = EditBoxModel(0, 0, 0, 20, GlyphWidths { 6f }) { now }
         short.setValue("127.0.0.1")
         assertEquals("", short.visibleText)
         short.resize(68, 20)
         assertEquals(Pair(9, 0), Pair(short.cursor, short.viewStart))
         assertEquals("127.0.0.1", short.visibleText)
 
-        val long = EditBoxModel(0, 0, 0, 20, GlyphWidths { 6 }) { now }
+        val long = EditBoxModel(0, 0, 0, 20, GlyphWidths { 6f }) { now }
         long.setValue("a".repeat(15))
         long.resize(68, 20)
         assertEquals(5, long.viewStart)
@@ -136,7 +136,7 @@ class EditBoxTest {
 
     @Test
     fun `scrolling a styled field from its view start`() {
-        val glyphs = GlyphWidths { 6 }
+        val glyphs = GlyphWidths { 6f }
         val value = "a".repeat(25)
         assertEquals(15, EditText.scroll(value, 0, 25, 60, glyphs))
         assertEquals(15, EditText.scroll(value, 15, 16, 60, glyphs))
@@ -174,7 +174,7 @@ class EditBoxTest {
 
     @Test
     fun `mouse clicks`() {
-        val box = EditBoxModel(0, 0, 200, 20, GlyphWidths { 6 }) { now }
+        val box = EditBoxModel(0, 0, 200, 20, GlyphWidths { 6f }) { now }
         box.setFocused(true)
         box.setValue("foo  bar baz")
         assertEquals(Pair(12, 0), Pair(box.cursor, box.viewStart))
@@ -250,7 +250,7 @@ class EditBoxTest {
         assertFalse(box.key(WidgetKeys.KC_UP))
         assertFalse(box.onKey(WidgetKeyEvent(WidgetKeys.SC_ENTER, WidgetKeys.KC_ENTER)))
 
-        val arrow = EditBoxModel(0, 0, 68, 20, GlyphWidths { 6 }) { now }
+        val arrow = EditBoxModel(0, 0, 68, 20, GlyphWidths { 6f }) { now }
         arrow.setValue("ab")
         arrow.setFocused(true, InputType.KEYBOARD_ARROW)
         assertFalse(arrow.editMode)
@@ -298,6 +298,22 @@ class EditBoxTest {
         box.type("d")
         now = 1900
         assertFalse(box.blink())
+    }
+
+    @Test
+    fun `fractional advances are summed before rounding`() {
+        val glyphs = GlyphWidths { 1.5f }
+        assertEquals(5, glyphs.width("iii"))
+        assertEquals(2, glyphs.prefixLength("iii", 4))
+        assertEquals(2, glyphs.suffixLength("iii", 4))
+        assertEquals(listOf("ddddd", "dd"), TextWrap.wrap("ddddddd", 8, glyphs).map { "ddddddd".substring(it.begin, it.end) })
+        assertEquals(2, EditText.visibleLength("iii", 0, 4, glyphs))
+        val box = EditBoxModel(0, 0, 6, 20, glyphs).apply {
+            bordered = false
+            setValue("dddddd")
+        }
+        assertEquals("dddd", box.visibleText)
+        assertEquals(2, box.viewStart)
     }
 
     @Test

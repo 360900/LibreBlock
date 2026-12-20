@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test
 import kotlin.test.*
 
 class WidgetControlsTest {
-    private val glyphs = GlyphWidths { 6 }
+    private val glyphs = GlyphWidths { 6f }
 
     @Test
     fun `nine slice keeps height and tiles the centre`() {
@@ -114,10 +114,10 @@ class WidgetControlsTest {
     fun `checkbox test vectors`() {
         val single = CheckboxLayout("a".repeat(16) + "aaaa", glyphs)
         assertEquals(141, single.width)
-        val hundred = CheckboxLayout("label", GlyphWidths { 20 })
+        val hundred = CheckboxLayout("label", GlyphWidths { 20f })
         assertEquals(Pair(121, 17), Pair(hundred.width, hundred.height))
         assertEquals(Pair(21, 4), hundred.labelPosition(0, 0))
-        assertNull(CheckboxLayout("label", GlyphWidths { 20 }, tooltip = "tip").tooltip)
+        assertNull(CheckboxLayout("label", GlyphWidths { 20f }, tooltip = "tip").tooltip)
 
         val wrapped = CheckboxLayout("aaaa bbbb cccc dddd eeee", glyphs, maxWidth = 60, tooltip = "tip")
         assertEquals(listOf("aaaa bbbb", "cccc d..."), wrapped.lines)

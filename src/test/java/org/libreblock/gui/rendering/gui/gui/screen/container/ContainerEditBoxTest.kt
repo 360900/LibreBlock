@@ -19,7 +19,7 @@ import kotlin.test.assertEquals
 
 class ContainerEditBoxTest {
 
-    private fun box(value: String) = ContainerEditBox(103, 12, 50, GlyphWidths { 6 }) { 0L }.apply { model.setValue(value) }
+    private fun box(value: String) = ContainerEditBox(103, 12, 50, GlyphWidths { 6f }) { 0L }.apply { model.setValue(value) }
 
     @Test
     fun `a double click selects the word around the pressed index`() {

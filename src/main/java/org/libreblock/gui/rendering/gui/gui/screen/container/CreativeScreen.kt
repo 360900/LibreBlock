@@ -325,7 +325,7 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
             field = value
             search.model.setFocused(value)
         }
-    private val search = ContainerEditBox(80, 9, 50, GlyphWidths { gui.context.font.default[it]?.advance?.toInt() ?: 0 }).apply { model.listener = { if (it != container.searchText) updateSearch(it) }; model.compositions = gui.preedit }
+    private val search = ContainerEditBox(80, 9, 50, GlyphWidths { gui.context.font.default[it]?.advance ?: 0.0f }).apply { model.listener = { if (it != container.searchText) updateSearch(it) }; model.compositions = gui.preedit }
     private var draggingScrollbar = false
     override val editBoxes get() = listOf(search)
 

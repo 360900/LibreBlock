@@ -13,6 +13,7 @@
 package org.libreblock.data.text
 
 import com.fasterxml.jackson.core.JacksonException
+import com.fasterxml.jackson.databind.DeserializationFeature
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.translate.Translatable
@@ -116,15 +117,15 @@ interface ChatComponent {
             if (!ignoreJson) json(string)?.let { return ofJson(it, translator, parent, restricted) }
 
             // restricted strings come from the network: their text never gains link click events
-            return LegacyComponentReader.parse(parent, string.removeSurrounding("\""), restricted, links = !restricted).trim() ?: EmptyComponent
+            return LegacyComponentReader.parse(parent, string, restricted, links = !restricted).trim() ?: EmptyComponent
         }
 
-        /** The JSON value of [string] when it is a JSON text component: an object or array after leading whitespace, else null */
+        /** The JSON value of [string] when it is a JSON text component: an object, array or string after leading whitespace, else null */
         fun json(string: String): Any? {
             val first = string.codePoints().filter { !Character.isWhitespace(it) }.findFirst()
-            if (!first.isPresent || (first.asInt != '{'.code && first.asInt != '['.code)) return null
+            if (!first.isPresent || (first.asInt != '{'.code && first.asInt != '['.code && first.asInt != '"'.code)) return null
             return try {
-                Jackson.MAPPER.readValue(string, Any::class.java)
+                Jackson.MAPPER.readerFor(Any::class.java).with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readValue<Any?>(string)
             } catch (ignored: JacksonException) {
                 null
             }

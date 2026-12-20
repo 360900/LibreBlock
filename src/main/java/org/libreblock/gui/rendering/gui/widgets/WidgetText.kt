@@ -14,31 +14,32 @@
 package org.libreblock.gui.rendering.gui.widgets
 
 import kotlin.math.PI
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
 
 fun interface GlyphWidths {
-    fun width(codePoint: Int): Int
+    fun advance(codePoint: Int): Float
 
     fun width(text: CharSequence): Int {
-        var total = 0
+        var total = 0.0f
         var i = 0
         while (i < text.length) {
             val cp = Character.codePointAt(text, i)
-            total += width(cp)
+            total += advance(cp)
             i += Character.charCount(cp)
         }
-        return total
+        return ceil(total).toInt()
     }
 
     /** Length in UTF-16 units of the longest prefix not wider than [limit] */
     fun prefixLength(text: CharSequence, limit: Int): Int {
-        var total = 0
+        var total = 0.0f
         var i = 0
         while (i < text.length) {
             val cp = Character.codePointAt(text, i)
-            total += width(cp)
+            total += advance(cp)
             if (total > limit) break
             i += Character.charCount(cp)
         }
@@ -47,11 +48,11 @@ fun interface GlyphWidths {
 
     /** Length in UTF-16 units of the longest suffix not wider than [limit] */
     fun suffixLength(text: CharSequence, limit: Int): Int {
-        var total = 0
+        var total = 0.0f
         var i = text.length
         while (i > 0) {
             val cp = Character.codePointBefore(text, i)
-            total += width(cp)
+            total += advance(cp)
             if (total > limit) break
             i -= Character.charCount(cp)
         }
@@ -76,7 +77,7 @@ object TextWrap {
         val lines: MutableList<TextLine> = mutableListOf()
         var begin = 0
         var lastSpace = -1
-        var lineWidth = 0
+        var lineWidth = 0.0f
         var visible = false
         var i = 0
         while (i < text.length) {
@@ -84,12 +85,12 @@ object TextWrap {
             val count = Character.charCount(cp)
             if (cp == '\n'.code) {
                 lines += TextLine(begin, i)
-                begin = i + 1; lastSpace = -1; lineWidth = 0; visible = false
+                begin = i + 1; lastSpace = -1; lineWidth = 0.0f; visible = false
                 i += count
                 continue
             }
             if (cp == ' '.code) lastSpace = i
-            val w = glyphs.width(cp)
+            val w = glyphs.advance(cp)
             lineWidth += w
             if (lineWidth > width && visible) {
                 if (lastSpace >= begin && lastSpace >= 0) {
@@ -100,10 +101,10 @@ object TextWrap {
                     lines += TextLine(begin, i)
                     begin = i
                 }
-                lastSpace = -1; lineWidth = 0; visible = false
+                lastSpace = -1; lineWidth = 0.0f; visible = false
                 continue
             }
-            if (w > 0) visible = true
+            if (w > 0.0f) visible = true
             i += count
         }
         lines += TextLine(begin, text.length)

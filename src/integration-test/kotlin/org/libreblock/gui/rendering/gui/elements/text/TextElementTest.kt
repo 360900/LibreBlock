@@ -251,9 +251,12 @@ class TextElementTest {
 
     private fun visual(text: Any, rightToLeft: Boolean) = element(text, rightToLeft).visual()
 
-    /** A JSON text component given as a string is a component, not a plain string */
-    fun `json string is not a raw string`() {
-        assertEquals(visual("""{"text":"א("}""", false), ")א")
+    /** A string given to a text element is plain text, not a JSON component */
+    fun `plain strings are not parsed as json and keep quotes`() {
+        assertEquals(visual("""{"text":"א("}""", false), """{"text":"א("}""")
+        assertEquals(visual("[1]", false), "[1]")
+        assertEquals(visual("{}", false), "{}")
+        assertEquals(visual("\"Bob\"", false), "\"Bob\"")
         assertEquals(visual("{א(", false), "{א(")
     }
 

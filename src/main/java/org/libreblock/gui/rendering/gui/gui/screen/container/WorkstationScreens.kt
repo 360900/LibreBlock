@@ -80,7 +80,7 @@ class CraftingScreen(gui: GUIRenderer, container: CraftingMenu) : ContainerScree
 }
 
 /** The anvil rename field, separated from rendering for direct testing (Animated widgets, Anvil). */
-class AnvilField(val menu: AnvilMenu, glyphs: GlyphWidths = GlyphWidths { 6 }) {
+class AnvilField(val menu: AnvilMenu, glyphs: GlyphWidths = GlyphWidths { 6f }) {
     val box = ContainerEditBox(103, 12, AnvilMenu.MAX_NAME, glyphs).apply { model.listener = { menu.rename(it) } }
     val text get() = box.value
     var focused = false
@@ -151,7 +151,7 @@ class AnvilField(val menu: AnvilMenu, glyphs: GlyphWidths = GlyphWidths { 6 }) {
 class AnvilScreen(gui: GUIRenderer, container: AnvilMenu) : ContainerScreen<AnvilMenu>(gui, container) {
     override val narratesOnResize get() = true
     override val titleX get() = 60
-    val field = AnvilField(container, GlyphWidths { gui.context.font.default[it]?.advance?.toInt() ?: 0 }).apply { box.model.compositions = gui.preedit }
+    val field = AnvilField(container, GlyphWidths { gui.context.font.default[it]?.advance ?: 0.0f }).apply { box.model.compositions = gui.preedit }
 
     val fieldText get() = field.text
     override val editBoxes get() = listOf(field.box)

@@ -80,6 +80,65 @@ object BidiUtil {
         return first == second
     }
 
+    /** Whether [text] has a character that shaping or reordering might change in a left to right paragraph: anything but left to right letters, European numbers, marks and neutrals outside the Arabic blocks */
+    internal fun needsBidi(text: String): Boolean {
+        var index = 0
+        while (index < text.length) {
+            val codePoint = text.codePointAt(index)
+            // shaping rewrites Arabic marks and presentation forms even without a right to left letter
+            if (codePoint in 0x0600..0x08FF || codePoint in 0xFB50..0xFEFF) return true
+            when (Character.getDirectionality(codePoint)) {
+                Character.DIRECTIONALITY_LEFT_TO_RIGHT,
+                Character.DIRECTIONALITY_EUROPEAN_NUMBER,
+                Character.DIRECTIONALITY_EUROPEAN_NUMBER_SEPARATOR,
+                Character.DIRECTIONALITY_EUROPEAN_NUMBER_TERMINATOR,
+                Character.DIRECTIONALITY_COMMON_NUMBER_SEPARATOR,
+                Character.DIRECTIONALITY_NONSPACING_MARK,
+                Character.DIRECTIONALITY_BOUNDARY_NEUTRAL,
+                Character.DIRECTIONALITY_WHITESPACE,
+                Character.DIRECTIONALITY_OTHER_NEUTRALS,
+                Character.DIRECTIONALITY_SEGMENT_SEPARATOR,
+                Character.DIRECTIONALITY_PARAGRAPH_SEPARATOR -> Unit
+                else -> return true
+            }
+            index += Character.charCount(codePoint)
+        }
+        return false
+    }
+
+    /** [visual] of left to right [pieces] that need no reordering: characters in order, their index counting from the start of each run of one style */
+    internal fun <S> visualLogical(pieces: List<Pair<String, S>>, output: (VisualChar<S>, Boolean) -> Unit) {
+        var runStyle: S? = null
+        var started = false
+        var offset = 0
+        for ((text, style) in pieces) {
+            var index = 0
+            while (index < text.length) {
+                val char = text[index]
+                val codePoint: Int
+                val count: Int
+                if (Character.isHighSurrogate(char) && index + 1 < text.length && Character.isLowSurrogate(text[index + 1])) {
+                    codePoint = Character.toCodePoint(char, text[index + 1])
+                    count = 2
+                } else if (Character.isSurrogate(char)) {
+                    codePoint = 0xFFFD
+                    count = 1
+                } else {
+                    codePoint = char.code
+                    count = 1
+                }
+                if (!started || !sameStyle(style, runStyle)) {
+                    started = true
+                    runStyle = style
+                    offset = 0
+                }
+                output(VisualChar(codePoint, runStyle as S, offset), false)
+                offset += count
+                index += count
+            }
+        }
+    }
+
     /** Shapes Arabic letters and reorders [pieces] into visual order, mirroring right to left runs */
     fun <S> visual(pieces: List<Pair<String, S>>, rightToLeft: Boolean): List<VisualChar<S>> {
         val output: MutableList<VisualChar<S>> = ArrayList()
@@ -89,10 +148,16 @@ object BidiUtil {
 
     /** Like [visual], also telling whether each character is in a right to left run */
     fun <S> visual(pieces: List<Pair<String, S>>, rightToLeft: Boolean, output: (VisualChar<S>, Boolean) -> Unit) {
+        val visible = bounded(pieces)
+        if (!rightToLeft && visible.none { needsBidi(it.first) }) visualLogical(visible, output) else visualBidi(visible, rightToLeft, output)
+    }
+
+    /** The full shaping and reordering pass of [visual] over [pieces] that already fit the visit budget */
+    internal fun <S> visualBidi(visible: List<Pair<String, S>>, rightToLeft: Boolean, output: (VisualChar<S>, Boolean) -> Unit) {
         val buffer = StringBuilder()
         val styles: MutableList<S> = ArrayList()
         val codePoints: MutableList<Int> = ArrayList()
-        for ((text, style) in bounded(pieces)) {
+        for ((text, style) in visible) {
             codePoints.clear(); codePoints.decompose(text)
             for (codePoint in codePoints) {
                 buffer.appendCodePoint(codePoint)
@@ -150,18 +215,36 @@ object BidiUtil {
         return bidi.writeReordered(Bidi.DO_MIRRORING.toInt())
     }
 
-    private fun needsBidi(text: String): Boolean {
-        var index = 0
-        while (index < text.length) {
-            val codePoint = text.codePointAt(index)
-            when (Character.getDirectionality(codePoint)) {
-                Character.DIRECTIONALITY_RIGHT_TO_LEFT, Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC, Character.DIRECTIONALITY_ARABIC_NUMBER,
-                Character.DIRECTIONALITY_RIGHT_TO_LEFT_EMBEDDING, Character.DIRECTIONALITY_RIGHT_TO_LEFT_OVERRIDE, Character.DIRECTIONALITY_RIGHT_TO_LEFT_ISOLATE,
-                Character.DIRECTIONALITY_FIRST_STRONG_ISOLATE -> return true
+    /** [text] in order with neighbouring pieces of the same style merged; it uses no more visit budget slots than [text] */
+    fun merge(text: ChatComponent): ChatComponent {
+        if (text is EmptyComponent) return text
+        val output: MutableList<TextComponent> = ArrayList()
+        val builder = StringBuilder()
+        val raw = StringBuilder()
+        var style: TextComponent? = null
+        fun push() {
+            val previous = style ?: return
+            output += if (previous is ObjectComponent) previous else previous.copy(message = builder.toString()).also {
+                it.raw = raw.toString()
+                it.continuation = previous.continuation
             }
-            index += Character.charCount(codePoint)
+            builder.clear()
+            raw.clear()
+            style = null
         }
-        return false
+        for (piece in TextVisit.styledPieces(text)) {
+            val current = style
+            if (current != null && !sameStyle(piece, current)) push()
+            if (style == null) style = piece
+            builder.append(if (piece is ObjectComponent) ObjectComponent.PLACEHOLDER.toString() else piece.message)
+            raw.append(piece.raw ?: piece.message)
+        }
+        push()
+        return when {
+            output.isEmpty() -> EmptyComponent
+            output.size == 1 -> output[0]
+            else -> BaseComponent(output.toMutableList<ChatComponent>())
+        }
     }
 
     /** [pieces] in visual order, split into pieces of one style and direction whose position indices start at 0; they use no more visit budget slots than [pieces] */
@@ -196,12 +279,11 @@ object BidiUtil {
         return output
     }
 
-    /** The component in visual order; text without right to left characters stays as it is in a left to right language */
+    /** The component in visual order */
     fun visual(text: ChatComponent, rightToLeft: Boolean): ChatComponent {
         if (text is EmptyComponent) return text
-        val pieces = TextVisit.styledPieces(text).map { (if (it is ObjectComponent) ObjectComponent.PLACEHOLDER.toString() else it.message) to it }
-        if (pieces.all { it.second is VisualTextComponent || it.second is ObjectComponent }) return text
-        if (!rightToLeft && pieces.none { needsBidi(it.first) }) return text
-        return BaseComponent(visualPieces(pieces.map { it.second }, rightToLeft).toMutableList<ChatComponent>()).trim() ?: EmptyComponent
+        val pieces = TextVisit.styledPieces(text)
+        if (pieces.all { it is VisualTextComponent || it is ObjectComponent }) return text
+        return BaseComponent(visualPieces(pieces, rightToLeft).toMutableList<ChatComponent>()).trim() ?: EmptyComponent
     }
 }

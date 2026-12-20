@@ -65,7 +65,7 @@ open class TextInputElement(
     protected val cursor = ColorElement(guiRenderer, size = Vec2f(minOf(1.0f, properties.scale), properties.lineHeight))
     protected val textElement = MarkTextElement(guiRenderer, "", background = null, parent = this, properties = properties.copy(wordWrap = false))
     private val viewElement = TextElement(guiRenderer, "", background = null, properties = properties.copy(wordWrap = false))
-    private val glyphs = GlyphWidths { guiRenderer.context.font.glyph(textElement.properties.font ?: guiRenderer.context.font.default, it).advance.toInt() }
+    private val glyphs = GlyphWidths { guiRenderer.context.font.glyph(textElement.properties.font ?: guiRenderer.context.font.default, it).advance }
     private var view: FieldView? = null
     private var viewWidth = -1
     var viewStart = 0

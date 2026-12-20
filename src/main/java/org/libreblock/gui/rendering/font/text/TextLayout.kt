@@ -13,7 +13,6 @@
 
 package org.libreblock.gui.rendering.font.text
 
-import com.ibm.icu.text.Bidi
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
@@ -313,10 +312,8 @@ object TextLayout {
 
     fun rightAligned(x: Int, width: Int): Int = x - width
 
-    fun requiresReordering(text: String): Boolean = Bidi.requiresBidi(text.toCharArray(), 0, text.length)
-
     fun visualOrder(line: List<TextComponent>, rightToLeft: Boolean = false): List<TextComponent> = BidiUtil.visualPieces(line, rightToLeft)
 
     /** A plain string in visual order: shaped and reordered only in a right to left language, before its legacy codes are read */
-    fun raw(text: String, rightToLeft: Boolean): ChatComponent = ChatComponent.of(BidiUtil.reorder(text, rightToLeft), ignoreJson = true)
+    fun raw(text: String, rightToLeft: Boolean): ChatComponent = BidiUtil.merge(ChatComponent.of(BidiUtil.reorder(text, rightToLeft), ignoreJson = true))
 }

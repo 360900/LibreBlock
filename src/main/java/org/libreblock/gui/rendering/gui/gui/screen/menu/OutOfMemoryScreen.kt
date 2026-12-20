@@ -65,7 +65,7 @@ class OutOfMemoryScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
 
     /** The focusable text panel of other/gaps-6 statement 24.1 with this screen's values (statement 3.2). */
     private class Panel(guiRenderer: GUIRenderer, text: String) : Element(guiRenderer) {
-        val lines = TextWrap.wrap(text, WRAP, GlyphWidths { guiRenderer.context.font.default[it]?.advance?.toInt() ?: 0 }).map { text.substring(it.begin, it.end) }
+        val lines = TextWrap.wrap(text, WRAP, GlyphWidths { guiRenderer.context.font.default[it]?.advance ?: 0.0f }).map { text.substring(it.begin, it.end) }
         private var focused = false
         override val canFocus get() = true
 

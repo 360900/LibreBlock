@@ -279,7 +279,7 @@ class DialogWarningButton(guiRenderer: GUIRenderer, private val tooltip: ChatCom
 
 /** A 17 × 17 checkbox followed by its label (spec ui/dialogs statement 22). */
 class DialogCheckbox(guiRenderer: GUIRenderer, private val content: ChatComponent, checked: Boolean, val color: RGBAColor? = null) : Element(guiRenderer), NarratableWidget {
-    private val layout = CheckboxLayout(content.plain, GlyphWidths { guiRenderer.context.font.default[it]?.advance?.toInt() ?: 0 })
+    private val layout = CheckboxLayout(content.plain, GlyphWidths { guiRenderer.context.font.default[it]?.advance ?: 0.0f })
     private val label = DialogText(guiRenderer, TextComponent(layout.lines.joinToString("\n"), color = color), layout.width, DIALOG_TEXT, null)
     private var hovered = false
         set(value) {
