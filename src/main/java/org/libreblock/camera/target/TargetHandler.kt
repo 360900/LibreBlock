@@ -31,6 +31,7 @@ import org.libreblock.data.entities.entities.boss.enderdragon.EnderDragonPart
 import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.entities.entities.projectile.AbstractArrow
 import org.libreblock.data.entities.entities.projectile.Projectile
 import org.libreblock.data.entities.entities.projectile.ShulkerBullet
 import org.libreblock.data.registries.blocks.properties.BlockProperties
@@ -260,7 +261,7 @@ class TargetHandler(
         val level = if (waterlogged) 0 else state.properties[BlockProperties.FLUID_LEVEL] as Int? ?: 0
         if (mode == FluidModes.SOURCE_ONLY && level != 0) return null
         val height = synchronized(fluidHeights) {
-            fluidHeights.getOrPut(Pair(fluid, level)) { if (fluid.matches(session.world[position + Directions.UP])) 1.0f else fluid.getHeight(state) }
+            fluidHeights.getOrPut(Pair(fluid, minOf(level, 8))) { if (fluid.matches(session.world[position + Directions.UP])) 1.0f else fluid.getHeight(state) }
         }
         return AABB(0.0, 0.0, 0.0, 1.0, height.toDouble(), 1.0) + position
     }
@@ -344,7 +345,7 @@ class TargetHandler(
         val range = InteractionComponents.map(stack, InteractionComponents.ATTACK_RANGE) ?: return null
         val reach = reach(entity, range)
         val margin = (range["hitbox_margin"] as Float).toDouble()
-        val view = InteractionMath.view(entity.physics.rotation.pitch, viewYaw(entity))
+        val view = InteractionMath.view(entity.physics.rotation.pitch, if (entity is LivingEntity) entity.physics.headYaw else entity.physics.rotation.yaw)
         val velocity = entity.knownMovement
         val near = eye + view * reach.first
         var far = eye + view * (reach.second + maxOf(0.0, velocity.x * view.x + velocity.y * view.y + velocity.z * view.z))
@@ -443,7 +444,8 @@ class TargetHandler(
             return tags.isIn(REDIRECTABLE, entity.type)
         }
 
-        fun canPick(entity: Entity): Boolean {
+        /** Whether a projectile's hit test may hit [entity]; unlike picking, a redirectable arrow stays hittable in the ground. */
+        fun canBeHitByProjectile(entity: Entity): Boolean {
             if (entity is LocalPlayerEntity) return false
             if (entity is EnderDragonPart) return true
             val identifier = entity.type.identifier
@@ -455,6 +457,8 @@ class TargetHandler(
             if (identifier in PICKABLE || identifier.path.endsWith("boat") || identifier.path.endsWith("raft")) return true
             return redirectable(entity)
         }
+
+        fun canPick(entity: Entity) = canBeHitByProjectile(entity) && (entity !is AbstractArrow || !entity.inGround)
 
         fun pickRadius(entity: Entity) = if (entity is ShulkerBullet || redirectable(entity)) 1.0 else 0.0
 

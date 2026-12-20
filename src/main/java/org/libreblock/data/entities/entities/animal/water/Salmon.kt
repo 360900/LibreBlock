@@ -15,6 +15,7 @@ package org.libreblock.data.entities.entities.animal.water
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
@@ -37,10 +38,10 @@ class Salmon(session: PlaySession, entityType: EntityType, data: EntityData, pos
         }
 
     override val dimensions: Vec2f
-        get() = Vec2f(type.width, type.height) * sizeFactor * sizeScale
+        get() = if (pose == Poses.SLEEPING) super.dimensions else Vec2f(type.width, type.height) * sizeFactor * sizeScale
 
     override val eyeHeight: Float
-        get() = type.eyeHeight * sizeFactor * sizeScale
+        get() = if (pose == Poses.SLEEPING) super.eyeHeight else type.eyeHeight * sizeFactor * sizeScale
 
     init {
         data.observe<Any>(SIZE_DATA) { refreshDimensions() }

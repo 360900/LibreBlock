@@ -54,7 +54,6 @@ class ItemEntityPhysics(entity: ItemEntity) : EntityPhysics<ItemEntity>(entity) 
     override fun tick() {
         entity.baseTickFire()
         tickOldPosition = position
-        sprintParticles()
         tickFluids()
 
         updateVelocity()

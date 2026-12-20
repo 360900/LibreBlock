@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.textures
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
@@ -58,6 +59,7 @@ import org.libreblock.util.KUtil.startInit
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotEquals
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
@@ -187,8 +189,34 @@ class DroppedStaticConsumerTest {
         }
     }
 
+    fun `water overlay uses the hand perspective`() {
+        val context = EntityRendererTestUtil.createContext()
+        context::window.forceSet(DummyWindow().apply { size = Vec2i(1920, 1080) })
+        context.requireSession().player.startInit()
+        context::tints.forceSet(TintManager(context))
+        context.prepare(mapOf(), mapOf(minecraft("textures/misc/underwater.png") to png(16, 16, blue)))
+        val overlay = WaterOverlay(context)
+        context.upload()
+        try {
+            val matrix = context.camera.matrix
+            matrix::fov.forceSet(120.0f)
+            overlay.draw()
+            val field = WaterOverlay::class.java.getDeclaredField("projection").apply { isAccessible = true }
+            val hand = matrix.perspective(matrix.handFov, Vec2f(1920.0f, 1080.0f))._0
+            assertEquals(field[overlay], hand)
+            assertNotEquals(field[overlay], matrix.perspective(matrix.fov)._0)
+
+            matrix::fov.forceSet(30.0f)
+            overlay.draw()
+            assertEquals(field[overlay], hand)
+        } finally {
+            overlay.unload()
+        }
+    }
+
     fun `dropped water overlay is skipped and recovers on reload`() {
         val context = EntityRendererTestUtil.createContext()
+        context::window.forceSet(DummyWindow().apply { size = Vec2i(1920, 1080) })
         context.requireSession().player.startInit()
         context::tints.forceSet(TintManager(context))
         val file = minecraft("textures/misc/underwater.png")

@@ -47,14 +47,15 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.misc.event.world.LevelEventTestUtil
 import org.libreblock.data.registries.particle.ParticleType
 import org.libreblock.data.registries.particle.data.BlockParticleData
+import org.libreblock.data.registries.particle.data.ParticleData
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.world.WorldTestUtil.fill
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.weather.WorldWeather
+import org.libreblock.input.camera.PlayerMovementInput
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
-import org.libreblock.input.camera.PlayerMovementInput
 import org.libreblock.protocol.network.session.play.tick.Ticks.Companion.ticks
 import org.testng.Assert.*
 import org.testng.annotations.Test
@@ -181,6 +182,38 @@ class MobTickGapsTest {
         player.sprinting()
         player.tick()
         assertEquals(setup.particles.of("block").size, 1)
+    }
+
+    fun `A sprint particle before the base tick's effect particles`() {
+        val setup = setup()
+        setup.session.world[BlockPosition(10, 63, 5)] = setup.session.state("stone")
+        val player = setup.session.remote(Vec3d(10.3, 64.0, 5.7))
+        player.setOnGround(true)
+        player.sprinting()
+        player.set("LIVING_ENTITY_EFFECT_COLOR", listOf(ParticleData(setup.session.registries.particleType[minecraft("entity_effect")]!!)))
+        player.random = Draws(ints = listOf(0, 0))
+        player.tick()
+        assertEquals(setup.particles.spawns.map { it.type }, listOf(minecraft("block"), minecraft("entity_effect")))
+    }
+
+    fun `A sprinting projectile emits in its base tick`() {
+        val setup = setup()
+        setup.session.world[BlockPosition(0, 63, 0)] = setup.session.state("stone")
+        val snowball = setup.session.spawn<Entity>("snowball", Vec3d(0.5, 64.0, 0.5))
+        snowball.sprinting()
+        snowball.tick()
+        assertEquals(setup.particles.of("block").size, 1)
+    }
+
+    fun `A sprinting firework rocket emits and updates fluids in its base tick`() {
+        val setup = setup()
+        setup.session.world[BlockPosition(0, 63, 0)] = setup.session.state("stone")
+        val rocket = setup.session.spawn<Entity>("firework_rocket", Vec3d(0.5, 64.0, 0.5))
+        rocket.sprinting()
+        assertTrue(rocket.physics.firstTick)
+        rocket.tick()
+        assertEquals(setup.particles.of("block").size, 1)
+        assertFalse(rocket.physics.firstTick)
     }
 
     fun `A local player sprinting on the ground`() {

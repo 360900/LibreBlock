@@ -21,6 +21,9 @@ import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.entities.decoration.Marker
+import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
+import org.libreblock.data.entities.entities.display.TextDisplayEntity
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.blocks.BlockStateTestUtil.state
@@ -36,6 +39,7 @@ import org.libreblock.data.world.positions.BlockPositionUtil.center
 import org.libreblock.input.interaction.InteractionMath
 import org.libreblock.input.interaction.InteractionSpecUtil
 import org.libreblock.input.interaction.InteractionSpecUtil.entity
+import org.libreblock.input.interaction.InteractionSpecUtil.spawn
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
@@ -525,6 +529,23 @@ class BlockPlacementTest {
         assertEquals(feet.physics.position.y, 65.0, 1.0E-9)
         assertEquals(high.physics.position.y, 65.0, 1.0E-9)
         assertEquals(below.physics.position.y, 63.0, 1.0E-9)
+    }
+
+    fun `dirt path lift moves flat boxes in the top sixteenth`() {
+        val session = InteractionSpecUtil.create().session
+        val display = session.spawn(TextDisplayEntity, Vec3d(0.5, 64.95, 0.5), 10)
+        val marker = session.spawn(Marker, Vec3d(0.25, 64.99, 0.75), 11)
+        val stand = session.spawn(ArmorStand, Vec3d(0.75, 64.94, 0.25), 12)
+        stand.data[ArmorStand.FLAGS_DATA] = 0x10
+        val edge = session.spawn(TextDisplayEntity, Vec3d(0.5, 64.9375, 0.5), 13)
+        val outside = session.spawn(Marker, Vec3d(1.0, 64.95, 0.5), 14)
+        for (entity in listOf(display, marker, stand, edge, outside)) assertEquals(entity.physics.aabb, AABB(entity.physics.position, entity.physics.position))
+        BlockPlacement.WorldLevel(session.world).lift(P)
+        assertEquals(display.physics.position.y, 65.0, 1.0E-9)
+        assertEquals(marker.physics.position.y, 65.0, 1.0E-9)
+        assertEquals(stand.physics.position.y, 65.0, 1.0E-9)
+        assertEquals(edge.physics.position.y, 64.9375, 1.0E-9)
+        assertEquals(outside.physics.position.y, 64.95, 1.0E-9)
     }
 
     private fun BlockState.withValue(key: String, value: String): BlockState {

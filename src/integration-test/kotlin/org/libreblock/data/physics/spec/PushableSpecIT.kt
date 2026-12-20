@@ -485,6 +485,31 @@ class PushableSpecIT {
         boat.assertVelocity(0.0)
     }
 
+    fun `flat boxes of displays, markers and marker armor stands stay out of pushing`() {
+        val session = world()
+        val player = session.spawn(x = 1.0)
+        val boat = session.entity("oak_boat", 4.5, FLOOR, 4.5)
+        val cart = session.entity("minecart", 6.5, FLOOR, 6.5)
+        val stand = session.entity("armor_stand", 0.8, FLOOR + 0.5, 0.5) as LivingEntity
+        stand.set("ARMOR_STAND_FLAGS", 0x10.toByte())
+        val flat = listOf(stand, session.entity("marker", 0.9, FLOOR + 0.5, 0.5), session.entity("block_display", 1.1, FLOOR + 0.5, 0.5), session.entity("item_display", 1.2, FLOOR + 0.5, 0.5), session.entity("text_display", 0.95, FLOOR + 0.5, 0.6))
+        val playerBox = player.physics.aabb!!
+        for (entity in flat) {
+            val name = entity.type.identifier.toString()
+            val position = entity.physics.position
+            assertEquals(entity.physics.aabb, AABB(position, position), name)
+            assertTrue(playerBox.intersects(AABB(position - Vec3d(0.01), position + Vec3d(0.01))), name)
+            assertFalse(entity.isPushable(), name)
+            for (mover in listOf(null, player, boat, cart)) assertFalse(candidate(mover, entity), "$name for $mover")
+            assertFalse(EntityPushPhysics.isCandidate(null, entity, vehicle = true), name)
+        }
+        assertTrue(session.world.isSpaceEmpty(player, playerBox, entities = true))
+
+        player.physics().pushBy(stand)
+        player.velocity(0.0, 0.0, 0.0, 0.0)
+        for (entity in flat) entity.assertVelocity(0.0)
+    }
+
     fun `no push when either side has no physics`() {
         for (pusherSide in listOf(true, false)) {
             val session = world()

@@ -102,13 +102,17 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
 
     override fun canClimb() = !movesAsSpectator && !entity.abilities.flying
 
+    override fun baseTick() {
+        val wasUnderwater = wasEyeInWater
+        wasEyeInWater = eyeInWater
+        if (wasEyeInWater != wasUnderwater) entity.sounds.underwater(wasEyeInWater)
+        super.baseTick()
+    }
+
     override fun tick() {
         if (entity.attachment.vehicle == null) entity.handsBusy = false
         if (movesAsSpectator) entity.setOnGround(false)
         boostByFireworks()
-        val wasUnderwater = wasEyeInWater
-        wasEyeInWater = eyeInWater
-        if (wasEyeInWater != wasUnderwater) entity.sounds.underwater(wasEyeInWater)
         super.tick()
         updatePose()
         ticked = true

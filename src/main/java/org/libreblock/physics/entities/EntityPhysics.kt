@@ -180,6 +180,11 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
         private set
 
     override fun tick() {
+        baseTick()
+    }
+
+    /** Per-tick resets, the sprint emitter and the fluid update. */
+    open fun baseTick() {
         walkDistance0 = walkDistance
         if (deferInsideBlocks) {
             moves.clear()
@@ -195,8 +200,9 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
     /** First-tick state: no water splash while set (entity/mob-tick-gaps 6). */
     var firstTick = true
 
-    /** Fluid update of an entity with its own base tick, which ends its first tick. */
+    /** Sprint emitter and fluid update of an entity with its own base tick, which ends its first tick. */
     fun tickFluids() {
+        sprintParticles()
         submersion.tick()
         firstTick = false
     }

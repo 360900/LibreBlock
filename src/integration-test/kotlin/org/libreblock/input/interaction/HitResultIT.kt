@@ -28,7 +28,10 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.animal.Pig
 import org.libreblock.data.entities.entities.monster.SulfurCube
+import org.libreblock.data.entities.entities.projectile.Arrow
+import org.libreblock.data.entities.entities.projectile.Projectile
 import org.libreblock.data.entities.entities.projectile.ShulkerBullet
+import org.libreblock.data.entities.entities.projectile.ThrownSnowball
 import org.libreblock.data.entities.entities.vehicle.boat.Boat
 import org.libreblock.data.entities.entities.vehicle.Minecart
 import org.libreblock.data.registries.blocks.properties.BlockProperties
@@ -51,8 +54,14 @@ import org.libreblock.input.interaction.InteractionSpecUtil.stone
 import org.libreblock.protocol.network.session.play.tick.TickTimerTestUtil.withResidual
 import org.libreblock.protocol.packets.c2s.play.entity.interact.AttackC2SP
 import org.libreblock.protocol.packets.c2s.play.item.PickItemFromEntityC2SP
+import org.libreblock.tags.MinecraftTagTypes
+import org.libreblock.tags.Tag
+import org.libreblock.tags.TagList
+import org.libreblock.tags.TagManager
 import org.libreblock.test.testEntryGamemode
 import org.libreblock.util.KUtil.startInit
+import kotlin.reflect.full.declaredMemberFunctions
+import kotlin.reflect.jvm.isAccessible
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
@@ -418,6 +427,53 @@ class HitResultIT {
         session.world[BlockPosition(0, 65, 2)] = null
         assertTrue(session.camera.target.fluidRay(TargetHandler.FluidModes.SOURCE_ONLY) is MissTarget)
         assertEquals((session.camera.target.fluidRay(TargetHandler.FluidModes.ANY) as BlockTarget).blockPosition, BlockPosition(0, 65, 3))
+    }
+
+    fun `attack range ray follows the head yaw`() {
+        val player = create()
+        val entity = player.session.entity(AABB(0.0, 65.0, 4.0, 1.0, 66.0, 4.4))
+        player.hold("iron_spear")
+        player.physics.forceSetHeadYaw(0.0f)
+        player.physics.forceSetRotation(EntityRotation(90.0f, 0.0f))
+        player.session.camera.target.update()
+        assertSame((player.session.camera.target.result as EntityTarget).entity, entity)
+    }
+
+    fun `a redirectable arrow can be picked only while not in the ground`() {
+        val session = create().session
+        val arrow = session.spawn(Arrow, Vec3d(0.5, 65.0, 2.5))
+        assertFalse(TargetHandler.canPick(arrow))
+        session.tags = TagManager(mapOf(MinecraftTagTypes.ENTITY_TYPE to TagList(mapOf(minecraft("redirectable_projectile") to Tag(setOf(arrow.type))))))
+        assertTrue(TargetHandler.canPick(arrow))
+        arrow.inGround = true
+        assertFalse(TargetHandler.canPick(arrow))
+    }
+
+    fun `a projectile still hits a redirectable arrow in the ground`() {
+        val session = create().session
+        val arrow = session.spawn(Arrow, Vec3d(6.5, 65.0, 2.5))
+        session.tags = TagManager(mapOf(MinecraftTagTypes.ENTITY_TYPE to TagList(mapOf(minecraft("redirectable_projectile") to Tag(setOf(arrow.type))))))
+        arrow.inGround = true
+        val snowball = session.spawn(ThrownSnowball, Vec3d(6.5, 65.0, 0.5), id = 11)
+        val hitTest = Projectile::class.declaredMemberFunctions.single { it.name == "hitTest" }.apply { isAccessible = true }
+        val hit = hitTest.call(snowball, Vec3d(0.0, 0.0, 3.0)) as Projectile.Hit
+        assertFalse(TargetHandler.canPick(arrow))
+        assertSame(hit.entity, arrow)
+    }
+
+    fun `falling fluid levels share one shape`() {
+        val player = create(pitch = 15.0f)
+        val session = player.session
+        val water = InteractionSpecUtil.state(session, "water")
+        session.world[BlockPosition(0, 64, 3)] = water.withProperties(BlockProperties.FLUID_LEVEL to 8)
+        session.world[BlockPosition(0, 65, 3)] = water
+        assertEquals((session.camera.target.fluidRay(TargetHandler.FluidModes.ANY) as BlockTarget).direction, Directions.NORTH)
+
+        session.world[BlockPosition(0, 65, 3)] = null
+        session.world[BlockPosition(0, 64, 3)] = water.withProperties(BlockProperties.FLUID_LEVEL to 9)
+        val reused = session.camera.target.fluidRay(TargetHandler.FluidModes.ANY) as BlockTarget
+        assertEquals(reused.blockPosition, BlockPosition(0, 64, 3))
+        assertEquals(reused.direction, Directions.NORTH)
     }
 
     fun `fluid modes`() {

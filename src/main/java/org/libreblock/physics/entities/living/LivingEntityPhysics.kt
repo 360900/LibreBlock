@@ -81,10 +81,14 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
     override val deferInsideBlocks get() = controlled
     override val localFluids get() = false
 
-    override fun tick() {
+    override fun baseTick() {
         controlled = entity.clientControlled
+        super.baseTick()
+    }
+
+    /** The base tick runs inside the entity's own base tick, so it is not run here. */
+    override fun tick() {
         entity.bedPosition?.let { updateSleepPosition(it) }
-        super.tick()
         tickMovement()
     }
 

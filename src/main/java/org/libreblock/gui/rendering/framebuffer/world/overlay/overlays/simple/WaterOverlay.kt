@@ -74,7 +74,7 @@ class WaterOverlay(context: RenderContext) : SimpleOverlay(context) {
         val rotation = physics.rotation
         val u = HudSpec.waterU(rotation.yaw)
         val v = HudSpec.waterV(rotation.pitch)
-        val projection = context.camera.matrix.projectionMatrix
+        val projection = context.camera.matrix.perspective(context.camera.matrix.handFov, Vec2f(context.window.size))
         if (this.color != color || this.u != u || this.v != v || this.projection != projection) {
             this.color = color
             this.u = u

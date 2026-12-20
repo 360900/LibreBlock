@@ -17,10 +17,13 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.reflection.ReflectionUtil.field
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
+import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
+import org.libreblock.data.entities.entities.display.TextDisplayEntity
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.entities.EntityFactory
+import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.setInvisible
 import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
@@ -42,8 +45,8 @@ class HitboxFeatureTest {
             return MESH[this]
         }
 
-    private fun create(entity: EntityFactory<*>): HitboxFeature {
-        val renderer = create().create(entity)
+    private fun create(entity: EntityFactory<*>, width: Float = 1.0f, height: Float = 1.0f): HitboxFeature {
+        val renderer = create().create(entity, width, height)
         renderer::hitbox.forceSet(null) // remove
         renderer.entity.draw()
         renderer.renderer.context::input.forceSet(InputManager(renderer.renderer.context))
@@ -113,6 +116,25 @@ class HitboxFeatureTest {
         player.draw()
         hitbox.update(1.0.seconds)
         assertNotSame(mesh, hitbox.mesh)
+    }
+
+    fun `a display's flat box still gets a hitbox`() {
+        val hitbox = create(TextDisplayEntity, 0.0f, 0.0f)
+        val entity = hitbox.renderer.entity
+        assertEquals(entity.physics.aabb, AABB(entity.physics.position, entity.physics.position))
+        hitbox.update(0.0.seconds)
+        assertNotNull(hitbox.mesh)
+    }
+
+    fun `a marker armor stand's flat box still gets a hitbox`() {
+        val hitbox = create(ArmorStand)
+        val stand = hitbox.renderer.entity as ArmorStand
+        stand.data[ArmorStand.FLAGS_DATA] = 0x10
+        assertTrue(stand.isMarker)
+        assertEquals(stand.physics.aabb, AABB(stand.physics.position, stand.physics.position))
+        stand.draw()
+        hitbox.update(0.0.seconds)
+        assertNotNull(hitbox.mesh)
     }
 
     // TODO: velocity, correct size, direction, (eye height), lazy

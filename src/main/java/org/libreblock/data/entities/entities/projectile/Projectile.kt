@@ -73,7 +73,7 @@ abstract class Projectile(session: PlaySession, entityType: EntityType, data: En
         if (entity === this || entity.removed) return false
         if (entity is PlayerEntity) {
             if (entity.gamemode == Gamemodes.SPECTATOR || !entity.isAlive) return false
-        } else if (!TargetHandler.canPick(entity) || entity is LivingEntity && !entity.isAlive) {
+        } else if (!TargetHandler.canBeHitByProjectile(entity) || entity is LivingEntity && !entity.isAlive) {
             return false
         }
         val owner = owner ?: return true

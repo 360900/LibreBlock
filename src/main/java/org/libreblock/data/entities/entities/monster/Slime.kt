@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityEffects.entitySound
 import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Mob
@@ -36,10 +37,10 @@ open class Slime(session: PlaySession, entityType: EntityType, data: EntityData,
         get() = data.get(SIZE_DATA, 1)
 
     override val dimensions: Vec2f
-        get() = Vec2f(type.width, type.height) * size * sizeScale
+        get() = if (pose == Poses.SLEEPING) super.dimensions else Vec2f(type.width, type.height) * size * sizeScale
 
     override val eyeHeight: Float
-        get() = type.eyeHeight * size * sizeScale
+        get() = if (pose == Poses.SLEEPING) super.eyeHeight else type.eyeHeight * size * sizeScale
 
     /** entity/interpolation-tracking 38f. */
     override fun passengerPoint(index: Int) = Vec3d(0.0, (dimensions.y - 0.015625f * size * attachmentScale).toDouble(), 0.0)

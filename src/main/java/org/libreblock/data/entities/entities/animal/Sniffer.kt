@@ -23,6 +23,7 @@ import org.libreblock.data.entities.EntityEffects.blockData
 import org.libreblock.data.entities.EntityEffects.followingSound
 import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
@@ -56,13 +57,13 @@ class Sniffer(session: PlaySession, entityType: EntityType, data: EntityData, po
 
     override val dimensions: Vec2f
         get() {
-            if (state != States.DIGGING) return super.dimensions
+            if (state != States.DIGGING || pose == Poses.SLEEPING) return super.dimensions
             val age = if (isBabyForSize) 0.5f else 1.0f
             return Vec2f(type.width, type.height - 0.4f) * age * sizeScale
         }
 
     override val eyeHeight: Float
-        get() = if (state == States.DIGGING) (if (isBabyForSize) 0.405f else 0.81f) * sizeScale else super.eyeHeight
+        get() = if (state == States.DIGGING && pose != Poses.SLEEPING) (if (isBabyForSize) 0.405f else 0.81f) * sizeScale else super.eyeHeight
 
     enum class States {
         IDLE,

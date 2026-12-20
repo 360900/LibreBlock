@@ -16,15 +16,15 @@ package org.libreblock.data.registries.entities
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.latch.SimpleLatch
 import org.libreblock.LibreBlockSIT
+import org.libreblock.data.container.ItemStackUtil
+import org.libreblock.data.container.stack.ItemComponents
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
-import org.libreblock.data.container.ItemStackUtil
-import org.libreblock.data.container.stack.ItemComponents
-import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.animal.Armadillo
 import org.libreblock.data.entities.entities.animal.Cow
 import org.libreblock.data.entities.entities.animal.Goat
@@ -44,6 +44,7 @@ import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.VanillaRegistries
+import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.libreblock.protocol.versions.Versions
@@ -333,8 +334,10 @@ class EntityTypeTest {
         for (name in listOf("block_display", "item_display", "text_display")) {
             val display = build(name)
             display.init()
+            display.forceTeleport(Vec3d(1.5, 64.0, -2.25))
             assertSize(display, 0.0f, 0.0f, 0.0f)
-            assertNull(display.physics.aabb)
+            assertBox(display, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+            assertEquals(display.physics.aabb, AABB(Vec3d(1.5, 64.0, -2.25), Vec3d(1.5, 64.0, -2.25)))
         }
     }
 
@@ -564,6 +567,23 @@ class EntityTypeTest {
         assertSize(mannequin, 0.2f, 0.2f, 1.62f)
         mannequin.data[6] = Poses.LONG_JUMPING
         assertSize(mannequin, 1.2f, 3.6f, 3.24f)
+    }
+
+    fun `sleeping beats every type size`() {
+        val slime = build("slime", Slime::class.java)
+        slime.data[18] = 4
+        val phantom = build("phantom", Phantom::class.java)
+        phantom.data[16] = 64
+        val puffer = build("pufferfish", LivingEntity::class.java)
+        puffer.data[17] = 2
+        val sniffer = build("sniffer", Sniffer::class.java)
+        sniffer.data[18] = Sniffer.States.DIGGING
+        val stand = build("armor_stand", ArmorStand::class.java)
+        stand.init()
+        for (entity in listOf(slime, build("magma_cube"), phantom, puffer, build("salmon"), build("shulker"), stand, sniffer)) {
+            entity.data[6] = Poses.SLEEPING
+            assertSize(entity, 0.2f, 0.2f, 0.2f)
+        }
     }
 
     fun `special sizes`() {

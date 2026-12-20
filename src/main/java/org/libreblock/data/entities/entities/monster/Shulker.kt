@@ -20,6 +20,7 @@ import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
@@ -175,12 +176,14 @@ class Shulker(session: PlaySession, entityType: EntityType, data: EntityData, po
 
     override val dimensions: Vec2f
         get() {
+            if (pose == Poses.SLEEPING) return super.dimensions
             val base = Vec2f(type.width, type.height) * sizeScale
             return Vec2f(base.x, base.y * heightFactor)
         }
 
     override val eyeHeight: Float
         get() {
+            if (pose == Poses.SLEEPING) return super.eyeHeight
             updateReported()
             return if (reportedFace == Directions.DOWN) dimensions.y * 0.5f else type.eyeHeight * sizeScale
         }

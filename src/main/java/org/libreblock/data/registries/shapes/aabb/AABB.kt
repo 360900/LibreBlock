@@ -36,16 +36,14 @@ import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.toVec3d
 import kotlin.math.abs
 
 
+/**
+ * A box may be flat or even inverted: a zero-width entity has a flat box, and shrinking that box
+ * (as the fluid update does) inverts it; block scans then still run from floor(min) to ceil(max) - 1.
+ */
 data class AABB(
     val min: Vec3d,
     val max: Vec3d,
 ) : Shape {
-
-    init {
-        assert(min.x < max.x) { "${min.x} >= ${max.x}" }
-        assert(min.y < max.y) { "${min.y} >= ${max.y}" }
-        assert(min.z < max.z) { "${min.z} >= ${max.z}" }
-    }
 
     constructor(minX: Double, minY: Double, minZ: Double, maxX: Double, maxY: Double, maxZ: Double) : this(Vec3d(minX, minY, minZ), Vec3d(maxX, maxY, maxZ))
 

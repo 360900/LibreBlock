@@ -146,7 +146,6 @@ abstract class Entity(
 
     protected fun createDefaultAABB(): AABB? {
         val halfWidth = dimensions.x / 2.0f
-        if (halfWidth == 0.0f) return null
         return AABB(Vec3d(-halfWidth, 0.0f, -halfWidth), Vec3d(halfWidth, dimensions.y, halfWidth))
     }
 

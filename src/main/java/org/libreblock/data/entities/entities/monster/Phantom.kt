@@ -18,6 +18,7 @@ import org.libreblock.data.SoundCategories
 import org.libreblock.data.entities.EntityEffects.followingSound
 import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
@@ -44,10 +45,10 @@ class Phantom(session: PlaySession, entityType: EntityType, data: EntityData, po
     private val sizeFactor: Float get() = 1.0f + 0.15f * size
 
     override val dimensions: Vec2f
-        get() = Vec2f(type.width, type.height) * sizeFactor * sizeScale
+        get() = if (pose == Poses.SLEEPING) super.dimensions else Vec2f(type.width, type.height) * sizeFactor * sizeScale
 
     override val eyeHeight: Float
-        get() = type.eyeHeight * sizeFactor * sizeScale
+        get() = if (pose == Poses.SLEEPING) super.eyeHeight else type.eyeHeight * sizeFactor * sizeScale
 
     override fun passengerPoint(index: Int) = super.passengerPoint(index) * sizeFactor.toDouble()
 

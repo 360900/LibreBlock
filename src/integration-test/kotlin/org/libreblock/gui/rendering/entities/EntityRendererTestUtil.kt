@@ -95,21 +95,21 @@ object EntityRendererTestUtil {
         return renderer
     }
 
-    fun <E : Entity> EntitiesRenderer.createEntity(factory: EntityFactory<E>): E {
+    fun <E : Entity> EntitiesRenderer.createEntity(factory: EntityFactory<E>, width: Float = PIG.width, height: Float = PIG.height): E {
         val uuid = UUID(1L, 1L)
         if (factory == RemotePlayerEntity) {
             session.tabList.uuid[uuid] = PlayerAdditional("John")
         }
         val renderer = DefaultEntityModels[factory.identifier]
-        val type = PIG.copy(identifier = factory.identifier, modelFactory = renderer)
+        val type = PIG.copy(identifier = factory.identifier, width = width, height = height, modelFactory = renderer)
         val entity = factory.build(session, type, EntityData(session), Vec3d(1, 1, 1), EntityRotation.EMPTY, uuid)!!
         entity.startInit()
 
         return entity
     }
 
-    fun <E : Entity> EntitiesRenderer.create(factory: EntityFactory<E>): EntityRenderer<E> {
-        val entity = createEntity(factory)
+    fun <E : Entity> EntitiesRenderer.create(factory: EntityFactory<E>, width: Float = PIG.width, height: Float = PIG.height): EntityRenderer<E> {
+        val entity = createEntity(factory, width, height)
         this.renderers.add(entity)
         this.queue.work()
         return entity.renderer!!.unsafeCast()

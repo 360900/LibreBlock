@@ -50,6 +50,7 @@ class FireworkRocketEntity(session: PlaySession, entityType: EntityType, data: E
     override fun tick() {
         baseTickFire()
         val physics = physics
+        physics.tickFluids()
         val velocity = physics.velocity
         val id = _attachedEntity
         var hit: Hit? = null

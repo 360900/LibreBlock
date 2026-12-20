@@ -21,6 +21,7 @@ import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.primitive.IntUtil.toInt
 import org.libreblock.data.entities.EntityEffects.localSound
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.LivingEntity
@@ -71,15 +72,17 @@ class ArmorStand(session: PlaySession, entityType: EntityType, data: EntityData,
 
     private var flags: Int by data(FLAGS_DATA, 0x00) { it.toInt() }
 
-    private fun updateFlags(force: Boolean) {
+    /** Returns whether the size changed. */
+    private fun updateFlags(force: Boolean): Boolean {
         val dimensions = when {
             isMarker -> DIMENSIONS_MARKER
             isSmall -> DIMENSIONS_SMALL * sizeScale
             else -> DIMENSIONS * sizeScale
         }
-        if (!force && this.dimensions == dimensions) return
-        this.dimensions = dimensions
+        if (!force && flagDimensions == dimensions) return false
+        flagDimensions = dimensions
         this.defaultAABB = createDefaultAABB()
+        return true
     }
 
 
@@ -91,11 +94,12 @@ class ArmorStand(session: PlaySession, entityType: EntityType, data: EntityData,
     override fun rendersAt(distance2: Double, viewScale: Double) = EntityDistanceGates.armorStand(distance2, averageEdge)
     override val hitboxColor: RGBAColor? get() = if (isMarker) null else super.hitboxColor
     override var defaultAABB: AABB? = null
-    override var dimensions: Vec2f = DIMENSIONS
-        private set
+    private var flagDimensions = DIMENSIONS
+    override val dimensions: Vec2f get() = if (pose == Poses.SLEEPING) super.dimensions else flagDimensions
 
     override val eyeHeight: Float
         get() = when {
+            pose == Poses.SLEEPING -> super.eyeHeight
             isMarker -> 0.0f
             isSmall -> 0.9875f * sizeScale
             else -> 1.7775f * sizeScale
@@ -137,7 +141,7 @@ class ArmorStand(session: PlaySession, entityType: EntityType, data: EntityData,
 
 
     override fun init() {
-        this::flags.observe(this) { updateFlags(false) }
+        this::flags.observe(this) { if (updateFlags(false)) refreshDimensions() }
         updateFlags(true)
         super.init()
     }

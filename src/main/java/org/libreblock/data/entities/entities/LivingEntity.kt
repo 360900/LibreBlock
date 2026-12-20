@@ -322,6 +322,7 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
     protected open fun baseTick() {
         swing.tick()
         baseTickFire()
+        physics.baseTick()
         if (hurtTime > 0) hurtTime--
         if (damageCooldown > 0) damageCooldown--
         if (isDeadOrDying && isInDeathRange()) tickDeath()
