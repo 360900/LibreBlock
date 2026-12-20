@@ -192,6 +192,7 @@ testing {
             targets {
                 all {
                     testTask.configure {
+                        environment("ALSOFT_DRIVERS", "null") // tests never make sound
                         filter {
                             isFailOnNoMatchingTests = true
                         }
@@ -245,6 +246,7 @@ testing {
             targets {
                 all {
                     testTask.configure {
+                        environment("ALSOFT_DRIVERS", "null") // tests never make sound
                         maxHeapSize = "2G"
                         filter {
                             isFailOnNoMatchingTests = true

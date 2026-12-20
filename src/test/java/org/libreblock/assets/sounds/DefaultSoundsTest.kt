@@ -20,6 +20,8 @@ import org.libreblock.assets.pack.TestPacks
 import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.data.builtin.SoundSubtitles
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.gui.rendering.sound.SoundManager
 import org.libreblock.util.json.Jackson
 import java.nio.file.Files
 import java.nio.file.Path
@@ -41,5 +43,25 @@ class DefaultSoundsTest {
         val expected = SoundSubtitles.fill(Jackson.MAPPER.readValue(sounds, Map::class.java).let { @Suppress("UNCHECKED_CAST") (it as Map<String, Any?>) })
         assertEquals(expected, pack[minecraft("sounds.json")].readJsonObject())
         assertEquals("ogg", pack[minecraft("sounds/block/stone1.ogg")].readBytes().decodeToString())
+    }
+
+    @Test
+    fun `full path names become the names of their files`() {
+        val sounds = """{"custom.x": {"sounds": ["sounds/a.ogg", "libreblock:sounds/b/c.ogg", {"name": "sounds/d.ogg", "volume": 0.5}, {"name": "sounds/e.ogg", "type": "event"}, "f"]}}"""
+        val zip = TestPacks.zip(root / "sounds.zip", mapOf("assets/minecraft/sounds.json" to sounds)).toFile()
+        val pack = DefaultSounds.Pack(zip).apply { load() }
+        val expected = listOf("a", "libreblock:b/c", mapOf("name" to "d", "volume" to 0.5), mapOf("name" to "sounds/e.ogg", "type" to "event"), "f")
+        assertEquals(expected, (pack[minecraft("sounds.json")].readJsonObject()["custom.x"] as Map<*, *>)["sounds"])
+    }
+
+    @Test
+    fun `rewritten names resolve to the files the pack ships`() {
+        val sounds = """{"custom.x": {"sounds": ["sounds/a/b.ogg", {"name": "libreblock:sounds/c.ogg", "volume": 0.5}]}}"""
+        val files = mapOf("assets/minecraft/sounds.json" to sounds, "assets/minecraft/sounds/a/b.ogg" to "first", "assets/libreblock/sounds/c.ogg" to "second")
+        val pack = DefaultSounds.Pack(TestPacks.zip(root / "sounds.zip", files).toFile()).apply { load() }
+        val manager = SoundManager().apply { load(pack) }
+        val resolved = manager[minecraft("custom.x")]!!.sounds.map { it.path }
+        assertEquals(listOf(minecraft("sounds/a/b.ogg"), ResourceLocation("libreblock", "sounds/c.ogg")), resolved)
+        assertEquals(listOf("first", "second"), resolved.map { pack[it].readBytes().decodeToString() })
     }
 }

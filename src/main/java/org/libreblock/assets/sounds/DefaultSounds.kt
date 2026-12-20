@@ -13,6 +13,7 @@
 
 package org.libreblock.assets.sounds
 
+import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.file.LazyZipAssetsManager
 import org.libreblock.assets.resource.ResourcePackDownload
@@ -47,8 +48,26 @@ object DefaultSounds {
     internal class Pack(file: File) : LazyZipAssetsManager(file) {
         override fun replace(name: String, stream: () -> InputStream): ByteArray? {
             if (name != SOUNDS) return null
-            return stream().use { Jackson.MAPPER.writeValueAsBytes(SoundSubtitles.fill(it.readJsonObject(false))) }
+            return stream().use { Jackson.MAPPER.writeValueAsBytes(names(SoundSubtitles.fill(it.readJsonObject(false)))) }
         }
+    }
+
+    /** The pack names its files with their full path; ns:sounds/p.ogg becomes ns:p, the name of that file. */
+    internal fun names(file: Map<String, Any?>): Map<String, Any?> = file.mapValues { (_, entry) ->
+        val sounds = (entry as? Map<*, *>)?.get("sounds") as? List<*> ?: return@mapValues entry
+        entry.unsafeCast<Map<String, Any?>>() + ("sounds" to sounds.map { sound ->
+            when {
+                sound is String -> name(sound)
+                sound is Map<*, *> && sound["type"].let { it == null || it == "file" } && sound["name"] is String -> sound.unsafeCast<Map<String, Any?>>() + ("name" to name(sound["name"] as String))
+                else -> sound
+            }
+        })
+    }
+
+    private fun name(name: String): String {
+        val path = name.substringAfter(':')
+        if (!path.startsWith("sounds/") || !path.endsWith(".ogg")) return name
+        return name.removeSuffix(path) + path.removePrefix("sounds/").removeSuffix(".ogg")
     }
 
     private const val SOUNDS = "assets/minecraft/sounds.json"

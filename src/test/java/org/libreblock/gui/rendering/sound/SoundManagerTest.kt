@@ -92,9 +92,9 @@ class SoundManagerTest {
     }
 
     @Test
-    fun `full paths of the bundled pack are kept only when the spec path is missing`() {
+    fun `a full path name only refers to its prescribed resource`() {
         val manager = manager(mapOf("e" to event("libreblock:sounds/abc.ogg")), exists = { it == ResourceLocation("libreblock", "sounds/abc.ogg") })
-        assertEquals(ResourceLocation("libreblock", "sounds/abc.ogg"), manager[e]!!.sounds.single().path)
+        assertEquals(emptyList<String>(), paths(manager))
         val strict = manager(mapOf("e" to event("libreblock:sounds/abc.ogg")))
         assertEquals(ResourceLocation("libreblock", "sounds/sounds/abc.ogg.ogg"), strict[e]!!.sounds.single().path)
     }

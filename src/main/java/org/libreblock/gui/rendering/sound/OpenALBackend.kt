@@ -52,6 +52,7 @@ class OpenALBackend(
     val queue: Queue,
     private val directional: () -> Boolean = { false },
     private val preferred: () -> String? = { null },
+    private val system: Devices = Devices(),
 ) : SoundBackend {
     @Volatile
     override var running = false
@@ -62,6 +63,10 @@ class OpenALBackend(
     private var systemDefault: String? = null
     private var lastPoll = 0L
     private var lost = false
+
+    /** The device list and system default when no device opened; a change to either is worth another try. */
+    @Volatile
+    private var missing: Pair<List<String>, String?>? = null
     private val voices: MutableList<Voice> = mutableListOf()
     private val static = AtomicInteger()
     private val streaming = AtomicInteger()
@@ -90,13 +95,16 @@ class OpenALBackend(
 
     /** Opens the preferred device, else the system default, else any; must run on the audio thread (sound/engine 12.5). */
     fun open() {
-        val candidates: List<String?> = listOf(preferred(), null) + OpenALBackend.devices()
+        val devices = system.list()
+        val default = system.default()
+        val candidates: List<String?> = listOf(preferred(), null) + devices
         for (candidate in candidates.distinct()) {
-            val device = alcOpenDevice(candidate)
+            val device = system.open(candidate)
             if (device == MemoryUtil.NULL) continue
             if (create(device)) return
             alcCloseDevice(device)
         }
+        missing = devices to default
         Log.log(LogMessageType.AUDIO, LogLevels.WARN) { "No usable OpenAL device, sound stays off" }
     }
 
@@ -125,16 +133,15 @@ class OpenALBackend(
         this.device = device
         this.context = context
         this.name = alcGetString(device, ALC_ALL_DEVICES_SPECIFIER)
-        this.systemDefault = defaultDevice()
+        this.systemDefault = system.default()
         this.lost = false
+        this.missing = null
         running = true
         Log.log(LogMessageType.AUDIO, LogLevels.INFO) { "OpenAL device $name: $staticLimit static and $streamingLimit streaming voices" }
         return true
     }
 
     private fun capabilities(): ALCCapabilities? = if (device == MemoryUtil.NULL) null else ALC.createCapabilities(device)
-
-    private fun defaultDevice(): String? = alcGetString(MemoryUtil.NULL, ALC_DEFAULT_ALL_DEVICES_SPECIFIER)
 
     private var preload: Collection<ResourceLocation> = emptySet()
 
@@ -145,16 +152,19 @@ class OpenALBackend(
     }
 
     override fun deviceChanged(): Boolean {
-        if (!running) return false
-        if (lost) return true
+        if (running && lost) return true
         val now = System.currentTimeMillis()
         if (now - lastPoll < 1000) return false
         lastPoll = now
-        val devices = OpenALBackend.devices()
+        if (!running) {
+            val missing = this.missing ?: return false
+            return system.list() != missing.first || system.default() != missing.second
+        }
+        val devices = system.list()
         val preferred = preferred()
         lost = when {
             name != null && name !in devices -> true
-            preferred == null && defaultDevice() != systemDefault -> true
+            preferred == null && system.default() != systemDefault -> true
             preferred != null && name != preferred && preferred in devices -> true
             else -> false
         }
@@ -164,6 +174,7 @@ class OpenALBackend(
 
     override fun restart(reopened: () -> Unit) {
         running = false
+        missing = null
         queue += {
             close()
             open()
@@ -253,6 +264,7 @@ class OpenALBackend(
     }
 
     fun shutdown() {
+        missing = null
         close()
         decoder.shutdownNow()
     }
@@ -416,6 +428,14 @@ class OpenALBackend(
             decoder?.close()
             decoder = null
         }
+    }
+
+    /** The OpenAL devices: their names, the system default and opening one by name, null for the default. */
+    open class Devices {
+        open fun list(): List<String> = devices()
+        open fun default(): String? = alcGetString(MemoryUtil.NULL, ALC_DEFAULT_ALL_DEVICES_SPECIFIER)
+
+        open fun open(name: String?): Long = alcOpenDevice(name)
     }
 
     companion object {

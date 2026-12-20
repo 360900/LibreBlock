@@ -29,9 +29,6 @@ data class Sound(
     /** The ogg resource of a file element: ns:p is ns:sounds/p.ogg (sound/engine 1.4). */
     val path: ResourceLocation = ResourceLocation(name.namespace, "sounds/${name.path}.ogg"),
 ) {
-    /** The bundled free sound pack names its files with their full path. */
-    val legacyPath: Boolean get() = !event && name.path.startsWith("sounds/") && name.path.endsWith(".ogg")
-
     fun resolve(event: ResourceLocation) = ResolvedSound(event, path, volume, pitch, stream, preload, attenuationDistance)
 
     companion object {

@@ -76,8 +76,6 @@ class SoundManager {
             for (sound in entry.sounds) {
                 if (sound.event || exists(sound.path)) {
                     type.sounds += sound
-                } else if (sound.legacyPath && exists(sound.name)) {
-                    type.sounds += sound.copy(path = sound.name)
                 } else {
                     Log.log(LogMessageType.AUDIO, LogLevels.WARN) { "Missing sound ${sound.path} in $identifier" }
                 }

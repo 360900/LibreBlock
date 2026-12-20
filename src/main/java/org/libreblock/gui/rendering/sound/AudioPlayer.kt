@@ -114,8 +114,6 @@ class AudioPlayer(
         loading = true
         try {
             backend.open()
-            val stored = profile.device
-            if (stored.isNotEmpty() && OptionsSpec.resolveAudioDevice(stored, OpenALBackend.devices()) != stored) profile.device = ""
             load()
         } finally {
             loading = false
