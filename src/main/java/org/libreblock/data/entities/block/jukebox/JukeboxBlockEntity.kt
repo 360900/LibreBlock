@@ -47,7 +47,7 @@ class JukeboxBlockEntity(session: PlaySession, position: BlockPosition, state: B
     var playlistPosition: Int? = null
     private var advancing = false
 
-    data class Song(val id: ResourceLocation, val lengthSeconds: Float) {
+    data class Song(val id: ResourceLocation?, val lengthSeconds: Float) {
         val lengthTicks get() = JukeboxSong.lengthTicks(lengthSeconds)
         val finishedAt get() = lengthTicks + JukeboxSong.END_PADDING
     }
@@ -78,7 +78,8 @@ class JukeboxBlockEntity(session: PlaySession, position: BlockPosition, state: B
     /** The song of the stack's `minecraft:jukebox_playable` over its item's default (block/entities 185). */
     private fun songFor(stack: ItemStack): Song? {
         val value = ItemData[stack, PLAYABLE] ?: return null
-        if (value is Codecs.IdOr<*>) return session.registries.jukeboxSong.getOrNull(value.id)?.let { Song(it.identifier, it.lengthSeconds) }
+        JukeboxSong.inline(value)?.let { return Song(null, it.lengthSeconds) }
+        if (value is Codecs.IdOr<*>) return if (value.id >= 0) session.registries.jukeboxSong.getOrNull(value.id)?.let { Song(it.identifier, it.lengthSeconds) } else null
         val id = when (value) {
             is String -> value
             is Map<*, *> -> value["id"]?.toString() ?: value["song"]?.toString()
@@ -123,9 +124,7 @@ class JukeboxBlockEntity(session: PlaySession, position: BlockPosition, state: B
     private fun startSong(song: Song?) {
         this.song = song
         elapsed = 0
-        val id = song?.let { current ->
-            session.registries.jukeboxSong[current.id]?.let { entry -> session.registries.jukeboxSong.getId(entry) }
-        }
+        val id = song?.id?.let { session.registries.jukeboxSong[it] }?.let { session.registries.jukeboxSong.getId(it) }
         if (id != null) LevelEventHandler.handle(session, LevelEventHandler.RECORD_START, position, id, false)
         songChanged()
     }

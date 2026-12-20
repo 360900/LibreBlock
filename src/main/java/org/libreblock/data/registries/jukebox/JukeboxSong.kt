@@ -51,6 +51,9 @@ data class JukeboxSong(
 
     override fun toString() = identifier.toString()
 
+    /** A song a `minecraft:jukebox_playable` component carries inline instead of naming a registry entry. */
+    data class Inline(val lengthSeconds: Float, val comparatorOutput: Int)
+
     companion object : IdentifierCodec<JukeboxSong> {
         const val END_PADDING = 20
 
@@ -70,10 +73,27 @@ data class JukeboxSong(
 
         fun playable(stack: ItemStack) = ItemData.has(stack, PLAYABLE.toString())
 
+        /**
+         * The inline song of a `minecraft:jukebox_playable` value, null for a reference. From the network it is an [Codecs.IdOr]
+         * without an id holding the wire record (`duration`, `output`); block entity and container NBT keep it as the
+         * registry element's map (`length_in_seconds`, `comparator_output`). A map naming an `id` or `song` is a reference.
+         */
+        fun inline(playable: Any?): Inline? {
+            val (map, length, output) = when (playable) {
+                is Codecs.IdOr<*> -> if (playable.id >= 0) return null else Triple(playable.value as? Map<*, *> ?: return null, "duration", "output")
+                is Map<*, *> -> if ("id" in playable || "song" in playable) return null else Triple(playable, "length_in_seconds", "comparator_output")
+                else -> return null
+            }
+            val seconds = (map[length] as? Number)?.toFloat() ?: return null
+            return Inline(seconds, (map[output] as? Number)?.toInt() ?: 0)
+        }
+
         /** The `comparator_output` of the song [stack] names with `minecraft:jukebox_playable`, 0 without one. */
         fun comparatorOutput(stack: ItemStack, registries: Registries): Int {
-            val song = when (val playable = ItemData[stack, "minecraft:jukebox_playable"]) {
-                is Codecs.IdOr<*> -> if (playable.id >= 0) registries.jukeboxSong.getOrNull(playable.id) else return ((playable.value as? Map<*, *>)?.get("comparator_output") as? Number)?.toInt() ?: 0
+            val playable = ItemData[stack, "minecraft:jukebox_playable"]
+            inline(playable)?.let { return it.comparatorOutput }
+            val song = when (playable) {
+                is Codecs.IdOr<*> -> if (playable.id >= 0) registries.jukeboxSong.getOrNull(playable.id) else null
                 is String -> registries.jukeboxSong[playable.toResourceLocation()]
                 null -> if (PLAYABLE in stack.components.removed) null else defaultSong(stack.item.identifier)?.let { registries.jukeboxSong[it] }
                 else -> null

@@ -20,6 +20,7 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.container.creative.CreativeTestUtil
+import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.banner.BannerBlockEntity
@@ -106,6 +107,7 @@ import org.libreblock.protocol.packets.s2c.play.block.BlockS2CP
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkS2CP
 import org.libreblock.protocol.packets.s2c.play.block.chunk.UnloadChunkS2CP
+import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.Tag
@@ -2270,6 +2272,64 @@ class BlockEntitySpecTest {
         assertEquals(jukebox.song?.id, minecraft("cat"))
         assertEquals(session.world.records[position]?.sound, minecraft("music_disc.cat"))
         assertNull(session.world[comparator])
+    }
+
+    fun `an inline song in the playlist keeps its duration and plays no sound`() {
+        val session = session()
+        val position = BlockPosition(3, 64, 3)
+        val above = position + 1
+        session.block(position, state("jukebox").withProperties(BlockProperties.JUKEBOX_HAS_RECORD to true))
+        session.block(above, state("barrel"))
+        session.bind(MinecraftTagTypes.BLOCK, "jukebox_containers", state("barrel").block)
+        session.registries.jukeboxSong.add(0, JukeboxSong(minecraft("cat"), minecraft("music_disc.cat"), ChatComponent.of("cat"), 5.0f, 1))
+        val theme = mapOf("sound_event" to mapOf("sound_id" to "lb:theme"), "description" to "Theme", "length_in_seconds" to 0.125f, "comparator_output" to 9)
+        val interlude = mapOf("sound_event" to "lb:interlude", "description" to "Interlude", "length_in_seconds" to 0.25f, "comparator_output" to 4)
+        fun inlineDisc(song: Map<String, Any>, slot: Int) = mapOf("Slot" to slot.toByte(), "id" to "minecraft:music_disc_cat", "count" to 1, "components" to mapOf("minecraft:jukebox_playable" to song))
+        val barrel = session.world.getBlockEntity(above) as ContainerBlockEntity
+        barrel.load(mapOf("Items" to listOf(inlineDisc(interlude, 0), mapOf("Slot" to 1.toByte(), "id" to "minecraft:music_disc_cat", "count" to 1))))
+        val jukebox = session.world.getBlockEntity(position) as JukeboxBlockEntity
+        jukebox.load(mapOf("RecordItem" to inlineDisc(theme, 0), "ticks_since_song_started" to 2L))
+        assertNull(jukebox.song?.id)
+        assertEquals(jukebox.song?.lengthTicks, 3)
+        assertEquals(jukebox.elapsed, 2L)
+        assertEquals(JukeboxSong.comparatorOutput(jukebox.item!!, session.registries), 9)
+        repeat(21) { jukebox.tick() }
+        assertEquals(jukebox.elapsed, 23L)
+        assertNotNull(jukebox.song)
+        assertTrue(session.world.records.isEmpty())
+
+        jukebox.tick()
+        assertNull(jukebox.song?.id)
+        assertEquals(jukebox.song?.lengthTicks, 5)
+        assertEquals(jukebox.elapsed, 0L)
+        assertEquals(jukebox.playlistPosition, 0)
+        assertTrue(session.world.records.isEmpty())
+        assertEquals(jukebox.item?.components?.get(minecraft("jukebox_playable")), interlude)
+        assertEquals(barrel.items[0]?.components?.get(minecraft("jukebox_playable")), theme)
+        assertEquals(JukeboxSong.comparatorOutput(jukebox.item!!, session.registries), 4)
+        assertEquals(JukeboxSong.comparatorOutput(barrel.items[0]!!, session.registries), 9)
+        repeat(25) { jukebox.tick() }
+        assertEquals(jukebox.elapsed, 25L)
+        assertTrue(session.world.records.isEmpty())
+
+        jukebox.tick()
+        assertEquals(jukebox.song?.id, minecraft("cat"))
+        assertEquals(jukebox.playlistPosition, 1)
+        assertEquals(session.world.records[position]?.sound, minecraft("music_disc.cat"))
+        assertEquals(JukeboxSong.comparatorOutput(jukebox.item!!, session.registries), 1)
+    }
+
+    fun `a jukebox song carried inline is read from both component forms`() {
+        val session = session()
+        val output = mapOf("sound_event" to "lb:theme", "description" to "Theme", "length_in_seconds" to 0.125f, "comparator_output" to 9)
+        val wire = Codecs.IdOr(-1, mapOf("sound_event" to Codecs.IdOr(-1, mapOf("sound_id" to "lb:theme")), "description" to "Theme", "duration" to 0.125f, "output" to 9))
+        assertEquals(JukeboxSong.inline(output), JukeboxSong.Inline(0.125f, 9))
+        assertEquals(JukeboxSong.inline(wire), JukeboxSong.Inline(0.125f, 9))
+        assertNull(JukeboxSong.inline(mapOf("song" to "minecraft:cat", "length_in_seconds" to 5.0f)))
+        assertNull(JukeboxSong.inline(Codecs.IdOr<Any>(3, null)))
+        assertNull(JukeboxSong.inline("minecraft:cat"))
+        val disc = ItemStack(session.registries.item[minecraft("music_disc_cat")]!!, components = ItemComponents(mapOf(minecraft("jukebox_playable") to output), emptySet(), dataForm = true))
+        assertEquals(JukeboxSong.comparatorOutput(disc, session.registries), 9)
     }
 
     fun `audit conduit frames and target`() {
