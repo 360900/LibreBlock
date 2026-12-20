@@ -35,6 +35,7 @@ import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.projectile.FishingBobber
+import org.libreblock.data.entities.entities.projectile.Projectile
 import org.libreblock.data.entities.entities.vehicle.AbstractMinecart
 import org.libreblock.data.entities.entities.vehicle.Minecart
 import org.libreblock.data.entities.interpolation.InterpolationPath
@@ -67,6 +68,7 @@ import org.libreblock.protocol.packets.s2c.play.entity.move.TeleportS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.passenger.EntityAttachS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.passenger.EntityPassengerS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.spawn.EntityObjectSpawnS2CP
+import org.libreblock.protocol.packets.s2c.play.tab.TabListS2CP
 import org.libreblock.protocol.protocol.buffers.play.EntityMoveStep
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
@@ -896,18 +898,67 @@ class InterpolationTrackingTest {
         assertEquals(boat.attachment.leashHolder, session.world.entities[25])
     }
 
-    private fun PlaySession.addEntity(name: String, position: Vec3d, data: Int) = EntityObjectSpawnS2CP(packet {
-        writeVarInt(1); writeUUID(UUID.randomUUID()); writeVarInt(registries.entityType.getId(registries.entityType[minecraft(name)]!!))
+    private fun PlaySession.spawnPacket(name: String, id: Int, position: Vec3d = Vec3d.EMPTY, data: Int = 0, uuid: UUID = UUID.randomUUID()) = EntityObjectSpawnS2CP(packet {
+        writeVarInt(id)
+        writeUUID(uuid)
+        writeVarInt(registries.entityType.getId(registries.entityType[minecraft(name)]!!))
         writeVec3d(position)
-        writeByte(0)
+        writeLpVec3(Vec3d.EMPTY)
         writeByte(32); writeByte(64); writeByte(0)
         writeVarInt(data)
-    }).entity!!
+    })
+
+    private fun PlaySession.playerInfo(uuid: UUID) = TabListS2CP(packet {
+        writeByte(1)
+        writeVarInt(1)
+        writeUUID(uuid)
+        writeString("Angler")
+        writeVarInt(0)
+    })
+
+    fun `player spawn sees the preceding player info update`() {
+        val session = createSession()
+        val uuid = UUID.randomUUID()
+        val info = session.playerInfo(uuid)
+        val spawn = session.spawnPacket("player", 1, uuid = uuid)
+        info.handle(session)
+        spawn.handle(session)
+        val player = session.world.entities[1] as? RemotePlayerEntity
+        assertEquals(player?.additional?.name, "Angler")
+        assertEquals(session.social.seen[uuid], "Angler")
+    }
+
+    fun `projectile spawn sees the preceding owner spawn`() {
+        val session = createSession()
+        val owner = session.spawnPacket("skeleton", 1)
+        val arrow = session.spawnPacket("arrow", 2, data = 1)
+        owner.handle(session)
+        arrow.handle(session)
+        assertSame((session.world.entities[2] as Projectile).owner, session.world.entities[1]!!)
+    }
+
+    fun `fishing bobber spawn sees the preceding owner spawn`() {
+        val session = createSession()
+        val uuid = UUID.randomUUID()
+        session.playerInfo(uuid).handle(session)
+        val owner = session.spawnPacket("player", 1, uuid = uuid)
+        val bobber = session.spawnPacket("fishing_bobber", 2, data = 1)
+        owner.handle(session)
+        bobber.handle(session)
+        val player = session.world.entities[1] as PlayerEntity
+        val fishing = session.world.entities[2] as? FishingBobber
+        assertSame(fishing?.owner, player)
+        assertSame(player.fishing, fishing)
+
+        session.spawnPacket("fishing_bobber", 3, data = 2).handle(session)
+        assertNull(session.world.entities[3])
+    }
 
     fun `item frame spawn turns to its facing`() {
         val session = createSession()
         for ((data, yaw, pitch) in listOf(Triple(0, 0.0f, 90.0f), Triple(1, 0.0f, -90.0f), Triple(2, 180.0f, 0.0f), Triple(3, 0.0f, 0.0f), Triple(4, 90.0f, 0.0f), Triple(-5, 270.0f, 0.0f))) {
-            val frame = session.addEntity("item_frame", Vec3d(3.2, 64.7, -1.4), data)
+            session.spawnPacket("item_frame", 1, Vec3d(3.2, 64.7, -1.4), data).handle(session)
+            val frame = session.world.entities[1]!!
             assertEquals(frame.physics.rotation, EntityRotation(yaw, pitch))
             assertEquals(frame.physics.oldRotation, EntityRotation(yaw, pitch))
             assertEquals(frame.physics.oldPosition, frame.physics.position)
@@ -916,7 +967,9 @@ class InterpolationTrackingTest {
 
     fun `falling block records its start block`() {
         val session = createSession()
-        val block = session.addEntity("falling_block", Vec3d(3.5, 64.0, -1.5), session.registries.blockState.getId(session.registries.block[minecraft("sand")]!!.states.default)) as FallingBlockEntity
+        val sand = session.registries.block[minecraft("sand")]!!.states.default
+        session.spawnPacket("falling_block", 1, Vec3d(3.5, 64.0, -1.5), session.registries.blockState.getId(sand)).handle(session)
+        val block = session.world.entities[1] as FallingBlockEntity
         assertEquals(block.spawnPosition, BlockPosition(3, 64, -2))
     }
 

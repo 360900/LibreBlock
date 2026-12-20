@@ -14,6 +14,7 @@
 package org.libreblock.data.builtin
 
 import org.libreblock.data.container.creative.CreativeTestUtil
+import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.entities.damage.DamageType
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -125,13 +126,16 @@ class BuiltinRegistryLookupsTest {
         val pig = types[BuiltinRegistries["entity_type"].default!!]!!
         assertEquals(pig.identifier, minecraft("pig"))
         assertFalse(types.contains(163))
-        fun spawn(type: Int) = EntityObjectSpawnS2CP(buffer {
-            writeVarInt(7); writeUUID(UUID(1L, 2L)); writeVarInt(type)
-            repeat(3) { writeDouble(0.0) }
-            writeByte(0)
-            repeat(3) { writeByte(0) }
-            writeVarInt(0)
-        }).entity!!.type
+        fun spawn(type: Int): EntityType {
+            EntityObjectSpawnS2CP(buffer {
+                writeVarInt(7); writeUUID(UUID(1L, 2L)); writeVarInt(type)
+                repeat(3) { writeDouble(0.0) }
+                writeByte(0)
+                repeat(3) { writeByte(0) }
+                writeVarInt(0)
+            }).handle(session)
+            return session.world.entities[7]!!.type
+        }
         assertEquals(spawn(types.getId(pig)), pig)
         assertTrue(types.contains(162))
         assertEquals(spawn(163), pig)
