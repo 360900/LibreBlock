@@ -21,7 +21,9 @@ import org.libreblock.data.entities.block.structure.StructureBlockEntity
 import org.libreblock.data.entities.block.test.TestBlockBlockEntity
 import org.libreblock.data.entities.block.test.TestInstanceBlockBlockEntity
 import org.libreblock.data.entities.entities.player.Hands
+import org.libreblock.data.language.lang.LanguageFile
 import org.libreblock.data.registries.blocks.TestBlocks
+import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.world.positions.BlockPosition
@@ -29,6 +31,7 @@ import org.libreblock.gui.narrator.NarratableEntry
 import org.libreblock.gui.narrator.NarrationCollector
 import org.libreblock.gui.narrator.NarrationTriggers
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.gui.GUIManager
 import org.libreblock.gui.rendering.gui.gui.PreeditLayer
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
@@ -38,22 +41,25 @@ import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
 import org.libreblock.gui.rendering.gui.test.ScreenSpriteTestUtil
 import org.libreblock.gui.rendering.gui.widgets.InputType
 import org.libreblock.gui.rendering.gui.widgets.ScrollArea
+import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil
+import org.libreblock.protocol.packets.c2s.play.block.TestInstanceBlockActionC2SP
 import org.libreblock.test.IT
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
 @Test(groups = ["gui"])
 class TestInstanceScreenTest {
 
-    private fun screen(renderer: GUIRenderer = GuiRenderTestUtil.create(), session: PlaySession = SessionTestUtil.createSession()): TestInstanceScreen {
+    private fun screen(renderer: GUIRenderer = GuiRenderTestUtil.create(), session: PlaySession = SessionTestUtil.createSession(), test: String? = null): TestInstanceScreen {
         renderer.context.session = session
         renderer::gui.forceSet(GUIManager(renderer))
         renderer::preedit.forceSet(PreeditLayer(renderer))
         val state = session.registries.block[minecraft("test_instance_block")]?.states?.default ?: TestBlocks.TestBlock(minecraft("test_instance_block")).states.default
-        return TestInstanceScreen(renderer, TestInstanceBlockBlockEntity(session, BlockPosition(0, 0, 0), state)).apply { forceSilentApply() }
+        return TestInstanceScreen(renderer, TestInstanceBlockBlockEntity(session, BlockPosition(0, 0, 0), state).also { it.test = test }).apply { forceSilentApply() }
     }
 
     private fun speak(entry: NarratableEntry): String {
@@ -100,6 +106,23 @@ class TestInstanceScreenTest {
         renderer.scaledSize = renderer.scaledSize + Vec2f(10.0f, 0.0f)
         screen.forceSilentApply()
         assertEquals(speak(screen.narratables()[1]), "")
+    }
+
+    /** The bordered test id box follows the cursor past its inner width */
+    fun `a long test id scrolls its view`() {
+        val screen = screen()
+        val id = screen.narratables()[0].element as EditTextInput
+        id.replace("m".repeat(100))
+        assertTrue(id.viewStart > 0)
+    }
+
+    /** A prefilled test id longer than the box is laid out in its inner width before the first frame, so that frame draws it inside the box */
+    fun `a prefilled long test id is drawn inside its box on the first frame`() {
+        val screen = screen(test = "m".repeat(100))
+        val left = EditScreenSpec.testLeft(screen.width)
+        val chars = RecordingGuiConsumer().also { screen.forceRender(Vec2f.EMPTY, it, null) }.chars.filter { it.start.y >= 40.0f && it.end.y <= 60.0f }
+        assertTrue(chars.isNotEmpty())
+        assertTrue(chars.all { it.start.x >= left + 4.0f && it.end.x <= left + EditScreenSpec.TEST_WIDTH - 4.0f + 1.0f }, chars.toString())
     }
 
     /** The status panel scrolls by pixels and clips its lines to the box, so a half step shows 8 partly visible lines. */
@@ -210,6 +233,53 @@ class TestInstanceScreenTest {
         assertEquals(statusSprite(screen), HIGHLIGHTED)
         screen.focus(null)
         assertEquals(statusSprite(screen), FIELD)
+    }
+
+    private fun TestInstanceScreen.buttons() = narratables().map { it.element }.filterIsInstance<ButtonElement>()
+
+    private fun TestInstanceScreen.button(label: String) = buttons().single { it.textElement.chatComponent.message == label }
+
+    private fun ButtonElement.press() = onMouseAction(Vec2f.EMPTY, MouseButtons.LEFT, MouseActions.PRESS, 1)
+
+    /** Rotation cycles 0, 90, 180, 270 and back; Save is active only at 0 with a valid id; both cycles reach the sent action. */
+    fun `rotation and entities cycles drive save and the sent action`() {
+        val session = SessionTestUtil.createSession()
+        session.language = LanguageFile("test", Namespaces.MINECRAFT, mutableMapOf("options.on" to "On", "options.off" to "Off", "test_instance.action.save" to "Store", "test_instance.action.run" to "Go"))
+        val renderer = GuiRenderTestUtil.create(session)
+        val screen = screen(renderer, session)
+        val network = session.connection as TestNetwork
+        val save = screen.buttons().single { it.textElement.chatComponent.message == "Store" }
+        val rotation = screen.button("0")
+        val entities = screen.button("On")
+        assertFalse(save.disabled)
+
+        rotation.press()
+        assertEquals(rotation.textElement.chatComponent.message, "90")
+        assertTrue(save.disabled)
+        repeat(2) { rotation.press() }
+        assertEquals(rotation.textElement.chatComponent.message, "270")
+        rotation.onScroll(Vec2f.EMPTY, Vec2f(0.0f, -1.0f))
+        assertEquals(rotation.textElement.chatComponent.message, "0")
+        assertFalse(save.disabled)
+        rotation.onScroll(Vec2f.EMPTY, Vec2f(0.0f, 1.0f))
+        assertEquals(rotation.textElement.chatComponent.message, "270")
+        assertTrue(save.disabled)
+
+        entities.press()
+        assertEquals(entities.textElement.chatComponent.message, "Off")
+        generateSequence { network.take() }.count()
+        screen.buttons().single { it.textElement.chatComponent.message == "Go" }.press()
+        val sent = network.take() as TestInstanceBlockActionC2SP
+        assertEquals(sent.rotation, 3)
+        assertTrue(sent.ignoreEntities)
+
+        val fresh = screen(renderer, session)
+        val freshSave = fresh.buttons().single { it.textElement.chatComponent.message == "Store" }
+        assertFalse(freshSave.disabled)
+        (fresh.narratables()[0].element as EditTextInput).replace("Bad Id")
+        assertTrue(freshSave.disabled)
+        (fresh.narratables()[0].element as EditTextInput).replace("a:b")
+        assertFalse(freshSave.disabled)
     }
 
     private companion object {

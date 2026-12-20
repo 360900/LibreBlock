@@ -38,7 +38,6 @@ import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.screen.ScreenCanvas
 import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreenSpec.Rect
-import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.MouseCapturing
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
@@ -58,7 +57,7 @@ private val FIELD = TextRenderProperties(allowNewLine = false, charSpacing = Edi
 private val STATUS_TEXT = TextRenderProperties(shadow = true, charSpacing = EditScreen.COMPACT_SPACING)
 
 /** A single-line field narrated by [name]. */
-private fun EditScreen.field(value: String, maxLength: Int, name: String, onChange: () -> Unit = {}) = EditTextInput(guiRenderer, value, maxLength, FIELD, onChange = onChange, narration = name)
+private fun EditScreen.field(value: String, maxLength: Int, name: String, onChange: () -> Unit = {}) = EditTextInput(guiRenderer, value, maxLength, FIELD, onChange = onChange, narration = name, scrolls = true)
 
 private val AXES = listOf("x", "y", "z")
 
@@ -83,8 +82,7 @@ class JigsawScreen(guiRenderer: GUIRenderer, val entity: JigsawBlockEntity) : Ed
     private lateinit var doneButton: ButtonElement
     private lateinit var generate: ButtonElement
     private lateinit var slider: SliderElement
-    private var jointButton: ButtonElement? = null
-    private lateinit var keepButton: ButtonElement
+    private var jointButton: EditCycleButton<String>? = null
 
     override fun layout(width: Int, height: Int, resize: Boolean) {
         clearWidgets()
@@ -94,10 +92,11 @@ class JigsawScreen(guiRenderer: GUIRenderer, val entity: JigsawBlockEntity) : Ed
         add(finalState, EditScreenSpec.jigsawField(width, 125), bordered = true)
         add(selection, EditScreenSpec.jigsawSelectionPriority(width), bordered = true, tooltip = translate("jigsaw_block.selection_priority.tooltip"))
         add(placement, EditScreenSpec.jigsawPlacementPriority(width), bordered = true, tooltip = translate("jigsaw_block.placement_priority.tooltip"))
-        jointButton = if (vertical) button("", EditScreenSpec.jigsawJoint(width)) { joint = if (joint == "rollable") "aligned" else "rollable"; update() }.element as ButtonElement else null
-        slider = SliderElement(guiRenderer, "", 0.0, 1.0, 0.0) { levels = EditScreenSpec.jigsawLevels(it); update() }
+        jointButton = if (vertical) cycle(EditScreenSpec.jigsawJoint(width), "jigsaw_block.joint_label", JOINTS, joint, display = { translate("jigsaw_block.joint.$it") }) { joint = it; update() }.second else null
+        // the label shows the kept levels, so after a resize it agrees with Generate until the handle moves
+        slider = SliderElement(guiRenderer, "", 0.0, 1.0, 0.0, { translate("jigsaw_block.levels", levels) }) { levels = EditScreenSpec.jigsawLevels(it); update() }
         add(slider, EditScreenSpec.jigsawLevelsSlider(width))
-        keepButton = button("", EditScreenSpec.jigsawKeep(width)) { keep = !keep; update() }.element as ButtonElement
+        cycle(EditScreenSpec.jigsawKeep(width), "jigsaw_block.keep_jigsaws", BOOLEANS, keep, nameAndValue = true, display = { onOff(it) }) { keep = it; update() }
         generate = button(translate("jigsaw_block.generate"), EditScreenSpec.jigsawGenerate(width)) { generate() }.element as ButtonElement
         doneButton = button(translate("gui.done"), EditScreenSpec.technicalDone(width)) { done() }.element as ButtonElement
         button(translate("gui.cancel"), EditScreenSpec.technicalCancel(width)) { close() }
@@ -110,9 +109,6 @@ class JigsawScreen(guiRenderer: GUIRenderer, val entity: JigsawBlockEntity) : Ed
         val valid = EditScreenSpec.validIdentifier(pool.value) && EditScreenSpec.validIdentifier(name.value) && EditScreenSpec.validIdentifier(target.value)
         doneButton.disabled = !valid
         generate.disabled = !valid
-        jointButton?.textElement?.text = translate("jigsaw_block.joint.$joint")
-        slider.textElement.text = translate("jigsaw_block.levels", levels)
-        keepButton.textElement.text = translate("options.generic_value", translate("jigsaw_block.keep_jigsaws"), onOff(keep))
         cacheUpToDate = false
     }
 
@@ -148,13 +144,17 @@ class JigsawScreen(guiRenderer: GUIRenderer, val entity: JigsawBlockEntity) : Ed
         label("jigsaw_block.placement_priority", width / 2 - 50, 150, offset, consumer, options)
         if (vertical) label("jigsaw_block.joint_label", width / 2 + 53, 150, offset, consumer, options)
     }
+
+    private companion object {
+        val JOINTS = listOf("rollable", "aligned")
+    }
 }
 
 /** Structure block editor (statements 32 and 33). */
 class StructureBlockScreen(guiRenderer: GUIRenderer, val entity: StructureBlockEntity) : EditScreen(guiRenderer) {
     override val narratesOnResize get() = true
     override fun narration() = translate("block.minecraft.structure_block").plain
-    private val name = EditTextInput(guiRenderer, entity.name, 128, FIELD, typed = EditScreenSpec::structureNameChar, narration = "structure_block.structure_name")
+    private val name = EditTextInput(guiRenderer, entity.name, 128, FIELD, typed = EditScreenSpec::structureNameChar, narration = "structure_block.structure_name", scrolls = true)
     private val position = arrayOf(entity.posX, entity.posY, entity.posZ).zip(AXES).map { (value, axis) -> field(value.toString(), 15, "structure_block.position.$axis") }
     private val sizes = arrayOf(entity.sizeX, entity.sizeY, entity.sizeZ).zip(AXES).map { (value, axis) -> field(value.toString(), 15, "structure_block.size.$axis") }
     private val integrity = field(EditScreenSpec.formatIntegrity(entity.integrity), 15, "structure_block.integrity.integrity")
@@ -162,10 +162,10 @@ class StructureBlockScreen(guiRenderer: GUIRenderer, val entity: StructureBlockE
     private val data = field(entity.metadata, 128, "structure_block.custom_data")
     private var submitted = false
     private val modeWidgets: MutableMap<Widget, Set<StructureBlockModes>> = mutableMapOf()
-    private lateinit var mode: ButtonElement
-    private lateinit var mirror: ButtonElement
+    private lateinit var mode: EditCycleButton<StructureBlockModes>
+    private lateinit var mirror: EditCycleButton<StructureBlockEntity.Mirror>
     private val rotations: MutableList<ButtonElement> = mutableListOf()
-    private val toggles: MutableList<Pair<ButtonElement, () -> Boolean>> = mutableListOf()
+    private val toggles: MutableList<Pair<EditCycleButton<Boolean>, () -> Boolean>> = mutableListOf()
     private lateinit var nameBox: Widget
 
     override fun layout(width: Int, height: Int, resize: Boolean) {
@@ -183,19 +183,21 @@ class StructureBlockScreen(guiRenderer: GUIRenderer, val entity: StructureBlockE
         add(integrity, Rect(center - 152, 120, 80, 20), bordered = true).modes(LOAD)
         add(seed, Rect(center - 72, 120, 80, 20), bordered = true).modes(LOAD)
         add(data, Rect(center - 152, 120, 240, 20), bordered = true).modes(DATA)
-        toggle(Rect(center + 104, 80, 50, 20), { entity.showAir }) { entity.showAir = !entity.showAir }.modes(SAVE)
-        toggle(Rect(center + 104, 80, 50, 20), { entity.showBoundingBox }) { entity.showBoundingBox = !entity.showBoundingBox }.modes(LOAD)
+        toggle(Rect(center + 104, 80, 50, 20), "structure_block.show_air", { entity.showAir }) { entity.showAir = it }.modes(SAVE)
+        toggle(Rect(center + 104, 80, 50, 20), "structure_block.show_boundingbox", { entity.showBoundingBox }) { entity.showBoundingBox = it }.modes(LOAD)
         button(translate("structure_block.button.detect_size"), Rect(center + 104, 120, 50, 20)) { send(StructureBlockC2SP.StructureBlockActions.DETECT_SIZE) }.modes(SAVE)
-        toggle(Rect(center + 104, 120, 50, 20), { entity.strict }) { entity.strict = !entity.strict }.modes(LOAD)
-        toggle(Rect(center + 104, 160, 50, 20), { !entity.ignoreEntities }) { entity.ignoreEntities = !entity.ignoreEntities }.modes(SAVE, LOAD)
+        toggle(Rect(center + 104, 120, 50, 20), "structure_block.strict", { entity.strict }) { entity.strict = it }.modes(LOAD)
+        toggle(Rect(center + 104, 160, 50, 20), "structure_block.include_entities", { !entity.ignoreEntities }) { entity.ignoreEntities = !it }.modes(SAVE, LOAD)
         button(translate("structure_block.button.save"), Rect(center + 104, 185, 50, 20)) { send(StructureBlockC2SP.StructureBlockActions.SAVE) }.modes(SAVE)
         button(translate("structure_block.button.load"), Rect(center + 104, 185, 50, 20)) { send(StructureBlockC2SP.StructureBlockActions.LOAD) }.modes(LOAD)
         for ((index, label) in ROTATIONS.withIndex()) {
             val widget = button(label, Rect(EditScreenSpec.structureRotationX(width, index), 185, 40, 20)) { entity.rotation = StructureBlockEntity.Rotation.entries[index]; update() }.modes(LOAD)
             rotations += widget.element as ButtonElement
         }
-        mirror = button("", Rect(center - 20, 185, 40, 20)) { entity.mirror = StructureBlockEntity.Mirror.entries[(entity.mirror.ordinal + 1) % 3]; update() }.modes(LOAD).element as ButtonElement
-        mode = button("", EditScreenSpec.technicalModeButton(width)) { cycleMode() }.element as ButtonElement
+        val (mirrorWidget, mirror) = cycle(Rect(center - 20, 185, 40, 20), null, StructureBlockEntity.Mirror.entries, entity.mirror, display = { translate("mirror.${it.name.lowercase()}") }) { entity.mirror = it; update() }
+        mirrorWidget.modes(LOAD)
+        this.mirror = mirror
+        mode = cycle(EditScreenSpec.technicalModeButton(width), null, MODES, entity.mode, MODES + DATA, display = { translate("structure_block.mode.${it.name.lowercase()}") }) { entity.changeMode(it); update() }.second
         button(translate("gui.done"), EditScreenSpec.technicalDone(width)) { send(StructureBlockC2SP.StructureBlockActions.UPDATE) }
         button(translate("gui.cancel"), EditScreenSpec.technicalCancel(width)) { close() }
         update()
@@ -207,25 +209,19 @@ class StructureBlockScreen(guiRenderer: GUIRenderer, val entity: StructureBlockE
         return this
     }
 
-    private fun toggle(rect: Rect, value: () -> Boolean, action: () -> Unit): Widget {
-        val widget = button("", rect) { action(); update() }
-        toggles += Pair(widget.element as ButtonElement, value)
+    private fun toggle(rect: Rect, name: String, value: () -> Boolean, set: (Boolean) -> Unit): Widget {
+        val (widget, button) = cycle(rect, name, BOOLEANS, value(), display = { onOff(it) }) { set(it); update() }
+        toggles += Pair(button, value)
         return widget
-    }
-
-    private fun cycleMode() {
-        val modes = if (guiRenderer.isKeyDown(ModifierKeys.ALT)) listOf(SAVE, LOAD, CORNER, DATA) else listOf(SAVE, LOAD, CORNER)
-        entity.changeMode(modes[(modes.indexOf(entity.mode) + 1) % modes.size])
-        update()
     }
 
     private fun update() {
         for ((widget, modes) in modeWidgets) widget.visible = entity.mode in modes
         if (focused?.visible == false) focus(null)
-        mode.textElement.text = translate("structure_block.mode.${entity.mode.name.lowercase()}")
-        mirror.textElement.text = translate("mirror.${entity.mirror.name.lowercase()}")
+        mode.select(entity.mode)
+        mirror.select(entity.mirror)
         for ((index, button) in rotations.withIndex()) button.disabled = entity.rotation.ordinal == index
-        for ((button, value) in toggles) button.textElement.text = onOff(value())
+        for ((button, value) in toggles) button.select(value())
         cacheUpToDate = false
     }
 
@@ -290,6 +286,7 @@ class StructureBlockScreen(guiRenderer: GUIRenderer, val entity: StructureBlockE
         val LOAD = StructureBlockModes.LOAD
         val CORNER = StructureBlockModes.CORNER
         val DATA = StructureBlockModes.DATA
+        val MODES = listOf(SAVE, LOAD, CORNER)
         val ROTATIONS = listOf("0", "90", "180", "270")
     }
 }
@@ -301,13 +298,13 @@ class TestBlockScreen(guiRenderer: GUIRenderer, val entity: TestBlockBlockEntity
     private var mode = entity.mode
     private val message = field(initialMessage, 128, "test_block.message")
     private lateinit var messageBox: Widget
-    private lateinit var modeButton: ButtonElement
+    private lateinit var modeButton: EditCycleButton<TestBlockBlockEntity.Mode>
 
     override fun layout(width: Int, height: Int, resize: Boolean) {
         clearWidgets()
         message.replace(initialMessage)
         messageBox = add(message, Rect(width / 2 - 152, 80, 240, 20), bordered = true)
-        modeButton = button("", EditScreenSpec.technicalModeButton(width)) { mode = TestBlockBlockEntity.Mode.entries[(mode.ordinal + 1) % 4]; update() }.element as ButtonElement
+        modeButton = cycle(EditScreenSpec.technicalModeButton(width), null, TestBlockBlockEntity.Mode.entries, mode, display = { translate("test_block.mode.${it.name.lowercase()}") }) { mode = it; update() }.second
         button(translate("gui.done"), EditScreenSpec.technicalDone(width)) {
             session.connection.send(SetTestBlockC2SP(entity.position, mode.ordinal, message.value))
             close()
@@ -320,7 +317,7 @@ class TestBlockScreen(guiRenderer: GUIRenderer, val entity: TestBlockBlockEntity
     private fun update() {
         messageBox.visible = mode != TestBlockBlockEntity.Mode.START
         if (focused?.visible == false) focus(null)
-        modeButton.textElement.text = translate("test_block.mode.${mode.name.lowercase()}")
+        modeButton.select(mode)
         cacheUpToDate = false
     }
 
@@ -336,8 +333,8 @@ class TestInstanceScreen(guiRenderer: GUIRenderer, val entity: TestInstanceBlock
     override fun narration() = translate("block.minecraft.test_instance_block").plain
     private lateinit var id: EditTextInput
     private lateinit var sizes: List<EditTextInput>
-    private lateinit var rotation: ButtonElement
-    private lateinit var entities: ButtonElement
+    private lateinit var rotation: EditCycleButton<Int>
+    private lateinit var entities: EditCycleButton<Boolean>
     private lateinit var save: ButtonElement
     private var export: ButtonElement? = null
     private var rotationValue = 0
@@ -388,8 +385,8 @@ class TestInstanceScreen(guiRenderer: GUIRenderer, val entity: TestInstanceBlock
         statusPanel = add(StatusPanel(), Rect(left, STATUS_TOP, EditScreenSpec.TEST_WIDTH + ScrollArea.BAR_WIDTH, STATUS_HEIGHT))
         fun row(count: Int, index: Int, y: Int) = Rect(EditScreenSpec.testRowX(width, count, index), y, EditScreenSpec.testRowWidth(count), 20)
         for ((index, size) in sizes.withIndex()) add(size, row(5, index, 160), bordered = true)
-        rotation = button("", row(5, 3, 160)) { rotationValue = (rotationValue + 1) % 4; update() }.element as ButtonElement
-        entities = button("", row(5, 4, 160)) { include = !include; update() }.element as ButtonElement
+        rotation = cycle(row(5, 3, 160), "test_instance_block.rotation", ROTATIONS.indices.toList(), rotationValue, display = { TextComponent(ROTATIONS[it]) }) { rotationValue = it; update() }.second
+        entities = cycle(row(5, 4, 160), "test_instance_block.entities", BOOLEANS, include, display = { onOff(it) }) { include = it; update() }.second
         val count = if (DEVELOPMENT) 3 else 2
         button(translate("test_instance.action.reset"), row(count, 0, 185)) { action(RESET, true) }
         save = button(translate("test_instance.action.save"), row(count, 1, 185)) { action(SAVE, true) }.element as ButtonElement
@@ -408,8 +405,8 @@ class TestInstanceScreen(guiRenderer: GUIRenderer, val entity: TestInstanceBlock
         val valid = test() != null
         save.disabled = rotationValue != 0 || !valid
         export?.disabled = save.disabled
-        rotation.textElement.text = ROTATIONS[rotationValue]
-        entities.textElement.text = onOff(include)
+        rotation.select(rotationValue)
+        entities.select(include)
         if (!valid) {
             status = TextComponent(translate("test_instance.description.invalid_id").message).color(ChatColors.RED)
         }

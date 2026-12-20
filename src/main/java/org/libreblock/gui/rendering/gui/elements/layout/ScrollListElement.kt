@@ -33,9 +33,12 @@ import org.libreblock.gui.rendering.gui.input.MouseCapturing
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.GuiAnimation
 import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer.Companion.scissor
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.FocusNavigationEvent
 import org.libreblock.gui.rendering.gui.widgets.ScrollArea
+import org.libreblock.gui.rendering.gui.widgets.SelectionList
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import kotlin.math.floor
 
@@ -79,6 +82,11 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float, private 
     override val isCapturingMouse get() = grab != null
     override val canFocus get() = items.isNotEmpty() && items.all { it is NarratableRow }
 
+    /** Selects a row or none; set by lists of selectable rows, which Up and Down then move through */
+    var onSelect: ((Element?) -> Unit)? = null
+    var focused = false
+        private set
+
     fun fit(height: Float) {
         this.height = maxOf(height.toInt(), rowHeight.toInt() + 2 * PADDING)
         scroll = scroll
@@ -90,6 +98,34 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float, private 
 
     /** Whether the row at [index] overlaps the list, edges included (ui/widgets statement 73) */
     fun isVisible(index: Int) = entryTop(index) + rowHeight >= 0 && entryTop(index) <= height
+
+    /** Scrolls [item] into view in keyboard mode or when its content box is cut off */
+    fun reveal(item: Element, keyboard: Boolean = guiRenderer.widgetInput.inputType.isKeyboard) {
+        val index = items.indexOf(item).takeIf { it >= 0 } ?: return
+        SelectionList.reveal({ entryTop(index) }, { entryTop(index) + rowHeight.toInt() }, 0, height, keyboard) { scroll += it }
+    }
+
+    private fun select(item: Element?) {
+        onSelect?.invoke(item)
+        item?.let { reveal(it, true) }
+    }
+
+    private val selectedIndex get() = items.indexOfFirst { (it as? NarratableRow)?.rowSelected == true }.takeIf { it >= 0 }
+
+    override val dropsFocusOnArrowExit get() = onSelect != null
+
+    override fun onFocusChange(focused: Boolean) {
+        this.focused = focused
+        for (item in items) item.cacheUpToDate = false
+        cacheUpToDate = false
+    }
+
+    /** Entering with no selection picks the first row, or the last when moving up or back; a kept selection is scrolled into view. */
+    override fun onFocusNavigation(event: FocusNavigationEvent) {
+        if (onSelect == null) return
+        selectedIndex?.let { return reveal(items[it], true) }
+        select(items[SelectionList.entered(event, items.size)])
+    }
 
     fun scrollTo(item: Element) {
         val index = items.indexOf(item).takeIf { it >= 0 } ?: return
@@ -109,7 +145,22 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float, private 
         cacheUpToDate = false
     }
 
+    /** The row under the pointer in mouse mode while no overlay is shown, recomputed each frame the pointer is over the list. */
+    var hovered: Element? = null
+        private set
+
+    private fun updateHovered() {
+        val position = mouse?.first
+        if (position != null) GuiAnimation.mark()
+        val row = if (position == null || guiRenderer.widgetInput.inputType.isKeyboard || guiRenderer.overlay != null) null else getAt(Vec2f(floor(position.x), floor(position.y)))?.first
+        if (row === hovered) return
+        hovered?.cacheUpToDate = false
+        row?.cacheUpToDate = false
+        hovered = row
+    }
+
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+        updateHovered()
         val screen = guiRenderer.scaledSize
         val clipped = consumer.scissor(maxOf(offset.x, 0.0f), maxOf(offset.y, 0.0f), minOf(offset.x + size.x, screen.x), minOf(offset.y + height, screen.y))
         val canvas = if (rowWidth == null) null else HudCanvas(guiRenderer, offset, consumer, options)
@@ -225,6 +276,7 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float, private 
     }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
+        if (onSelect != null && type != KeyChangeTypes.RELEASE) selectionKey(key)?.let { return it }
         if (type != KeyChangeTypes.RELEASE) when (key) {
             KeyCodes.KEY_UP -> scrollBy(rowHeight.toDouble())
             KeyCodes.KEY_DOWN -> scrollBy(-rowHeight.toDouble())
@@ -233,6 +285,18 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float, private 
             else -> return super<AbstractLayout>.onKey(key, type)
         } else return super<AbstractLayout>.onKey(key, type)
         return true
+    }
+
+    /** Up and Down select the neighbouring row; past either end and on Left or Right the selection drops and the screen moves focus on. */
+    private fun selectionKey(key: KeyCodes): Boolean? {
+        val next = when (key) {
+            KeyCodes.KEY_DOWN -> (selectedIndex ?: -1) + 1
+            KeyCodes.KEY_UP -> (selectedIndex ?: items.size) - 1
+            KeyCodes.KEY_LEFT, KeyCodes.KEY_RIGHT -> -1
+            else -> return null
+        }
+        select(items.getOrNull(next))
+        return next in items.indices
     }
 
     override fun onChildChange(child: Element) {

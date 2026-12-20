@@ -62,7 +62,8 @@ open class TextInputElement(
     /** Shows one line from [viewStart], [prefMaxSize] wide, scrolled to follow the cursor (ui/widgets statements 48 to 50). */
     val scrolls: Boolean = false,
 ) : Element(guiRenderer), MouseCapturing {
-    protected val cursor = ColorElement(guiRenderer, size = Vec2f(minOf(1.0f, properties.scale), properties.lineHeight))
+    /** The insert bar, 1 by 11 from a pixel above the text top. */
+    protected val cursor = ColorElement(guiRenderer, size = Vec2f(minOf(1.0f, properties.scale), 11.0f * properties.scale))
     protected val textElement = MarkTextElement(guiRenderer, "", background = null, parent = this, properties = properties.copy(wordWrap = false))
     private val viewElement = TextElement(guiRenderer, "", background = null, properties = properties.copy(wordWrap = false))
     private val glyphs = GlyphWidths { guiRenderer.context.font.glyph(textElement.properties.font ?: guiRenderer.context.font.default, it).advance }
@@ -141,13 +142,35 @@ open class TextInputElement(
         val view = view
         if (view == null) textElement.render(offset, consumer, options) else {
             viewElement.render(offset, consumer, options)
+            renderSuggestion(offset, consumer, options)
             view.selection?.let { SelectionHighlight.render(context.textures.whiteTexture, offset + Vec2f(it.first, -1), Vec2f(it.last - it.first, 11), consumer, options) }
         }
 
-        if (!cursorHidden && blink && view?.cursorOnScreen != false) {
-            cursor.render(offset + cursorOffset, consumer, options)
-        }
+        if (caretShown && view?.cursorOnScreen != false) renderCaret(offset + cursorOffset, consumer, options)
         registerPreedit(offset)
+    }
+
+    /** Draws a suggestion after the scrolled text and before its selection. */
+    protected open fun renderSuggestion(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) = Unit
+
+    /** With the cursor at the end and room left the cursor is a `_` after the text, else a bar */
+    protected open val appendMode get() = _pointer == _value.length && _value.length < maxLength
+
+    /** The caret shows while not hidden and blinking on, and only in edit mode for boxes that have one. */
+    protected val caretShown get() = !cursorHidden && blink && (!hasEditMode || editMode)
+
+    /** The caret colour; null draws the bar in the [cursor] colour and the `_` in the text colour. */
+    protected open val caretColor: RGBAColor? get() = null
+
+    /** Draws the caret with its text top at [at]: the `_` in append mode, else the insert bar a pixel higher. */
+    protected fun renderCaret(at: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+        val color = caretColor
+        if (appendMode) {
+            val properties = textElement.properties.copy(wordWrap = false)
+            return TextElement(guiRenderer, "_", background = null, properties = if (color == null) properties else properties.copy(forcedColor = color)).render(at, consumer, options)
+        }
+        val bar = if (color == null) cursor else ColorElement(guiRenderer, cursor.size, color)
+        bar.render(at - Vec2f(0.0f, textElement.properties.scale), consumer, options)
     }
 
     /** A box holding a composition anchors this frame's popup at its cursor, [offset] being the unscrolled text origin. */
@@ -260,10 +283,19 @@ open class TextInputElement(
             } else {
                 TextElement(guiRenderer, value.substring(0, _pointer), properties = textElement.properties, parent = this)
             }
-            Vec2f(preCursorText.info.lines.lastOrNull()?.width ?: 0.0f, maxOf(preCursorText.info.lines.size - 1.0f, 0.0f) * preCursorText.properties.lineHeight)
+            val width = preCursorText.info.lines.lastOrNull()?.width ?: 0.0f
+            Vec2f(if (appendMode && !textElement.properties.wordWrap) width + 1 else width, maxOf(preCursorText.info.lines.size - 1.0f, 0.0f) * preCursorText.properties.lineHeight)
         }
         cacheUpToDate = false
     }
+
+    /** Sizing a scrolling box lays its view out again at once, so prefilled text fits from the first frame. */
+    override var prefMaxSize: Vec2f
+        get() = super.prefMaxSize
+        set(value) {
+            super.prefMaxSize = value
+            if (scrolls && value.x.toInt() != viewWidth) forceSilentApply()
+        }
 
     /** A new width scrolls the view from the start to the cursor again; the visible part of the styled text is drawn (ui/widgets statements 57 and 59). */
     private fun applyView() {
@@ -276,11 +308,12 @@ open class TextInputElement(
         val text = value
         val view = EditText.view(text, viewStart, _pointer, anchor, width, maxLength, glyphs)
         this.view = view
+        if (viewElement.properties != textElement.properties) viewElement.properties = textElement.properties
         viewElement._chatComponent = slice(textElement.chatComponent, view.start, view.end)
         viewElement.forceSilentApply()
         _size = viewElement.size
         backgroundElement.size = prefMaxSize
-        cursorOffset = Vec2f(if (view.cursorOnScreen) screenX(_pointer) else view.cursorX, 0)
+        cursorOffset = Vec2f(if (view.cursorOnScreen && !appendMode) screenX(_pointer) else view.cursorX, 0)
         cacheUpToDate = false
     }
 

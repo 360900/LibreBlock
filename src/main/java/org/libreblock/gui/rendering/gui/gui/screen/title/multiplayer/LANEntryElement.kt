@@ -70,7 +70,9 @@ class LANHeaderElement(
         dots.text = text
     }
 
+    /** The header is selectable like any row, so it gets the selection outline too. */
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+        renderBackground(offset, consumer, options)
         val y = (ROW_HEIGHT - 2 * 9.0f) / 2.0f
         scanning.render(offset + Vec2f((size.x - scanning.size.x) / 2.0f, y), consumer, options)
         dots.render(offset + Vec2f((size.x - dots.size.x) / 2.0f, y + 9.0f), consumer, options)

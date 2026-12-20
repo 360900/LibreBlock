@@ -32,6 +32,7 @@ import org.libreblock.gui.rendering.util.vec.vec2.Vec2Util.isGreater
 import org.libreblock.gui.rendering.util.vec.vec2.Vec2Util.isSmaller
 import org.libreblock.gui.rendering.util.vec.vec4.Vec4fUtil.horizontal
 import org.libreblock.gui.rendering.util.vec.vec4.Vec4fUtil.vertical
+import org.libreblock.gui.rendering.gui.widgets.FocusNavigationEvent
 import org.libreblock.gui.rendering.gui.widgets.Composition
 
 abstract class Element(val guiRenderer: GUIRenderer, estimate: Int = 32) : InputElement, DragTarget, ObserverOwner {
@@ -266,6 +267,12 @@ abstract class Element(val guiRenderer: GUIRenderer, estimate: Int = 32) : Input
     }
 
     open fun onFocusChange(focused: Boolean) = Unit
+
+    /** Keyboard navigation [event] focused this element. */
+    open fun onFocusNavigation(event: FocusNavigationEvent) = Unit
+
+    /** An arrow key this element passes on to its screen takes its focus away, even when the screen finds nothing else to focus. */
+    open val dropsFocusOnArrowExit: Boolean get() = false
 
     /** A composition routed down the focus path (spec other/gaps-8 statement 9): containers pass it to their focused child, edit boxes keep it. */
     open fun onComposition(composition: Composition?) = Unit

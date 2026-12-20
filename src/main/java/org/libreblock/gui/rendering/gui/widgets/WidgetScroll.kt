@@ -128,23 +128,14 @@ class SelectionList(
     fun select(index: Int?, inputType: InputType = this.inputType()) {
         selected = index
         if (index == null) return
-        val contentCut = entryTop(index) + PADDING < rect.y || entryBottom(index) - PADDING > rect.bottom
-        if (!inputType.isKeyboard && !contentCut) return
-        val above = entryTop(index) - rect.y - PADDING
-        if (above < 0) scroll.amount += above
-        val below = rect.bottom - entryBottom(index) - PADDING
-        if (below < 0) scroll.amount -= below
+        reveal({ entryTop(index) }, { entryBottom(index) }, rect.y, rect.bottom, inputType.isKeyboard) { scroll.amount += it }
     }
 
     override fun nextFocusPath(event: FocusNavigationEvent): FocusPath? {
         if (!active || entries.isEmpty() || !selectable) return null
         val current = (focusedChild as? Entry)?.index
         if (current == null) {
-            val index = selected ?: when (event) {
-                is FocusNavigationEvent.Tab -> if (event.forward) 0 else entries.lastIndex
-                is FocusNavigationEvent.Arrow -> if (event.direction == FocusDirection.UP) entries.lastIndex else 0
-                FocusNavigationEvent.Initial -> 0
-            }
+            val index = selected ?: entered(event, entries.size)
             return FocusPath.Path(this, FocusPath.Leaf(entries[index]))
         }
         val next = when (event) {
@@ -213,6 +204,26 @@ class SelectionList(
         val INWORLD_BACKGROUND = minecraft("textures/gui/inworld_menu_list_background.png")
 
         fun optionsWidgetX(screenWidth: Int, column: Int) = screenWidth / 2 - 155 + 160 * column
+
+        /** The entry a list of [count] entries with no selection picks when [event] gives it focus: the last for upward and backward moves, else the first. */
+        fun entered(event: FocusNavigationEvent, count: Int) = when (event) {
+            is FocusNavigationEvent.Tab -> if (event.forward) 0 else count - 1
+            is FocusNavigationEvent.Arrow -> if (event.direction == FocusDirection.UP) count - 1 else 0
+            FocusNavigationEvent.Initial -> 0
+        }
+
+        /**
+         * Scrolls a selected entry into a list from [listTop] to [listBottom] when [keyboard] or when its content box, inset [PADDING], is cut off:
+         * first by the gap above it, then by the gap below it. [top] and [bottom] give the entry's edges at the current scroll; [scrollBy] scrolls by
+         * that many pixels and clamps.
+         */
+        fun reveal(top: () -> Int, bottom: () -> Int, listTop: Int, listBottom: Int, keyboard: Boolean, scrollBy: (Int) -> Unit) {
+            if (!keyboard && top() + PADDING >= listTop && bottom() - PADDING <= listBottom) return
+            val above = top() - listTop - PADDING
+            if (above < 0) scrollBy(above)
+            val below = listBottom - bottom() - PADDING
+            if (below < 0) scrollBy(-below)
+        }
     }
 }
 

@@ -35,7 +35,9 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer.Companion.scissor
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.FocusNavigationEvent
 import org.libreblock.gui.rendering.gui.widgets.ScrollArea
+import org.libreblock.gui.rendering.gui.widgets.SelectionList
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import kotlin.math.max
 
@@ -142,7 +144,8 @@ class RowList(guiRenderer: GUIRenderer, var rowWidth: Int, private val count: ()
     var onPick: ((Int) -> Unit)? = null
     private var focused = false
     private var hovered: Int? = null
-    override val canFocus get() = true
+    override val canFocus get() = count() > 0
+    override val dropsFocusOnArrowExit get() = true
 
     override fun narrate(output: NarrationOutput, focused: Boolean) {
         val hover = hovered?.takeIf { !guiRenderer.widgetInput.inputType.isKeyboard }
@@ -161,16 +164,14 @@ class RowList(guiRenderer: GUIRenderer, var rowWidth: Int, private val count: ()
         return (0 until count()).firstOrNull { y >= top(it) && y < top(it) + height(it) }
     }
 
-    fun select(index: Int?, reveal: Boolean = false) {
+    /** Selects the row at [index]; with [reveal] it is scrolled into view when [keyboard] or its content box is cut off. */
+    fun select(index: Int?, reveal: Boolean = false, keyboard: Boolean = true) {
         selected = index
-        if (index != null && reveal) {
-            val top = top(index)
-            if (top - 2 < 0) scroll += top - 2
-            val bottom = top(index) + height(index)
-            if (bottom + 2 > size.y) scroll += bottom + 2 - size.y.toInt()
-        }
+        if (index != null && reveal) reveal(index, keyboard)
         onSelect(index)
     }
+
+    private fun reveal(index: Int, keyboard: Boolean) = SelectionList.reveal({ top(index) }, { top(index) + height(index) }, 0, size.y.toInt(), keyboard) { scroll += it }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val width = size.x.toInt()
@@ -203,10 +204,10 @@ class RowList(guiRenderer: GUIRenderer, var rowWidth: Int, private val count: ()
         cacheUpToDate = false
     }
 
-    /** Statement 75: a left click focuses and selects the row; other buttons do nothing. */
+    /** A left click focuses and selects the row, scrolling it into view when cut off; other buttons do nothing. */
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
         if (button != MouseButtons.LEFT || action != MouseActions.PRESS) return true
-        rowAt(position.x.toInt(), position.y.toInt())?.let { select(it); onPick?.invoke(it) }
+        rowAt(position.x.toInt(), position.y.toInt())?.let { select(it, true, guiRenderer.widgetInput.inputType.isKeyboard); onPick?.invoke(it) }
         return true
     }
 
@@ -235,12 +236,20 @@ class RowList(guiRenderer: GUIRenderer, var rowWidth: Int, private val count: ()
         cacheUpToDate = false
     }
 
-    /** Statement 76: Up and Down select the neighbouring row; past either end the list lets the screen continue. */
+    /** Entering with no selection picks the first row, or the last when moving up or back; a kept selection is scrolled into view. */
+    override fun onFocusNavigation(event: FocusNavigationEvent) {
+        selected?.let { return reveal(it, true) }
+        if (count() == 0) return
+        select(SelectionList.entered(event, count()), true)
+    }
+
+    /** Up and Down select the neighbouring row; past either end and on Left or Right the selection drops and the screen moves focus on. */
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
         if (type == KeyChangeTypes.RELEASE) return false
         val next = when (key) {
             KeyCodes.KEY_DOWN -> (selected ?: -1) + 1
             KeyCodes.KEY_UP -> (selected ?: count()) - 1
+            KeyCodes.KEY_LEFT, KeyCodes.KEY_RIGHT -> -1
             KeyCodes.KEY_ENTER, KeyCodes.KEY_KP_ENTER, KeyCodes.KEY_SPACE -> {
                 val pick = onPick ?: return false
                 pick(selected ?: return false)
@@ -248,7 +257,10 @@ class RowList(guiRenderer: GUIRenderer, var rowWidth: Int, private val count: ()
             }
             else -> return false
         }
-        if (next !in 0 until count()) return false
+        if (next !in 0 until count()) {
+            select(null)
+            return false
+        }
         select(next, true)
         return true
     }

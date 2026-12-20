@@ -35,6 +35,7 @@ import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.narrator.NarrationCollector
 import org.libreblock.gui.narrator.NarrationTriggers
@@ -69,6 +70,8 @@ import org.libreblock.gui.rendering.gui.gui.screen.title.connect.ConnectScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.DisconnectedScreen
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
+import org.libreblock.gui.rendering.gui.widgets.InputType
 import org.libreblock.gui.rendering.system.base.IntegratedBufferTypes
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
@@ -227,6 +230,7 @@ class MultiplayerScreenTest {
         val joined = ArrayList<ServerData>()
         screen.join = { joined += it }
         entry.onMouseAction(Vec2f(100.0f, 10.0f), MouseButtons.LEFT, MouseActions.PRESS, 2)
+        screen.focus(list(screen)) // a click through the screen focuses the list; Enter joins only from there
         screen.onKey(KeyCodes.KEY_ENTER, KeyChangeTypes.PRESS)
         assertEquals(listOf("Local", "Local"), joined.map { it.name })
 
@@ -699,6 +703,174 @@ class MultiplayerScreenTest {
         val text = collector.collect(true)
         assertTrue(text.contains(ScreenText.tr(context, "narration.selection.usage").message))
         assertTrue(text.contains(ScreenText.tr(context, "narrator.position.list", 1, screen.entries.size).message))
+    }
+
+    private fun list(screen: MultiplayerScreen) = menuElements(screen).filterIsInstance<ScrollListElement>().single()
+
+    /** Entering the list picks the first or last row and Up and Down select neighbours; past the ends and on Left or Right the list drops its selection and its focus, also when nothing else takes the focus */
+    fun `the server list selects rows by keyboard`() = withRendering(environment()) { guiRenderer, _ ->
+        val screen = MultiplayerScreen(guiRenderer, autoPing = false, servers = servers("A", "B", "C"))
+        guiRenderer.gui.push(screen)
+        val list = list(screen)
+        guiRenderer.widgetInput.setType(InputType.KEYBOARD_TAB)
+        screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
+        assertSame(screen.selected, screen.entries[0])
+        screen.onKey(KeyCodes.KEY_DOWN, KeyChangeTypes.PRESS)
+        assertSame(screen.selected, screen.entries[1])
+        screen.onKey(KeyCodes.KEY_UP, KeyChangeTypes.PRESS)
+        assertTrue(list.focused)
+        screen.onKey(KeyCodes.KEY_UP, KeyChangeTypes.PRESS)
+        assertNull(screen.selected)
+        assertFalse(list.focused)
+
+        screen.focus(screen.joinButton)
+        screen.onKey(KeyCodes.KEY_UP, KeyChangeTypes.PRESS)
+        assertSame(screen.selected, screen.entries.last())
+        assertTrue(list.focused)
+        screen.onKey(KeyCodes.KEY_LEFT, KeyChangeTypes.PRESS)
+        assertNull(screen.selected)
+        assertFalse(list.focused)
+    }
+
+    /** The first opening in a keyboard mode fills the list before the initial tab focus, which then lands on its first row */
+    fun `initial keyboard focus lands on the first server`() = withRendering(environment()) { guiRenderer, _ ->
+        guiRenderer.gui.push(MultiplayerScreen(guiRenderer, autoPing = false, servers = servers()))
+        guiRenderer.widgetInput.setType(InputType.KEYBOARD_TAB)
+        val screen = MultiplayerScreen(guiRenderer, autoPing = false, servers = servers("A", "B"))
+        guiRenderer.gui.push(screen)
+        assertTrue(list(screen).focused)
+        assertSame(screen.selected, screen.entries[0])
+    }
+
+    /** Tabbing back into the list scrolls its kept selection into view */
+    fun `tabbing back to the server list reveals its selection`() = withRendering(environment()) { guiRenderer, context ->
+        val screen = MultiplayerScreen(guiRenderer, autoPing = false, servers = servers(*Array(40) { "S$it" }))
+        guiRenderer.gui.push(screen)
+        render(context)
+        val list = list(screen)
+        guiRenderer.widgetInput.setType(InputType.KEYBOARD_TAB)
+        screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
+        assertSame(screen.selected, screen.entries[0])
+        screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
+        assertFalse(list.focused)
+        list.onScroll(Vec2f(10.0f, 10.0f), Vec2f(0.0f, -1000.0f))
+        assertTrue(list.entryTop(0) < 0)
+        screen.focus(null)
+        screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
+        assertTrue(list.focused)
+        assertSame(screen.selected, screen.entries[0])
+        assertEquals(list.entryTop(0), 2)
+    }
+
+    /** Enter, Space and keypad Enter on a footer button activate that button and never join the selected server; on the focused list Enter joins */
+    fun `footer keys activate buttons without joining`() = withRendering(environment()) { guiRenderer, _ ->
+        val screen = MultiplayerScreen(guiRenderer, autoPing = false, servers = servers("A", "B"))
+        val joined = ArrayList<ServerData>()
+        screen.join = { joined += it }
+        guiRenderer.gui.push(screen)
+        guiRenderer.widgetInput.setType(InputType.KEYBOARD_TAB)
+        for (key in listOf(KeyCodes.KEY_ENTER, KeyCodes.KEY_SPACE, KeyCodes.KEY_KP_ENTER)) {
+            screen.select(screen.entries[0])
+            screen.focus(screen.refreshButton)
+            screen.onKey(key, KeyChangeTypes.PRESS)
+            assertNull(screen.selected, "$key")
+            assertTrue(screen.entries.none { it.selected }, "$key")
+            assertTrue(screen.joinButton.disabled, "$key")
+        }
+        assertEquals(joined, emptyList<ServerData>())
+        screen.select(screen.entries[1])
+        screen.focus(list(screen))
+        screen.onKey(KeyCodes.KEY_ENTER, KeyChangeTypes.PRESS)
+        assertEquals(joined.map { it.name }, listOf("B"))
+    }
+
+    private fun fills(entry: ServerListEntry) = RecordingGuiConsumer().also { entry.forceRender(Vec2f.EMPTY, it, null) }.quads.map { Triple(it.start, it.end, it.tint) }.filter { it.first == Vec2f.EMPTY && it.second == Vec2f(305, 36) || it.first == Vec2f(1, 1) && it.second == Vec2f(304, 35) }
+
+    private fun outline(color: RGBAColor) = listOf(Triple(Vec2f.EMPTY, Vec2f(305, 36), color), Triple(Vec2f(1, 1), Vec2f(304, 35), RGBAColor(0, 0, 0)))
+
+    /** A selected row, the LAN header included, gets a white outline while the list is focused, else grey, with a black inset */
+    fun `server rows draw the selection outline`() = withRendering(environment()) { guiRenderer, _ ->
+        val screen = MultiplayerScreen(guiRenderer, autoPing = false, servers = servers("A", "B"))
+        guiRenderer.gui.push(screen)
+        val (first, second) = screen.entries
+        screen.select(first)
+        assertEquals(fills(first), outline(RGBAColor(0x80, 0x80, 0x80)))
+        assertEquals(fills(second), emptyList<Any>())
+        screen.focus(list(screen))
+        assertEquals(fills(first), outline(RGBAColor(0xFF, 0xFF, 0xFF)))
+        val header = screen.entries.single { it is LANHeaderElement }
+        screen.select(header)
+        assertEquals(fills(header), outline(RGBAColor(0xFF, 0xFF, 0xFF)))
+        assertEquals(fills(first), emptyList<Any>())
+    }
+
+    /** Under a pointer that does not move, drawn frames find the hovered row again after scrolling, drop it in keyboard modes and while an overlay is shown */
+    fun `the hovered row follows drawn frames under a still pointer`() = withRendering(environment()) { guiRenderer, context ->
+        val screen = MultiplayerScreen(guiRenderer, autoPing = false, servers = servers(*Array(40) { "S$it" }))
+        guiRenderer.gui.push(screen)
+        guiRenderer.widgetInput.setType(InputType.MOUSE)
+        render(context)
+        val list = list(screen)
+        val pointer = Vec2f(list.size.x / 2, 2.0f + 36.0f + 10.0f)
+        list.onMouseMove(pointer, pointer)
+        render(context)
+        assertSame(list.hovered, screen.entries[1])
+        assertEquals(fills(screen.entries[1]), outline(RGBAColor(0x80, 0x80, 0x80)))
+
+        screen.select(screen.entries[39])
+        list.reveal(screen.entries[39], true)
+        render(context)
+        val under = screen.entries[(0 until 40).single { list.entryTop(it) <= pointer.y && pointer.y < list.entryTop(it) + 36 }]
+        assertSame(list.hovered, under)
+        assertEquals(fills(screen.entries[1]), emptyList<Any>())
+        assertEquals(fills(under), outline(RGBAColor(0x80, 0x80, 0x80)))
+
+        guiRenderer.widgetInput.setType(InputType.KEYBOARD_ARROW)
+        render(context)
+        assertNull(list.hovered)
+        assertEquals(fills(under), emptyList<Any>())
+        guiRenderer.widgetInput.setType(InputType.MOUSE)
+        render(context)
+        assertSame(list.hovered, under)
+
+        guiRenderer.showReload(false, { false })
+        render(context)
+        assertNull(list.hovered)
+        guiRenderer.hideReload()
+    }
+
+    /** The row on the last visible line of the list, with its content cut off at the bottom: Pair(index, y in the list) */
+    private fun cutOffRow(list: ScrollListElement): Pair<Int, Float> {
+        val y = list.size.y - 1.0f
+        val index = (0 until 40).single { list.entryTop(it) <= y && y < list.entryTop(it) + 36 }
+        assertTrue(list.entryTop(index) + 36 - 2 > list.size.y)
+        return Pair(index, y)
+    }
+
+    /** A right click on a row keeps the focus and the selection; a left click inside the list focuses it, selects the row and scrolls its cut off content into view */
+    fun `only a left click focuses, selects and reveals a server row`() = withRendering(environment()) { guiRenderer, context ->
+        val screen = MultiplayerScreen(guiRenderer, autoPing = false, servers = servers(*Array(40) { "S$it" }))
+        guiRenderer.gui.push(screen)
+        guiRenderer.widgetInput.setType(InputType.MOUSE)
+        render(context)
+        val list = list(screen)
+        val origin = screen.position(list)!!
+        screen.select(screen.entries[0])
+        screen.focus(screen.joinButton)
+        val (index, y) = cutOffRow(list)
+        val top = list.entryTop(index)
+        val point = origin + Vec2f(list.size.x / 2, y)
+        screen.onMouseAction(point, MouseButtons.RIGHT, MouseActions.PRESS, 1)
+        screen.onMouseAction(point, MouseButtons.RIGHT, MouseActions.RELEASE, 1)
+        assertFalse(list.focused)
+        assertSame(screen.selected, screen.entries[0])
+        assertEquals(list.entryTop(index), top)
+
+        screen.onMouseAction(point, MouseButtons.LEFT, MouseActions.PRESS, 1)
+        screen.onMouseAction(point, MouseButtons.LEFT, MouseActions.RELEASE, 1)
+        assertTrue(list.focused)
+        assertSame(screen.selected, screen.entries[index])
+        assertEquals(list.entryTop(index) + 36, list.size.y.toInt() - 2)
     }
 
     private companion object {

@@ -53,6 +53,8 @@ class ScreenCanvas(
 
     fun width(text: ChatComponent) = hud.width(text)
 
+    fun label(text: ChatComponent, left: Int, right: Int, top: Int, bottom: Int, color: Int = HudCanvas.WHITE, centre: Int = (left + right) / 2) = hud.label(text, left, right, top, bottom, color, centre)
+
     fun item(element: RawItemElement?, x: Int, y: Int) {
         element?.render(offset + Vec2f(x, y), consumer, options)
     }

@@ -401,10 +401,7 @@ class CreateWorldScreen(
             val highlighted = hovered || (focused && guiRenderer.widgetInput.inputType.isKeyboard)
             canvas.sprite(ScreenSprites[guiRenderer, "widget/tab" + (if (selected) "_selected" else "") + (if (highlighted) "_highlighted" else "")], 0.0f, 0.0f, width.toFloat(), TAB_HEIGHT.toFloat())
             if (selected) ScreenBackground.tile(canvas, ScreenSprites.MENU_BACKGROUND, 2, 2, width - 4, TAB_HEIGHT - 2, ScreenSpec.MENU_TILE)
-            val label = tr(tab.key)
-            val textWidth = canvas.width(label)
-            val top = if (selected) 0 else 3
-            canvas.text(label, (width - textWidth) / 2, top + (TAB_HEIGHT - top - ScreenSpec.FONT_HEIGHT) / 2 + 1)
+            val textWidth = canvas.label(tr(tab.key), 1, width - 1, if (selected) 0 else 3, TAB_HEIGHT, centre = width / 2)
             if (selected) {
                 val underline = minOf(textWidth, width - 4)
                 val left = (width - underline) / 2

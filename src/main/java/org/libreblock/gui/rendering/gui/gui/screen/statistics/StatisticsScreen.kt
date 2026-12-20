@@ -201,8 +201,7 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
         if (selected) canvas.tile(ScreenSprites.MENU_BACKGROUND, 32, 32, x + 2, 2, x + tabWidth - 2, 24)
         val name = tabNames[index]
         val color = if (active(index)) HudCanvas.WHITE else INACTIVE
-        val textWidth = canvas.width(name)
-        canvas.text(name, x + (tabWidth - textWidth) / 2, (24 - 9) / 2 + 1, color)
+        val textWidth = canvas.label(name, x + 1, x + tabWidth - 1, if (selected) 0 else 3, 24, color, x + tabWidth / 2)
         if (selected) {
             val underline = minOf(textWidth, tabWidth - 4)
             val left = x + (tabWidth - underline) / 2

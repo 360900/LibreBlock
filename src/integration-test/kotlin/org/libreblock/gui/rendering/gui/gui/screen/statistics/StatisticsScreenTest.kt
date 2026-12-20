@@ -31,6 +31,14 @@ import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
+import org.libreblock.gui.rendering.gui.mesh.GuiAnimation
+import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
+import org.libreblock.gui.rendering.gui.widgets.ScrollingLabel
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.gui.widgets.InputType
 import org.libreblock.gui.rendering.input.key.manager.InputManager
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
@@ -81,6 +89,54 @@ class StatisticsScreenTest {
     private fun StatisticsScreen.clickRow() = click(StatisticsLists.rowLeft(width) + 10, 30)
 
     private fun StatisticsScreen.focus() = narratables().let { Pair(it[0].focused, it[1].focused) }
+
+    /** Tab labels are scrolling labels from x + 1 to x + w − 1, their text top 8 when selected and 10 otherwise; a label wider than its tab is clipped to it */
+    fun `tab labels follow the scrolling label rule`() {
+        val (renderer, screen) = create()
+        screen.receive()
+        val names = listOf(TextComponent("i"), TextComponent("ii"), TextComponent("W".repeat(60)).color(ChatColors.RED))
+        StatisticsScreen::class.java.getDeclaredField("tabNames").apply { isAccessible = true }.set(screen, names)
+        val chars = RecordingGuiConsumer().also { screen.forceRender(Vec2f.EMPTY, it, null) }.chars.filter { it.start.y < 22.0f }
+        val x = StatisticsLists.tabBarX(width)
+        val w = StatisticsLists.tabWidth(width)
+        fun label(index: Int) = chars.filter { it.start.x >= x + index * w && it.start.x < x + (index + 1) * w && it.tint == RGBAColor(0xFF, 0xFF, 0xFF) }
+        assertEquals(label(0).minOf { it.start.x }, ScrollingLabel.textLeft(x + 1, x + w - 1, x + w / 2, HudCanvas.width(renderer, names[0]), 0L).toFloat())
+        assertEquals(label(0).minOf { it.start.y } + 2, label(1).minOf { it.start.y })
+        val long = chars.filter { it.tint == ChatColors.RED }
+        assertTrue(long.isNotEmpty() && long.all { it.start.x >= x + 2 * w + 1 && it.end.x <= x + 3 * w - 1 }, long.toString())
+    }
+
+    /** A label wider than its tab keeps the cached screen redrawing every frame; laid out on one unbounded line it scrolls from its first glyph at the left bound to its final glyph at the right bound */
+    fun `a long tab label scrolls to its final glyphs`() {
+        val (renderer, screen) = create()
+        screen.receive()
+        val long = TextComponent("W".repeat(60) + "i").color(ChatColors.RED)
+        StatisticsScreen::class.java.getDeclaredField("tabNames").apply { isAccessible = true }.set(screen, listOf(TextComponent("i"), TextComponent("ii"), long))
+        val w = StatisticsLists.tabWidth(width)
+        val left = StatisticsLists.tabBarX(width) + 2 * w + 1
+        val right = left + w - 2
+        fun red() = RecordingGuiConsumer().also { screen.forceRender(Vec2f.EMPTY, it, null) }.chars.filter { it.tint == ChatColors.RED }
+        val i = RecordingGuiConsumer().also { TextElement(renderer, TextComponent("i"), background = null).render(Vec2f.EMPTY, it, null) }.chars.first()
+        val previous = ScrollingLabel.clock
+        try {
+            ScrollingLabel.clock = { 0L }
+            // what a cached draw records as the cache's animated flag, which redraws it every frame
+            val outer = GuiAnimation.enter()
+            screen.forceRender(Vec2f.EMPTY, RecordingGuiConsumer(), null)
+            assertTrue(GuiAnimation.leave(outer))
+            val end = red()
+            assertEquals(end.map { it.start.y }.distinct().size, 1, end.toString())
+            val last = end.maxBy { it.end.x }
+            assertEquals(last.end.x - last.start.x, i.end.x - i.start.x)
+            assertTrue(last.end.x <= right && last.end.x >= right - 1, end.toString())
+
+            val overflow = HudCanvas.width(renderer, long) - (right - left)
+            ScrollingLabel.clock = { (ScrollingLabel.period(overflow) * 500).toLong() }
+            assertEquals(red().minOf { it.start.x }, left.toFloat())
+        } finally {
+            ScrollingLabel.clock = previous
+        }
+    }
 
     /** The statistics arriving replace the loading tabs and focus the tab bar. */
     fun `loaded statistics focus the tab bar`() {

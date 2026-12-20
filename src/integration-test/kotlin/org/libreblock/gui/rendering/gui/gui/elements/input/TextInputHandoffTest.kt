@@ -18,7 +18,9 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.dialog.DialogLogic
 import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
+import org.libreblock.gui.rendering.font.types.dummy.CaretFontType
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.GUIManager
@@ -48,9 +50,10 @@ class TextInputHandoffTest {
     private val stored = Composition.convert("か", -1, 0)!!
     private val other = Composition.convert("に", -1, 0)!!
 
-    /** A renderer with one open screen and [stored] as the last composition. */
+    /** A renderer with one open screen and [stored] as the last composition, its font drawing the `_` caret as a glyph of its own. */
     private fun renderer(): GUIRenderer {
         val renderer = GuiRenderTestUtil.create()
+        renderer.context.font = FontManager(CaretFontType)
         val input = InputManager::class.java.allocate()
         InputManager::class.java.getDeclaredField("pressed").apply { isAccessible = true }.set(input, KeyCodes.set())
         renderer.context::input.forceSet(input)

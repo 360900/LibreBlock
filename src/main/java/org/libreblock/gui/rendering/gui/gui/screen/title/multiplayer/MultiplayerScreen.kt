@@ -71,6 +71,7 @@ class MultiplayerScreen(
     init {
         this += TextElement(guiRenderer, tr(TITLE), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER)).also { relabels += { it.text = tr(TITLE) } }
         relabels += header::relabel
+        list.onSelect = { setSelected(it as ServerListEntry?) }
         this += list
         add(joinButton, directButton, addButton)
         add(editButton, deleteButton, refreshButton, backButton)
@@ -84,10 +85,11 @@ class MultiplayerScreen(
 
     override fun placeRows(width: Int, height: Int) = layout(width, height, list.size.x.toInt())
 
+    /** The list is filled before the initial focus, which can then land on its first row. */
     override fun onOpen() {
-        super.onOpen()
         relabel()
         if (!initialized) refresh() else rebuild()
+        super.onOpen()
     }
 
     /** The screen is kept between openings: after a resource reload (a language change) it reads its labels again. */
@@ -124,7 +126,7 @@ class MultiplayerScreen(
         servers.load()
         lan = LANServerListener()
         lan.start()
-        selected = null
+        setSelected(null)
         rebuild()
     }
 
@@ -170,7 +172,10 @@ class MultiplayerScreen(
         }
     }
 
-    fun select(entry: ServerListEntry) = setSelected(entry)
+    fun select(entry: ServerListEntry) {
+        setSelected(entry)
+        list.reveal(entry)
+    }
 
     private fun setSelected(entry: ServerListEntry?) {
         if (selected === entry) return
@@ -251,7 +256,7 @@ class MultiplayerScreen(
             swap(selected.index, if (key == KeyCodes.KEY_UP) selected.index - 1 else selected.index + 1)
             return true
         }
-        if (selected != null && selected.joinable && (key == KeyCodes.KEY_ENTER || key == KeyCodes.KEY_KP_ENTER || key == KeyCodes.KEY_SPACE)) {
+        if (focusedElement === list && selected != null && selected.joinable && (key == KeyCodes.KEY_ENTER || key == KeyCodes.KEY_KP_ENTER || key == KeyCodes.KEY_SPACE)) {
             join(selected)
             return true
         }

@@ -198,7 +198,7 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
         val pair = getAt(position)
         pair?.first?.onMouseAction(pair.second, button, action, count)
         capturing = pair?.first
-        if (action == MouseActions.PRESS) focused = pair?.first?.takeIf { it.canFocus && placed.any { entry -> entry.element === it } }
+        if (action == MouseActions.PRESS && button == MouseButtons.LEFT) focused = pair?.first?.takeIf { it.canFocus && placed.any { entry -> entry.element === it } }
         return true
     }
 
@@ -265,8 +265,13 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
             screen.changeFocus(null)
             path = screen.nextFocusPath(event)
         }
-        val leaf = path?.leaf() as? FocusNode ?: return
+        val leaf = path?.leaf() as? FocusNode
+        if (leaf == null) {
+            if (event is FocusNavigationEvent.Arrow && focused?.dropsFocusOnArrowExit == true) focus(null)
+            return
+        }
         focus(leaf.element)
+        leaf.element.onFocusNavigation(event)
         onNavigated(leaf.element)
     }
 

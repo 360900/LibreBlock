@@ -20,6 +20,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.gui.narrator.CycleNarration
 import org.libreblock.gui.narrator.NarratableEntry
 import org.libreblock.gui.narrator.NarratableScreen
 import org.libreblock.gui.narrator.NarrationElements
@@ -36,6 +37,7 @@ import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
 import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreenSpec.Rect
+import org.libreblock.gui.rendering.gui.widgets.CycleModel
 import org.libreblock.gui.rendering.gui.widgets.Rect as WidgetRect
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.MouseCapturing
@@ -112,13 +114,24 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
 
     fun add(element: Element, rect: Rect, focusable: Boolean = true, focusOnClick: Boolean = true, bordered: Boolean = false, centered: Boolean = false, tooltip: ChatComponent? = null): Widget {
         element.parent = this
-        if (element is TextInputElement) element.hideCursor() else if (element !is TextElement) element.size = Vec2f(rect.width, rect.height)
+        if (element is TextInputElement) {
+            element.hideCursor()
+            if (bordered && element.scrolls) element.prefMaxSize = Vec2f(rect.width - 8, rect.height)
+        } else if (element !is TextElement) element.size = Vec2f(rect.width, rect.height)
         val widget = Widget(element, rect, focusable = focusable, focusOnClick = focusOnClick, bordered = bordered, centered = centered, tooltip = tooltip)
         widgets += widget
         return widget
     }
 
     fun button(text: Any, rect: Rect, focusable: Boolean = true, action: () -> Unit) = add(ButtonElement(guiRenderer, text) { action() }, rect, focusable)
+
+    /** A cycle button over [values] starting at [initial], showing [display] alone or, with [nameAndValue], the translated [name] and the value. */
+    fun <T> cycle(rect: Rect, name: String?, values: List<T>, initial: T, alternate: List<T>? = null, nameAndValue: Boolean = false, display: (T) -> ChatComponent, set: (T) -> Unit): Pair<Widget, EditCycleButton<T>> {
+        val caption = name?.let { key -> { translate(key) } }
+        val label: (T) -> ChatComponent = if (nameAndValue && caption != null) { value -> translate(CycleModel.GENERIC_VALUE, caption(), display(value)) } else display
+        val button = EditCycleButton(guiRenderer, caption, values, initial, alternate, nameAndValue, label, display, set)
+        return Pair(add(button, rect), button)
+    }
 
     fun clearWidgets() {
         clearTooltip()
@@ -168,7 +181,8 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
 
     protected open fun onFocus(previous: Widget?, widget: Widget?) = Unit
 
-    fun translate(key: String, vararg data: Any?): ChatComponent = session.language.forceTranslate(minecraft(key), data = data)
+    /** [key] in the session's current language, following language reloads. */
+    fun translate(key: String, vararg data: Any?): ChatComponent = session.languageView.forceTranslate(minecraft(key), data = data)
 
     fun textWidth(text: Any) = TextElement(guiRenderer, if (text is String) TextComponent(text) else text, background = null, properties = PLAIN).size.x.toInt()
 
@@ -418,6 +432,9 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
         val PLAIN = TextRenderProperties(shadow = false, charSpacing = COMPACT_SPACING)
         val CLICK = minecraft("ui.button.click")
 
+        /** On/off cycle values, true first. */
+        val BOOLEANS = listOf(true, false)
+
         fun argb(argb: Int) = RGBAColor((argb ushr 16) and 0xFF, (argb ushr 8) and 0xFF, argb and 0xFF, (argb ushr 24) and 0xFF)
 
         fun gradient(y: Int, height: Int): Int {
@@ -431,5 +448,43 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
             }
             return color
         }
+    }
+}
+
+/**
+ * A cycle button over [values]: a press moves to the next value, Shift+press or wheel up to the previous one, wheel down to the next.
+ * While Alt is held presses and the narrated next value use [alternate] at the same index. [label] is the shown message, [display] the value text, [name] the narrated name (empty when null).
+ */
+class EditCycleButton<T>(
+    guiRenderer: GUIRenderer,
+    private val name: (() -> ChatComponent)?,
+    values: List<T>,
+    initial: T,
+    private val alternate: List<T>?,
+    private val nameAndValue: Boolean,
+    private val label: (T) -> ChatComponent,
+    private val display: (T) -> ChatComponent,
+    private val onChange: (T) -> Unit,
+) : ButtonElement(guiRenderer, label(initial), onSubmit = {}) {
+    private val model = CycleModel(values, initial, alternate) { onChange(it); refresh() }
+    val value: T get() = model.value
+
+    init {
+        onSubmit = { model.press(false, alt()) }
+        // in a list of two the previous value is the next one
+        if (values.size > 2 || alternate != null) previousStep = { model.press(true, alt()) }
+        cycle = { CycleNarration(name?.invoke()?.plain ?: "", display(model.value).plain, display(model.next(alt())).plain, nameAndValue) }
+    }
+
+    private fun alt() = alternate != null && guiRenderer.isKeyDown(ModifierKeys.ALT)
+
+    /** Shows [value], set from outside the button; nothing is reported. */
+    fun select(value: T) {
+        model.select(value)
+        refresh()
+    }
+
+    private fun refresh() {
+        textElement.text = label(model.value)
     }
 }

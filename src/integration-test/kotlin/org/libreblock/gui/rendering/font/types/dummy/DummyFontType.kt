@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.font.types.dummy
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
 import org.libreblock.gui.rendering.font.types.FontType
 
@@ -37,4 +38,12 @@ object DummyFontType : FontType {
         }
         return null
     }
+}
+
+/** [DummyFontType] with a `_` glyph unlike any letter, 4 wide and 1 high, so a drawn underscore caret can be told apart from the text. */
+object CaretFontType : FontType {
+    const val UNDERSCORE_HEIGHT = 1.0f
+    private val underscore = DummyCodePointRenderer(uvStart = Vec2f(0.7f, 0.8f), uvEnd = Vec2f(0.9f, 0.9f), advance = 4.0f, height = UNDERSCORE_HEIGHT)
+
+    override fun get(codePoint: Int): CodePointRenderer? = if (codePoint == '_'.code) underscore else DummyFontType[codePoint]
 }

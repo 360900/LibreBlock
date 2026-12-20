@@ -42,6 +42,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.Experiment
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.ExperimentalDetailsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.ExperimentsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.FlatPresetsScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.RowList
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.FlatWorldScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.SingleBiomeScreen
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
@@ -49,6 +50,9 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.InputType
+import org.libreblock.gui.rendering.gui.widgets.ScrollingLabel
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
@@ -145,6 +149,17 @@ class CreateWorldScreenTest {
         assertTrue(screen.focusedElement === screen.name)
         assertEquals(screen.allowCommands.textElement.chatComponent.message, screen.trText("options.generic_value", screen.trText("selectWorld.allowCommands"), screen.trText("options.off")))
         assertNull(pos(screen, screen.seed))
+    }
+
+    /** Tab labels are scrolling labels centred by the clamp rule in x + 1 to x + w − 1 */
+    fun `tab labels are scrolling labels`() = run {
+        val screen = open(CreateWorldScreen(gui, store))
+        for (tab in screen.tabs) {
+            var chars = emptyList<RecordingGuiConsumer.Char>()
+            fire { chars = RecordingGuiConsumer().also { tab.forceRender(Vec2f.EMPTY, it, null) }.chars }
+            val width = tab.size.x.toInt()
+            assertEquals(chars.minOf { it.start.x }, ScrollingLabel.textLeft(1, width - 1, width / 2, HudCanvas.width(gui, ScreenText.tr(context, tab.tab.key)), 0L).toFloat())
+        }
     }
 
     private fun CreateWorldScreen.trText(key: String, vararg data: Any?) = org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText.tr(context, key, *data).message
@@ -318,6 +333,83 @@ class CreateWorldScreenTest {
         assertTrue(top() === flat)
         assertEquals(flat.settings.write(), "minecraft:stone;minecraft:plains")
         assertTrue(flat.settings.lakes)
+    }
+
+    /** Entering a list with no selection picks its first row, or its last moving up; past the ends and on Left or Right the list drops its selection and its focus, also when nothing else takes the focus */
+    fun `row lists pick a row on focus and drop it past the ends`() = run {
+        val flat = open(FlatWorldScreen(gui, org.libreblock.singleplayer.creation.FlatSettings.default()) {})
+        val screen = open(FlatPresetsScreen(gui, flat))
+        fire { gui.widgetInput.setType(InputType.KEYBOARD_TAB); screen.focus(screen.box); screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS) }
+        assertTrue(screen.focusedElement === screen.list)
+        assertEquals(screen.list.selected, 0)
+        fire { screen.onKey(KeyCodes.KEY_UP, KeyChangeTypes.PRESS) }
+        assertNull(screen.list.selected)
+        assertFalse(screen.focusedElement === screen.list)
+        fire { screen.focus(screen.use); screen.onKey(KeyCodes.KEY_UP, KeyChangeTypes.PRESS) }
+        assertEquals(screen.list.selected, screen.presets.size - 1)
+        assertTrue(screen.focusedElement === screen.list)
+        fire { screen.onKey(KeyCodes.KEY_RIGHT, KeyChangeTypes.PRESS) }
+        assertNull(screen.list.selected)
+        assertNull(screen.focusedElement)
+    }
+
+    /** An empty row list never takes focus */
+    fun `an empty row list takes no focus`() = run {
+        var count = 0
+        val list = RowList(gui, 100, { count }, { 20 }, { _, _, _, _, _ -> })
+        assertFalse(list.canFocus)
+        count = 1
+        assertTrue(list.canFocus)
+    }
+
+    /** Tabbing back into a row list scrolls its kept selection into view */
+    fun `tabbing back to a row list reveals its selection`() = run {
+        val flat = open(FlatWorldScreen(gui, org.libreblock.singleplayer.creation.FlatSettings.default()) {})
+        val screen = open(FlatPresetsScreen(gui, flat))
+        val list = screen.list
+        fire { gui.widgetInput.setType(InputType.KEYBOARD_TAB); screen.focus(screen.box); screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS) }
+        assertEquals(list.selected, 0)
+        fire { screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS) }
+        assertFalse(screen.focusedElement === list)
+        fire { list.scroll = Int.MAX_VALUE }
+        assertTrue(list.top(0) < 0)
+        fire { screen.focus(screen.box); screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS) }
+        assertTrue(screen.focusedElement === list)
+        assertEquals(list.selected, 0)
+        assertEquals(list.top(0), 2)
+    }
+
+    /** The row on the last visible line of [list], scrolled so its content is cut off at the bottom: Pair(index, y in the list) */
+    private fun cutOffRow(list: RowList): Pair<Int, Int> {
+        val y = list.size.y.toInt() - 1
+        val row = list.top(1) - list.top(0)
+        for (scroll in 0 until row) {
+            fire { list.scroll = scroll }
+            val index = list.rowAt(list.rowLeft + 1, y) ?: continue
+            if (list.top(index) + row - 2 > list.size.y) return Pair(index, y)
+        }
+        throw AssertionError("no cut off row")
+    }
+
+    /** A right click on a row keeps the focus and the selection; a left click inside the list focuses it, selects the row and scrolls its cut off content to 2 px above the list bottom */
+    fun `only a left click focuses, selects and reveals a row`() = run {
+        val flat = open(FlatWorldScreen(gui, org.libreblock.singleplayer.creation.FlatSettings.default()) {})
+        val screen = open(FlatPresetsScreen(gui, flat))
+        val list = screen.list
+        val row = list.top(1) - list.top(0)
+        fire { gui.widgetInput.setType(InputType.MOUSE); screen.focus(screen.box); list.select(0) }
+        val (index, y) = cutOffRow(list)
+        val top = list.top(index)
+        val origin = pos(screen, list)!!
+        val point = origin + Vec2f(list.rowLeft + 1, y)
+        fire { screen.onMouseAction(point, MouseButtons.RIGHT, MouseActions.PRESS, 1); screen.onMouseAction(point, MouseButtons.RIGHT, MouseActions.RELEASE, 1) }
+        assertTrue(screen.focusedElement === screen.box)
+        assertEquals(list.selected, 0)
+        assertEquals(list.top(index), top)
+        fire { screen.onMouseAction(point, MouseButtons.LEFT, MouseActions.PRESS, 1); screen.onMouseAction(point, MouseButtons.LEFT, MouseActions.RELEASE, 1) }
+        assertTrue(screen.focusedElement === list)
+        assertEquals(list.selected, index)
+        assertEquals(list.top(index) + row, list.size.y.toInt() - 2)
     }
 
     fun `single biome`() = run {

@@ -105,7 +105,7 @@ open class TextBoxElement(
         WidgetNarration.editBox(output, narrationName(), value, tooltip)
     }
 
-    override val canFocus get() = true
+    override val canFocus get() = model.active
     override val capturesTextInput get() = model.capturesText
 
     init {
@@ -199,7 +199,7 @@ open class TextBoxElement(
     }
 
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
-        if (button != MouseButtons.LEFT) return true
+        if (button != MouseButtons.LEFT || !model.active) return true
         when (action) {
             MouseActions.PRESS -> {
                 model.setFocused(true)

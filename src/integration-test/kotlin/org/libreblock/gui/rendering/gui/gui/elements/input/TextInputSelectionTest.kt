@@ -27,6 +27,12 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
+import org.libreblock.gui.rendering.gui.gui.GUIManager
+import org.libreblock.gui.rendering.gui.gui.PreeditLayer
+import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
+import org.libreblock.gui.rendering.gui.widgets.InputType
+import org.libreblock.gui.rendering.font.types.dummy.CaretFontType
+import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.gui.widgets.EditBoxModel
 import org.libreblock.gui.rendering.input.key.manager.InputManager
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
@@ -64,6 +70,8 @@ class TextInputSelectionTest {
 
         val mark get() = Pair(textElement.markStartPosition, textElement.markEndPosition)
         val state get() = Pair(_pointer, viewStart)
+        val cursorX get() = cursorOffset.x
+        val textProperties get() = textElement.properties
     }
 
     private fun renderer(vararg pressed: KeyCodes): GUIRenderer {
@@ -272,5 +280,71 @@ class TextInputSelectionTest {
         field.value = "d".repeat(50)
         assertEquals(field.state, Pair(50, 10))
         assertEquals(field.screenX(13), 5)
+    }
+
+    private fun chars(element: Element, x: Float = 0.0f) = RecordingGuiConsumer().also { element.render(Vec2f(x, 0.0f), it, null) }.chars.map { Pair(it.start, it.end) }
+
+    /** A renderer whose font has a `_` glyph unlike any letter. */
+    private fun caretRenderer() = renderer().apply {
+        context.font = FontManager(CaretFontType)
+        this::gui.forceSet(GUIManager(this))
+        this::preedit.forceSet(PreeditLayer(this))
+    }
+
+    private fun RecordingGuiConsumer.underscores() = chars.filter { it.end.y - it.start.y == CaretFontType.UNDERSCORE_HEIGHT }
+
+    /** The 1 by 11 insert bar with its top a pixel above the text top at y. */
+    private fun RecordingGuiConsumer.bars(x: Float, y: Float) = quads.filter { it.start == Vec2f(x, y - 1.0f) && it.end == Vec2f(x + 1.0f, y + 10.0f) }
+
+    /** With the cursor at the end and room left the cursor is the `_` glyph drawn at text width + 1; before the end it is the 1 by 11 bar from a pixel above the text top */
+    fun `the cursor at the end with room left is an underscore`() {
+        val renderer = caretRenderer()
+        val field = Field(renderer, Parent(renderer))
+        field.value = "mmm"
+        val drawn = RecordingGuiConsumer().also { field.forceRender(Vec2f.EMPTY, it, null) }
+        assertEquals(field.cursorX, 19.0f)
+        val text = chars(TextElement(renderer, "mmm", background = null, properties = field.textProperties))
+        val underscore = chars(TextElement(renderer, "_", background = null, properties = field.textProperties), 19.0f)
+        assertTrue(underscore.isNotEmpty() && underscore.none { it in text })
+        assertEquals(drawn.chars.map { Pair(it.start, it.end) }, text + underscore)
+        assertEquals(drawn.underscores().size, underscore.size)
+        assertTrue(drawn.quads.none { it.end.x - it.start.x == 1.0f })
+
+        field._pointer = 1
+        field.forceSilentApply()
+        val bar = RecordingGuiConsumer().also { field.forceRender(Vec2f.EMPTY, it, null) }
+        assertEquals(field.cursorX, 6.0f)
+        assertEquals(bar.chars.map { Pair(it.start, it.end) }, text)
+        assertEquals(bar.bars(6.0f, 0.0f).size, 1, bar.quads.toString())
+
+        field.value = ""
+        repeat(11) { field.onCharPress('m'.code) }
+        field.onKey(KeyCodes.KEY_BACKSPACE, KeyChangeTypes.PRESS)
+        assertEquals(field.state, Pair(10, 1))
+        assertEquals(field.cursorX, 55.0f)
+    }
+
+    /** At the maximum length the cursor at the end is the insert bar, not the `_` */
+    fun `a full box draws the bar at the end`() {
+        val renderer = caretRenderer()
+        val field = Field(renderer, Parent(renderer), maxLength = 3)
+        field.value = "mmm"
+        val drawn = RecordingGuiConsumer().also { field.forceRender(Vec2f.EMPTY, it, null) }
+        assertEquals(drawn.underscores(), emptyList<Any>())
+        assertEquals(drawn.bars(field.cursorX, 0.0f).size, 1, drawn.quads.toString())
+    }
+
+    /** A single-line box focused by arrow navigation is outside edit mode and draws no cursor until it enters edit mode */
+    fun `the cursor shows only in edit mode`() {
+        val renderer = caretRenderer()
+        val field = Field(renderer, Parent(renderer))
+        field.value = "mmm"
+        renderer.widgetInput.setType(InputType.KEYBOARD_ARROW)
+        field.onFocusChange(true)
+        val hidden = RecordingGuiConsumer().also { field.forceRender(Vec2f.EMPTY, it, null) }
+        assertEquals(hidden.underscores(), emptyList<Any>())
+        field.enterEditMode()
+        val shown = RecordingGuiConsumer().also { field.forceRender(Vec2f.EMPTY, it, null) }
+        assertTrue(shown.underscores().isNotEmpty())
     }
 }

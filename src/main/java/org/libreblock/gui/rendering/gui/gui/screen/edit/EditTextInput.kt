@@ -136,10 +136,7 @@ open class EditTextInput(
         }
         renderSelection(ranges, offset, consumer, options)
         val cursorLine = (cursorOffset.y / lineHeight).toInt()
-        if (cursorLine in scrollLine until endLine) {
-            val adjusted = Vec2f(cursorOffset.x, cursorOffset.y - scrollLine * lineHeight)
-            cursor.render(offset + adjusted, consumer, options)
-        }
+        if (caretShown && cursorLine in scrollLine until endLine) renderCaret(offset + Vec2f(cursorOffset.x, cursorOffset.y - scrollLine * lineHeight), consumer, options)
         registerPreedit(offset)
         val trackHeight = visibleLines * lineHeight
         val barX = offset.x + prefMaxSize.x + 4.0f
@@ -373,6 +370,8 @@ open class EditTextInput(
     }
 
     override val canFocus get() = true
+
+    override val appendMode get() = if (multiline) _pointer == value.length else super.appendMode
 
     override val hasEditMode get() = !multiline
 

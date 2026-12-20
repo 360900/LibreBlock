@@ -65,10 +65,9 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
         }
 
         /** The preview follows the cursor in the scrolled view. */
-        override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-            super.forceRender(offset, consumer, options)
-            val preview = preview() ?: return
-            HudCanvas(guiRenderer, offset, consumer, options).text(TextComponent(preview), cursorOffset.x, cursorOffset.y, ChatSpec.PREVIEW)
+        override fun renderSuggestion(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+            val preview = preview()?.takeIf { appendMode } ?: return
+            HudCanvas(guiRenderer, offset, consumer, options).text(TextComponent(preview), cursorOffset.x - 1, cursorOffset.y, ChatSpec.PREVIEW)
         }
     }
     protected val previousOutput = EditTextInput(guiRenderer, "", EditScreenSpec.COMMAND_LENGTH, PROPERTIES, narration = "advMode.previousOutput").apply { editable = false }
@@ -76,7 +75,7 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
     protected val buttons: MutableList<ButtonElement> = mutableListOf()
     private lateinit var commandBox: Widget
     private lateinit var outputBox: Widget
-    private lateinit var track: ButtonElement
+    private lateinit var track: EditCycleButton<Boolean>
     private val list = SuggestionListState(CommandBoxSettings.COMMAND_BLOCK) { guiRenderer.context.environment.profiles.gui.chat.autoSuggestions }
     private var suggestions: List<SuggestionItem> = emptyList()
     private var usage: List<ChatComponent> = emptyList()
@@ -118,7 +117,7 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
         commandBox = add(command, commandRect, bordered = true)
         command.prefMaxSize = Vec2f(commandRect.width - 8, commandRect.height)
         outputBox = add(previousOutput, EditScreenSpec.previousOutputBox(width, minecart), focusable = false, bordered = true)
-        track = toggle(EditScreenSpec.trackOutputButton(width, minecart)) { applyTrackOutput(!trackOutput) }
+        track = toggle(EditScreenSpec.trackOutputButton(width, minecart), "advMode.trackOutput", BOOLEANS, trackOutput, { TextComponent(if (it) "O" else "X") }) { applyTrackOutput(it) }
         extraButtons(width)
         buttons.add(0, track)
         buttons.add(0, button(translate("gui.done"), EditScreenSpec.commandDone(width, height)) { done() }.element as ButtonElement)
@@ -128,12 +127,12 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
         suggest(true)
     }
 
-    protected fun toggle(rect: Rect, action: () -> Unit) = button("", rect) { action(); updateButtons() }.element as ButtonElement
+    protected fun <T> toggle(rect: Rect, name: String, values: List<T>, initial: T, display: (T) -> ChatComponent, set: (T) -> Unit) = cycle(rect, name, values, initial, display = display) { set(it); updateButtons() }.second
 
     protected open fun extraButtons(width: Int) = Unit
 
     protected open fun updateButtons() {
-        track.textElement.text = if (trackOutput) "O" else "X"
+        track.select(trackOutput)
         outputBox.visible = previousOutput.value.isNotEmpty()
         cacheUpToDate = false
     }
@@ -411,9 +410,9 @@ class CommandBlockScreen(guiRenderer: GUIRenderer, val entity: CommandBlockEntit
     private var conditional = false
     private var automatic = false
     private var enabled = false
-    private lateinit var modeButton: ButtonElement
-    private lateinit var conditionalButton: ButtonElement
-    private lateinit var automaticButton: ButtonElement
+    private lateinit var modeButton: EditCycleButton<CommandBlockTypes>
+    private lateinit var conditionalButton: EditCycleButton<Boolean>
+    private lateinit var automaticButton: EditCycleButton<Boolean>
 
     init {
         trackOutput = editor.trackOutput
@@ -431,18 +430,18 @@ class CommandBlockScreen(guiRenderer: GUIRenderer, val entity: CommandBlockEntit
     }
 
     override fun extraButtons(width: Int) {
-        modeButton = toggle(EditScreenSpec.commandModeButton(width)) { mode = CommandBlockTypes.VALUES[(mode.ordinal + 1) % CommandBlockTypes.VALUES.size] }
-        conditionalButton = toggle(EditScreenSpec.conditionalButton(width)) { conditional = !conditional }
-        automaticButton = toggle(EditScreenSpec.automaticButton(width)) { automatic = !automatic }
+        modeButton = toggle(EditScreenSpec.commandModeButton(width), "advMode.mode", CommandBlockTypes.VALUES.toList(), mode, { translate(MODES[it.ordinal]) }) { mode = it }
+        conditionalButton = toggle(EditScreenSpec.conditionalButton(width), "advMode.type", BOOLEANS, conditional, { translate(if (it) "advMode.mode.conditional" else "advMode.mode.unconditional") }) { conditional = it }
+        automaticButton = toggle(EditScreenSpec.automaticButton(width), "advMode.triggering", BOOLEANS, automatic, { translate(if (it) "advMode.mode.autoexec.bat" else "advMode.mode.redstoneTriggered") }) { automatic = it }
         buttons += listOf(modeButton, conditionalButton, automaticButton)
     }
 
     override fun updateButtons() {
         super.updateButtons()
         if (!::automaticButton.isInitialized) return
-        modeButton.textElement.text = translate(MODES[mode.ordinal])
-        conditionalButton.textElement.text = translate(if (conditional) "advMode.mode.conditional" else "advMode.mode.unconditional")
-        automaticButton.textElement.text = translate(if (automatic) "advMode.mode.autoexec.bat" else "advMode.mode.redstoneTriggered")
+        modeButton.select(mode)
+        conditionalButton.select(conditional)
+        automaticButton.select(automatic)
         for (button in buttons) button.disabled = !enabled
     }
 

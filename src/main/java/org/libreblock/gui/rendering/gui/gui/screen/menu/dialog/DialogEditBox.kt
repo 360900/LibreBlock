@@ -34,6 +34,7 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer.Companion.scissor
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.CursorRequestTracker
+import org.libreblock.gui.rendering.gui.widgets.MultiLineEditModel
 import org.libreblock.gui.rendering.gui.widgets.ScrollArea
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
@@ -113,7 +114,8 @@ class DialogEditBox(
     }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-        ScreenCanvas(guiRenderer, offset, consumer, options).sprite(if (focused || hovered) "widget/text_field_highlighted" else "widget/text_field", 0, 0, width, height)
+        drawnSprite = sprite
+        ScreenCanvas(guiRenderer, offset, consumer, options).sprite(sprite, 0, 0, width, height)
         if (multiline) {
             val clipped = consumer.scissor(offset.x + 1, offset.y + 1, offset.x + width - 1, offset.y + height - 1)
             input.render(offset + textOffset + Vec2f(0.0f, -scroll), clipped, options)
@@ -133,12 +135,19 @@ class DialogEditBox(
         }
     }
 
+    /** Multi-line boxes light up while highlighted, single-line ones also while editing */
+    private val sprite get() = if (guiRenderer.widgetInput.isHighlighted(hovered, focused) || !multiline && focused && input.editMode) "widget/text_field_highlighted" else "widget/text_field"
+
+    private var drawnSprite: String? = null
+
     private val textOffset get() = if (multiline) Vec2f(PADDING, PADDING) else Vec2f(PADDING, (height - 8) / 2)
 
     private val scroll get() = (scrollbar?.amount ?: 0.0).toFloat()
 
+    /** The input type and edit mode change without an event reaching this box, so a stale sprite is redrawn here. */
     override fun tick() {
         if (focused) input.tick()
+        if (drawnSprite != null && drawnSprite != sprite) cacheUpToDate = false
     }
 
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean =
@@ -186,7 +195,7 @@ class DialogEditBox(
         tooltip.hide()
     }
 
-    private inner class Input(value: String) : TextInputElement(guiRenderer, value, maxLength = maxLength, background = null, properties = DIALOG_TEXT) {
+    private inner class Input(value: String) : TextInputElement(guiRenderer, value, maxLength = maxLength, background = null, properties = DIALOG_TEXT, scrolls = !multiline) {
         private var accepted = value
         private var reverting = false
 
@@ -198,6 +207,11 @@ class DialogEditBox(
         }
 
         override val hasEditMode get() = !multiline
+
+        override val appendMode get() = if (multiline) _pointer == value.length else super.appendMode
+
+        /** Multi-line carets keep their own colour, also over warning-red text; single-line ones follow the text. */
+        override val caretColor get() = if (multiline) argb(MultiLineEditModel.CURSOR_COLOR) else textElement.properties.let { it.forcedColor ?: it.fallbackColor }
 
         /** The text is drawn shifted up by the scroll amount; the popup is anchored at the unscrolled cursor, without that shift. */
         override fun registerPreedit(offset: Vec2f) = super.registerPreedit(offset + Vec2f(0.0f, scroll))

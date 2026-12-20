@@ -162,10 +162,9 @@ class NodeTextInputElement(
         return ChatSpec.preview(active.text, text.substring(active.start))
     }
 
-    override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-        super.forceRender(offset, consumer, options)
-        val preview = preview() ?: return
-        HudCanvas(guiRenderer, offset, consumer, options).text(TextComponent(preview), cursorOffset.x, cursorOffset.y, ChatSpec.PREVIEW)
+    override fun renderSuggestion(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+        val preview = preview()?.takeIf { appendMode } ?: return
+        HudCanvas(guiRenderer, offset, consumer, options).text(TextComponent(preview), cursorOffset.x - 1, cursorOffset.y, ChatSpec.PREVIEW)
     }
 
     /** The list geometry on a screen whose input starts at x [left], null while no list is shown. */

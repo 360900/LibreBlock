@@ -26,6 +26,9 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.narrator.CycleNarration
 import org.libreblock.gui.rendering.RenderEnvironment
+import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
+import org.libreblock.gui.rendering.font.types.dummy.CaretFontType
+import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
 import org.libreblock.gui.rendering.gui.elements.primitive.SelectionHighlight
@@ -61,6 +64,7 @@ class WidgetInputTest {
 
     private fun renderer(vararg pressed: KeyCodes, allowCursorChanges: Boolean = true): GUIRenderer {
         val renderer = GuiRenderTestUtil.create(Vec2f(501.0f, 300.0f))
+        renderer.context.font = FontManager(CaretFontType)
         val input = InputManager::class.java.allocate()
         InputManager::class.java.getDeclaredField("pressed").apply { isAccessible = true }.set(input, KeyCodes.set().apply { addAll(pressed) })
         renderer.context::input.forceSet(input)
@@ -86,7 +90,16 @@ class WidgetInputTest {
 
     private class Input(renderer: GUIRenderer, maxLength: Int = 32) : TextInputElement(renderer, maxLength = maxLength, background = null) {
         val mark get() = Pair(textElement.markStartPosition, textElement.markEndPosition)
-        fun cursorDrawn() = Recorder().also { forceRender(Vec2f.EMPTY, it, null) }.quads.size
+        /** 1 when the cursor is drawn: the `_` glyph, or the 1 by 11 insert bar from a pixel above the text top. */
+        fun cursorDrawn(): Int {
+            val drawn = RecordingGuiConsumer().also { forceRender(Vec2f.EMPTY, it, null) }
+            val underscore = drawn.chars.any { it.end.y - it.start.y == CaretFontType.UNDERSCORE_HEIGHT }
+            val bar = drawn.quads.any { it.start == Vec2f(cursorOffset.x, cursorOffset.y - 1.0f) && it.end == Vec2f(cursorOffset.x + 1.0f, cursorOffset.y + 10.0f) }
+            return if (underscore || bar) 1 else 0
+        }
+
+        /** Whether the cursor is the `_`, at the end with room left. */
+        val appending get() = appendMode
     }
 
     private class Buttons(renderer: GUIRenderer) : Menu(renderer) {
@@ -261,6 +274,21 @@ class WidgetInputTest {
         box.tick()
         assertEquals(box.cursorDrawn(), 0)
         box.showCursor()
+        assertTrue(box.appending)
+        assertEquals(box.cursorDrawn(), 1)
+        box.hideCursor()
+        assertEquals(box.cursorDrawn(), 0)
+
+        box._pointer = 0
+        box.forceSilentApply()
+        box.showCursor()
+        assertFalse(box.appending)
+        assertEquals(box.cursorDrawn(), 1)
+        now += 300
+        box.tick()
+        assertEquals(box.cursorDrawn(), 0)
+        now += 300
+        box.tick()
         assertEquals(box.cursorDrawn(), 1)
         box.hideCursor()
         assertEquals(box.cursorDrawn(), 0)

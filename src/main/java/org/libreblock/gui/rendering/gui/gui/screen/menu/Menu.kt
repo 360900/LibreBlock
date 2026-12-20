@@ -187,8 +187,9 @@ abstract class Menu(
             }
         }
         
-        val (element, delta) = getAt(position) ?: run { if (action == MouseActions.PRESS) focused = null; return true }
-        if (action == MouseActions.PRESS) focused = element.takeIf { it.canFocus }
+        val press = action == MouseActions.PRESS && button == MouseButtons.LEFT
+        val (element, delta) = getAt(position) ?: run { if (press) focused = null; return true }
+        if (press) focused = element.takeIf { it.canFocus }
         element.onMouseAction(delta, button, action, count)
         
         // Track elements that start capturing mouse
@@ -289,8 +290,13 @@ abstract class Menu(
             screen.changeFocus(null)
             path = screen.nextFocusPath(event)
         }
-        val leaf = path?.leaf() as? MenuNode ?: return
+        val leaf = path?.leaf() as? MenuNode
+        if (leaf == null) {
+            if (event is FocusNavigationEvent.Arrow && focused?.dropsFocusOnArrowExit == true) focus(null)
+            return
+        }
         focus(leaf.element)
+        leaf.element.onFocusNavigation(event)
     }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {

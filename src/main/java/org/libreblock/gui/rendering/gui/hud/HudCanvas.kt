@@ -135,6 +135,13 @@ class HudCanvas(
 
     fun width(text: ChatComponent): Int = width(gui, text)
 
+    /** Draws [text] on one unbounded line as a scrolling label in the box ([left], [top]) to ([right], [bottom]), centred on [centre]; returns the width it was laid out with. */
+    fun label(text: ChatComponent, left: Int, right: Int, top: Int, bottom: Int, color: Int = WHITE, centre: Int = (left + right) / 2): Int {
+        val element = line(gui, text, properties(true, scale, color))
+        element.renderLabel(offset, left, right, top, bottom, consumer, options, centre)
+        return element.size.x.toInt()
+    }
+
     /** A text selection highlight over w by h at (x, y) (ui/widgets statement 57 step 10). */
     fun selection(x: Int, y: Int, width: Int, height: Int, invert: Boolean = true) {
         SelectionHighlight.render(gui.context.textures.whiteTexture, Vec2f(offset.x + x * scale, offset.y + y * scale), Vec2f(width * scale, height * scale), consumer, options, invert)
@@ -164,6 +171,9 @@ class HudCanvas(
             prefMaxSize = Vec2f(maxWidth, -1.0f)
             forceSilentApply()
         }
+
+        /** [text] laid out on one line at its natural width, also beyond the GUI width. */
+        fun line(gui: GUIRenderer, text: ChatComponent, properties: TextRenderProperties) = textElement(gui, text, properties.copy(allowNewLine = false, wordWrap = false)).apply { widen(Float.MAX_VALUE) }
 
         /** The natural width of [text], also beyond the GUI width. */
         fun width(gui: GUIRenderer, text: ChatComponent): Int {

@@ -40,6 +40,7 @@ import org.libreblock.gui.narrator.NarrationCollector
 import org.libreblock.gui.narrator.NarrationTriggers
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
+import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasElement
 import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
@@ -58,6 +59,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.gui.rendering.gui.widgets.InputType
 import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
 import org.libreblock.gui.rendering.gui.widgets.ScrollArea
 import org.libreblock.gui.rendering.reload.LoadingOverlayState
@@ -191,11 +193,12 @@ class DialogFlowTest {
         run { DialogScreens.clear(gui) }
         val widgets = open(
             "body" to mapOf("type" to "minecraft:item", "item" to mapOf("id" to "minecraft:stone", "count" to 5), "show_decorations" to 0.toByte()),
-            "inputs" to listOf(mapOf("type" to "minecraft:number_range", "key" to "n", "label" to "N", "start" to 0.0f, "end" to 10.0f)),
+            "inputs" to listOf(mapOf("type" to "minecraft:number_range", "key" to "n", "label" to mapOf("text" to "N", "color" to "#123456"), "start" to 0.0f, "end" to 10.0f)),
         )
         val raw = bodyOf<DialogItemElement>(widgets).single().let { field(it, "item").get(it) }
         assertTrue(!field(raw, "decorations").getBoolean(raw))
         assertEquals(bodyOf<SliderElement>(widgets).single().value, 0.5)
+        assertTrue(TextLayout.pieces(bodyOf<SliderElement>(widgets).single().textElement.chatComponent).any { it.message == "N" && it.color?.rgb == 0x123456 })
         run { DialogScreens.clear(gui) }
         val action = open("inputs" to listOf(mapOf("type" to "minecraft:text", "key" to "t", "label" to "Secret", "initial" to "hi")))
         val input = bodyOf<DialogEditBox>(action).single()
@@ -223,6 +226,10 @@ class DialogFlowTest {
         val screen = gui.gui.screens.first() as DialogScreen
         val layout = field(screen, "layout").get(screen) as DialogLogic.Layout
         assertTrue(layout.scrollable)
+        val positions = field(screen, "positions").get(screen) as Map<*, *>
+        assertEquals((positions[field(screen, "warning").get(screen)] as Vec2f).y, 7.0f)
+        assertEquals((positions[field(screen, "title").get(screen)] as Vec2f).y, 13.0f)
+        assertEquals((positions[screen.buttons.single()] as Vec2f).y, screen.size.y - 26.0f)
         field(screen, "scroll").setDouble(screen, 4.0)
         val recording = RecordingGuiConsumer()
         context.rendering.runOnRenderThread { screen.forceRender(Vec2f.EMPTY, recording, null) }
@@ -263,6 +270,45 @@ class DialogFlowTest {
         }
         assertDrawn("widget/text_field")
         assertDrawn("widget/text_field_highlighted", hover = true)
+    }
+
+    /** Under a pointer that does not move, the cached frames follow an input type change no event reports: a hovered box drawn highlighted in mouse mode is redrawn plain in keyboard mode. */
+    fun `dialog edit box frames follow input type changes under a still pointer`() = withPlay { context, gui, play ->
+        context.rendering.runOnRenderThread { DialogScreens.open(gui, dialog(play, "inputs" to listOf(mapOf("type" to "minecraft:text", "key" to "t", "label" to "L")))) }
+        awaitFrames(context, 1)
+        val box = bodyOf<DialogEditBox>(gui.gui.screens.first() as DialogScreen).single()
+        /** Whether the box draws the [path] sprite now. */
+        fun draws(path: String): Boolean {
+            var result = false
+            context.rendering.runOnRenderThread {
+                val sprite = ScreenSprites[gui, path]!!
+                val drawn = RecordingGuiConsumer().also { box.forceRender(Vec2f.EMPTY, it, null) }.quads.filter { it.texture === sprite.texture }
+                result = drawn.isNotEmpty() && drawn.all { it.uvStart.x >= sprite.uvStart.x - 1e-6f && it.uvStart.x <= sprite.uvEnd.x + 1e-6f && it.uvStart.y >= sprite.uvStart.y - 1e-6f && it.uvStart.y <= sprite.uvEnd.y + 1e-6f }
+            }
+            return result
+        }
+        /** How often the box's cached drawing was rebuilt, and whether it is current. */
+        fun cache(): Pair<Long, Boolean> {
+            var result = Pair(0L, false)
+            context.rendering.runOnRenderThread { result = Pair(box.cache.revision, box.cacheUpToDate) }
+            return result
+        }
+        fun settle() {
+            Thread.sleep(200)
+            awaitFrames(context, 2)
+        }
+
+        context.rendering.runOnRenderThread { gui.widgetInput.setType(InputType.MOUSE); box.onMouseEnter(Vec2f(1.0f, 1.0f), Vec2f(1.0f, 1.0f)) }
+        settle()
+        assertTrue(draws("widget/text_field_highlighted"), "hovered in mouse mode")
+        val hovered = cache()
+        assertTrue(hovered.second)
+
+        context.rendering.runOnRenderThread { gui.widgetInput.setType(InputType.KEYBOARD_ARROW) }
+        settle()
+        assertTrue(draws("widget/text_field"), "keyboard mode, pointer unmoved")
+        val keyboard = cache()
+        assertTrue(keyboard.second && keyboard.first > hovered.first, "the cached frame was rebuilt: $hovered -> $keyboard")
     }
 
     fun `dialog change page is unhandled and closes to the previous screen`() = withPlay { context, gui, play ->
