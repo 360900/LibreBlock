@@ -29,6 +29,7 @@ import org.libreblock.protocol.packets.registry.PacketType
 import org.libreblock.protocol.packets.s2c.S2CPacket
 import org.libreblock.protocol.packets.s2c.common.StoreCookieS2CP
 import org.libreblock.protocol.packets.s2c.common.TransferS2CP
+import org.libreblock.protocol.protocol.ProtocolStates
 
 class PacketReceiver(
     val network: ClientNetwork,
@@ -113,10 +114,19 @@ class PacketReceiver(
         }
     }
 
+    /**
+     * In play the packets wait for their turn behind the world packets off the receiving thread, so a running frame never holds up reading: later packets handled on arrival still run at once.
+     * A barrier, and any packet outside play, waits on the receiving thread instead, since later packets decode in the state it leaves.
+     */
     private fun handleInline(type: PacketType, packet: S2CPacket) {
         if (type.immediate) return tryHandle(type, packet)
-        if (!type.threadSafe && !type.arrival) world.drain()
-        val ticker = (session as? PlaySession)?.ticker ?: return tryHandle(type, packet)
+        val ticker = (session as? PlaySession)?.ticker
+        if (ticker != null && !type.barrier && network.connection.state == ProtocolStates.PLAY) {
+            world += { ticker.exclusive { tryHandle(type, packet) } }
+            return
+        }
+        if (!type.threadSafe) world.drain()
+        if (ticker == null) return tryHandle(type, packet)
         ticker.exclusive { tryHandle(type, packet) }
     }
 

@@ -35,8 +35,9 @@ class PacketType(
     val extra: PacketExtraHandler?,
     var factory: PacketFactory?,
     val world: Boolean = false,
-    val arrival: Boolean = false,
     val immediate: Boolean = false,
+    /** Changes how later packets decode or ends the connection: handled on the receiving thread once everything before it was applied. */
+    val barrier: Boolean = false,
 ) {
 
     fun create(data: ArbitraryByteArray, session: Session): Packet {

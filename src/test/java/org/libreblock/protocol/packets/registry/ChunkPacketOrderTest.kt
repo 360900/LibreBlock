@@ -39,6 +39,13 @@ class ChunkPacketOrderTest {
     fun `chunk packets are queued behind batch packets handled on arrival`() {
         val play = DefaultPackets.S2C[ProtocolStates.PLAY]!!
         for (name in listOf("level_chunk_with_light", "light_update", "forget_level_chunk", "chunks_biomes")) assertEquals(true, play[name]!!.world, name)
-        for (name in listOf("chunk_batch_start", "chunk_batch_finished")) assertEquals(true, play[name]!!.arrival, name)
+        for (name in listOf("chunk_batch_start", "chunk_batch_finished")) assertEquals(true, play[name]!!.immediate, name)
+    }
+
+    @Test
+    fun `packets that change decoding or end the connection wait on the receiving thread`() {
+        val play = DefaultPackets.S2C[ProtocolStates.PLAY]!!
+        for (name in listOf("login", "respawn", "start_configuration", "transfer", "disconnect")) assertEquals(true, play[name]!!.barrier, name)
+        for (name in listOf("set_time", "set_entity_data", "level_chunk_with_light", "store_cookie", "cookie_request")) assertEquals(false, play[name]!!.barrier, name)
     }
 }

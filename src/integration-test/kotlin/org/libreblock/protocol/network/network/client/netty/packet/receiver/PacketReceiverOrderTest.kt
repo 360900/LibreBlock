@@ -15,6 +15,7 @@
 package org.libreblock.protocol.network.network.client.netty.packet.receiver
 
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.network.client.netty.NettyClient
@@ -22,6 +23,9 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.setDeferred
 import org.libreblock.protocol.network.session.play.tick.DeferredPackets
+import org.libreblock.protocol.network.session.play.util.ChunkReceiver
+import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil
+import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkS2CP
 import org.libreblock.protocol.packets.c2s.C2SPacket
 import org.libreblock.protocol.packets.c2s.common.HeartbeatC2SP
 import org.libreblock.protocol.packets.registry.DefaultPackets
@@ -32,6 +36,7 @@ import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
@@ -64,6 +69,34 @@ class PacketReceiverOrderTest {
         })
     }
 
+    private fun PacketReceiver.delimiter() = receive(PlayPacketBundles.DELIMITER)
+
+    /** Waits until the ordered packets ran; they are applied off the receiving thread. */
+    private fun awaitEvents(count: Int) {
+        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (events.size < count && System.nanoTime() < end) Thread.sleep(1)
+    }
+
+    /** Receives [names] in order on one network thread while the frame holds the ticks; returns the events seen before the frame ends. */
+    private fun duringFrame(receiver: PacketReceiver, before: () -> Unit = {}, vararg names: String): List<String> {
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val frame = thread { session.ticker.exclusive { started.countDown(); release.await(10, TimeUnit.SECONDS); events += "ticks" } }
+        var network: Thread? = null
+        try {
+            assertTrue(started.await(10, TimeUnit.SECONDS))
+            before()
+            network = thread { for (name in names) receiver.receive(name) }
+            network.join(2_000)
+            assertFalse(network.isAlive, "the network thread waited for the frame")
+            return events.toList()
+        } finally {
+            release.countDown()
+            frame.join(10_000)
+            network?.join(10_000)
+        }
+    }
+
     fun `chunk batch packets are handled on arrival before earlier chunks are applied`() {
         val receiver = receiver()
         receiver.receive("chunk_batch_start")
@@ -73,6 +106,7 @@ class PacketReceiverOrderTest {
         receiver.receive("chunk_batch_finished")
         assertTrue("chunk 2" !in events, events.toString())
         receiver.receive("set_time")
+        awaitEvents(8)
         assertEquals(events.filter { it != "chunk_batch_finished" }, listOf("chunk_batch_start", "forget_level_chunk", "chunk 0", "chunk 1", "chunk 2", "light_update", "set_time"))
         assertTrue(events.indexOf("chunk_batch_finished") < events.indexOf("chunk 2"), events.toString())
     }
@@ -98,7 +132,92 @@ class PacketReceiverOrderTest {
         assertEquals(events, emptyList<String>())
         release.countDown()
         frame.join(); network.join()
+        awaitEvents(3)
         assertEquals(events, listOf("ticks", "set_entity_data", "update_attributes"))
+    }
+
+    fun `chunk batch packets do not wait for the ticks of a running frame`() {
+        val receiver = receiver()
+        assertEquals(duringFrame(receiver, names = arrayOf("chunk_batch_start", "chunk_batch_finished")), listOf("chunk_batch_start", "chunk_batch_finished"))
+    }
+
+    fun `chunk batch packets behind a packet waiting for the frame still run before the frame ends`() {
+        val receiver = receiver()
+        assertEquals(duringFrame(receiver, names = arrayOf("set_time", "chunk_batch_start", "set_entity_data", "chunk_batch_finished")), listOf("chunk_batch_start", "chunk_batch_finished"))
+        awaitEvents(5)
+        assertEquals(events, listOf("chunk_batch_start", "chunk_batch_finished", "ticks", "set_time", "set_entity_data"))
+    }
+
+    fun `chunk batch packets behind a bundled packet waiting for the frame still run before the frame ends`() {
+        val receiver = receiver()
+        val seen = duringFrame(receiver, before = { receiver.delimiter(); receiver.receive("set_time"); receiver.delimiter() }, names = arrayOf("chunk_batch_start", "chunk_batch_finished"))
+        assertEquals(seen, listOf("chunk_batch_start", "chunk_batch_finished"))
+        awaitEvents(4)
+        assertEquals(events, listOf("chunk_batch_start", "chunk_batch_finished", "ticks", "set_time"))
+    }
+
+    fun `a bundled batch start is timed at the closing delimiter, before a later finish`() {
+        val receiver = receiver()
+        val clock = longArrayOf(0L)
+        val chunks = ChunkReceiver(session) { clock[0] }
+        receiver.delimiter()
+        receiver.receive("set_time")
+        receiver.receive("chunk_batch_start") { events += "chunk_batch_start"; chunks.onBatchStart() }
+        clock[0] = 5_000_000L
+        receiver.delimiter()
+        clock[0] = 25_000_000L
+        receiver.receive("chunk_batch_finished") { events += "chunk_batch_finished"; chunks.onBatchDone(10) }
+        // Measured from the closing delimiter: 20 ms for 10 chunks, so 2 ms per chunk and the first estimate is kept.
+        assertEquals(chunks.averageNanosPerChunk, 2_000_000.0)
+        assertEquals(chunks.weight, 2)
+        awaitEvents(3)
+        assertEquals(events.toSet(), setOf("set_time", "chunk_batch_start", "chunk_batch_finished"))
+        assertTrue(events.indexOf("chunk_batch_start") < events.indexOf("chunk_batch_finished"), events.toString())
+    }
+
+    fun `chunk batch packets behind stalled chunk work still run before it ends`() {
+        val receiver = receiver()
+        val release = CountDownLatch(1)
+        receiver.receive("level_chunk_with_light") { release.await(10, TimeUnit.SECONDS); events += "chunk" }
+        try {
+            val network = thread { for (name in listOf("set_time", "chunk_batch_start", "chunk_batch_finished")) receiver.receive(name) }
+            network.join(2_000)
+            assertFalse(network.isAlive, "the network thread waited for the chunk")
+            assertEquals(events, listOf("chunk_batch_start", "chunk_batch_finished"))
+        } finally {
+            release.countDown()
+        }
+        awaitEvents(4)
+        assertEquals(events, listOf("chunk_batch_start", "chunk_batch_finished", "chunk", "set_time"))
+    }
+
+    fun `a respawn behind stalled chunk work is applied before the next chunk decodes`() {
+        val receiver = receiver()
+        val old = session.world.dimension
+        val next = DimensionProperties(minY = 0, height = 16)
+        val release = CountDownLatch(1)
+        receiver.receive("chunk_batch_start")
+        receiver.receive("level_chunk_with_light") { release.await(10, TimeUnit.SECONDS); events += "old chunk ${it.world.dimension === old}" }
+        var decoded: Any? = null
+        val network = thread {
+            receiver.receive("respawn") { it.world.dimension = next; events += "respawn" }
+            // The receiving thread decodes the next chunk only once the respawn ran.
+            val body = ChunkFormatTestUtil.concat(ChunkFormatTestUtil.int(0), ChunkFormatTestUtil.int(0), byteArrayOf(0), byteArrayOf(0), byteArrayOf(0), ByteArray(6))
+            decoded = ChunkS2CP::class.java.getDeclaredField("dimension").apply { isAccessible = true }.get(ChunkS2CP(ChunkFormatTestUtil.buffer(session, body)))
+            receiver.receive("level_chunk_with_light") { events += "new chunk ${it.world.dimension === next}" }
+            receiver.receive("chunk_batch_finished")
+        }
+        try {
+            network.join(200)
+            assertEquals(events, listOf("chunk_batch_start"))
+        } finally {
+            release.countDown()
+            network.join(10_000)
+        }
+        awaitEvents(5)
+        assertTrue(decoded === next, "the chunk decoded in the old dimension")
+        assertEquals(events.filter { it != "chunk_batch_finished" }, listOf("chunk_batch_start", "old chunk true", "respawn", "new chunk true"))
+        assertTrue(events.indexOf("chunk_batch_finished") > events.indexOf("respawn"), events.toString())
     }
 
     fun `keep alive replies at once while a world packet is queued and the ticks hold their lock`() {

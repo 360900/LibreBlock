@@ -26,7 +26,8 @@ class OrderedWriter {
         if (loop.inEventLoop()) drain(channel) else loop.execute { drain(channel) }
     }
 
-    private fun drain(channel: Channel) {
+    /** Writes what other threads queued but the event loop has not written yet; call it inside the event loop. */
+    fun drain(channel: Channel) {
         while (true) channel.write(queue.poll() ?: break)
         channel.flush()
     }

@@ -329,7 +329,7 @@ object DefaultPackets {
         ProtocolStates.PLAY to PacketRegistry(threadSafe = true).apply {
             registerPlay("custom_payload", { org.libreblock.protocol.packets.s2c.common.ChannelS2CP(it) }, threadSafe = false)
             registerPlay("keep_alive", ::HeartbeatS2CP, threadSafe = false, immediate = true)
-            registerPlay("disconnect", ::KickS2CP, threadSafe = false)
+            registerPlay("disconnect", ::KickS2CP, threadSafe = false, barrier = true)
             registerPlay("cookie_request", ::CookieRequestS2CP, threadSafe = false)
             registerPlay("ping", ::PingS2CP, threadSafe = false)
             registerPlay("resource_pack_pop", ::RemoveResourcepackS2CP)
@@ -346,8 +346,8 @@ object DefaultPackets {
             registerPlay("block_update", ::BlockS2CP, threadSafe = false)
             registerPlay("section_blocks_update", ::BlocksS2CP, threadSafe = false)
 
-            registerPlay("chunk_batch_finished", ::ChunkBatchDoneS2CP, threadSafe = false, arrival = true)
-            registerPlay("chunk_batch_start", ::ChunkBatchStartS2CP, threadSafe = false, arrival = true)
+            registerPlay("chunk_batch_finished", ::ChunkBatchDoneS2CP, threadSafe = false, immediate = true)
+            registerPlay("chunk_batch_start", ::ChunkBatchStartS2CP, threadSafe = false, immediate = true)
             registerPlay("chunks_biomes", ::ChunkBiomeS2CP, threadSafe = false, world = true)
             registerPlay("set_chunk_cache_center", ::ChunkCenterS2CP, threadSafe = false)
             registerPlay("light_update", ::ChunkLightS2CP, threadSafe = false, world = true)
@@ -416,7 +416,7 @@ object DefaultPackets {
             registerPlay("store_cookie", ::StoreCookieS2CP, threadSafe = false)
             registerPlay("swing_animation", ::SwingAnimationS2CP)
             registerPlay("test_instance_block_status", ::TestInstanceBlockStatusS2CP)
-            registerPlay("transfer", ::TransferS2CP, threadSafe = false)
+            registerPlay("transfer", ::TransferS2CP, threadSafe = false, barrier = true)
             registerPlay("custom_report_details", ::CustomReportDetailsS2CP, threadSafe = false)
             registerPlay("server_links", ::ServerLinksS2CP, threadSafe = false)
             registerPlay("waypoint", ::WaypointS2CP)
@@ -491,12 +491,12 @@ object DefaultPackets {
 
             registerPlay("bundle_delimiter", ::BundleS2CP, threadSafe = false)
             registerPlay("game_event", ::GameEventS2CP, threadSafe = false)
-            registerPlay("login", ::InitializeS2CP, threadSafe = false, extra = PacketExtraHandler.Disconnect)
+            registerPlay("login", ::InitializeS2CP, threadSafe = false, extra = PacketExtraHandler.Disconnect, barrier = true)
             registerPlay("tag_query", ::NbtResponseS2CP)
             registerPlay("server_data", ::PlayStatusS2CP)
             registerPlay("pong_response", { org.libreblock.protocol.packets.s2c.play.PongS2CP(it) })
-            registerPlay("start_configuration", ::ReconfigureS2CP, threadSafe = false)
-            registerPlay("respawn", ::RespawnS2CP, threadSafe = false, extra = PacketExtraHandler.Disconnect)
+            registerPlay("start_configuration", ::ReconfigureS2CP, threadSafe = false, barrier = true)
+            registerPlay("respawn", ::RespawnS2CP, threadSafe = false, extra = PacketExtraHandler.Disconnect, barrier = true)
             registerPlay("award_stats", ::StatisticsS2CP)
 
         },

@@ -19,7 +19,7 @@ import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
-/** Applies world packets in packet order off the receiving thread. */
+/** Applies world packets, and in play the other ordered packets, in packet order off the receiving thread. */
 class WorldPacketQueue {
     private val tasks = ArrayDeque<() -> Unit>()
     private val lock = ReentrantLock()

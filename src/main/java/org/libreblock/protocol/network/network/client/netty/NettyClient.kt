@@ -193,7 +193,11 @@ class NettyClient(
         val channel = channel ?: return disconnect()
         catchAll { channel.config().isAutoRead = false }
         val loop = channel.eventLoop()
-        if (loop.inEventLoop()) return disconnect()
+        if (loop.inEventLoop()) {
+            // Replies other threads queued before the transfer still leave in this phase.
+            writer.drain(channel)
+            return disconnect()
+        }
         // Behind the writes other threads queued, so those are still encoded in this phase; closed before the caller goes on.
         try {
             loop.submit(Runnable { disconnect() }).syncUninterruptibly()

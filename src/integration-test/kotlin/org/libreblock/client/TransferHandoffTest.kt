@@ -175,6 +175,29 @@ class TransferHandoffTest {
         }
     }
 
+    fun `the last chunk batch reply leaves in play before the reconfiguration acknowledgement and the estimate starts over after it`() {
+        LibreBlockSIT.setup()
+        FakeServer().use { source ->
+            val session = live(source)
+            session.network.state = ProtocolStates.CONFIGURATION
+            source.send(FINISH_CONFIGURATION)
+            assertEquals(source.next(session).id, FINISH_ACKNOWLEDGED)
+
+            // Far more chunks than the time taken allows: the sample is clamped to a third of 2 ms, so 7 ms over 4/3 ms.
+            source.send(CHUNK_BATCH_START)
+            source.send(CHUNK_BATCH_FINISHED) { writeVarInt(100_000) }
+            source.send(START_CONFIGURATION)
+            assertEquals(source.next(session).let { it.id to it.body.toList() }, CHUNK_BATCH_RECEIVED to listOf<Byte>(0x40, 0xA8.toByte(), 0, 0))
+            assertEquals(source.next(session).id, CONFIGURATION_ACKNOWLEDGED)
+
+            source.send(FINISH_CONFIGURATION)
+            assertEquals(source.next(session).id, FINISH_ACKNOWLEDGED)
+            source.send(CHUNK_BATCH_FINISHED) { writeVarInt(0) }
+            assertEquals(source.next(session).let { it.id to it.body.toList() }, CHUNK_BATCH_RECEIVED to listOf<Byte>(0x40, 0x60, 0, 0))
+            session.terminate()
+        }
+    }
+
     fun `resuming held packets while more arrive keeps them in order and replies in the right phase`() {
         LibreBlockSIT.setup()
         FakeServer().use { source ->
@@ -707,6 +730,9 @@ class TransferHandoffTest {
         const val KICK = 33
         const val START_CONFIGURATION = 121
         const val CONFIGURATION_ACKNOWLEDGED = 16
+        const val CHUNK_BATCH_FINISHED = 12
+        const val CHUNK_BATCH_START = 13
+        const val CHUNK_BATCH_RECEIVED = 11
         const val PLAY_PACK_STATUS = 50
         const val CONFIGURATION_PACK_STATUS = 6
     }
