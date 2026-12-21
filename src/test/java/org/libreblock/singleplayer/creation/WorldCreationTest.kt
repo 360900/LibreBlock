@@ -429,4 +429,30 @@ class WorldCreationTest {
         assertEquals(listOf("minecraft:vanilla", "minecraft:trade_rebalance"), state.world("Features").creation!!.features)
         assertEquals(listOf("minecraft:vanilla"), creation().world("Vanilla").creation!!.features)
     }
+
+    @Test
+    fun `a flat re-create keeps the structure sets in every saved form`() {
+        fun recreated(sets: Any?): Map<String, Any?> {
+            val settings = mapOf("layers" to emptyList<Any>()) + if (sets == null) emptyMap() else mapOf("structure_overrides" to sets)
+            return creation(recreation(generator = mapOf("type" to "minecraft:flat", "settings" to settings))).flatSettings().data()
+        }
+        assertEquals(listOf("mypack:towers", "minecraft:villages"), recreated(listOf("mypack:towers", "minecraft:villages"))["structure_overrides"])
+        assertEquals(listOf("minecraft:villages"), recreated("minecraft:villages")["structure_overrides"])
+        assertEquals("#mypack:towers", recreated("#mypack:towers")["structure_overrides"])
+        assertEquals(emptyList<String>(), recreated(emptyList<String>())["structure_overrides"])
+        assertFalse("structure_overrides" in recreated(null))
+    }
+
+    @Test
+    fun `superflat uses the loaded flat preset`() {
+        val state = creation()
+        val opened = FlatSettings(mutableListOf(FlatLayer(minecraft("stone"), 3)))
+        state.loaded(WorldCreation.Types.DEFAULT, opened)
+        state.selectWorldType(FLAT)
+        assertSame(opened, state.flatSettings())
+        val reloaded = FlatSettings(mutableListOf(FlatLayer(minecraft("dirt"), 3)))
+        state.reloaded(WorldCreation.DEFAULT_CONFIGURATION, flat = reloaded)
+        state.selectWorldType(FLAT)
+        assertSame(reloaded, state.flatSettings())
+    }
 }

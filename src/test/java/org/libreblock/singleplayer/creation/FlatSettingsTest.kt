@@ -95,4 +95,11 @@ class FlatSettingsTest {
         assertEquals(true, json["lakes"])
         assertEquals(listOf("minecraft:villages", "minecraft:mineshafts", "minecraft:pillager_outposts", "minecraft:ruined_portals", "minecraft:strongholds"), json["structure_overrides"])
     }
+
+    @Test
+    fun `blocks of disabled features do not parse`() {
+        assertTrue(FlatSettings.block(minecraft("stone")))
+        assertFalse(FlatSettings.block(minecraft("stone"), setOf(minecraft("trade_rebalance"))))
+        assertFalse(FlatSettings.block(minecraft("nope")))
+    }
 }

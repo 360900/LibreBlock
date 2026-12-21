@@ -29,7 +29,6 @@ import org.libreblock.gui.rendering.models.item.ItemModelPrototype
 import org.libreblock.gui.rendering.models.item.ItemModels
 import org.libreblock.gui.rendering.models.item.ItemRender
 import org.libreblock.gui.rendering.models.item.special.ItemDefinitionNode
-import org.libreblock.gui.rendering.models.item.special.SpecialItemModels
 import org.libreblock.gui.rendering.models.item.special.SpecialItemRender
 import org.libreblock.gui.rendering.models.loader.ModelFixer.fixPrefix
 import org.libreblock.gui.rendering.models.loader.ModelLoader.Companion.model
@@ -89,9 +88,10 @@ class ItemLoader(private val loader: ModelLoader) {
                 if (id.path.startsWith("entity/")) loader.context.textures.static.sprite(type, id, file = id.texture())
             }
         }
-        for (texture in SpecialModel.TEXTURES) registerSpecial(texture)
+        val models = ItemModels(loader.context)
+        for (texture in SpecialModel.TEXTURES) models.registerSpecial(texture)
         loader.context.glint.register()
-        val models = ItemModels(loader.context).apply { load(assets, session.registries) }
+        models.load(assets, session.registries)
         val tints = HashMap<ResourceLocation, List<ItemTintSource>>()
         val renders = HashMap<Item, ItemRender>()
         for (item in session.registries.item) {
@@ -115,26 +115,8 @@ class ItemLoader(private val loader: ModelLoader) {
         }
         val specials = node.all()
         if (specials.isEmpty()) return null
-        for (special in specials) {
-            for (texture in SpecialItemModels.textures(special.type, special.data)) registerSpecial(texture)
-        }
         val display = specials.firstNotNullOfOrNull { special -> special.base?.let { loadItem(it) }?.display }
         return SpecialItemRender(node, display, loader.context, registries)
-    }
-
-    private fun registerSpecial(texture: ResourceLocation) {
-        val static = loader.context.textures.static
-        val id = if (texture.path.startsWith("textures/") && texture.path.endsWith(".png")) {
-            ResourceLocation(texture.namespace, texture.path.removePrefix("textures/").removeSuffix(".png"))
-        } else {
-            null
-        }
-        val type = id?.let { loader.context.textures.atlases?.spriteAtlas(it) }
-        if (id != null && type != null) {
-            static.sprite(type, id, file = texture)
-        } else {
-            static.create(texture)
-        }
     }
 
     fun bake(latch: AbstractLatch?) {

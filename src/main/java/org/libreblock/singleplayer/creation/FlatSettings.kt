@@ -15,6 +15,7 @@ package org.libreblock.singleplayer.creation
 
 import org.libreblock.data.builtin.BlockStateTable
 import org.libreblock.data.builtin.CorePackTable
+import org.libreblock.data.registries.FeatureFlags
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.util.json.Jackson
@@ -23,11 +24,14 @@ import kotlin.math.min
 
 data class FlatLayer(val block: ResourceLocation, val height: Int)
 
-/** A superflat generator (spec ui/world-create statements 34 and 43 to 46); [layers] are bottom to top and edited in place (statement 39). */
+/**
+ * A superflat generator; [layers] are bottom to top and edited in place.
+ * [structureSets] holds structure set ids or one `#` tag, null when the settings name none.
+ */
 class FlatSettings(
     val layers: MutableList<FlatLayer>,
     var biome: ResourceLocation = PLAINS,
-    val structureSets: List<String> = emptyList(),
+    val structureSets: List<String>? = emptyList(),
     val features: Boolean = false,
     val lakes: Boolean = false,
 ) {
@@ -38,13 +42,15 @@ class FlatSettings(
     fun write() = layers.joinToString(",") { if (it.height == 1) it.block.toString() else "${it.height}*${it.block}" } + ";" + biome
 
     /** The flat generator settings data of a world dimension. */
-    fun data(): Map<String, Any?> = linkedMapOf(
+    fun data(): Map<String, Any?> = linkedMapOf<String, Any?>(
         "layers" to layers.map { linkedMapOf("block" to it.block.toString(), "height" to it.height) },
         "biome" to biome.toString(),
         "features" to features,
         "lakes" to lakes,
-        "structure_overrides" to structureSets.map { minecraft(it).toString() },
-    )
+    ).apply {
+        val sets = structureSets?.map(::structureSet) ?: return@apply
+        this["structure_overrides"] = sets.singleOrNull()?.takeIf { it.startsWith('#') } ?: sets
+    }
 
     /** The `generator-settings` JSON of the dedicated server for a flat world. */
     fun json(): String = Jackson.MAPPER.writeValueAsString(data())
@@ -58,6 +64,7 @@ class FlatSettings(
     companion object {
         const val MAX_HEIGHT = 4064
         val PLAINS = minecraft("plains")
+        private val BLOCK = minecraft("block")
         private val IDENTIFIER = Regex("(?:([a-z0-9_.-]*):)?([a-z0-9_./-]*)")
 
         /** Statement 34. */
@@ -68,12 +75,16 @@ class FlatSettings(
             return ResourceLocation(match.groupValues[1].ifEmpty { "minecraft" }, match.groupValues[2])
         }
 
-        fun block(id: ResourceLocation) = BlockStateTable[id] != null
+        /** Whether the block exists and is enabled by [features]. */
+        fun block(id: ResourceLocation, features: Set<ResourceLocation> = setOf(FeatureFlags.VANILLA)) = BlockStateTable[id] != null && FeatureFlags.visible(BLOCK, id, features)
+
+        /** The full id of a structure set or `#` tag. */
+        fun structureSet(id: String) = if (id.startsWith('#')) "#${ResourceLocation.of(id.substring(1))}" else ResourceLocation.of(id).toString()
 
         val biomes: List<ResourceLocation> by lazy { CorePackTable.entries("worldgen/biome").keys.map { minecraft(it) } }
 
         /** Statement 46; [blocks] tells whether a block exists and is enabled, [biomes] whether a biome exists. */
-        fun parse(text: String, base: FlatSettings, blocks: (ResourceLocation) -> Boolean = ::block, biomes: (ResourceLocation) -> Boolean = { it in this.biomes }): FlatSettings {
+        fun parse(text: String, base: FlatSettings, blocks: (ResourceLocation) -> Boolean = { block(it) }, biomes: (ResourceLocation) -> Boolean = { it in this.biomes }): FlatSettings {
             val parts = text.split(';')
             val layers = layers(parts[0], blocks) ?: return default()
             if (layers.isEmpty()) return default()

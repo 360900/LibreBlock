@@ -57,7 +57,7 @@ class CreationPacks(val folder: Path?, detector: PackDetector? = null) {
     private fun automatic(id: String) = repository[id]?.source != PackSource.FEATURE
 
     /** Statement 59: the new configuration from a new enabled list, features unchanged. */
-    fun select(enabled: List<String>, current: DataConfiguration) = DataConfiguration(enabled, ids.filter { it !in enabled }, current.features)
+    fun select(enabled: List<String>, current: DataConfiguration) = DataConfiguration(enabled.filter { it in repository.available }, ids.filter { it !in enabled }, current.features)
 
     /** Statement 52: the feature packs in id order. */
     val featurePacks: List<Pack> get() = repository.available.values.filter { it.source == PackSource.FEATURE }
@@ -91,13 +91,20 @@ class CreationPacks(val folder: Path?, detector: PackDetector? = null) {
 
     /**
      * Whether the enabled packs load. The entries of their data-driven registries must be readable JSON and their dimensions must have a generator;
-     * entries are not checked against their registry's format. [biome] is the fixed biome of the current overworld.
+     * entries are not checked against their registry's format. [biome] is the only biome of the current overworld and [structureSets] are those it names.
      */
-    fun valid(enabled: List<String>, biome: ResourceLocation? = null): Boolean {
+    fun valid(enabled: List<String>, biome: ResourceLocation? = null, structureSets: List<String> = emptyList()): Boolean {
         val entries = HashMap<String, Boolean>()
+        val sets = HashSet<String>()
         for (pack in folderPacks(enabled)) {
-            scanPack(pack) { name, bytes -> if (registryEntry(name)) entries[name] = validEntry(name, bytes) } ?: return false
+            scanPack(pack) { name, bytes ->
+                if (registryEntry(name)) entries[name] = validEntry(name, bytes)
+                entryId(name, STRUCTURE_SETS)?.let { sets += it.toString() }
+                entryId(name, "tags/$STRUCTURE_SETS")?.let { sets += "#$it" }
+            } ?: return false
         }
+        // the vanilla structure sets are not listed, any id of their namespace passes
+        if (structureSets.map(FlatSettings::structureSet).any { it !in sets && !(vanilla(enabled) && it.removePrefix("#").startsWith("minecraft:")) }) return false
         if (false in entries.values) return false
         if (!vanilla(enabled) && entries.keys.none { entryId(it, PRESETS) != null }) return false
         val biomes = biomes(enabled)
@@ -114,17 +121,49 @@ class CreationPacks(val folder: Path?, detector: PackDetector? = null) {
             tags[EXTENDED_TAG] = listOf(TagEntry(NORMAL_TAG, tag = true), TagEntry(WorldCreation.DEBUG))
         }
         val added = HashSet<ResourceLocation>()
-        for (pack in folderPacks(enabled)) {
-            scanPack(pack) { name, bytes ->
-                entryId(name, PRESETS)?.let { added += it }
-                val tag = entryId(name, "tags/$PRESETS") ?: return@scanPack
-                val (replace, entries) = tagFile(bytes) ?: return@scanPack
-                tags[tag] = if (replace) entries else tags[tag].orEmpty() + entries
-            }
-        }
+        scanRegistry(enabled, PRESETS, tags) { id, _ -> added += id }
         presets += added.sortedBy { it.toString() }
         val normal = resolve(NORMAL_TAG, tags, presets).orEmpty().ifEmpty { presets }.toList()
         return WorldCreation.Types(normal, resolve(EXTENDED_TAG, tags, presets).orEmpty().ifEmpty { normal }.toList())
+    }
+
+    /** The superflat presets of the enabled packs in the order of the tag `visible`. */
+    fun flatPresets(enabled: List<String>): List<FlatSettings.Preset> {
+        val presets = LinkedHashMap<ResourceLocation, FlatSettings.Preset>()
+        val tags = HashMap<ResourceLocation, List<TagEntry>>()
+        if (vanilla(enabled)) {
+            FlatSettings.PRESETS.associateByTo(presets) { it.id }
+            tags[VISIBLE_TAG] = presets.keys.map { TagEntry(it) }
+        }
+        scanRegistry(enabled, FLAT_PRESETS, tags) { id, bytes ->
+            val preset = json(bytes) ?: return@scanRegistry
+            val display = FlatSettings.identifier(preset["display"] as? String ?: return@scanRegistry) ?: return@scanRegistry
+            presets[id] = FlatSettings.Preset(id, display, WorldCreation.flat(preset["settings"] as? Map<*, *>))
+        }
+        return resolve(VISIBLE_TAG, tags, presets.keys).orEmpty().map { presets.getValue(it) }
+    }
+
+    /** The settings of the world preset `flat`, a pack's own in place of the vanilla one. */
+    fun flat(enabled: List<String>): FlatSettings {
+        var flat = FlatSettings.default()
+        for (pack in folderPacks(enabled)) scanPack(pack) { name, bytes ->
+            if (entryId(name, PRESETS) != WorldCreation.FLAT) return@scanPack
+            val overworld = (json(bytes)?.get("dimensions") as? Map<*, *>)?.get(WorldCreation.OVERWORLD) as? Map<*, *>
+            flat = WorldCreation.flat((overworld?.get("generator") as? Map<*, *>)?.get("settings") as? Map<*, *>)
+        }
+        return flat
+    }
+
+    fun data(enabled: List<String>) = Data(worldTypes(enabled), biomes(enabled), flatPresets(enabled), flat(enabled))
+
+    /** Passes the entries of [registry] in the enabled folder packs to [entry] and adds its tags to [tags]. */
+    private fun scanRegistry(enabled: List<String>, registry: String, tags: MutableMap<ResourceLocation, List<TagEntry>>, entry: (ResourceLocation, () -> ByteArray) -> Unit) {
+        for (pack in folderPacks(enabled)) scanPack(pack) { name, bytes ->
+            entryId(name, registry)?.let { entry(it, bytes) }
+            val tag = entryId(name, "tags/$registry") ?: return@scanPack
+            val (replace, entries) = tagFile(bytes) ?: return@scanPack
+            tags[tag] = if (replace) entries else tags[tag].orEmpty() + entries
+        }
     }
 
     /** The dimension definitions of the enabled packs, later packs overriding earlier ones. */
@@ -151,13 +190,24 @@ class CreationPacks(val folder: Path?, detector: PackDetector? = null) {
         }
     }
 
+    /** The world generation data the screens offer. */
+    class Data(
+        val types: WorldCreation.Types = WorldCreation.Types.DEFAULT,
+        val biomes: List<ResourceLocation> = FlatSettings.biomes,
+        val flatPresets: List<FlatSettings.Preset> = FlatSettings.PRESETS,
+        val flat: FlatSettings = FlatSettings.default(),
+    )
+
     private class TagEntry(val id: ResourceLocation, val tag: Boolean = false, val required: Boolean = true)
 
     companion object {
         private const val PRESETS = "worldgen/world_preset"
+        private const val FLAT_PRESETS = "worldgen/flat_level_generator_preset"
+        private const val STRUCTURE_SETS = "worldgen/structure_set"
         private const val DIMENSIONS = "dimension"
         private val NORMAL_TAG = minecraft("normal")
         private val EXTENDED_TAG = minecraft("extended")
+        private val VISIBLE_TAG = minecraft("visible")
         private val REGISTRIES = SyncedRegistries.IDS.map { it.path }.toSet() + setOf("dimension", "dimension_type")
 
         private fun builtIn(id: String, title: Any, description: Any, source: PackSource, position: PackPosition, feature: ResourceLocation) =
@@ -205,6 +255,12 @@ class CreationPacks(val folder: Path?, detector: PackDetector? = null) {
             val parts = file.split('/', limit = 3)
             if (parts.size < 3 || parts[0] != "data" || !parts[2].startsWith("$registry/") || !file.endsWith(".json")) return null
             return FlatSettings.identifier("${parts[1]}:${parts[2].removePrefix("$registry/").removeSuffix(".json")}")
+        }
+
+        private fun json(bytes: () -> ByteArray): Map<*, *>? = try {
+            Jackson.STRICT.readValue(bytes(), Any::class.java) as? Map<*, *>
+        } catch (_: Exception) {
+            null
         }
 
         private fun validEntry(file: String, bytes: () -> ByteArray) = try {

@@ -29,6 +29,7 @@ import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.models.block.BlockModel
 import org.libreblock.gui.rendering.models.block.element.face.FaceUV
 import org.libreblock.gui.rendering.models.block.state.apply.SingleBlockStateApply
+import org.libreblock.gui.rendering.models.item.special.SpecialItemModels
 import org.libreblock.gui.rendering.models.loader.ModelLoader.Companion.model
 import org.libreblock.gui.rendering.models.block.element.FaceBaker
 import org.libreblock.gui.rendering.models.raw.light.GUILights
@@ -39,11 +40,15 @@ import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.util.concurrent.ConcurrentHashMap
 
 
 /** The loaded item model definitions and the client side of their resolution. */
 class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
-    private val definitions: MutableMap<ResourceLocation, ItemDefinition> = HashMap()
+    /** Drawing reads it while more items load. */
+    private val definitions: MutableMap<ResourceLocation, ItemDefinition> = ConcurrentHashMap()
+    /** Loaded, but not baked yet. */
+    private val pending: MutableList<ItemDefinition> = ArrayList()
     private val models: MutableMap<ResourceLocation, Unbaked?> = HashMap()
     override var missing = BakedItemModel(emptyList(), null, GUILights.SIDE, null)
         private set
@@ -55,6 +60,11 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
     fun load(assets: AssetsManager, registries: Registries) {
         val ids = registries.item.mapTo(linkedSetOf()) { it.identifier }
         for (path in assets.listAssets("items/", ".json")) ids += ResourceLocation(path.namespace, path.path.removePrefix("items/").removeSuffix(".json"))
+        load(assets, ids)
+    }
+
+    /** Loads the definitions of [ids] besides those already loaded; the next [bake] bakes only them. */
+    fun load(assets: AssetsManager, ids: Collection<ResourceLocation>) {
         for (id in ids) {
             val data = assets.getOrNull(ResourceLocation(id.namespace, "items/${id.path}.json"))?.readJsonObject() ?: continue
             val definition = try {
@@ -64,6 +74,7 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
                 continue
             }
             definitions[id] = definition
+            pending += definition
             collect(definition.model, assets)
         }
     }
@@ -71,10 +82,29 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
     private fun collect(node: ItemModelNode, assets: AssetsManager) {
         when (node) {
             is ItemModelNode.Model -> models.getOrPut(node.model) { unbaked(node.model, assets) }
-            is ItemModelNode.Special -> models.getOrPut(node.base) { unbaked(node.base, assets) }
+            is ItemModelNode.Special -> {
+                models.getOrPut(node.base) { unbaked(node.base, assets) }
+                for (texture in SpecialItemModels.textures(node.type.path, node.data)) registerSpecial(texture)
+            }
             else -> Unit
         }
         for (child in node.children()) collect(child, assets)
+    }
+
+    /** Registers the special model texture file [texture], as a sprite if an atlas has it. */
+    internal fun registerSpecial(texture: ResourceLocation) {
+        val static = context.textures.static
+        val id = if (texture.path.startsWith("textures/") && texture.path.endsWith(".png")) {
+            ResourceLocation(texture.namespace, texture.path.removePrefix("textures/").removeSuffix(".png"))
+        } else {
+            null
+        }
+        val type = id?.let { context.textures.atlases?.spriteAtlas(it) }
+        if (id != null && type != null) {
+            static.sprite(type, id, file = texture)
+        } else {
+            static.create(texture)
+        }
     }
 
     private fun unbaked(id: ResourceLocation, assets: AssetsManager): Unbaked? {
@@ -102,7 +132,8 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
     fun bake() {
         missing = bakeMissing()
         val baked = HashMap<ResourceLocation, BakedItemModel?>()
-        for (definition in definitions.values) definition.bake { baked.getOrPut(it) { bake(it) } }
+        for (definition in pending) definition.bake { baked.getOrPut(it) { bake(it) } }
+        pending.clear()
         models.clear()
     }
 
@@ -172,6 +203,7 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
 
     fun clear() {
         definitions.clear()
+        pending.clear()
         models.clear()
     }
 

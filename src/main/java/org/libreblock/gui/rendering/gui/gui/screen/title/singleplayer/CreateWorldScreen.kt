@@ -50,7 +50,6 @@ import org.libreblock.singleplayer.WorldRecreation
 import org.libreblock.singleplayer.WorldStore
 import org.libreblock.singleplayer.creation.CreationPacks
 import org.libreblock.singleplayer.creation.CreationFiles
-import org.libreblock.singleplayer.creation.FlatSettings
 import org.libreblock.singleplayer.creation.WorldCreation
 import org.libreblock.singleplayer.creation.WorldFolder
 import java.io.IOException
@@ -74,7 +73,7 @@ class CreateWorldScreen(
     var packFolder: Path? = recreation?.dataPacks
         private set
     private var packs: CreationPacks? = null
-    private var biomes = FlatSettings.biomes
+    private var data = CreationPacks.Data()
     var proposal = ""
         private set
     var tab = Tab.GAME
@@ -167,8 +166,8 @@ class CreateWorldScreen(
     /** Statement 22. */
     private fun customize() {
         when (state.worldType) {
-            WorldCreation.FLAT -> push(FlatWorldScreen(guiRenderer, state.flatSettings(), biomes) { state.overworld = WorldCreation.Overworld.Flat(it); refresh() })
-            WorldCreation.SINGLE_BIOME -> push(SingleBiomeScreen(guiRenderer, state.biome(), biomes) { state.overworld = WorldCreation.Overworld.Fixed(it); refresh() })
+            WorldCreation.FLAT -> push(FlatWorldScreen(guiRenderer, state.flatSettings(), data.biomes, data.flatPresets, state.configuration.features) { state.overworld = WorldCreation.Overworld.Flat(it); refresh() })
+            WorldCreation.SINGLE_BIOME -> push(SingleBiomeScreen(guiRenderer, state.biome(), data.biomes) { state.overworld = WorldCreation.Overworld.Fixed(it); refresh() })
         }
     }
 
@@ -203,7 +202,7 @@ class CreateWorldScreen(
     fun apply(enabled: List<String>, confirm: Boolean, reopen: (List<String>) -> Unit) {
         val packs = packs ?: return
         val selection = packs.select(enabled, state.configuration)
-        if (enabled == state.configuration.enabled) {
+        if (selection.enabled == state.configuration.enabled) {
             state.configuration = state.configuration.copy(disabled = selection.disabled)
             return
         }
@@ -226,14 +225,14 @@ class CreateWorldScreen(
         }
     }
 
-    /** Reads the world types and biomes of the packs a recreated world starts with. */
+    /** Reads the world generation data of the packs a recreated world starts with. */
     private fun load() {
         val packs = packs() ?: return
         val enabled = state.configuration.enabled
-        background({ Pair(packs.worldTypes(enabled), packs.biomes(enabled)) }) { (types, biomes) ->
+        background({ packs.data(enabled) }) { data ->
             if (state.configuration.enabled != enabled) return@background
-            this.biomes = biomes
-            state.loaded(types)
+            this.data = data
+            state.loaded(data.types, data.flat)
         }
     }
 
@@ -242,13 +241,14 @@ class CreateWorldScreen(
         val message = WorldMessageScreen(guiRenderer, tr("dataPack.validation.working"))
         push(message)
         val configuration = packs.reload(selection)
-        val biome = (state.overworld as? WorldCreation.Overworld.Fixed)?.biome
+        val flat = (state.overworld as? WorldCreation.Overworld.Flat)?.settings
+        val biome = flat?.biome ?: (state.overworld as? WorldCreation.Overworld.Fixed)?.biome
         val enabled = configuration.enabled
-        background({ if (packs.valid(enabled, biome)) Pair(packs.worldTypes(enabled), packs.biomes(enabled)) else null }) { result ->
+        background({ if (packs.valid(enabled, biome, flat?.structureSets.orEmpty())) packs.data(enabled) else null }) { result ->
             message.close()
             if (result == null) return@background validationFailed(reopen)
-            biomes = result.second
-            state.reloaded(configuration, result.first)
+            data = result
+            state.reloaded(configuration, result.types, result.flat)
             refresh()
         }
     }

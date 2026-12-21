@@ -16,6 +16,7 @@ package org.libreblock.client
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.LibreBlockSIT
+import org.libreblock.assets.MemoryAssetsManager
 import org.libreblock.assets.pack.FormatRange
 import org.libreblock.assets.pack.Pack
 import org.libreblock.assets.pack.PackDetector
@@ -63,6 +64,7 @@ import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
+import org.libreblock.gui.rendering.textures.TextureTestUtil
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.singleplayer.SingleplayerProfileManager
 import org.libreblock.singleplayer.SingleplayerWorld
@@ -542,6 +544,149 @@ class CreateWorldScreenTest {
         assertEquals(tips().single().widget!!.let { Pair(it.x, it.y) }, Pair(58, 35))
         fire { screen.worldType.onSubmit() }
         assertEquals(tips().size, 0)
+    }
+
+    fun `switching the tab hides the tooltip of a removed widget`() = run {
+        val screen = open(CreateWorldScreen(gui, store))
+        fun tips() = gui.popper.shown.filter { !it.dead }
+        fire {
+            gui.widgetInput.setType(InputType.MOUSE)
+            gui.onMouseMove(Vec2f(240, 10))
+            gui.onMouseMove(Vec2f(240, 170))
+        }
+        assertEquals(tips().size, 1)
+        fire { screen.selectTab(CreateWorldScreen.Tab.MORE, true) }
+        assertEquals(tips().size, 0)
+    }
+
+    private fun itemCells(screen: Screen): Set<Pair<Int, Int>> {
+        val cells = HashSet<Pair<Int, Int>>()
+        val recorder = object : GuiVertexConsumer by RecordingGuiConsumer() {
+            override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?, glintUV: FloatArray?) {
+                val left = positions.filterIndexed { index, _ -> index % 2 == 0 }.min()
+                val top = positions.filterIndexed { index, _ -> index % 2 == 1 }.min()
+                cells += Pair(left.toInt(), top.toInt())
+            }
+        }
+        fire { screen.forceRender(Vec2f.EMPTY, recorder, null) }
+        return cells
+    }
+
+    fun `superflat layers and presets show their items`() = run {
+        val settings = FlatSettings.parse("minecraft:air,minecraft:redstone_wire,minecraft:stone", FlatSettings.default())
+        val flat = open(FlatWorldScreen(gui, settings) {})
+        awaitFrames(3)
+        val shown = flat.list.cache.data.size
+        fire { flat.list.cacheUpToDate = false }
+        awaitFrames(3)
+        assertEquals(flat.list.cache.data.size, shown)
+        val cells = itemCells(flat)
+        assertTrue(cells.any { (x, y) -> x in 107..122 && y in 52..67 }, cells.toString())
+        assertTrue(cells.any { (x, y) -> x in 107..122 && y in 76..91 }, cells.toString())
+        assertFalse(cells.any { (_, y) -> y >= 96 }, cells.toString())
+        assertEquals(flat.itemName(minecraft("redstone_wire")).message, ScreenText.tr(context, "item.minecraft.redstone").message)
+        assertEquals(flat.itemName(minecraft("water")).message, ScreenText.tr(context, "item.minecraft.water_bucket").message)
+        val presets = itemCells(open(FlatPresetsScreen(gui, flat)))
+        assertTrue(presets.any { (x, y) -> x in 107..122 && y in 86..101 }, presets.toString())
+    }
+
+    private fun itemAssets() = MemoryAssetsManager().apply {
+        fun image(color: Int) = TextureTestUtil.png(16, 16, color)
+        for ((name, color) in mapOf("stone" to 0xFF808080.toInt(), "dirt" to 0xFF604020.toInt())) {
+            push(minecraft("items/$name.json"), """{"model": {"type": "minecraft:model", "model": "minecraft:item/$name"}}""")
+            push(minecraft("models/item/$name.json"), """{"parent": "builtin/generated", "textures": {"layer0": "minecraft:item/$name"}}""")
+            push(minecraft("textures/item/$name.png"), image(color))
+        }
+        push(minecraft("items/chest.json"), """{"model": {"type": "minecraft:special", "base": "minecraft:item/chest", "model": {"type": "minecraft:chest", "texture": "minecraft:normal"}}}""")
+        push(minecraft("models/item/chest.json"), """{"textures": {"particle": "minecraft:item/stone"}}""")
+        push(minecraft("textures/entity/chest/normal.png"), TextureTestUtil.png(64, 64, 0xFF704010.toInt()))
+    }
+
+    fun `reopened flat screens share their item models and textures`() = run {
+        fire { context.environment.assets += itemAssets() }
+        val static = context.textures.static
+        fun flat(layers: String) = open(FlatWorldScreen(gui, FlatSettings.parse(layers, FlatSettings.default())) {}).also { awaitFrames(3) }
+        fun textures() = static.uploaded().map { it.toString() }.sorted()
+        val before = textures()
+
+        val first = flat("minecraft:stone,minecraft:chest")
+        assertEquals(gui.menuItems.loads, 1)
+        val stoneAndChest = textures()
+        assertEquals(stoneAndChest.size, before.size + 2, (stoneAndChest - before.toSet()).toString())
+        val cells = itemCells(first)
+        assertFalse(cells.isEmpty())
+
+        val second = flat("minecraft:stone,minecraft:chest")
+        assertEquals(gui.menuItems.loads, 1)
+        assertEquals(itemCells(second), cells)
+
+        val third = flat("minecraft:stone,minecraft:chest,minecraft:dirt")
+        assertEquals(gui.menuItems.loads, 2)
+        val all = textures()
+        assertEquals(all.size, stoneAndChest.size + 1, (all - stoneAndChest.toSet()).toString())
+        assertEquals(itemCells(flat("minecraft:stone,minecraft:chest")), cells)
+
+        val presets = open(FlatPresetsScreen(gui, third))
+        awaitFrames(3)
+        val loads = gui.menuItems.loads
+        val opened = textures()
+        repeat(3) {
+            flat("minecraft:stone,minecraft:chest,minecraft:dirt")
+            open(FlatPresetsScreen(gui, third))
+            awaitFrames(3)
+        }
+        assertEquals(gui.menuItems.loads, loads)
+        assertEquals(textures(), opened)
+
+        fire { ScreenText.invalidate() }
+        assertEquals(itemCells(flat("minecraft:stone,minecraft:chest")), cells)
+        assertEquals(gui.menuItems.loads, loads + 1)
+        assertEquals(textures(), opened)
+    }
+
+    fun `item icons load again once a session freed their textures`() = run {
+        fire { context.environment.assets += itemAssets() }
+        val static = context.textures.static
+        fun flat() = open(FlatWorldScreen(gui, FlatSettings.parse("minecraft:stone,minecraft:chest", FlatSettings.default())) {}).also { awaitFrames(3) }
+        fun stones() = static.uploaded().count { "item/stone" in it.toString() }
+        val cells = itemCells(flat())
+        assertEquals(stones(), 1)
+        fire { static.unloadSession() }
+        assertEquals(stones(), 0)
+        assertEquals(itemCells(flat()), cells)
+        assertEquals(gui.menuItems.loads, 2)
+        assertEquals(stones(), 1)
+    }
+
+    fun `presets with blocks of disabled features are hidden`() = run {
+        val flat = open(FlatWorldScreen(gui, FlatSettings.default(), features = setOf(minecraft("trade_rebalance"))) {})
+        val screen = open(FlatPresetsScreen(gui, flat))
+        assertEquals(screen.presets.size, 0)
+        fire { screen.box.value = "minecraft:stone"; screen.use() }
+        assertEquals(flat.settings.write(), FlatSettings.default().write())
+    }
+
+    fun `a recreated flat world uses the presets of its packs and drops missing ones`() = run {
+        dataPack("flat", "worldgen/flat_level_generator_preset/odd.json" to """{"display": "minecraft:stone", "settings": {"layers": [{"block": "minecraft:stone", "height": 2}], "biome": "test:odd"}}""", "worldgen/biome/odd.json" to "{}")
+        Files.writeString(Files.createDirectories(temporary.resolve("flat/data/minecraft/tags/worldgen/flat_level_generator_preset")).resolve("visible.json"), """{"values": ["test:odd"]}""")
+        val generator = mapOf("type" to "minecraft:flat", "settings" to mapOf("layers" to listOf(mapOf("block" to "minecraft:stone", "height" to 1)), "biome" to "test:odd"))
+        val recreation = WorldRecreation("Old", false, "normal", "survival", "1", temporary, listOf("minecraft:vanilla"), generator = generator, enabledPacks = listOf("vanilla", "file/gone", "file/flat"))
+        val screen = open(CreateWorldScreen(gui, store, recreation) {})
+        await {
+            var count = 0
+            fire {
+                screen.customize.onSubmit()
+                count = (top() as FlatWorldScreen).also { it.cancel.onSubmit() }.flatPresets.size
+            }
+            count == FlatSettings.PRESETS.size + 1
+        }
+        fire { screen.experiments.onSubmit() }
+        fire { (top() as ExperimentsScreen).doneButton.onSubmit() }
+        await { screen.state.configuration.enabled == listOf("vanilla", "file/flat") }
+        await { top() === screen }
+        fire { screen.apply(listOf("vanilla"), false) {} }
+        await { top() is ConfirmScreen }
+        assertEquals(screen.state.configuration.enabled, listOf("vanilla", "file/flat"))
     }
 
     fun `the wheel cycles the world tab switches`() = run {

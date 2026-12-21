@@ -230,4 +230,52 @@ class CreationPacksTest {
             target.toFile().deleteRecursively()
         }
     }
+
+    private fun write(file: String, content: String) = root.resolve(file).let { Files.createDirectories(it.parent); Files.writeString(it, content) }
+
+    @Test
+    fun `a missing pack leaves the selection`() {
+        val packs = packs()
+        val selection = packs.select(packs.experiments(listOf("vanilla", "file/gone"), emptySet()), default)
+        assertEquals(listOf("vanilla"), selection.enabled)
+        assertEquals(default.disabled, selection.disabled)
+    }
+
+    @Test
+    fun `the superflat presets follow the visible tag of the enabled packs`() {
+        folderPack("flat")
+        write("flat/data/test/worldgen/flat_level_generator_preset/odd.json", """{"display": "minecraft:stone", "settings": {"layers": [{"block": "minecraft:stone", "height": 2}], "biome": "minecraft:desert", "lakes": true, "structure_overrides": "test:towers"}}""")
+        val packs = packs()
+        assertEquals(FlatSettings.PRESETS.map { it.id }, packs.flatPresets(listOf("vanilla", "file/flat")).map { it.id })
+        write("flat/data/minecraft/tags/worldgen/flat_level_generator_preset/visible.json", """{"values": ["test:odd"]}""")
+        assertEquals(FlatSettings.PRESETS.map { it.id }, packs.flatPresets(listOf("vanilla")).map { it.id })
+        val presets = packs.flatPresets(listOf("vanilla", "file/flat"))
+        assertEquals(FlatSettings.PRESETS.map { it.id } + ResourceLocation("test", "odd"), presets.map { it.id })
+        val odd = presets.last()
+        assertEquals("flat_world_preset.test.odd", odd.key)
+        assertEquals(minecraft("stone"), odd.display)
+        assertEquals("2*minecraft:stone;minecraft:desert", odd.settings.write())
+        assertEquals(listOf("test:towers"), odd.settings.structureSets)
+        assertTrue(odd.settings.lakes)
+    }
+
+    @Test
+    fun `a pack replaces the settings of the flat world preset`() {
+        folderPack("flat")
+        write("flat/data/minecraft/worldgen/world_preset/flat.json", """{"dimensions": {"minecraft:overworld": {"type": "minecraft:overworld", "generator": {"type": "minecraft:flat", "settings": {"layers": [{"block": "minecraft:stone", "height": 5}], "biome": "minecraft:desert"}}}}}""")
+        val packs = packs()
+        assertEquals(FlatSettings.default().write(), packs.flat(listOf("vanilla")).write())
+        assertEquals("5*minecraft:stone;minecraft:desert", packs.flat(listOf("vanilla", "file/flat")).write())
+    }
+
+    @Test
+    fun `structure sets of removed packs fail the validation`() {
+        folderPack("sets", "data/test/worldgen/structure_set/towers.json", "data/test/tags/worldgen/structure_set/all.json")
+        val packs = packs()
+        for (sets in listOf(listOf("test:towers"), listOf("#test:all"))) {
+            assertTrue(packs.valid(listOf("vanilla", "file/sets"), FlatSettings.PLAINS, sets))
+            assertFalse(packs.valid(listOf("vanilla"), FlatSettings.PLAINS, sets))
+        }
+        assertTrue(packs.valid(listOf("vanilla"), FlatSettings.PLAINS, listOf("villages", "minecraft:strongholds")))
+    }
 }

@@ -42,6 +42,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
 import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.ServerListSprites
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.MenuItems
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogSprites
 import org.libreblock.gui.rendering.gui.hud.HudSprites
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
@@ -105,6 +106,12 @@ class GUIRenderer(
     val widgetInput = WidgetInputTracker()
     private var cursorState: CursorState? = null
     private val cursor: CursorState get() = cursorState ?: CursorState().also { cursorState = it }
+
+    private var _menuItems: MenuItems? = null
+
+    /** The item icons of the menus, shared by every screen, so reopening one loads nothing again. */
+    val menuItems: MenuItems
+        @Synchronized get() = _menuItems ?: MenuItems(context).also { _menuItems = it }
 
     /** The resource reload overlay drawn above every screen while it is active. */
     @Volatile

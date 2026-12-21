@@ -14,6 +14,8 @@
 package org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kutil.concurrent.queue.Queue
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.assets.MemoryAssetsManager
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
@@ -43,6 +45,7 @@ class FlatPresetsScreenTest {
         session.assets += assets
         ScreenSprites.register(gui)
         gui.atlas.load()
+        gui.context::queue.forceSet(Queue())
         val screen = FlatPresetsScreen(gui, FlatWorldScreen(gui, FlatSettings.default()) {})
         val recording = RecordingGuiConsumer()
         screen.forceRender(Vec2f.EMPTY, recording, null)

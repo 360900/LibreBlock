@@ -208,18 +208,19 @@ class WorldCreation(defaultName: String, recreation: WorldRecreation? = null, pr
     /** Statement 66: the rules adjusted to the current features. */
     fun adjustedRules(): Map<GameRules.Rule, Any> = GameRules.enabled(configuration.features).associateWith { rules[it] ?: it.default }
 
-    /** The [types] of the packs the screen opened with; the world type stays. */
-    fun loaded(types: Types) {
+    /** The [types] and [flat] preset of the packs the screen opened with; the world type stays. */
+    fun loaded(types: Types, flat: FlatSettings = FlatSettings.default()) {
+        flatPreset = flat
         if (types == this.types) return
         this.types = types
         worldTypeIndex = types.normal.indexOf(worldType)
     }
 
     /** The world type after a pack reload, the first of the new [types] when they lack it; flat, single biome and custom keep their dimensions. */
-    fun reloaded(configuration: DataConfiguration, types: Types = Types.DEFAULT) {
+    fun reloaded(configuration: DataConfiguration, types: Types = Types.DEFAULT, flat: FlatSettings = FlatSettings.default()) {
         this.configuration = configuration
         this.types = types
-        flatPreset = FlatSettings.default()
+        flatPreset = flat
         rules = adjustedRules()
         val type = worldType ?: return
         worldTypeIndex = types.normal.indexOf(type).takeIf { it >= 0 } ?: types.extended.indexOf(type)
@@ -325,7 +326,11 @@ class WorldCreation(defaultName: String, recreation: WorldRecreation? = null, pr
                 val map = layer as? Map<*, *> ?: return@mapNotNull null
                 FlatLayer(ResourceLocation.of(map["block"] as? String ?: return@mapNotNull null), (map["height"] as? Number)?.toInt() ?: return@mapNotNull null)
             }
-            val structures = (settings["structure_overrides"] as? List<*>).orEmpty().filterIsInstance<String>().map { ResourceLocation.of(it).path }
+            val structures = when (val sets = settings["structure_overrides"]) {
+                null -> null
+                is List<*> -> sets.filterIsInstance<String>()
+                else -> listOf(sets.toString())
+            }?.map(FlatSettings::structureSet)
             return FlatSettings(layers.toMutableList(), (settings["biome"] as? String)?.let { ResourceLocation.of(it) } ?: FlatSettings.PLAINS, structures, flag(settings["features"]), flag(settings["lakes"]))
         }
 

@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.gui.test
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
+import de.bixilon.kutil.concurrent.queue.Queue
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.gui.rendering.RenderContext
@@ -54,6 +55,7 @@ object GuiRenderTestUtil {
         context::textures.forceSet(DummyTextureManager(context))
         context::realtime.forceSet(TickTimer())
         context::cameraTicker.forceSet(CameraTicker())
+        context::queue.forceSet(Queue())
 
         context.textures::whiteTexture.forceSet(CodeTexturePart(DummyTexture(), size = Vec2i(16, 16)))
 

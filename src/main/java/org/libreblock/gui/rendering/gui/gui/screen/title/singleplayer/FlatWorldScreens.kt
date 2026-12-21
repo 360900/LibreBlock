@@ -15,6 +15,8 @@ package org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.builtin.ItemDefaultsTable
+import org.libreblock.data.registries.FeatureFlags
+import org.libreblock.data.registries.blocks.flags.BlockFlags
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.ChatComponent
@@ -34,6 +36,7 @@ import kotlin.math.max
 /** Text helpers of the world creation sub-screens. */
 abstract class CreateSubScreen(guiRenderer: GUIRenderer) : WorldScreen(guiRenderer), EscapeHandler {
     override val keepsState get() = true
+    private val redrawLists = { for (widget in widgets) if (widget is RowList) widget.cacheUpToDate = false }
 
     fun right(canvas: HudCanvas, text: ChatComponent, right: Int, y: Int, color: Int = HudCanvas.WHITE) = canvas.text(text, right - canvas.width(text), y, color)
 
@@ -45,7 +48,10 @@ abstract class CreateSubScreen(guiRenderer: GUIRenderer) : WorldScreen(guiRender
 
     fun slot(canvas: HudCanvas, x: Int, y: Int) = canvas.sprite(ScreenSprites[guiRenderer, "container/slot"], (x + 1).toFloat(), (y + 1).toFloat(), SLOT.toFloat(), SLOT.toFloat())
 
-    /** Statement 37: the name of the item a block shows; LibreBlock draws no item outside a world, only its slot. */
+    /** The icon of [item], once its model is loaded. */
+    fun item(canvas: HudCanvas, item: ResourceLocation, x: Int, y: Int) = guiRenderer.menuItems.draw(canvas, item, x, y, redrawLists)
+
+    /** The name of the item a block shows. */
     fun itemName(block: ResourceLocation): ChatComponent = tr((layerItem(block) ?: ItemDefaultsTable[AIR])?.translationKey ?: "block.minecraft.air")
 
     companion object {
@@ -53,7 +59,7 @@ abstract class CreateSubScreen(guiRenderer: GUIRenderer) : WorldScreen(guiRender
         const val ROW_WIDTH = 220
         private val AIR = minecraft("air")
 
-        fun layerItem(block: ResourceLocation) = if (block == AIR) null else ItemDefaultsTable[block] ?: when (block) {
+        fun layerItem(block: ResourceLocation) = if (block == AIR) null else BlockFlags[block]?.item?.let { ItemDefaultsTable[it] } ?: when (block) {
             minecraft("water") -> ItemDefaultsTable[minecraft("water_bucket")]
             minecraft("lava") -> ItemDefaultsTable[minecraft("lava_bucket")]
             else -> null
@@ -62,7 +68,7 @@ abstract class CreateSubScreen(guiRenderer: GUIRenderer) : WorldScreen(guiRender
 }
 
 /** The superflat customization screen (spec ui/world-create statements 34 to 40); [done] receives the edited settings. */
-class FlatWorldScreen(guiRenderer: GUIRenderer, settings: FlatSettings, val biomes: List<ResourceLocation> = FlatSettings.biomes, private val done: (FlatSettings) -> Unit) : CreateSubScreen(guiRenderer) {
+class FlatWorldScreen(guiRenderer: GUIRenderer, settings: FlatSettings, val biomes: List<ResourceLocation> = FlatSettings.biomes, val flatPresets: List<FlatSettings.Preset> = FlatSettings.PRESETS, val features: Set<ResourceLocation> = setOf(FeatureFlags.VANILLA), private val done: (FlatSettings) -> Unit) : CreateSubScreen(guiRenderer) {
     override val narrationTitle get() = tr("createWorld.customize.flat.title").plain
     var settings = settings
         private set
@@ -112,6 +118,7 @@ class FlatWorldScreen(guiRenderer: GUIRenderer, settings: FlatSettings, val biom
         }
         val layer = settings.layers[layer(row)]
         slot(canvas, x, y)
+        layerItem(layer.block)?.let { item(canvas, it.identifier, x + 2, y + 2) }
         canvas.text(itemName(layer.block), x + 23, y + 6)
         val key = when (row) {
             1 -> "createWorld.customize.flat.layer.top"
@@ -154,7 +161,7 @@ class FlatWorldScreen(guiRenderer: GUIRenderer, settings: FlatSettings, val biom
 
 /** The superflat presets screen (statements 41 to 47), returning to [flat]. */
 class FlatPresetsScreen(guiRenderer: GUIRenderer, private val flat: FlatWorldScreen) : CreateSubScreen(guiRenderer) {
-    val presets = FlatSettings.PRESETS.filter { preset -> preset.settings.layers.all { FlatSettings.block(it.block) } }
+    val presets = flat.flatPresets.filter { preset -> preset.settings.layers.all { FlatSettings.block(it.block, flat.features) } }
     private var base = flat.settings
     val box = add(TextBoxElement(guiRenderer, flat.settings.write(), maxLength = MAX_LENGTH))
     val list = add(RowList(guiRenderer, ROW_WIDTH, { presets.size }, { ROW }, ::drawRow) { output, index -> RowNarration.select(output, output.tr(presets[index].key)) }.apply { onSelect = { updateUse() }; onPick = ::picked })
@@ -180,13 +187,14 @@ class FlatPresetsScreen(guiRenderer: GUIRenderer, private val flat: FlatWorldScr
 
     /** Statement 45. */
     fun use() {
-        flat.receive(FlatSettings.parse(box.value, base, biomes = { it in flat.biomes }))
+        flat.receive(FlatSettings.parse(box.value, base, { FlatSettings.block(it, flat.features) }, { it in flat.biomes }))
         close()
     }
 
     private fun drawRow(canvas: HudCanvas, index: Int, x: Int, y: Int, width: Int) {
         val preset = presets[index]
         slot(canvas, x, y)
+        item(canvas, preset.display, x + 2, y + 2)
         canvas.text(tr(preset.key), x + 23, y + 6)
     }
 
