@@ -74,7 +74,9 @@ class ProfileKeyManager(
     companion object {
         private val MANAGERS = Collections.synchronizedMap(WeakHashMap<Account, ProfileKeyManager>())
 
-        fun of(account: Account): ProfileKeyManager = MANAGERS.getOrPut(account) { ProfileKeyManager(account::fetchKey, RunConfiguration.home.resolve("profilekeys").resolve("${account.uuid}.json").toFile()) }
+        fun profileKeyFile(account: Account): File = RunConfiguration.home.resolve("profilekeys").resolve("${account.uuid}.json").toFile()
+
+        fun of(account: Account): ProfileKeyManager = MANAGERS.getOrPut(account) { ProfileKeyManager(account::fetchKey, profileKeyFile(account)) }
 
         fun parse(response: Map<String, Any>): PlayerPrivateKey {
             val pair = response["keyPair"] as? Map<*, *> ?: throw IllegalArgumentException("Response has no key pair")

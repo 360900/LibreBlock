@@ -37,7 +37,14 @@ class SignatureKeyManagement(
 
     val key: PlayerPrivateKey? get() = manager?.pair
 
-    fun prepare() = manager?.prepare()
+    fun prepare(): CompletableFuture<PlayerPrivateKey?>? {
+        val manager = manager
+        if (manager == null) {
+            ProfileKeyManager.profileKeyFile(account).delete()
+            return null
+        }
+        return manager.prepare()
+    }
 
     fun startPending(pending: CompletableFuture<PlayerPrivateKey?>? = prepare()): CompletableFuture<PlayerPrivateKey?>? {
         this.pending = pending

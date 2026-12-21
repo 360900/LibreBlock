@@ -25,6 +25,7 @@ import org.libreblock.commands.parser.brigadier.string.StringParser
 import org.libreblock.commands.parser.minecraft.message.MessageParser
 import org.libreblock.commands.stack.CommandStack
 import org.libreblock.commands.util.CommandReader
+import org.libreblock.config.profile.delegate.AbstractProfileDelegate
 import org.libreblock.data.chat.ChatTrust
 import org.libreblock.data.chat.message.ChatErrorMessage
 import org.libreblock.data.chat.message.ChatMessage
@@ -69,6 +70,7 @@ import org.libreblock.protocol.packets.s2c.play.chat.SignedChatMessageS2CP
 import org.libreblock.protocol.protocol.buffers.play.readChatType
 import org.libreblock.singleplayer.SingleplayerManager
 import org.libreblock.singleplayer.SingleplayerSessions
+import org.libreblock.terminal.RunConfiguration
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -76,6 +78,7 @@ import org.testng.Assert.assertNull
 import org.testng.Assert.assertThrows
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.nio.file.Files
 import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.time.Instant
@@ -336,15 +339,53 @@ class SecureChatSessionTest {
         session.assertPacket(SessionDataC2SP::class.java)
     }
 
-    fun `published login starts key preparation`() {
+    fun `published offline login starts no extra key preparation`() {
         val (session, _) = session()
-        session.player.keyManagement.manager = ProfileKeyManager({ response(pair()) }, null, { now }, Runnable::run)
+        var fetches = 0
+        session.player.keyManagement.manager = ProfileKeyManager({ fetches++; response(pair()) }, null, { now }, Runnable::run)
         val manager = SingleplayerManager::class.java.allocate()
         manager::published.forceSet(true)
         SingleplayerSessions.attach(session, manager)
         session.secureChat.login(false, false)
+        assertEquals(fetches, 0)
         session.secureChat.tick()
-        session.assertPacket(SessionDataC2SP::class.java)
+        session.assertNoPacket()
+
+        val (online, _) = session()
+        online.player.keyManagement.manager = ProfileKeyManager({ response(pair()) }, null, { now }, Runnable::run)
+        online.secureChat.login(true, false)
+        online.secureChat.tick()
+        online.assertPacket(SessionDataC2SP::class.java)
+    }
+
+    fun `preparation deletes the profile key file with key management off`() {
+        val home = RunConfiguration.home
+        val directory = Files.createTempDirectory("profilekeys")
+        val (session, _) = session()
+        try {
+            RunConfiguration.home = directory
+            val file = ProfileKeyManager.profileKeyFile(session.account)
+            file.parentFile.mkdirs()
+            file.writeText("{}")
+            val delegate = session.profiles.session.signature.javaClass.declaredFields.first { it.name.startsWith("disableKeys") }.apply { isAccessible = true }.get(session.profiles.session.signature) as AbstractProfileDelegate<Boolean>
+            try {
+                delegate.set(true)
+                session.player.keyManagement.startPending()
+                assertFalse(file.exists())
+
+                file.writeText("{}")
+                delegate.set(false)
+                ClientOptions.offlineDeveloperMode = true
+                session.player.keyManagement.startPending()
+                assertFalse(file.exists())
+            } finally {
+                delegate.set(false)
+                ClientOptions.offlineDeveloperMode = false
+            }
+        } finally {
+            RunConfiguration.home = home
+            directory.toFile().deleteRecursively()
+        }
     }
 
     fun `login reset and toast`() {

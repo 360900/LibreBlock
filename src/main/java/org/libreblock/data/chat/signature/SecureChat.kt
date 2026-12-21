@@ -102,7 +102,7 @@ class SecureChat(
         cache = SignatureCache()
         enforce = enforcesSecureChat && !keys.empty
         session.player.keyManagement.forget()
-        if (onlineMode || SingleplayerSessions.manager(session)?.published == true) session.player.keyManagement.startPending()
+        if (onlineMode) session.player.keyManagement.startPending()
         if (enforce || toastShown || integrated) return
         toastShown = true
         val title = session.languageView.forceTranslate(minecraft("multiplayer.unsecureserver.toast.title"))
