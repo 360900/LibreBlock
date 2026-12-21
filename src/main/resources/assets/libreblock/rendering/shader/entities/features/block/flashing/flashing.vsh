@@ -27,6 +27,7 @@ uniform vec4 uFlashColor;
 out vec4 finFlashColor;
 
 out vec3 finFragmentPosition;
+flat out uint finDiffuse;
 
 #include "libreblock:vsh"
 #include "libreblock:tint"
@@ -39,6 +40,7 @@ void main() {
     gl_Position = uViewProjectionMatrix * position;
     finTintColor = getRGBColor(floatBitsToUint(vinTint)) * uTintColor;
     finFragmentPosition = position.xyz;
+    finDiffuse = (floatBitsToUint(vinTint) >> 28u) & 1u;
 
 
     vec2 uv = uv_unpack(floatBitsToUint(vinUV));

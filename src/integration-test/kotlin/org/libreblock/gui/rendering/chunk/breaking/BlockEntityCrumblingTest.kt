@@ -17,15 +17,18 @@ import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.colors.DyeColors
+import org.libreblock.data.entities.block.DecoratedPotBlockEntity
 import org.libreblock.data.entities.block.banner.BannerBlockEntity
 import org.libreblock.data.entities.block.container.storage.ChestBlockEntity
 import org.libreblock.data.entities.block.skull.SkullBlockEntity
 import org.libreblock.data.entities.entities.player.properties.textures.metadata.SkinModel
 import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacing
+import org.libreblock.data.registries.blocks.properties.ChestTypes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModelRegistry
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
@@ -33,6 +36,7 @@ import org.libreblock.gui.rendering.chunk.entities.model.BlockStateForms
 import org.libreblock.gui.rendering.chunk.entities.model.CodeModelRenderer
 import org.libreblock.gui.rendering.chunk.entities.model.SpecialModel
 import org.libreblock.gui.rendering.chunk.entities.renderer.banner.BannerBlockEntityRenderer
+import org.libreblock.gui.rendering.chunk.entities.renderer.pot.DecoratedPotBlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.skull.ProfileSkins
 import org.libreblock.gui.rendering.chunk.entities.renderer.skull.SkullBlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.storage.chest.ChestBlockEntityRenderer
@@ -41,6 +45,7 @@ import org.libreblock.gui.rendering.models.loader.ModelLoader
 import org.libreblock.gui.rendering.models.loader.SkeletalLoader
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalModel
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalTransform
+import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
 import org.libreblock.gui.rendering.system.base.texture.skin.ExpiringCache
@@ -158,6 +163,54 @@ class BlockEntityCrumblingTest {
         val override = renderer.skinOverride()!!
         assertSame(override.texture, skin)
         assertTrue(renderer.crumbling().single().blending)
+    }
+
+    private fun baked(name: ResourceLocation) {
+        val baked = SkeletalLoader::class.java.getDeclaredField("baked").apply { isAccessible = true }.get(context.models.skeletal) as MutableMap<ResourceLocation, BakedSkeletalModel>
+        val mesh = Mesh(DummyVertexBuffer(context.system as DummyRenderSystem, PositionOnlyMeshStruct)).apply { load() }
+        baked[name] = BakedSkeletalModel(mesh, BakedSkeletalTransform(0, Vec3f.EMPTY, emptyMap()), 1, emptyMap())
+    }
+
+    fun `placed chests cull back faces`() {
+        context::thread.forceSet(Thread.currentThread())
+        for (material in BlockEntityRenderLogic.ChestMaterial.entries) baked(BlockEntityModelRegistry.chest(material, ChestTypes.SINGLE))
+        val chest = ChestBlockEntity(session, BlockPosition(4, 5, 6), session.registries.block[minecraft("chest")]!!.states.default)
+        ChestBlockEntityRenderer(chest, context).apply { load() }.draw()
+        assertTrue(context.system.settings.faceCulling)
+    }
+
+    fun `a player head with a profile waits for the translucent draws`() {
+        context::thread.forceSet(Thread.currentThread())
+        val head = SkullBlockEntity(session, BlockPosition(1, 2, 3), session.registries.block[minecraft("player_head")]!!.states.default)
+        profile(head)
+        baked(BlockEntityModelRegistry.playerHead(BlockEntityRenderLogic.profileSkinIndex(head.profile)))
+        val renderer = SkullBlockEntityRenderer(head, context)
+        (SkullBlockEntityRenderer::class.java.getDeclaredMethod("instance").apply { isAccessible = true }.invoke(renderer) as SkeletalInstance).load()
+        var draws = 0
+        val system = BlockEntityRenderSystem.of(context)
+        (context.system as DummyRenderSystem).onDraw = { draws++ }
+        try {
+            renderer.draw()
+            assertEquals(draws, 0)
+            system.models.single()()
+            assertEquals(draws, 1)
+            assertTrue(context.system.settings.blending)
+        } finally {
+            (context.system as DummyRenderSystem).onDraw = null
+            system.clearTranslucent()
+        }
+    }
+
+    fun `a pot pattern without a sprite falls back to the missing texture`() {
+        baked(BlockEntityModelRegistry.potBase())
+        val sides = BlockEntityRenderLogic.POT_SIDES.associateWith { BlockEntityModelRegistry.potSide(null, it) }
+        sides.values.forEach { baked(it) }
+        val pot = DecoratedPotBlockEntity(session, BlockPosition(1, 2, 3), session.registries.block[minecraft("decorated_pot")]!!.states.default)
+        val renderer = DecoratedPotBlockEntityRenderer(pot, context)
+        val side = DecoratedPotBlockEntityRenderer::class.java.declaredMethods.single { it.name == "side" }.apply { isAccessible = true }
+        fun missing(name: ResourceLocation) = side.invoke(renderer, 0, name).let { pass -> pass.javaClass.getDeclaredField("missing").apply { isAccessible = true }.getBoolean(pass) }
+        assertFalse(missing(sides.getValue("back")))
+        assertTrue(missing(BlockEntityModelRegistry.potSide("pack:ship", "back")))
     }
 
     fun `banner follows patterns that arrive after the renderer`() {

@@ -32,6 +32,7 @@ import org.libreblock.data.world.view.ViewDistanceChangeEvent
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderingStates
 import org.libreblock.gui.rendering.chunk.fade.ChunkFade
+import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.GlobalBlockEntities
 import org.libreblock.gui.rendering.chunk.entities.renderer.spawner.SpawnerDisplayRenderer
@@ -53,6 +54,7 @@ import org.libreblock.gui.rendering.renderer.renderer.AsyncRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
+import org.libreblock.gui.rendering.system.base.layer.LayerTransparency
 import org.libreblock.gui.rendering.system.base.layer.OpaqueLayer
 import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 import org.libreblock.gui.rendering.system.base.layer.TranslucentLayer
@@ -127,12 +129,19 @@ class ChunkRenderer(
         return ChunkFade.visibility(System.currentTimeMillis() - start, profile.rendering.chunkFade)
     }
 
+    private fun registerTranslucent(priority: Int, draws: (BlockEntityRenderSystem) -> List<() -> Unit>) {
+        layers.register(TranslucentBlockEntitiesLayer(priority), null, { context.blockEntitySystem?.let { for (draw in draws(it)) draw() } }, skip = { context.blockEntitySystem?.let { draws(it).isNotEmpty() } != true })
+    }
+
     override fun registerLayers() {
         registerMeshLayer(OpaqueLayer, solidShader, ChunkMeshTypes.OPAQUE)
         registerMeshLayer(CutoutLayer, cutoutShader, ChunkMeshTypes.CUTOUT)
         registerMeshLayer(TranslucentLayer, translucentShader, ChunkMeshTypes.TRANSLUCENT)
         registerMeshLayer(TextLayer, textShader, ChunkMeshTypes.TEXT)
         layers.register(BlockEntitiesLayer, shader, this::drawBlockEntities, skip = { meshes.entities.isEmpty() && global.isEmpty })
+        registerTranslucent(TranslucentLayer.priority - 5, BlockEntityRenderSystem::models)
+        registerTranslucent(TranslucentLayer.priority - 5, BlockEntityRenderSystem::glows)
+        registerTranslucent(TranslucentLayer.priority - 3, BlockEntityRenderSystem::movingBlocks)
     }
 
     override fun postInit(latch: AbstractLatch) {
@@ -224,6 +233,7 @@ class ChunkRenderer(
 
     /** Queues the resorts for this frame's camera and starts workers, so they can finish before the translucent layer draws. */
     override fun postPrepareDraw() {
+        context.blockEntitySystem?.clearTranslucent()
         context.profiler("sorting") { resortTranslucent() }
         sections.work()
     }
@@ -349,6 +359,12 @@ class ChunkRenderer(
     private object BlockEntitiesLayer : RenderLayer {
         override val settings = RenderSettings() // TODO: blending?
         override val priority: Int get() = 500
+    }
+
+    /** Translucent block entity draws: models and beam glows after the translucent entity models, moving blocks after the shape outlines. */
+    private class TranslucentBlockEntitiesLayer(override val priority: Int) : RenderLayer {
+        override val settings = DefaultSettings.TRANSLUCENT
+        override val transparency get() = LayerTransparency.TRANSLUCENT
     }
 
     companion object : RendererBuilder<ChunkRenderer> {

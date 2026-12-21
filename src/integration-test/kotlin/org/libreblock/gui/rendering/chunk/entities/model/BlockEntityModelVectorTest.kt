@@ -16,10 +16,13 @@ package org.libreblock.gui.rendering.chunk.entities.model
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kutil.collections.primitive.ints.HeapIntList
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.time.DateUtil
+import org.libreblock.data.builtin.CorePackTable
 import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.container.stack.ItemComponents
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.block.BlockEntityRenderGate
@@ -30,22 +33,46 @@ import org.libreblock.data.entities.entities.item.FallingBlockEntity
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.ChestTypes
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.registries.Registries
+import org.libreblock.data.registries.registries.synced.SyncedData
+import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.RenderConstants
 import org.libreblock.gui.rendering.camera.view.person.CameraPlacement
 import org.libreblock.gui.rendering.chunk.entities.renderer.conduit.ConduitBlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.skull.SkullBlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.storage.chest.ChestBlockEntityRenderer
+import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.entities.feature.block.BlockFeature
+import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
+import org.libreblock.gui.rendering.models.block.element.FaceVertexData
 import org.libreblock.gui.rendering.models.item.special.ItemDefinitionNode
 import org.libreblock.gui.rendering.models.item.special.SpecialItemModels
+import org.libreblock.gui.rendering.models.loader.ModelLoader
+import org.libreblock.gui.rendering.models.loader.SkeletalLoader
+import org.libreblock.gui.rendering.skeletal.model.SkeletalModel
+import org.libreblock.gui.rendering.skeletal.model.elements.SkeletalElement
+import org.libreblock.gui.rendering.skeletal.model.elements.SkeletalFace
+import org.libreblock.gui.rendering.system.base.texture.TextureStates
+import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
+import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureLoader
+import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureRenderData
+import org.libreblock.gui.rendering.textures.atlas.MissingTexture
 import org.libreblock.gui.rendering.tint.TintManager
+import org.libreblock.gui.rendering.util.mesh.Mesh
+import org.libreblock.gui.rendering.util.mesh.builder.quad.IndexUtil
+import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
+import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 import org.libreblock.test.IT
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNull
@@ -172,6 +199,20 @@ class BlockEntityModelVectorTest {
             feature.update(Duration.ZERO)
             assertEquals(mesh.get(feature) !== built, rebuilt, id)
         }
+    }
+
+    fun `block state forms are shaded by their normal in the shader`() {
+        val renderer = EntityRendererTestUtil.create().create(FallingBlockEntity)
+        val context = renderer.renderer.context.apply { this::tints.forceSet(TintManager(this)) }
+        context.textures.static.create(sprite("entity/chest/ender")).apply {
+            this::loader.forceSet(DummyTextureLoader); load(context); renderData = DummyTextureRenderData; transparency = TextureTransparencies.OPAQUE; state = TextureStates.LOADED
+        }
+        val feature = BlockFeature(renderer, state("ender_chest"))
+        feature.update(Duration.ZERO)
+        val mesh = MeshedFeature::class.java.getDeclaredField("mesh").apply { isAccessible = true }.get(feature) as Mesh
+        val data = (mesh.buffer as DummyVertexBuffer).data
+        val tints = (5 until data.size step BlockMeshBuilder.BlockMeshStruct.floats).mapTo(HashSet()) { data[it].toRawBits() }
+        assertEquals(tints, setOf(BlockMeshBuilder.DIFFUSE or 0xFFFFFF))
     }
 
     fun `chest lid angles item and block`() {
@@ -327,21 +368,90 @@ class BlockEntityModelVectorTest {
         val sides = form.model.submissions().drop(1)
         assertEquals(sides.size, 4)
         for (side in sides) assertEquals(CodeModelEmitter.quads(side.model, form.matrix, side.poses, side.texture).single().texture, sprite("entity/decorated_pot/decorated_pot_side"))
-        assertEquals(BlockEntityRenderLogic.potPattern("minecraft:angler_pottery_sherd"), "angler")
-        assertNull(BlockEntityRenderLogic.potPattern("minecraft:brick"))
-        assertEquals(BlockEntityRenderLogic.potPatternSprite("angler"), "entity/decorated_pot/angler_pottery_pattern")
+        assertEquals(BlockEntityRenderLogic.potPatternSprite("minecraft:angler_pottery_pattern"), ResourceLocation.of("minecraft:entity/decorated_pot/angler_pottery_pattern"))
+    }
+
+    private fun Registries.potPatterns() = putSynced(minecraft("decorated_pot_pattern"), CorePackTable.entries("decorated_pot_pattern").map { (name, data) -> minecraft(name) to data })
+
+    fun `pot patterns without data have no asset and show the missing texture`() {
+        val registries = createSession(1).registries
+        val sherd = ItemStack(registries.item[ResourceLocation.of("minecraft:angler_pottery_sherd")]!!)
+        val brick = ItemStack(registries.item[ResourceLocation.of("minecraft:brick")]!!)
+        assertNull(SyncedData.potPatternAsset(registries, sherd))
+        assertEquals(DecoratedPotBlockEntity.pattern(registries, sherd), "minecraft:missingno")
+        assertNull(DecoratedPotBlockEntity.pattern(registries, brick))
+        registries.potPatterns()
+        assertEquals(SyncedData.potPatternAsset(registries, sherd), "minecraft:angler_pottery_pattern")
+        assertEquals(DecoratedPotBlockEntity.pattern(registries, sherd), "minecraft:angler_pottery_pattern")
+    }
+
+    fun `a pot item pattern without a sprite is drawn with the missing texture`() {
+        val textures = EntityRendererTestUtil.createContext().textures.static
+        fun texture(name: ResourceLocation) = textures.create(name).apply { this::loader.forceSet(DummyTextureLoader); renderData = DummyTextureRenderData; state = TextureStates.LOADED }
+        val missing = texture(RenderConstants.DEBUG_TEXTURE_RESOURCE_LOCATION)
+        val side = texture(sprite("entity/decorated_pot/decorated_pot_side"))
+        val drawn = ArrayList<ShaderTexture>()
+        val consumer = object : BlockVertexConsumer {
+            override fun ensureSize(primitives: Int) = Unit
+
+            override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray) {
+                drawn += texture
+            }
+        }
+        SpecialModel.Pot(listOf("pack:ship", MissingTexture.ID.toString(), null, null)).emit(textures, MMat4f().unsafe, consumer)
+        assertEquals(drawn, listOf(missing, missing, side, side))
+    }
+
+    /** The winding is the one the skeletal mesh draws, which takes the first triangle from vertices 0, 3 and 2. */
+    fun `culled block entity models face outwards`() {
+        val loader = ModelLoader(EntityRendererTestUtil.createContext())
+        BlockEntityModelRegistry.register(loader)
+        val models = SkeletalLoader::class.java.getDeclaredField("custom").apply { isAccessible = true }.get(loader.skeletal) as Map<*, *>
+        val chests = ChestTypes.entries.associate { BlockEntityModelRegistry.chest(BlockEntityRenderLogic.ChestMaterial.REGULAR, it) to BlockEntityRenderLogic.chestModel(it) }
+        val flags = mapOf(BlockEntityModelRegistry.bannerFlag(false, "base") to BlockEntityModels.BANNER_FLAG_STANDING, BlockEntityModelRegistry.bannerFlag(true, "minecraft:creeper") to BlockEntityModels.BANNER_FLAG_WALL)
+        fun faces(element: SkeletalElement): List<SkeletalFace> = element.faces.values + element.children.values.flatMap { faces(it) }
+        fun vertices(face: SkeletalFace) = (0 until 4).mapTo(HashSet()) { face.customPositions!!.toList().subList(it * 3, it * 3 + 3) + face.customUvs!!.toList().subList(it * 2, it * 2 + 2) }
+        for ((name, definition) in chests + flags) {
+            val faces = (models[name] as SkeletalModel).elements.values.flatMap { faces(it) }
+            assertTrue(faces.isNotEmpty())
+            for (face in faces) {
+                val positions = face.customPositions!!
+                val index = HeapIntList().apply { IndexUtil.addTriangleQuad(this, 0, front = true, reverse = false) }.toArray()
+                fun point(vertex: Int) = Vec3f(positions[index[vertex] * 3], positions[index[vertex] * 3 + 1], positions[index[vertex] * 3 + 2])
+                val a = point(1) - point(0)
+                val b = point(2) - point(0)
+                val normal = Vec3f(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
+                assertTrue(normal.x * face.customNormal!!.x + normal.y * face.customNormal!!.y + normal.z * face.customNormal!!.z > 0.0f, name.toString())
+            }
+            val plain = SkeletalModelBuilder.build(definition).elements.values.flatMap { faces(it) }
+            assertEquals(faces.map(::vertices), plain.map(::vertices))
+        }
+    }
+
+    fun `decorated pot items use the pattern their decorations provide`() {
+        val registries = createSession(1).registries.apply { potPatterns() }
+        fun id(name: String) = registries.item.getId(registries.item[ResourceLocation.of(name)]!!)
+        val custom = ItemComponents(linkedMapOf(ResourceLocation.of("minecraft:provides_pottery_pattern") to mapOf("asset_id" to "pack:ship")))
+        val components = ItemComponents(linkedMapOf(ResourceLocation.of("minecraft:pot_decorations") to mapOf(
+            "back" to ItemStackTemplate(id("minecraft:stick"), 1, custom),
+            "left" to ItemStackTemplate(id("minecraft:angler_pottery_sherd"), 1, ItemComponents.EMPTY),
+            "front" to ItemStackTemplate(id("minecraft:brick"), 1, ItemComponents.EMPTY),
+        )))
+        val pot = SpecialItemModels.create("decorated_pot", emptyMap(), components, registries)!!
+        assertEquals(pot, SpecialModel.Pot(listOf("pack:ship", "minecraft:angler_pottery_pattern", null, null)))
+        assertEquals(pot.submissions()[1].texture, ResourceLocation.of("pack:textures/entity/decorated_pot/ship.png"))
     }
 
     fun `decorated pot sides follow a later data update`() {
-        val pot = DecoratedPotBlockEntity(createSession(1), BlockPosition(0, 0, 0), state("decorated_pot"))
+        val pot = DecoratedPotBlockEntity(createSession(1).apply { registries.potPatterns() }, BlockPosition(0, 0, 0), state("decorated_pot"))
         val blank = BlockEntityRenderLogic.POT_SIDES.map { BlockEntityModelRegistry.potSide(null, it) }
         assertEquals(BlockEntityRenderLogic.potSides(pot), blank)
         pot.updateNBT(mapOf("sherds" to mapOf("back" to mapOf("id" to "minecraft:angler_pottery_sherd"), "left" to mapOf("id" to "minecraft:brick"), "front" to mapOf("id" to "minecraft:skull_pottery_sherd"))))
         assertEquals(BlockEntityRenderLogic.potSides(pot), listOf(
-            BlockEntityModelRegistry.potSide("angler", "back"),
+            BlockEntityModelRegistry.potSide("minecraft:angler_pottery_pattern", "back"),
             BlockEntityModelRegistry.potSide(null, "left"),
             BlockEntityModelRegistry.potSide(null, "right"),
-            BlockEntityModelRegistry.potSide("skull", "front"),
+            BlockEntityModelRegistry.potSide("minecraft:skull_pottery_pattern", "front"),
         ))
         pot.updateNBT(emptyMap())
         assertEquals(BlockEntityRenderLogic.potSides(pot), blank)

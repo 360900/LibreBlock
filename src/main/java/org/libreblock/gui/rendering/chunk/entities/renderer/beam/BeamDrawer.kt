@@ -22,7 +22,8 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.chunk.entities.renderer.MeshBlockEntityRenderer
-import org.libreblock.gui.rendering.system.base.BlendingFunctions
+import org.libreblock.gui.rendering.system.base.settings.DefaultSettings
+import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
@@ -33,6 +34,8 @@ import kotlin.math.sqrt
 object BeamDrawer {
     val BEACON = minecraft("entity/beacon/beacon_beam").texture()
     val GATEWAY = minecraft("entity/end_portal/end_gateway_beam").texture()
+    private val SOLID = RenderSettings(faceCulling = false)
+    private val GLOW = DefaultSettings.TRANSLUCENT.copy(faceCulling = false, depthMask = false)
 
     fun register(context: RenderContext) {
         context.textures.static.create(BEACON)
@@ -46,10 +49,17 @@ object BeamDrawer {
         return BlockEntityRenderLogic.beaconRadiusScale(sqrt(x * x + z * z).toFloat(), BlockEntityRenderSystem.of(context).usingSpyglass)
     }
 
-    /** Draws one beam segment: the turning solid layer, then the translucent glow layer. */
+    /** Draws one beam segment: the turning solid layer now, the glow with the translucent draws. */
     fun draw(system: BlockEntityRenderSystem, position: BlockPosition, textureName: ResourceLocation, start: Float, length: Float, scale: Float, solid: Float, glow: Float, color: Int, animationTime: Float) {
+        val texture = system.context.textures.static[textureName]?.takeIf { it.state == TextureStates.LOADED } ?: return
+        draw(system, position, texture, SOLID, BlockEntityRenderLogic.beamSolid(start, length, scale, solid, animationTime), color)
+        system.context.system.reset()
+        val vertices = BlockEntityRenderLogic.beamGlow(start, length, scale, glow, animationTime)
+        system.glows += { draw(system, position, texture, GLOW, vertices, BlockEntityRenderLogic.glowColor(color)) }
+    }
+
+    private fun draw(system: BlockEntityRenderSystem, position: BlockPosition, texture: Texture, settings: RenderSettings, vertices: List<BlockEntityRenderLogic.BeamVertex>, color: Int) {
         val context = system.context
-        val texture = context.textures.static[textureName]?.takeIf { it.state == TextureStates.LOADED } ?: return
         val shader = system.beam
         shader.use()
         context.camera.fog.use(shader)
@@ -57,11 +67,8 @@ object BeamDrawer {
         shader.texture = texture.shaderId
         shader.uvEnd = texture.renderData.transformUV(Vec2f(1.0f, 1.0f))
 
-        context.system.reset(faceCulling = false)
-        draw(context, texture, BlockEntityRenderLogic.beamSolid(start, length, scale, solid, animationTime), color)
-        context.system.reset(faceCulling = false, blending = true, depthMask = false, sourceRGB = BlendingFunctions.SOURCE_ALPHA, destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, destinationAlpha = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA)
-        draw(context, texture, BlockEntityRenderLogic.beamGlow(start, length, scale, glow, animationTime), BlockEntityRenderLogic.glowColor(color))
-        context.system.reset()
+        context.system.set(settings)
+        draw(context, texture, vertices, color)
     }
 
     private fun draw(context: RenderContext, texture: Texture, vertices: List<BlockEntityRenderLogic.BeamVertex>, argb: Int) {

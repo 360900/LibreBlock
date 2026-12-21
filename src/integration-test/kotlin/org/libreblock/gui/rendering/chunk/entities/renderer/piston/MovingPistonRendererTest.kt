@@ -24,6 +24,7 @@ import org.libreblock.data.registries.blocks.TestBlocks
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBArray
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
@@ -36,9 +37,14 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.models.block.state.render.BlockRender
 import org.libreblock.gui.rendering.models.block.state.render.WorldRenderProps
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
+import org.libreblock.gui.rendering.system.dummy.texture.DummyDynamicTexture
 import org.libreblock.gui.rendering.tint.TintManager
+import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.Random
 
@@ -47,11 +53,12 @@ import java.util.Random
 class MovingPistonRendererTest {
 
     /** Records the position-seed draws and rejects the unseeded model path. */
-    private class Model : BlockRender {
+    private class Model(override val translucent: Boolean = false, val texture: ShaderTexture? = null) : BlockRender {
         val builds = mutableListOf<Long>()
 
         override fun render(consumer: BlockVertexConsumer, state: BlockState, tints: RGBArray?, offset: Vec3f?, light: ByteArray?, random: Random?) {
             builds += random!!.nextLong()
+            if (texture != null) consumer.addQuad(Vec3f.EMPTY, FloatArray(12), PackedUVArray(), texture, 0, ChatColors.WHITE.rgb(), IntArray(4))
         }
 
         override fun render(consumer: BlockVertexConsumer, state: BlockState, tints: RGBArray?, offset: Vec3f?, light: ByteArray?) =
@@ -95,6 +102,27 @@ class MovingPistonRendererTest {
 
             val lookup = BlockPosition(9, 64, 0)
             assertEquals(model.builds, listOf(seed(moved, lookup)))
+        } finally {
+            BlockEntityRenderSystem.unload(context)
+        }
+    }
+
+    fun `only translucent moving blocks wait for the translucent draws`() {
+        val context = setup()
+        try {
+            var draws = 0
+            (context.system as DummyRenderSystem).onDraw = { draws++ }
+            val system = BlockEntityRenderSystem.of(context)
+            for (translucent in listOf(false, true)) {
+                draws = 0
+                val moved = state("moving_$translucent", Model(translucent, DummyDynamicTexture("moving")))
+                MovingPistonRenderer(entity(context, moved, BlockPosition(10, 64, 0), Directions.EAST, progress = 0.5f), context).draw()
+                assertEquals(draws, if (translucent) 0 else 1)
+                assertEquals(system.movingBlocks.size, if (translucent) 1 else 0)
+            }
+            system.movingBlocks.single()()
+            assertEquals(draws, 1)
+            assertTrue(context.system.settings.blending)
         } finally {
             BlockEntityRenderSystem.unload(context)
         }

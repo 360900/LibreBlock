@@ -319,14 +319,8 @@ object BlockEntityRenderLogic {
 
     fun potFacingAngle(facing: Directions) = Math.toRadians((180.0f - chestFacingY(facing)).toDouble()).toFloat()
 
-    fun potPatternSprite(pattern: String) = "entity/decorated_pot/${pattern}_pottery_pattern"
-
-    /** The pottery pattern of a decoration item, or null for the blank side. */
-    fun potPattern(item: String?): String? {
-        val path = item?.substringAfter(':') ?: return null
-        if (!path.endsWith("_pottery_sherd")) return null
-        return path.removeSuffix("_pottery_sherd").takeIf { it in BlockEntityModelRegistry.POT_PATTERNS }
-    }
+    /** The sprite of a pottery pattern's asset id. */
+    fun potPatternSprite(pattern: String) = bannerPatternSprite(pattern, "entity/decorated_pot/")
 
     val POT_SIDES = listOf("back", "left", "right", "front")
 

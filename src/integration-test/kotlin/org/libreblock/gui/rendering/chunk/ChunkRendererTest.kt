@@ -61,6 +61,7 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderingStates
 import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
+import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMesh
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshes
@@ -81,12 +82,15 @@ import org.libreblock.gui.rendering.light.RenderLight
 import org.libreblock.gui.rendering.models.baked.BakedModelTestUtil
 import org.libreblock.gui.rendering.models.fluid.FluidModel
 import org.libreblock.gui.rendering.renderer.renderer.RendererManager
+import org.libreblock.gui.rendering.sky.SkyRenderer
 import org.libreblock.gui.rendering.system.base.PolygonModes
 import org.libreblock.gui.rendering.system.base.RenderSystem
 import org.libreblock.gui.rendering.system.base.buffer.frame.Framebuffer
 import org.libreblock.gui.rendering.system.base.buffer.frame.TransparencyTargets
 import org.libreblock.gui.rendering.system.base.buffer.frame.WaterMaskTarget
 import org.libreblock.gui.rendering.system.base.buffer.texel.TexelBuffer
+import org.libreblock.gui.rendering.system.base.layer.LayerTransparency
+import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
@@ -958,6 +962,27 @@ class ChunkRendererTest {
             assertTrue(tracker.isDirty(position), "$position")
             assertFalse(tracker.isPlayerCaused(position), "$position")
         }
+    }
+
+    fun `translucent block entity draws follow the sky in both transparency modes until the next frame`() {
+        val renderer = create()
+        renderer.registerLayers()
+        val system = BlockEntityRenderSystem.of(renderer.context)
+        val sky = Class.forName(SkyRenderer::class.java.name + "\$BlitLayer").getDeclaredField("INSTANCE").get(null) as RenderLayer
+        val drawn = ArrayList<String>()
+        system.movingBlocks += { drawn += "block" }
+        system.glows += { drawn += "glow" }
+        system.models += { drawn += "model" }
+        val elements = renderer.layers.elements.sorted().filter { it.layer::class.simpleName == "TranslucentBlockEntitiesLayer" }
+        for (element in elements) {
+            assertFalse(element.skipped())
+            assertTrue(element.layer.priority > sky.priority)
+            assertEquals(element.layer.transparency, LayerTransparency.TRANSLUCENT)
+            element.renderer()
+        }
+        assertEquals(drawn, listOf("model", "glow", "block"))
+        renderer.postPrepareDraw()
+        assertTrue(elements.all { it.skipped() })
     }
 
     private fun ChunkRenderer.blockEntityLayer(): () -> Unit {

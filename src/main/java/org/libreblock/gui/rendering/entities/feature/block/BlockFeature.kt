@@ -28,6 +28,7 @@ import org.libreblock.gui.rendering.entities.feature.OutlinedMeshFeature
 import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
+import org.libreblock.gui.rendering.light.CardinalLights
 import org.libreblock.gui.rendering.system.base.RenderingCapabilities
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.MeshStates
@@ -102,7 +103,8 @@ open class BlockFeature(
 
         val random = BlockStateForms.modelRandom(state, seedPosition)
         model?.render(mesh, state, tint, null, null, random)
-        form?.let { it.model.emit(context.textures.static, it.matrix, mesh) }
+        mesh.diffuse = true
+        form?.let { it.model.emit(context.textures.static, it.matrix, mesh, shade = false) }
 
         this.mesh = mesh.bake()
     }
@@ -136,6 +138,7 @@ open class BlockFeature(
         shader.use()
         shader.matrix = matrix.unsafe
         shader.tint = renderer.renderer.context.light.map.buffer[BlockStateForms.light(light ?: renderer.light, state).index]
+        renderer.renderer.context.session?.world?.dimension?.let { shader.lights = CardinalLights.of(it) }
         super.draw(mesh)
         if (state == null) return
         val cube = BlockStateForms.endCube(state) ?: return

@@ -23,20 +23,14 @@
 #include "libreblock:fog"
 #include "libreblock:animation"
 #include "libreblock:glint"
+#include "libreblock:diffuse"
 
 uniform float uAlphaCutout;
 
 #ifdef ITEM_DIFFUSE
-uniform vec3 uLight0Direction;
-uniform vec3 uLight1Direction;
 uniform bool uDiffuse;
-
-// the face normal from the winding of the quad, which item meshes emit in emission order
-float item_diffuse() {
-    vec3 normal = normalize(cross(dFdx(finFragmentPosition), dFdy(finFragmentPosition)));
-    if (!gl_FrontFacing) normal = -normal;
-    return min(1.0f, (max(0.0f, dot(uLight0Direction, normal)) + max(0.0f, dot(uLight1Direction, normal))) * 0.6f + 0.4f);
-}
+#else
+flat in uint finDiffuse;
 #endif
 
 void main() {
@@ -55,7 +49,9 @@ void main() {
     if (texel.a < uAlphaCutout) discard;
     foutColor *= texel;
     #ifdef ITEM_DIFFUSE
-    if (uDiffuse) foutColor.rgb *= item_diffuse();
+    if (uDiffuse) foutColor.rgb *= diffuse();
+    #else
+    if (finDiffuse != 0u) foutColor.rgb *= diffuse();
     #endif
     glint_alpha();
     glint_apply();

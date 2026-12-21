@@ -63,9 +63,9 @@ class BannerBlockEntityRenderer(
         draw(body, matrix, emptyMap(), ChatColors.WHITE.rgb())
         draw(flag, matrix, poses, ChatColors.WHITE.rgb())
         val baseColor = BlockEntityRenderLogic.bannerColor(entity.state.block.identifier.path) ?: DyeColors.WHITE
-        draw(baseLayer, matrix, poses, BlockEntityRenderLogic.rgb(BlockEntityRenderLogic.dyeTint(baseColor)))
+        draw(baseLayer, matrix, poses, BlockEntityRenderLogic.rgb(BlockEntityRenderLogic.dyeTint(baseColor)), pattern = true)
         for (layer in layers()) {
-            draw(layer.pass, matrix, poses, layer.tint)
+            draw(layer.pass, matrix, poses, layer.tint, pattern = true)
         }
     }
 
@@ -105,10 +105,10 @@ class BannerBlockEntityRenderer(
         return mapOf("flag" to CodeModelRenderer.PartPose(rotation = Vec3f(BlockEntityRenderLogic.bannerFlagXRotation(phase), 0.0f, 0.0f)))
     }
 
-    private fun draw(pass: Pass, matrix: MMat4f, poses: Map<String, CodeModelRenderer.PartPose>, tint: RGBColor) {
+    private fun draw(pass: Pass, matrix: MMat4f, poses: Map<String, CodeModelRenderer.PartPose>, tint: RGBColor, pattern: Boolean = false) {
         pass.instance.matrix.set(matrix.unsafe)
         pass.instance.updateModel(pass.definition, poses)
-        pass.instance.draw(light, tint, perFace = false) // entity solid and the banner pattern are default lit
+        pass.instance.draw(light, tint, perFace = false, pattern = pattern) // entity solid and the banner pattern are default lit
     }
 
     private fun pass(name: ResourceLocation, definition: BlockEntityModel): Pass =

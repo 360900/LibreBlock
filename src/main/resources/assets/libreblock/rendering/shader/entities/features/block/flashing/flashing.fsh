@@ -20,6 +20,7 @@ uniform float uFlashProgress;
 uniform float uAlphaCutout;
 
 in vec4 finFlashColor;
+flat in uint finDiffuse;
 
 #include "libreblock:tint"
 #include "libreblock:texture"
@@ -27,6 +28,7 @@ in vec4 finFlashColor;
 #include "libreblock:fog"
 #include "libreblock:animation"
 #include "libreblock:glint"
+#include "libreblock:diffuse"
 
 void main() {
     applyDefaults();
@@ -39,6 +41,7 @@ void main() {
     discard_if_0(texel.a);
     if (texel.a < uAlphaCutout) discard;
     foutColor *= texel;
+    if (finDiffuse != 0u) foutColor.rgb *= diffuse();
     foutColor.rgb = mix(foutColor.rgb, finFlashColor.rgb, uFlashProgress);
     glint_alpha();
     glint_apply();

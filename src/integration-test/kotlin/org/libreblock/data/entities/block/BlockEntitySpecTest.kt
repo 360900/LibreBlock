@@ -2532,6 +2532,7 @@ class BlockEntitySpecTest {
         beacon.tick()
         assertTrue(beacon.published.isEmpty())
         val pot = DecoratedPotBlockEntity(session, BlockPosition.EMPTY, state("decorated_pot"))
+        session.registries.putSynced(minecraft("decorated_pot_pattern"), listOf(minecraft("skull") to mapOf("asset_id" to "minecraft:skull_pottery_pattern"), minecraft("bare") to null))
         pot.load(mapOf("sherds" to mapOf(
             "back" to mapOf(
                 "id" to "minecraft:brick",
@@ -2542,8 +2543,12 @@ class BlockEntitySpecTest {
                 "components" to mapOf("!minecraft:provides_pottery_pattern" to emptyMap<String, Any>()),
             ),
         )))
-        assertEquals(pot.side("back"), "skull")
+        assertEquals(pot.side("back"), "minecraft:skull_pottery_pattern")
         assertNull(pot.side("front"))
+        pot.load(mapOf("sherds" to mapOf("back" to mapOf("id" to "minecraft:brick", "components" to mapOf("minecraft:provides_pottery_pattern" to mapOf("asset_id" to "pack:ship"))))))
+        assertEquals(pot.side("back"), "pack:ship")
+        pot.load(mapOf("sherds" to mapOf("back" to mapOf("id" to "minecraft:brick", "components" to mapOf("minecraft:provides_pottery_pattern" to "minecraft:bare")))))
+        assertEquals(pot.side("back"), "minecraft:missingno")
         val hive = BeehiveBlockEntity(session, BlockPosition.EMPTY, state("beehive"))
         hive.occupy(listOf(mapOf(
             "entity_data" to mapOf("flower_pos" to intArrayOf(1, 2, 3)),

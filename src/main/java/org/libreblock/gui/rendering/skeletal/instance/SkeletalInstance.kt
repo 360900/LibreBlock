@@ -97,13 +97,15 @@ class SkeletalInstance(
      * render type: lit and blended as given, without cardinal lighting and with the texture translated by [scroll]. [eyes] and [emissive] are the
      * emissive render types: eyes additionally has no cardinal light and no overlay and culls back faces. [perFace] lights back faces by the
      * reversed normal; default-lit materials such as the banner pattern light them by the normal.
+     * [pattern] is the banner pattern render type: translucent and culled, without alpha cutout and depth write.
      */
-    fun draw(light: LightLevel, tint: RGBColor, blending: Boolean = false, alpha: Float = 1.0f, overlay: Int = OverlayTexture.NO_OVERLAY, glint: Int = 0, texture: TextureOverride? = null, decal: Boolean = false, dissolve: TextureOverride? = null, swirl: Vec2f? = null, scroll: Vec2f? = null, eyes: Boolean = false, emissive: Boolean = false, culled: Boolean = false, perFace: Boolean = !culled) {
+    fun draw(light: LightLevel, tint: RGBColor, blending: Boolean = false, alpha: Float = 1.0f, overlay: Int = OverlayTexture.NO_OVERLAY, glint: Int = 0, texture: TextureOverride? = null, decal: Boolean = false, dissolve: TextureOverride? = null, swirl: Vec2f? = null, scroll: Vec2f? = null, eyes: Boolean = false, emissive: Boolean = false, culled: Boolean = false, perFace: Boolean = !culled, pattern: Boolean = false) {
         when {
             eyes -> context.system.set(EYES)
             swirl != null -> context.system.set(ADDITIVE)
             glint and ItemGlint.OVERLAY != 0 -> context.system.reset(faceCulling = false, blending = true, sourceRGB = BlendingFunctions.SOURCE_COLOR, destinationRGB = BlendingFunctions.ONE, sourceAlpha = BlendingFunctions.ZERO, destinationAlpha = BlendingFunctions.ONE, depth = DepthFunctions.EQUAL, depthMask = false)
             decal -> context.system.reset(faceCulling = false, blending = blending, depth = DepthFunctions.EQUAL, depthMask = false)
+            pattern -> context.system.set(PATTERN)
             else -> context.system.set(settings(blending, culled))
         }
         val shader = if (swirl != null) context.skeletal.swirlShader else context.skeletal.lightmapShader
@@ -122,7 +124,9 @@ class SkeletalInstance(
         if (dissolve != null) shader.dissolveScale = dissolve.scale
         shader.perFaceLight = perFace
         shader.swirl(swirl ?: scroll, eyes)
+        shader.cutout = if (pattern) 0.0f else LightmapSkeletalShader.CUTOUT
         draw(shader)
+        shader.cutout = LightmapSkeletalShader.CUTOUT
     }
 
     fun draw(tint: RGBColor, overlay: RGBAColor = OverlayTexture.color()) {
@@ -194,6 +198,8 @@ class SkeletalInstance(
 
         /** Translucent blend with back faces culled: ghost bodies and other culled translucent draws. */
         val TRANSLUCENT_CULLED = DefaultSettings.TRANSLUCENT.copy(faceCulling = true)
+
+        val PATTERN = TRANSLUCENT_CULLED.copy(depthMask = false)
 
         /** The energy swirl's additive blend adds both color and alpha. */
         val ADDITIVE = RenderSettings(blending = true, sourceRGB = BlendingFunctions.ONE, destinationRGB = BlendingFunctions.ONE, sourceAlpha = BlendingFunctions.ONE, destinationAlpha = BlendingFunctions.ONE, faceCulling = false)

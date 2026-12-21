@@ -17,15 +17,15 @@ import de.bixilon.kutil.json.JsonObject
 import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.block.DecoratedPotBlockEntity
 import org.libreblock.data.registries.blocks.properties.ChestTypes
-import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.synced.SyncedData
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.chunk.entities.model.EndCubeEffect
 import org.libreblock.gui.rendering.chunk.entities.model.SpecialModel
-import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 
 /** Builds the item forms of special models from item model data and the stack's components. */
 object SpecialItemModels {
@@ -104,14 +104,8 @@ object SpecialItemModels {
     private fun potSides(components: ItemComponents, registries: Registries?): List<String?> {
         val decorations = components[POT_DECORATIONS] as? Map<*, *> ?: return listOf(null, null, null, null)
         return listOf("back", "left", "right", "front").map { side ->
-            val item = (decorations[side] as? ItemStackTemplate)?.item ?: return@map null
-            BlockEntityRenderLogic.potPattern(name(registries?.item?.getOrNull(item)))
+            val stack = ItemData.template(decorations[side])?.resolve(registries ?: return@map null) ?: return@map null
+            DecoratedPotBlockEntity.pattern(registries, stack)
         }
-    }
-
-    private fun name(value: Any?): String? = when (value) {
-        is Identified -> value.identifier.toString()
-        null -> null
-        else -> value.toString()
     }
 }

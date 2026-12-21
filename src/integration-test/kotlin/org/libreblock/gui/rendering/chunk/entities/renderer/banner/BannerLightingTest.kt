@@ -29,6 +29,8 @@ import org.libreblock.gui.rendering.models.loader.SkeletalLoader
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalModel
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalTransform
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
+import org.libreblock.gui.rendering.system.base.settings.DefaultSettings
+import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
@@ -75,7 +77,13 @@ class BannerLightingTest {
             val pass = layer!!.javaClass.getDeclaredField("pass").apply { isAccessible = true }.get(layer)
             (pass.javaClass.getDeclaredField("instance").apply { isAccessible = true }.get(pass) as SkeletalInstance).load()
         }
+        val settings = ArrayList<RenderSettings>()
+        val system = context.system as DummyRenderSystem
+        system.onDraw = { settings += system.settings }
         renderer.draw()
+        val pattern = DefaultSettings.TRANSLUCENT.copy(depthMask = false)
+        assertEquals(settings.map { it.blending }, listOf(false, false, true, true))
+        assertEquals(settings.takeLast(2), listOf(pattern, pattern))
         assertEquals(native.booleans["uPerFaceLight"], false)
         assertEquals(shader.perFaceLight, false)
 

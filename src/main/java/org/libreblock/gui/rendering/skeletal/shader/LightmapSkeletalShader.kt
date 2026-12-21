@@ -29,6 +29,7 @@ class LightmapSkeletalShader(native: NativeShader, buffer: FloatUniformBuffer) :
     var light by uniform("uLight", 0xFF, NativeShader::setUInt) // TODO: LightLevel
     override var tint by uniform("uTintColor", ChatColors.WHITE.rgb())
     var alpha by uniform("uTintAlpha", 1.0f)
+    var cutout by uniform("uAlphaCutout", CUTOUT)
     var overlay by uniform("uOverlay", OverlayTexture.color())
 
     /** The glint mode bits of [org.libreblock.gui.rendering.glint.ItemGlint] of the draw. */
@@ -54,5 +55,6 @@ class LightmapSkeletalShader(native: NativeShader, buffer: FloatUniformBuffer) :
 
     companion object {
         const val NO_TEXTURE = -1
+        const val CUTOUT = 0.1f
     }
 }

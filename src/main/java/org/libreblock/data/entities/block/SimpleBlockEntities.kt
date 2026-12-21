@@ -30,11 +30,13 @@ import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.behavior.ItemData
+import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.synced.SyncedData
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.pot.DecoratedPotBlockEntityRenderer
+import org.libreblock.gui.rendering.textures.atlas.MissingTexture
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.util.math.SineTable
 import kotlin.math.PI
@@ -99,17 +101,9 @@ class DecoratedPotBlockEntity(session: PlaySession, position: BlockPosition, sta
         wobble = if (data == 0) Wobble.POSITIVE else Wobble.NEGATIVE
     }
 
-    private fun pattern(stack: ItemStack): String? {
-        val raw = ItemData[stack, PATTERN_COMPONENT] ?: return null
-        val id = SyncedData.entry(session.registries, PATTERN_REGISTRY, raw)?.get("asset_id")?.toString()
-            ?: SyncedData.identifier(session.registries, PATTERN_REGISTRY, raw)?.path
-            ?: return null
-        return id.substringAfter(':').removeSuffix("_pottery_pattern").ifEmpty { null }
-    }
-
     fun setTemplate(key: String, template: ItemStack) {
         sherds[key] = template.item.identifier.toString()
-        pattern(template)?.let { patterns[key] = it } ?: patterns.remove(key)
+        pattern(session.registries, template)?.let { patterns[key] = it } ?: patterns.remove(key)
     }
 
     override fun read(nbt: JsonObject) {
@@ -131,6 +125,7 @@ class DecoratedPotBlockEntity(session: PlaySession, position: BlockPosition, sta
 
     override fun createRenderer(context: RenderContext): BlockEntityRenderer = DecoratedPotBlockEntityRenderer(this, context)
 
+    /** The asset id of the pattern on side [key] as [pattern] gives it, null when blank. */
     fun side(key: String): String? = patterns[key]
 
     fun wobbleTransform(gameTime: Long, partial: Float): WobbleTransform? {
@@ -153,10 +148,14 @@ class DecoratedPotBlockEntity(session: PlaySession, position: BlockPosition, sta
 
     companion object : BlockEntityFactory<DecoratedPotBlockEntity> {
         override val identifier = minecraft("decorated_pot")
-        private const val PATTERN_COMPONENT = "minecraft:provides_pottery_pattern"
-        private val PATTERN_REGISTRY = minecraft("decorated_pot_pattern")
 
         override fun build(session: PlaySession, position: BlockPosition, state: BlockState) = DecoratedPotBlockEntity(session, position, state)
+
+        /** The asset id of the pattern [sherd] shows: the missing texture for a pattern without data, null for the blank side. */
+        fun pattern(registries: Registries, sherd: ItemStack): String? {
+            if (ItemData[sherd, SyncedData.PROVIDES_POT_PATTERN] == null) return null
+            return SyncedData.potPatternAsset(registries, sherd) ?: MissingTexture.ID.toString()
+        }
     }
 }
 

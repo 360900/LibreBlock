@@ -27,6 +27,12 @@ import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
 import org.libreblock.gui.rendering.camera.view.person.ThirdPersonView
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
+import org.libreblock.gui.rendering.system.base.settings.DefaultSettings
+import org.libreblock.gui.rendering.system.base.settings.RenderSettings
+import org.libreblock.gui.rendering.system.base.texture.TextureStates
+import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
+import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureLoader
+import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureRenderData
 import org.libreblock.physics.ItemUsing
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -61,6 +67,29 @@ class BeamDrawerTest {
 
             player.using = null
             assertEquals(BeamDrawer.radiusScale(context, beacon), 2.0f)
+        } finally {
+            BlockEntityRenderSystem.unload(context)
+        }
+    }
+
+    fun `only the solid beam draws before the translucent draws`() {
+        val context = EntityRendererTestUtil.createContext()
+        try {
+            context::thread.forceSet(Thread.currentThread())
+            context.textures.static.create(BeamDrawer.BEACON).apply {
+                this::loader.forceSet(DummyTextureLoader); load(context); renderData = DummyTextureRenderData; state = TextureStates.LOADED
+            }
+            val render = context.system as DummyRenderSystem
+            val draws = ArrayList<RenderSettings>()
+            render.onDraw = { draws += render.settings }
+            val system = BlockEntityRenderSystem.of(context)
+            BeamDrawer.draw(system, BlockPosition(0, 64, 0), BeamDrawer.BEACON, 0.0f, 2048.0f, 1.0f, 0.2f, 0.25f, -1, 0.0f)
+            assertEquals(draws.map { it.blending }, listOf(false))
+            assertTrue(draws.single().depthMask)
+
+            draws.clear()
+            for (draw in system.glows) draw()
+            assertEquals(draws, listOf(DefaultSettings.TRANSLUCENT.copy(faceCulling = false, depthMask = false)))
         } finally {
             BlockEntityRenderSystem.unload(context)
         }

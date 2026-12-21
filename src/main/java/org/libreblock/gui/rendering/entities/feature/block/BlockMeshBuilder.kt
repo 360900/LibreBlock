@@ -42,6 +42,9 @@ class BlockMeshBuilder(context: RenderContext, private val emission: Boolean = f
     private var overlay: BlockMeshBuilder? = null
     val endCubes: MutableList<EndCubePass> = ArrayList()
 
+    /** While set, the added quads are in their own counter-clockwise winding and the shader shades them by their normal in the level. */
+    var diffuse = false
+
     override fun addEndCube(matrix: Mat4f, effect: EndCubeEffect): Boolean {
         endCubes += EndCubePass(effect, matrix)
         return true
@@ -71,7 +74,11 @@ class BlockMeshBuilder(context: RenderContext, private val emission: Boolean = f
             return
         }
         ensureSize(1)
-        val color = if (this.emission) emissive(tint.rgb(), emission) else tint.rgb()
+        val color = when {
+            this.emission -> emissive(tint.rgb(), emission)
+            diffuse -> RGBColor((tint.rgb().rgb and 0xFFFFFF) or DIFFUSE)
+            else -> tint.rgb()
+        }
         iterate {
             val vertexOffset = it * Vec3f.LENGTH
             addVertex(
@@ -83,7 +90,7 @@ class BlockMeshBuilder(context: RenderContext, private val emission: Boolean = f
                 tint.alphaf,
             )
         }
-        addIndexQuad()
+        addIndexQuad(!diffuse, diffuse)
     }
 
     override fun bake(): Mesh {
@@ -108,6 +115,7 @@ class BlockMeshBuilder(context: RenderContext, private val emission: Boolean = f
     }
 
     companion object {
+        const val DIFFUSE = 1 shl 28
 
         /** [tint] with [emission] in bits 24 to 27, as the held item shader reads it. */
         fun emissive(tint: RGBColor, emission: Int) = RGBColor((tint.rgb and 0xFFFFFF) or ((emission and 0x0F) shl 24))

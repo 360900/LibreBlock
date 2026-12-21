@@ -564,7 +564,7 @@ class GLSLShaderCompileTest {
             "terrain/terrain.fsh", "skeletal/normal/normal.fsh", "skeletal/lightmap/lightmap.fsh", "entities/player/player.fsh", "entities/features/block/block.fsh", "entities/features/block/flashing/flashing.fsh",
             "entities/features/text/text.fsh", "entities/shadow/shadow.fsh", "entities/lightning/lightning.fsh", "entities/rays/rays.fsh", "particle/particle.fsh", "sky/weather/weather.fsh", "world/border/border.fsh",
             // rendering/shaders-core 38–39: translucent gizmo lines and filled debug quads.
-            "generic/line/line.fsh", "generic/color/color.fsh", "chunk/breaking/breaking.fsh", "map/map.fsh", "transparency/clouds/clouds.fsh",
+            "generic/line/line.fsh", "generic/color/color.fsh", "block_entities/beam/beam.fsh", "chunk/breaking/breaking.fsh", "map/map.fsh", "transparency/clouds/clouds.fsh",
         )
     }
 }

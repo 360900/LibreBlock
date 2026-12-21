@@ -13,9 +13,11 @@
 
 package org.libreblock.data.registries.registries.synced
 
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.sound.SoundEvents
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
@@ -23,6 +25,8 @@ import org.libreblock.protocol.protocol.buffers.codec.Codecs
 /** Looks up decoded synchronized registry entries from holders (numeric id, `id or inline` value, identifier or inline compound). */
 object SyncedData {
     private val BANNER_PATTERN = minecraft("banner_pattern")
+    private val POT_PATTERN = minecraft("decorated_pot_pattern")
+    const val PROVIDES_POT_PATTERN = "minecraft:provides_pottery_pattern"
 
     fun entry(registries: Registries, registry: ResourceLocation, holder: Any?): Map<*, *>? = when (holder) {
         null -> null
@@ -49,6 +53,10 @@ object SyncedData {
         return entry(registries, BANNER_PATTERN, holder)?.get("asset_id")?.toString()
             ?: identifier(registries, BANNER_PATTERN, holder)?.toString()
     }
+
+    /** The asset id of the pottery pattern [stack] provides, null without one or for an entry without data. */
+    fun potPatternAsset(registries: Registries, stack: ItemStack) =
+        entry(registries, POT_PATTERN, ItemData[stack, PROVIDES_POT_PATTERN])?.get("asset_id")?.toString()
 
     /** A sound event holder: a registry id, an identifier or an inline `{sound_id, range?}`. */
     fun sound(registries: Registries, value: Any?): ResourceLocation? = when (value) {

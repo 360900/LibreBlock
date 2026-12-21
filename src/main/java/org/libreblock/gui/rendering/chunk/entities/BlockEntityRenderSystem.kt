@@ -43,6 +43,11 @@ class BlockEntityRenderSystem private constructor(val context: RenderContext) {
     val line = context.system.shader.create(libreblock("generic/line"), ::LineShader)
     private var loaded = false
 
+    /** The translucent draws of this frame, made after the sky and in every stage of improved transparency: models, then beam glows, then moving blocks. */
+    val models = ArrayList<() -> Unit>()
+    val glows = ArrayList<() -> Unit>()
+    val movingBlocks = ArrayList<() -> Unit>()
+
     /** The unit cube with all six faces, for end portal and end gateway block-state forms. */
     private val cube = lazy { EndCubeRenderer.cube(context, Directions.VALUES.toSet())!!.apply { load() } }
     val endCube by cube
@@ -53,6 +58,12 @@ class BlockEntityRenderSystem private constructor(val context: RenderContext) {
     val partial: Float get() = TickTimer.GAME.world()
 
     val gameTime: Long get() = context.session?.world?.time?.age ?: 0L
+
+    fun clearTranslucent() {
+        models.clear()
+        glows.clear()
+        movingBlocks.clear()
+    }
 
     fun load() {
         if (loaded) return

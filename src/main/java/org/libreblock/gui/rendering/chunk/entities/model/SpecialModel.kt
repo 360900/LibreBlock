@@ -20,6 +20,7 @@ import org.libreblock.data.registries.blocks.properties.ChestTypes
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
+import org.libreblock.gui.rendering.RenderConstants
 import org.libreblock.gui.rendering.chunk.entities.model.CodeModelRenderer.PartPose
 import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
@@ -132,15 +133,24 @@ sealed interface SpecialModel {
         override fun submissions() = listOf(Submission(BlockEntityModels.CONDUIT_SHELL))
     }
 
-    /** Decorated pot; [sides] are the patterns of back, left, right and front, null for blank. */
+    /** Decorated pot; [sides] are the pattern asset ids of back, left, right and front, null for blank. */
     data class Pot(val sides: List<String?> = listOf(null, null, null, null)) : SpecialModel {
         override fun submissions(): List<Submission> {
             val submissions = mutableListOf(Submission(BlockEntityModels.POT_BASE))
             for ((index, model) in listOf(BlockEntityModels.POT_BACK, BlockEntityModels.POT_LEFT, BlockEntityModels.POT_RIGHT, BlockEntityModels.POT_FRONT).withIndex()) {
                 val pattern = sides.getOrNull(index)
-                submissions += Submission(model, pattern?.let { sprite(BlockEntityRenderLogic.potPatternSprite(it)) })
+                submissions += Submission(model, pattern?.let { BlockEntityRenderLogic.potPatternSprite(it).texture() })
             }
             return submissions
+        }
+
+        /** A pattern without a sprite draws the missing texture. */
+        override fun emit(textures: StaticTextureArray, matrix: Mat4f, consumer: BlockVertexConsumer, shade: Boolean, glint: Int) {
+            val target = consumer.glint(glint)
+            for (submission in submissions()) {
+                val texture = submission.texture?.let { if (textures[it] == null) RenderConstants.DEBUG_TEXTURE_RESOURCE_LOCATION else it }
+                CodeModelEmitter.emit(textures, submission.model, matrix, target, texture = texture, shade = shade)
+            }
         }
     }
 

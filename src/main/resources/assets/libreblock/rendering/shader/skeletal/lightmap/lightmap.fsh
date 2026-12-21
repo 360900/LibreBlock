@@ -14,9 +14,6 @@
 #version 330 core
 
 #define FOG
-#ifndef ALPHA_CUTOUT
-#define ALPHA_CUTOUT 0.1f
-#endif
 
 #define PER_FACE_TINT
 #include "libreblock:transparency"
@@ -30,6 +27,7 @@
 
 flat in vec4 finLight;
 uniform vec4 uOverlay;
+uniform float uAlphaCutout;
 
 flat in uint finDissolveArray;
 flat in float finDissolveLayer;
@@ -51,7 +49,7 @@ void main() {
     texel.a = min(texel.a, 0.99f);// the energy swirl never culls what is behind it
     #endif
     #endif
-    if (texel.a < ALPHA_CUTOUT) discard;
+    if (texel.a < uAlphaCutout) discard;
     if (finDissolveArray != 0xFFFFFFFFu) {
         if (finFaceTintColor.a < getTexture(finDissolveArray, vec3(finDissolveUV, finDissolveLayer)).a) discard;
         foutColor *= vec4(finFaceTintColor.rgb, 1.0f);

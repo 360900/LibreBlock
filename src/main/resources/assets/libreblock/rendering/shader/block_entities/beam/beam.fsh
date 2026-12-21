@@ -13,7 +13,7 @@
 
 #version 330 core
 
-out lowp vec4 foutColor;
+#include "libreblock:transparency"
 
 uniform uint uTexture;
 uniform vec2 uUVEnd;
@@ -30,4 +30,5 @@ void main() {
     foutColor = getTexture(uTexture >> 27u, vec3(uv, texture_layer(uTexture)), 0u) * finBeamColor;
     discard_alpha();
     fog_set(1.0f / gl_FragCoord.w);
+    transparency_output();
 }

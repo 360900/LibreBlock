@@ -25,6 +25,7 @@ uniform mat4 uMatrix;
 uniform vec4 uTintColor;
 
 out vec3 finFragmentPosition;
+flat out uint finDiffuse;
 
 
 #include "libreblock:vsh"
@@ -39,6 +40,7 @@ void main() {
     uint texture = floatBitsToUint(vinTexture);
     finTintColor = (texture & GLINT_OVERLAY) != 0u ? vec4(1.0f) : getRGBColor(floatBitsToUint(vinTint)) * uTintColor * vec4(vec3(1.0f), vinAlpha);
     finFragmentPosition = position.xyz;
+    finDiffuse = (floatBitsToUint(vinTint) >> 28u) & 1u;
 
     vec2 uv = uv_unpack(floatBitsToUint(vinUV));
     setTexture(uv, vinTexture);

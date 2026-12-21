@@ -41,6 +41,8 @@ class ChestBlockEntityRenderer(
 
     override fun texture() = SpecialModel.sprite(BlockEntityRenderLogic.chestSprite(material(entity, context.models.christmas), type(entity)))
 
+    override fun culled() = true
+
     override fun partPoses() = mapOf(
         "lid" to PartPose(rotation = Vec3f(BlockEntityRenderLogic.chestAngle(openness(), true), 0.0f, 0.0f)),
     )

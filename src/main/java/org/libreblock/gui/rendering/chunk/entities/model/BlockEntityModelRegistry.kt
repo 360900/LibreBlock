@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.chunk.entities.model
 import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.registries.blocks.properties.ChestTypes
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.models.loader.ModelLoader
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
@@ -37,6 +38,8 @@ object BlockEntityModelRegistry {
         "guster", "heart", "heartbreak", "howl", "miner", "mourner", "plenty", "prize", "scrape", "sheaf",
         "shelter", "skull", "snort",
     )
+
+    val BLANK_POT_SIDE = minecraft("entity/decorated_pot/decorated_pot_side")
 
     val SKULL_KINDS = listOf("skeleton", "wither_skeleton", "zombie", "creeper", "dragon", "piglin")
 
@@ -60,7 +63,12 @@ object BlockEntityModelRegistry {
 
     fun bell() = libreblock("block/entities/bell")
     fun potBase() = libreblock("block/entities/pot/base")
-    fun potSide(pattern: String?, side: String) = libreblock("block/entities/pot/side/${pattern ?: "blank"}/$side")
+
+    /** The model of a pot side with the pattern of an asset id, or blank. */
+    fun potSide(pattern: String?, side: String) = potSide(pattern?.let { BlockEntityRenderLogic.potPatternSprite(it) } ?: BLANK_POT_SIDE, side)
+
+    private fun potSide(sprite: ResourceLocation, side: String) = ResourceLocation(sprite.namespace, "block/entities/pot/side/$side/${sprite.path}")
+
     fun book() = libreblock("block/entities/book")
     fun conduitShell() = libreblock("block/entities/conduit/shell")
     fun conduitCage() = libreblock("block/entities/conduit/cage")
@@ -84,7 +92,7 @@ object BlockEntityModelRegistry {
             for (type in ChestTypes.entries) {
                 if (material == BlockEntityRenderLogic.ChestMaterial.ENDER && type != ChestTypes.SINGLE) continue
                 val sprite = BlockEntityRenderLogic.chestSprite(material, type)
-                skeletal.register(chest(material, type), SkeletalModelBuilder.build(BlockEntityModels.retexture(BlockEntityRenderLogic.chestModel(type), sprite)))
+                skeletal.register(chest(material, type), SkeletalModelBuilder.build(BlockEntityModels.retexture(BlockEntityRenderLogic.chestModel(type), sprite), culled = true))
             }
         }
 
@@ -100,31 +108,16 @@ object BlockEntityModelRegistry {
         val bannerSprites = BANNER_PATTERNS.mapTo(linkedSetOf()) { BlockEntityRenderLogic.bannerPatternSprite(it) }
         loader.context.textures.atlases?.get(TextureAtlasType.BANNER_PATTERNS)?.sprites?.keys?.filterTo(bannerSprites) { it.path.startsWith("entity/banner/") }
         for (sprite in bannerSprites) {
-            skeletal.register(bannerFlag(false, sprite), SkeletalModelBuilder.build(BlockEntityModels.retexture(BlockEntityModels.BANNER_FLAG_STANDING, sprite)))
-            skeletal.register(bannerFlag(true, sprite), SkeletalModelBuilder.build(BlockEntityModels.retexture(BlockEntityModels.BANNER_FLAG_WALL, sprite)))
+            skeletal.register(bannerFlag(false, sprite), SkeletalModelBuilder.build(BlockEntityModels.retexture(BlockEntityModels.BANNER_FLAG_STANDING, sprite), culled = true))
+            skeletal.register(bannerFlag(true, sprite), SkeletalModelBuilder.build(BlockEntityModels.retexture(BlockEntityModels.BANNER_FLAG_WALL, sprite), culled = true))
         }
 
         skeletal.register(bell(), SkeletalModelBuilder.build(BlockEntityModels.BELL))
         skeletal.register(potBase(), SkeletalModelBuilder.build(BlockEntityModels.POT_BASE))
-        for (pattern in POT_PATTERNS) {
-            for (side in listOf("front", "back", "left", "right")) {
-                val model = when (side) {
-                    "front" -> BlockEntityModels.POT_FRONT
-                    "back" -> BlockEntityModels.POT_BACK
-                    "left" -> BlockEntityModels.POT_LEFT
-                    else -> BlockEntityModels.POT_RIGHT
-                }
-                skeletal.register(potSide(pattern, side), SkeletalModelBuilder.build(BlockEntityModels.retexture(model, "entity/decorated_pot/${pattern}_pottery_pattern")))
-            }
-        }
-        for (side in listOf("front", "back", "left", "right")) {
-            val model = when (side) {
-                "front" -> BlockEntityModels.POT_FRONT
-                "back" -> BlockEntityModels.POT_BACK
-                "left" -> BlockEntityModels.POT_LEFT
-                else -> BlockEntityModels.POT_RIGHT
-            }
-            skeletal.register(potSide(null, side), SkeletalModelBuilder.build(model))
+        val potSprites = POT_PATTERNS.mapTo(linkedSetOf(BLANK_POT_SIDE)) { BlockEntityRenderLogic.potPatternSprite("${it}_pottery_pattern") }
+        loader.context.textures.atlases?.get(TextureAtlasType.DECORATED_POT)?.sprites?.keys?.filterTo(potSprites) { it.path.startsWith("entity/decorated_pot/") }
+        for ((side, model) in listOf("front" to BlockEntityModels.POT_FRONT, "back" to BlockEntityModels.POT_BACK, "left" to BlockEntityModels.POT_LEFT, "right" to BlockEntityModels.POT_RIGHT)) {
+            for (sprite in potSprites) skeletal.register(potSide(sprite, side), SkeletalModelBuilder.build(BlockEntityModels.retexture(model, sprite)))
         }
 
         skeletal.register(book(), SkeletalModelBuilder.build(BlockEntityModels.BOOK))

@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.chunk.entities.model
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -23,26 +24,27 @@ import org.libreblock.gui.rendering.skeletal.model.textures.SkeletalTexture
 import org.libreblock.gui.rendering.skeletal.model.transforms.SkeletalTransform
 
 object SkeletalModelBuilder {
-    fun build(model: BlockEntityModel): SkeletalModel {
+    /** Builds [model]; [culled] turns its quads so that a mesh with back face culling shows their outer side. */
+    fun build(model: BlockEntityModel, culled: Boolean = false): SkeletalModel {
         val elements = LinkedHashMap<String, SkeletalElement>()
         val transforms = LinkedHashMap<String, SkeletalTransform>()
         val textures = LinkedHashMap<ResourceLocation, SkeletalTexture>()
 
         for ((name, part) in model.parts) {
-            elements[name] = part.element(name, textures)
+            elements[name] = part.element(name, textures, culled)
             transforms[name] = part.transform(Vec3f.EMPTY)
         }
 
         return SkeletalModel(elements, textures, transforms = transforms)
     }
 
-    private fun ModelPart.element(path: String, textures: MutableMap<ResourceLocation, SkeletalTexture>): SkeletalElement {
+    private fun ModelPart.element(path: String, textures: MutableMap<ResourceLocation, SkeletalTexture>, culled: Boolean): SkeletalElement {
         val children = LinkedHashMap<String, SkeletalElement>()
         for ((index, cube) in cubes.withIndex()) {
-            children["cube$index"] = cube.element(textures)
+            children["cube$index"] = cube.element(textures, culled)
         }
         for ((name, child) in this.children) {
-            children[name] = child.element(name, textures)
+            children[name] = child.element(name, textures, culled)
         }
         return SkeletalElement(
             from = Vec3f.EMPTY,
@@ -63,13 +65,13 @@ object SkeletalModelBuilder {
         )
     }
 
-    private fun ModelCube.element(textures: MutableMap<ResourceLocation, SkeletalTexture>): SkeletalElement {
+    private fun ModelCube.element(textures: MutableMap<ResourceLocation, SkeletalTexture>, culled: Boolean): SkeletalElement {
         val faces = LinkedHashMap<Directions, SkeletalFace>()
         for (quad in quads()) {
             faces[quad.direction] = SkeletalFace(
                 texture = texture,
-                customPositions = quad.positions.copyOf(),
-                customUvs = quad.uvs.copyOf(),
+                customPositions = if (culled) reversed(quad.positions, Vec3f.LENGTH) else quad.positions.copyOf(),
+                customUvs = if (culled) reversed(quad.uvs, Vec2f.LENGTH) else quad.uvs.copyOf(),
                 customNormal = quad.normal,
             )
         }
@@ -80,4 +82,7 @@ object SkeletalModelBuilder {
             faces = faces,
         )
     }
+
+    /** The four vertices of [size] components each in the opposite winding, keeping the first. */
+    private fun reversed(vertices: FloatArray, size: Int) = FloatArray(vertices.size) { vertices[(4 - it / size) % 4 * size + it % size] }
 }

@@ -85,7 +85,9 @@ class SkullBlockEntityRenderer(
             instance.matrix.set(matrix.unsafe)
         }
         instance.updateModel(definition, poses())
-        instance.draw(light, ChatColors.WHITE.rgb(), profiled, texture = skinOverride())
+        val light = light
+        val texture = skinOverride()
+        if (profiled) BlockEntityRenderSystem.of(context).models += { instance.draw(light, ChatColors.WHITE.rgb(), blending = true, texture = texture) } else instance.draw(light, ChatColors.WHITE.rgb(), texture = texture)
     }
 
     /** The loaded skin of a player head with a profile, drawn by the same model, shading and pose as the default skin it replaces; null until it loads. */

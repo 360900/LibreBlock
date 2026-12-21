@@ -29,13 +29,15 @@ import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModelRegistr
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.chunk.entities.model.updateModel
+import org.libreblock.gui.rendering.entities.renderer.living.humanoid.WornHead
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
+import org.libreblock.gui.rendering.textures.TextureUtil.texture
 
 class DecoratedPotBlockEntityRenderer(
     override val entity: DecoratedPotBlockEntity,
     private val context: RenderContext,
 ) : BlockEntityRenderer {
-    private val base = pass(BlockEntityModelRegistry.potBase(), BlockEntityModels.POT_BASE)
+    private val base = pass(BlockEntityModelRegistry.potBase(), BlockEntityModels.POT_BASE)!!
     private val sides = arrayOfNulls<Pair<ResourceLocation, Pass>>(BlockEntityRenderLogic.POT_SIDES.size)
     private var light = LightLevel.MAX
 
@@ -69,7 +71,8 @@ class DecoratedPotBlockEntityRenderer(
     /** Decorations can arrive in a block entity data update after the renderer was created. */
     private fun side(index: Int, name: ResourceLocation): Pass {
         sides[index]?.takeIf { it.first == name }?.let { return it.second }
-        val pass = pass(name, sideDefinition(BlockEntityRenderLogic.POT_SIDES[index]))
+        val side = BlockEntityRenderLogic.POT_SIDES[index]
+        val pass = pass(name, sideDefinition(side)) ?: pass(BlockEntityModelRegistry.potSide(null, side), sideDefinition(side))!!.copy(missing = true)
         sides[index] = Pair(name, pass)
         return pass
     }
@@ -77,15 +80,18 @@ class DecoratedPotBlockEntityRenderer(
     private fun draw(pass: Pass, matrix: MMat4f) {
         pass.instance.matrix.set(matrix.unsafe)
         pass.instance.updateModel(pass.definition)
-        pass.instance.draw(light, ChatColors.WHITE.rgb())
+        pass.instance.draw(light, ChatColors.WHITE.rgb(), texture = if (pass.missing) missingTexture() else null)
     }
 
-    private fun pass(name: ResourceLocation, definition: BlockEntityModel): Pass {
-        val baked = context.models.skeletal[name] ?: throw IllegalStateException("Missing pot model $name")
+    private fun pass(name: ResourceLocation, definition: BlockEntityModel): Pass? {
+        val baked = context.models.skeletal[name] ?: return null
         return Pass(baked.createInstance(context), definition)
     }
 
-    private data class Pass(val instance: SkeletalInstance, val definition: BlockEntityModel)
+    /** A pattern without a sprite in the atlas draws the missing texture. */
+    private fun missingTexture() = context.textures.static[BlockEntityModelRegistry.BLANK_POT_SIDE.texture()]?.let { WornHead.skinOverride(context.textures.debugTexture, it) }
+
+    private data class Pass(val instance: SkeletalInstance, val definition: BlockEntityModel, val missing: Boolean = false)
 
     private companion object {
         fun sideDefinition(side: String) = when (side) {
