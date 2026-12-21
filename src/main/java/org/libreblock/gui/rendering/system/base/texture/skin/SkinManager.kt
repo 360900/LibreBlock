@@ -108,8 +108,15 @@ class SkinManager(private val textures: TextureManager) {
 
     /** The skin of a resolvable profile (mannequins, heads), unsigned textures accepted, with its patch applied; null when a texture fails to load. */
     fun lookup(profile: ResolvableProfile, players: TabList?): CompletableFuture<PlayerSkin?> = rendered.getOrPut(profile) {
-        if (!profile.dynamic) return@getOrPut lookup(profile.id, profile.textures).thenApply { it?.patch(profile.patch) }
-        resolver.resolve(profile, players).thenCompose { resolved ->
+        resolveProfile(profile, players)
+    }
+
+    /** A fresh lookup of a profile without the render cache; the profile resolver and texture caches still apply. */
+    fun lookupFresh(profile: ResolvableProfile, players: TabList?): CompletableFuture<PlayerSkin?> = resolveProfile(profile, players)
+
+    private fun resolveProfile(profile: ResolvableProfile, players: TabList?): CompletableFuture<PlayerSkin?> {
+        if (!profile.dynamic) return lookup(profile.id, profile.textures).thenApply { it?.patch(profile.patch) }
+        return resolver.resolve(profile, players).thenCompose { resolved ->
             val (uuid, textures) = resolved?.let { Pair(it.id, it.textures) } ?: Pair(profile.id, profile.textures)
             lookup(uuid, textures).thenApply { it?.patch(profile.patch) }
         }

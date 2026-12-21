@@ -207,6 +207,42 @@ class EntityStateAnimationTest {
         }
     }
 
+    fun `mannequin re-resolves a reference profile on every update`() {
+        val render = EntityRendererTestUtil.create()
+        EntityDataLayout.load(render.session.registries)
+        val textures = render.context.textures
+        render.context::queue.forceSet(Queue())
+        val skins = SkinManager(textures)
+        val assets = MemoryAssetsManager()
+        val image = EntityStateAnimationTest::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readBytes()
+        for (index in 0 until DefaultSkins.SIZE) assets.push(DefaultSkins.texture(index), image)
+        val provider = DefaultSkinProvider(textures.dynamic, assets)
+        provider.initialize()
+        skins::default.forceSet(provider)
+        textures::skins.forceSet(skins)
+        SkinManager.DEFAULT_OVERRIDE = true
+        try {
+            val renderer = render.create(Mannequin) as MannequinRenderer
+            val entity = renderer.entity
+            val time = TimeSource.Monotonic.markNow()
+            renderer.update(time, Duration.ZERO)
+            val profile = mapOf<String, Any?>("profile_kind" to 0, "username" to "TestUser", "uuid" to null, "properties" to emptyList<Any>(), "body" to null, "cape" to null, "elytra" to null, "model" to null)
+            val offline = ResolvableProfile(null, "TestUser", emptyList(), dynamic = true).id
+            entity.data[17] = profile
+            entity.forceTick()
+            renderer.update(time, Duration.ZERO)
+            assertEquals(renderer.skin?.texture?.identifier, DefaultSkins.texture(DefaultSkins.index(offline)))
+            val resolved = generateSequence(2L) { it + 1 }.map { UUID(0, it) }.first { DefaultSkins.index(it) != DefaultSkins.index(offline) }
+            entity.session.tabList.uuid[resolved] = PlayerAdditional("testuser")
+            entity.data[17] = profile
+            entity.forceTick()
+            renderer.update(time, Duration.ZERO)
+            assertEquals(renderer.skin?.texture?.identifier, DefaultSkins.texture(DefaultSkins.index(resolved)))
+        } finally {
+            SkinManager.DEFAULT_OVERRIDE = false
+        }
+    }
+
     fun `mannequin looks up a profile received before its renderer is created`() {
         val render = EntityRendererTestUtil.create()
         EntityDataLayout.load(render.session.registries)

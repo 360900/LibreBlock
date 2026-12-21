@@ -274,7 +274,6 @@ object ComponentDataFormReader {
                 val (rawTitle, filteredTitle) = filterableString(map["title"])
                 require(rawTitle.length <= ItemComponentCodecs.BOOK_TITLE_LIMIT && (filteredTitle?.length ?: 0) <= ItemComponentCodecs.BOOK_TITLE_LIMIT) { "Title too long" }
                 val author = map["author"] as String
-                require(author.length <= 32767) { "Author too long" }
                 val generation = map["generation"]?.let { DataFormCodec.int(it) } ?: 0
                 require(generation in 0..3) { "Generation $generation outside 0..3" }
                 val pages = map["pages"]?.let { it as? List<*> ?: throw IllegalArgumentException("Book pages must be a list") } ?: emptyList<Any>()

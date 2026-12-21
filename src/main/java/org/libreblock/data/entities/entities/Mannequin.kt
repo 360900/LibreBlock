@@ -68,8 +68,9 @@ class Mannequin(session: PlaySession, entityType: EntityType, data: EntityData, 
     @Synchronized
     private fun startLookup() {
         val manager = skins ?: return
+        lookup?.cancel(false)
         lookupAge = age
-        lookup = manager.lookup(ResolvableProfile.of(profile ?: emptyMap()), session.tabList)
+        lookup = manager.lookupFresh(ResolvableProfile.of(profile ?: emptyMap()), session.tabList)
     }
 
     @Synchronized

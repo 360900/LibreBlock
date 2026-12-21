@@ -141,7 +141,7 @@ object ComponentDataForm {
                 if (pages.isNotEmpty()) entries += HashNode.StringNode("pages") to HashNode.ListNode(pages.map { filterable(it) })
                 HashNode.MapNode(entries)
             }
-            "minecraft:written_book_content" -> writtenBook(value)
+            "minecraft:written_book_content" -> writtenBook(value, registries, check)
             "minecraft:trim" -> nodeMap(
                 "material" to holder(map["material"], registries, "trim_material", check),
                 "pattern" to holder(map["pattern"], registries, "trim_pattern", check),
@@ -652,7 +652,7 @@ object ComponentDataForm {
         return HashNode.MapNode(entries)
     }
 
-    private fun writtenBook(value: Any?): HashNode {
+    private fun writtenBook(value: Any?, registries: Registries?, check: Boolean): HashNode {
         val map = value as Map<String, Any?>
         val entries = mutableListOf<Pair<HashNode, HashNode>>()
         entries += HashNode.StringNode("title") to filterable(map["title"], ItemComponentCodecs.BOOK_TITLE_LIMIT)
@@ -662,7 +662,7 @@ object ComponentDataForm {
         if (generation != 0) entries += HashNode.StringNode("generation") to HashNode.of(generation)
         @Suppress("UNCHECKED_CAST")
         val pages = map["pages"] as List<Map<String, Any?>>
-        if (pages.isNotEmpty()) entries += HashNode.StringNode("pages") to HashNode.ListNode(pages.map { filterable(it) })
+        if (pages.isNotEmpty()) entries += HashNode.StringNode("pages") to HashNode.ListNode(pages.map { filterableText(it, registries, check) })
         if (map["resolved"] as Boolean) entries += HashNode.StringNode("resolved") to HashNode.of(true)
         return HashNode.MapNode(entries)
     }
@@ -673,6 +673,11 @@ object ComponentDataForm {
             require((map["raw"] as String).length <= max && ((map["filtered"] as String?)?.length ?: 0) <= max) { "String too long" }
         }
         return nodeMap("raw" to HashNode.of(map["raw"]), "filtered" to map["filtered"]?.let { HashNode.of(it) })
+    }
+
+    private fun filterableText(value: Any?, registries: Registries?, check: Boolean): HashNode {
+        val map = value as Map<String, Any?>
+        return nodeMap("raw" to text(map["raw"], registries, check), "filtered" to map["filtered"]?.let { text(it, registries, check) })
     }
 
     private fun entityData(value: Any?, registries: Registries?, typeKey: String): HashNode {

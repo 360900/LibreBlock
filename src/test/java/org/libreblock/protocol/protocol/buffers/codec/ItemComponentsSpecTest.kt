@@ -631,6 +631,55 @@ class ItemComponentsSpecTest {
     }
 
     @Test
+    fun `sign text filtered lines accept an over-long profile property map`() {
+        val line = mapOf("object" to "player", "player" to mapOf("properties" to mapOf("x".repeat(65) to listOf("v"))))
+        val out = OutByteBuffer().apply {
+            repeat(4) { writeNBTTag("a", true) }
+            writeBoolean(true)
+            repeat(4) { writeNBTTag(line, true) }
+            writeVarInt(0)
+            writeBoolean(false)
+        }
+        val read = ItemComponentCodecs["minecraft:sign_text_front"].read(InByteBuffer(out.toArray())) as Map<*, *>
+        assertEquals(4, (read["filtered_messages"] as List<*>).size)
+        assertThrows(IllegalArgumentException::class.java) { ItemComponentCodecs["minecraft:sign_text_front"].write(OutByteBuffer(), read) }
+    }
+
+    @Test
+    fun `written book page with an over-long property map fails the hash`() {
+        val line = mapOf("object" to "player", "player" to mapOf("properties" to mapOf("x".repeat(65) to listOf("v"))))
+        val codec = ItemComponentCodecs["minecraft:written_book_content"]
+        val book = codec.read(InByteBuffer(OutByteBuffer().apply {
+            writeString("T")
+            writeBoolean(false)
+            writeString("A")
+            writeVarInt(0)
+            writeVarInt(1)
+            writeNBTTag(line, true)
+            writeBoolean(false)
+            writeBoolean(false)
+        }.toArray()))
+        assertThrows(IllegalArgumentException::class.java) { codec.write(OutByteBuffer(), book) }
+        assertThrows(IllegalArgumentException::class.java) { ComponentDataForm.of(ResourceLocation.of("minecraft:written_book_content"), book, null) }
+    }
+
+    @Test
+    fun `data form texts in signs and attribute modifiers decode like custom name`() {
+        val line = mapOf("text" to "x", "click_event" to mapOf("action" to "change_page", "page" to 5, "foo" to 1))
+        val expected = mapOf("text" to "x", "click_event" to mapOf("action" to "change_page", "page" to 5))
+        fun added(type: String, value: Any) = ComponentDataFormReader.patch(mapOf(type to value), null).added[ResourceLocation.of(type)]
+        assertEquals(expected, added("minecraft:custom_name", line))
+        val sign = added("minecraft:sign_text_front", mapOf("messages" to listOf(line, "", "", ""))) as Map<*, *>
+        assertEquals(expected, (sign["messages"] as List<*>)[0])
+        val modifier = mapOf("type" to "armor", "id" to "minecraft:x", "amount" to 1.0, "operation" to "add_value", "slot" to "any", "display" to mapOf("type" to "override", "value" to line))
+        val display = ((added("minecraft:attribute_modifiers", listOf(modifier)) as List<*>).single() as Map<*, *>)["display_value"]
+        assertEquals(expected, display)
+        assertThrows(IllegalArgumentException::class.java) { added("minecraft:custom_name", mapOf("bold" to true)) }
+        assertThrows(IllegalArgumentException::class.java) { added("minecraft:sign_text_front", mapOf("messages" to listOf(mapOf("bold" to true), "", "", ""))) }
+        assertThrows(IllegalArgumentException::class.java) { added("minecraft:attribute_modifiers", listOf(modifier + ("display" to mapOf("type" to "override", "value" to mapOf("bold" to true))))) }
+    }
+
+    @Test
     fun `the property list a read value writes back is checked on re-encode and hash`() {
         val many = mapOf("properties" to mapOf("a" to (1..17).map(Int::toString)))
         val customName = ResourceLocation.of("minecraft:custom_name")
@@ -963,6 +1012,15 @@ class ItemComponentsSpecTest {
         assertThrows(IllegalArgumentException::class.java) {
             TextDataForm.of(mapOf("object" to "player", "player" to mapOf("name" to "a b")))
         }
+    }
+
+    @Test
+    fun `written book data form author has no length limit`() {
+        val author = "A".repeat(40000)
+        val book = ComponentDataFormReader.patch(mapOf("minecraft:written_book_content" to mapOf(
+            "title" to mapOf("raw" to "T"), "author" to author, "pages" to emptyList<Any>(),
+        )), null).added[ResourceLocation.of("minecraft:written_book_content")] as Map<*, *>
+        assertEquals(author, book["author"])
     }
 
     @Test

@@ -656,7 +656,7 @@ object ItemComponentCodecs {
         writeBoolean(it["has_glowing_text"] as Boolean)
     })
 
-    private fun sameText(a: List<*>, b: List<*>): Boolean = a.size == b.size && a.indices.all { TextDataForm.of(a[it]) == TextDataForm.of(b[it]) }
+    private fun sameText(a: List<*>, b: List<*>): Boolean = a.size == b.size && a.indices.all { TextDataForm.of(a[it], check = false) == TextDataForm.of(b[it], check = false) }
 
     private val CONTAINER = Codecs.of<List<ItemStackTemplate?>>({
         val count = readVarInt()

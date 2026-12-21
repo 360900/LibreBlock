@@ -47,7 +47,7 @@ class DefaultComponentReader(val registries: Registries?, private val tags: TagM
         require(!contextFree) { "A $registry reference needs registry context" }
     }
 
-    private fun text(value: Any?) = TextDataForm.of(value, registries, !contextFree, check)
+    private fun text(value: Any?) = TextDataForm.read(value, registries, !contextFree, check)
 
     fun read(type: String, value: Any?): Any? = when (type) {
         "minecraft:max_stack_size", "minecraft:max_damage", "minecraft:damage", "minecraft:repair_cost", "minecraft:ominous_bottle_amplifier", "minecraft:map_id", "minecraft:dyed_color" -> int(value)
