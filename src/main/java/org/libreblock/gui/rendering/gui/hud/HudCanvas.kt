@@ -128,9 +128,21 @@ class HudCanvas(
 
     /** Text with backdrop (spec ui/hud statement 2a). */
     fun textWithBackdrop(text: ChatComponent, x: Int, y: Int, width: Int, color: Int, defaultOpacity: Float = 0.0f) {
+        textBackdrop(x, y, width, color, defaultOpacity)
+        text(text, x, y, color)
+    }
+
+    fun centredLineWithBackdrop(text: ChatComponent, y: Int, color: Int) {
+        val line = line(gui, text, properties(true, scale, color))
+        val width = (line.size.x / scale).toInt()
+        val x = -width / 2
+        textBackdrop(x, y, width, color, 0.0f)
+        element(line, x.toFloat(), y.toFloat(), (color ushr 24) / 255.0f)
+    }
+
+    private fun textBackdrop(x: Int, y: Int, width: Int, color: Int, defaultOpacity: Float) {
         val backdrop = backdrop(gui, defaultOpacity)
         if (backdrop != 0) fill(x - 2, y - 2, x + width + 2, y + 11, HudSpec.textBackdrop(backdrop, color))
-        text(text, x, y, color)
     }
 
     fun width(text: ChatComponent): Int = width(gui, text)

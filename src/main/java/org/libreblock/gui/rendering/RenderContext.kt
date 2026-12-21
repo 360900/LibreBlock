@@ -364,6 +364,9 @@ class RenderContext(
     val reducedDebugInfo: Boolean get() = session?.let { it.player.reducedDebugInfo || environment.profiles.gui.hud.reducedDebugInfo } ?: false
     var bootProgress: AbstractLatch? = null
 
+    /** Boot and the startup asset load have finished. Resource reloads use their own progress. */
+    val gameLoaded: Boolean get() = (bootProgress?.count ?: 0) <= 0 && assetsProgress?.finished != false
+
     private val join = AtomicReference<JoinTimings?>()
     var joinTimings: JoinTimings?
         get() = join.get()

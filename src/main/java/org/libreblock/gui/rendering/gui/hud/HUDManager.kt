@@ -73,6 +73,7 @@ class HUDManager(
     private var values: Collection<HUDElement> = emptyList()
     private var saving: Collection<HUDElement> = emptyList()
     private var debug: Collection<HUDElement> = emptyList()
+    private var deferredCaptions: HUDElement? = null
     private var preview: Collection<HUDElement> = emptyList()
     private var previewText: Collection<HUDElement> = emptyList()
     private var previewCharts: Collection<HUDElement> = emptyList()
@@ -156,12 +157,13 @@ class HUDManager(
 
         val hidden = guiRenderer.hudHidden
         val inGame = (top as? Screen)?.isInGameInterface == true
-        val gameLoaded = context.session?.let { it.world.loaded && it.load.tracker == null } ?: false
-        val stages = stages(sorted.map { it.key }, hidden, top != null, top is DebugOptionsScreen, levelLoading, inGame, gameLoaded)
+        val stages = stages(sorted.map { it.key }, hidden, top != null, top is DebugOptionsScreen, levelLoading, inGame, context.gameLoaded)
         hudElements.lock.acquire()
         this.values = stages[0].mapNotNull { elements[it] }
         this.saving = stages[1].mapNotNull { elements[it] }
-        this.debug = stages[2].mapNotNull { elements[it] }
+        val last = stages[2]
+        this.debug = last.filter { it in DEBUG }.mapNotNull { elements[it] }
+        this.deferredCaptions = elements[CAPTIONS]?.takeIf { CAPTIONS in last }
         this.backgroundCaptions = stages[3].isNotEmpty()
         val (text, charts) = previewStages(sorted.map { it.key }, top is DebugOptionsScreen)
         this.preview = (text + charts).mapNotNull { elements[it] }
@@ -169,7 +171,7 @@ class HUDManager(
         this.previewCharts = charts.mapNotNull { elements[it] }
         elements[DebugChartsElement.identifier]?.let { element -> element.unsafeCast<LayoutedGUIElement<DebugChartsElement>>().layout.updateProfiler(element in debug || element in preview) }
         hudElements.lock.release()
-        prepareElements(values + saving + debug + preview)
+        prepareElements(values + saving + debug + listOfNotNull(deferredCaptions) + preview)
     }
 
     /** Draws deferred sound captions in an in-game screen's background stage. */
@@ -189,6 +191,10 @@ class HUDManager(
 
     fun drawDebug() {
         drawElements(debug)
+    }
+
+    fun drawDeferredCaptions() {
+        deferredCaptions?.let { drawElements(listOf(it)) }
     }
 
     /** Draws the debug text columns of the preview; the Debug Options screen calls it behind its menu blur. */
@@ -236,7 +242,7 @@ class HUDManager(
         /**
          * Splits the HUD into three stages: the HUD block before the screen, the saving indicator after the screen, and the debug stage after the toasts.
          * Without a screen, captions wait for the debug stage; with a screen they draw in the HUD block.
-         * The debug stage is skipped while the Debug Options screen is open, which draws the overlay itself, and while the loading-level screen is open.
+         * The Debug Options screen draws its own preview.
          */
         fun stages(ids: List<ResourceLocation>, hidden: Boolean, screen: Boolean, debugOptions: Boolean, levelLoading: Boolean, inGame: Boolean = false, gameLoaded: Boolean = true): List<List<ResourceLocation>> {
             val block = if (levelLoading) emptyList() else ids.filter {
@@ -248,7 +254,7 @@ class HUDManager(
                     else -> !hidden
                 }
             }
-            val overlay = gameLoaded && !debugOptions && !levelLoading && (!hidden || screen)
+            val overlay = gameLoaded && !debugOptions && (!hidden || screen)
             val debug = ids.filter { (it in DEBUG && overlay) || (it == CAPTIONS && !screen && !hidden) }
             val background = if (screen && inGame) ids.filter { it == CAPTIONS } else emptyList()
             return listOf(block, ids.filter { it == SavingIndicatorElement.identifier }, debug.sortedBy { it == CAPTIONS }, background)

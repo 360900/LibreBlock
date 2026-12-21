@@ -19,6 +19,7 @@ import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.camera.target.targets.EntityTarget
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.registries.blocks.flags.FluidContent
 import org.libreblock.data.registries.blocks.registry.codec.BlockStateDataCodec
 import org.libreblock.data.registries.blocks.state.BlockState
@@ -51,6 +52,7 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.input.key.KeyDisplayNames
 import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.gui.rendering.particle.ParticleRenderer
+import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.channel.vanila.BrandHandler.clientBrand
 import org.libreblock.singleplayer.SingleplayerSessions
@@ -159,10 +161,10 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
     private val singleplayer get() = SingleplayerSessions.manager(session) != null
 
     private fun collect(entry: ResourceLocation, builder: DebugGroupBuilder) {
-        val entity = session.camera.entity
-        val physics = entity.physics
-        val position = physics.position
-        val block = physics.positionInfo.position
+        val entity: Entity? = session.camera.entity
+        val physics: EntityPhysics<*>? = entity?.physics
+        val positionInfo = physics?.positionInfo
+        val block = positionInfo?.position
         val world = session.world
         val hud = context.environment.profiles.gui.hud
         when (entry) {
@@ -200,7 +202,7 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
             }
 
             DebugEntries.LOOKING_AT_BLOCK_STATE, DebugEntries.LOOKING_AT_BLOCK_TAGS -> {
-                val target = raycast().first ?: return
+                val target = raycast(physics ?: return).first ?: return
                 if (entry == DebugEntries.LOOKING_AT_BLOCK_TAGS) {
                     tags(MinecraftTagTypes.BLOCK, target.state.block).forEach { builder.line(DebugGroups.LOOKING_AT_BLOCK, it) }
                     return
@@ -211,7 +213,7 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
             }
 
             DebugEntries.LOOKING_AT_FLUID_STATE, DebugEntries.LOOKING_AT_FLUID_TAGS -> {
-                val hit = raycast().second ?: return
+                val hit = raycast(physics ?: return).second ?: return
                 val fluid = hit.state.stateFlags?.fluid ?: FluidContent.EMPTY
                 if (entry == DebugEntries.LOOKING_AT_FLUID_STATE) return DebugFluid.state(builder, hit.blockPosition, fluid)
                 val tags = session.tags[MinecraftTagTypes.FLUID] ?: return
@@ -238,7 +240,8 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
 
             DebugEntries.CHUNK_SECTION_STATUS -> {
                 val renderer = context.renderer[ChunkRenderer] ?: return
-                builder.custom(DebugGroups.CHUNK_RENDERING, ChunkSectionStatusRenderer(renderer, block.chunkPosition, world.view.viewDistance))
+                val center = block?.chunkPosition ?: return
+                builder.custom(DebugGroups.CHUNK_RENDERING, ChunkSectionStatusRenderer(renderer, center, world.view.viewDistance))
             }
 
             DebugEntries.CHUNK_SOURCE_STATS -> {
@@ -255,21 +258,26 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
             DebugEntries.PARTICLE_RENDER_STATS -> builder.fact(DebugGroups.PERFORMANCE_IMPACTORS, "Particles", (context.renderer[ParticleRenderer]?.size ?: return).toString())
 
             DebugEntries.PLAYER_POSITION -> {
+                val position = physics?.position ?: return
+                block ?: return
                 builder.fact(DebugGroups.POSITION, "XYZ", DebugFormat.position(position.x, position.y, position.z))
                 builder.fact(DebugGroups.POSITION, "Block", DebugFormat.block(block.x, block.y, block.z))
                 builder.fact(DebugGroups.POSITION, "Chunk", DebugFormat.chunk(block.x, block.y, block.z))
                 builder.fact(DebugGroups.POSITION, "Facing", DebugFormat.facing(physics.rotation.yaw, physics.rotation.pitch))
-                builder.fact(DebugGroups.POSITION, "Dimension", world.name.toString())
+                world.name?.let { builder.fact(DebugGroups.POSITION, "Dimension", it.toString()) }
             }
 
-            DebugEntries.PLAYER_SECTION_POSITION -> builder.fact(DebugGroups.POSITION, "Section-Relative", DebugFormat.sectionRelative(block.x, block.y, block.z))
-            DebugEntries.PLAYER_SPEED -> physics.velocity.let { builder.fact(DebugGroups.POSITION, "Speed", DebugFormat.speed(it.x, it.y, it.z)) }
-            DebugEntries.LIGHT_LEVELS -> world.getLight(block).let { builder.fact(DebugGroups.MISCELLANEOUS, "Light", DebugFormat.light(it.sky, it.block)) }
+            DebugEntries.PLAYER_SECTION_POSITION -> block?.let { builder.fact(DebugGroups.POSITION, "Section-Relative", DebugFormat.sectionRelative(it.x, it.y, it.z)) }
+            DebugEntries.PLAYER_SPEED -> physics?.velocity?.let { builder.fact(DebugGroups.POSITION, "Speed", DebugFormat.speed(it.x, it.y, it.z)) }
+            DebugEntries.LIGHT_LEVELS -> {
+                val light = world.getLight(block ?: return)
+                builder.fact(DebugGroups.MISCELLANEOUS, "Light", DebugFormat.light(light.sky, light.block))
+            }
             DebugEntries.LIGHTMAP_TEXTURE -> builder.custom(DebugGroups.LIGHT, LightmapPreview(context.light.map.buffer))
 
             DebugEntries.HEIGHTMAP -> {
-                val chunk = physics.positionInfo.chunk ?: return
-                val heightmaps = chunk.heightmaps
+                val heightmaps = positionInfo?.chunk?.heightmaps ?: return
+                val block = positionInfo.position
                 heightmaps.updateOverlay()
                 val index = ((block.z and 15) shl 4) or (block.x and 15)
                 val minY = world.dimension.minY
@@ -280,8 +288,9 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
             }
 
             DebugEntries.BIOME -> {
-                if (block.y !in world.dimension.minY..world.dimension.maxY) return
-                builder.fact(DebugGroups.POSITION, "Biome", physics.positionInfo.biome?.identifier?.toString() ?: return)
+                val info = positionInfo ?: return
+                if (info.position.y !in world.dimension.minY..world.dimension.maxY) return
+                builder.fact(DebugGroups.POSITION, "Biome", info.biome?.identifier?.toString() ?: return)
             }
 
             DebugEntries.DAY_COUNT -> builder.fact(DebugGroups.MISCELLANEOUS, "Day", DebugFormat.day(DebugFormat.dayTimeline(session.registries.let { registries -> registries.timelines.takeIf { TIMELINE in registries.syncedData } }), session.clocks).toString())
@@ -320,9 +329,9 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
         }
     }
 
-    private fun raycast(): Pair<BlockTarget?, BlockTarget?> {
-        val entity = session.camera.entity
-        val (block, fluid) = session.camera.target.raycastBlock(entity.physics.position + Vec3d(0.0, entity.eyeHeight.toDouble(), 0.0), Vec3d(entity.physics.rotation.front))
+    private fun raycast(physics: EntityPhysics<*>): Pair<BlockTarget?, BlockTarget?> {
+        val origin = physics.position + Vec3d(0.0, physics.entity.eyeHeight.toDouble(), 0.0)
+        val (block, fluid) = session.camera.target.raycastBlock(origin, Vec3d(physics.rotation.front))
         return Pair(block?.takeIf { it.distance <= RAYCAST }, fluid?.takeIf { it.distance <= RAYCAST })
     }
 
@@ -379,7 +388,7 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
 
     override fun tick() {
         allocation.sample()
-        val notDrawn = (guiRenderer.hudHidden && guiRenderer.gui.elementOrder.isEmpty()) || guiRenderer.levelLoading || !session.world.loaded || session.load.tracker != null
+        val notDrawn = !context.gameLoaded || (guiRenderer.hudHidden && guiRenderer.gui.elementOrder.isEmpty())
         if (notDrawn) {
             previousLeft = emptyList()
             previousRight = emptyList()

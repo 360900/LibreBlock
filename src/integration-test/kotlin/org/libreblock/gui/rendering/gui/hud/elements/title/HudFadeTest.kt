@@ -13,8 +13,11 @@
 package org.libreblock.gui.rendering.gui.hud.elements.title
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
@@ -28,9 +31,11 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
+import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTexture
 import org.libreblock.modding.event.events.title.TitleSetEvent
+import org.libreblock.modding.event.events.title.TitleSubtitleSetEvent
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.util.MonotonicClock
@@ -124,6 +129,32 @@ class HudFadeTest {
 
         atPartial(0.0f) { assertEquals(tint(title).first, 127) }
         atPartial(0.5f) { assertEquals(tint(title).first, 121) }
+    }
+
+    fun `title and subtitle stay centred on one line beyond the screen width`() {
+        val session = createSession()
+        session::profiles.forceSet(createProfiles())
+        val gui = GuiRenderTestUtil.create(session, Vec2f(960, 540))
+        val element = TitleElement(gui).apply { postInit() }
+        fun render(titleLength: Int, subtitleLength: Int): RecordingGuiConsumer {
+            gui.context.events.fire(TitleSetEvent(session, TextComponent("f".repeat(titleLength))))
+            gui.context.events.fire(TitleSubtitleSetEvent(session, TextComponent("f".repeat(subtitleLength))))
+            repeat(5) { element.tick() }
+            return RecordingGuiConsumer().also { element.forceRender(Vec2f.EMPTY, it, null) }
+        }
+        fun RecordingGuiConsumer.glyphPositions() = chars.filter { it.tint == ChatColors.WHITE }.map { it.start }
+
+        atPartial(0.0f) {
+            val short = render(8, 12)
+            assertEquals(short.glyphPositions(), List(8) { Vec2f(440 + 10 * it, 230) } + List(12) { Vec2f(450 + 5 * it, 280) })
+            assertEquals(short.quads.size, 0)
+
+            session.profiles.gui.chat.backgroundForChatOnly = false
+            val long = render(100, 200)
+            assertEquals(long.glyphPositions(), List(100) { Vec2f(-20 + 10 * it, 230) } + List(200) { Vec2f(-20 + 5 * it, 280) })
+            assertEquals(long.quads.map { it.start to it.end }, listOf(Vec2f(-28, 222) to Vec2f(988, 274), Vec2f(-24, 276) to Vec2f(984, 302)))
+            assertEquals(long.quads.map { it.tint.argb }, listOf(0x3F000000, 0x3F000000))
+        }
     }
 
     fun `animated action bar fade and hue at timer 10`() {

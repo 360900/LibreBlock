@@ -346,7 +346,7 @@ class GUIRenderer(
             dragged.draw()
             hud?.drawSaving()
             hud?.drawToasts()
-            hud?.drawDebug()
+            if (overlayPhase != null) hud?.drawDeferredCaptions()
             menuToasts?.takeIf { hud == null }?.let {
                 it.postPrepare()
                 setup()
@@ -358,6 +358,8 @@ class GUIRenderer(
             setup()
             it.mesh?.draw()
         }
+        hud?.drawDebug()
+        if (overlayPhase == null) hud?.drawDeferredCaptions()
         if (this.resolutionUpdate) {
             this.resolutionUpdate = false
         }

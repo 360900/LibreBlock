@@ -71,6 +71,7 @@ class DebugChartsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layou
         context.input.bindings.register(name, KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(key))) {
             if (context.input.debugCrash.suppressing()) return@register
             if (press()) context.debug.overlayVisible = true
+            cacheUpToDate = false
         }
     }
 

@@ -19,16 +19,25 @@ import de.bixilon.kutil.concurrent.queue.Queue
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.assets.MemoryAssetsManager
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.scoreboard.ScoreboardObjective
+import org.libreblock.data.scoreboard.ScoreboardPositions
+import org.libreblock.data.scoreboard.ScoreboardScore
+import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.gui.rendering.gui.hud.HudSprites
 import org.libreblock.gui.rendering.gui.mesh.DummyGuiVertexConsumer
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
+import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.base.texture.skin.SkinManager
 import org.libreblock.gui.rendering.system.base.texture.skin.vanilla.DefaultSkinProvider
 import org.libreblock.gui.rendering.system.base.texture.skin.vanilla.DefaultSkins
+import org.libreblock.gui.rendering.textures.TextureTestUtil.png
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.packets.s2c.play.scoreboard.objective.CreateObjectiveS2CP.ObjectiveUnits
 import org.libreblock.singleplayer.SingleplayerManager
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.test.ITUtil.allocate
@@ -92,5 +101,31 @@ class TabListElementTest {
     fun `own lan world shows faces`() {
         assertEquals(faces(online = false, hosted = true, published = true), 4)
         assertEquals(faces(online = true, hosted = true, published = true), 4)
+    }
+
+    fun `negative heart scores place containers starting at the rounded up half score`() {
+        val session = createSession()
+        val player = PlayerAdditional("Pebble", displayName = TextComponent("ff"))
+        session.tabList.uuid[UUID(0L, 1L)] = player
+        val objective = ScoreboardObjective("health", unit = ObjectiveUnits.HEARTS)
+        session.scoreboard.positions[ScoreboardPositions.TAB_LIST] = objective
+        session.assets += MemoryAssetsManager().apply {
+            push(minecraft("textures/gui/sprites/hud/heart/container.png"), png(9, 9, 0xFFFFFFFF.toInt()))
+        }
+        val gui = GuiRenderTestUtil.create(session, Vec2f(960, 540))
+        HudSprites.register(gui)
+        gui.atlas.load()
+
+        fun containers(score: Int?): List<Vec2f> {
+            if (score != null) objective.scores[player.name] = ScoreboardScore(null, score)
+            val recording = RecordingGuiConsumer()
+            TabListElement(gui).forceRender(Vec2f.EMPTY, recording, null)
+            return recording.quads.filter { it.end - it.start == Vec2f(9, 9) }.map { it.start }
+        }
+
+        assertEquals(containers(null), emptyList<Vec2f>())
+        assertEquals(containers(-1), emptyList<Vec2f>())
+        assertEquals(containers(-2), List(11) { Vec2f(424 + 8 * it, 10) })
+        assertEquals(containers(-10), List(15) { Vec2f(392 + 8 * it, 10) })
     }
 }

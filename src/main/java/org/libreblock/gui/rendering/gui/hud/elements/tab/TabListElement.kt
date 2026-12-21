@@ -167,7 +167,7 @@ class TabListElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
         val state = hearts.getOrPut(uuid) { HudSpec.TabHearts(score, tick) }
         state.update(score, tick)
         val displayed = state.displayed
-        val full = (maxOf(score, displayed) + 1) / 2
+        val full = Math.ceilDiv(maxOf(score, displayed), 2)
         if (full == 0) return
         val toDraw = maxOf(score, maxOf(displayed, 20)) / 2
         val width = HudSpec.tabHeartWidth(areaRight - areaLeft, toDraw)

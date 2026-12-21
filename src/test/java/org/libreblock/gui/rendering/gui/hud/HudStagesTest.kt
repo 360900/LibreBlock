@@ -73,11 +73,13 @@ class HudStagesTest {
     }
 
     @Test
-    fun `the loading-level screen skips the hud block and the debug stage, not the saving indicator`() {
-        val (block, late, last) = HUDManager.stages(ids, hidden = false, screen = true, debugOptions = false, levelLoading = true)
-        assertEquals(emptyList(), block)
-        assertEquals(saving, late)
-        assertEquals(emptyList(), last)
+    fun `the loading-level screen skips only the hud block after game load`() {
+        for (hidden in listOf(false, true)) {
+            val (block, late, last) = HUDManager.stages(ids, hidden, screen = true, debugOptions = false, levelLoading = true, gameLoaded = true)
+            assertEquals(emptyList(), block)
+            assertEquals(saving, late)
+            assertEquals(debug, last)
+        }
     }
 
     @Test

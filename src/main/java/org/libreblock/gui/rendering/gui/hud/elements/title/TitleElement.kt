@@ -55,13 +55,9 @@ class TitleElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEle
         if (alpha <= 0) return
         val color = HudCanvas.alpha(alpha)
         val centre = offset + guiRenderer.scaledSize.let { Vec2f(it.x.toInt() / 2, it.y.toInt() / 2) }
-        val large = HudCanvas(guiRenderer, centre, consumer, options, 4.0f)
-        val width = large.width(title)
-        large.textWithBackdrop(title, -width / 2, -10, width, color)
+        HudCanvas(guiRenderer, centre, consumer, options, 4.0f).centredLineWithBackdrop(title, -10, color)
         val subtitle = state.subtitle ?: return
-        val small = HudCanvas(guiRenderer, centre, consumer, options, 2.0f)
-        val subtitleWidth = small.width(subtitle)
-        small.textWithBackdrop(subtitle, -subtitleWidth / 2, 5, subtitleWidth, color)
+        HudCanvas(guiRenderer, centre, consumer, options, 2.0f).centredLineWithBackdrop(subtitle, 5, color)
     }
 
     override fun postInit() {
