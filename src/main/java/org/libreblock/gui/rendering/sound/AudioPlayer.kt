@@ -34,6 +34,7 @@ import org.libreblock.data.world.audio.SoundInstance
 import org.libreblock.data.world.audio.SoundStartResult
 import org.libreblock.data.world.audio.TickableSoundInstance
 import org.libreblock.data.world.environment.EnvironmentAttributes
+import org.libreblock.data.world.environment.MusicTrack
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -74,7 +75,11 @@ class AudioPlayer(
     @Volatile
     private var loading = false
 
+    /** Over the menus the now-playing toast is the GUI's own. */
+    private val menuToast: (MusicTrack?) -> Unit = { rendering.context.renderer[GUIRenderer]?.musicToast(it) }
+
     init {
+        music.toast = menuToast
         music.levelLoading = { rendering.context.renderer[GUIRenderer]?.levelLoading == true }
         for (category in SoundCategories.VALUES) {
             profile.volume.property(category).observe(this, false) { engine.updateVolume(category, session?.world?.loaded == true) }
@@ -147,7 +152,7 @@ class AudioPlayer(
     /** [session] leaves: clearing the level stops everything (sound/engine 12.3). */
     fun detach(session: PlaySession) {
         if (session.world.audio === this) session.world.audio = null
-        music.toast = {}
+        music.toast = menuToast
         engine.stopAll()
     }
 

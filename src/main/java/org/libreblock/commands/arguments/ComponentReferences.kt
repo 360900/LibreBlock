@@ -40,6 +40,13 @@ class ComponentReferences(private val registries: CommandRegistryView) {
         }
     }
 
+    /** The holder set [value] of a partial predicate, whose tags must exist as well. */
+    private fun predicateHolders(registry: ResourceLocation, value: Any?) {
+        holders(registry, value)
+        val tag = (value as? String)?.takeIf { it.startsWith("#") }?.let { id(it.substring(1)) } ?: return
+        if (!registries.hasTagInParseGetters(registry, tag)) throw Invalid("Unknown tag in $registry: $tag")
+    }
+
     private fun Any?.map() = this as? Map<*, *>
     private fun Any?.list() = this as? List<*> ?: emptyList<Any?>()
 
@@ -122,9 +129,17 @@ class ComponentReferences(private val registries: CommandRegistryView) {
     fun predicate(id: ResourceLocation, value: Any) {
         when (id.toString()) {
             "minecraft:potion_contents" -> value.map()?.let { map ->
-                holders(POTION, map["potions"])
+                predicateHolders(POTION, map["potions"])
                 collection(map["effects"]) { effects -> effects.map()?.keys?.forEach { element(MOB_EFFECT, it) } }
             }
+            "minecraft:enchantments", "minecraft:stored_enchantments" -> value.list().forEach { predicateHolders(ENCHANTMENT, it.map()?.get("enchantments")) }
+            "minecraft:attribute_modifiers" -> collection(value.map()?.get("modifiers")) { predicateHolders(ATTRIBUTE, it.map()?.get("attribute")) }
+            "minecraft:trim" -> value.map()?.let {
+                predicateHolders(TRIM_MATERIAL, it["material"])
+                predicateHolders(TRIM_PATTERN, it["pattern"])
+            }
+            "minecraft:jukebox_playable" -> predicateHolders(JUKEBOX_SONG, value.map()?.get("song"))
+            "minecraft:villager/variant" -> predicateHolders(VILLAGER_TYPE, value)
             "minecraft:container", "minecraft:bundle_contents" -> collection(value.map()?.get("items"), ::itemPredicate)
         }
     }
@@ -136,6 +151,11 @@ class ComponentReferences(private val registries: CommandRegistryView) {
         private val POTION = minecraft("potion")
         private val MOB_EFFECT = minecraft("mob_effect")
         private val ENCHANTMENT = minecraft("enchantment")
+        private val ATTRIBUTE = minecraft("attribute")
+        private val TRIM_MATERIAL = minecraft("trim_material")
+        private val TRIM_PATTERN = minecraft("trim_pattern")
+        private val JUKEBOX_SONG = minecraft("jukebox_song")
+        private val VILLAGER_TYPE = minecraft("villager_type")
         private val APPLY_EFFECTS = minecraft("apply_effects")
         private val REMOVE_EFFECTS = minecraft("remove_effects")
 

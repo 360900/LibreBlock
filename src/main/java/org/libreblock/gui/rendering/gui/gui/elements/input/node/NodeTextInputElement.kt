@@ -144,6 +144,9 @@ class NodeTextInputElement(
     val isSubmissionBlocked: Boolean
         get() = cachedController?.submissionBlocked == true
 
+    /** Whether the command [text] has a message argument, reusing the parse of the typed text. */
+    fun needsMessages(text: String) = getBoxController()?.needsMessages(text) == true
+
     private fun usesCommandEngine(text: String): Boolean {
         val currentNode = node as? ChatNode ?: return false
         if (currentNode.allowCLI && text.startsWith(CLI.CLI_PREFIX)) return false
@@ -262,9 +265,10 @@ class NodeTextInputElement(
         clear()
         if (usesCommandEngine(text) && text.startsWith("/")) {
             val session = guiRenderer.context.requireSession()
-            if (cachedController?.submissionBlocked == true) return
+            val controller = getBoxController()
+            if (controller?.blocksCommand(text) == true) return
             try {
-                session.util.sendCommand(text, createStack())
+                session.util.sendCommand(text, createStack(), controller?.parse(text))
             } catch (exception: Throwable) {
                 exception.message?.let { createStack().print.print(TextComponent(it).color(ChatColors.RED)) }
             }

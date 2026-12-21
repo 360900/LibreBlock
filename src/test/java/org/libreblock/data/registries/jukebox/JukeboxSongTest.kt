@@ -82,10 +82,17 @@ class JukeboxSongTest {
         for (length in listOf(0.0f, -0.0f, -1.0f, Float.NaN, Float.POSITIVE_INFINITY)) {
             assertThrows<IllegalArgumentException>("length $length") { JukeboxSong.deserialize(null, minecraft("11"), entry(length = length)) }
         }
-        for (comparator in listOf(16, -1)) {
+        for (comparator in listOf(16, -1, 16.0, -1.0f)) {
             assertThrows<IllegalArgumentException>("comparator $comparator") { JukeboxSong.deserialize(null, minecraft("11"), entry(comparator = comparator)) }
         }
         assertThrows<IllegalArgumentException> { JukeboxSong.deserialize(null, minecraft("11"), entry() - "description") }
+    }
+
+    @Test
+    fun `comparator output is narrowed to an int before its range check`() {
+        for ((comparator, expected) in listOf(15.5 to 15, 1.0f to 1, -0.5 to 0, 4294967297L to 1)) {
+            assertEquals(expected, JukeboxSong.deserialize(null, minecraft("11"), entry(comparator = comparator)).comparatorOutput, "comparator $comparator")
+        }
     }
 
     @Test

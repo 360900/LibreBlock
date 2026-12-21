@@ -25,6 +25,7 @@ import org.libreblock.data.text.formatting.color.ChatColors
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class CommandTreeAndChatTest {
@@ -419,6 +420,19 @@ class CommandTreeAndChatTest {
         ctrl.update("/say hi", 0)
         assertTrue(ctrl.suggestions.isEmpty())
         assertTrue(ctrl.usageLines.isEmpty())
+    }
+
+    @Test
+    fun `command block box parses the command after the optional slash`() {
+        val dispatcher = CommandDispatcher(CommandNode26.Root().apply { addChild(CommandNode26.Literal("give", executable = true)) })
+        val ctrl = CommandBoxController(CommandBoxSettings.COMMAND_BLOCK, { dispatcher }, { CommandParseContext.normal(playerPermissionLevel = { 0 }) })
+        for (text in listOf("give", "/give")) {
+            val parse = ctrl.parse(text)
+            assertTrue(parse.isValid(), text)
+            ctrl.update(text)
+            assertSame(parse, ctrl.parse(text), text)
+        }
+        assertEquals(1, ctrl.parse("//give").reader.cursor)
     }
 
     @Test

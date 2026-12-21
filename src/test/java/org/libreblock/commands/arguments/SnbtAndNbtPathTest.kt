@@ -103,6 +103,8 @@ class SnbtAndNbtPathTest {
         assertEquals(listOf("}"), suggest("{"))
         assertEquals(listOf("false", "true", "bool", "uuid"), suggest("{a:"))
         assertEquals(listOf("false", "true", "bool", "uuid", "]"), suggest("[").takeLast(5))
+        assertEquals(emptyList(), suggest("1"))
+        assertEquals(emptyList(), suggest("{a:1}"))
     }
 
     @Test

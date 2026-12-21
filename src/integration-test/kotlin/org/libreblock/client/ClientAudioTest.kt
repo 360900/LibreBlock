@@ -23,9 +23,12 @@ import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.TextComponent
+import org.libreblock.data.world.audio.MusicToasts
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.TerrainScreen
+import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
 import org.libreblock.gui.rendering.gui.widgets.WidgetSound
 import org.libreblock.gui.rendering.sound.AudioPlayer
 import org.libreblock.gui.rendering.sound.SoundBackend
@@ -41,6 +44,7 @@ import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.singleplayer.WorldStore
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
@@ -102,6 +106,7 @@ class ClientAudioTest {
         var audio: AudioPlayer? = null
         try {
             client.start(audio = false, assets = false)
+            client.profiles.audio.musicToast = MusicToasts.PAUSE_AND_TOAST
             val backend = Backend()
             audio = AudioPlayer(client.rendering).apply {
                 engine.backend = backend
@@ -112,6 +117,9 @@ class ClientAudioTest {
             client.rendering.audioPlayer = audio
             await { minecraft(MENU) in backend.played && audio.music.track != null }
             assertEquals(audio.music.track?.sound, minecraft(MENU))
+            val gui = client.context.renderer[GUIRenderer]!!
+            await { gui.toasts?.nowPlaying?.active == true }
+            assertNotNull(gui.toasts?.track())
 
             WidgetSound.playClick(client.context.renderer[GUIRenderer]!!)
             assertTrue(minecraft(CLICK) in backend.played)
@@ -135,6 +143,81 @@ class ClientAudioTest {
             client.rendering.audioPlayer = null
             client.stop()
             audio?.exit()
+        }
+    }
+
+    /** Every change of the Music Toast option makes a new panel; none exists with Never. */
+    fun `switching the music toast option starts the panel over`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        var audio: AudioPlayer? = null
+        try {
+            client.start(audio = false, assets = false)
+            val option = client.profiles.audio::musicToast
+            option.set(MusicToasts.PAUSE_AND_TOAST)
+            audio = AudioPlayer(client.rendering).apply {
+                engine.backend = Backend()
+                load()
+                definitions.add("minecraft", mapOf(MENU to sound("music/menu/menu1"))) { true }
+            }
+            client.rendering.audioPlayer = audio
+            client.enterPlay(createPlaySession())
+            val gui = client.context.renderer[GUIRenderer]!!
+            await { gui.hud?.get(ToastsElement)?.layout != null }
+            val panel = gui.hud!![ToastsElement]!!.layout.nowPlaying
+            fun frames(count: Int = 3) {
+                val start = client.context.renderStats.totalFrames
+                await { client.context.renderStats.totalFrames >= start + count }
+            }
+            audio.music.delay = 2
+            await { audio.music.instance != null && panel.active && panel.step > 0 }
+
+            option.set(MusicToasts.PAUSE)
+            frames()
+            assertFalse(panel.active)
+            val paused = panel.step
+            await { panel.step > paused }
+
+            option.set(MusicToasts.NEVER)
+            await { panel.step == 0 }
+            assertFalse(panel.active)
+            // a new panel steps in its first frame with a track, so any later frame would show it
+            frames()
+            assertEquals(panel.step, 0)
+
+            option.set(MusicToasts.PAUSE_AND_TOAST)
+            await { panel.active && panel.step > 0 }
+
+            client.profiles.audio.volume.music = 0.0f
+            option.set(MusicToasts.PAUSE)
+            option.set(MusicToasts.PAUSE_AND_TOAST)
+            frames()
+            assertFalse(panel.active)
+        } finally {
+            client.rendering.audioPlayer = null
+            client.stop()
+            audio?.exit()
+        }
+    }
+
+    /** Toasts raised on other threads share one layer, made on the render thread. */
+    fun `toast layers over the menus are made on the render thread`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val gui = client.context.renderer[GUIRenderer]!!
+            var early = true
+            client.context.rendering.runOnRenderThread {
+                List(4) { index -> Thread { gui.systemToast(TextComponent("$index"), null) }.apply { start() } }.forEach { it.join() }
+                early = gui.toasts != null
+            }
+            assertFalse(early)
+            await { gui.toasts?.let { it.shown + it.waiting } == 4 }
+        } finally {
+            client.stop()
         }
     }
 

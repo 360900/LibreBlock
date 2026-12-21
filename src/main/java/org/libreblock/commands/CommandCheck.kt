@@ -38,11 +38,4 @@ object CommandCheck {
     }
 
     fun check(session: PlaySession, command: String) = check(session.commandDispatcher, command, session.createCommandContext())
-
-    /** Whether [command] parses to a message argument, following redirects to the root (ui/chat statement 26, command/arguments rule 29). */
-    fun needsMessages(dispatcher: CommandDispatcher, command: String, context: CommandParseContext): Boolean {
-        return dispatcher.parse(command, context).collectMessageArguments(stopAtRootRedirect = false).isNotEmpty()
-    }
-
-    fun needsMessages(session: PlaySession, command: String) = needsMessages(session.commandDispatcher, command, session.createCommandContext())
 }

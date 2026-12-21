@@ -233,12 +233,22 @@ object ToastSpec {
                 stopped = true
             }
 
-            /** The Music Toast option went to Never. */
+            /** Back to a new panel: the slide, the visible time and the tint start over. */
             fun destroy() {
                 animation = null
+                stopped = false
+                lastStep = 0L
+                duration = 0L
+                step = 0
             }
 
-            /** One frame: the tint advances only while a track plays, the toast stays [duration] ms of visible time. */
+            /** The Music Toast option changed to [option]: a new panel, none with Never, shown at once only with Pause Menu and Toast and a [volume] above 0. */
+            fun option(option: MusicToasts, volume: Float, now: Long, duration: Long) {
+                destroy()
+                if (option.toast && volume > 0.0f) show(now, duration)
+            }
+
+            /** One frame: the tint advances only while a track plays and the option is not Never ([playing]), the toast stays [duration] ms of visible time. */
             fun update(now: Long, playing: Boolean) {
                 if (playing && now - lastStep > STEP_MS) {
                     step++

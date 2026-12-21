@@ -57,11 +57,10 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
         narration = "advMode.command",
         scrolls = true,
     ) {
-        /** Colours with the parse the suggestions were made from; only a text no update has seen yet, as one put in by Tab cycling, is parsed here. */
+        /** Colours with the parse the suggestions are made from; a text no update has seen yet, as one put in by Tab cycling, is parsed now. */
         override fun formatText(value: String): ChatComponent {
             if (value.isEmpty()) return super.formatText(value)
-            val parse = controller.parseOf(value) ?: session.commandDispatcher.parse(value, session.createCommandContext(), if (value.startsWith("/")) 1 else 0)
-            return CommandInputStyler.toComponent(value, parse)
+            return CommandInputStyler.toComponent(value, controller.parse(value))
         }
 
         /** The preview follows the cursor in the scrolled view. */

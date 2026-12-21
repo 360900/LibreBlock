@@ -78,7 +78,7 @@ class SessionRegistryView(
     }
 
     override fun tagIds(registry: ResourceLocation): Collection<ResourceLocation> {
-        val list = session.tags[registry] ?: session.legacyTags[registry] ?: return emptyList()
+        val list = session.tags[registry] ?: session.legacyTags[registry] ?: return session.tags.ids[registry]?.keys ?: emptyList()
         return list.identifiers
     }
 

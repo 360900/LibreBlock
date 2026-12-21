@@ -590,8 +590,26 @@ class CommandBoxController(
 
     fun isCommandInput(text: String): Boolean = settings.commandsOnly || text.startsWith("/")
 
-    /** The parse of the last update when it was for [text], null otherwise. */
-    fun parseOf(text: String): CommandParseResult? = if (cachedText == text) currentParse else null
+    /** Where the command in [text] starts: after an optional leading slash. */
+    private fun commandStart(text: String) = if (text.startsWith("/")) 1 else 0
+
+    /** The last parse when it was for [text] and the command tree in use now, null otherwise. */
+    private fun parseOf(text: String): CommandParseResult? = currentParse?.takeIf { cachedText == text && it.treeRoot === dispatcherProvider().root }
+
+    /** The parse of the command [text] against the command tree in use now, reusing the last one. */
+    fun parse(text: String): CommandParseResult = parseOf(text) ?: dispatcherProvider().parse(text, contextProvider(), commandStart(text)).also {
+        cachedText = text
+        currentParse = it
+    }
+
+    /** Whether the command [text] may not be submitted now. */
+    fun blocksCommand(text: String): Boolean {
+        val context = contextProvider()
+        return !context.canSendCommands() || !context.canSendMessages() && needsMessages(text)
+    }
+
+    /** Whether the command [text] has a message argument, following redirects to the root. */
+    fun needsMessages(text: String) = parse(text).collectMessageArguments(stopAtRootRedirect = false).isNotEmpty()
 
     fun update(text: String, cursor: Int = text.length) {
         val dispatcher = dispatcherProvider()
@@ -615,13 +633,7 @@ class CommandBoxController(
             return
         }
 
-        val startCursor = if (text.startsWith("/")) 1 else 0
-        val parse = if (cachedText == text && currentParse != null) {
-            currentParse!!
-        } else {
-            cachedText = text
-            dispatcher.parse(text, context, startCursor).also { currentParse = it }
-        }
+        val parse = parse(text)
 
         val restrictionLines = mutableListOf<ChatComponent>()
         var blocked = false
@@ -629,7 +641,7 @@ class CommandBoxController(
             restrictionLines += translateRed("chat_screen.commands_not_allowed")
             blocked = true
         }
-        if (!context.canSendMessages() && parse.collectMessageArguments(stopAtRootRedirect = false).isNotEmpty()) {
+        if (!context.canSendMessages() && needsMessages(text)) {
             restrictionLines += translateRed("chat_screen.messages_not_allowed")
             blocked = true
         }
@@ -641,7 +653,7 @@ class CommandBoxController(
             0
         }
 
-        if (cursor < startCursor) {
+        if (cursor < commandStart(text)) {
             suggestions = emptyList()
             usageLines = restrictionLines
             return

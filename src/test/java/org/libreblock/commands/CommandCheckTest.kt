@@ -16,6 +16,8 @@ package org.libreblock.commands
 
 import org.junit.jupiter.api.Test
 import org.libreblock.commands.CommandCheck.Results
+import org.libreblock.commands.arguments.CommandBoxController
+import org.libreblock.commands.arguments.CommandBoxSettings
 import org.libreblock.commands.arguments.CommandDispatcher
 import org.libreblock.commands.arguments.CommandNode26
 import org.libreblock.commands.arguments.CommandParseContext
@@ -92,9 +94,10 @@ class CommandCheckTest {
     @Test
     fun `root redirects do not require signatures`() {
         val dispatcher = tree()
+        val box = CommandBoxController(CommandBoxSettings.CHAT_SCREEN, { dispatcher }, { level0 })
         assertEquals(Results.NO_ISSUES, check("execute run say hi"))
-        assertTrue(CommandCheck.needsMessages(dispatcher, "execute run say hi", level0))
-        assertTrue(CommandCheck.needsMessages(dispatcher, "say hi", level0))
-        assertFalse(CommandCheck.needsMessages(dispatcher, "time query", level0))
+        assertTrue(box.needsMessages("/execute run say hi"))
+        assertTrue(box.needsMessages("/say hi"))
+        assertFalse(box.needsMessages("/time query"))
     }
 }

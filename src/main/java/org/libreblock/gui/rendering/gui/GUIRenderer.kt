@@ -23,6 +23,7 @@ import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.tutorial.Tutorial
+import org.libreblock.data.world.environment.MusicTrack
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.events.input.FileDropEvent
 import org.libreblock.gui.rendering.events.input.PreeditInputEvent
@@ -65,6 +66,7 @@ import org.libreblock.gui.rendering.title.ReloadOverlay
 import org.libreblock.gui.rendering.title.TitleBackgroundRenderer
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.util.delegate.RenderingDelegate.observeRendering
+import org.libreblock.util.delegate.RenderingDelegate.runInContext
 import java.nio.file.Path
 
 class GUIRenderer(
@@ -293,12 +295,17 @@ class GUIRenderer(
     val toasts: ToastsElement? get() = hud?.get(ToastsElement)?.layout ?: menuToasts?.layout
 
     /** A system toast (spec ui/screens statement 70); outside a play session, where there is no HUD, a toast layer of its own shows it. */
-    fun systemToast(title: ChatComponent, message: ChatComponent?, kind: ToastsElement.Kinds? = null, long: Boolean = false) {
-        val toasts = this.toasts ?: LayoutedGUIElement(ToastsElement(this)).also { menuToasts = it }.layout
-        toasts.add(toasts.SystemToast(kind, title, message, long))
+    fun systemToast(title: ChatComponent, message: ChatComponent?, kind: ToastsElement.Kinds? = null, long: Boolean = false) = withToasts { it.add(it.SystemToast(kind, title, message, long)) }
+
+    /** The client's music player started [track], or none, while no session's HUD takes its now-playing toast. */
+    fun musicToast(track: MusicTrack?) = withToasts { it.music(track) }
+
+    /** Runs [action] on the toast layer shown now, on the render thread: only there layers are looked up and made. */
+    private fun withToasts(action: (ToastsElement) -> Unit) = runInContext(context, Unit) {
+        action(toasts ?: LayoutedGUIElement(ToastsElement(this)).also { menuToasts = it; it.layout.menu() }.layout)
     }
 
-    fun dismissToast(kind: ToastsElement.Kinds) {
+    fun dismissToast(kind: ToastsElement.Kinds) = runInContext(context, Unit) {
         hud?.get(ToastsElement)?.layout?.dismiss(kind)
         menuToasts?.layout?.dismiss(kind)
     }

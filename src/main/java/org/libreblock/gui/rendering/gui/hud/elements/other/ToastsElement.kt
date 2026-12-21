@@ -27,6 +27,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.world.audio.MusicToasts
+import org.libreblock.data.world.environment.MusicTrack
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -91,11 +92,23 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
     override fun postInit() {
         val session = context.session ?: return
         Tutorial.instance.host = TutorialHost(session, this)
-        session.world.music.toast = { track -> pending += { if (track != null && audio.musicToast.pauseMenu) nowPlaying.show(System.currentTimeMillis(), ToastSpec.duration(multiplier)) else nowPlaying.hide() } }
-        audio::musicToast.observeRendering(this, context = context) { option -> pending += { musicToast(option) } }
+        session.world.music.toast = ::music
+        menu()
         session.advancements.toasts = { node -> node.advancement.display?.let { add(AdvancementToast(it.title, it.frame, icon(session, it.icon))) } }
         session.events.listen<SystemToastEvent> { system(it) }
         session.secureChat.toast?.let { system(it) }
+    }
+
+    /** The music player started [track], or none: the now-playing toast shows or hides. */
+    fun music(track: MusicTrack?) {
+        pending += { if (track != null && audio.musicToast.pauseMenu) nowPlaying.show(System.currentTimeMillis(), ToastSpec.duration(multiplier)) else nowPlaying.hide() }
+    }
+
+    /** Follows the Music Toast option; over the menus, the only setup this element needs. */
+    fun menu() = audio::musicToast.observeRendering(this, context = context) { option ->
+        // the layer of the menus is not drawn in a world, and must not show the change once it is back
+        val volume = if (guiRenderer.toasts === this) audio.volume.master * audio.volume.music else 0.0f
+        pending += { nowPlaying.option(option, volume, System.currentTimeMillis(), ToastSpec.duration(multiplier)) }
     }
 
     private fun system(event: SystemToastEvent) {
@@ -108,16 +121,12 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
 
     private fun tr(key: String) = ScreenText.tr(context, key)
 
-    /** The Music Toast option changed. */
-    private fun musicToast(option: MusicToasts) {
-        if (!option.pauseMenu) return nowPlaying.destroy()
-        if (option.toast && audio.volume.master * audio.volume.music > 0.0f) nowPlaying.show(System.currentTimeMillis(), ToastSpec.duration(multiplier))
-    }
+    /** The session's music player, else the client's that plays over the menus. */
+    private val player get() = context.session?.world?.music ?: context.rendering.audioPlayer?.music
 
     /** The name of the playing music track, null while none plays. */
     fun track(): ChatComponent? {
-        val world = context.session?.world ?: return null
-        val file = world.music.instance?.let { world.audio?.variant(it) } ?: return null
+        val file = player?.instance?.let { (context.session?.world?.audio ?: context.rendering.audioPlayer)?.variant(it) } ?: return null
         return tr(MusicToasts.key(file))
     }
 
@@ -224,7 +233,7 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         for ((toast, slot) in placed) visible += Visible(toast, slot)
         val audio = context.rendering.audioPlayer ?: context.session?.world?.audio
         for (sound in ToastSpec.sounds(placed.map { it.first.sound }, flipped, IN, OUT)) audio?.play2D(sound)
-        nowPlaying.update(now, context.session?.world?.music?.instance != null)
+        nowPlaying.update(now, player?.instance != null && this.audio.musicToast.pauseMenu)
     }
 
     override fun drawAsync() {

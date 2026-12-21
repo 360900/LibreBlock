@@ -289,6 +289,11 @@ class BlockItemAndSmallTypesTest {
         val pred = ItemPredicateArgumentType.parse(BrigadierReader("#swords[count=1|!damage~{min:1},custom_name]"), c)
         assertEquals(ItemPredicateTarget.Tag(minecraft("swords")), pred.target)
         assertEquals(2, pred.conditions.size)
+        ItemPredicateArgumentType.parse(BrigadierReader("*[damage~{damage:{min:1}},enchantments~[{levels:2}]]"), c)
+        for (text in listOf("*[damage~1]", "*[enchantments~{}]", "*[damage~{damage:\"x\"}]")) {
+            val malformedPredicate = assertThrows<CommandSyntaxError> { ItemPredicateArgumentType.parse(BrigadierReader(text), c) }
+            assertEquals("arguments.item.predicate.malformed", malformedPredicate.key, text)
+        }
         // trailing comma not allowed
         assertThrows<CommandSyntaxError> {
             ItemPredicateArgumentType.parse(BrigadierReader("*[count=1,]"), c)

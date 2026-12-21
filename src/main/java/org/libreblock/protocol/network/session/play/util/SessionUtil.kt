@@ -15,6 +15,7 @@ package org.libreblock.protocol.network.session.play.util
 
 import org.libreblock.data.world.audio.PlayerSounds
 import org.libreblock.commands.arguments.CommandDispatcher
+import org.libreblock.commands.arguments.CommandParseResult
 import org.libreblock.commands.nodes.ChatNode
 import org.libreblock.commands.nodes.SessionNode.Companion.COMMAND_PREFIX
 import org.libreblock.commands.stack.CommandStack
@@ -68,7 +69,8 @@ class SessionUtil(
         session.secureChat.sendChat(trimmed)
     }
 
-    fun sendCommand(command: String, stack: CommandStack) {
+    /** Sends [command], reusing [parse] when it was made from the same text with the current command tree. */
+    fun sendCommand(command: String, stack: CommandStack, parse: CommandParseResult? = null) {
         if (session.profiles.session.signature.sendCommandAsMessage) {
             return sendChatMessage(command)
         }
@@ -76,7 +78,8 @@ class SessionUtil(
         ChatUtil.validateChatMessage(session, trimmed)
         val dispatcher: CommandDispatcher? = session.commandDispatcher
         if (dispatcher != null && dispatcher.root.children.isNotEmpty()) {
-            val arguments = dispatcher.parse(trimmed, session.createCommandContext(), 0).collectMessageArguments(stopAtRootRedirect = true)
+            val current = parse?.takeIf { it.treeRoot === dispatcher.root && it.reader.input.removePrefix(COMMAND_PREFIX.toString()) == trimmed } ?: dispatcher.parse(trimmed, session.createCommandContext(), 0)
+            val arguments = current.collectMessageArguments(stopAtRootRedirect = true)
             return session.secureChat.sendCommand(trimmed, if (session.profiles.session.signature.signCommands) arguments else emptyList())
         }
         if (stack.size == 0) {

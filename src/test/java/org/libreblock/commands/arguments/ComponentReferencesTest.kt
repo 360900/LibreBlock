@@ -29,7 +29,12 @@ class ComponentReferencesTest {
         minecraft("potion") to listOf("healing", "swiftness"),
         minecraft("mob_effect") to listOf("regeneration", "speed"),
         minecraft("enchantment") to listOf("sharpness", "smite"),
-        CommandRegistryView.DATA_COMPONENT_PREDICATE_TYPE_REGISTRY to listOf("potion_contents", "container"),
+        minecraft("attribute") to listOf("armor"),
+        minecraft("trim_material") to listOf("gold"),
+        minecraft("trim_pattern") to listOf("coast"),
+        minecraft("jukebox_song") to listOf("cat"),
+        minecraft("villager_type") to listOf("plains"),
+        CommandRegistryView.DATA_COMPONENT_PREDICATE_TYPE_REGISTRY to listOf("potion_contents", "container", "enchantments", "stored_enchantments", "attribute_modifiers", "trim", "jukebox_playable", "villager/variant"),
     ).mapValues { (_, ids) -> ids.map { minecraft(it) } }
     private val hidden = setOf("stone", "zombie", "swiftness", "speed", "smite").map { minecraft(it) }
 
@@ -37,6 +42,7 @@ class ComponentReferencesTest {
         override fun hasLookupRegistry(registry: ResourceLocation) = registry in full
         override fun fullElementIds(registry: ResourceLocation) = full[registry] ?: emptyList()
         override fun elementIds(registry: ResourceLocation) = fullElementIds(registry).filter { it !in hidden }
+        override fun tagIds(registry: ResourceLocation) = if (registry == minecraft("enchantment")) listOf(minecraft("curse")) else emptyList()
     }
 
     private val context = CommandParseContext.normal(playerPermissionLevel = { 2 }, registries = registries)
@@ -73,6 +79,28 @@ class ComponentReferencesTest {
         stack("minecraft:enchantments={\"minecraft:sharpness\":5},minecraft:stored_enchantments={\"minecraft:sharpness\":1}")
         stack("minecraft:use_remainder={id:\"minecraft:stone\"},minecraft:bundle_contents=[\"minecraft:stone\"]")
         assertEquals("Unknown registry key in minecraft:item: minecraft:stone", malformed("minecraft:container=[{slot:0,item:{id:\"minecraft:stone\",components:{\"minecraft:repairable\":{items:\"minecraft:stone\"}}}}]"))
+    }
+
+    @Test
+    fun `holder sets of partial predicates resolve through the command lookups`() {
+        fun unknown(text: String, message: String) {
+            val error = assertThrows<CommandSyntaxError>(text) { predicate(text) }
+            assertEquals("arguments.item.predicate.malformed", error.key, text)
+            assertEquals(message, error.args[1], text)
+        }
+        for (type in listOf("enchantments", "stored_enchantments")) {
+            predicate("$type~[{enchantments:\"minecraft:sharpness\",levels:2},{enchantments:[\"sharpness\"]},{enchantments:\"#minecraft:curse\"},{levels:1}]")
+            unknown("$type~[{enchantments:\"minecraft:missing\"}]", "Unknown registry key in minecraft:enchantment: minecraft:missing")
+            unknown("$type~[{levels:1},{enchantments:[\"sharpness\",\"smite\"]}]", "Unknown registry key in minecraft:enchantment: minecraft:smite")
+            unknown("$type~[{enchantments:\"#minecraft:missing\"}]", "Unknown tag in minecraft:enchantment: minecraft:missing")
+        }
+        predicate("attribute_modifiers~{modifiers:{contains:[{attribute:\"armor\"}]}},trim~{material:\"gold\",pattern:\"coast\"},jukebox_playable~{song:\"cat\"},villager/variant~\"plains\"")
+        unknown("attribute_modifiers~{modifiers:{contains:[{attribute:\"missing\"}]}}", "Unknown registry key in minecraft:attribute: minecraft:missing")
+        unknown("trim~{material:\"missing\"}", "Unknown registry key in minecraft:trim_material: minecraft:missing")
+        unknown("trim~{pattern:\"missing\"}", "Unknown registry key in minecraft:trim_pattern: minecraft:missing")
+        unknown("jukebox_playable~{song:\"missing\"}", "Unknown registry key in minecraft:jukebox_song: minecraft:missing")
+        unknown("villager/variant~\"missing\"", "Unknown registry key in minecraft:villager_type: minecraft:missing")
+        unknown("container~{items:{contains:[{predicates:{enchantments:[{enchantments:\"missing\"}]}}]}}", "Unknown registry key in minecraft:enchantment: minecraft:missing")
     }
 
     @Test

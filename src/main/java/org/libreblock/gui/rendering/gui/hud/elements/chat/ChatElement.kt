@@ -573,11 +573,11 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
     /** Statement 26. */
     private fun submit() {
         val raw = input.value
-        val session = session ?: return
+        if (session == null) return
         val messages = chatProfile.chatMode == ChatModes.EVERYTHING
         val commands = chatProfile.chatMode != ChatModes.NOTHING
         if (raw.startsWith('/')) {
-            if (!commands || !messages && CommandCheck.needsMessages(session, raw.substring(1))) return
+            if (!commands || !messages && input.needsMessages(raw)) return
         } else if (raw.isNotBlank() && !messages) return
         val text = ChatText.normalize(raw)
         if (text.isNotEmpty()) {

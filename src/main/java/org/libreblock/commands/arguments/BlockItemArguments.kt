@@ -19,6 +19,7 @@ import org.libreblock.data.container.stack.DefaultComponentReader
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.protocol.buffers.codec.ComponentDataForm
+import org.libreblock.protocol.protocol.buffers.codec.DataFormCodec
 
 /** Rule 77: block_state (3) and block_predicate (2). */
 data class ParsedBlock(
@@ -525,6 +526,15 @@ object ItemComponentSnbtValidator {
         ComponentDataForm.of(id, decoded, null)
     }
 
+    /** The error text of [value] read as the partial predicate data form of predicate type [id], null when it reads. */
+    fun validatePredicate(id: ResourceLocation, value: Any): String? = try {
+        if (!IntegratedAssets.DEFAULT.loaded) ensureAssets()
+        DataFormCodec.partialPredicate(id.toString(), value, null, aliases = true)
+        null
+    } catch (error: Exception) {
+        error.message ?: error.javaClass.simpleName
+    }
+
     fun validate(id: ResourceLocation, value: Any): String? = try {
         when {
             id == COUNT -> {
@@ -755,7 +765,8 @@ object ItemPredicateArgumentType : CommandArgumentType<ParsedItemPredicate> {
                         return null
                     }
                 }
-                ComponentReferences.predicate(context.registries, id, value)?.let {
+                val err = (if (isPred) ItemComponentSnbtValidator.validatePredicate(id, value) else null) ?: ComponentReferences.predicate(context.registries, id, value)
+                err?.let {
                     state.recordError(valStart, "arguments.item.predicate.malformed", id.toString(), it)
                     return null
                 }

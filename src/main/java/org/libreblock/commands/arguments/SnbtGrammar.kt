@@ -55,7 +55,7 @@ object SnbtGrammar {
     fun suggest(builder: SuggestionCollector): SuggestionResult.Local {
         val reader = BrigadierReader(builder.input, builder.start)
         val state = GrammarState(reader)
-        parseValue(state)
+        if (parseValue(state) != null && state.furthestErrorPos <= reader.cursor) return SuggestionResult.EMPTY
         return state.collectSuggestions(builder)
     }
 

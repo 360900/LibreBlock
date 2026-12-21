@@ -197,6 +197,29 @@ class ToastSpecTest {
     }
 
     @Test
+    fun `music toast option change makes a new panel shown only with pause and toast and some volume`() {
+        val panel = ToastSpec.NowPlaying.Panel()
+        panel.show(0, 5000)
+        panel.update(0, true)
+        panel.update(600, true)
+        assertTrue(panel.step > 0)
+        panel.hide()
+        panel.option(MusicToasts.PAUSE, 1.0f, 1000, 5000)
+        assertFalse(panel.active)
+        assertEquals(0, panel.step)
+        panel.option(MusicToasts.PAUSE_AND_TOAST, 0.0f, 1100, 5000)
+        panel.update(1100, true)
+        assertFalse(panel.active)
+        assertEquals(0.0f, panel.portion(1100))
+        panel.option(MusicToasts.PAUSE_AND_TOAST, 0.5f, 1200, 5000)
+        panel.update(1200, true)
+        panel.update(1800, true)
+        assertEquals(1.0f, panel.portion(1800))
+        panel.option(MusicToasts.NEVER, 0.5f, 1300, 5000)
+        assertFalse(panel.active)
+    }
+
+    @Test
     fun `now playing toast keeps the notification time it was displayed with`() {
         val panel = ToastSpec.NowPlaying.Panel()
         panel.show(0, 5000)
