@@ -39,7 +39,10 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.options.MouseSettingsMen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
+import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.input.key.KeyDisplayNames
+import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.properties.LibreBlockPropertiesLoader
@@ -211,7 +214,7 @@ class ControlsScreensTest {
                 assertEquals(matrix.zoom, 0.0f)
             }
             fun scrollTo(screen: KeyBindsScreen, row: KeyBindsScreen.Row) {
-                fire(context) { screen.onScroll(Vec2f.EMPTY, Vec2f(0.0f, 4.0f - 2.0f * screen.rows.indexOf(row))) } // two steps a row, leaving two rows above
+                fire(context) { screen.onScroll(Vec2f(1.0f, 100.0f), Vec2f(0.0f, 4.0f - 2.0f * screen.rows.indexOf(row))) } // two steps a row, leaving two rows above
                 awaitFrames(context, 1)
             }
             assertZoomKey(KeyCodes.KEY_C, true)
@@ -305,4 +308,28 @@ class ControlsScreensTest {
         assertTrue(category.element.canFocus)
         assertTrue(collector.collect(true).contains(ScreenText.tr(context, category.category.translationKey).message))
     }
+
+    fun `key binds drag their bar, scroll only over the list and move by rows`() = run { context, gui ->
+        fire(context) { gui.gui.push(KeyBindsScreen(gui)) }
+        awaitFrames(context, 2)
+        val binds = screen<KeyBindsScreen>(gui)!!
+        val scroll = { KeyBindsScreen::class.java.getDeclaredField("scroll").apply { isAccessible = true }.getDouble(binds) }
+        fire(context) { binds.onScroll(Vec2f(100.0f, 1.0f), Vec2f(0.0f, -1.0f)) }
+        assertEquals(scroll(), 0.0)
+        val rows = binds.rows.filterIsInstance<KeyBindsScreen.Row.Key>()
+        fire(context) { binds.focus(rows[0].change) }
+        key(context, KeyCodes.KEY_DOWN)
+        assertSame(binds.focusedElement, rows[1].change)
+        val bar = Vec2f(OptionsSpec.keyRowLeft(binds.size.x.toInt()) + OptionsSpec.KEY_ROW_WIDTH + 9, 40)
+        val down = bar + Vec2f(0.0f, 5.0f)
+        fire(context) {
+            binds.onMouseAction(bar, MouseButtons.LEFT, MouseActions.PRESS, 1)
+            binds.onMouseMove(down, down); gui.updateCursor()
+        }
+        assertTrue(scroll() > 5.0)
+        assertSame(context.window.cursorShape, CursorShapes.VERTICAL_RESIZE)
+        fire(context) { binds.onMouseAction(down, MouseButtons.LEFT, MouseActions.RELEASE, 1) }
+        assertFalse(binds.onMouseAction(Vec2f(1.0f, 1.0f), MouseButtons.LEFT, MouseActions.PRESS, 1))
+    }
+
 }

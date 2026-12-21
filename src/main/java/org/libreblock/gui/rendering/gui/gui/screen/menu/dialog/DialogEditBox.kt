@@ -23,17 +23,20 @@ import org.libreblock.gui.narrator.NarrationOutput
 import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
-import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
 import org.libreblock.gui.rendering.gui.gui.screen.ScreenCanvas
-import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ListScrollBar
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.input.ModifierKeys
+import org.libreblock.gui.rendering.gui.input.MouseCapturing
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer.Companion.scissor
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.CursorRequestTracker
+import org.libreblock.gui.rendering.gui.widgets.EditText
 import org.libreblock.gui.rendering.gui.widgets.MultiLineEditModel
 import org.libreblock.gui.rendering.gui.widgets.ScrollArea
 import org.libreblock.gui.rendering.system.window.CursorShapes
@@ -52,9 +55,12 @@ class DialogEditBox(
     private val warning: ChatComponent,
     private val name: ChatComponent,
     private val counter: (Int) -> ChatComponent,
-) : Element(guiRenderer), DialogFocus, NarratableWidget {
+) : Element(guiRenderer), DialogFocus, MouseCapturing, NarratableWidget {
     private val inner = width - 2 * PADDING
     private val scrollbar = if (multiline) ScrollArea(0, 0, width, height, step = 4.0, barX = width) else null
+    private val bar = ListScrollBar(guiRenderer, { scrollbar }) { cacheUpToDate = false }
+    override val isCapturingMouse get() = bar.dragging || input.isCapturingMouse
+    val barWidth get() = if (scrollbar?.canScroll == true) ScrollArea.BAR_WIDTH + 1 else 0
     private val input = Input(if (multiline && exceedsLines(initial)) "" else initial)
     private val counterText = TextElement(guiRenderer, "", background = null, properties = DIALOG_TEXT.copy(forcedColor = argb(DialogLogic.COUNTER_COLOR)))
     private val tooltip = DialogTooltip(guiRenderer)
@@ -119,14 +125,7 @@ class DialogEditBox(
         if (multiline) {
             val clipped = consumer.scissor(offset.x + 1, offset.y + 1, offset.x + width - 1, offset.y + height - 1)
             input.render(offset + textOffset + Vec2f(0.0f, -scroll), clipped, options)
-            scrollbar?.takeIf { it.canScroll }?.let { bar ->
-                ScreenSprites[guiRenderer, "widget/scroller_background"]?.let {
-                    AtlasImageElement(guiRenderer, it, Vec2f(ScrollArea.BAR_WIDTH.toFloat(), height.toFloat())).render(offset + Vec2f(width.toFloat(), 0.0f), consumer, options)
-                }
-                ScreenSprites[guiRenderer, "widget/scroller"]?.let {
-                    AtlasImageElement(guiRenderer, it, Vec2f(ScrollArea.BAR_WIDTH.toFloat(), bar.handleHeight.toFloat())).render(offset + Vec2f(width.toFloat(), bar.handleTop.toFloat()), consumer, options)
-                }
-            }
+            bar.draw(HudCanvas(guiRenderer, offset, consumer, options))
         } else {
             input.render(offset + textOffset, consumer, options)
         }
@@ -150,8 +149,17 @@ class DialogEditBox(
         if (drawnSprite != null && drawnSprite != sprite) cacheUpToDate = false
     }
 
-    override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean =
-        input.onMouseAction(position - textOffset + Vec2f(0.0f, (scrollbar?.amount ?: 0.0).toFloat()), button, action, count)
+    override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
+        if (button != MouseButtons.LEFT) return false
+        if (action == MouseActions.PRESS) bar.press(position, button) else bar.release()
+        return input.onMouseAction(position - textOffset + Vec2f(0.0f, scroll), button, action, count)
+    }
+
+    override fun onMouseActionOutside(position: Vec2f, button: MouseButtons, action: MouseActions) = action == MouseActions.RELEASE && onMouseAction(position, button, action, 1)
+
+    override fun onMouseMove(position: Vec2f, absolute: Vec2f) = bar.move(position)
+
+    override fun onMouseMoveOutside(position: Vec2f) = bar.move(position) || input.onMouseMoveOutside(position - textOffset + Vec2f(0.0f, scroll))
 
     override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
         val bar = scrollbar ?: return false
@@ -163,7 +171,7 @@ class DialogEditBox(
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
         if (multiline && type != KeyChangeTypes.RELEASE && (key == KeyCodes.KEY_ENTER || key == KeyCodes.KEY_KP_ENTER)) {
-            input.newLine()
+            input.insert("\n")
             return true
         }
         return input.onKey(key, type)
@@ -178,6 +186,7 @@ class DialogEditBox(
         mouse = absolute
         cacheUpToDate = false
         guiRenderer.requestCursor(this) { if (multiline) CursorRequestTracker.multiLineEditBoxCursor(hovered, focused, input.value.isEmpty()) else CursorShapes.IBEAM }
+        bar.move(position)
         hover = position
         if (pii) tooltip.show(warning, this, position, absolute)
         return true
@@ -187,6 +196,7 @@ class DialogEditBox(
         hovered = false
         cacheUpToDate = false
         tooltip.hide()
+        bar.leave()
         guiRenderer.releaseCursor(this)
         return true
     }
@@ -253,17 +263,38 @@ class DialogEditBox(
             }
         }
 
-        fun newLine() {
-            if (!editable || _value.length >= maxLength) return
+        override fun insert(string: String) {
+            if (!multiline) return super.insert(string)
             val (start, end) = selectionBounds()
-            val next = value.substring(0, start) + "\n" + value.substring(end)
-            if (next.length > maxLength || exceedsLines(next)) return
+            val insert = EditText.cut(EditText.filter(string, keepLineBreaks = true), maxOf(maxLength - value.length, 0))
+            val next = value.substring(0, start) + insert + value.substring(end)
+            if (exceedsLines(next)) return
             textElement.unmark()
             _set(next)
-            _pointer = start + 1
+            _pointer = start + insert.length
             follow()
             forceApply()
         }
+
+        override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
+            if (!multiline || type == KeyChangeTypes.RELEASE) return super.onKey(key, type)
+            val control = guiRenderer.isKeyDown(ModifierKeys.shortcut())
+            val lines = ranges()
+            val line = lines[lineOf(lines, _pointer)]
+            moveTo(when (guiRenderer.context.window.layoutKey(key)) {
+                KeyCodes.KEY_UP -> if (control) return true else lineTarget(-1)
+                KeyCodes.KEY_DOWN -> if (control) return true else lineTarget(1)
+                KeyCodes.KEY_HOME -> if (control) 0 else line.first
+                KeyCodes.KEY_END -> if (control) value.length else line.last
+                KeyCodes.KEY_PAGE_UP -> 0
+                KeyCodes.KEY_PAGE_DOWN -> value.length
+                else -> return super.onKey(key, type)
+            }, guiRenderer.isKeyDown(ModifierKeys.SHIFT))
+            forceApply()
+            return true
+        }
+
+        private fun lineTarget(delta: Int) = indexAt(cursorOffset + Vec2f(MultiLineEditModel.LINE_BIAS.toFloat(), delta * textElement.properties.lineHeight))
 
         fun keepVisible(bar: ScrollArea, viewHeight: Double) {
             if (!multiline) return
@@ -276,6 +307,7 @@ class DialogEditBox(
             } else if (_pointer > minOf(lines[bottom].last, value.length)) {
                 bar.amount = (DialogLogic.LINE_HEIGHT * line - viewHeight + DialogLogic.LINE_HEIGHT + 2 * PADDING).toDouble()
             }
+            bar.amount = bar.amount.coerceIn(0.0, bar.maxScroll.toDouble()) // the text may have got shorter
         }
 
         override fun indexAt(position: Vec2f): Int {

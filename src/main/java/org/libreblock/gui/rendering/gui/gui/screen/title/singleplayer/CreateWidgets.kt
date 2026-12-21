@@ -26,9 +26,10 @@ import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
 import org.libreblock.gui.rendering.gui.gui.popper.Popper
 import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageSettingsMenu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.BarScrolled
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ListScrollBar
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
-import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
@@ -134,12 +135,21 @@ class TipTextBox(guiRenderer: GUIRenderer, value: String, maxLength: Int, width:
  * A list of selectable rows (ui/widgets statements 73 to 76) [rowWidth] wide, centred in its rectangle. [draw] gets the canvas, the row index and
  * its content corner and width; [height] gives a row's height.
  */
-class RowList(guiRenderer: GUIRenderer, var rowWidth: Int, private val count: () -> Int, private val height: (Int) -> Int, private val draw: (HudCanvas, Int, Int, Int, Int) -> Unit, private val rowTitle: ((NarrationOutput, Int) -> String?)? = null) : Element(guiRenderer), NarratableWidget {
-    var scroll = 0
+class RowList(guiRenderer: GUIRenderer, var rowWidth: Int, private val count: () -> Int, private val height: (Int) -> Int, private val draw: (HudCanvas, Int, Int, Int, Int) -> Unit, private val rowTitle: ((NarrationOutput, Int) -> String?)? = null) : Element(guiRenderer), BarScrolled, NarratableWidget {
+    private var pointer: Vec2f? = null
+    private var amount = 0.0
         set(value) {
-            field = value.coerceIn(0, maxScroll)
+            field = value.coerceIn(0.0, maxScroll.toDouble())
+            pointer?.let { hovered = rowAt(it.x.toInt(), it.y.toInt()) }
             cacheUpToDate = false
         }
+    var scroll: Int
+        get() = amount.toInt()
+        set(value) {
+            amount = value.toDouble()
+        }
+    override val bar = ListScrollBar(guiRenderer, ::area) { amount = it }
+    private fun area() = ScrollArea(0, 0, size.x.toInt(), size.y.toInt(), content, barX = rowLeft + rowWidth + 8).also { it.amount = amount }
     override var size: Vec2f
         get() = super.size
         set(value) {
@@ -182,7 +192,7 @@ class RowList(guiRenderer: GUIRenderer, var rowWidth: Int, private val count: ()
         onSelect(index)
     }
 
-    private fun reveal(index: Int, keyboard: Boolean) = SelectionList.reveal({ top(index) }, { top(index) + height(index) }, 0, size.y.toInt(), keyboard) { scroll += it }
+    private fun reveal(index: Int, keyboard: Boolean) = SelectionList.reveal({ top(index) }, { top(index) + height(index) }, 0, size.y.toInt(), keyboard) { amount += it }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val width = size.x.toInt()
@@ -204,27 +214,28 @@ class RowList(guiRenderer: GUIRenderer, var rowWidth: Int, private val count: ()
             }
             draw(canvas, index, rowLeft + 2, top + 2, rowWidth - 4)
         }
-        val bar = ScrollArea(0, 0, width, height, content).also { it.amount = scroll.toDouble() }
-        if (!bar.canScroll) return
-        val barX = (width / 2 + rowWidth / 2 + 8).toFloat()
-        canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller_background"], barX, 0.0f, ScrollArea.BAR_WIDTH.toFloat(), height.toFloat())
-        canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller"], barX, bar.handleTop.toFloat(), ScrollArea.BAR_WIDTH.toFloat(), bar.handleHeight.toFloat())
+        bar.draw(canvas)
     }
 
     /** Clamps the scroll again: the rows or the size may have changed. */
     override fun forceSilentApply() {
-        scroll = scroll
+        amount = amount.coerceIn(0.0, maxScroll.toDouble())
         cacheUpToDate = false
     }
 
     /** A left click focuses and selects the row, scrolling it into view when cut off; other buttons do nothing. */
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
         if (button != MouseButtons.LEFT || action != MouseActions.PRESS) return true
-        rowAt(position.x.toInt(), position.y.toInt())?.let { select(it, true, guiRenderer.widgetInput.inputType.isKeyboard); onPick?.invoke(it) }
+        if (bar.press(position, button)) return true
+        val row = rowAt(position.x.toInt(), position.y.toInt()) ?: return false
+        select(row, true, guiRenderer.widgetInput.inputType.isKeyboard)
+        onPick?.invoke(row)
         return true
     }
 
     override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
+        pointer = position
+        bar.move(position)
         val row = rowAt(position.x.toInt(), position.y.toInt())
         if (row != hovered) {
             hovered = row
@@ -233,14 +244,18 @@ class RowList(guiRenderer: GUIRenderer, var rowWidth: Int, private val count: ()
         return true
     }
 
+    override fun onMouseEnter(position: Vec2f, absolute: Vec2f) = onMouseMove(position, absolute)
+
     override fun onMouseLeave(): Boolean {
+        pointer = null
+        bar.leave()
         hovered = null
         cacheUpToDate = false
         return true
     }
 
     override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
-        scroll -= (scrollOffset.y * (if (count() > 0) height(0) else 10) / 2).toInt()
+        if (count() > 0) amount -= scrollOffset.y * (height(0) / 2)
         return true
     }
 

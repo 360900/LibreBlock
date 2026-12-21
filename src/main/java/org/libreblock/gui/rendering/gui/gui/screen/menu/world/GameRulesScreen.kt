@@ -32,6 +32,7 @@ import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ConfirmScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ListScrollBar
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
@@ -205,12 +206,18 @@ class GameRulesScreen(guiRenderer: GUIRenderer, private val creation: Creation? 
 
     override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
         if (!edits.received || position.y < HEADER || position.y >= HEADER + listHeight(height)) return true
-        scroll = (scroll - scrollOffset.y * (ENTRY_HEIGHT / 2)).coerceIn(0.0, maxScroll(height).toDouble())
-        hide()
-        forceSilentApply()
-        onMouseMove(position, guiRenderer.currentMousePosition) // the rows moved under the pointer
+        scrollTo(scroll - scrollOffset.y * (ENTRY_HEIGHT / 2))
         return true
     }
+
+    private fun scrollTo(value: Double) {
+        scroll = value.coerceIn(0.0, maxScroll(height).toDouble())
+        hide()
+        forceSilentApply()
+        refreshHover()
+    }
+
+    override val focusRows get() = rows.map { listOf(it.element) }
 
     /** List widgets, scrolled out or not, come before the footer. */
     override fun focusOrder(): List<Placed> {
@@ -288,13 +295,11 @@ class GameRulesScreen(guiRenderer: GUIRenderer, private val creation: Creation? 
         }
         ScreenBackground.tile(canvas, if (session == null) ScreenSprites.HEADER_SEPARATOR else LanguageSettingsMenu.HEADER_IN_WORLD, 0, HEADER - 2, width, 2, ScreenSpec.MENU_TILE)
         ScreenBackground.tile(canvas, if (session == null) ScreenSprites.FOOTER_SEPARATOR else LanguageSettingsMenu.FOOTER_IN_WORLD, 0, HEADER + listHeight(height), width, 2, ScreenSpec.MENU_TILE)
-        val bar = ScrollArea(0, HEADER, width, listHeight(height), ENTRY_HEIGHT * rows.size + 4)
-        bar.amount = scroll
-        if (!bar.canScroll) return
-        val barX = (width / 2 + ROW_WIDTH / 2 + 8).toFloat()
-        canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller_background"], barX, HEADER.toFloat(), ScrollArea.BAR_WIDTH.toFloat(), listHeight(height).toFloat())
-        canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller"], barX, bar.handleTop.toFloat(), ScrollArea.BAR_WIDTH.toFloat(), bar.handleHeight.toFloat())
+        listBar.draw(canvas)
     }
+
+    override val listBar = ListScrollBar(guiRenderer, ::area, ::scrollTo)
+    private fun area() = ScrollArea(0, HEADER, width, listHeight(height), ENTRY_HEIGHT * rows.size + 4, barX = width / 2 + ROW_WIDTH / 2 + 8).takeIf { edits.received }?.also { it.amount = scroll }
 
     /** Statement 15: the loading dots widget (ui/widgets statement 88). */
     private fun drawLoading(canvas: HudCanvas) {

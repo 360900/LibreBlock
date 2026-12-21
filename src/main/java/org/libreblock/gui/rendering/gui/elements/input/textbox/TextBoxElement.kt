@@ -26,6 +26,7 @@ import org.libreblock.gui.narrator.NarratableWidget
 import org.libreblock.gui.narrator.NarrationElements
 import org.libreblock.gui.narrator.NarrationOutput
 import org.libreblock.gui.narrator.WidgetNarration
+import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
@@ -34,6 +35,7 @@ import org.libreblock.gui.rendering.gui.elements.primitive.ColorElement
 import org.libreblock.gui.rendering.gui.elements.primitive.SelectionHighlight
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
+import org.libreblock.gui.rendering.gui.input.MouseCapturing
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
@@ -55,11 +57,12 @@ open class TextBoxElement(
     parent: Element? = null,
     /** A styled hint drawn in place of [placeholder], as the gray italic one of search boxes (ui/widgets statement 57 step 8) */
     private val hint: ChatComponent? = null,
-) : Element(guiRenderer), NarratableWidget {
+) : Element(guiRenderer), MouseCapturing, NarratableWidget {
     private val atlas get() = guiRenderer.atlas.getOrNull(ATLAS)
     private val model = EditBoxModel(0, 0, 0, HEIGHT.toInt(), GlyphWidths { guiRenderer.context.font.default[it]?.advance ?: 0.0f }, System::currentTimeMillis)
     private var hovered = false
     private var dragging = false
+    override val isCapturingMouse get() = dragging
     private var blink = false
 
     var value: String
@@ -133,7 +136,7 @@ open class TextBoxElement(
 
     private fun text(text: String, color: Int, offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         if (text.isEmpty()) return
-        TextElement(guiRenderer, TextComponent(text).color(RGBColor(color and 0xFFFFFF)), background = null, parent = null).render(offset, consumer, options)
+        TextElement(guiRenderer, TextComponent(text).color(RGBColor(color and 0xFFFFFF)), background = null, parent = null, properties = PROPERTIES).render(offset, consumer, options)
     }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
@@ -148,7 +151,7 @@ open class TextBoxElement(
         val layout = model.layout()
         val top = model.textTop
         for ((x, piece) in layout.pieces) text(piece, model.textColor, offset + Vec2f(x, top), consumer, options)
-        if (layout.hint) hint?.let { TextElement(guiRenderer, it, background = null, parent = null, properties = TextRenderProperties(fallbackColor = RGBColor(hintColor(it)).rgba())).render(offset + Vec2f(layout.d, top), consumer, options) } ?: text(placeholder, EditBoxModel.HINT_COLOR, offset + Vec2f(layout.d, top), consumer, options)
+        if (layout.hint) hint?.let { TextElement(guiRenderer, it, background = null, parent = null, properties = PROPERTIES.copy(fallbackColor = RGBColor(hintColor(it)).rgba())).render(offset + Vec2f(layout.d, top), consumer, options) } ?: text(placeholder, EditBoxModel.HINT_COLOR, offset + Vec2f(layout.d, top), consumer, options)
         layout.selection?.let { SelectionHighlight.render(guiRenderer.context.textures.whiteTexture, offset + Vec2f(it.x, it.y), Vec2f(it.width, it.height), consumer, options, model.invert) }
         if (layout.cursorShown) {
             if (layout.insertMode) {
@@ -200,7 +203,7 @@ open class TextBoxElement(
     }
 
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
-        if (button != MouseButtons.LEFT || !model.active) return true
+        if (button != MouseButtons.LEFT || !model.active) return false
         when (action) {
             MouseActions.PRESS -> {
                 model.setFocused(true)
@@ -220,6 +223,13 @@ open class TextBoxElement(
         } else {
             dragging = false
         }
+        return true
+    }
+
+    override fun onMouseMoveOutside(position: Vec2f) = onMouseMove(position, position)
+
+    override fun onMouseActionOutside(position: Vec2f, button: MouseButtons, action: MouseActions): Boolean {
+        if (button == MouseButtons.LEFT && action == MouseActions.RELEASE) dragging = false
         return true
     }
 
@@ -249,5 +259,6 @@ open class TextBoxElement(
     companion object {
         val ATLAS = minecraft("elements/text_field")
         const val HEIGHT = 20.0f
+        private val PROPERTIES = TextRenderProperties(charSpacing = CharSpacing(top = 0.0f, bottom = 1.0f))
     }
 }

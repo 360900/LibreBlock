@@ -169,11 +169,8 @@ abstract class AbstractButtonElement(
     }
 
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
-        if (disabled) {
-            return true
-        }
-        if (button != MouseButtons.LEFT) {
-            return true
+        if (disabled || button != MouseButtons.LEFT) {
+            return false
         }
         if (action != MouseActions.PRESS) {
             return true

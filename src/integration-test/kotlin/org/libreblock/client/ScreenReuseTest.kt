@@ -115,7 +115,7 @@ class ScreenReuseTest {
         val options = screen<OptionsMenu>(gui)!!
         click(context, gui, options, options.buttons[2])
         val v1 = screen<VideoSettingsMenu>(gui)!!
-        fire(context) { v1.onScroll(Vec2f.EMPTY, Vec2f(0.0f, -25.0f)) }
+        fire(context) { v1.onScroll(Vec2f(1.0f, 100.0f), Vec2f(0.0f, -25.0f)) }
         assertEquals(scroll(v1), 300.0)
         click(context, gui, v1, v1.widgets[0])
         click(context, gui, options, options.buttons[2])
@@ -188,7 +188,7 @@ class ScreenReuseTest {
         key(context, KeyCodes.KEY_TAB)
         val header = video.focusedElement
         assertTrue(header is OptionsListScreen.HeaderElement)
-        fire(context) { video.onScroll(Vec2f.EMPTY, Vec2f(0.0f, -10.0f)) }
+        fire(context) { video.onScroll(Vec2f(1.0f, 100.0f), Vec2f(0.0f, -10.0f)) }
         assertEquals(scroll(video), 120.0)
         val widgets = video.widgets.toList()
         fire(context) { context.window.size = Vec2i(900, 500) }
@@ -198,7 +198,7 @@ class ScreenReuseTest {
         assertSame(video.focusedElement, header)
         assertEquals(scroll(video), 0.0)
 
-        fire(context) { video.onScroll(Vec2f.EMPTY, Vec2f(0.0f, -10.0f)) }
+        fire(context) { video.onScroll(Vec2f(1.0f, 100.0f), Vec2f(0.0f, -10.0f)) }
         assertEquals(scroll(video), 120.0)
         fire(context) {
             (context.window as DummyWindow).monitor = 1L

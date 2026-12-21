@@ -26,6 +26,12 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.narrator.CycleNarration
 import org.libreblock.gui.rendering.RenderEnvironment
+import org.libreblock.gui.rendering.gui.elements.Element
+import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.RowList
+import org.libreblock.gui.rendering.gui.input.MouseCapturing
+import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
 import org.libreblock.gui.rendering.font.types.dummy.CaretFontType
 import org.libreblock.gui.rendering.font.manager.FontManager
@@ -120,6 +126,7 @@ class WidgetInputTest {
         renderer.widgetInput.setType(InputType.MOUSE)
         menu.onMouseMove(point, point)
         assertTrue(menu.button.hovered)
+        assertFalse(menu.onMouseAction(Vec2f.EMPTY, MouseButtons.LEFT, MouseActions.PRESS, 1))
     }
 
     fun `mouse positions scale by gui size over window size`() {
@@ -368,5 +375,29 @@ class WidgetInputTest {
         assertTrue(on)
         button.previous()
         assertFalse(on)
+    }
+
+    fun `a row list drags its bar, keeps fractional scroll and hovers the row moved under the pointer`() {
+        val renderer = renderer()
+        val list = RowList(renderer, 100, { 20 }, { 18 }, { _, _, _, _, _ -> }).apply { size = Vec2f(200.0f, 60.0f) }
+        val hovered = { RowList::class.java.getDeclaredField("hovered").apply { isAccessible = true }.get(list) }
+        list.onMouseMove(Vec2f(100.0f, 10.0f), Vec2f.EMPTY)
+        repeat(2) { list.onScroll(Vec2f(100.0f, 10.0f), Vec2f(0.0f, -1.5f)) }
+        assertEquals(list.scroll, 27)
+        assertEquals(hovered(), 1)
+        assertFalse(list.onMouseAction(Vec2f(10.0f, 10.0f), MouseButtons.LEFT, MouseActions.PRESS, 1))
+        list.onMouseAction(Vec2f(160.0f, 10.0f), MouseButtons.LEFT, MouseActions.PRESS, 1)
+        assertTrue(list.isCapturingMouse)
+        list.onMouseMoveOutside(Vec2f(160.0f, 70.0f))
+        assertEquals(list.scroll, 20 * 18 + 4 - 60)
+    }
+
+    fun `a text box draws its text at the text top and keeps a drag outside`() {
+        val box = TextBoxElement(renderer(KeyCodes.MOUSE_BUTTON_LEFT), "dddd").apply { size = Vec2f(68.0f, 20.0f) }
+        val drawn = { element: Element -> RecordingGuiConsumer().also { element.forceRender(Vec2f.EMPTY, it, null) }.chars.minOf { it.start.y } }
+        val plain = TextElement(renderer(), "dddd", background = null)
+        assertEquals(drawn(box), drawn(plain) - 1.0f + 6.0f)
+        box.onMouseAction(Vec2f(4.0f, 10.0f), MouseButtons.LEFT, MouseActions.PRESS, 1)
+        assertTrue((box as MouseCapturing).isCapturingMouse)
     }
 }

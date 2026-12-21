@@ -69,6 +69,10 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
             value?.onFocusChange(true)
         }
     private var capturing: Element? = null
+    private var pointer: Vec2f? = null
+
+    /** The bar of a list the screen draws itself. */
+    protected open val listBar: ListScrollBar? get() = null
     private val relabels = ArrayList<Pair<AbstractButtonElement, () -> Any>>()
     private var labels = ScreenText.revision
     private var laidOut = Pair(-1, -1)
@@ -117,7 +121,9 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
     protected fun remove(element: Element) {
         placed.removeAll { it.element === element }
         if (focused === element) focused = null
-        if (activeElement === element) activeElement = null
+        if (activeElement !== element) return
+        element.onMouseLeave()
+        activeElement = null
     }
 
     /** Drops every widget, for a rebuild. */
@@ -174,7 +180,7 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
 
     override fun getAt(position: Vec2f): Pair<Element, Vec2f>? {
         relayout()
-        for (entry in placed.asReversed()) {
+        for (entry in placed) {
             if (!entry.visible) continue
             entry.clip?.let { if (position.x < it.x || position.y < it.y || position.x >= it.x + it.width || position.y >= it.y + it.height) continue }
             val x = position.x - entry.x
@@ -195,11 +201,13 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
     /** A click focuses the clicked widget after its action ran (spec ui/gaps A8). */
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
         capturing()?.let { (element, origin) -> if (element.onMouseActionOutside(position - origin, button, action)) return true }
+        if (button == MouseButtons.LEFT && action == MouseActions.RELEASE) listBar?.release()
+        if (action == MouseActions.PRESS && listBar?.press(position, button) == true) return true
         val pair = getAt(position)
         val handled = pair?.first?.onMouseAction(pair.second, button, action, count) == true
         capturing = pair?.first
         if (action == MouseActions.PRESS && button == MouseButtons.LEFT && handled) focused = pair?.first?.takeIf { it.canFocus && placed.any { entry -> entry.element === it } }
-        return true
+        return handled || action != MouseActions.PRESS
     }
 
     override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
@@ -210,17 +218,27 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
 
     /** Hover follows the pointer only in mouse mode; in keyboard modes the highlight stays on the focused widget (ui/widgets statements 7 and 8). */
     override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
+        pointer = position
+        if (listBar?.move(position) == true) return true
         capturing()?.let { (element, origin) -> element.onMouseMoveOutside(position - origin); return true }
         if (!guiRenderer.widgetInput.inputType.isKeyboard) super<AbstractLayout>.onMouseMove(position, absolute)
         return true
     }
 
+    /** The content moved under a still pointer. */
+    protected fun refreshHover() {
+        if (listBar?.dragging != true) pointer?.let { onMouseMove(it, it) }
+    }
+
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
+        pointer = position
         if (!guiRenderer.widgetInput.inputType.isKeyboard) super<AbstractLayout>.onMouseEnter(position, absolute)
         return true
     }
 
     override fun onMouseLeave(): Boolean {
+        pointer = null
+        listBar?.leave()
         super<AbstractLayout>.onMouseLeave()
         return true
     }
@@ -244,12 +262,34 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
     /** The widgets keyboard navigation may reach, in tab order. */
     protected open fun focusOrder(): List<Placed> = placed.filter { it.visible }
 
+    /** The rows of a widget-row list, each with its widgets left to right. */
+    protected open val focusRows: List<List<Element>> get() = emptyList()
+
     /** A widget gained focus by keyboard navigation. */
     protected open fun onNavigated(element: Element) = Unit
 
     private fun navigate(event: FocusNavigationEvent) {
         relayout()
-        val nodes = focusOrder().map { ElementFocusNode(it.element, it.element, Rect(it.x, it.y, it.element.size.x.toInt(), it.element.size.y.toInt())) }
+        var order = focusOrder()
+        val rows = focusRows
+        val row = rows.indexOfFirst { focused in it }
+        if (event is FocusNavigationEvent.Arrow && row >= 0) {
+            val column = rows[row].indexOf(focused)
+            val next = when (event.direction) {
+                FocusDirection.UP -> rows.subList(0, row).asReversed().map { it.getOrElse(column) { _ -> it.last() } }
+                FocusDirection.DOWN -> rows.drop(row + 1).map { it.getOrElse(column) { _ -> it.last() } }
+                FocusDirection.LEFT -> rows[row].subList(0, column).asReversed()
+                FocusDirection.RIGHT -> rows[row].drop(column + 1)
+            }.firstOrNull { it.canFocus }
+            if (next != null) {
+                focus(next)
+                return onNavigated(next)
+            }
+            if (!event.direction.isVertical) return
+            val listed = rows.flatten().toSet()
+            order = order.filter { it.element === focused || it.element !in listed }
+        }
+        val nodes = order.map { ElementFocusNode(it.element, it.element, Rect(it.x, it.y, it.element.size.x.toInt(), it.element.size.y.toInt())) }
         val navigated = navigateFocus(Rect(0, 0, width, height), nodes, focused, focused, event) { focus(it) } ?: return
         onNavigated(navigated)
     }

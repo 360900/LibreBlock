@@ -186,18 +186,17 @@ abstract class Menu(
             }
         }
         
-        val press = action == MouseActions.PRESS && button == MouseButtons.LEFT
-        val (element, delta) = getAt(position) ?: run { if (press) focused = null; return true }
-        if (press) focused = element.takeIf { it.canFocus }
-        element.onMouseAction(delta, button, action, count)
+        val (element, delta) = getAt(position) ?: return action != MouseActions.PRESS
+        val handled = element.onMouseAction(delta, button, action, count)
+        if (handled && action == MouseActions.PRESS && button == MouseButtons.LEFT && element.canFocus && element in elements) focused = element
         
         // Track elements that start capturing mouse
         if (element is MouseCapturing && element.isCapturingMouse) {
             capturingElement = element
             capturingElementOffset = Vec2f(position.x - delta.x, position.y - delta.y)
         }
-        
-        return true
+
+        return handled || action != MouseActions.PRESS
     }
 
     override fun onChildChange(child: Element) {

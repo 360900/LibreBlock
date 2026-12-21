@@ -27,7 +27,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
-import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ListScrollBar
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.world.WorldOptionsSpec as Spec
 import org.libreblock.gui.rendering.gui.gui.screen.menu.world.HostOptionsSpec as Host
@@ -346,6 +346,7 @@ class WorldOptionsScreen(
     private fun scrollTo(value: Double) {
         scroll = value.coerceIn(0.0, Spec.maxScroll(height, contentHeight).toDouble())
         forceSilentApply()
+        refreshHover()
     }
 
     /** A widget focused by keyboard is scrolled into the box (ui/widgets statement 80). */
@@ -371,12 +372,11 @@ class WorldOptionsScreen(
         canvas.text(title, ScreenSpec.alignX(width, canvas.width(title)), ScreenSpec.HeaderFooter(width, height).titleY)
         ScreenBackground.tile(canvas, LanguageSettingsMenu.HEADER_IN_WORLD, 0, Spec.HEADER - 2, width, 2, ScreenSpec.MENU_TILE)
         ScreenBackground.tile(canvas, LanguageSettingsMenu.FOOTER_IN_WORLD, 0, height - Spec.FOOTER, width, 2, ScreenSpec.MENU_TILE)
-        val bar = ScrollArea(Spec.scrollX(width), Spec.HEADER, Spec.SCROLL_WIDTH, Spec.scrollHeight(height), contentHeight)
-        bar.amount = scroll
-        if (!bar.canScroll) return
-        canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller_background"], bar.barX.toFloat(), bar.y.toFloat(), ScrollArea.BAR_WIDTH.toFloat(), bar.height.toFloat())
-        canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller"], bar.barX.toFloat(), bar.handleTop.toFloat(), ScrollArea.BAR_WIDTH.toFloat(), bar.handleHeight.toFloat())
+        listBar.draw(canvas)
     }
+
+    override val listBar = ListScrollBar(guiRenderer, ::area, ::scrollTo)
+    private fun area() = ScrollArea(Spec.scrollX(width), Spec.HEADER, Spec.SCROLL_WIDTH, Spec.scrollHeight(height), contentHeight).also { it.amount = scroll }
 
     companion object {
         private const val MAX_PORT_LENGTH = 32

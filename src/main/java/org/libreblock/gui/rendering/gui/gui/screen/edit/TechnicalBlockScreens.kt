@@ -53,7 +53,7 @@ import org.libreblock.protocol.packets.c2s.play.block.SetTestBlockC2SP
 import org.libreblock.protocol.packets.c2s.play.block.StructureBlockC2SP
 import org.libreblock.protocol.packets.c2s.play.block.TestInstanceBlockActionC2SP
 
-private val FIELD = TextRenderProperties(allowNewLine = false, charSpacing = EditScreen.COMPACT_SPACING)
+private val FIELD = AbstractCommandScreen.PROPERTIES
 private val STATUS_TEXT = TextRenderProperties(shadow = true, charSpacing = EditScreen.COMPACT_SPACING)
 
 /** A single-line field narrated by [name]. */

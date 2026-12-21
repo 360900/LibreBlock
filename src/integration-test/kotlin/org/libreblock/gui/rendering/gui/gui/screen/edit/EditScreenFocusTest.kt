@@ -36,6 +36,7 @@ import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
 import org.libreblock.gui.rendering.gui.gui.GUIManager
 import org.libreblock.gui.rendering.gui.gui.PreeditLayer
 import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreenSpec.Rect
+import org.libreblock.gui.rendering.gui.gui.screen.spec.IconButtonElement
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
@@ -249,5 +250,22 @@ class EditScreenFocusTest {
         assertEquals((elements[5] as AbstractButtonElement).textElement.chatComponent.message, screen.translate("gui.done").plain)
         assertEquals((elements[6] as AbstractButtonElement).textElement.chatComponent.message, screen.translate("gui.cancel").plain)
         tabThrough(screen, elements)
+    }
+
+    fun `text boxes draw their frame sprites and inactive icons are opaque`() {
+        val renderer = renderer()
+        val sprites = arrayOf("widget/text_field", "widget/text_field_highlighted")
+        ScreenSpriteTestUtil.load(renderer.context.requireSession(), renderer, *sprites)
+        val screen = ClickScreen(renderer)
+        screen.forceSilentApply()
+        fun frames() = ScreenSpriteTestUtil.drawn(renderer, RecordingGuiConsumer().also { screen.forceRender(Vec2f.EMPTY, it, null) }, *sprites).map { it.first }.distinct()
+        screen.box.bordered = true
+        screen.focus(screen.box)
+        assertEquals(frames(), listOf(sprites[1]))
+        screen.focus(null)
+        assertEquals(frames(), listOf(sprites[0]))
+
+        val icon = RecordingGuiConsumer().also { IconButtonElement(renderer, sprites[0], 16, 16, disabled = true) {}.forceRender(Vec2f.EMPTY, it, null) }
+        assertTrue(icon.quads.isNotEmpty() && icon.quads.all { it.options == null })
     }
 }

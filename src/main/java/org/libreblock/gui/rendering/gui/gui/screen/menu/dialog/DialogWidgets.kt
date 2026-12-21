@@ -130,7 +130,7 @@ class DialogMessageElement(guiRenderer: GUIRenderer, private val message: ChatCo
     override fun onMouseLeave(): Boolean = text.onMouseLeave().also { hovered = false }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
-        if (type != KeyChangeTypes.PRESS || (key != KeyCodes.KEY_ENTER && key != KeyCodes.KEY_SPACE && key != KeyCodes.KEY_KP_ENTER)) return true
+        if (type != KeyChangeTypes.PRESS || (key != KeyCodes.KEY_ENTER && key != KeyCodes.KEY_SPACE && key != KeyCodes.KEY_KP_ENTER)) return false
         message.firstClickEvent()?.let(click)
         return true
     }
@@ -266,13 +266,20 @@ class DialogWarningButton(guiRenderer: GUIRenderer, private val tooltip: ChatCom
     }
 
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
-        if (button == MouseButtons.LEFT && action == MouseActions.PRESS) onSubmit()
+        if (button != MouseButtons.LEFT || action != MouseActions.PRESS) return false
+        submit()
         return true
     }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
-        if (type == KeyChangeTypes.PRESS && (key == KeyCodes.KEY_ENTER || key == KeyCodes.KEY_SPACE || key == KeyCodes.KEY_KP_ENTER)) onSubmit()
+        if (type != KeyChangeTypes.PRESS || key != KeyCodes.KEY_ENTER && key != KeyCodes.KEY_SPACE && key != KeyCodes.KEY_KP_ENTER) return false
+        submit()
         return true
+    }
+
+    private fun submit() {
+        WidgetSound.playClick(guiRenderer)
+        onSubmit()
     }
 
     override fun onClose() {
@@ -333,12 +340,14 @@ class DialogCheckbox(guiRenderer: GUIRenderer, private val content: ChatComponen
     }
 
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
-        if (button == MouseButtons.LEFT && action == MouseActions.PRESS) toggle()
+        if (button != MouseButtons.LEFT || action != MouseActions.PRESS) return false
+        toggle()
         return true
     }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
-        if (type == KeyChangeTypes.PRESS && (key == KeyCodes.KEY_ENTER || key == KeyCodes.KEY_SPACE || key == KeyCodes.KEY_KP_ENTER)) toggle()
+        if (type != KeyChangeTypes.PRESS || key != KeyCodes.KEY_ENTER && key != KeyCodes.KEY_SPACE && key != KeyCodes.KEY_KP_ENTER) return false
+        toggle()
         return true
     }
 

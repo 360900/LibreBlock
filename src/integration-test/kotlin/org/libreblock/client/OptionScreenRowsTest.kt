@@ -156,7 +156,7 @@ class OptionScreenRowsTest {
     private fun scroll(screen: OptionsListScreen) = OptionsListScreen::class.java.getDeclaredField("scroll").apply { isAccessible = true }.getDouble(screen)
     fun `video settings warning tick relays out on another monitor`() = run { _ ->
         val screen = open { VideoSettingsMenu(gui) }
-        fire { screen.onScroll(Vec2f.EMPTY, Vec2f(0.0f, -10.0f)) }
+        fire { screen.onScroll(Vec2f(1.0f, 100.0f), Vec2f(0.0f, -10.0f)) }
         assertEquals(scroll(screen), 120.0)
         fire { (context.window as DummyWindow).monitor = 1L }
         fire { options.preferredGraphicsBackend.set("opengl") }
@@ -200,7 +200,7 @@ class OptionScreenRowsTest {
         val screen = open { VideoSettingsMenu(gui) }
         val slider = screen.widgets.first { it is SliderElement && label(it).startsWith(t("options.guiScale")) } as SliderElement
         assertEquals(slider.max, 3.0)
-        fire { screen.onScroll(Vec2f.EMPTY, Vec2f(0.0f, -1.0f)) }
+        fire { screen.onScroll(Vec2f(1.0f, 100.0f), Vec2f(0.0f, -1.0f)) }
         val scrolled = scroll(screen)
         assertTrue(scrolled > 0.0)
         fire { screen.focus(slider) }
@@ -424,6 +424,18 @@ class OptionScreenRowsTest {
         awaitFrames(2)
         assertTrue(saved().containsAll(listOf("chatVisibility:1", "hideMatchedNames:false", "reducedDebugInfo:true", "onlyShowSecureChat:true", "saveChatDrafts:true", "autoSuggestions:false", "chatDelay:1.5")))
         assertEquals(reloaded().chatDelay.value, 1.5)
+    }
+
+    fun `volume sliders keep the decimal of the options file`() = run { profiles ->
+        options.sounds.getValue("music").set(0.7)
+        val screen = open { MusicSettingsMenu(gui) }
+        assertEquals(rows(screen)[1], value("soundCategory.music", "70%"))
+        fire { screen.widgets.filterIsInstance<SliderElement>().first().value = 0.7 }
+        assertEquals(rows(screen)[0], value("soundCategory.master", "70%"))
+        assertEquals(profiles.audio.volume.master, 0.7f)
+        fire { gui.gui.pop() }
+        awaitFrames(2)
+        assertTrue(saved().containsAll(listOf("soundCategory_master:0.7", "soundCategory_music:0.7")))
     }
 
     fun `music and sounds rows`() = run { profiles ->

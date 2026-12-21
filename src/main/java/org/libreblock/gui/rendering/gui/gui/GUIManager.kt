@@ -385,6 +385,11 @@ class GUIManager(
         return runForEach { it.onMouseMove(position) }
     }
 
+    /** Hovers what a newly shown screen has below the resting mouse, which is no mouse movement to the narrator. */
+    private fun placeMouse() {
+        runForEach { it.onMouseMove(guiRenderer.currentMousePosition) }
+    }
+
     override fun onKey(code: KeyCodes, change: KeyChangeTypes): Boolean {
         if (change != KeyChangeTypes.RELEASE) if (code.name.startsWith("MOUSE")) narration.mouseAction() else narration.keyboardAction()
         return runForEach { it.onKey(code, change) }
@@ -451,7 +456,7 @@ class GUIManager(
         }
         if (elementOrder.isEmpty()) {
             context.input.handler.handler = guiRenderer
-            guiRenderer.widgetInput.onScreenOpened(false)
+            guiRenderer.widgetInput.onScreenOpened(replacing)
             if (!replacing) (context.session?.camera?.interactions as InteractionManager?)?.screenOpened(!noScreen)
         }
         orderLock.acquire()
@@ -468,7 +473,7 @@ class GUIManager(
         orderLock.unlock()
         element.onOpen()
         narrateTop()
-        onMouseMove(guiRenderer.currentMousePosition)
+        placeMouse()
     }
 
     fun push(element: LayoutedElement) {
@@ -527,7 +532,7 @@ class GUIManager(
             guiRenderer.popper.clear()
             guiRenderer.dragged.element = null
         } else if (top !== next) {
-            onMouseMove(guiRenderer.currentMousePosition)
+            placeMouse()
         }
     }
 

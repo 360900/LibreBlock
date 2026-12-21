@@ -37,6 +37,7 @@ import org.libreblock.gui.rendering.gui.gui.EscapeHandler
 import org.libreblock.gui.rendering.gui.gui.popper.Popper
 import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 import org.libreblock.gui.rendering.gui.gui.screen.ScreenCanvas
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ListScrollBar
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
@@ -316,15 +317,14 @@ class KeyBindsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), Escape
         val inWorld = context.session != null
         ScreenBackground.tile(canvas, if (inWorld) LanguageSettingsMenu.HEADER_IN_WORLD else ScreenSprites.HEADER_SEPARATOR, 0, top - 2, width, 2, ScreenSpec.MENU_TILE)
         ScreenBackground.tile(canvas, if (inWorld) LanguageSettingsMenu.FOOTER_IN_WORLD else ScreenSprites.FOOTER_SEPARATOR, 0, bottom, width, 2, ScreenSpec.MENU_TILE)
-        val bar = ScrollArea(0, top, width, bottom - top, rows.size * OptionsSpec.KEY_ROW_HEIGHT + ScreenRelayout.PADDING)
-        bar.amount = scroll
-        if (!bar.canScroll) return
-        val barX = OptionsSpec.keyRowLeft(width) + OptionsSpec.KEY_ROW_WIDTH + 8
-        canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller_background"], barX.toFloat(), top.toFloat(), ScrollArea.BAR_WIDTH.toFloat(), (bottom - top).toFloat())
-        canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller"], barX.toFloat(), bar.handleTop.toFloat(), ScrollArea.BAR_WIDTH.toFloat(), bar.handleHeight.toFloat())
+        listBar.draw(canvas)
     }
 
+    override val listBar = ListScrollBar(guiRenderer, ::area, ::scrollTo)
+    private fun area() = ScrollArea(0, listTop(), width, listBottom(height) - listTop(), rows.size * OptionsSpec.KEY_ROW_HEIGHT + ScreenRelayout.PADDING, barX = OptionsSpec.keyRowLeft(width) + OptionsSpec.KEY_ROW_WIDTH + 8).also { it.amount = scroll }
+
     override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
+        if (position.y < listTop() || position.y >= listBottom(height)) return super.onScroll(position, scrollOffset)
         scrollTo(scroll - scrollOffset.y * (OptionsSpec.KEY_ROW_HEIGHT / 2))
         return true
     }
@@ -332,9 +332,12 @@ class KeyBindsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), Escape
     private fun scrollTo(value: Double) {
         scroll = value.coerceIn(0.0, maxScroll().toDouble())
         forceSilentApply()
+        refreshHover()
     }
 
     private fun rowOf(element: Element?) = element?.let { focused -> rows.indexOfFirst { row -> when (row) { is Row.Category -> row.element === focused; is Row.Key -> row.change === focused || row.reset === focused } }.takeIf { it >= 0 } }
+
+    override val focusRows get() = rows.map { if (it is Row.Key) listOf(it.change, it.reset) else listOf((it as Row.Category).element) }
 
     /** List rows, scrolled out or not, come before the footer. */
     override fun focusOrder(): List<Placed> {

@@ -261,17 +261,16 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
         val inWorld = context.session != null
         ScreenBackground.tile(canvas, if (inWorld) LanguageSettingsMenu.HEADER_IN_WORLD else ScreenSprites.HEADER_SEPARATOR, 0, top - 2, width, 2, ScreenSpec.MENU_TILE)
         ScreenBackground.tile(canvas, if (inWorld) LanguageSettingsMenu.FOOTER_IN_WORLD else ScreenSprites.FOOTER_SEPARATOR, 0, bottom, width, 2, ScreenSpec.MENU_TILE)
-        val bar = ScrollArea(0, top, width, bottom - top, heights().sum() + ScreenRelayout.PADDING)
-        bar.amount = scroll
-        if (!bar.canScroll) return
-        val barX = OptionsSpec.scrollBarX(width).toFloat()
-        canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller_background"], barX, top.toFloat(), ScrollArea.BAR_WIDTH.toFloat(), (bottom - top).toFloat())
-        canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller"], barX, bar.handleTop.toFloat(), ScrollArea.BAR_WIDTH.toFloat(), bar.handleHeight.toFloat())
+        listBar.draw(canvas)
     }
+
+    override val listBar = ListScrollBar(guiRenderer, ::area, ::scrollTo)
+    private fun area() = ScrollArea(0, ScreenSpec.HEADER, width, OptionsSpec.listHeight(height), heights().sum() + ScreenRelayout.PADDING, barX = OptionsSpec.scrollBarX(width)).also { it.amount = scroll }
 
     private fun maxScroll() = ScreenRelayout.maxScroll(heights().sum(), OptionsSpec.listHeight(height))
 
     override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
+        if (position.y < ScreenSpec.HEADER || position.y >= height - ScreenSpec.FOOTER) return super.onScroll(position, scrollOffset)
         scrollTo(scroll - scrollOffset.y * OptionsSpec.WHEEL_STEP)
         return true
     }
@@ -279,10 +278,13 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
     protected fun scrollTo(value: Double) {
         scroll = value.coerceIn(0.0, maxScroll().toDouble())
         forceSilentApply()
+        refreshHover()
     }
 
     /** The entry holding the focused widget (spec ui/gaps A5). */
     val selectedRow: Int? get() = focusedElement?.let { focused -> rows.indexOfFirst { focused in it.elements }.takeIf { it >= 0 } }
+
+    override val focusRows get() = rows.map { it.elements }
 
     /** List rows, scrolled out or not, come before the footer. */
     override fun focusOrder(): List<Placed> {

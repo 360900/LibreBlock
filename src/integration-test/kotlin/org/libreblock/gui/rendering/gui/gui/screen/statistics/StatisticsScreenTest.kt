@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.statistics
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.assets.MemoryAssetsManager
 import org.libreblock.config.key.KeyCodes
@@ -31,6 +32,7 @@ import org.libreblock.gui.narrator.NarrationElements
 import org.libreblock.gui.narrator.NarrationOutput
 import org.libreblock.gui.narrator.NarrationTriggers
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.popper.PopperManager
 import org.libreblock.gui.rendering.gui.gui.popper.item.ItemInfoPopper
 import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
@@ -48,6 +50,7 @@ import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.gui.test.ScreenSpriteTestUtil
 import org.libreblock.gui.rendering.gui.widgets.InputType
 import org.libreblock.gui.rendering.input.key.manager.InputManager
+import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.textures.TextureTestUtil
 import org.libreblock.protocol.network.session.play.SessionTestUtil
@@ -387,5 +390,15 @@ class StatisticsScreenTest {
         assertEquals(rows.map { (it as Item).identifier }.toSet(), setOf(minecraft("stone"), minecraft("torch"), minecraft("pumpkin_seeds")))
         val itemBlocks = StatisticsScreen::class.java.getDeclaredMethod("getItemBlocks").apply { isAccessible = true }.invoke(screen) as Map<*, *>
         assertEquals((itemBlocks[session.registries.item[minecraft("pumpkin_seeds")]] as Block?)?.identifier, minecraft("pumpkin_stem"))
+    }
+
+    fun `an empty statistics tab shows the not allowed cursor`() {
+        val renderer = GuiRenderTestUtil.create(SessionTestUtil.createSession().apply { player.statistics = StatisticsCounter() }, Vec2f(width.toFloat(), 1080.0f))
+        renderer::popper.forceSet(PopperManager(renderer))
+        renderer::currentMousePosition.forceSet(DataObserver(Vec2f.EMPTY))
+        val tab = Vec2f(StatisticsLists.tabBarX(width) + StatisticsLists.tabWidth(width) + 5, 10)
+        StatisticsScreen(renderer).apply { receive() }.onMouseMove(tab, tab)
+        renderer.updateCursor()
+        assertEquals(renderer.context.window.cursorShape, CursorShapes.NOT_ALLOWED)
     }
 }

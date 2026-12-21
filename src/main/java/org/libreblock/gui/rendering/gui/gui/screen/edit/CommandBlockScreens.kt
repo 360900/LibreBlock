@@ -41,6 +41,7 @@ import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.EditBoxModel
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.protocol.packets.c2s.play.block.CommandBlockC2SP
 import org.libreblock.protocol.packets.c2s.play.block.CommandBlockC2SP.CommandBlockTypes
@@ -69,7 +70,7 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
             HudCanvas(guiRenderer, offset, consumer, options).text(TextComponent(preview), cursorOffset.x - 1, cursorOffset.y, ChatSpec.PREVIEW)
         }
     }
-    protected val previousOutput = EditTextInput(guiRenderer, "", EditScreenSpec.COMMAND_LENGTH, PROPERTIES, narration = "advMode.previousOutput").apply { editable = false }
+    protected val previousOutput = EditTextInput(guiRenderer, "", EditScreenSpec.COMMAND_LENGTH, PROPERTIES.copy(fallbackColor = argb(EditBoxModel.UNEDITABLE_COLOR)), narration = "advMode.previousOutput").apply { editable = false }
     protected var trackOutput = true
     protected val buttons: MutableList<ButtonElement> = mutableListOf()
     private lateinit var outputBox: Widget
@@ -400,7 +401,7 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
     }
 
     companion object {
-        val PROPERTIES = TextRenderProperties(allowNewLine = false, charSpacing = COMPACT_SPACING)
+        val PROPERTIES = TextRenderProperties(allowNewLine = false, charSpacing = COMPACT_SPACING, fallbackColor = argb(EditBoxModel.EDITABLE_COLOR))
     }
 }
 

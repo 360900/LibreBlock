@@ -122,18 +122,18 @@ class MessageAreaElementTest {
         input.move(away)
         assertEquals(drawnSprite(screen, message), FIELD)
 
-        // Tab focuses the message with the pointer elsewhere, a press elsewhere clears focus and returns to mouse mode
+        // Tab focuses the message with the pointer elsewhere, an unhandled press elsewhere keeps the focus but returns to mouse mode
         input.key(KeyCodes.KEY_TAB)
         assertEquals(screen.widgetInputType(), InputType.KEYBOARD_TAB)
         assertTrue(screen.narratables().first().focused)
         assertEquals(drawnSprite(screen, message), HIGHLIGHTED)
         assertRedrawn(screen, message) { input.click() }
-        assertFalse(screen.narratables().first().focused)
+        assertTrue(screen.narratables().first().focused)
         assertEquals(screen.widgetInputType(), InputType.MOUSE)
         assertEquals(drawnSprite(screen, message), FIELD)
 
         // the wheel elsewhere keeps the focus but returns to mouse mode, where only the pointer highlights
-        input.key(KeyCodes.KEY_TAB)
+        input.key(KeyCodes.KEY_ENTER)
         assertEquals(drawnSprite(screen, message), HIGHLIGHTED)
         assertRedrawn(screen, message) { input.wheel() }
         assertTrue(screen.narratables().first().focused)
@@ -154,15 +154,14 @@ class MessageAreaElementTest {
         assertTrue(screen.narratables()[1].focused)
         assertEquals(drawnSprite(screen, message), FIELD)
 
-        // with the focus cleared by a press elsewhere, Enter enters a keyboard mode in which the hovered box is not highlighted
+        // with the focus on the checkbox, Enter enters a keyboard mode in which the hovered box is not highlighted
         input.move(away)
         input.click()
-        assertTrue(screen.narratables().none { it.focused })
         input.move(over)
         assertEquals(drawnSprite(screen, message), HIGHLIGHTED)
         assertRedrawn(screen, message) { input.key(KeyCodes.KEY_ENTER) }
         assertEquals(screen.widgetInputType(), InputType.KEYBOARD_SELECTION)
-        assertTrue(screen.narratables().none { it.focused })
+        assertTrue(screen.narratables()[1].focused)
         assertEquals(drawnSprite(screen, message), FIELD)
     }
 

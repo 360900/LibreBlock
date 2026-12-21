@@ -192,12 +192,16 @@ class TestInstanceScreenTest {
         assertScroll(screen, 116.0f)
     }
 
-    /** The text field sprite drawn as the status box, (left, 70) to (left + 316, 142). */
+    /** The text field sprite drawn as the status box, (left, 70) to (left + 316, 142): the only one that belongs to none of the text fields. */
     private fun statusSprite(screen: TestInstanceScreen): String? {
         val recording = RecordingGuiConsumer()
         screen.forceRender(Vec2f.EMPTY, recording, null)
         val left = EditScreenSpec.testLeft(screen.width).toFloat()
-        val box = ScreenSpriteTestUtil.drawn(screen.guiRenderer, recording, FIELD, HIGHLIGHTED)
+        @Suppress("UNCHECKED_CAST")
+        val widgets = EditScreen::class.java.getDeclaredField("widgets").apply { isAccessible = true }.get(screen) as List<EditScreen.Widget>
+        val fields = widgets.filter { it.element is EditTextInput }.map { it.rect }
+        assertEquals(fields.size, 4)
+        val box = ScreenSpriteTestUtil.drawn(screen.guiRenderer, recording, FIELD, HIGHLIGHTED).filter { (_, quad) -> fields.none { quad.start.x >= it.x && quad.start.y >= it.y && quad.end.x <= it.x + it.width && quad.end.y <= it.y + it.height } }
         assertTrue(box.isNotEmpty(), recording.quads.toString())
         assertEquals(Vec2f(box.minOf { it.second.start.x }, box.minOf { it.second.start.y }), Vec2f(left, 70.0f), box.toString())
         assertEquals(Vec2f(box.maxOf { it.second.end.x }, box.maxOf { it.second.end.y }), Vec2f(left + EditScreenSpec.TEST_WIDTH, 142.0f), box.toString())

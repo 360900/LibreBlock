@@ -28,6 +28,8 @@ import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
+import org.libreblock.gui.rendering.gui.gui.screen.spec.BarScrolled
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ListScrollBar
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenRelayout
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
@@ -140,7 +142,8 @@ class LanguageSettingsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
     }
 
     /** The language list: rows 270 wide and 18 high, the selected entry being the chosen language (spec ui/gaps A5, ui/widgets statements 73 to 76). */
-    inner class LanguageList : Element(guiRenderer), NarratableWidget {
+    inner class LanguageList : Element(guiRenderer), BarScrolled, NarratableWidget {
+        private var pointer: Vec2f? = null
         var entries: List<Language> = emptyList()
             set(value) {
                 field = value
@@ -154,11 +157,14 @@ class LanguageSettingsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
         var scroll = 0.0
             set(value) {
                 field = value.coerceIn(0.0, max().toDouble())
+                hovered = pointer?.let { indexAt(it) }
                 cacheUpToDate = false
             }
         private var focused = false
         private var hovered: Int? = null
         override val canFocus get() = entries.isNotEmpty()
+        override val bar = ListScrollBar(guiRenderer, ::area) { scroll = it }
+        private fun area() = ScrollArea(0, 0, size.x.toInt(), height, ScreenRelayout.LANGUAGE_ROW * entries.size + ScreenRelayout.PADDING, barX = rowLeft + ROW_WIDTH + 8).also { it.amount = scroll }
 
         private val height get() = size.y.toInt()
         private val rowLeft get() = size.x.toInt() / 2 - ROW_WIDTH / 2
@@ -199,13 +205,16 @@ class LanguageSettingsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
 
         override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
             if (button != MouseButtons.LEFT || action != MouseActions.PRESS) return true
-            val index = indexAt(position) ?: return true
+            if (bar.press(position, button)) return true
+            val index = indexAt(position) ?: return false
             select(index, false)
             if (count >= 2) choose(entries[index])
             return true
         }
 
         override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
+            pointer = position
+            bar.move(position)
             val index = indexAt(position)
             if (index != hovered) cacheUpToDate = false
             hovered = index
@@ -215,6 +224,8 @@ class LanguageSettingsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
         override fun onMouseEnter(position: Vec2f, absolute: Vec2f) = onMouseMove(position, absolute)
 
         override fun onMouseLeave(): Boolean {
+            pointer = null
+            bar.leave()
             if (hovered != null) cacheUpToDate = false
             hovered = null
             return true
@@ -265,12 +276,7 @@ class LanguageSettingsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
             val canvas = HudCanvas(guiRenderer, offset, consumer, options)
             ScreenBackground.tile(canvas, if (inWorld) HEADER_IN_WORLD else ScreenSprites.HEADER_SEPARATOR, 0, -2, width, 2, ScreenSpec.MENU_TILE)
             ScreenBackground.tile(canvas, if (inWorld) FOOTER_IN_WORLD else ScreenSprites.FOOTER_SEPARATOR, 0, height, width, 2, ScreenSpec.MENU_TILE)
-            val bar = ScrollArea(0, 0, width, height, ScreenRelayout.LANGUAGE_ROW * entries.size + ScreenRelayout.PADDING)
-            bar.amount = scroll
-            if (!bar.canScroll) return
-            val barX = rowLeft + ROW_WIDTH + 8
-            canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller_background"], barX.toFloat(), 0.0f, ScrollArea.BAR_WIDTH.toFloat(), height.toFloat())
-            canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller"], barX.toFloat(), bar.handleTop.toFloat(), ScrollArea.BAR_WIDTH.toFloat(), bar.handleHeight.toFloat())
+            bar.draw(canvas)
         }
     }
 

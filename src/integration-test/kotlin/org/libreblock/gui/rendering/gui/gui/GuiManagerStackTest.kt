@@ -29,10 +29,12 @@ import org.libreblock.data.entities.entities.player.local.HealthCondition
 import org.libreblock.gui.rendering.ClientAssets
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
+import org.libreblock.gui.rendering.gui.widgets.InputType
 import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.TerrainScreen
@@ -45,7 +47,9 @@ import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -168,12 +172,14 @@ class GuiManagerStackTest {
                 element.postPrepare()
                 assertNotNull(element.mesh)
 
+                renderer.widgetInput.setType(InputType.KEYBOARD_TAB)
                 gui.open(TitleScreen)
                 assertNull(element.mesh)
 
                 element.prepareAsync()
                 assertNull(element.mesh)
             }
+            assertTrue(renderer.widgetInput.inputType.isKeyboard)
         } finally {
             client.stop()
         }
@@ -288,6 +294,73 @@ class GuiManagerStackTest {
             runOnRenderThread(client.context) { gui.pop() }
 
             assertNull(gui.elementOrder.singleOrNull())
+        } finally {
+            client.stop()
+        }
+    }
+
+    @Test(timeOut = 30_000)
+    fun `only a moved mouse schedules a mouse narration`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            client.enterPlay(createPlaySession())
+            val renderer = client.context.renderer[GUIRenderer]!!
+            val gui = renderer.gui
+            lateinit var credits: CreditsRollScreen
+            val next = ArrayList<Long>()
+            var narrated: Any? = null
+            runOnRenderThread(client.context) {
+                gui.pause()
+                next += gui.narration.schedule.next
+                credits = CreditsRollScreen(renderer, poem = false)
+                gui.push(credits)
+                narrated = gui.narration.screen
+                gui.remove(credits)
+                next += gui.narration.schedule.next
+                gui.onMouseMove(renderer.currentMousePosition)
+                next += gui.narration.schedule.next
+            }
+            assertSame(narrated, credits)
+            assertTrue("The LibreBlock contributors" in credits.narrationTitle, credits.narrationTitle)
+            assertEquals(next.take(2), listOf(Long.MAX_VALUE, Long.MAX_VALUE))
+            assertTrue(next.last() < Long.MAX_VALUE)
+        } finally {
+            client.stop()
+        }
+    }
+
+    @Test(timeOut = 30_000)
+    fun `credits neither draw nor scroll before they are opened`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            client.enterPlay(createPlaySession())
+            val renderer = client.context.renderer[GUIRenderer]!!
+            val gui = renderer.gui
+            lateinit var credits: CreditsRollScreen
+            var unopened = -1
+            var unopenedScroll = -1.0f
+            var opened = -1
+            runOnRenderThread(client.context) {
+                credits = CreditsRollScreen(renderer, poem = false)
+                val layout = gui.layout(credits)
+                credits.drawAsync()
+                Thread.sleep(20)
+                credits.drawAsync()
+                unopenedScroll = credits.scroll
+                unopened = quads(credits)
+                gui.rearrange { it.add(0, layout) }
+                opened = quads(credits)
+            }
+            assertEquals(unopened, 0)
+            assertEquals(unopenedScroll, 0.0f)
+            assertTrue(credits.lines.any { it.text.isNotEmpty() })
+            assertTrue(opened > 0)
         } finally {
             client.stop()
         }
@@ -654,6 +727,28 @@ class GuiManagerStackTest {
             client.stop()
         }
     }
+
+    private class QuadCounter : GuiVertexConsumer {
+        var quads = 0
+        override fun ensureSize(primitives: Int) = Unit
+        override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?, glintUV: FloatArray?) {
+            quads++
+        }
+
+        override fun addQuad(startX: Float, startY: Float, endX: Float, endY: Float, texture: ShaderTexture, uvStartX: Float, uvStartY: Float, uvEndX: Float, uvEndY: Float, tint: RGBAColor, options: GUIVertexOptions?) {
+            quads++
+        }
+
+        override fun addQuad(start: Vec2f, end: Vec2f, tint: RGBAColor, options: GUIVertexOptions?) {
+            quads++
+        }
+
+        override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) {
+            quads++
+        }
+    }
+
+    private fun quads(screen: Screen) = QuadCounter().also { screen.forceRender(Vec2f.EMPTY, it, null) }.quads
 
     private class OverScreen(guiRenderer: GUIRenderer, override val backgroundScreen: Screen) : Menu(guiRenderer)
 

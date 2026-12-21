@@ -38,6 +38,7 @@ import org.libreblock.gui.narrator.NarratableEntry
 import org.libreblock.gui.narrator.NarratableScreen
 import org.libreblock.gui.narrator.NarrationCollector
 import org.libreblock.gui.narrator.NarrationTriggers
+import org.libreblock.data.world.audio.AbstractAudioPlayer
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.font.text.TextLayout
@@ -52,6 +53,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogCycleButton
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogEditBox
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogItemElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogWarningButton
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreens
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.WaitingScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OptionsMenu
@@ -85,6 +87,7 @@ import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.io.File
+import java.lang.reflect.Proxy
 import java.net.URI
 import java.net.URL
 import kotlin.time.Duration.Companion.seconds
@@ -549,5 +552,65 @@ class DialogFlowTest {
             client.stop()
             session?.assets?.unload()
         }
+    }
+
+    fun `multi line dialog boxes edit by line and dialogs take arrows and keyboard focus`() = withPlay { context, gui, play ->
+        fun run(action: () -> Unit) = context.rendering.runOnRenderThread(action)
+        run { gui.gui.push(OptionsMenu(gui)); gui.widgetInput.setType(InputType.KEYBOARD_TAB) }
+        run { DialogScreens.open(gui, dialog(play, "inputs" to listOf(mapOf("type" to "minecraft:text", "key" to "t", "label" to "N", "max_length" to 10, "multiline" to mapOf("height" to 30), "initial" to "1\n2\n3\n4")))) }
+        awaitFrames(context, 1)
+        val screen = gui.gui.screens.first() as DialogScreen
+        val focused = { field(screen, "focused").get(screen) }
+        val box = bodyOf<DialogEditBox>(screen).single()
+        assertSame(focused(), field(screen, "warning").get(screen))
+        run { screen.onKey(KeyCodes.KEY_DOWN, KeyChangeTypes.PRESS) }
+        assertSame(focused(), box)
+        val bar = field(box, "scrollbar").get(box) as ScrollArea
+        run {
+            for (key in listOf(KeyCodes.KEY_UP, KeyCodes.KEY_HOME)) screen.onKey(key, KeyChangeTypes.PRESS)
+            screen.onCharPress('a'.code)
+        }
+        assertEquals(box.value, "1\n2\na3\n4")
+        run { for (key in listOf(KeyCodes.KEY_PAGE_DOWN, KeyCodes.KEY_BACKSPACE, KeyCodes.KEY_BACKSPACE)) screen.onKey(key, KeyChangeTypes.PRESS) }
+        assertEquals(bar.amount, bar.maxScroll.toDouble())
+        run { box.onMouseAction(Vec2f(box.size.x + 2.0f, 2.0f), MouseButtons.LEFT, MouseActions.PRESS, 1); box.onMouseMoveOutside(Vec2f(box.size.x + 2.0f, 100.0f)) }
+        assertEquals(bar.amount, bar.maxScroll.toDouble())
+        assertTrue(box.isCapturingMouse)
+        var clicks = 0
+        play.world.audio = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(AbstractAudioPlayer::class.java)) { _, _, _ -> clicks++; null } as AbstractAudioPlayer
+        run { (field(screen, "warning").get(screen) as DialogWarningButton).onKey(KeyCodes.KEY_ENTER, KeyChangeTypes.PRESS) }
+        assertEquals(clicks, 1)
+        assertFalse(screen.onMouseAction(Vec2f(1.0f, 1.0f), MouseButtons.RIGHT, MouseActions.PRESS, 1))
+    }
+
+    fun `tab and shift tab leave dialog edit boxes`() = withPlay { context, gui, play ->
+        val inputs = listOf(
+            mapOf("type" to "minecraft:text", "key" to "s", "label" to "S", "initial" to "one"),
+            mapOf("type" to "minecraft:text", "key" to "m", "label" to "M", "multiline" to mapOf("height" to 30), "initial" to "1\n2"),
+        )
+        context.rendering.runOnRenderThread { DialogScreens.open(gui, dialog(play, "inputs" to inputs)) }
+        awaitFrames(context, 1)
+        val screen = gui.gui.screens.first() as DialogScreen
+        val (single, multi) = bodyOf<DialogEditBox>(screen)
+        val warning = field(screen, "warning").get(screen)
+        fun key(key: KeyCodes, type: KeyChangeTypes) = context.rendering.runOnRenderThread { context.events.fire(KeyInputEvent(context, key, type)) }
+        fun tab(): Any? {
+            key(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
+            key(KeyCodes.KEY_TAB, KeyChangeTypes.RELEASE)
+            return field(screen, "focused").get(screen)
+        }
+        assertSame(tab(), warning)
+        assertSame(tab(), single)
+        assertTrue(screen.capturesTextInput)
+        assertSame(tab(), multi)
+        assertTrue(screen.capturesTextInput)
+        assertSame(tab(), screen.buttons.single())
+        key(KeyCodes.KEY_LEFT_SHIFT, KeyChangeTypes.PRESS)
+        assertSame(tab(), multi)
+        assertSame(tab(), single)
+        assertSame(tab(), warning)
+        key(KeyCodes.KEY_LEFT_SHIFT, KeyChangeTypes.RELEASE)
+        assertEquals(single.value, "one")
+        assertEquals(multi.value, "1\n2")
     }
 }

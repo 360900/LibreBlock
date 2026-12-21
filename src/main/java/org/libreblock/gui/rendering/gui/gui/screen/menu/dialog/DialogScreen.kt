@@ -27,7 +27,6 @@ import org.libreblock.data.dialog.DialogLogic
 import org.libreblock.data.dialog.DialogType
 import org.libreblock.data.entities.block.BlockEntityNbt
 import org.libreblock.data.text.ChatComponent
-import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.events.click.ChangePageClickEvent
 import org.libreblock.data.text.events.click.ClickEvent
 import org.libreblock.data.text.events.click.CopyToClipboardClickEvent
@@ -44,7 +43,9 @@ import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElem
 import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
 import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.gui.ElementFocusNode
 import org.libreblock.gui.rendering.gui.gui.EscapeHandler
+import org.libreblock.gui.rendering.gui.gui.navigateFocus
 import org.libreblock.gui.rendering.gui.gui.screen.ScreenCanvas
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
@@ -55,6 +56,9 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer.Companion.scissor
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.FocusDirection
+import org.libreblock.gui.rendering.gui.widgets.FocusNavigationEvent
+import org.libreblock.gui.rendering.gui.widgets.Rect
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.util.logging.Log
@@ -311,7 +315,7 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
         for (element in listOf(warning) + footer + body) {
             if (element in body && (!inView || !visible(element))) continue
             val delta = position - position(element)
-            if (delta.x >= 0 && delta.y >= 0 && delta.x < element.size.x && delta.y < element.size.y) return Pair(element, delta)
+            if (delta.x >= 0 && delta.y >= 0 && delta.x < element.size.x + ((element as? DialogEditBox)?.barWidth ?: 0) && delta.y < element.size.y) return Pair(element, delta)
         }
         return null
     }
@@ -425,14 +429,11 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
             grab = position.y
             return true
         }
-        val (element, delta) = at(position) ?: run {
-            if (action == MouseActions.PRESS) setFocus(null, false)
-            return true
-        }
-        if (action == MouseActions.PRESS) setFocus(element.takeIf { it.canFocus }, false)
-        element.onMouseAction(delta, button, action, count)
+        val (element, delta) = at(position) ?: return action != MouseActions.PRESS
+        val handled = element.onMouseAction(delta, button, action, count)
+        if (handled && action == MouseActions.PRESS && button == MouseButtons.LEFT && element.canFocus) setFocus(element, false)
         if (element is MouseCapturing && element.isCapturingMouse) this.capturing = element
-        return true
+        return handled || action != MouseActions.PRESS
     }
 
     override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
@@ -447,18 +448,32 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
     }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
-        if (key == KeyCodes.KEY_TAB) {
-            if (type == KeyChangeTypes.RELEASE) return false
-            if (focusables.isEmpty()) return true
-            val index = focusables.indexOf(focused)
-            val delta = if (guiRenderer.isKeyDown(ModifierKeys.SHIFT)) -1 else 1
-            val next = if (index < 0) (if (delta > 0) 0 else focusables.size - 1) else Math.floorMod(index + delta, focusables.size)
-            setFocus(focusables[next], true)
-            return true
-        }
         if (key == KeyCodes.KEY_ESCAPE) return true
+        if (focused?.onKey(key, type) == true) return true
         // a key or release the focused widget does not use reaches the F3 keys
-        return focused?.onKey(key, type) == true
+        if (type == KeyChangeTypes.RELEASE) return false
+        navigate(when (context.window.layoutKey(key)) {
+            KeyCodes.KEY_TAB -> FocusNavigationEvent.Tab(!guiRenderer.isKeyDown(ModifierKeys.SHIFT))
+            KeyCodes.KEY_RIGHT -> FocusNavigationEvent.Arrow(FocusDirection.RIGHT)
+            KeyCodes.KEY_LEFT -> FocusNavigationEvent.Arrow(FocusDirection.LEFT)
+            KeyCodes.KEY_DOWN -> FocusNavigationEvent.Arrow(FocusDirection.DOWN)
+            KeyCodes.KEY_UP -> FocusNavigationEvent.Arrow(FocusDirection.UP)
+            else -> return false
+        })
+        return true
+    }
+
+    private fun navigate(event: FocusNavigationEvent) {
+        val nodes = focusables.map { element -> position(element).let { ElementFocusNode(element, element, Rect(it.x.toInt(), it.y.toInt(), element.size.x.toInt(), element.size.y.toInt())) } }
+        navigateFocus(Rect(0, 0, size.x.toInt(), size.y.toInt()), nodes, focused, focused, event) { setFocus(it, true) }
+    }
+
+    private var opened = false
+
+    override fun onOpen() {
+        super.onOpen()
+        if (!opened && guiRenderer.widgetInput.inputType.isKeyboard) navigate(FocusNavigationEvent.Tab(true))
+        opened = true
     }
 
     override fun onCharPress(char: Int): Boolean {

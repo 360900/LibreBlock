@@ -618,7 +618,7 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
         guiRenderer.requestCursor(this, when {
             tab == null || tab == this.tab -> null
             active(tab) -> CursorShapes.HAND
-            else -> null
+            else -> CursorShapes.NOT_ALLOWED
         })
     }
 

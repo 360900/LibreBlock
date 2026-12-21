@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.edit
 
+import org.libreblock.gui.rendering.gui.gui.screen.ScreenCanvas
 import org.libreblock.gui.rendering.gui.widgets.Composition
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
@@ -250,8 +251,8 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
                 continue
             }
             if (widget.bordered) {
-                fill(rect.x - 1, rect.y - 1, rect.width + 2, rect.height + 2, if (focused === widget) -1 else EditScreenSpec.LABEL_COLOR, consumer, options, offset)
-                fill(rect.x, rect.y, rect.width, rect.height, 0xFF000000.toInt(), consumer, options, offset)
+                val highlighted = focused === widget && element.editMode || guiRenderer.widgetInput.isHighlighted(hovered === widget, focused === widget)
+                ScreenCanvas(guiRenderer, offset, consumer, options).sprite(if (highlighted) "widget/text_field_highlighted" else "widget/text_field", rect.x, rect.y, rect.width, rect.height)
             }
             element.render(offset + textOrigin(widget), consumer, options)
         }
@@ -295,6 +296,7 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
             hovered?.element?.onMouseLeave()
             clearTooltip()
             hovered = widget
+            cacheUpToDate = false
             widget?.element?.onMouseEnter(local(widget, position), absolute)
         } else {
             widget?.element?.onMouseMove(local(widget, position), absolute)
@@ -310,6 +312,7 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
         clearTooltip()
         hovered?.element?.onMouseLeave()
         hovered = null
+        cacheUpToDate = false
         return true
     }
 
