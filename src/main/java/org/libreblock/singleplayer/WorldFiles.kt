@@ -60,14 +60,14 @@ object WorldFiles {
     private val TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss")
     private val RESERVED = charArrayOf('/', '\n', '\r', '\t', '\u0000', '\u000c', '`', '?', '*', '\\', '<', '>', '|', '"', ':', '.')
 
-    /** Statement 3 step 1: true when held elsewhere or access is denied, false without the file, null for any other error (the candidate is dropped). */
-    fun probe(file: Path): Boolean? = WorldLock.unlessHeld(file) {
+    /** True when held by anyone or access is denied, false without the file, null for any other error (the candidate is dropped). */
+    fun probe(file: Path): Boolean? = WorldLock.unlessHeld(file, true) {
         try {
             FileChannel.open(file, StandardOpenOption.WRITE).use { channel ->
                 val lock = try {
                     channel.tryLock()
                 } catch (_: OverlappingFileLockException) {
-                    return@unlessHeld null
+                    return@unlessHeld true
                 }
                 lock?.release()
                 lock == null

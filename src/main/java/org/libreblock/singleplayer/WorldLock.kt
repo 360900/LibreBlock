@@ -67,8 +67,8 @@ class WorldLock private constructor(
         /** Whether this process holds the lock file [path]: probing it would release the lock on some systems. */
         fun held(path: Path) = path.toAbsolutePath().normalize() in HELD
 
-        /** Runs [probe] on [path] unless this process holds it, never during an acquire or release here: a probe's own lock fails a concurrent acquire. */
-        fun <T> unlessHeld(path: Path, probe: () -> T): T? = synchronized(HELD) { if (held(path)) null else probe() }
+        /** Runs [probe] on [path], or gives [whenHeld] if this process holds it; never during an acquire or release here: a probe's own lock fails a concurrent acquire. */
+        fun <T> unlessHeld(path: Path, whenHeld: T, probe: () -> T): T = synchronized(HELD) { if (held(path)) whenHeld else probe() }
 
         fun acquire(directory: Path, owner: WorldLockOwner = currentOwner()) = acquire(directory, owner, session = false)
 

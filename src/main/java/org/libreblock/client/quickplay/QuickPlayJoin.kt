@@ -23,7 +23,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.DisconnectedScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.MultiplayerScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.SelectWorldScreen
-import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.StartingWorldScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldFlows
 import org.libreblock.singleplayer.SingleplayerWorld
 import org.libreblock.singleplayer.WorldStore
 import org.libreblock.singleplayer.WorldSummary
@@ -78,21 +78,24 @@ object QuickPlayJoin {
             Files.isDirectory(store.directory(world))
         }.map { it.folder to it.lastPlayed }
         val folder = if (QuickPlay.blank(id)) QuickPlay.mostRecent(recent) else id
-        val world = folder?.takeUnless { QuickPlay.blank(it) }?.let { find(store, it, worlds) }
+        val summary = folder?.takeUnless { QuickPlay.blank(it) }?.let { find(store, it, worlds) }
+        if (summary != null) return WorldFlows(guiRenderer, store).open(summary)
         guiRenderer.gui.open(TitleScreen)
-        if (world != null) return StartingWorldScreen.open(guiRenderer, world, store, onFailure = { guiRenderer.gui.open(TitleScreen) })
         DisconnectedScreen.open(guiRenderer, ScreenText.tr(guiRenderer.context, "quickplay.error.title"), ScreenText.tr(guiRenderer.context, "quickplay.error.invalid_identifier"), ScreenText.tr(guiRenderer.context, "gui.toWorld")) {
             guiRenderer.gui.open(TitleScreen)
             SelectWorldScreen.open(guiRenderer)
         }
     }
 
-    private fun find(store: WorldStore, id: String, summaries: List<WorldSummary>): SingleplayerWorld? {
-        val existing = summaries.firstOrNull { it.folder == id }?.world
-        if (existing != null) return existing.takeIf { Files.isDirectory(store.directory(it)) }
+    private fun find(store: WorldStore, id: String, summaries: List<WorldSummary>): WorldSummary? {
+        val existing = summaries.firstOrNull { it.folder == id }
+        if (existing != null) {
+            val world = existing.world
+            if (world != null) return if (Files.isDirectory(store.directory(world))) existing else null
+        }
         if (!Files.isDirectory(store.saves.resolve(id))) return null
         val world = SingleplayerWorld(directory = id)
         world.name = LevelData.name(store.saveFolder(world)) ?: id
-        return world
+        return store.summary(world) ?: WorldSummary(world, id, store.directory(world), store.saveFolder(world))
     }
 }

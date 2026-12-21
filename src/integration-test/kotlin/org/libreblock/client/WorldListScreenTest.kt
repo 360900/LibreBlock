@@ -38,6 +38,7 @@ import org.libreblock.gui.rendering.gui.gui.GUIManager
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.LayoutedElement
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
@@ -47,6 +48,7 @@ import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.URLConfirmationDialog
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ConfirmScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
+import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.WorldListSpec
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.DisconnectedScreen
@@ -318,7 +320,7 @@ class WorldListScreenTest {
         assertTrue(store.get(alpha.id) == null)
     }
 
-    fun `deleting a world held by another holder of its lock deletes nothing`() = run { context, gui, store ->
+    fun `deleting a world held by another holder of its lock keeps it listed as locked and deletes nothing`() = run { context, gui, store ->
         val alpha = world(store, "Alpha", 100)
         val screen = open(context, gui, SelectWorldScreen(gui, store))
         await { !screen.model.loading }
@@ -327,10 +329,25 @@ class WorldListScreenTest {
             fire(context) { screen.flows.delete(summary) }
             await { screen<ConfirmScreen>(gui) != null }
             fire(context) { screen<ConfirmScreen>(gui)!!.yesButton.onSubmit() }
-            await { screen<SelectWorldScreen>(gui) === screen }
+            await { screen<SelectWorldScreen>(gui) === screen && screen.model.entries.singleOrNull()?.locked == true }
+            val locked = screen.model.entries.single()
+            assertEquals(WorldSummary.State.LOCKED, locked.state)
+            fire(context) {
+                screen.model.selectRow(0)
+                screen.changed()
+            }
+            awaitFrames(context, 2)
+            assertEquals(screen.info(locked).message, text(context, "selectWorld.locked"))
+            assertTrue(screen.play.disabled)
+            assertTrue(screen.edit.disabled)
+            assertTrue(screen.recreate.disabled)
+            assertFalse(screen.delete.disabled)
         }
         assertTrue(Files.exists(store.saveFolder(alpha) / WorldFiles.LEVEL))
         assertNotNull(store.get(alpha.id))
+        fire(context) { screen.reload() }
+        await { screen.model.entries.singleOrNull()?.locked == false }
+        assertEquals(WorldSummary.State.NORMAL, screen.model.entries.single().state)
     }
 
     fun `editing a world whose folder vanished stays on the data read message`() = run { context, gui, store ->
@@ -832,7 +849,7 @@ class WorldListScreenTest {
         assertEquals(screen.eraseCache?.color, HudCanvas.argb(WorldListSpec.CHECKBOX_LABEL))
     }
 
-    /** An optimizer that can not start opens the title screen and the world stays locked, so the list drops it. */
+    /** An optimizer that can not start opens the title screen and keeps the world locked; the list still shows it as locked. */
     fun `an optimizer start failure keeps the world locked`() = run { context, gui, store ->
         val alpha = world(store, "Alpha", 100)
         val list = open(context, gui, SelectWorldScreen(gui, store))
@@ -842,10 +859,13 @@ class WorldListScreenTest {
         await { screen<TitleScreen>(gui) != null }
         assertTrue(clientLocked(store, alpha))
         assertTrue(saveLocked(store, alpha))
-        assertTrue(store.summaries().isEmpty())
+        val locked = store.summaries().single()
+        assertTrue(locked.locked)
+        assertEquals(WorldSummary.State.LOCKED, locked.state)
         manager.stop()
         assertFalse(clientLocked(store, alpha))
         assertFalse(saveLocked(store, alpha))
+        assertEquals(WorldSummary.State.NORMAL, store.summaries().single().state)
     }
 
     /**
@@ -1076,34 +1096,52 @@ class WorldListScreenTest {
     fun `quick play singleplayer opens a save folder without a profile entry`() = run { context, gui, store ->
         val folder = SingleplayerWorld(directory = "World")
         level(Files.createDirectories(store.saveFolder(folder)), "World", 100)
-        var opened = false
-        fire(context) {
-            QuickPlayJoin.singleplayer(gui, folder.directoryName, store)
-            opened = screen<StartingWorldScreen>(gui) != null || QuickPlayLog.world != null
-        }
-        assertTrue(opened)
-        await { screen<TitleScreen>(gui) != null || screen<DisconnectedScreen>(gui) != null }
+        fire(context) { QuickPlayJoin.singleplayer(gui, folder.directoryName, store) }
+        await { screen<ServerDownloadScreen>(gui) != null || screen<TitleScreen>(gui) != null || screen<DisconnectedScreen>(gui) != null }
+        val download = screen<ServerDownloadScreen>(gui)
+        assertNotNull(download)
+        fire(context) { download!!.onEscape() }
+        await { screen<TitleScreen>(gui) != null }
         assertNull(screen<DisconnectedScreen>(gui))
-        assertNotNull(screen<TitleScreen>(gui))
         assertTrue(store.worlds.isEmpty())
     }
 
     fun `quick play singleplayer chooses the most recently played save`() = run { context, gui, store ->
         world(store, "A", 100)
         world(store, "B", 200)
+        fire(context) { QuickPlayJoin.singleplayer(gui, "", store) }
+        await { screen<ServerDownloadScreen>(gui) != null || screen<TitleScreen>(gui) != null || screen<DisconnectedScreen>(gui) != null }
+        val consent = screen<ServerDownloadScreen>(gui)
+        assertNotNull(consent)
         var chosen: String? = null
         fire(context) {
-            QuickPlayJoin.singleplayer(gui, "", store)
+            buttons(consent!!)[1].onSubmit()
             val starting = screen<StartingWorldScreen>(gui)
             if (starting != null) {
                 val field = StartingWorldScreen::class.java.getDeclaredField("world").apply { isAccessible = true }
                 chosen = (field.get(starting) as SingleplayerWorld).directoryName
+                buttons(starting).single().onSubmit()
             }
         }
         assertEquals("B", chosen)
-        await { screen<TitleScreen>(gui) != null || screen<DisconnectedScreen>(gui) != null }
+        await { screen<TitleScreen>(gui) != null }
         assertNull(screen<DisconnectedScreen>(gui))
+    }
+
+    fun `a title flow screen whose escape only pops keeps the title screen`() = run { context, gui, store ->
+        val flows = WorldFlows(gui, store)
+        val popping = PoppingScreen(gui)
+        fire(context) {
+            val host = WorldFlows::class.java.getDeclaredField("host").apply { isAccessible = true }.get(flows)
+            host.javaClass.getMethod("show", LayoutedElement::class.java).apply { isAccessible = true }.invoke(host, popping)
+        }
+        assertTrue(screen<PoppingScreen>(gui) === popping)
+        assertEquals(gui.gui.screens.size, 2)
+        assertTrue(gui.gui.screens.last() is TitleScreen)
+        fire(context) { gui.gui.popOrPause() }
+        assertNull(screen<PoppingScreen>(gui))
         assertNotNull(screen<TitleScreen>(gui))
+        assertEquals(gui.gui.screens.size, 1)
     }
 
     fun `quick play singleplayer opening failure opens the title screen`() = run { context, gui, store ->
@@ -1123,6 +1161,56 @@ class WorldListScreenTest {
             gui.environment.profiles.account.selected = previousAccount
             OtherProfileManager.selected.singleplayer.eula = previousEula
         }
+    }
+
+    fun `quick play singleplayer runs the world opening checks`() = run { context, gui, store ->
+        val incompatible = store.create(SingleplayerWorld(name = "Incompatible"))
+        val buffer = OutByteBuffer()
+        buffer.writeNBT(mapOf("Data" to mapOf("version" to 19133, "DataVersion" to 5136, "LevelName" to "Incompatible", "Version" to mapOf("Name" to "26.4", "Id" to 5136, "Series" to "foo"))), false, true)
+        GZIPOutputStream(Files.newOutputStream(Files.createDirectories(store.saveFolder(incompatible)) / WorldFiles.LEVEL)).use { it.write(buffer.toArray()) }
+        fire(context) { QuickPlayJoin.singleplayer(gui, incompatible.directoryName, store) }
+        await { screen<WorldAlertScreen>(gui) != null || screen<TitleScreen>(gui) != null || screen<DisconnectedScreen>(gui) != null }
+        val alert = screen<WorldAlertScreen>(gui)
+        assertNotNull(alert)
+        assertEquals(alert!!.title.message, text(context, "selectWorld.incompatible.title"))
+        assertEquals(alert.message.message, ScreenText.tr(context, "selectWorld.incompatible.description", "26.4").message)
+        fire(context) { alert.button.onSubmit() }
+        await { screen<TitleScreen>(gui) != null }
+
+        val downgrade = world(store, "Downgrade", 100)
+        val old = OutByteBuffer()
+        old.writeNBT(mapOf("Data" to mapOf("version" to 19133, "DataVersion" to 5136, "LevelName" to "Downgrade", "Version" to mapOf("Name" to "26.4", "Id" to 5137, "Series" to "main"))), false, true)
+        GZIPOutputStream(Files.newOutputStream(store.saveFolder(downgrade) / WorldFiles.LEVEL)).use { it.write(old.toArray()) }
+        fire(context) { QuickPlayJoin.singleplayer(gui, downgrade.directoryName, store) }
+        await { screen<BackupConfirmScreen>(gui) != null || screen<TitleScreen>(gui) != null || screen<DisconnectedScreen>(gui) != null }
+        val backup = screen<BackupConfirmScreen>(gui)
+        assertNotNull(backup)
+        assertEquals(backup!!.title.message, text(context, "selectWorld.backupQuestion.downgrade"))
+        fire(context) { backup.onEscape() }
+        await { screen<TitleScreen>(gui) != null }
+
+        val customized = world(store, "Customized", 100)
+        worldGen(store, customized, mapOf("seed" to 1L, "legacy_custom_options" to "x", "dimensions" to dimensions("minecraft:overworld")))
+        fire(context) { QuickPlayJoin.singleplayer(gui, customized.directoryName, store) }
+        await { screen<BackupConfirmScreen>(gui) != null || screen<TitleScreen>(gui) != null || screen<DisconnectedScreen>(gui) != null }
+        val warning = screen<BackupConfirmScreen>(gui)
+        assertNotNull(warning)
+        assertEquals(warning!!.title.message, text(context, "selectWorld.backupQuestion.customized"))
+        fire(context) { warning.onEscape() }
+        await { screen<TitleScreen>(gui) != null }
+
+        val packed = world(store, "Packed", 100)
+        Files.write(Files.createDirectories(store.saveFolder(packed) / "resourcepacks") / "resources.zip", byteArrayOf(1, 2, 3))
+        fire(context) { QuickPlayJoin.singleplayer(gui, packed.directoryName, store) }
+        await { screen<ConfirmScreen>(gui) != null || screen<ServerDownloadScreen>(gui) != null || screen<TitleScreen>(gui) != null }
+        val pack = screen<ConfirmScreen>(gui)
+        assertNotNull(pack)
+        assertEquals(pack!!.title.message, text(context, "multiplayer.texturePrompt.failure.line1"))
+        assertEquals(pack.message.chatComponent.message, text(context, "multiplayer.texturePrompt.failure.line2"))
+        fire(context) { pack.noButton.onSubmit() }
+        await { screen<TitleScreen>(gui) != null }
+        await { !PackService.server.world }
+        assertFalse(PackService.server.world)
     }
 
     fun `quick play log records the world level name`() = run { context, gui, store ->
@@ -1385,5 +1473,9 @@ class WorldListScreenTest {
         override fun resolve(gameVersion: String): RuntimeManifest = throw IOException("No runtime for $gameVersion")
         override fun install(manifest: RuntimeManifest, progress: (String) -> Unit): InstalledRuntime = throw UnsupportedOperationException()
         override fun server(directory: Path, config: ServerConfig, runtime: InstalledRuntime): ServerHandle = throw UnsupportedOperationException()
+    }
+
+    private class PoppingScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
+        override fun layout(width: Int, height: Int) = Unit
     }
 }

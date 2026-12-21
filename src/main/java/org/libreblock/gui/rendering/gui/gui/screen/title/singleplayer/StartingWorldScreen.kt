@@ -272,10 +272,6 @@ class StartingWorldScreen(
         const val RESOURCES = "selectWorld.resource_load"
         const val READING = "selectWorld.data_read"
         const val NEW_WORLD_CLOSE_DELAY = 500L
-
-        fun open(guiRenderer: GUIRenderer, world: SingleplayerWorld, store: WorldStore = WorldStore(), onFailure: (() -> Unit)? = null) {
-            guiRenderer.gui.push(StartingWorldScreen(guiRenderer, world, store, onFailure = onFailure))
-        }
     }
 }
 

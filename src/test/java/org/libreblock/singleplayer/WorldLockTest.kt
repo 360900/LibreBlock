@@ -85,7 +85,7 @@ class WorldLockTest {
         val prober = Thread { while (probing.get()) WorldFiles.probe(file) }.apply { start() }
         try {
             repeat(500) {
-                WorldLock.acquire(directory, WorldLockOwner(42)).use { assertNull(WorldFiles.probe(file)) }
+                WorldLock.acquire(directory, WorldLockOwner(42)).use { assertEquals(true, WorldFiles.probe(file)) }
             }
             probing.set(false)
             prober.join()
@@ -103,7 +103,7 @@ class WorldLockTest {
         try {
             val file = save.resolve(WorldFiles.SESSION_LOCK)
             WorldLock.acquireSession(save).use {
-                assertNull(WorldFiles.probe(file))
+                assertEquals(true, WorldFiles.probe(file))
                 assertThrows<WorldLockedException> { WorldLock.acquireSession(save) }
             }
             assertEquals("\u2603", Files.readString(file))

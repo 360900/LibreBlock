@@ -193,10 +193,27 @@ class WorldFilesTest {
     }
 
     @Test
-    fun `a world locked by this process is dropped`() {
+    fun `a world locked by this process is listed as locked`() {
         level()
-        WorldLock.acquire(directory).use { assertNull(summary()) }
-        assertNotNull(summary())
+        WorldLock.acquire(directory).use {
+            val summary = assertNotNull(summary())
+            assertTrue(summary.locked)
+            assertEquals(WorldSummary.State.LOCKED, summary.state)
+        }
+        val unlocked = assertNotNull(summary())
+        assertFalse(unlocked.locked)
+        assertEquals(WorldSummary.State.NORMAL, unlocked.state)
+    }
+
+    @Test
+    fun `a world whose save lock is held by this process is listed as locked`() {
+        level()
+        WorldLock.acquireSession(save).use {
+            val summary = assertNotNull(summary())
+            assertTrue(summary.locked)
+            assertEquals(WorldSummary.State.LOCKED, summary.state)
+        }
+        assertFalse(assertNotNull(summary()).locked)
     }
 
     @Test

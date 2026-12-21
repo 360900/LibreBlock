@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.LayoutedElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.URLConfirmationDialog
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.SymlinkWarningScreen
@@ -34,10 +35,44 @@ import java.net.URI
 import java.time.LocalDateTime
 import java.util.concurrent.CompletableFuture
 
-/** The flows started from the world list: open, edit, delete, re-create, backup and recovery (spec ui/world-list statements 28 to 51). */
-class WorldFlows(private val list: SelectWorldScreen) {
-    private val gui get() = list.guiRenderer
-    private val store get() = list.store
+private interface Host {
+    fun show(screen: LayoutedElement)
+    fun back(reload: Boolean)
+    fun reloadOnReturn()
+    val onFailure: (() -> Unit)?
+    val list: SelectWorldScreen? get() = null
+}
+
+private class ListHost(override val list: SelectWorldScreen) : Host {
+    override fun show(screen: LayoutedElement) = list.show(screen)
+    override fun back(reload: Boolean) = list.back(reload)
+    override fun reloadOnReturn() { list.reloadOnReturn = true }
+    override val onFailure: (() -> Unit)? = null
+}
+
+private class TitleHost(private val gui: GUIRenderer) : Host {
+    override fun show(screen: LayoutedElement) {
+        gui.gui.open(TitleScreen)
+        gui.gui.push(screen)
+    }
+
+    override fun back(reload: Boolean) {
+        gui.gui.open(TitleScreen)
+    }
+
+    override fun reloadOnReturn() = Unit
+    override val onFailure: (() -> Unit)? = { gui.gui.open(TitleScreen) }
+}
+
+/** The world flows shared by the world list and quick play: open, edit, delete, re-create, backup and recovery. */
+class WorldFlows private constructor(
+    private val gui: GUIRenderer,
+    private val store: WorldStore,
+    private val host: Host,
+) {
+    constructor(list: SelectWorldScreen) : this(list.guiRenderer, list.store, ListHost(list))
+
+    constructor(gui: GUIRenderer, store: WorldStore) : this(gui, store, TitleHost(gui))
 
     /** Pending stops of left starts and optimizations; list loads wait for them. */
     var stops: CompletableFuture<*> = CompletableFuture.completedFuture(null)
@@ -78,21 +113,21 @@ class WorldFlows(private val list: SelectWorldScreen) {
 
     private fun toast(key: String, folder: String) = gui.systemToast(tr(key), TextComponent(folder))
 
-    private fun message(key: String) = list.show(WorldMessageScreen(gui, tr(key)))
+    private fun message(key: String) = host.show(WorldMessageScreen(gui, tr(key)))
 
     /** Statements 19 and 28; the creation screen is part 2 (spec ui/world-create), whose new world starts at once (its statement 83). */
     fun create(toTitle: Boolean = false, recreation: WorldRecreation? = null) {
-        list.show(WorldMessageScreen(gui, tr("createWorld.preparing")))
+        host.show(WorldMessageScreen(gui, tr("createWorld.preparing")))
         later {
-            list.show(CreateWorldScreen(gui, store, recreation, { world -> start(world, open = false) }) { if (toTitle) toTitle() else list.back(true) })
+            host.show(CreateWorldScreen(gui, store, recreation, { world -> start(world, open = false) }) { if (toTitle) toTitle() else host.back(true) })
         }
     }
 
     /** Statements 30 and 31. */
     fun delete(summary: WorldSummary) {
-        list.show(ConfirmScreen(gui, tr("selectWorld.deleteQuestion"), tr("selectWorld.deleteWarning", summary.displayName), tr("selectWorld.deleteButton"), tr("gui.cancel")) { yes ->
+        host.show(ConfirmScreen(gui, tr("selectWorld.deleteQuestion"), tr("selectWorld.deleteWarning", summary.displayName), tr("selectWorld.deleteButton"), tr("gui.cancel")) { yes ->
             if (yes && summary.world?.let { store.delete(it) } != true) toast("selectWorld.delete_failure", summary.folder)
-            list.back(true)
+            host.back(true)
         })
     }
 
@@ -113,24 +148,25 @@ class WorldFlows(private val list: SelectWorldScreen) {
     /** Statement 32: on a lock or read failure the message screen stays current, as in 26.4. */
     fun edit(summary: WorldSummary) {
         val world = summary.world ?: return
+        val screen = host.list ?: return
         message("selectWorld.data_read")
         later {
-            if (store.rejectedLink(world) != null) return@later list.show(SymlinkWarningScreen(gui, "world") { list.back(false) })
+            if (store.rejectedLink(world) != null) return@later host.show(SymlinkWarningScreen(gui, "world") { host.back(false) })
             val access = access(summary, world)
             val level = access?.let { level(summary, it) }
             if (access == null || level == null) {
                 access?.close()
                 toast("selectWorld.access_failure", summary.folder)
-                list.reload()
+                screen.reload()
                 return@later
             }
-            list.show(EditWorldScreen(gui, list, level, world, access))
+            host.show(EditWorldScreen(gui, screen, level, world, access))
         }
     }
 
     /** Statement 45: the waiting screen, the zip in the background, then a toast; [then] gets whether it succeeded. */
     fun backup(access: WorldStore.Access, folder: String, then: (Boolean) -> Unit) {
-        list.show(WorldWaitingScreen(gui, tr("selectWorld.waitingForBackup.title"), tr("selectWorld.waitingForBackup.message")))
+        host.show(WorldWaitingScreen(gui, tr("selectWorld.waitingForBackup.title"), tr("selectWorld.waitingForBackup.message")))
         background("world-backup") {
             val result = try {
                 Result.success(access.backup())
@@ -150,7 +186,7 @@ class WorldFlows(private val list: SelectWorldScreen) {
         val world = summary.world ?: return
         message("selectWorld.data_read")
         later {
-            if (store.rejectedLink(world) != null) return@later list.show(SymlinkWarningScreen(gui, "world") { list.back(false) })
+            if (store.rejectedLink(world) != null) return@later host.show(SymlinkWarningScreen(gui, "world") { host.back(false) })
             val recreation = access(summary, world)?.use {
                 try {
                     if (summary.fresh && !it.saved) WorldRecreation.fresh(world, it.save) { path -> toast("pack.copyFailure", path.toString()) }
@@ -159,12 +195,12 @@ class WorldFlows(private val list: SelectWorldScreen) {
                     null
                 }
             }
-            if (recreation == null) return@later list.show(WorldAlertScreen(gui, tr("selectWorld.recreate.error.title"), tr("selectWorld.recreate.error.text"), tr("gui.back"), toTitle = ::toTitle) { list.back(false) })
+            if (recreation == null) return@later host.show(WorldAlertScreen(gui, tr("selectWorld.recreate.error.title"), tr("selectWorld.recreate.error.text"), tr("gui.back"), toTitle = ::toTitle) { host.back(false) })
             if (!recreation.customized) return@later create(recreation = recreation)
-            list.show(ConfirmScreen(gui, tr("selectWorld.recreate.customized.title"), tr("selectWorld.recreate.customized.text"), tr("gui.proceed"), tr("gui.cancel")) { proceed ->
+            host.show(ConfirmScreen(gui, tr("selectWorld.recreate.customized.title"), tr("selectWorld.recreate.customized.text"), tr("gui.proceed"), tr("gui.cancel")) { proceed ->
                 if (proceed) create(recreation = recreation) else {
                     recreation.dataPacks?.toFile()?.deleteRecursively()
-                    list.back(false)
+                    host.back(false)
                 }
             })
         }
@@ -175,7 +211,7 @@ class WorldFlows(private val list: SelectWorldScreen) {
         val world = summary.world ?: return
         message("selectWorld.data_read")
         later {
-            if (store.rejectedLink(world) != null) return@later list.show(SymlinkWarningScreen(gui, "world") { toTitle() })
+            if (store.rejectedLink(world) != null) return@later host.show(SymlinkWarningScreen(gui, "world") { toTitle() })
             val access = access(summary, world)
             if (access == null) {
                 toast("selectWorld.access_failure", summary.folder)
@@ -187,7 +223,7 @@ class WorldFlows(private val list: SelectWorldScreen) {
 
     private fun cancel(lock: WorldStore.Access) {
         lock.close()
-        list.back(true)
+        host.back(true)
     }
 
     /** Statement 41 steps 3 to 5. */
@@ -196,11 +232,11 @@ class WorldFlows(private val list: SelectWorldScreen) {
         val level = level(summary, lock) ?: return recovery(summary, world, lock)
         if (!level.compatible) {
             lock.close()
-            return list.show(WorldAlertScreen(gui, tr("selectWorld.incompatible.title"), tr("selectWorld.incompatible.description", level.versionName), tr("gui.back"), WorldSummary.ERROR, ::toTitle) { list.back(true) })
+            return host.show(WorldAlertScreen(gui, tr("selectWorld.incompatible.title"), tr("selectWorld.incompatible.description", level.versionName), tr("gui.back"), WorldSummary.ERROR, ::toTitle) { host.back(true) })
         }
         val suffix = level.backupStatus.suffix ?: return resources(level, world, lock)
         val downgrade = level.backupStatus == WorldSummary.BackupStatus.DOWNGRADE
-        list.show(BackupConfirmScreen(gui, tr("selectWorld.backupQuestion.$suffix"), tr("selectWorld.backupWarning.$suffix", level.versionName, WorldSummary.VERSION_NAME), titleColor = if (downgrade) WorldListSpec.DOWNGRADE_TITLE else HudCanvas.WHITE, onCancel = { cancel(lock) }) { backup, _ ->
+        host.show(BackupConfirmScreen(gui, tr("selectWorld.backupQuestion.$suffix"), tr("selectWorld.backupWarning.$suffix", level.versionName, WorldSummary.VERSION_NAME), titleColor = if (downgrade) WorldListSpec.DOWNGRADE_TITLE else HudCanvas.WHITE, onCancel = { cancel(lock) }) { backup, _ ->
             if (backup) backup(lock, summary.folder) { resources(level, world, lock) } else resources(level, world, lock)
         })
     }
@@ -215,9 +251,9 @@ class WorldFlows(private val list: SelectWorldScreen) {
             if (!owned(level, world, lock)) return@later
             val settings = when (val result = WorldGenSettings.read(store.saveFolder(world))) {
                 is WorldGenSettings.Result.Valid -> result.settings
-                is WorldGenSettings.Result.NoOverworld -> return@later if (!safeMode) list.show(DataPackFailureScreen(gui, { resources(level, world, lock, true) }) { cancel(lock) }) else {
+                is WorldGenSettings.Result.NoOverworld -> return@later if (!safeMode) host.show(DataPackFailureScreen(gui, { resources(level, world, lock, true) }) { cancel(lock) }) else {
                     lock.close()
-                    list.show(WorldAlertScreen(gui, tr("datapackFailure.safeMode.failed.title"), tr("datapackFailure.safeMode.failed.description"), tr("gui.back"), toTitle = ::toTitle) { list.back(true) })
+                    host.show(WorldAlertScreen(gui, tr("datapackFailure.safeMode.failed.title"), tr("datapackFailure.safeMode.failed.description"), tr("gui.back"), toTitle = ::toTitle) { host.back(true) })
                 }
                 WorldGenSettings.Result.Unreadable -> null
             }
@@ -229,7 +265,7 @@ class WorldFlows(private val list: SelectWorldScreen) {
     private fun experimental(level: WorldSummary, world: SingleplayerWorld, lock: WorldStore.Access, customized: Boolean, unstable: Boolean) {
         if (!customized && !unstable) return worldPack(level, world, lock)
         val suffix = if (customized) "customized" else "experimental"
-        list.show(BackupConfirmScreen(gui, tr("selectWorld.backupQuestion.$suffix"), tr("selectWorld.backupWarning.$suffix"), onCancel = { cancel(lock) }) { backup, _ ->
+        host.show(BackupConfirmScreen(gui, tr("selectWorld.backupQuestion.$suffix"), tr("selectWorld.backupWarning.$suffix"), onCancel = { cancel(lock) }) { backup, _ ->
             if (backup) backup(lock, level.folder) { worldPack(level, world, lock) } else worldPack(level, world, lock)
         })
     }
@@ -241,7 +277,7 @@ class WorldFlows(private val list: SelectWorldScreen) {
         PackService.pushWorld(file) { applied ->
             later {
                 if (applied) return@later diskSpace(level, world, lock)
-                list.show(ConfirmScreen(gui, tr("multiplayer.texturePrompt.failure.line1"), tr("multiplayer.texturePrompt.failure.line2"), tr("gui.proceed"), tr("gui.cancel")) { proceed ->
+                host.show(ConfirmScreen(gui, tr("multiplayer.texturePrompt.failure.line1"), tr("multiplayer.texturePrompt.failure.line2"), tr("gui.proceed"), tr("gui.cancel")) { proceed ->
                     if (proceed) diskSpace(level, world, lock) else abandon(lock)
                 })
             }
@@ -252,7 +288,7 @@ class WorldFlows(private val list: SelectWorldScreen) {
     private fun diskSpace(level: WorldSummary, world: SingleplayerWorld, lock: WorldStore.Access) {
         if (!owned(level, world, lock)) return
         if (!WorldFiles.lowDiskSpace(WorldFiles.usableSpace(store.saveFolder(world)))) return start(world, lock)
-        list.show(ConfirmScreen(gui, colored(tr("selectWorld.warning.lowDiskSpace.title"), WorldSummary.RED), tr("selectWorld.warning.lowDiskSpace.description"), tr("gui.continue"), tr("gui.back")) { yes ->
+        host.show(ConfirmScreen(gui, colored(tr("selectWorld.warning.lowDiskSpace.title"), WorldSummary.RED), tr("selectWorld.warning.lowDiskSpace.description"), tr("gui.continue"), tr("gui.back")) { yes ->
             if (!yes) abandon(lock) else if (owned(level, world, lock)) start(world, lock)
         })
     }
@@ -285,9 +321,9 @@ class WorldFlows(private val list: SelectWorldScreen) {
      */
     private fun start(world: SingleplayerWorld, lock: WorldStore.Access? = null, safeMode: Boolean = false, open: Boolean = true) {
         lock?.close()
-        list.back(false)
-        list.reloadOnReturn = true
-        ServerDownloadScreen.open(gui, ::abandon) { gui.gui.push(StartingWorldScreen(gui, world, store, flows = this, open = open, safeMode = safeMode)) }
+        host.back(false)
+        host.reloadOnReturn()
+        ServerDownloadScreen.open(gui, ::abandon) { gui.gui.push(StartingWorldScreen(gui, world, store, flows = this, open = open, safeMode = safeMode, onFailure = host.onFailure)) }
     }
 
     /**
@@ -301,31 +337,31 @@ class WorldFlows(private val list: SelectWorldScreen) {
                 if (yes) screen.join() else ended(screen, null)
             })
 
-            UpgradeWorldScreen.Outcome.CANCELLED -> ended(screen, WorldAlertScreen(gui, tr("upgradeWorld.canceled.title"), tr("upgradeWorld.canceled.message"), tr("gui.ok"), toTitle = ::toTitle) { list.back(true) })
+            UpgradeWorldScreen.Outcome.CANCELLED -> ended(screen, WorldAlertScreen(gui, tr("upgradeWorld.canceled.title"), tr("upgradeWorld.canceled.message"), tr("gui.ok"), toTitle = ::toTitle) { host.back(true) })
             UpgradeWorldScreen.Outcome.ABORTED -> ended(screen, aborted())
         }
     }
 
     /** The aborted screen; Report Bug opens LibreBlock's issue tracker (Open question 4) and returns here. */
-    private fun aborted() = ConfirmScreen(gui, tr("upgradeWorld.aborted.title"), tr("upgradeWorld.aborted.message"), tr("gui.back"), tr("upgradeWorld.aborted.reportBug"), onEscape = { list.back(true) }) { back ->
-        if (back) list.back(true) else URLConfirmationDialog(gui, URI(BUG_TRACKER).toURL(), trusted = true).show()
+    private fun aborted() = ConfirmScreen(gui, tr("upgradeWorld.aborted.title"), tr("upgradeWorld.aborted.message"), tr("gui.back"), tr("upgradeWorld.aborted.reportBug"), onEscape = { host.back(true) }) { back ->
+        if (back) host.back(true) else URLConfirmationDialog(gui, URI(BUG_TRACKER).toURL(), trusted = true).show()
     }
 
     private fun ended(screen: StartingWorldScreen, next: LayoutedElement?) {
         screen.abort()
         abandon()
-        if (next == null) list.back(true) else list.show(next)
+        if (next == null) host.back(true) else host.show(next)
     }
 
     /** Statement 41 step 7 on the server: its data packs failed to load; Safe Mode starts it again with only the built-in data pack. */
     fun dataPacks(world: SingleplayerWorld, safeMode: Boolean) {
         if (safeMode) {
             abandon()
-            return list.show(WorldAlertScreen(gui, tr("datapackFailure.safeMode.failed.title"), tr("datapackFailure.safeMode.failed.description"), tr("gui.back"), toTitle = ::toTitle) { list.back(true) })
+            return host.show(WorldAlertScreen(gui, tr("datapackFailure.safeMode.failed.title"), tr("datapackFailure.safeMode.failed.description"), tr("gui.back"), toTitle = ::toTitle) { host.back(true) })
         }
-        list.show(DataPackFailureScreen(gui, { start(world, null, true) }) {
+        host.show(DataPackFailureScreen(gui, { start(world, null, true) }) {
             abandon()
-            list.back(true)
+            host.back(true)
         })
     }
 
@@ -334,18 +370,18 @@ class WorldFlows(private val list: SelectWorldScreen) {
         val save = store.saveFolder(world)
         lateinit var screen: RecoveryScreen
         screen = RecoveryScreen(gui, save, summary.folder, report = { URLConfirmationDialog(gui, URI(BUG_TRACKER).toURL(), trusted = true).show() }, onRestore = { restore(summary, world, lock) }, onBack = { cancel(lock) })
-        list.show(screen)
+        host.show(screen)
     }
 
     private fun restore(summary: WorldSummary, world: SingleplayerWorld, lock: WorldStore.Access) {
         val save = store.saveFolder(world)
-        val failed = { list.show(WorldAlertScreen(gui, tr("recover_world.done.title"), tr("recover_world.done.failed"), tr("gui.back"), toTitle = ::toTitle) { cancel(lock) }) }
+        val failed = { host.show(WorldAlertScreen(gui, tr("recover_world.done.title"), tr("recover_world.done.failed"), tr("gui.back"), toTitle = ::toTitle) { cancel(lock) }) }
         if (!WorldFiles.restorable(save)) return failed()
         message("recover_world.restoring")
         later {
             backup(lock, summary.folder) {
                 if (!WorldFiles.restore(save, LocalDateTime.now())) return@backup failed()
-                list.show(ConfirmScreen(gui, tr("recover_world.done.title"), tr("recover_world.done.success"), tr("gui.continue"), tr("gui.back")) { yes ->
+                host.show(ConfirmScreen(gui, tr("recover_world.done.title"), tr("recover_world.done.success"), tr("gui.continue"), tr("gui.back")) { yes ->
                     if (yes) read(summary, world, lock) else cancel(lock)
                 })
             }

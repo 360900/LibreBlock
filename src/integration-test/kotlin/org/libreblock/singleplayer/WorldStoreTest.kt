@@ -138,6 +138,23 @@ class WorldStoreTest {
         assertFalse(WorldLock.held(sessionLock))
     }
 
+    fun `a world whose locks are held by this process is listed as locked`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Held"))
+        val save = Files.createDirectories(store.saveFolder(world))
+        writeLevel(save, "Held")
+        store.access(world).use {
+            val summary = store.summaries().single()
+            assertTrue(summary.locked)
+            assertEquals(WorldSummary.State.LOCKED, summary.state)
+            assertFalse(summary.primaryAction)
+            assertFalse(summary.editable)
+        }
+        val summary = store.summaries().single()
+        assertFalse(summary.locked)
+        assertEquals(WorldSummary.State.NORMAL, summary.state)
+    }
+
     fun `a rename keeps a profile persistence failure after writing the save and releases the locks`() {
         val store = store()
         val world = store.create(SingleplayerWorld(name = "Old"))
