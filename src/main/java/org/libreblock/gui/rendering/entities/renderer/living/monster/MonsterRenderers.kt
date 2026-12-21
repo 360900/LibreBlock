@@ -18,6 +18,7 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.Arms
@@ -440,7 +441,9 @@ open class GuardianRenderer<E : Guardian>(renderer: EntitiesRenderer, entity: E,
             val gPos = entity.renderInfo.position
             val tPos = target.renderInfo.position
             val above = (tPos.y + target.eyeHeight) > (gPos.y + entity.eyeHeight)
-            val view = entity.renderInfo.rotation.front
+            // an upside down mob is posed with negated head angles, its view is not
+            val sign = if (state.upsideDown) -1.0f else 1.0f
+            val view = EntityRotation(state.bodyRotation + sign * state.headYaw, sign * state.headPitch).front
             val eyeX = MonsterAnimation.guardianEyeX(view.x, view.z, (gPos.x - tPos.x).toFloat(), (gPos.z - tPos.z).toFloat())
             MonsterAnimation.guardianEye(pose, eyeX, above)
         }

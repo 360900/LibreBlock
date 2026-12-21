@@ -30,8 +30,6 @@ import org.libreblock.gui.rendering.entities.renderer.living.LivingEntityRendere
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
-import kotlin.time.Duration
-import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
 /** A living entity drawn with code models: extraction, placement (behaviors 9 to 12) and base model submission. */
 abstract class LivingModelRenderer<E : LivingEntity>(renderer: EntitiesRenderer, entity: E) : LivingEntityRenderer<E>(renderer, entity) {
@@ -63,8 +61,7 @@ abstract class LivingModelRenderer<E : LivingEntity>(renderer: EntitiesRenderer,
     /** Renderer-specific changes to the freshly extracted [state]. */
     protected open fun extract(state: LivingRenderState) = Unit
 
-    override fun update(time: ValueTimeMark, delta: Duration) {
-        super.update(time, delta)
+    override fun submitModels() {
         val partial = entity.renderInfo.partial()
         val session = renderer.context.requireSession()
         state.extract(

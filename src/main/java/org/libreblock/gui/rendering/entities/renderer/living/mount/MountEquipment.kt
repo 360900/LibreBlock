@@ -43,7 +43,7 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * Behavior 155: equipment asset layers of a layer type drawn on a posed model, with the trim and the enchantment glint. Layer models are
  * registered at load time for the assets found under `equipment/` (or an explicit list), whose files `<namespace>:equipment/<path>.json` are
- * read then; the trim and the trimmed armor glint pass are drawn with the model of the first layer.
+ * read then, and by a resource reload for the assets new to it; the trim and the trimmed armor glint pass are drawn with the model of the first layer.
  */
 object MountEquipment {
     private val EQUIPPABLE = minecraft("equippable")
@@ -91,10 +91,26 @@ object MountEquipment {
     }
 
     fun applyReload(reloaded: Reloaded) {
-        loaded.clear()
+        clear()
         loaded.putAll(reloaded.layers)
-        overrides.clear()
         overrides.putAll(reloaded.overrides)
+    }
+
+    /** Forgets the assets read so far, before a session with other packs loads its own. */
+    fun clear() {
+        loaded.clear()
+        overrides.clear()
+    }
+
+    /** Adds the layer models of the reloaded assets that [loader] does not have yet; on the render thread, once the textures are reloaded. */
+    fun addReloaded(loader: ModelLoader) {
+        val models = LinkedHashMap<ResourceLocation, BlockEntityModel>()
+        for (layers in loaded.values) for (use in loader.equipment) for (layer in layers[use.type].orEmpty()) {
+            val name = name(use.model, use.type, layer.texture)
+            if (name in models || loader.skeletal[name] != null) continue
+            models[name] = use.mesh.retexture(texture(use.type, layer.texture))
+        }
+        EntityModels.add(loader, models)
     }
 
     fun parse(json: Map<*, *>): Map<String, List<Layer>> {
@@ -115,6 +131,7 @@ object MountEquipment {
 
     fun register(loader: ModelLoader, uses: Collection<Use>, assets: Collection<ResourceLocation>? = null) {
         if (uses.isEmpty()) return
+        loader.equipment += uses
         val ids = assets ?: discover(loader.context.environment.assets).ifEmpty { ASSETS }
         for (asset in ids) {
             val layers = load(loader, asset)
@@ -123,6 +140,9 @@ object MountEquipment {
             }
         }
     }
+
+    /** Registers the layer models of all assets found for the uses registered so far, which may have named only the assets of their items. */
+    fun registerFound(loader: ModelLoader) = register(loader, loader.equipment.toList())
 
     private fun discover(assets: AssetsManager): List<ResourceLocation> = assets.list("equipment").mapNotNull { path ->
         val prefix = "equipment/"

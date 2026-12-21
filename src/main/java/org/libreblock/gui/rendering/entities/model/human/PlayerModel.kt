@@ -58,12 +58,18 @@ class PlayerModel(
     var frame: Frame? = null
         private set
 
-    class Frame(val poses: PoseMap, val matrix: Mat4f, val tint: RGBColor, val overlay: Int, val mask: Int, val outline: Boolean, val wings: DynamicTexture?, val glint: Int = 0, val alpha: Float = 1.0f)
+    class Frame(val poses: PoseMap, val matrix: Mat4f, val tint: RGBColor, val overlay: Int, val mask: Int, val outline: Boolean, val wings: DynamicTexture?, val glint: Int = 0, val alpha: Float = 1.0f) {
+        /** The wings layer does not follow the body's visibility: beside a ghost or without a drawn body it has its own full pass. */
+        val passes: List<Pass> = passes(mask, outline, alpha)
+    }
+
+    /** One draw of the render parts in [mask], or only of the [wings]. */
+    class Pass(val mask: Int, val settings: RenderSettings, val alpha: Float = 1.0f, val wings: Boolean = false)
 
     /**
-     * Sets this frame's pose, lit by [tint] and mixed with the packed [overlay] (behavior 13); an [outline] frame is not drawn and only gives the
-     * glowing outline (behavior 14); [wings] textures the elytra, drawn with the inline [glint] of its equipment layer (behavior 155 step 5);
-     * an [alpha] below 1 draws the translucent ghost with back faces culled (behavior 14).
+     * Sets this frame's pose, lit by [tint] and mixed with the packed [overlay]; an [outline] frame draws no body and only gives its glowing
+     * outline; [wings] textures the elytra, drawn with the inline [glint] of its equipment layer; an [alpha] below 1 draws the translucent ghost
+     * with back faces culled, 0 no body.
      */
     fun set(poses: PoseMap?, matrix: Mat4f, tint: RGBColor, overlay: Int = OverlayTexture.NO_OVERLAY, outline: Boolean = false, wings: DynamicTexture? = null, glint: Int = 0, alpha: Float = 1.0f) {
         frame = poses?.let { Frame(it, matrix, tint, overlay, mask, outline, wings, glint, alpha) }
@@ -71,7 +77,7 @@ class PlayerModel(
 
     override fun isVisible() = super.isVisible() && frame != null
 
-    override val outlineInstances get() = frame?.let { listOf(OutlinedFeature.Outline(instance, faceCulling = it.alpha < 1.0f)) } ?: emptyList()
+    override val outlineInstances get() = frame?.takeIf { it.alpha > 0.0f }?.let { listOf(OutlinedFeature.Outline(instance, faceCulling = it.alpha < 1.0f)) } ?: emptyList()
 
     override fun prepare() {
         if (instance.state == SkeletalModelStates.PREPARING) instance.load()
@@ -83,26 +89,35 @@ class PlayerModel(
         val debug = avatar.renderer.context.textures.debugTexture.shaderId
         instance.matrix.set(frame.matrix)
         instance.updateModel(definition, frame.poses)
-        if (frame.outline) return
-        val settings = if (frame.alpha < 1.0f) GHOST else BODY
-        manager.context.system.set(settings)
+        val passes = frame.passes
+        if (passes.isEmpty()) return
         shader.use()
-        shader.alpha = frame.alpha
         shader.texture = skin?.texture?.shaderId ?: debug
         shader.cape = (frame.wings ?: skin?.cape)?.shaderId ?: debug
         shader.tint = frame.tint
         shader.overlay = OverlayTexture.color(frame.overlay)
-        shader.skinParts = frame.mask
         shader.wingsGlint = frame.glint
         manager.context.session?.world?.dimension?.let { shader.lights = CardinalLights.of(it) }
         manager.upload(instance)
         val mesh = instance.model.mesh
-        if (frame.mask and EARS_BIT == 0 || mesh !is PlayerMesh) return mesh.draw()
-        mesh.drawBody()
-        manager.context.system.set(ears(settings))
-        mesh.drawEars()
-        manager.context.system.set(settings)
-        mesh.drawLayers()
+        for (pass in passes) {
+            manager.context.system.set(pass.settings)
+            shader.alpha = pass.alpha
+            shader.skinParts = pass.mask
+            if (mesh is PlayerMesh && pass.wings) {
+                mesh.drawLayers()
+                continue
+            }
+            if (pass.mask and EARS_BIT == 0 || mesh !is PlayerMesh) {
+                mesh.draw()
+                continue
+            }
+            mesh.drawBody()
+            manager.context.system.set(ears(pass.settings))
+            mesh.drawEars()
+            manager.context.system.set(pass.settings)
+            mesh.drawLayers()
+        }
     }
 
     override fun unload() {
@@ -119,6 +134,15 @@ class PlayerModel(
 
         /** The extra ears, drawn after the body and before the cape in the entity solid pipeline: no blending, culling on. */
         val EARS = DefaultSettings.OPAQUE
+
+        private fun passes(mask: Int, outline: Boolean, alpha: Float): List<Pass> {
+            if (!outline && alpha >= 1.0f) return listOf(Pass(mask, BODY))
+            val wings = mask and WINGS_BIT
+            val passes = ArrayList<Pass>(2)
+            if (!outline && alpha > 0.0f) passes += Pass(mask xor wings, GHOST, alpha)
+            if (wings != 0) passes += Pass(wings, BODY, wings = true)
+            return passes
+        }
 
         /** The pipeline of the extra ears under the body's [settings]: solid, or the ghost pipeline on a translucent ghost body. */
         fun ears(settings: RenderSettings) = if (settings === GHOST) GHOST else EARS

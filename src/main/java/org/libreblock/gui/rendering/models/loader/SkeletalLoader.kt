@@ -72,6 +72,20 @@ class SkeletalLoader(private val loader: ModelLoader) {
     /** One upload per baked model, to spread them over frames */
     fun uploads(): List<() -> Unit> = baked.values.map { { it.load() } }
 
+    /** Loads, bakes and uploads [models] after the load of the session, with the textures they need; on the render thread. */
+    fun add(models: Map<ResourceLocation, SkeletalModel>) {
+        if (models.isEmpty()) return
+        val context = loader.context
+        for (model in models.values) model.load(context, emptySet())
+        // Baked faces store the UVs of their texture's layer.
+        context.textures.static.load(null)
+        context.textures.static.upload(null)
+        for ((name, model) in models) {
+            val previous = baked.put(name, model.bake(emptyMap(), SkeletalMesh.buildMesh(context)).apply { load() })
+            previous?.unload()
+        }
+    }
+
     fun cleanup() {
         this.registered.clear()
     }

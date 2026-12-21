@@ -134,6 +134,7 @@ fun RenderContext.prepareReload(fonts: RenderContext.PreparedFonts? = null): Res
         pipeline.step({ Unit }) { if (context.session != null) context.models.reload() },
         pipeline.step({ MountEquipment.prepareReload(assets) }) {
             MountEquipment.applyReload(it)
+            if (context.session != null) MountEquipment.addReloaded(context.models)
             EquipmentAssetLayers.reload()
         },
         pipeline.step({ Unit }) { context.renderer[EntitiesRenderer]?.trims?.reload() },

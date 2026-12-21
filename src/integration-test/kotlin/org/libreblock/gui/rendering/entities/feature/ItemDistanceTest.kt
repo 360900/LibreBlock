@@ -29,11 +29,12 @@ import org.libreblock.gui.rendering.textures.TextureTestUtil.png
 import org.libreblock.gui.rendering.textures.TextureTestUtil.prepare
 import org.libreblock.gui.rendering.textures.TextureTestUtil.upload
 import org.testng.Assert.assertNotNull
+import org.testng.Assert.assertNotSame
 import org.testng.annotations.Test
 
 @Test(groups = ["rendering"])
 class ItemDistanceTest {
-    fun `item models are built beyond 48 blocks`() {
+    private fun renderer(): ItemEntityRenderer {
         val entities = EntityRendererTestUtil.create()
         val session = entities.session
         val context = entities.context
@@ -55,6 +56,22 @@ class ItemDistanceTest {
         (context.camera.view.view as FirstPersonView).eyePosition = Vec3d(0.0, 64.0, 0.0)
         renderer.updateVisibility(EntityVisibilityLevels.VISIBLE)
         renderer.update(now())
-        assertNotNull(MeshedFeature::class.java.getDeclaredField("mesh").apply { isAccessible = true }.get(renderer.item))
+        return renderer
+    }
+
+    private val ItemEntityRenderer.mesh get() = MeshedFeature::class.java.getDeclaredField("mesh").apply { isAccessible = true }.get(item)
+
+    fun `item models are built beyond 48 blocks`() {
+        assertNotNull(renderer().mesh)
+    }
+
+    fun `a changed stack is built in the same frame`() {
+        val renderer = renderer()
+        val previous = renderer.mesh
+        renderer.item.stack = ItemStack(renderer.item.stack!!.item, 20)
+        renderer.update(now())
+        renderer.enqueueUnload()
+        assertNotNull(renderer.mesh)
+        assertNotSame(renderer.mesh, previous)
     }
 }

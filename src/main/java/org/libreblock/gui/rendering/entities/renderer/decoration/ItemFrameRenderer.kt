@@ -127,13 +127,7 @@ class ItemFrameRenderer<E : ItemFrame>(
                 frameMeshMapVariant = showingMap
                 val baked = getFrameModel(frameRenderer.isGlow, showingMap)
                 if (baked != null) {
-                    val builder = BlockMeshBuilder(frameRenderer.renderer.context)
-                    for (side in baked.faces) {
-                        for (face in side) {
-                            face.render(Vec3f.EMPTY, builder, null, null, null)
-                        }
-                    }
-                    frameMesh = builder.bake()
+                    frameMesh = BlockMeshBuilder(frameRenderer.renderer.context).apply { frame(this, baked) }.bake()
                 }
             } else if (invisible && frameMesh != null) {
                 unloadFrameMesh()
@@ -172,7 +166,7 @@ class ItemFrameRenderer<E : ItemFrame>(
                 }
             }
 
-            frameModelMatrix.set(frameRenderer.matrix.unsafe)
+            frameModelMatrix.set(frameRenderer.layer(frameRenderer.matrix, PaintingRenderer.FORWARD).unsafe)
             frameModelMatrix.translateAssign(-0.5f, -0.5f, -0.5f)
 
             contentMatrix.set(frameRenderer.matrix.unsafe)
@@ -196,6 +190,7 @@ class ItemFrameRenderer<E : ItemFrame>(
                 shader.use()
                 shader.matrix = frameModelMatrix.unsafe
                 shader.tint = MapGeometry.lightColor(context.light.map.buffer, entityLight)
+                shader.lights = CardinalLights.of(frameRenderer.entity.session.world.dimension)
                 fMesh.draw()
             }
 
@@ -312,6 +307,14 @@ class ItemFrameRenderer<E : ItemFrame>(
                 else -> regularFrame
             }
             return apply?.bake()
+        }
+
+        /** The faces of [model], lit by their normal after the frame's rotation; a face with a shade of its own keeps that one. */
+        fun frame(builder: BlockMeshBuilder, model: BakedModel) {
+            for (side in model.faces) for (face in side) {
+                builder.diffuse = !face.shadeOverridden
+                if (face.shadeOverridden) face.render(Vec3f.EMPTY, builder, null, null, null) else face.renderUnshaded(Vec3f.EMPTY, builder, null)
+            }
         }
 
         fun facingAngles(facing: Directions): Pair<Float, Float> = when (facing) {

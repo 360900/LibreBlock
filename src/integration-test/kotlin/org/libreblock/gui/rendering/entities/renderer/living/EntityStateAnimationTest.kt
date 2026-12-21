@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.entities.renderer.living
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
+import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.concurrent.queue.Queue
@@ -24,6 +25,8 @@ import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.data.EntityDataLayout
 import org.libreblock.data.entities.entities.AgeableMob
@@ -66,6 +69,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.environment.DimensionEnvironment
@@ -112,6 +116,7 @@ import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
 import org.libreblock.tags.TagManager
 import org.libreblock.test.ITUtil.allocate
+import org.libreblock.util.KUtil.startInit
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
@@ -692,6 +697,27 @@ class EntityStateAnimationTest {
         assertEquals(abs(eye.x), 0.0f)
         assertEquals(eye.y, 1.0f)
         assertEquals(eye.z, 0.0f)
+    }
+
+    fun `guardian eye follows the head yaw instead of the entity yaw`() {
+        assertEquals(guardianEyeX {}, 2.0f, 1.0E-4f)
+        assertEquals(guardianEyeX { it.bodyYaw = 30.0f; it.oldBodyYaw = 10.0f }, 2.0f, 1.0E-4f)
+        // turned upside down its head angles are negated, its view is not
+        assertEquals(guardianEyeX { it.set("ENTITY_CUSTOM_NAME", TextComponent("Dinnerbone")) }, 2.0f, 1.0E-4f)
+    }
+
+    /** The eye of a guardian looking along minus X at the partial tick, with the target 4 blocks along Z. */
+    private fun guardianEyeX(setup: (Guardian) -> Unit): Float {
+        val guardian = render(Guardian, 0.5f) {
+            val target = Guardian.build(it.session, it.type, EntityData(it.session), it.physics.position + Vec3d(0.0, 0.0, 4.0), EntityRotation.EMPTY)
+            target.startInit()
+            it.session.world.entities.add(8, null, target)
+            it.set("GUARDIAN_TARGET_ENTITY_ID", 8)
+            it.oldHeadYaw = 60.0f
+            it.setHeadRotation(120.0f)
+            setup(it)
+        }
+        return guardian.part("eye").translation!!.x
     }
 
     /** Ropes need a leash holder whose body item is in the harnesses tag; a body item without an equippable asset draws no harness. */

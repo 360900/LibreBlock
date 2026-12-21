@@ -104,6 +104,7 @@ open class ItemFeature(
         super.update(delta)
 
         val state = updateState()
+        enqueueUnload()
         if (this.mesh == null) {
             val stack = this.stack ?: return unload()
             createMesh(stack, state)

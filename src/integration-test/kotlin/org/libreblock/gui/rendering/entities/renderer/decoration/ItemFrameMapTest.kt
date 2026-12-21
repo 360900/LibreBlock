@@ -14,7 +14,9 @@
 package org.libreblock.gui.rendering.entities.renderer.decoration
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
+import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kmath.vec.vec4.f.Vec4f
+import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
@@ -25,15 +27,28 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.data.world.map.MapPin
 import org.libreblock.data.world.map.MapPinTypes
 import org.libreblock.data.world.map.MapRecord
+import org.libreblock.data.text.formatting.color.RGBArray
+import org.libreblock.data.text.formatting.color.RGBColor.Companion.rgb
 import org.libreblock.data.world.map.WorldMaps
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.setInvisible
+import org.libreblock.gui.rendering.entities.feature.OutlinedMeshFeature
+import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
+import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
 import org.libreblock.gui.rendering.map.MapGeometry
+import org.libreblock.gui.rendering.models.block.state.baked.BakedFace
+import org.libreblock.gui.rendering.models.block.state.baked.BakedModel
+import org.libreblock.gui.rendering.models.block.state.baked.Shades.Companion.shade
+import org.libreblock.gui.rendering.models.util.CuboidUtil
+import org.libreblock.gui.rendering.system.dummy.texture.DummyTexture
+import org.libreblock.gui.rendering.util.mesh.uv.array.UnpackedUVArray
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import kotlin.reflect.full.declaredMemberProperties
+import kotlin.reflect.jvm.isAccessible
 
 @Test(groups = ["map"])
 class ItemFrameMapTest {
@@ -112,6 +127,63 @@ class ItemFrameMapTest {
         assertEquals(drawn[1].type, MapPinTypes.BANNER_RED)
         assertEquals(drawn[1].displayName?.message, "Base")
         assertEquals(MapGeometry.decorationZ(1), -0.023f, 1e-6f)
+    }
+
+    @Test
+    fun `frame model is shaded after its rotation`() {
+        val texture = DummyTexture()
+        val faces = Array(Directions.SIZE) { side ->
+            val direction = Directions[side]
+            arrayOf(BakedFace(CuboidUtil.positions(direction, Vec3f.EMPTY, Vec3f(1.0f)), UnpackedUVArray(floatArrayOf(0f, 0f, 0f, 1f, 1f, 1f, 1f, 0f)), direction.shade, -1, null, texture, direction = direction))
+        }
+        val builder = BlockMeshBuilder(EntityRendererTestUtil.createContext())
+        ItemFrameRenderer.frame(builder, BakedModel(faces, arrayOfNulls(Directions.SIZE), null, null))
+        val stride = BlockMeshBuilder.BlockMeshStruct.floats
+        assertEquals(builder.data.size, Directions.SIZE * 4 * stride)
+        for (vertex in 0 until Directions.SIZE * 4) assertEquals(builder.data[vertex * stride + 5].toRawBits(), 0xFFFFFF or BlockMeshBuilder.DIFFUSE)
+        for (side in 0 until Directions.SIZE) {
+            fun corner(index: Int) = ((side * 4 + index) * stride).let { Vec3f(builder.data[it], builder.data[it + 1], builder.data[it + 2]) }
+            val normal = (corner(1) - corner(0)) cross (corner(2) - corner(0))
+            assertTrue(normal dot Directions[side].vectorf > 0.0f, "${Directions[side]}")
+        }
+    }
+
+    @Test
+    fun `frame faces keep the shade and tint their model gives them`() {
+        fun face(shade: Directions, tint: Int) = BakedFace(
+            CuboidUtil.positions(Directions.NORTH, Vec3f.EMPTY, Vec3f(1.0f)), UnpackedUVArray(floatArrayOf(0f, 0f, 0f, 1f, 1f, 1f, 1f, 0f)),
+            shade.shade, tint, null, DummyTexture(), direction = Directions.NORTH, shadeDirection = shade,
+        )
+        val context = EntityRendererTestUtil.createContext()
+        val stride = BlockMeshBuilder.BlockMeshStruct.floats
+        fun colors(builder: BlockMeshBuilder) = (0 until builder.data.size / stride).map { builder.data[it * stride + 5].toRawBits() }
+
+        // own shade for the overridden face, the normal for the others; the frame has no tint source, so a tint index stays white
+        val sides = Array(Directions.SIZE) { emptyArray<BakedFace>() }
+        sides[Directions.NORTH.ordinal] = arrayOf(face(Directions.NORTH, -1), face(Directions.DOWN, -1), face(Directions.UP, -1), face(Directions.NORTH, 0))
+        val frame = BlockMeshBuilder(context)
+        ItemFrameRenderer.frame(frame, BakedModel(sides, arrayOfNulls(Directions.SIZE), null, null))
+        val lit = 0xFFFFFF or BlockMeshBuilder.DIFFUSE
+        assertEquals(colors(frame), listOf(lit, 0x7F7F7F, 0xFFFFFF, lit).flatMap { color -> List(4) { color } })
+
+        val direct = BlockMeshBuilder(context)
+        sides[Directions.NORTH.ordinal][1].render(Vec3f.EMPTY, direct, null, null, null)
+        assertEquals((0 until 4 * stride).map { frame.data[4 * stride + it] }, (0 until 4 * stride).map { direct.data[it] })
+
+        val tinted = BlockMeshBuilder(context).apply { diffuse = true }
+        for (index in listOf(-1, 0, 1)) face(Directions.NORTH, index).renderUnshaded(Vec3f.EMPTY, tinted, RGBArray(1) { 0x112233.rgb() })
+        assertEquals(colors(tinted), listOf(lit, 0x112233 or BlockMeshBuilder.DIFFUSE, lit).flatMap { color -> List(4) { color } })
+    }
+
+    @Test
+    fun `frame model has the forward z offset`() {
+        val renderer = EntityRendererTestUtil.create().create(ItemFrame)
+        renderer.updateVisibility(EntityVisibilityLevels.VISIBLE)
+        renderer.update(now())
+        val feature = renderer.features.filterIsInstance<OutlinedMeshFeature>().single()
+        fun scale(name: String) = (feature::class.declaredMemberProperties.single { it.name == name }.apply { isAccessible = true }.getter.call(feature) as MMat4f).let { (it.unsafe * Vec4f(0.0f, 1.0f, 0.0f, 0.0f)).y }
+        assertEquals(scale("contentMatrix"), 1.0f, 1.0e-6f)
+        assertEquals(scale("frameModelMatrix"), 1.0f + 1.0f / 4096.0f, 1.0e-6f)
     }
 
     @Test

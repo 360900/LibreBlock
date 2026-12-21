@@ -158,8 +158,12 @@ abstract class EntityRenderer<E : Entity>(
         updateRenderInfo()
         updateMatrix(delta)
         light = if (portrait != null) LightLevel.MAX else lightOverride ?: getCurrentLight()
+        submitModels()
         if (portrait == null) features.update(delta)
     }
+
+    /** Submits the models of this frame, before the features update and take their transforms. */
+    protected open fun submitModels() = Unit
 
     open fun updateRenderInfo() {
         distance2 = Vec3dUtil.distance2(renderer.context.camera.view.view.eyePosition, entity.physics.position)

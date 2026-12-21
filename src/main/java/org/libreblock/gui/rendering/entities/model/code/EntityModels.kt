@@ -47,6 +47,12 @@ object EntityModels {
         loader.skeletal.register(name, SkeletalModelBuilder.build(model))
     }
 
+    /** Adds [models] to the loaded ones, such as those a resource reload finds; on the render thread. */
+    fun add(loader: ModelLoader, models: Map<ResourceLocation, BlockEntityModel>) {
+        definitions += models
+        loader.skeletal.add(models.mapValues { SkeletalModelBuilder.build(it.value) })
+    }
+
     /** Registers [model] retextured to textures/entity/[texture].png and returns its name. */
     fun register(loader: ModelLoader, model: String, mesh: BlockEntityModel, texture: String): ResourceLocation {
         val name = name(model, texture)

@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.models.block.state.baked
 
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBArray
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
@@ -56,6 +57,16 @@ class BakedFace(
         val light = light?.get(lightIndex)?.toInt() ?: LightLevel.MAX_LEVEL
 
         consumer.addQuad(offset, this.positions, packedUV, texture, light, tint, ao ?: AmbientOcclusionUtil.EMPTY, lightEmission)
+    }
+
+    /** Whether the model gives this face another shade than the one of its direction */
+    val shadeOverridden get() = shadeDirection != direction
+
+    /** The tinted quad in its own winding without a shade, for a consumer that shades it by its normal. */
+    fun renderUnshaded(offset: Vec3f, consumer: BlockVertexConsumer, tints: RGBArray?) {
+        val tint = if (tints != null && tintIndex in 0 until tints.size) tints[tintIndex] else ChatColors.WHITE.rgb()
+        val uv = PackedUVArray(FloatArray(4) { packedUV.raw[corner(it)] })
+        consumer.addQuad(offset, corners, uv, texture, LightLevel.MAX_LEVEL, tint, AmbientOcclusionUtil.EMPTY, lightEmission)
     }
 
     fun render(offset: Vec3f, consumer: BlockVertexConsumer, tints: RGBArray?, lighting: TerrainLighting, transparency: TextureTransparencies, light: IntArray, brightness: IntArray) {

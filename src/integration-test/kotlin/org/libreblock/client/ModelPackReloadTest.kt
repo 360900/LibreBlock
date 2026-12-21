@@ -14,6 +14,7 @@
 package org.libreblock.client
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
@@ -22,6 +23,7 @@ import org.libreblock.assets.pack.PackStackAssetsManager
 import org.libreblock.assets.session.packRevision
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.language.IntegratedLanguage
@@ -36,6 +38,9 @@ import org.libreblock.gui.rendering.chunk.ChunkRenderer
 import org.libreblock.gui.rendering.chunk.mesh.TerrainPacking
 import org.libreblock.gui.rendering.chunk.mesh.cache.ChunkMeshCache
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
+import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HumanoidArmor
+import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment
+import org.libreblock.gui.rendering.entities.renderer.living.quadruped.FarmSkins
 import org.libreblock.gui.rendering.gui.mesh.DummyGuiVertexConsumer
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.GuiBlend
@@ -54,6 +59,7 @@ import org.libreblock.gui.rendering.reload.ResourceReloadManager.ReloadReason
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyTexelBuffer
+import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -61,6 +67,7 @@ import org.libreblock.protocol.network.session.play.SessionTestUtil.createSessio
 import org.libreblock.protocol.network.session.play.util.SessionUtil
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
@@ -283,6 +290,48 @@ class ModelPackReloadTest {
             PackService.repository.select(base)
             PackService.reloads.reload()
             assertEquals(scene.sample(), cold)
+        }
+    }
+
+    /** Whichever way an equipment asset arrives, its layers have their models, with the textures of its pack. */
+    fun `equipment assets of a pack have layer models after a live reload and a cold join`() = run { client, folder, _ ->
+        val root = folder / "equipment"
+        Files.createDirectories(root / "assets/minecraft/equipment")
+        Files.writeString(root / "pack.mcmeta", """{"pack":{"description":"probe","min_format":104,"max_format":104}}""")
+        Files.writeString(root / "assets/minecraft/equipment/probe.json", """{"layers":{"pig_saddle":[{"texture":"probe"}],"humanoid":[{"texture":"probe"}]}}""")
+        for (type in listOf("pig_saddle", "humanoid")) {
+            val file = root / "assets/minecraft/textures/entity/equipment/$type/probe.png"
+            Files.createDirectories(file.parent)
+            ImageIO.write(BufferedImage(64, 32, BufferedImage.TYPE_INT_ARGB), "png", file.toFile())
+        }
+        PackService.refresh()
+        val with = base + "file/equipment"
+        val probe = minecraft("probe")
+        val uses = listOf(FarmSkins.PIG_SADDLE, HumanoidArmor.PLAYER.use(EquipmentSlots.CHEST, false)!!)
+        fun Scene.models() = uses.map { context.models.skeletal[MountEquipment.name(it.model, it.type, probe)] }
+        fun Scene.assertModels() {
+            for ((use, model) in uses zip models()) {
+                assertNotNull(model, use.model)
+                assertEquals(MountEquipment.draws(probe, use.type, use.model).map { it.name }, listOf(MountEquipment.name(use.model, use.type, probe)))
+                assertEquals(context.textures.static[MountEquipment.texture(use.type, probe).texture()]!!.size, Vec2i(64, 32))
+            }
+        }
+        try {
+            client.play(base) { scene ->
+                assertEquals(scene.models(), listOf(null, null))
+                PackService.repository.select(with)
+                PackService.reloads.reload()
+                scene.assertModels()
+                val models = scene.models()
+                PackService.reloads.reload()
+                for ((model, previous) in scene.models() zip models) assertSame(model, previous)
+                PackService.repository.select(base)
+                PackService.reloads.reload()
+                for (use in uses) assertTrue(MountEquipment.draws(probe, use.type, use.model).isEmpty())
+            }
+            client.play(with) { it.assertModels() }
+        } finally {
+            MountEquipment.applyReload(MountEquipment.Reloaded(emptyMap(), emptyMap()))
         }
     }
 

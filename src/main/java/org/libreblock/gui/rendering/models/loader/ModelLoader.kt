@@ -22,10 +22,12 @@ import org.libreblock.data.registries.identified.ResourceLocationUtil.extend
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.DefaultBlockEntityModels
 import org.libreblock.gui.rendering.entities.factory.DefaultEntityModels
+import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment
 import org.libreblock.gui.rendering.models.block.state.baked.BakedFaceArrays
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.util.concurrent.ConcurrentHashMap
 
 class ModelLoader(
     val context: RenderContext,
@@ -36,6 +38,9 @@ class ModelLoader(
     val item = ItemLoader(this)
     val skeletal = SkeletalLoader(this)
     private var cleanupPending = false
+
+    /** The equipment layer uses of this session's entity models, which a resource reload gives the models of new assets. */
+    val equipment: MutableSet<MountEquipment.Use> = ConcurrentHashMap.newKeySet()
 
     /** Whether chests take their Christmas look, chosen when the models load and kept until the next resource reload. */
     var christmas = DateUtil.christmas
@@ -60,7 +65,9 @@ class ModelLoader(
         val start = now()
 
         DefaultBlockEntityModels.load(this, latch)
+        MountEquipment.clear()
         DefaultEntityModels.load(this, latch)
+        MountEquipment.registerFound(this)
         skeletal.load(latch)
 
         val time = now() - start
@@ -117,6 +124,7 @@ class ModelLoader(
         // still hold this session's textures, even after their array layers are released.
         if (cleanupPending) cleanup()
         skeletal.unload()
+        equipment.clear()
         block.unload()
         item.unload()
     }

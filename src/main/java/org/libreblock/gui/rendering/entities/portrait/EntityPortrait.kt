@@ -48,6 +48,7 @@ import org.libreblock.gui.rendering.models.block.element.FaceVertexData
 import org.libreblock.gui.rendering.models.item.DisplayContext
 import org.libreblock.gui.rendering.models.item.EntityItemOwner
 import org.libreblock.gui.rendering.models.item.ItemStackDrawer
+import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
@@ -167,18 +168,21 @@ class EntityPortrait(private val entities: EntitiesRenderer, val entity: Entity)
         val textures = entities.context.textures.static
         val color = color(draw.tint, draw.alpha)
         for (quad in CodeModelEmitter.quads(EntityModels.definition(draw.name) ?: draw.definition, draw.matrix, draw.poses)) {
-            val texture = draw.texture?.texture ?: textures[quad.texture]?.takeIf { it.state == TextureStates.LOADED } ?: continue
-            quads += Quad(quad.positions, uv(texture, quad.uvs), texture, color, draw.glint, overlay = draw.overlay, pass = pass)
+            val layer = textures[quad.texture]?.takeIf { it.state == TextureStates.LOADED }
+            val texture = draw.texture?.texture ?: layer ?: continue
+            val uv = draw.texture?.let { override -> layer?.let { uv(it, override, quad.uvs) } } ?: uv(texture, quad.uvs)
+            quads += Quad(quad.positions, uv, texture, color, draw.glint, overlay = draw.overlay, pass = pass)
         }
     }
 
     /** The avatar body: the render parts of the frame's mask, the cape and player-textured elytra from the cape layer; lit by the white UI lightmap. */
     private fun player(model: PlayerModel, quads: MutableList<Quad>) {
-        val frame = model.frame?.takeUnless { it.outline } ?: return
+        val frame = model.frame ?: return
         val skin = (model.renderer as? AvatarRenderer<*>)?.skin ?: return
+        val passes = frame.passes
         for (quad in CodeModelEmitter.quads(model.definition, frame.matrix, frame.poses)) {
             val part = PlayerModelMeshBuilder.part(quad.part)
-            if (!PlayerModelMeshBuilder.shown(part, frame.mask)) continue
+            if (passes.none { PlayerModelMeshBuilder.shown(part, it.mask) && (!it.wings || part == PlayerModelMeshBuilder.WINGS) }) continue
             val texture = (if (PlayerModelMeshBuilder.cape(part)) frame.wings ?: skin.cape else skin.texture)?.takeIf { it.state == DynamicTextureState.LOADED } ?: continue
             quads += Quad(quad.positions, uv(texture, quad.uvs), texture, WHITE, overlay = frame.overlay)
         }
@@ -247,5 +251,13 @@ class EntityPortrait(private val entities: EntitiesRenderer, val entity: Entity)
         fun color(tint: RGBColor, alpha: Float) = ((alpha.coerceIn(0.0f, 1.0f) * 255.0f).toInt() shl 24) or (tint.rgb and 0xFFFFFF)
 
         fun uv(texture: ShaderTexture, uvs: FloatArray) = PackedUVArray().apply { for (vertex in 0 until 4) this[vertex] = texture.transformUV(uvs[vertex * 2], uvs[vertex * 2 + 1]) }
+
+        /** The uv of the mesh's own [layer] mapped into the texture of [override]. */
+        fun uv(layer: ShaderTexture, override: SkeletalInstance.TextureOverride, uvs: FloatArray) = PackedUVArray().apply {
+            for (vertex in 0 until 4) {
+                val own = layer.transformUV(Vec2f(uvs[vertex * 2], uvs[vertex * 2 + 1]))
+                this[vertex] = PackedUV(own.x * override.scale.x + override.offset.x, own.y * override.scale.y + override.offset.y)
+            }
+        }
     }
 }

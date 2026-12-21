@@ -272,6 +272,7 @@ class LivingPipelineGapsTest {
             assertSame(model.frame!!.wings, elytra)
             assertEquals(model.frame!!.glint, ItemGlint.STANDARD or ItemGlint.ARMOR)
             assertFalse(model.frame!!.outline)
+            assertEquals(model.frame!!.passes.map { it.mask to it.alpha }, listOf(model.mask to 1.0f))
             assertTrue(model.outlineInstances.isNotEmpty())
             assertFalse(player.draws().any { it.name == direct })
 
@@ -291,6 +292,12 @@ class LivingPipelineGapsTest {
             assertSame(model.frame!!.wings, elytra)
             assertEquals(model.frame!!.glint, ItemGlint.STANDARD or ItemGlint.ARMOR)
             assertTrue(model.outlineInstances.single().faceCulling)
+            assertSame(model.frame!!.passes, model.frame!!.passes)
+            val (body, wing) = model.frame!!.passes
+            assertEquals(body.mask, model.mask and PlayerModelMeshBuilder.WINGS_BIT.inv())
+            assertEquals(body.alpha, LivingModelRenderer.GHOST_ALPHA)
+            assertSame(body.settings, PlayerModel.GHOST)
+            assertWings(wing)
             assertFalse(player.draws().any { it.name == direct })
 
             renderer.session.tabList.uuid[renderer.session.player.uuid] = PlayerAdditional("me")
@@ -298,6 +305,7 @@ class LivingPipelineGapsTest {
             player.entity.data[Entity.FLAGS_DATA] = 0x60
             player.frame()
             assertTrue(model.frame!!.outline)
+            assertWings(model.frame!!.passes.single())
             assertTrue(model.mask and PlayerModelMeshBuilder.WINGS_BIT != 0)
             assertSame(model.frame!!.wings, elytra)
             assertTrue(model.outlineInstances.isNotEmpty())
@@ -305,12 +313,23 @@ class LivingPipelineGapsTest {
 
             player.entity.data[Entity.FLAGS_DATA] = 0x20
             player.frame()
-            assertNull(model.frame)
+            assertWings(model.frame!!.passes.single())
             assertTrue(model.outlineInstances.isEmpty())
             assertFalse(player.draws().any { it.name == direct })
+
+            player.entity.equipment.remove(EquipmentSlots.CHEST)
+            player.frame()
+            assertNull(model.frame)
         } finally {
             MountEquipment.applyReload(MountEquipment.Reloaded(emptyMap(), emptyMap()))
         }
+    }
+
+    private fun assertWings(pass: PlayerModel.Pass) {
+        assertTrue(pass.wings)
+        assertEquals(pass.mask, PlayerModelMeshBuilder.WINGS_BIT)
+        assertEquals(pass.alpha, 1.0f)
+        assertSame(pass.settings, PlayerModel.BODY)
     }
 
     fun `invisible player does not draw player textured wings directly`() {

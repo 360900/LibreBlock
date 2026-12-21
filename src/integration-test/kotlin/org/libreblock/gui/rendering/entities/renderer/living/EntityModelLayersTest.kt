@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.entities.renderer.living
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.mat.mat4.f.Mat4f
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kmath.vec.vec4.f.Vec4f
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
@@ -40,6 +41,7 @@ import org.libreblock.data.entities.entities.boss.enderdragon.EnderDragon
 import org.libreblock.data.entities.entities.monster.Drowned
 import org.libreblock.data.entities.entities.monster.Giant
 import org.libreblock.data.entities.entities.monster.Shulker
+import org.libreblock.data.entities.entities.monster.Zombie
 import org.libreblock.data.entities.entities.monster.raid.Witch
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
@@ -66,20 +68,28 @@ import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.ModelDrawFeature
 import org.libreblock.gui.rendering.entities.model.code.ModelEntityRenderer
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
+import org.libreblock.gui.rendering.entities.portrait.EntityPortrait
 import org.libreblock.gui.rendering.entities.renderer.boss.EnderDragonRenderer
 import org.libreblock.gui.rendering.entities.renderer.decoration.FishingBobberRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.aquatic.NautilusRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.creature.CreatureAnimation
 import org.libreblock.gui.rendering.entities.renderer.living.creature.CreatureMeshes
+import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HumanoidArmor
 import org.libreblock.gui.rendering.entities.renderer.living.mount.LlamaRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment
+import org.libreblock.gui.rendering.entities.renderer.living.mount.TrimTextures
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.FarmSkins
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.FoxRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.PetAnimations
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.PetMeshes
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.StriderRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.WolfRenderer
+import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
+import org.libreblock.gui.rendering.textures.TextureTestUtil.png
+import org.libreblock.gui.rendering.textures.TextureTestUtil.prepare
+import org.libreblock.gui.rendering.textures.TextureTestUtil.upload
+import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.protocol.network.session.play.tick.TickTimerTestUtil.withResidual
 import org.testng.Assert.assertEquals
@@ -87,6 +97,7 @@ import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotEquals
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.UUID
@@ -95,6 +106,7 @@ import kotlin.math.abs
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.reflect.full.declaredMemberFunctions
+import kotlin.reflect.full.declaredMemberProperties
 import kotlin.reflect.jvm.isAccessible
 import kotlin.time.Duration
 import kotlin.time.TimeSource
@@ -290,6 +302,85 @@ class EntityModelLayersTest {
         }
     }
 
+    fun `an equipment asset of a later pack gets its own layer model at the reload`() {
+        withEquipmentAssets("saddle" to "pig_saddle") { render ->
+            val context = render.context
+            val saddle = MountEquipment.texture("pig_saddle", minecraft("saddle")).texture()
+            val custom = MountEquipment.texture("pig_saddle", minecraft("custom")).texture()
+            context.prepare(mapOf(saddle to png(64, 32, -1), custom to png(64, 32, -1)), mapOf())
+            val loader = context.models
+            MountEquipment.register(loader, listOf(FarmSkins.PIG_SADDLE), listOf(minecraft("saddle")))
+            loader.skeletal.load(null)
+            context.upload()
+            loader.skeletal.bake(null)
+            loader.skeletal.upload()
+            loader.skeletal.cleanup()
+            val name = MountEquipment.name("pig_saddle", "pig_saddle", minecraft("custom"))
+            val previous = loader.skeletal[MountEquipment.name("pig_saddle", "pig_saddle", minecraft("saddle"))]
+            assertNotNull(previous)
+            assertNull(loader.skeletal[name])
+
+            val pack = MemoryAssetsManager()
+            pack.push(minecraft("equipment/custom.json"), """{"layers":{"pig_saddle":[{"texture":"minecraft:custom"}]}}""")
+            render.session.assets.add(pack)
+            fun reload() {
+                MountEquipment.applyReload(MountEquipment.prepareReload(render.session.assets))
+                MountEquipment.addReloaded(loader)
+            }
+            reload()
+            val added = loader.skeletal[name]
+            assertNotNull(added)
+            assertSame(loader.skeletal[MountEquipment.name("pig_saddle", "pig_saddle", minecraft("saddle"))], previous)
+            assertTrue(context.textures.static[custom]!!.uploaded)
+
+            render.session.registries.pigVariants.add(null, MobVariant(minecraft("temperate"), mapOf("asset_id" to "minecraft:entity/pig/temperate_pig")))
+            val pig = render.create(Pig).unsafeCast<LivingModelRenderer<Pig>>()
+            pig.entity.equipment[EquipmentSlots.SADDLE] = item("saddle", ItemComponents(added = mapOf(minecraft("equippable") to equippable("saddle", "custom"))))
+            val draw = pig.draws().last()
+            assertEquals(draw.name, name)
+            assertNull(draw.texture)
+            assertTrue(EntityPortrait(render, pig.entity).quads(EntityPortrait.Pose(0.0f, 0.0f, 0.0f)).any { it.texture === context.textures.static[custom] })
+
+            reload()
+            assertSame(loader.skeletal[name], added)
+            loader.unload()
+            assertTrue(loader.equipment.isEmpty())
+        }
+    }
+
+    fun `a portrait maps the trim into its place of the sheet`() {
+        withEquipmentAssets("iron" to "humanoid") { render ->
+            val context = render.context
+            val layer = MountEquipment.texture("humanoid", minecraft("iron")).texture()
+            val base = minecraft("textures/trims/entity/humanoid/probe.png")
+            context.prepare(mapOf(layer to png(64, 32, -1), base to png(64, 32, -1)), mapOf())
+            render::trims.forceSet(TrimTextures(context))
+            MountEquipment.register(context.models, HumanoidArmor.HUMANOID.uses, listOf(minecraft("iron")))
+            context.models.skeletal.load(null)
+            context.upload()
+
+            val zombie = render.create(Zombie).unsafeCast<LivingModelRenderer<Zombie>>()
+            val trim = mapOf("pattern" to mapOf("asset_id" to "minecraft:probe"), "material" to mapOf("palette_id" to "minecraft:probe"))
+            zombie.entity.equipment[EquipmentSlots.CHEST] = item("iron_chestplate", ItemComponents(added = mapOf(minecraft("equippable") to equippable("chest", "iron"), minecraft("trim") to trim)))
+            zombie.draws()
+            context.queue.work()
+            val sheet = render.trims[base, minecraft("probe")]
+            assertSame(zombie.draws().last().texture!!.texture, sheet.texture)
+
+            val quads = EntityPortrait(render, zombie.entity).quads(EntityPortrait.Pose(0.0f, 0.0f, 0.0f))
+            val trimmed = quads.filter { it.texture === sheet.texture }
+            val layered = quads.filter { it.texture === context.textures.static[layer] }
+            assertTrue(trimmed.isNotEmpty())
+            assertEquals(trimmed.size, layered.size)
+            val end = layer.let { context.textures.static[it]!!.transformUV(Vec2f(1.0f, 1.0f)) }
+            for ((own, placed) in layered zip trimmed) for (vertex in 0 until 4) {
+                val expected = sheet.texture.transformUV(Vec2f(sheet.slot!!.u(own.uv[vertex].u / end.x), sheet.slot!!.v(own.uv[vertex].v / end.y)))
+                assertEquals(placed.uv[vertex].u, expected.x, 1.0E-3f)
+                assertEquals(placed.uv[vertex].v, expected.y, 1.0E-3f)
+            }
+        }
+    }
+
     fun `drowned swim tilt and pose blend by the swim amount`() {
         val drowned = living(Drowned)
         drowned.entity.data[Entity.POSE_DATA] = Poses.SWIMMING
@@ -304,6 +395,29 @@ class EntityModelLayersTest {
         drowned.entity.startSwing(Hands.MAIN, SwingTypes.STAB, 10)
         val spear = drowned.draws().first()
         assertEquals(spear.part("right_arm").rotation!!.x, -PI.toFloat() / 2.0f + 0.8f, 1.0E-4f)
+    }
+
+    fun `drowned swim pose fades out after the swimming pose ends`() {
+        val drowned = living(Drowned)
+        drowned.entity.age = 10
+        val still = drowned.draws().first()
+        drowned.entity::swimAmount.forceSet(0.5f)
+        drowned.entity::oldSwimAmount.forceSet(0.5f)
+        val fading = drowned.draws().first()
+        val wave = sin(0.1f * drowned.state.age)
+        assertEquals(fading.part("right_leg").rotation!!.x, (still.part("right_leg").rotation?.x ?: 0.0f) + 0.5f * 0.55f * wave, 1.0E-5f)
+        assertEquals(fading.part("right_arm").rotation!!.x, EntityRenderLogic.rotlerp(0.5f, still.part("right_arm").rotation!!.x, -0.8f * PI.toFloat()) + 0.5f * 0.35f * wave, 0.05f)
+        assertNotEquals(fading.matrix, still.matrix)
+    }
+
+    fun `held items are drawn at the arm of the same frame`() {
+        val zombie = living(Zombie)
+        zombie.entity.equipment[EquipmentSlots.MAIN_HAND] = item("stick")
+        zombie.updateVisibility(EntityVisibilityLevels.VISIBLE)
+        zombie.draws()
+        val held = zombie.features.filterIsInstance<ItemFeature>().single { it.stack != null }
+        val drawn = ItemFeature::class.declaredMemberProperties.single { it.name == "matrix" }.apply { isAccessible = true }.get(held) as MMat4f
+        for (row in 0 until 4) for (column in 0 until 4) assertEquals(drawn[row, column], held.transform!![row, column], "[$row, $column]")
     }
 
     fun `giant keeps its arms raised while holding an item`() {
