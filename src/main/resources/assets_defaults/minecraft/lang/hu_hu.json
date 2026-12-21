@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Unicode-betűtípus használata mindig",
   "options.fov": "Látószög",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Alapértelmezett",
   "options.fovEffectScale": "Látószög-hatások",
   "options.fovEffectScale.tooltip": "Mennyire változtatják meg a sebesség és egyéb hatások a látószöget.",
   "options.framerate": "%1$s fps",

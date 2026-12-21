@@ -90,7 +90,7 @@ class ExperimentsScreen(guiRenderer: GUIRenderer, private val packs: CreationPac
     }
 
     override fun drawForeground(canvas: HudCanvas) {
-        centred(canvas, tr("selectWorld.experiments"), ScreenSpec.HeaderFooter(width, height).titleY)
+        stackTitle(canvas, tr("selectWorld.experiments"), ScreenSpec.HeaderFooter(width, height).titleY)
         val (top, left) = place(width, height)
         for ((index, line) in infoLines().withIndex()) canvas.text(line, left, top + index * ScreenSpec.FONT_HEIGHT)
         for ((index, pack) in features.withIndex()) {
@@ -143,7 +143,7 @@ class ExperimentalConfirmScreen(guiRenderer: GUIRenderer, enabled: List<String>,
 
     override fun drawForeground(canvas: HudCanvas) {
         val top = top(height)
-        centred(canvas, tr("selectWorld.experimental.title"), top)
+        stackTitle(canvas, tr("selectWorld.experimental.title"), top, GRID_WIDTH)
         centredLines(canvas, message(), top + ScreenSpec.FONT_HEIGHT + ROW_GAP)
     }
 
@@ -184,7 +184,7 @@ class ExperimentalDetailsScreen(guiRenderer: GUIRenderer, private val experiment
     }
 
     override fun drawForeground(canvas: HudCanvas) {
-        centred(canvas, tr("selectWorld.experimental.details.title"), ScreenSpec.HeaderFooter(width, height).titleY)
+        stackTitle(canvas, tr("selectWorld.experimental.details.title"), ScreenSpec.HeaderFooter(width, height).titleY)
         separators(canvas, ScreenSpec.HEADER, height - ScreenSpec.FOOTER)
     }
 

@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "항상 유니코드 글꼴 사용",
   "options.fov": "시야각",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "기본값",
   "options.fovEffectScale": "시야각 효과",
   "options.fovEffectScale.tooltip": "속도 및 기타 효과가 시야각을 얼마나 바꾸는지입니다.",
   "options.framerate": "%1$s fps",

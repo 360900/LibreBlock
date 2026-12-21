@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "ყოველთვის Unicode შრიფტის გამოყენება",
   "options.fov": "FOV",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "ნაგულისხმევი",
   "options.fovEffectScale": "FOV ეფექტები",
   "options.fovEffectScale.tooltip": "რამდენად ცვლის სიჩქარე და სხვა ეფექტები ხედვის კუთხეს.",
   "options.framerate": "%1$s კადრი/წმ",

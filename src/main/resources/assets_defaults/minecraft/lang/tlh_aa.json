@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "reH Unicode ghItlh Segh yIlo'",
   "options.fov": "FOV",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "motlh",
   "options.fovEffectScale": "FOV wanI'mey",
   "options.fovEffectScale.tooltip": "nom je latlh wanI'mey: FOV choH 'ar.",
   "options.framerate": "%1$s fps",

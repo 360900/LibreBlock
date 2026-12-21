@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Käytä aina Unicode-fonttia",
   "options.fov": "Näkökenttä",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Oletus",
   "options.fovEffectScale": "Näkökenttävaikutukset",
   "options.fovEffectScale.tooltip": "Kuinka paljon nopeus ja muut vaikutukset muuttavat näkökenttää.",
   "options.framerate": "%1$s fps",

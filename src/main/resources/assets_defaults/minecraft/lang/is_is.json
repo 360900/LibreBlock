@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Alltaf nota Unicode-leturgerð",
   "options.fov": "FOV",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Sjálfgefið",
   "options.fovEffectScale": "FOV-áhrif",
   "options.fovEffectScale.tooltip": "Hversu mikið hraði og önnur áhrif breyta sjónsviðinu.",
   "options.framerate": "%1$s fps",

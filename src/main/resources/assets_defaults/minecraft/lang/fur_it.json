@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Dopre simpri il caratar Unicode",
   "options.fov": "FOV",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Predefinît",
   "options.fovEffectScale": "Efets FOV",
   "options.fovEffectScale.tooltip": "Cuant che la veloçitât e altris efets a cambiin il cjamp visîf.",
   "options.framerate": "%1$s fps",

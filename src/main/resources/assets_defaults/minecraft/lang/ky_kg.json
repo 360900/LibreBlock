@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Дайыма Unicode шрифтин колдон",
   "options.fov": "FOV",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Демейки",
   "options.fovEffectScale": "FOV эффектилери",
   "options.fovEffectScale.tooltip": "Ылдамдык жана башка эффектилер көрүү талаасын канчалык өзгөртөрүн аныктайт.",
   "options.framerate": "%1$s fps",

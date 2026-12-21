@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Olwei yus Unicode font",
   "options.fov": "FOV",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Default",
   "options.fovEffectScale": "FOV efek",
   "options.fovEffectScale.tooltip": "Hau much spid un ada efek chenj fild de vy.",
   "options.framerate": "%1$s fps",

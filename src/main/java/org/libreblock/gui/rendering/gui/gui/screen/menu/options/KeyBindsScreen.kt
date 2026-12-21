@@ -302,7 +302,7 @@ class KeyBindsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), Escape
 
     override fun drawForeground(canvas: HudCanvas) {
         val title = tr("controls.keybinds.title")
-        canvas.text(title, ScreenSpec.centeredLeft(width / 2, canvas.width(title)), ScreenSpec.HeaderFooter(width, height).headerY(ScreenSpec.FONT_HEIGHT))
+        canvas.text(title, ScreenSpec.alignX(width, canvas.width(title)), ScreenSpec.HeaderFooter(width, height).headerY(ScreenSpec.FONT_HEIGHT))
         val top = listTop()
         val bottom = listBottom(height)
         val list = ScreenCanvas(guiRenderer, canvas.offset, canvas.consumer, canvas.options).clip(0, top, width, bottom - top)

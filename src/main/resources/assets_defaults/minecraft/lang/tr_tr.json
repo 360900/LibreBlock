@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Her Zaman Unicode Yazı Tipi Kullan",
   "options.fov": "Görüş Alanı",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Varsayılan",
   "options.fovEffectScale": "Görüş Alanı Efektleri",
   "options.fovEffectScale.tooltip": "Hız ve diğer efektlerin görüş alanını ne kadar değiştireceği.",
   "options.framerate": "%1$s fps",

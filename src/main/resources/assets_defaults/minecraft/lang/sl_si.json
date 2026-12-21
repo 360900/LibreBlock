@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Vedno uporabi pisavo Unicode",
   "options.fov": "Zorni kot",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Privzeto",
   "options.fovEffectScale": "Učinki zornega kota",
   "options.fovEffectScale.tooltip": "Koliko hitrost in drugi učinki spreminjajo zorni kot.",
   "options.framerate": "%1$s fps",

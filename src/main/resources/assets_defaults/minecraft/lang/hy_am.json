@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Միշտ օգտագործել Unicode տառատեսակ",
   "options.fov": "Տեսադաշտ",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Լռելյայն",
   "options.fovEffectScale": "Տեսադաշտի էֆեկտներ",
   "options.fovEffectScale.tooltip": "Որքան են արագությունը և այլ էֆեկտները փոխում տեսադաշտը։",
   "options.framerate": "%1$s fps",

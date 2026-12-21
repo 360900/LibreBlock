@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Anwen alltid Unicode-typsnitt",
   "options.fov": "FOV",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Standard",
   "options.fovEffectScale": "FOV-effekter",
   "options.fovEffectScale.tooltip": "Hur myttji fart og andra effekter ändrar synfältet.",
   "options.framerate": "%1$s fps",

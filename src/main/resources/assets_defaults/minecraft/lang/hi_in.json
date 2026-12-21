@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "हमेशा यूनिकोड फ़ॉन्ट इस्तेमाल करें",
   "options.fov": "FOV",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "डिफ़ॉल्ट",
   "options.fovEffectScale": "FOV प्रभाव",
   "options.fovEffectScale.tooltip": "गति और अन्य प्रभाव दृश्य क्षेत्र को कितना बदलते हैं।",
   "options.framerate": "%1$s fps",

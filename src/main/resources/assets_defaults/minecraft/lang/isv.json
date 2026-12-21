@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Vsegda koristati Unicode-šrift",
   "options.fov": "FOV",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Standardno",
   "options.fovEffectScale": "Efekty FOV",
   "options.fovEffectScale.tooltip": "Koliko brzina i druge efekty prěměnjajut vidno polje.",
   "options.framerate": "%1$s fps",

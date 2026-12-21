@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Visada naudoti Unicode šriftą",
   "options.fov": "FOV",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Numatytasis",
   "options.fovEffectScale": "FOV efektai",
   "options.fovEffectScale.tooltip": "Kiek greitis ir kiti efektai keičia matymo lauką.",
   "options.framerate": "%1$s fps",

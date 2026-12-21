@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Kõgõaigsõlt Unicode-kiri",
   "options.fov": "FOV",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Tavalinõ",
   "options.fovEffectScale": "FOV-efektiq",
   "options.fovEffectScale.tooltip": "Kui pall'o kibõhus ja tõõsõq efektiq vaateväljä muudvaq.",
   "options.framerate": "%1$s fps",

@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Har doim Unicode shriftidan foydalanish",
   "options.fov": "FOV",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Standart",
   "options.fovEffectScale": "FOV effektlari",
   "options.fovEffectScale.tooltip": "Tezlik va boshqa effektlar ko'rish maydonini qanchalik o'zgartiradi.",
   "options.framerate": "%1$s fps",

@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Әрқашан Unicode қаріпін пайдалану",
   "options.fov": "Көру аймағы",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Әдепкі",
   "options.fovEffectScale": "Көру аймағы әсерлері",
   "options.fovEffectScale.tooltip": "Жылдамдық пен басқа әсерлердің көру аймағын қаншалықты өзгертетіні.",
   "options.framerate": "%1$s fps",

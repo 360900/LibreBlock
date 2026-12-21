@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Totjorn utilizar una poliça Unicode",
   "options.fov": "Camp de vision",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Per defaut",
   "options.fovEffectScale": "Efèctes del camp de vision",
   "options.fovEffectScale.tooltip": "Quant la velocitat e d'autres efèctes cambian lo camp de vision.",
   "options.framerate": "%1$s fps",

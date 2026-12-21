@@ -45,6 +45,9 @@ class ScreenSpecTest {
     @Test
     fun `frame alignment truncates x and rounds y half up`() {
         assertEquals(59, ScreenSpec.alignX(427, 308))
+        assertEquals(189, ScreenSpec.alignX(480, 101))
+        assertEquals(162, ScreenSpec.stackX(427, 200, 101))
+        assertEquals(103, ScreenSpec.stackX(427, 200, 220))
         assertEquals(12, ScreenSpec.alignY(33, 9))
         assertEquals(7, ScreenSpec.alignY(33, 20))
         assertEquals(13, ScreenSpec.alignY(34, 9))

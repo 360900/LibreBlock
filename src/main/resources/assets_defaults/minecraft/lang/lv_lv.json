@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Vienmēr izmantot Unicode fontu",
   "options.fov": "Redzes lauks",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Noklusējums",
   "options.fovEffectScale": "Redzes lauka efekti",
   "options.fovEffectScale.tooltip": "Cik ļoti ātrums un citi efekti maina redzes lauku.",
   "options.framerate": "%1$s fps",

@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "常にUnicodeフォントを使用",
   "options.fov": "視野",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "既定",
   "options.fovEffectScale": "視野の効果",
   "options.fovEffectScale.tooltip": "移動速度などの効果が視野をどの程度変化させるか。",
   "options.framerate": "%1$s fps",

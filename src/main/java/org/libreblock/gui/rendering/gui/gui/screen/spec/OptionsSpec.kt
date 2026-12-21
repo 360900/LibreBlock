@@ -41,7 +41,7 @@ object OptionsSpec {
             private val ENGLISH = mapOf(
                 "options.generic_value" to "%s: %s", "options.percent_value" to "%s: %s%%", "options.pixel_value" to "%s: %spx", "options.on" to "On", "options.off" to "Off",
                 "options.gamma" to "Brightness", "options.gamma.min" to "Moody", "options.gamma.default" to "Default", "options.gamma.max" to "Bright",
-                "options.chunkFade.none" to "Off", "options.chunkFade.seconds" to "%1${'$'}s s", "options.fov" to "FOV", "options.multiplier" to "%1${'$'}sx",
+                "options.chunkFade.none" to "Off", "options.chunkFade.seconds" to "%1${'$'}s s", "options.fov" to "FOV", "options.fov.min" to "Default", "options.fov.max" to "110", "options.multiplier" to "%1${'$'}sx",
             )
             val ENGLISH_LABELS = Labels { key, data -> (ENGLISH[key] ?: key).format(*data) }
         }
@@ -70,8 +70,8 @@ object OptionsSpec {
     }
 
     fun fov(value: Int, labels: Labels = Labels.ENGLISH_LABELS) = generic(labels.tr("options.fov"), when (value) {
-        70 -> "Normal"
-        110 -> "Quake Pro"
+        70 -> labels.tr("options.fov.min")
+        110 -> labels.tr("options.fov.max")
         else -> value
     }, labels)
 

@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Toujours utiliser la police Unicode",
   "options.fov": "Qhamp de vision",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Par défaut",
   "options.fovEffectScale": "Effets du Qhamp de vision",
   "options.fovEffectScale.tooltip": "Combien la vitesse e les autres effets qhangent le qhamp de vision.",
   "options.framerate": "%1$s i/s",

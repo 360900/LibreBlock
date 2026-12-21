@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Geavat ain Unicode-fonta",
   "options.fov": "FOV",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Standárda",
   "options.fovEffectScale": "FOV-váikkuhusat",
   "options.fovEffectScale.tooltip": "Man olu leađus ja eará váikkuhusat rievddadit oidnoviidodaga.",
   "options.framerate": "%1$s fps",

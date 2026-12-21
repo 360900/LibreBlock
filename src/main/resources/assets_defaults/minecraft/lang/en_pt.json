@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Always Use Unicode Font",
   "options.fov": "FOV",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Default",
   "options.fovEffectScale": "FOV Effects",
   "options.fovEffectScale.tooltip": "How much speed and other effects widen yer view.",
   "options.framerate": "%1$s fps",

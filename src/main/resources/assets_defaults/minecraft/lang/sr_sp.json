@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Увек користи Unicode фонт",
   "options.fov": "Видно поље",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Подразумевано",
   "options.fovEffectScale": "Ефекти видног поља",
   "options.fovEffectScale.tooltip": "Колико брзина и други ефекти мењају видно поље.",
   "options.framerate": "%1$s fps",

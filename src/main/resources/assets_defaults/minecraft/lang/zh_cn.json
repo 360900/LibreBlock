@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "始终使用 Unicode 字体",
   "options.fov": "视野",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "默认",
   "options.fovEffectScale": "视野效果",
   "options.fovEffectScale.tooltip": "速度和其它效果对视野的改变程度。",
   "options.framerate": "%1$s fps",

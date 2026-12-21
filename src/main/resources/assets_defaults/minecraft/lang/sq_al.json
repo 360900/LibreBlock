@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Përdor gjithmonë fontin Unicode",
   "options.fov": "FOV",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Parazgjedhur",
   "options.fovEffectScale": "Efektet e FOV",
   "options.fovEffectScale.tooltip": "Sa e ndryshojnë shpejtësia dhe efektet e tjera fushën e shikimit.",
   "options.framerate": "%1$s fps",

@@ -39,18 +39,20 @@ class OptionsSpecTest {
 
     @Test
     fun `fov caption and multipliers come from the language`() {
-        val texts = mapOf("options.fov" to "Sichtfeld", "options.multiplier" to "×%1\$s")
+        val texts = mapOf("options.fov" to "Sichtfeld", "options.fov.min" to "Üblich", "options.fov.max" to "Weit", "options.multiplier" to "×%1\$s")
         val labels = OptionsSpec.Labels { key, data -> texts[key]?.format(*data) ?: OptionsSpec.Labels.ENGLISH_LABELS.tr(key, *data) }
         assertEquals("Sichtfeld: 90", OptionsSpec.fov(90, labels))
+        assertEquals("Sichtfeld: Üblich", OptionsSpec.fov(70, labels))
+        assertEquals("Sichtfeld: Weit", OptionsSpec.fov(110, labels))
         assertEquals("Notification Time: ×1.5", OptionsSpec.notificationTime("Notification Time", 1.5, labels))
         assertEquals("×4", OptionsSpec.anisotropic(2, labels))
     }
 
     @Test
     fun `option labels`() {
-        assertEquals("FOV: Normal", OptionsSpec.fov(70))
+        assertEquals("FOV: Default", OptionsSpec.fov(70))
         assertEquals("FOV: 90", OptionsSpec.fov(90))
-        assertEquals("FOV: Quake Pro", OptionsSpec.fov(110))
+        assertEquals("FOV: 110", OptionsSpec.fov(110))
         assertEquals("Render Distance: 12 Chunks", OptionsSpec.chunks("Render Distance", 12))
         assertEquals("Max Framerate: Unlimited", OptionsSpec.maxFramerate(260))
         assertEquals("Max Framerate: 120 FPS", OptionsSpec.maxFramerate(120))

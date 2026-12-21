@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Använd alltid Unicode-typsnitt",
   "options.fov": "Synfält",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Standard",
   "options.fovEffectScale": "Synfältseffekter",
   "options.fovEffectScale.tooltip": "Hur mycket hastighet och andra effekter ändrar synfältet.",
   "options.framerate": "%1$s fps",

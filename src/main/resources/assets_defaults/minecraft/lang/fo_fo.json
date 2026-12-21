@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Brúka altíð Unicode-skrift",
   "options.fov": "Sjónarhorn",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Standard",
   "options.fovEffectScale": "Ávirkan á sjónarhorn",
   "options.fovEffectScale.tooltip": "Hvussu nógv ferð og onnur effektir broyta sjónarhornið.",
   "options.framerate": "%1$s fps",

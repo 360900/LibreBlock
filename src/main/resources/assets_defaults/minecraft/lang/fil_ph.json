@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Laging Gumamit ng Unicode Font",
   "options.fov": "FOV",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Default",
   "options.fovEffectScale": "Mga Epekto sa FOV",
   "options.fovEffectScale.tooltip": "Gaano binabago ng bilis at iba pang epekto ang field of view.",
   "options.framerate": "%1$s fps",

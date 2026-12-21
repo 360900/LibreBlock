@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "ಯಾವಾಗಲೂ ಯುನಿಕೋಡ್ ಫಾಂಟ್ ಬಳಸಿ",
   "options.fov": "FOV",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "ಡೀಫಾಲ್ಟ್",
   "options.fovEffectScale": "FOV ಪರಿಣಾಮಗಳು",
   "options.fovEffectScale.tooltip": "ವೇಗ ಮತ್ತು ಇತರ ಪರಿಣಾಮಗಳು ನೋಟದ ಕ್ಷೇತ್ರವನ್ನು ಎಷ್ಟು ಬದಲಿಸುತ್ತವೆ.",
   "options.framerate": "%1$s fps",

@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Vždy používat písmo Unicode",
   "options.fov": "Zorné pole",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Výchozí",
   "options.fovEffectScale": "Efekty zorného pole",
   "options.fovEffectScale.tooltip": "Jak moc rychlost a další efekty mění zorné pole.",
   "options.framerate": "%1$s fps",

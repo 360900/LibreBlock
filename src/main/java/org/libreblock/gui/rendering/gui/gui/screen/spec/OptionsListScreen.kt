@@ -255,7 +255,7 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
 
     /** The title, then the list separators and scroll bar of ui/widgets statements 70 and 73. */
     override fun drawForeground(canvas: HudCanvas) {
-        canvas.text(title, ScreenSpec.centeredLeft(width / 2, canvas.width(title)), titleY)
+        canvas.text(title, ScreenSpec.alignX(width, canvas.width(title)), titleY)
         val top = ScreenSpec.HEADER
         val bottom = height - ScreenSpec.FOOTER
         val inWorld = context.session != null

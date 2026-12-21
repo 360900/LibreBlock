@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Illumë Tengwar Unicode",
   "options.fov": "FOV",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Tanca",
   "options.fovEffectScale": "Etcari FOV",
   "options.fovEffectScale.tooltip": "Manen lintë ar exi etcari vistë i cenë.",
   "options.framerate": "%1$s fps",

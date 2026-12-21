@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "همیشه از قلم یونیکد استفاده کن",
   "options.fov": "میدان دید",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "پیش‌فرض",
   "options.fovEffectScale": "اثرات میدان دید",
   "options.fovEffectScale.tooltip": "میزان تأثیر سرعت و اثرات دیگر بر میدان دید.",
   "options.framerate": "%1$s fps",

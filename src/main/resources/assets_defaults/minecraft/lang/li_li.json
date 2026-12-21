@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Altied Unicode-lettertype gebroeke",
   "options.fov": "Gezichsveld",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Standaard",
   "options.fovEffectScale": "Gezichsveldeffecte",
   "options.fovEffectScale.tooltip": "Hoestark snelheid en anger effecte 't gezichsveld verandere.",
   "options.framerate": "%1$s fps",

@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Ĉiam uzi Unikodan tiparon",
   "options.fov": "Vidkampo",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Defaŭlta",
   "options.fovEffectScale": "Efektoj de vidkampo",
   "options.fovEffectScale.tooltip": "Kiom rapido kaj aliaj efektoj ŝanĝas la vidkampon.",
   "options.framerate": "%1$s fps",

@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "o kepeken sitelen nimi Unicode lon tenpo ale",
   "options.fov": "suli lukin",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "nasin",
   "options.fovEffectScale": "pali pi suli lukin",
   "options.fovEffectScale.tooltip": "suli pi ante lukin tan tawa wawa en pali ante.",
   "options.framerate": "%1$s fps",

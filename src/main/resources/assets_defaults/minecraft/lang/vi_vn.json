@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Luôn dùng phông Unicode",
   "options.fov": "FOV",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Mặc định",
   "options.fovEffectScale": "Hiệu ứng FOV",
   "options.fovEffectScale.tooltip": "Mức độ tốc độ và các hiệu ứng khác thay đổi tầm nhìn.",
   "options.framerate": "%1$s fps",

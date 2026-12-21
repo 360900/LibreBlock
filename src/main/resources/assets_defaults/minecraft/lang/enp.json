@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Always Brook the Unicode Lettering",
   "options.fov": "Sight Field",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Wont",
   "options.fovEffectScale": "Sight Field Workings",
   "options.fovEffectScale.tooltip": "How much speed and other workings shift the field of sight.",
   "options.framerate": "%1$s fps",

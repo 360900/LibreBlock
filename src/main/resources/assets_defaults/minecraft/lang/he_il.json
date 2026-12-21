@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "השתמש תמיד בגופן Unicode",
   "options.fov": "שדה ראייה",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "ברירת מחדל",
   "options.fovEffectScale": "אפקטי שדה ראייה",
   "options.fovEffectScale.tooltip": "כמה מהירות ואפקטים אחרים משנים את שדה הראייה.",
   "options.framerate": "%1$s fps",

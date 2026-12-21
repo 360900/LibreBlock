@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Folosește mereu fontul Unicode",
   "options.fov": "Câmp vizual",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Implicit",
   "options.fovEffectScale": "Efecte câmp vizual",
   "options.fovEffectScale.tooltip": "Cât de mult modifică viteza și alte efecte câmpul vizual.",
   "options.framerate": "%1$s fps",

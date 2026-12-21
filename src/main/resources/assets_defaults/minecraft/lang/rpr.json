@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Всегда использовать шрифтъ Unicode",
   "options.fov": "Уголъ обзора",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "По умолчанію",
   "options.fovEffectScale": "Эффекты угла обзора",
   "options.fovEffectScale.tooltip": "Насколько скорость и другіе эффекты мѣняютъ уголъ обзора.",
   "options.framerate": "%1$s кадр/с",

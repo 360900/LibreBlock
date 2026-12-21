@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Defnyddio Ffont Unicode Bob Amser",
   "options.fov": "Maes Golwg",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Rhagosodiad",
   "options.fovEffectScale": "Effeithiau Maes Golwg",
   "options.fovEffectScale.tooltip": "Faint mae cyflymder ac effeithiau eraill yn newid y maes golwg.",
   "options.framerate": "%1$s fps",

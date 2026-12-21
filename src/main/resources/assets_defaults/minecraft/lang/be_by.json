@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Заўсёды выкарыстоўваць шрыфт Unicode",
   "options.fov": "Кут агляду",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Па змаўчанні",
   "options.fovEffectScale": "Эфекты кута агляду",
   "options.fovEffectScale.tooltip": "На колькі хуткасць і іншыя эфекты змяняюць кут агляду.",
   "options.framerate": "%1$s fps",

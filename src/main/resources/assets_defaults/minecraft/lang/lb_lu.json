@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Ëmmer Unicode-Schrëft benotzen",
   "options.fov": "Sëchtfeld",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Standard",
   "options.fovEffectScale": "Sëchtfeld-Effekter",
   "options.fovEffectScale.tooltip": "Wéi staark Schnellegkeet an aner Effekter d'Sëchtfeld änneren.",
   "options.framerate": "%1$s fps",

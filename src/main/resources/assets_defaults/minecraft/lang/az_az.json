@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Həmişə Unicode şriftindən istifadə et",
   "options.fov": "Görüş sahəsi",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Standart",
   "options.fovEffectScale": "Görüş sahəsi effektləri",
   "options.fovEffectScale.tooltip": "Sürətin və digər effektlərin görüş sahəsini nə qədər dəyişdiyi.",
   "options.framerate": "%1$s fps",

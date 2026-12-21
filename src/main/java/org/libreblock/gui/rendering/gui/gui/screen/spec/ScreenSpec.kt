@@ -22,6 +22,7 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -50,6 +51,12 @@ object ScreenSpec {
 
     /** Frame alignment on x (statement 2). */
     fun alignX(available: Int, child: Int, alignment: Float = 0.5f) = ((available - child) * alignment).toInt()
+
+    /** The left edge of a child centred in a vertical stack that is at least [stack] wide and itself centred. */
+    fun stackX(available: Int, stack: Int, child: Int): Int {
+        val width = max(stack, child)
+        return alignX(available, width) + alignX(width, child)
+    }
 
     /** Frame alignment on y, rounded half up (statement 2). */
     fun alignY(available: Int, child: Int, alignment: Float = 0.5f) = floor((available - child) * alignment + 0.5f).toInt()

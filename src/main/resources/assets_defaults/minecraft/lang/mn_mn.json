@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Үргэлж Unicode фонт ашиглах",
   "options.fov": "Харах өнцөг",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Өгөгдмөл",
   "options.fovEffectScale": "Харах өнцгийн эффект",
   "options.fovEffectScale.tooltip": "Хурд болон бусад эффект харах өнцгийг хэр их өөрчлөхийг тохируулна.",
   "options.framerate": "%1$s fps",

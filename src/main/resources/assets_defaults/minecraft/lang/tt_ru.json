@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Гел Unicode шрифт куллан",
   "options.fov": "Күрү кыры",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Килешү",
   "options.fovEffectScale": "Күрү кыры эффектлары",
   "options.fovEffectScale.tooltip": "Тизлек һәм башка эффектларның күрү кырын никадәр үзгәртүе.",
   "options.framerate": "%1$s fps",

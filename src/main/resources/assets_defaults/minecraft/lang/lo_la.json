@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "ໃຊ້ຟອນ Unicode ສະເໝີ",
   "options.fov": "FOV",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "ຄ່າເລີ່ມຕົ້ນ",
   "options.fovEffectScale": "ເອັບເຟັກ FOV",
   "options.fovEffectScale.tooltip": "ລະດັບທີ່ຄວາມໄວ ແລະ ເອັບເຟັກອື່ນໆປ່ຽນຂອບເຂດມຸມມອງ.",
   "options.framerate": "%1$s fps",

@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Uża Dejjem Font Unicode",
   "options.fov": "FOV",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Default",
   "options.fovEffectScale": "Effetti tal-FOV",
   "options.fovEffectScale.tooltip": "Kemm il-veloċità u effetti oħra jbiddlu l-kamp tal-vista.",
   "options.framerate": "%1$s fps",

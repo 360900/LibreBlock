@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Kasuta alati Unicode-fonti",
   "options.fov": "FOV",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Vaikeväärtus",
   "options.fovEffectScale": "FOV-efektid",
   "options.fovEffectScale.tooltip": "Kui palju kiirus ja muud efektid vaatevälja muudavad.",
   "options.framerate": "%1$s fps",

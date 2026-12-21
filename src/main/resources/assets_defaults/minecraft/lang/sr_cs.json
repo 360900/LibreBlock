@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Uvek koristi Unicode font",
   "options.fov": "Vidno polje",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Podrazumevano",
   "options.fovEffectScale": "Efekti vidnog polja",
   "options.fovEffectScale.tooltip": "Koliko brzina i drugi efekti menjaju vidno polje.",
   "options.framerate": "%1$s fps",

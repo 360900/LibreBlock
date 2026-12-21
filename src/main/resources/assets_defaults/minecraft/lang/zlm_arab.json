@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "سنتياسا ݢوناکن فون Unicode",
   "options.fov": "FOV",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "لالاي",
   "options.fovEffectScale": "کسان FOV",
   "options.fovEffectScale.tooltip": "سبراڤ بانياک کلاجوان دان کسان لاين مڠوبه ميدن ڤندڠن.",
   "options.framerate": "%1$s fps",

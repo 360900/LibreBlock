@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Toujours utiliser la police Unicode",
   "options.fov": "Champ de vision",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Par défaut",
   "options.fovEffectScale": "Effets sur le champ de vision",
   "options.fovEffectScale.tooltip": "Ampleur des changements de champ de vision causés par la vitesse et d'autres effets.",
   "options.framerate": "%1$s i/s",

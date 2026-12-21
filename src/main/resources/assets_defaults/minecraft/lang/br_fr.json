@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Implijout ar polis Unicode atav",
   "options.fov": "Maez ar gweled",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Dre ziouer",
   "options.fovEffectScale": "Efedoù ar maez gweled",
   "options.fovEffectScale.tooltip": "Pegement e cheñch an tizh hag efedoù all maez ar gweled.",
   "options.framerate": "%1$s fps",

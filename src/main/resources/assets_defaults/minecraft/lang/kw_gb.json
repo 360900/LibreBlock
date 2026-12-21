@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Devnydh Font Unicode Pub Prys",
   "options.fov": "FOV",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Defol",
   "options.fovEffectScale": "Effektow FOV",
   "options.fovEffectScale.tooltip": "Py gemmys an herr hag effektow erel a janj an FOV.",
   "options.framerate": "%1$s fps",

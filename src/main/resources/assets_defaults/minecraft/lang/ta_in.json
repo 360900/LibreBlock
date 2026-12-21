@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "எப்போதும் யூனிகோட் எழுத்துருவைப் பயன்படுத்து",
   "options.fov": "FOV",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "இயல்புநிலை",
   "options.fovEffectScale": "FOV விளைவுகள்",
   "options.fovEffectScale.tooltip": "வேகமும் பிற விளைவுகளும் பார்வைக் கோணத்தை எவ்வளவு மாற்றும்.",
   "options.framerate": "%1$s fps",

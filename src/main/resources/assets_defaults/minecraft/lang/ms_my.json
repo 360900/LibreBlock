@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Sentiasa Guna Fon Unicode",
   "options.fov": "FOV",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Lalai",
   "options.fovEffectScale": "Kesan FOV",
   "options.fovEffectScale.tooltip": "Tahap perubahan medan pandangan akibat kelajuan dan kesan lain.",
   "options.framerate": "%1$s fps",

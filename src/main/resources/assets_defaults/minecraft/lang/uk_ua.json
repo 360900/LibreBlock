@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Завжди використовувати шрифт Unicode",
   "options.fov": "Кут огляду",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "За замовчуванням",
   "options.fovEffectScale": "Ефекти кута огляду",
   "options.fovEffectScale.tooltip": "Наскільки швидкість та інші ефекти змінюють кут огляду.",
   "options.framerate": "%1$s кадр/с",

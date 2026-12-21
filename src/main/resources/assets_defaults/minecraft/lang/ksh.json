@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Immer Unicode-Schrift bruche",
   "options.fov": "Sichfeld",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Standard",
   "options.fovEffectScale": "Sichfeld-Effekte",
   "options.fovEffectScale.tooltip": "Wi stark Schnelligkeit un andere Effekte et Sichfeld verändere.",
   "options.framerate": "%1$s fps",

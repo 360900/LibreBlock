@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Sempre uzar Unicode-tiparo",
   "options.fov": "FOV",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Defalta",
   "options.fovEffectScale": "Efekti di FOV",
   "options.fovEffectScale.tooltip": "Quanta rapideso ed altri efekti chanjas la vid-agro.",
   "options.framerate": "%1$s fps",

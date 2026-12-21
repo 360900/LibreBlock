@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "E Hoʻohana Mau i ka Leka Unicode",
   "options.fov": "FOV",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Maʻamau",
   "options.fovEffectScale": "Nā Hopena FOV",
   "options.fovEffectScale.tooltip": "Ka nui o ka hoʻololi ʻana o ka māmā a me nā hopena ʻē aʻe i ke kahua ʻike.",
   "options.framerate": "%1$s fps",

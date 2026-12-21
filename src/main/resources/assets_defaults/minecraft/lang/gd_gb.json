@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Cleachd cruth-clò Unicode an-còmhnaidh",
   "options.fov": "FOV",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Bunaiteach",
   "options.fovEffectScale": "Buaidhean FOV",
   "options.fovEffectScale.tooltip": "Dè cho mòr 's a dh'atharraicheas astar is buaidhean eile an raon-seallaidh.",
   "options.framerate": "%1$s fps",

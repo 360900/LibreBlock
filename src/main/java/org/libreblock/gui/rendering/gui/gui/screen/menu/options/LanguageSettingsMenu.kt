@@ -108,7 +108,7 @@ class LanguageSettingsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
     override fun drawForeground(canvas: HudCanvas) {
         val title = tr("options.language.title")
         val stack = ScreenSpec.FONT_HEIGHT + STACK_SPACING + SEARCH_HEIGHT
-        canvas.text(title, ScreenSpec.centeredLeft(width / 2, canvas.width(title)), (ScreenRelayout.LANGUAGE_HEADER - stack) / 2)
+        canvas.text(title, ScreenSpec.stackX(width, SEARCH_WIDTH, canvas.width(title)), (ScreenRelayout.LANGUAGE_HEADER - stack) / 2)
         val warning = tr("options.languageAccuracyWarning")
         canvas.text(warning, ScreenSpec.centeredLeft(width / 2, canvas.width(warning)), footerTop(height), WARNING_COLOR)
     }

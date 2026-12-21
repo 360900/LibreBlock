@@ -135,7 +135,7 @@ class FlatWorldScreen(guiRenderer: GUIRenderer, settings: FlatSettings, val biom
     }
 
     override fun drawForeground(canvas: HudCanvas) {
-        centred(canvas, tr("createWorld.customize.flat.title"), ScreenSpec.HeaderFooter(width, height).titleY)
+        stackTitle(canvas, tr("createWorld.customize.flat.title"), ScreenSpec.HeaderFooter(width, height).titleY)
         separators(canvas, ScreenSpec.HEADER, ScreenSpec.HEADER + listHeight(height))
     }
 

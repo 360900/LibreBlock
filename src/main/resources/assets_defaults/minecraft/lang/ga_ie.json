@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Úsáid Cló Unicode i gcónaí",
   "options.fov": "FOV",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Réamhshocrú",
   "options.fovEffectScale": "Éifeachtaí FOV",
   "options.fovEffectScale.tooltip": "Cé mhéad a athraíonn luas agus éifeachtaí eile an réimse amhairc.",
   "options.framerate": "%1$s fps",

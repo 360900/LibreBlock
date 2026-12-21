@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "استخدام خط Unicode دائمًا",
   "options.fov": "مجال الرؤية",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "افتراضي",
   "options.fovEffectScale": "تأثيرات مجال الرؤية",
   "options.fovEffectScale.tooltip": "مقدار تغيير السرعة وتأثيرات أخرى لمجال الرؤية.",
   "options.framerate": "%1$s إطار/ث",

@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Selalu Gunakan Font Unicode",
   "options.fov": "FOV",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Bawaan",
   "options.fovEffectScale": "Efek FOV",
   "options.fovEffectScale.tooltip": "Seberapa besar kecepatan dan efek lain mengubah bidang pandang.",
   "options.framerate": "%1$s fps",

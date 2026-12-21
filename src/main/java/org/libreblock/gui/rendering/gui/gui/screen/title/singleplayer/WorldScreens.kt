@@ -49,6 +49,9 @@ abstract class WorldScreen(guiRenderer: GUIRenderer, background: Backgrounds = B
 
     fun centred(canvas: HudCanvas, text: ChatComponent, y: Int, color: Int = HudCanvas.WHITE) = canvas.text(text, ScreenSpec.centeredLeft(width / 2, canvas.width(text)), y, color)
 
+    /** A header title in a vertical stack at least [stack] wide. */
+    fun stackTitle(canvas: HudCanvas, title: ChatComponent, y: Int, stack: Int = 0) = canvas.text(title, ScreenSpec.stackX(width, stack, canvas.width(title)), y)
+
     fun centredLines(canvas: HudCanvas, lines: List<ChatComponent>, y: Int, color: Int = HudCanvas.WHITE) {
         for ((index, line) in lines.withIndex()) centred(canvas, line, y + index * ScreenSpec.FONT_HEIGHT, color)
     }

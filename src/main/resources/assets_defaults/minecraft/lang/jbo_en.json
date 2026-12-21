@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "lo nu ro roi pilno lo unikodi lerfu",
   "options.fov": "lo viska farna",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "lo jicmu",
   "options.fovEffectScale": "lo viska farna gasnu",
   "options.fovEffectScale.tooltip": "lo ni lo nu sutra .e lo drata gasnu cu galfi lo viska farna",
   "options.framerate": "%1$s fps",

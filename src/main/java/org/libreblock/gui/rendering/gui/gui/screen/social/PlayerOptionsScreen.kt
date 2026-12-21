@@ -124,7 +124,7 @@ class PlayerOptionsScreen(guiRenderer: GUIRenderer, private val entry: SocialLis
 
     override fun drawForeground(canvas: HudCanvas) {
         val title = text("gui.player_options.title")
-        canvas.text(title, ScreenSpec.centeredLeft(width / 2, canvas.width(title)), ScreenSpec.HeaderFooter(width, height, HEADER, FOOTER).titleY)
+        canvas.text(title, ScreenSpec.alignX(width, canvas.width(title)), ScreenSpec.HeaderFooter(width, height, HEADER, FOOTER).titleY)
         ScreenBackground.tile(canvas, LanguageSettingsMenu.HEADER_IN_WORLD, 0, HEADER - SEPARATOR_HEIGHT, width, SEPARATOR_HEIGHT, ScreenSpec.MENU_TILE, tileHeight = SEPARATOR_HEIGHT)
         ScreenBackground.tile(canvas, LanguageSettingsMenu.FOOTER_IN_WORLD, 0, height - FOOTER, width, SEPARATOR_HEIGHT, ScreenSpec.MENU_TILE, tileHeight = SEPARATOR_HEIGHT)
     }

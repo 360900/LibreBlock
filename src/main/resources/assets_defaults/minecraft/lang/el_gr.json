@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Πάντα γραμματοσειρά Unicode",
   "options.fov": "Οπτικό πεδίο",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Προεπιλογή",
   "options.fovEffectScale": "Εφέ οπτικού πεδίου",
   "options.fovEffectScale.tooltip": "Πόσο η ταχύτητα και άλλα εφέ αλλάζουν το οπτικό πεδίο.",
   "options.framerate": "%1$s fps",

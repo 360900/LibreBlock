@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "強制使用 Unicode 字型",
   "options.fov": "視角",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "預設",
   "options.fovEffectScale": "視角效果",
   "options.fovEffectScale.tooltip": "速度等差異效果對視角嘅影響程度。",
   "options.framerate": "%1$s fps",

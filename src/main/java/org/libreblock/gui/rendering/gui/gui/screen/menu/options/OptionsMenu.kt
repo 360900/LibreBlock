@@ -86,7 +86,7 @@ class OptionsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
 
     override fun drawForeground(canvas: HudCanvas) {
         val title = tr("options.title")
-        canvas.text(title, ScreenSpec.centeredLeft(width / 2, canvas.width(title)), OptionsSpec.optionsTitleY(height))
+        canvas.text(title, ScreenSpec.stackX(width, 2 * ScreenSpec.BUTTON_WIDTH + 8, canvas.width(title)), OptionsSpec.optionsTitleY(height))
     }
 
     companion object : GUIBuilder<LayoutedGUIElement<OptionsMenu>> {

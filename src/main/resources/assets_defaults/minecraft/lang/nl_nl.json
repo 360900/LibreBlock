@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Altijd Unicode-lettertype gebruiken",
   "options.fov": "Gezichtsveld",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Standaard",
   "options.fovEffectScale": "Gezichtsveldeffecten",
   "options.fovEffectScale.tooltip": "Hoeveel snelheid en andere effecten het gezichtsveld veranderen.",
   "options.framerate": "%1$s fps",

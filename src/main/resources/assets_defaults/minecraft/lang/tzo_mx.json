@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Spisil ora presa letra Unicode",
   "options.fov": "FOV",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Predeterminado",
   "options.fovEffectScale": "Efecto ta FOV",
   "options.fovEffectScale.tooltip": "Jay kʼusi xjal li campo ta vista ta rápidoe xchiʼuk ta yantike efecto.",
   "options.framerate": "%1$s fps",

@@ -81,7 +81,7 @@ class SingleBiomeScreen(guiRenderer: GUIRenderer, current: ResourceLocation, bio
     }
 
     override fun drawForeground(canvas: HudCanvas) {
-        centred(canvas, tr("createWorld.customize.buffet.title"), stackTop())
+        stackTitle(canvas, tr("createWorld.customize.buffet.title"), stackTop(), SEARCH_WIDTH)
         separators(canvas, HEADER, HEADER + listHeight(height))
     }
 

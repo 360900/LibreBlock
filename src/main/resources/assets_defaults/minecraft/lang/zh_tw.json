@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "一律使用 Unicode 字型",
   "options.fov": "FOV",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "預設",
   "options.fovEffectScale": "FOV 效果",
   "options.fovEffectScale.tooltip": "速度和其它效果對視野的影響程度。",
   "options.framerate": "%1$s fps",

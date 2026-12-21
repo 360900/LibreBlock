@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Куруук Unicode шрифт тутун",
   "options.fov": "FOV",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Сүрүн",
   "options.fovEffectScale": "FOV дьайыылара",
   "options.fovEffectScale.tooltip": "Түргэн уонна атын дьайыылар көстүү эйгэтин хайдах уларыталларын кээмэйэ.",
   "options.framerate": "%1$s fps",

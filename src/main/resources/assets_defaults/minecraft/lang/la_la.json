@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Semper typo Unicode utere",
   "options.fov": "Campus visus",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Praedefinitum",
   "options.fovEffectScale": "Effectus campi visus",
   "options.fovEffectScale.tooltip": "Quantum celeritas et alii effectus campum visus mutent.",
   "options.framerate": "%1$s fps",

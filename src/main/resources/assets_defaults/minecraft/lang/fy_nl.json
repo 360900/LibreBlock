@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Altyd Unicode-lettertype brûke",
   "options.fov": "FOV",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Standert",
   "options.fovEffectScale": "FOV-effekten",
   "options.fovEffectScale.tooltip": "Hoefolle't faasje en oare effekten it sichtfjild feroarje.",
   "options.framerate": "%1$s fps",

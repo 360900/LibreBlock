@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Usar siempre fuente Unicode",
   "options.fov": "Kampo de bista",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Predeterminado",
   "options.fovEffectScale": "Efektos de kampo de bista",
   "options.fovEffectScale.tooltip": "Kuánto kambian la rapides y otros efektos el kampo de bista.",
   "options.framerate": "%1$s fps",

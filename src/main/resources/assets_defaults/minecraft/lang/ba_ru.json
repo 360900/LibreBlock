@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Һәр ваҡыт Unicode шрифтын ҡулланыу",
   "options.fov": "Күреү мөйөшө",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Ғәҙәти",
   "options.fovEffectScale": "Күреү мөйөшө эффекттары",
   "options.fovEffectScale.tooltip": "Тиҙлек һәм башҡа эффекттар күреү мөйөшөн нисә кимәлдә үҙгәртә.",
   "options.framerate": "%1$s fps",

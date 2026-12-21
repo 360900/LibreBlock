@@ -117,6 +117,16 @@ class LanguageListTest {
         assertEquals(emptyList<String>(), stale, "regenerate en_ud with util/lang/translate.py en_ud")
     }
 
+    /** The slider shows these at 70 and 110. */
+    @Test
+    fun `bundled field of view names are not another angle`() {
+        val dir = Path.of(IntegratedAssets::class.java.classLoader.getResource("assets_defaults/minecraft/lang")!!.toURI())
+        val languages = Files.list(dir).use { files -> files.filter { it.extension == "json" && it.nameWithoutExtension != "en_ud" }.toList() }.associate { it.nameWithoutExtension to Jackson.MAPPER.readTree(it.toFile()) }
+        for ((key, angle) in listOf("options.fov.min" to 70, "options.fov.max" to 110)) {
+            assertEquals(emptyMap<String, Int>(), languages.mapValues { (_, texts) -> texts[key].asText().toIntOrNull() ?: angle }.filterValues { it != angle }, key)
+        }
+    }
+
     private companion object {
         val FLIP = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,!?'\"()[]{}<>&_;".zip("ɐqɔpǝɟᵷɥᴉɾʞꞁɯuodbɹsʇnʌʍxʎzⱯᗺƆᗡƎℲ⅁HIՐꞰꞀWNOԀῸᴚSⱵ∩ΛMX⅄Z0ƖᄅƐㄣϛ9ㄥ86˙'¡¿,„)(][}{><⅋‾;").associate { (from, to) -> from.code to to.toString() }
         val TOKEN = Regex("%(?:\\d+\\$)?[sd]|%%|\n")

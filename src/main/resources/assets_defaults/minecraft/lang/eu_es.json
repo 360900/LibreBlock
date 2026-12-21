@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Erabili beti Unicode letra-tipoa",
   "options.fov": "FOV",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Lehenetsia",
   "options.fovEffectScale": "FOV efektuak",
   "options.fovEffectScale.tooltip": "Zenbat aldatzen duten abiadurak eta beste efektuek ikus-eremua.",
   "options.framerate": "%1$s fps",

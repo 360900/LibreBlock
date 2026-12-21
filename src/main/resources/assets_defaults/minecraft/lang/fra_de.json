@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Immer Unicode-Schrift",
   "options.fov": "Sichtfeld",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Standard",
   "options.fovEffectScale": "Sichtfeld-Effekte",
   "options.fovEffectScale.tooltip": "Wie stark Tempo und andere Effekte des Sichtfeld ändern.",
   "options.framerate": "%1$s fps",

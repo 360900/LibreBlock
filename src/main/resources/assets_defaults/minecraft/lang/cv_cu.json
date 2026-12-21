@@ -6668,7 +6668,7 @@
   "options.forceUnicodeFont": "Яланах Unicode шрифтпа усӑ кур",
   "options.fov": "Курӑм уйӗ",
   "options.fov.max": "110",
-  "options.fov.min": "30",
+  "options.fov.min": "Стандарт",
   "options.fovEffectScale": "Курӑм уйӗн эффекчӗсем",
   "options.fovEffectScale.tooltip": "Хӑвӑртлӑх тата ытти эффектсем курӑм уйне миҫе улӑштараҫҫӗ.",
   "options.framerate": "%1$s fps",
