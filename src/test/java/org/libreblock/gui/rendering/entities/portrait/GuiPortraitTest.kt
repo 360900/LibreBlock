@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.entities.portrait
 
+import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
@@ -174,6 +175,37 @@ class GuiPortraitTest {
         assertTrue(texture.shaderId and ShaderTextureIds.FLAT != 0)
         assertEquals(RGBAColor(0xFF, 0xFF, 0xFF, 0xFF).rgba, calls[1][3])
         assertEquals(glint, (calls[1][4] as GUIVertexOptions).glint)
+    }
+
+    @Test
+    fun `split glinted quads interpolate their glint uv`() {
+        val calls = ArrayList<Pair<FloatArray, FloatArray>>()
+        val consumer = Proxy.newProxyInstance(GuiVertexConsumer::class.java.classLoader, arrayOf(GuiVertexConsumer::class.java)) { _, method, args ->
+            if (method.name.startsWith("addQuad") && args?.size == 6 && args[5] != null) {
+                calls += (args[0] as FloatArray).copyOf() to (args[5] as FloatArray).copyOf()
+            }
+            null
+        } as GuiVertexConsumer
+        val root = EntityPortrait.Quad(
+            floatArrayOf(0.0f, 0.0f, 0.0f, 4.0f, 0.0f, 0.0f, 4.0f, 4.0f, 0.0f, 0.0f, 4.0f, 0.0f),
+            PackedUVArray(), IDENTIFIED, -1,
+        )
+        val crossing = EntityPortrait.Quad(
+            floatArrayOf(1.0f, 1.0f, -1.0f, 3.0f, 1.0f, -1.0f, 3.0f, 3.0f, 1.0f, 1.0f, 3.0f, 1.0f),
+            PackedUVArray(), IDENTIFIED, -1,
+            glintUV = floatArrayOf(0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f),
+        )
+        GuiPortrait.draw(listOf(root, crossing), MMat4f().unsafe, 0, 0, 10, 10, Vec2f.EMPTY, 1.0f, consumer, null, depthTested = true)
+        assertTrue(calls.size > 1)
+        assertTrue(calls.any { (positions, _) -> (0 until 4).any { kotlin.math.abs(positions[it * 2 + 1] - 2.0f) < 1.0e-4f } })
+        for ((positions, glintUV) in calls) {
+            for (vertex in 0 until 4) {
+                val x = positions[vertex * 2]
+                val y = positions[vertex * 2 + 1]
+                assertEquals((x - 1.0f) / 2.0f, glintUV[vertex * 2], 1.0e-4f)
+                assertEquals((y - 1.0f) / 2.0f, glintUV[vertex * 2 + 1], 1.0e-4f)
+            }
+        }
     }
 
     private companion object {

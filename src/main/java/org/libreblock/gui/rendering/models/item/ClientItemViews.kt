@@ -92,6 +92,7 @@ open class EntityItemOwner(val entity: Entity) : ItemOwnerView {
         get() = when (entity) {
             is Avatar -> entity.mainArm
             is Mob -> if (entity.isLeftHanded) Arms.LEFT else Arms.RIGHT
+            is LivingEntity -> Arms.RIGHT
             else -> null
         }
     override val teamColor get() = livingEntity?.team?.formatting?.color?.rgb

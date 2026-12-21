@@ -13,7 +13,9 @@
 
 package org.libreblock.gui.rendering.models.item
 
+import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
 import org.libreblock.data.entities.entities.monster.Zombie
+import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.scoreboard.team.Team
 import org.libreblock.data.scoreboard.team.TeamFormatting
 import org.libreblock.data.text.TextComponent
@@ -23,7 +25,7 @@ import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.testng.Assert.assertEquals
 import org.testng.annotations.Test
 
-/** The team tint source reads any living owner's scoreboard team. */
+/** Item owner views read any living owner's scoreboard team and main arm. */
 @Test(groups = ["rendering"])
 class ItemOwnerTintTest {
     fun `team tint reads a non-player living owner`() {
@@ -34,5 +36,10 @@ class ItemOwnerTintTest {
         renderer.session.scoreboard.teams["gold"] = gold
         renderer.session.scoreboard.join(gold, zombie.uuid.toString())
         assertEquals(EntityItemOwner(zombie).teamColor, 0xFFAA00)
+    }
+
+    fun `main hand reads any living owner's default right arm`() {
+        val renderer = EntityRendererTestUtil.create()
+        assertEquals(Arms.RIGHT, EntityItemOwner(renderer.create(ArmorStand).entity).mainArm)
     }
 }

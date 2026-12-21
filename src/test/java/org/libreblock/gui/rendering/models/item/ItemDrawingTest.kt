@@ -14,7 +14,9 @@
 package org.libreblock.gui.rendering.models.item
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kutil.unsafe.UnsafeUtil
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -24,12 +26,15 @@ import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.registry.RegistryItem
+import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels
 import org.libreblock.gui.rendering.chunk.entities.model.CodeModelEmitter
+import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.models.block.element.FaceBaker
 import org.libreblock.gui.rendering.models.block.state.baked.BakedFace
 import org.libreblock.gui.rendering.models.item.ItemTestUtil.stack
 import org.libreblock.gui.rendering.models.raw.light.GUILights
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.tags.MinecraftTagTypes
@@ -300,5 +305,141 @@ class ItemDrawingTest {
         emitted.clear()
         ItemStackDrawer.clip(floatArrayOf(20.0f, 0.0f, 30.0f, 0.0f, 30.0f, 10.0f, 20.0f, 10.0f), uv, cell) { positions, uvs -> emitted += Pair(positions, uvs) }
         assertTrue(emitted.isEmpty())
+    }
+
+    private fun inside(positions: FloatArray, x: Float, y: Float): Boolean {
+        val p = floatArrayOf(positions[0], positions[1])
+        for ((b, c) in listOf(Pair(1, 2), Pair(2, 3))) {
+            val q = floatArrayOf(positions[b * 2], positions[b * 2 + 1])
+            val r = floatArrayOf(positions[c * 2], positions[c * 2 + 1])
+            val area = (q[1] - r[1]) * (p[0] - r[0]) + (r[0] - q[0]) * (p[1] - r[1])
+            if (kotlin.math.abs(area) < 1.0e-9f) continue
+            val l1 = ((q[1] - r[1]) * (x - r[0]) + (r[0] - q[0]) * (y - r[1])) / area
+            val l2 = ((r[1] - p[1]) * (x - r[0]) + (p[0] - r[0]) * (y - r[1])) / area
+            if (l1 > -1.0e-5f && l2 > -1.0e-5f && 1.0f - l1 - l2 > -1.0e-5f) return true
+        }
+        return false
+    }
+
+    private fun shaderTexture(): ShaderTexture =
+        java.lang.reflect.Proxy.newProxyInstance(ShaderTexture::class.java.classLoader, arrayOf(ShaderTexture::class.java)) { _, method, _ -> if (method.name == "getShaderId") 0x1000 else null } as ShaderTexture
+
+    private fun guiConsumer(onQuad: (FloatArray, FloatArray) -> Unit): GuiVertexConsumer =
+        java.lang.reflect.Proxy.newProxyInstance(GuiVertexConsumer::class.java.classLoader, arrayOf(GuiVertexConsumer::class.java)) { _, method, args ->
+            if (method.name.startsWith("addQuad") && args?.size == 6) onQuad(args[0] as FloatArray, args[1] as FloatArray)
+            null
+        } as GuiVertexConsumer
+
+    private fun renderContext(): RenderContext = UnsafeUtil.UNSAFE.allocateInstance(RenderContext::class.java) as RenderContext
+
+    @Test
+    fun `gui item faces are depth ordered across overlapping quads`() {
+        val texture = shaderTexture()
+        fun quad(x0: Float, x1: Float, y0: Float, y1: Float, z0: Float, z1: Float, uv: Float) = ItemQuad(
+            FloatArray(12) { floatArrayOf(x0, y1, z0, x1, y1, z1, x1, y0, z1, x0, y0, z0)[it] + 0.5f },
+            FloatArray(8) { uv },
+            Directions.SOUTH,
+            texture = texture,
+        )
+        val near = quad(-0.25f, 0.25f, -0.25f, 0.25f, -2.0f, 2.0f, 0.25f)
+        val far = quad(0.1f, 0.2f, -0.1f, 0.1f, 0.5f, 0.5f, 0.75f)
+        val state = ItemRenderState(DisplayContext.GUI).apply {
+            add(ItemRenderState.Layer(quads = listOf(near, far), guiLight = GUILights.FRONT))
+        }
+        val emitted = ArrayList<Pair<FloatArray, FloatArray>>()
+        val consumer = guiConsumer { positions, uv -> emitted += positions to uv }
+        ItemStackDrawer.gui(renderContext(), state, ItemTestUtil.stack("a"), Vec2f.EMPTY, Vec2f(16.0f), consumer, null)
+        val top = emitted.last { (positions, _) -> inside(positions, 10.4f, 8.0f) }
+        assertEquals(0.25f, PackedUVArray(top.second)[0].u, 1.0E-3f)
+    }
+
+    @Test
+    fun `gui item faces crossing a root plane are split`() {
+        val texture = shaderTexture()
+        fun quad(x0: Float, x1: Float, y0: Float, y1: Float, z0: Float, z1: Float) = ItemQuad(
+            FloatArray(12) { floatArrayOf(x0, y1, z0, x1, y1, z1, x1, y0, z1, x0, y0, z0)[it] },
+            FloatArray(8) { 0.5f },
+            Directions.SOUTH,
+            texture = texture,
+        )
+        val root = quad(0.25f, 0.75f, 0.25f, 0.75f, 0.0f, 0.0f)
+        val crossing = quad(0.4f, 0.6f, 0.4f, 0.6f, -0.0005f, 0.0005f)
+        val state = ItemRenderState(DisplayContext.GUI).apply {
+            add(ItemRenderState.Layer(quads = listOf(root, crossing), guiLight = GUILights.FRONT))
+        }
+        var count = 0
+        val consumer = guiConsumer { _, _ -> count++ }
+        ItemStackDrawer.gui(renderContext(), state, ItemTestUtil.stack("a"), Vec2f.EMPTY, Vec2f(16.0f), consumer, null)
+        assertEquals(5, count)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun guiOrderCache(): MutableMap<Any?, Any?> =
+        (ItemStackDrawer::class.java.getDeclaredField("guiOrder").apply { isAccessible = true }.get(ItemStackDrawer) as MutableMap<Any?, Any?>)
+
+    @Test
+    fun `a gui item pop animation reuses its depth order`() {
+        val texture = shaderTexture()
+        val quad = ItemQuad(
+            FloatArray(12) { floatArrayOf(-0.25f, 0.25f, 0.0f, 0.25f, 0.25f, 0.0f, 0.25f, -0.25f, 0.0f, -0.25f, -0.25f, 0.0f)[it] + 0.5f },
+            FloatArray(8) { 0.5f },
+            Directions.SOUTH,
+            texture = texture,
+        )
+        fun state() = ItemRenderState(DisplayContext.GUI).apply {
+            add(ItemRenderState.Layer(quads = listOf(quad), guiLight = GUILights.FRONT))
+        }
+        var emitted: FloatArray? = null
+        val consumer = guiConsumer { positions, _ -> emitted = positions.copyOf() }
+        val context = renderContext()
+        val stack = ItemTestUtil.stack("a")
+        val cache = guiOrderCache()
+        cache.clear()
+        val baseOffset = Vec2f(3.0f, 5.0f)
+        ItemStackDrawer.gui(context, state(), stack, baseOffset, Vec2f(16.0f), consumer, null)
+        val base = emitted!!
+        assertEquals(1, cache.size)
+        val cached = cache.values.single()
+        val unit = FloatArray(8) { i -> (base[i] - if (i % 2 == 0) baseOffset.x else baseOffset.y) / 16.0f }
+        for ((size, offset) in listOf(12.0f to Vec2f(2.0f, 3.0f), 8.0f to Vec2f(4.0f, 6.0f), 16.0f to baseOffset)) {
+            emitted = null
+            ItemStackDrawer.gui(context, state(), stack, offset, Vec2f(size), consumer, null)
+            assertEquals(1, cache.size)
+            assertTrue(cached === cache.values.single())
+            for (i in 0 until 8) {
+                val expected = (if (i % 2 == 0) offset.x else offset.y) + unit[i] * size
+                assertEquals(expected, emitted!![i], 1.0E-3f)
+            }
+        }
+    }
+
+    @Test
+    fun `a full chest keeps gui depth orders cached`() {
+        val texture = shaderTexture()
+        fun quad(index: Int) = ItemQuad(
+            FloatArray(12) { floatArrayOf(-0.25f, 0.25f, 0.0f, 0.25f, 0.25f, 0.0f, 0.25f, -0.25f, 0.0f, -0.25f, -0.25f, 0.0f)[it] + 0.5f },
+            FloatArray(8) { 0.05f + index * 0.001f },
+            Directions.SOUTH,
+            texture = texture,
+        )
+        val quads = List(90) { quad(it) }
+        fun state(index: Int) = ItemRenderState(DisplayContext.GUI).apply {
+            add(ItemRenderState.Layer(quads = listOf(quads[index]), guiLight = GUILights.FRONT))
+        }
+        val consumer = guiConsumer { _, _ -> }
+        val context = renderContext()
+        val stack = ItemTestUtil.stack("a")
+        val cache = guiOrderCache()
+        cache.clear()
+        for (index in quads.indices) {
+            ItemStackDrawer.gui(context, state(index), stack, Vec2f.EMPTY, Vec2f(16.0f), consumer, null)
+        }
+        assertEquals(quads.size, cache.size)
+        val cached = cache.values.toList()
+        for (index in quads.indices) {
+            ItemStackDrawer.gui(context, state(index), stack, Vec2f.EMPTY, Vec2f(16.0f), consumer, null)
+        }
+        assertEquals(quads.size, cache.size)
+        for (entry in cached) assertTrue(cache.values.any { it === entry })
     }
 }

@@ -26,9 +26,9 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions.Companion.glint
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.models.item.ItemStackDrawer
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.util.DepthOrder
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -41,7 +41,7 @@ object GuiPortrait {
     val LIGHT_0 = normalize(0.2f, -1.0f, 1.0f)
     val LIGHT_1 = normalize(-0.2f, -1.0f, 0.0f)
 
-    private class Projected(val positions: FloatArray, val depth: Float, val quad: EntityPortrait.Quad, val diffuse: Float, val z: FloatArray? = null, val uv: PackedUVArray = quad.uv)
+    private class Projected(val positions: FloatArray, val depth: Float, val quad: EntityPortrait.Quad, val diffuse: Float, val z: FloatArray? = null, val uv: PackedUVArray = quad.uv, val glintUV: FloatArray? = quad.glintUV)
 
     /**
      * inventory/containers follow rule: a model point p goes to centre + (s, s, −s) × (Rz(180°) × Rx([tilt] degrees) × p + (0, [t], 0)),
@@ -136,94 +136,46 @@ object GuiPortrait {
                 continue
             }
             val (color, added) = overlay(entry.quad.color, entry.diffuse, entry.quad.overlay)
-            ItemStackDrawer.clip(entry.positions, entry.uv, bounds) { positions, uv -> consumer.addQuad(positions, uv, entry.quad.texture, tint(color), glint) }
+            ItemStackDrawer.clip(entry.positions, entry.uv, entry.glintUV, bounds) { positions, uv, glintUV -> consumer.addQuad(positions, uv, entry.quad.texture, tint(color), glint, glintUV) }
             if (added == null) continue
             val mask = GuiBlend.ADD.texture(GuiBlend.flat(entry.quad.texture))
             ItemStackDrawer.clip(entry.positions, entry.uv, bounds) { positions, uv -> consumer.addQuad(positions, uv, mask, tint(added), options) }
         }
     }
 
-    /** A convex piece of [source]: points (x, y, z, u, v), x and y on screen, a larger z nearer. */
-    private class Piece(val points: List<FloatArray>, val source: Projected, val whole: Boolean = false)
-
     /** Back to front through a BSP tree of the faces, each face split on the planes before it, so overlapping and crossing faces draw as a depth test shows them. */
     private fun depthOrdered(entries: List<Projected>): ArrayList<Projected> {
-        val output = ArrayList<Projected>(entries.size)
-        fun visit(pieces: List<Piece>) {
-            if (pieces.isEmpty()) return
-            val root = pieces[0]
-            val plane = plane(root.points)
-            if (plane == null) {
-                emit(root, output)
-                return visit(pieces.subList(1, pieces.size))
-            }
-            val front = ArrayList<Piece>()
-            val back = ArrayList<Piece>()
-            val on = arrayListOf(root)
-            for (index in 1 until pieces.size) split(pieces[index], plane, front, back, on)
-            val (far, near) = if (plane[2] >= 0.0f) Pair(back, front) else Pair(front, back)
-            visit(far)
-            for (piece in on) emit(piece, output)
-            visit(near)
-        }
-        visit(entries.map { entry -> Piece(List(4) { floatArrayOf(entry.positions[it * 2], entry.positions[it * 2 + 1], entry.z!![it], entry.uv[it].u, entry.uv[it].v) }, entry, true) })
-        return output
-    }
-
-    /** The plane (nx, ny, nz, d) of [points] by Newell's method, null for a degenerate piece. */
-    private fun plane(points: List<FloatArray>): FloatArray? {
-        var x = 0.0f; var y = 0.0f; var z = 0.0f
-        for ((index, a) in points.withIndex()) {
-            val b = points[(index + 1) % points.size]
-            x += (a[1] - b[1]) * (a[2] + b[2])
-            y += (a[2] - b[2]) * (a[0] + b[0])
-            z += (a[0] - b[0]) * (a[1] + b[1])
-        }
-        val length = sqrt(x * x + y * y + z * z)
-        if (length < 1.0e-6f) return null
-        val c = points.fold(FloatArray(3)) { sum, point -> sum[0] += point[0]; sum[1] += point[1]; sum[2] += point[2]; sum }
-        val d = -(x * c[0] + y * c[1] + z * c[2]) / points.size / length
-        return floatArrayOf(x / length, y / length, z / length, d)
-    }
-
-    private fun split(piece: Piece, plane: FloatArray, front: MutableList<Piece>, back: MutableList<Piece>, on: MutableList<Piece>) {
-        val distances = piece.points.map { plane[0] * it[0] + plane[1] * it[1] + plane[2] * it[2] + plane[3] }
-        when {
-            distances.all { abs(it) <= EPSILON } -> on += piece
-            distances.all { it >= -EPSILON } -> front += piece
-            distances.all { it <= EPSILON } -> back += piece
-            else -> {
-                val inFront = ArrayList<FloatArray>()
-                val behind = ArrayList<FloatArray>()
-                for ((index, a) in piece.points.withIndex()) {
-                    val next = (index + 1) % piece.points.size
-                    val b = piece.points[next]
-                    val da = distances[index]
-                    val db = distances[next]
-                    if (da >= -EPSILON) inFront += a
-                    if (da <= EPSILON) behind += a
-                    if ((da > EPSILON && db < -EPSILON) || (da < -EPSILON && db > EPSILON)) {
-                        val t = da / (da - db)
-                        val point = FloatArray(5) { a[it] + t * (b[it] - a[it]) }
-                        inFront += point
-                        behind += point
-                    }
+        val pieces = DepthOrder.sort(entries.map { entry ->
+            val glint = entry.glintUV
+            DepthOrder.Piece(List(4) { vertex ->
+                floatArrayOf(
+                    entry.positions[vertex * 2],
+                    entry.positions[vertex * 2 + 1],
+                    entry.z!![vertex],
+                    entry.uv[vertex].u,
+                    entry.uv[vertex].v,
+                    glint?.get(vertex * 2) ?: 0.0f,
+                    glint?.get(vertex * 2 + 1) ?: 0.0f,
+                )
+            }, entry, true)
+        })
+        return ArrayList<Projected>(pieces.size).apply {
+            for (piece in pieces) {
+                if (piece.whole) {
+                    add(piece.source)
+                    continue
                 }
-                if (inFront.size >= 3) front += Piece(inFront, piece.source)
-                if (behind.size >= 3) back += Piece(behind, piece.source)
+                val points = piece.points
+                add(Projected(
+                    FloatArray(8) { points[it / 2][it % 2] },
+                    0.0f,
+                    piece.source.quad,
+                    piece.source.diffuse,
+                    FloatArray(4) { points[it][2] },
+                    PackedUVArray(FloatArray(4) { PackedUV.pack(points[it][3], points[it][4]) }),
+                    if (piece.source.glintUV == null) null else FloatArray(8) { points[it / 2][5 + it % 2] },
+                ))
             }
-        }
-    }
-
-    private fun emit(piece: Piece, output: MutableList<Projected>) {
-        if (piece.whole) {
-            output += piece.source
-            return
-        }
-        val points = piece.points
-        for (index in 1 until points.size - 1) {
-            val corners = arrayOf(points[0], points[index], points[index + 1], points[index + 1])
-            output += Projected(FloatArray(8) { corners[it / 2][it % 2] }, 0.0f, piece.source.quad, piece.source.diffuse, FloatArray(4) { corners[it][2] }, PackedUVArray(FloatArray(4) { PackedUV.pack(corners[it][3], corners[it][4]) }))
         }
     }
 
@@ -232,8 +184,6 @@ object GuiPortrait {
      * that glint (the GUI shader's `(fade × texel)²`), added to the colour below: the glint blending out = dst + src × src.
      */
     fun pass(texture: ShaderTexture): ShaderTexture = GuiBlend.ADD.texture(GuiBlend.flat(texture))
-
-    private const val EPSILON = 1.0e-4f
 
     private val WHITE = RGBAColor(0xFF, 0xFF, 0xFF, 0xFF)
 

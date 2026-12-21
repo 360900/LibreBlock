@@ -40,6 +40,7 @@ import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureSt
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.models.block.state.baked.Shades.Companion.shade
 import org.libreblock.gui.rendering.tint.TintUtil
+import org.libreblock.gui.rendering.util.DepthOrder
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.gui.rendering.util.mesh.uv.array.UnpackedUVArray
@@ -52,10 +53,69 @@ object ItemStackDrawer {
 
     private val IN_ORDER = intArrayOf(0, 1, 2, 3)
     private val REVERSED = intArrayOf(0, 3, 2, 1)
+    private const val GUI_ORDER_CACHE = 256
+    private const val GUI_SIDE_TOLERANCE = 1.0e-3f
 
-    private class Quad(val positions: FloatArray, val uv: PackedUVArray, val texture: ShaderTexture, val color: Int, val depth: Float, val glint: Int, val glintUV: FloatArray?, val overlay: Boolean, val own: Boolean)
+    private class Quad(val positions: FloatArray, val uv: PackedUVArray, val texture: ShaderTexture, val color: Int, val glint: Int, val glintUV: FloatArray?, val overlay: Boolean, val own: Boolean)
 
-    /** Rules 38 and 39: the layers in a [size] cell at [offset], lit by the item's gui light and drawn back to front. */
+    private interface GuiOrderId
+
+    /** Cached geometry snapshot, allocated once per miss; lookups compare against it without copying. */
+    private class GuiOrderKey(val data: FloatArray, val hash: Int) : GuiOrderId {
+        override fun hashCode() = hash
+        override fun equals(other: Any?) = other is GuiOrderLookup && other.hash == hash && other.matches(data)
+    }
+
+    /** The current quads as a transient lookup key: no per-quad float copies are made on a hit. */
+    private class GuiOrderLookup(val quads: List<Quad>) : GuiOrderId {
+        val hash: Int = run {
+            var hash = 1
+            for (quad in quads) {
+                for (value in quad.positions) hash = 31 * hash + value.hashCode()
+                for (vertex in 0 until 4) {
+                    hash = 31 * hash + quad.uv[vertex].u.hashCode()
+                    hash = 31 * hash + quad.uv[vertex].v.hashCode()
+                }
+                val glint = quad.glintUV
+                hash = 31 * hash + (if (glint == null) 0.0f else 1.0f).hashCode()
+                for (index in 0 until 8) hash = 31 * hash + (glint?.get(index) ?: 0.0f).hashCode()
+                hash = 31 * hash + (if (quad.overlay) 1.0f else 0.0f).hashCode()
+            }
+            hash
+        }
+        override fun hashCode() = hash
+        override fun equals(other: Any?) = other is GuiOrderKey && other.hash == hash && matches(other.data)
+        fun matches(data: FloatArray): Boolean {
+            if (data.size != quads.size * 30) return false
+            var index = 0
+            for (quad in quads) {
+                for (value in quad.positions) if (data[index++].hashCode() != value.hashCode()) return false
+                for (vertex in 0 until 4) {
+                    if (data[index++].hashCode() != quad.uv[vertex].u.hashCode()) return false
+                    if (data[index++].hashCode() != quad.uv[vertex].v.hashCode()) return false
+                }
+                val glint = quad.glintUV
+                if (data[index++].hashCode() != (if (glint == null) 0.0f else 1.0f).hashCode()) return false
+                for (i in 0 until 8) {
+                    if (data[index++].hashCode() != (glint?.get(i) ?: 0.0f).hashCode()) return false
+                }
+                if (data[index++].hashCode() != (if (quad.overlay) 1.0f else 0.0f).hashCode()) return false
+            }
+            return true
+        }
+    }
+
+    private class GuiPiece(val source: Int, val points: List<FloatArray>, val whole: Boolean)
+
+    /** Sorted GUI pieces by projected geometry in unit cell space, shared across slots and frames. */
+    private val guiOrder = object : LinkedHashMap<GuiOrderId, List<GuiPiece>>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<GuiOrderId, List<GuiPiece>>) = size > GUI_ORDER_CACHE
+    }
+
+    /**
+     * Layers in a GUI cell at [offset] and [size], lit by the item's gui light and drawn back to front. Geometry is ordered in unit cell space and scaled on
+     * emit, so the order is shared across cell sizes and offsets.
+     */
     fun gui(context: RenderContext, state: ItemRenderState, stack: ItemStack, offset: Vec2f, size: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val lights = ItemLighting.lights(state.guiLight)
         val quads = ArrayList<Quad>()
@@ -66,33 +126,85 @@ object ItemStackDrawer {
             val diffuse = ItemLighting.diffuse(normal, lights)
             val overlay = glint and Foil.OVERLAY != 0
             val color = if (overlay) tint else shade(tint, diffuse)
-            quads += Quad(positions, uv, texture, color, (positions[2] + positions[5] + positions[8] + positions[11]) / 4.0f, glint, glintUV, overlay, own)
+            quads += Quad(positions, uv, texture, color, glint, glintUV, overlay, own)
         }
-        quads.sortWith(compareBy<Quad> { it.overlay }.thenBy { it.depth })
-        val clip = !state.oversizedInGui || ItemDecorations.oversized(state.bounds(), 0, 0) == null
-        for (quad in quads) {
-            val projected = FloatArray(8)
-            for (vertex in 0 until 4) {
-                projected[vertex * 2] = offset.x + size.x * (0.5f + quad.positions[vertex * 3])
-                projected[vertex * 2 + 1] = offset.y + size.y * (0.5f - quad.positions[vertex * 3 + 1])
-            }
+        val clipped = !state.oversizedInGui || ItemDecorations.oversized(state.bounds(), 0, 0) == null
+        val bounds = floatArrayOf(offset.x, offset.y, offset.x + size.x, offset.y + size.y)
+        fun emit(quad: Quad, positions: FloatArray, uv: PackedUVArray, glintUV: FloatArray?) {
             val color = quad.color
             val tint = RGBAColor((color shr 16) and 0xFF, (color shr 8) and 0xFF, color and 0xFF, (color ushr 24) and 0xFF)
             val glint = options.glint(quad.glint)
             val texture = if (quad.overlay) GuiBlend.ADD.texture(GuiBlend.flat(quad.texture)) else if (quad.own) quad.texture else GuiBlend.Cutout(quad.texture)
-            fun emit(positions: FloatArray, uv: PackedUVArray, glintUV: FloatArray?) {
+            fun add(positions: FloatArray, uv: PackedUVArray, glintUV: FloatArray?) {
                 consumer.addQuad(positions, uv, texture, tint, glint, glintUV)
             }
-            if (!clip) emit(projected, quad.uv, quad.glintUV)
-            else clip(projected, quad.uv, quad.glintUV, floatArrayOf(offset.x, offset.y, offset.x + size.x, offset.y + size.y), ::emit)
+            if (!clipped) add(positions, uv, glintUV)
+            else clip(positions, uv, glintUV, bounds, ::add)
         }
+        val lookup = GuiOrderLookup(quads)
+        // Also called on RenderingThreadPool (GUI mesh building), not only the render thread.
+        val ordered = synchronized(guiOrder) {
+            guiOrder[lookup] ?: run {
+                val groups = arrayOf(ArrayList<DepthOrder.Piece<Int>>(), ArrayList<DepthOrder.Piece<Int>>())
+                for ((index, quad) in quads.withIndex()) {
+                    val glint = quad.glintUV
+                    val points = List(4) { vertex ->
+                        floatArrayOf(
+                            0.5f + quad.positions[vertex * 3],
+                            0.5f - quad.positions[vertex * 3 + 1],
+                            quad.positions[vertex * 3 + 2],
+                            quad.uv[vertex].u,
+                            quad.uv[vertex].v,
+                            glint?.get(vertex * 2) ?: 0.0f,
+                            glint?.get(vertex * 2 + 1) ?: 0.0f,
+                        )
+                    }
+                    groups[if (quad.overlay) 1 else 0] += DepthOrder.Piece(points, index, true)
+                }
+                val result = ArrayList<GuiPiece>(quads.size)
+                for (group in groups) for (piece in DepthOrder.sort(group, GUI_SIDE_TOLERANCE)) {
+                    result += GuiPiece(piece.source, piece.points, piece.whole)
+                }
+                guiOrder[guiKey(quads, lookup.hash)] = result
+                result
+            }
+        }
+        for (piece in ordered) {
+            val quad = quads[piece.source]
+            val points = piece.points
+            val positions = FloatArray(8) {
+                val vertex = it / 2
+                val point = points[vertex]
+                if (it % 2 == 0) point[0] * size.x + offset.x else point[1] * size.y + offset.y
+            }
+            val uv = if (piece.whole) quad.uv else PackedUVArray(FloatArray(4) { PackedUV.pack(points[it][3], points[it][4]) })
+            val glintUV = if (quad.glintUV == null) null else if (piece.whole) quad.glintUV else FloatArray(8) { points[it / 2][5 + it % 2] }
+            emit(quad, positions, uv, glintUV)
+        }
+    }
+
+    private fun guiKey(quads: List<Quad>, hash: Int): GuiOrderKey {
+        val data = FloatArray(quads.size * 30)
+        var index = 0
+        for (quad in quads) {
+            quad.positions.copyInto(data, index); index += 12
+            for (vertex in 0 until 4) {
+                data[index++] = quad.uv[vertex].u; data[index++] = quad.uv[vertex].v
+            }
+            val glint = quad.glintUV
+            data[index++] = if (glint == null) 0.0f else 1.0f
+            if (glint != null) glint.copyInto(data, index)
+            index += 8
+            data[index++] = if (quad.overlay) 1.0f else 0.0f
+        }
+        return GuiOrderKey(data, hash)
     }
 
     fun clip(positions: FloatArray, uv: PackedUVArray, bounds: FloatArray, emit: (FloatArray, PackedUVArray) -> Unit) =
         clip(positions, uv, null, bounds) { positions, uv, _ -> emit(positions, uv) }
 
     /** Rules 39 and 40: clips a projected quad to the item cell [bounds] (min x, min y, max x, max y), emitting the rest as quads. */
-    private fun clip(positions: FloatArray, uv: PackedUVArray, glintUV: FloatArray?, bounds: FloatArray, emit: (FloatArray, PackedUVArray, FloatArray?) -> Unit) {
+    fun clip(positions: FloatArray, uv: PackedUVArray, glintUV: FloatArray?, bounds: FloatArray, emit: (FloatArray, PackedUVArray, FloatArray?) -> Unit) {
         if ((0 until 4).all { positions[it * 2] in bounds[0]..bounds[2] && positions[it * 2 + 1] in bounds[1]..bounds[3] }) return emit(positions, uv, glintUV)
         val width = if (glintUV != null) 6 else 4
         var polygon = List(4) { floatArrayOf(positions[it * 2], positions[it * 2 + 1], uv[it].u, uv[it].v, glintUV?.get(it * 2) ?: 0.0f, glintUV?.get(it * 2 + 1) ?: 0.0f) }

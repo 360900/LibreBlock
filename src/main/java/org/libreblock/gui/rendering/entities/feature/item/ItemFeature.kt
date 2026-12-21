@@ -63,7 +63,6 @@ open class ItemFeature(
     val lift: Boolean = false,
 ) : MeshedFeature<Mesh>(renderer), OutlinedMeshFeature {
     private var matrix = MMat4f()
-    private var inRange = false
 
     /** When set, the light of the item instead of the entity light, such as a content light. */
     var light: LightLevel? = null
@@ -104,7 +103,6 @@ open class ItemFeature(
     override fun update(delta: Duration) {
         super.update(delta)
 
-        updateDistance()
         val state = updateState()
         if (this.mesh == null) {
             val stack = this.stack ?: return unload()
@@ -113,16 +111,8 @@ open class ItemFeature(
         updateMatrix()
     }
 
-    private fun updateDistance() {
-        val inRange = renderer.distance2 < MAX_DISTANCE * MAX_DISTANCE
-        if (inRange == this.inRange) return
-        unload = true
-        this.inRange = inRange
-    }
-
     protected open fun owner(): ItemOwnerView = EntityItemOwner(renderer.entity)
 
-    /** The model-layer gate applies even outside the mesh cache's range. */
     private fun updateState(): ItemRenderState? {
         val models = renderer.renderer.context.models.item.models
         val context = display?.let(DisplayContext::fromPosition) ?: DisplayContext.NONE
@@ -138,7 +128,6 @@ open class ItemFeature(
     }
 
     private fun createMesh(stack: ItemStack, resolved: ItemRenderState?) {
-        if (!inRange) return
         if (resolved != null) return createResolvedMesh(stack, resolved)
         val session = renderer.renderer.session
         val model = stack.item.getModel(session) ?: return
@@ -270,8 +259,6 @@ open class ItemFeature(
     }
 
     companion object {
-        private const val MAX_DISTANCE = 48.0
-
         /** A mesh with a translucent layer is sorted and blended; special models keep the translucent layer. */
         fun translucent(state: ItemRenderState) = state.layers.any { it.renderType == ItemLayerRenderType.TRANSLUCENT || it.special != null }
 

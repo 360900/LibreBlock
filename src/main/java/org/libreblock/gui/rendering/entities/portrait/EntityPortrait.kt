@@ -70,7 +70,7 @@ class EntityPortrait(private val entities: EntitiesRenderer, val entity: Entity)
      * A quad in the entity's own space (blocks, y up, origin at the feet); [normal] is set for single-sided lighting. A [pass] quad is the separate glint pass
      * of [glint] over the quad drawn before it at the same place, masked by its [texture].
      */
-    class Quad(val positions: FloatArray, val uv: PackedUVArray, val texture: ShaderTexture, val color: Int, val glint: Int = 0, val normal: Vec3f? = null, val overlay: Int = OverlayTexture.NO_OVERLAY, val pass: Boolean = false, val text: Text? = null)
+    class Quad(val positions: FloatArray, val uv: PackedUVArray, val texture: ShaderTexture, val color: Int, val glint: Int = 0, val normal: Vec3f? = null, val overlay: Int = OverlayTexture.NO_OVERLAY, val pass: Boolean = false, val text: Text? = null, val glintUV: FloatArray? = null)
 
     /** A name tag quad, unshaded; a [seeThrough] quad is drawn after every other quad, in order (other/gaps-14 statement 20.4). */
     enum class Text(val seeThrough: Boolean) { DEPTH_TESTED(false), SEE_THROUGH(true) }
@@ -237,7 +237,7 @@ class EntityPortrait(private val entities: EntitiesRenderer, val entity: Entity)
                 transformed[vertex * 3] = point.x; transformed[vertex * 3 + 1] = point.y; transformed[vertex * 3 + 2] = point.z
             }
             val glint = texture as? GlintTexture
-            quads += Quad(transformed, PackedUVArray(uv.raw.copyOf()), glint?.texture ?: texture, tint.argb, glint?.mode ?: 0)
+            quads += Quad(transformed, PackedUVArray(uv.raw.copyOf()), glint?.texture ?: texture, tint.argb, glint?.mode ?: 0, glintUV = glintUV)
         }
     }
 
