@@ -14,9 +14,9 @@
 package org.libreblock.gui.rendering.chunk.entities.model
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
+import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
-import de.bixilon.kutil.collections.primitive.ints.HeapIntList
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.time.DateUtil
 import org.libreblock.data.builtin.CorePackTable
@@ -68,7 +68,6 @@ import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureRenderData
 import org.libreblock.gui.rendering.textures.atlas.MissingTexture
 import org.libreblock.gui.rendering.tint.TintManager
 import org.libreblock.gui.rendering.util.mesh.Mesh
-import org.libreblock.gui.rendering.util.mesh.builder.quad.IndexUtil
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
@@ -402,29 +401,39 @@ class BlockEntityModelVectorTest {
         assertEquals(drawn, listOf(missing, missing, side, side))
     }
 
-    /** The winding is the one the skeletal mesh draws, which takes the first triangle from vertices 0, 3 and 2. */
-    fun `culled block entity models face outwards`() {
+    private fun assertCounterClockwise(positions: FloatArray, normal: Vec3f, label: String) {
+        fun point(vertex: Int) = Vec3f(positions[vertex * 3], positions[vertex * 3 + 1], positions[vertex * 3 + 2])
+        val a = point(1) - point(0)
+        val b = point(2) - point(0)
+        val x = a.y * b.z - a.z * b.y; val y = a.z * b.x - a.x * b.z; val z = a.x * b.y - a.y * b.x
+        assertTrue(x * normal.x + y * normal.y + z * normal.z > 0.0f, "$label: face is clockwise from outside")
+    }
+
+    fun `built cube faces are counter-clockwise from outside`() {
+        val cube = ModelCube(minecraft("test"), Vec2i(16, 16), Vec2i(0, 0), Vec3f(-8.0f), Vec3f(16.0f))
+        val model = BlockEntityModel(mapOf("cube" to ModelPart(cubes = listOf(cube))))
+        fun faces(element: SkeletalElement): List<SkeletalFace> = element.faces.values.toList() + element.children.values.flatMap { faces(it) }
+        val faces = SkeletalModelBuilder.build(model).elements.values.flatMap { faces(it) }
+
+        assertEquals(faces.size, 6)
+        for (face in faces) assertCounterClockwise(face.customPositions!!, face.customNormal!!, face.customNormal.toString())
+    }
+
+    /** Chests and banner patterns keep back-face culling with the models' own outward faces, not a flip. */
+    fun `chest and banner models keep back face culling`() {
         val loader = ModelLoader(EntityRendererTestUtil.createContext())
         BlockEntityModelRegistry.register(loader)
         val models = SkeletalLoader::class.java.getDeclaredField("custom").apply { isAccessible = true }.get(loader.skeletal) as Map<*, *>
         val chests = ChestTypes.entries.associate { BlockEntityModelRegistry.chest(BlockEntityRenderLogic.ChestMaterial.REGULAR, it) to BlockEntityRenderLogic.chestModel(it) }
         val flags = mapOf(BlockEntityModelRegistry.bannerFlag(false, "base") to BlockEntityModels.BANNER_FLAG_STANDING, BlockEntityModelRegistry.bannerFlag(true, "minecraft:creeper") to BlockEntityModels.BANNER_FLAG_WALL)
-        fun faces(element: SkeletalElement): List<SkeletalFace> = element.faces.values + element.children.values.flatMap { faces(it) }
-        fun vertices(face: SkeletalFace) = (0 until 4).mapTo(HashSet()) { face.customPositions!!.toList().subList(it * 3, it * 3 + 3) + face.customUvs!!.toList().subList(it * 2, it * 2 + 2) }
+        fun faces(element: SkeletalElement): List<SkeletalFace> = element.faces.values.toList() + element.children.values.flatMap { faces(it) }
         for ((name, definition) in chests + flags) {
             val faces = (models[name] as SkeletalModel).elements.values.flatMap { faces(it) }
             assertTrue(faces.isNotEmpty())
-            for (face in faces) {
-                val positions = face.customPositions!!
-                val index = HeapIntList().apply { IndexUtil.addTriangleQuad(this, 0, front = true, reverse = false) }.toArray()
-                fun point(vertex: Int) = Vec3f(positions[index[vertex] * 3], positions[index[vertex] * 3 + 1], positions[index[vertex] * 3 + 2])
-                val a = point(1) - point(0)
-                val b = point(2) - point(0)
-                val normal = Vec3f(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
-                assertTrue(normal.x * face.customNormal!!.x + normal.y * face.customNormal!!.y + normal.z * face.customNormal!!.z > 0.0f, name.toString())
-            }
             val plain = SkeletalModelBuilder.build(definition).elements.values.flatMap { faces(it) }
-            assertEquals(faces.map(::vertices), plain.map(::vertices))
+            assertEquals(faces.map { it.customPositions!!.toList() }, plain.map { it.customPositions!!.toList() }, name.toString())
+            assertEquals(faces.map { it.customUvs!!.toList() }, plain.map { it.customUvs!!.toList() }, name.toString())
+            for (face in faces) assertCounterClockwise(face.customPositions!!, face.customNormal!!, name.toString())
         }
     }
 

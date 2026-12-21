@@ -83,6 +83,7 @@ class BannerLightingTest {
         renderer.draw()
         val pattern = DefaultSettings.TRANSLUCENT.copy(depthMask = false)
         assertEquals(settings.map { it.blending }, listOf(false, false, true, true))
+        assertEquals(settings.map { it.faceCulling }, listOf(false, false, true, true))
         assertEquals(settings.takeLast(2), listOf(pattern, pattern))
         assertEquals(native.booleans["uPerFaceLight"], false)
         assertEquals(shader.perFaceLight, false)
@@ -90,5 +91,26 @@ class BannerLightingTest {
         entity.draw(LightLevel.MAX, ChatColors.WHITE.rgb())
         assertEquals(native.booleans["uPerFaceLight"], true)
         assertEquals(shader.perFaceLight, true)
+    }
+
+    fun `banner pattern culls back faces`() {
+        context::thread.forceSet(Thread.currentThread())
+        val baked = SkeletalLoader::class.java.getDeclaredField("baked").apply { isAccessible = true }.get(context.models.skeletal) as MutableMap<ResourceLocation, BakedSkeletalModel>
+        for (name in listOf(BlockEntityModelRegistry.bannerBody(false), BlockEntityModelRegistry.bannerFlagBase(false), BlockEntityModelRegistry.bannerFlag(false, "base"), BlockEntityModelRegistry.bannerFlag(false, "minecraft:creeper"))) baked[name] = model()
+        val banner = BannerBlockEntity(session, BlockPosition(0, 0, 25), session.registries.block[minecraft("white_banner")]!!.states.default)
+        banner.patterns += BannerBlockEntity.Layer("minecraft:creeper", DyeColors.RED)
+        val renderer = BannerBlockEntityRenderer(banner, context)
+        for (field in listOf("body", "flag", "baseLayer")) renderer.load(field)
+        val layers = BannerBlockEntityRenderer::class.java.getDeclaredMethod("layers").apply { isAccessible = true }.invoke(renderer) as List<*>
+        assertEquals(layers.size, 1)
+        for (layer in layers) {
+            val pass = layer!!.javaClass.getDeclaredField("pass").apply { isAccessible = true }.get(layer)
+            (pass.javaClass.getDeclaredField("instance").apply { isAccessible = true }.get(pass) as SkeletalInstance).load()
+        }
+        val settings = ArrayList<RenderSettings>()
+        val system = context.system as DummyRenderSystem
+        system.onDraw = { settings += system.settings }
+        renderer.draw()
+        assertEquals(settings.map { it.faceCulling }, listOf(false, false, true, true))
     }
 }

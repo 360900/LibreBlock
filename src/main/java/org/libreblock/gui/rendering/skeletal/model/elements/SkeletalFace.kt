@@ -30,7 +30,7 @@ import org.libreblock.gui.rendering.util.vec.vec3.Vec3fUtil.rotateAssign
 data class SkeletalFace(
     val uv: FaceUV? = null,
     val texture: ResourceLocation? = null,
-    /** Model pixels, relative to the element origin; already inflated and mirrored. */
+    /** Model pixels, relative to the element origin; already inflated, mirrored and counter-clockwise from outside. */
     val customPositions: FloatArray? = null,
     /** Normalized texture coordinates in vertex order. */
     val customUvs: FloatArray? = null,
@@ -63,14 +63,14 @@ data class SkeletalFace(
 
         val from = context.offset + (element.from - context.inflate) / BLOCK_SIZE
         val to = context.offset + (element.to + context.inflate) / BLOCK_SIZE
-        positions = CuboidUtil.positions(direction, from, to)
+        positions = reversed(CuboidUtil.positions(direction, from, to), Vec3f.LENGTH)
 
         val uv = this.uv ?: CuboidUtil.cubeUV(element.uv!!, element.from, element.to, direction)
 
-        uvData = FaceUV(
+        uvData = UnpackedUVArray(reversed(FaceUV(
             texture.texture.transformUV(Vec2f(uv.start.x, uv.end.y) / texture.properties.resolution),
             texture.texture.transformUV(Vec2f(uv.end.x, uv.start.y) / texture.properties.resolution),
-        ).toArray(direction, 0)
+        ).toArray(direction, 0).raw, Vec2f.LENGTH))
 
         val normal = MVec3f(direction.vectorf)
 
@@ -97,5 +97,8 @@ data class SkeletalFace(
 
     companion object {
         val DEFAULT = SkeletalFace()
+
+        /** The four vertices of [size] components each in the opposite winding, keeping the first. */
+        private fun reversed(vertices: FloatArray, size: Int) = FloatArray(vertices.size) { vertices[(4 - it / size) % 4 * size + it % size] }
     }
 }

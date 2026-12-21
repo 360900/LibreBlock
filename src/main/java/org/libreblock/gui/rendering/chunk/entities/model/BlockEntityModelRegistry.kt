@@ -92,7 +92,7 @@ object BlockEntityModelRegistry {
             for (type in ChestTypes.entries) {
                 if (material == BlockEntityRenderLogic.ChestMaterial.ENDER && type != ChestTypes.SINGLE) continue
                 val sprite = BlockEntityRenderLogic.chestSprite(material, type)
-                skeletal.register(chest(material, type), SkeletalModelBuilder.build(BlockEntityModels.retexture(BlockEntityRenderLogic.chestModel(type), sprite), culled = true))
+                skeletal.register(chest(material, type), SkeletalModelBuilder.build(BlockEntityModels.retexture(BlockEntityRenderLogic.chestModel(type), sprite)))
             }
         }
 
@@ -108,8 +108,8 @@ object BlockEntityModelRegistry {
         val bannerSprites = BANNER_PATTERNS.mapTo(linkedSetOf()) { BlockEntityRenderLogic.bannerPatternSprite(it) }
         loader.context.textures.atlases?.get(TextureAtlasType.BANNER_PATTERNS)?.sprites?.keys?.filterTo(bannerSprites) { it.path.startsWith("entity/banner/") }
         for (sprite in bannerSprites) {
-            skeletal.register(bannerFlag(false, sprite), SkeletalModelBuilder.build(BlockEntityModels.retexture(BlockEntityModels.BANNER_FLAG_STANDING, sprite), culled = true))
-            skeletal.register(bannerFlag(true, sprite), SkeletalModelBuilder.build(BlockEntityModels.retexture(BlockEntityModels.BANNER_FLAG_WALL, sprite), culled = true))
+            skeletal.register(bannerFlag(false, sprite), SkeletalModelBuilder.build(BlockEntityModels.retexture(BlockEntityModels.BANNER_FLAG_STANDING, sprite)))
+            skeletal.register(bannerFlag(true, sprite), SkeletalModelBuilder.build(BlockEntityModels.retexture(BlockEntityModels.BANNER_FLAG_WALL, sprite)))
         }
 
         skeletal.register(bell(), SkeletalModelBuilder.build(BlockEntityModels.BELL))

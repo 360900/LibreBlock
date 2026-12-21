@@ -24,4 +24,7 @@ import org.libreblock.gui.rendering.util.mesh.uv.array.UnpackedUVArray
 abstract class AbstractSkeletalMeshBuilder(context: RenderContext, struct: MeshStruct, estimate: Int) : QuadMeshBuilder(context, struct, estimate) {
 
     abstract fun addQuad(positions: FaceVertexData, uv: UnpackedUVArray, transform: Int, normal: Vec3f, texture: ShaderTexture, path: String)
+
+    /** Skeletal faces are built counter-clockwise as seen from outside, the front-face winding; the default block quad order is clockwise. */
+    override fun addIndexQuad() = addIndexQuad(front = false, reverse = true)
 }
