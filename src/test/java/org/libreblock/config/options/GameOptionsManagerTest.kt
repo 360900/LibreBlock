@@ -310,6 +310,45 @@ class GameOptionsManagerTest {
     }
 
     @Test
+    fun `startup keeps a newer options file until an explicit save`(@TempDir dir: Path) {
+        val home = RunConfiguration.home
+        val enabled = GameOptionsManager.enabled
+        val original = "version:6000\r\ngraphicsMode:0\r\nfov:0.5\r\nfutureOption:keep:this"
+        val file = dir.resolve(GameOptionsManager.FILE)
+        Files.writeString(file, original)
+        try {
+            RunConfiguration.home = dir
+            GameOptionsManager.enabled = true
+            val profiles = newProfiles()
+            GameOptionsManager.boot(profiles)
+            val options = GameOptionsManager.options
+            assertEquals(90f, profiles.rendering.camera.fov)
+            assertEquals(GameOptions.FANCY, options.graphicsPreset.value)
+            assertFalse(options.startedCleanly.value)
+            assertEquals(original, Files.readString(file))
+
+            GameOptionsManager.afterWindow()
+            assertTrue(options.load(listOf("version:${GameOptions.DATA_VERSION}")))
+            GameOptionsManager.finishStartup()
+            assertTrue(options.startedCleanly.value)
+            assertEquals(original, Files.readString(file))
+
+            profiles.rendering.camera.fov = 80f
+            assertEquals(80, options.fov.value)
+            assertEquals(original, Files.readString(file))
+
+            GameOptionsManager.save()
+            val saved = Files.readAllLines(file)
+            assertEquals(options.lines(), saved)
+            assertEquals("version:${GameOptions.DATA_VERSION}", saved.first())
+            assertTrue("fov:0.25" in saved)
+        } finally {
+            GameOptionsManager.enabled = enabled
+            RunConfiguration.home = home
+        }
+    }
+
+    @Test
     fun `a fresh startup recovers from a repaired options file`(@TempDir dir: Path) {
         val (first, firstStorages) = storageBackedProfiles(dir) { nondefaultProfiles(it) }
         val baseline = firstStorages.associate { it.name to it.read() }

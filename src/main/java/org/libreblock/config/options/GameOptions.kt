@@ -42,6 +42,8 @@ class GameOptions(
     internal var fileReadFailed = false
         private set
 
+    private var fileFromNewerVersion = false
+
     /** Called after any option changed through [GameOption.set]. */
     var onChange: (GameOption<*>) -> Unit = {}
 
@@ -226,7 +228,9 @@ class GameOptions(
     }
 
     /** Reads `options.txt` lines; returns false when loading aborts. */
-    fun load(lines: List<String>): Boolean {
+    fun load(lines: List<String>): Boolean = load(lines, fromDisk = false)
+
+    private fun load(lines: List<String>, fromDisk: Boolean): Boolean {
         val raw = LinkedHashMap<String, String>()
         for (line in lines) {
             val colon = line.indexOf(':')
@@ -236,8 +240,10 @@ class GameOptions(
             }
             raw[line.substring(0, colon)] = line.substring(colon + 1)
         }
+        val version = OptionsFixer.version(raw)
+        if (fromDisk) fileFromNewerVersion = version > DATA_VERSION
         try {
-            OptionsFixer.upgrade(raw, OptionsFixer.version(raw))
+            OptionsFixer.upgrade(raw, version)
         } catch (exception: Exception) {
             Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Failed to upgrade options: $exception" }
             return false
@@ -285,7 +291,9 @@ class GameOptions(
             return false
         }
         fileReadFailed = false
-        return lines == null || load(lines)
+        if (lines != null) return load(lines, fromDisk = true)
+        fileFromNewerVersion = false
+        return true
     }
 
     @Synchronized
@@ -295,12 +303,14 @@ class GameOptions(
         try {
             file.parent?.let { Files.createDirectories(it) }
             Files.writeString(file, lines().joinToString(separator = System.lineSeparator(), postfix = System.lineSeparator()), Charsets.UTF_8)
+            fileFromNewerVersion = false
         } catch (exception: Exception) {
             Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Failed to save options: $exception" }
         }
     }
 
     /** Clean-boot guard run right after loading at startup; returns the previous clean-startup flag. */
+    @Synchronized
     fun beginStartup(): Boolean {
         val clean = startedCleanly.value
         startedCleanly.value = false
@@ -308,13 +318,14 @@ class GameOptions(
             fullscreen.value = false
             fullscreenResolution.value = null
         }
-        save()
+        if (!fileFromNewerVersion) save()
         return clean
     }
 
+    @Synchronized
     fun finishStartup() {
         startedCleanly.value = true
-        save()
+        if (!fileFromNewerVersion) save()
     }
 
     companion object {
