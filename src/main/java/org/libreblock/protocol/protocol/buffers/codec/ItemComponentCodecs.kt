@@ -79,8 +79,7 @@ object ItemComponentCodecs {
     private fun nbtForm(form: (Any?, Registries?) -> Any?) = Codecs.of<Any?>({ ItemNbt.read(this).let { withSessionTags { form(it, registries) } } }, { ItemNbt.write(this, form(it, registries)) })
 
     private fun textList(max: Int? = null) = Codecs.of<List<Any?>>({
-        val count = readVarInt()
-        require(count >= 0) { "Negative list length" }
+        val count = readCount()
         if (max != null) require(count <= max) { "List too long: $count > $max" }
         List(count) { TEXT.read(this) }
     }, {

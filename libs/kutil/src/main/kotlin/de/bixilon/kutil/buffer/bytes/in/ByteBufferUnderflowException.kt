@@ -16,7 +16,7 @@ package de.bixilon.kutil.buffer.bytes.`in`
 import java.nio.BufferUnderflowException
 
 class ByteBufferUnderflowException(
-    val pointer: Int,
+    val pointer: Long,
     val size: Int,
 ) : BufferUnderflowException() {
     override val message: String = "Tried $pointer; size=$size"

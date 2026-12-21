@@ -65,6 +65,14 @@ open class InByteBuffer : de.bixilon.kutil.buffer.bytes.`in`.InByteBuffer {
         return LongArray(size) { readWideVarLong() }
     }
 
+    /** The element count of a list without an upper bound; every element takes at least one byte. */
+    fun readCount(): Int {
+        val count = readVarInt()
+        check(count >= 0) { "Negative element count: $count" }
+        require(count, 1)
+        return count
+    }
+
     override fun readString(length: Int): String {
         val string = String(readByteArray(length), StandardCharsets.UTF_8)
         check(string.length <= ProtocolDefinition.STRING_MAX_LENGTH) { "String max string length exceeded ${string.length} > ${ProtocolDefinition.STRING_MAX_LENGTH}" }

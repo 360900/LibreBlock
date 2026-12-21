@@ -31,6 +31,7 @@ class ArrayPalette<T>(
         val length = buffer.readVarInt()
         val size = if (length < 0) 0 else length
         if (maxSize != null && size > maxSize) throw IllegalArgumentException("Palette too long: $size > $maxSize")
+        buffer.require(size, 1)
         array = arrayOfNulls(size)
 
         for (i in 0 until size) {

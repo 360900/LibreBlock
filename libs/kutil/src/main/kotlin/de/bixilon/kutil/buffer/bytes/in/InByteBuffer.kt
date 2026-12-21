@@ -63,14 +63,14 @@ open class InByteBuffer(
     }
 
     fun require(count: Int, single: Int) {
-        val next = offset + (count * single) - data.offset
+        val next = offset - data.offset + count.toLong() * single
         if (next > data.size) throw ByteBufferUnderflowException(next, size)
     }
 
     fun readByte(): Byte {
         val position = (offset - data.offset)
         if (position >= size) {
-            throw ByteBufferUnderflowException(position, size)
+            throw ByteBufferUnderflowException(position.toLong(), size)
         }
         return data[offset++]
     }

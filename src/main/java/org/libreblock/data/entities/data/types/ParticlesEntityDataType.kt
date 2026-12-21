@@ -19,8 +19,6 @@ import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 object ParticlesEntityDataType : EntityDataType<List<ParticleData>> {
 
     override fun read(buffer: PlayInByteBuffer): List<ParticleData> {
-        val count = buffer.readVarInt()
-        require(count >= 0) { "Negative particle count $count" }
-        return List(count) { buffer.readParticleData() }
+        return List(buffer.readCount()) { buffer.readParticleData() }
     }
 }

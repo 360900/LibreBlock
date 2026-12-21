@@ -79,7 +79,7 @@ object Codecs {
     fun <T> optional(codec: NetworkCodec<T>) = of({ if (readBoolean()) codec.read(this) else null }, { writeBoolean(it != null); if (it != null) codec.write(this, it) })
 
     /** `Prefixed Array of X`. */
-    fun <T> list(codec: NetworkCodec<T>) = of({ List(readVarInt()) { codec.read(this) } }, { writeVarInt(it.size); it.forEach { value -> codec.write(this, value) } })
+    fun <T> list(codec: NetworkCodec<T>) = of({ List(readCount()) { codec.read(this) } }, { writeVarInt(it.size); it.forEach { value -> codec.write(this, value) } })
 
     /** Fixed-size `Array of X`. */
     fun <T> array(size: Int, codec: NetworkCodec<T>) = of({ List(size) { codec.read(this) } }, { check(it.size == size); it.forEach { value -> codec.write(this, value) } })

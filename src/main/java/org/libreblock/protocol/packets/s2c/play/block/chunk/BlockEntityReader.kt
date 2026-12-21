@@ -22,8 +22,7 @@ import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 object BlockEntityReader {
 
     fun read(buffer: PlayInByteBuffer): List<BlockEntityData> {
-        val count = buffer.readVarInt()
-        check(count >= 0) { "Negative block entity count: $count" }
+        val count = buffer.readCount()
         val entities = ArrayList<BlockEntityData>(count)
 
         for (i in 0 until count) {

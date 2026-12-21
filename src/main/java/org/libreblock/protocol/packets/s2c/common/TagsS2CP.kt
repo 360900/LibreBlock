@@ -46,9 +46,7 @@ class TagsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             val entries = linkedMapOf<ResourceLocation, IntArray>()
             for (index in 0 until count) {
                 val key = buffer.readResourceLocation()
-                val size = buffer.readVarInt()
-                require(size >= 0) { "Negative tag entry count: $size" }
-                entries[key] = IntArray(size) { buffer.readVarInt() }
+                entries[key] = IntArray(buffer.readCount()) { buffer.readVarInt() }
             }
             raw[identifier] = entries
         }

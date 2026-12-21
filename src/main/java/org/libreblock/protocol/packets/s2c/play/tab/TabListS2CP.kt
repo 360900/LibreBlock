@@ -35,7 +35,7 @@ class TabListS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     init {
         val actions = actions.actions()
-        this.updates = List(buffer.readVarInt()) {
+        this.updates = List(buffer.readCount()) {
             val uuid = buffer.readUUID()
             val entry = AdditionalDataUpdate()
             for (action in actions) action.read(buffer, entry)

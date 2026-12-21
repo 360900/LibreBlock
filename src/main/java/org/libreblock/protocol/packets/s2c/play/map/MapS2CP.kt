@@ -36,9 +36,7 @@ class MapS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     init {
         decorations = buffer.readOptional {
-            val count = buffer.readVarInt()
-            if (count < 0) throw IllegalArgumentException("Negative decoration count $count")
-            List(count) {
+            List(buffer.readCount()) {
                 val typeId = buffer.readVarInt()
                 val type = MapPinTypes.VALUES.getOrNull(typeId) ?: throw IllegalArgumentException("Unknown map decoration type $typeId")
                 val x = buffer.readByte()

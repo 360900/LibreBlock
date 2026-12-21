@@ -29,8 +29,7 @@ class ChunkBiomeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val data: List<ChunkBiomeData>
 
     init {
-        val count = buffer.readVarInt()
-        check(count >= 0) { "Negative chunk biome count: $count" }
+        val count = buffer.readCount()
         val data = ArrayList<ChunkBiomeData>(count)
         for (i in 0 until count) {
             val position = buffer.readLongChunkPosition()

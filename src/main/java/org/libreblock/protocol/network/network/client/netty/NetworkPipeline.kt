@@ -29,7 +29,6 @@ import io.netty.channel.socket.SocketChannel
 import io.netty.handler.timeout.ReadTimeoutHandler
 
 class NetworkPipeline(private val client: NettyClient) : ChannelInitializer<SocketChannel>() {
-    private val maxLength = if (client.session.version == null) ProtocolDefinition.STATUS_PROTOCOL_PACKET_MAX_SIZE else ProtocolDefinition.FRAME_MAX_SIZE
 
     override fun initChannel(channel: SocketChannel) {
         val pipeline = channel.pipeline()
@@ -37,11 +36,11 @@ class NetworkPipeline(private val client: NettyClient) : ChannelInitializer<Sock
         if (!client.connection.local) pipeline.addLast("timeout", ReadTimeoutHandler(ProtocolDefinition.SOCKET_TIMEOUT.inWholeSeconds.toInt()))
 
 
-        pipeline.addLast(LengthDecoder.NAME, LengthDecoder(maxLength) { (client.session as? PlaySession)?.debugSamples?.received?.addAndGet(it.toLong()) })
+        pipeline.addLast(LengthDecoder.NAME, LengthDecoder(ProtocolDefinition.FRAME_MAX_SIZE) { (client.session as? PlaySession)?.debugSamples?.received?.addAndGet(it.toLong()) })
         pipeline.addLast(PacketDecoder.NAME, PacketDecoder(client))
         pipeline.addLast(ClientPacketHandler.NAME, ClientPacketHandler(client.receiver))
 
-        pipeline.addLast(LengthEncoder.NAME, LengthEncoder(maxLength))
+        pipeline.addLast(LengthEncoder.NAME, LengthEncoder(ProtocolDefinition.FRAME_MAX_SIZE))
         pipeline.addLast(PacketEncoder.NAME, PacketEncoder(client))
 
         pipeline.addLast(InExceptionHandler.NAME, InExceptionHandler(client))

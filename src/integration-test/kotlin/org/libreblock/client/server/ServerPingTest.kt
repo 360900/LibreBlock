@@ -73,6 +73,22 @@ class ServerPingTest {
         }
     }
 
+    fun `reads a status reply above 64 KiB`() {
+        val description = "\u20ac".repeat(30000)
+        FakeStatusServer(online = 7, slots = 20, description = description).use { server ->
+            val session = StatusSession("127.0.0.1:${server.port}", Versions.AUTOMATIC)
+            try {
+                session.ping()
+                await { session.state == StatusSessionStates.PING_DONE || session.state == StatusSessionStates.ERROR }
+
+                assertEquals(StatusSessionStates.PING_DONE, session.state)
+                assertEquals(description, session.status?.motd?.message)
+            } finally {
+                session.terminate()
+            }
+        }
+    }
+
     fun `reports a refused connection`() {
         val socket = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
         val port = socket.localPort
@@ -332,6 +348,7 @@ class ServerPingTest {
         private val protocol: Int = 763,
         private val sample: String = "",
         private val version: String = "1.20.1",
+        private val description: String = "Test server",
     ) : AutoCloseable {
         private val socket = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
         val port get() = socket.localPort
@@ -349,7 +366,7 @@ class ServerPingTest {
                     input.readPacket() // handshake
                     input.readPacket() // status request
 
-                    val json = """{"version":{"name":"$version","protocol":$protocol},"players":{"max":$slots,"online":$online$sample},"description":{"text":"Test server"}}"""
+                    val json = """{"version":{"name":"$version","protocol":$protocol},"players":{"max":$slots,"online":$online$sample},"description":{"text":"$description"}}"""
                     val status = ByteArrayOutputStream()
                     writeVarInt(status, 0)
                     writeString(status, json)

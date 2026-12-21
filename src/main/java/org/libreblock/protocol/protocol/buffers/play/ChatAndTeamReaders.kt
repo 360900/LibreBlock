@@ -35,7 +35,7 @@ private fun PlayInByteBuffer.readChatParameter(): ChatParameter {
 
 private fun PlayInByteBuffer.readChatDecoration(): TypeProperties {
     val translationKey = readString()
-    val parameters = List(readVarInt()) { readChatParameter() }
+    val parameters = List(readCount()) { readChatParameter() }
     @Suppress("UNCHECKED_CAST")
     val style = readNBT() as? Map<String, Any> ?: emptyMap()
     return TypeProperties(translationKey, parameters, style)

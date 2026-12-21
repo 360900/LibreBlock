@@ -47,9 +47,7 @@ class CommandsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val rootNodeIndex: Int
 
     init {
-        val count = buffer.readVarInt()
-        check(count >= 0) { "Negative command node count: $count" }
-        nodes = List(count) { buffer.readCommandNode() }
+        nodes = List(buffer.readCount()) { buffer.readCommandNode() }
         rootNodeIndex = buffer.readVarInt()
         validateRedirects()
         validateChildren()

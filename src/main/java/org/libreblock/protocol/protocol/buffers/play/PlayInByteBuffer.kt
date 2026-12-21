@@ -171,7 +171,7 @@ class PlayInByteBuffer : InByteBuffer {
         return readVarInt()
     }
 
-    fun readEntityIdArray(length: Int = readVarInt()): IntArray {
+    fun readEntityIdArray(length: Int = readCount()): IntArray {
         val array = IntArray(length)
         for (i in array.indices) {
             array[i] = readEntityId()

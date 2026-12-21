@@ -80,8 +80,7 @@ class LightData(
         }
 
         private fun PlayInByteBuffer.readLightArrays(): List<ByteArray> {
-            val count = readVarInt()
-            check(count >= 0) { "Negative light array count: $count" }
+            val count = readCount()
             val arrays = ArrayList<ByteArray>(count)
             for (i in 0 until count) {
                 val length = readVarInt()
