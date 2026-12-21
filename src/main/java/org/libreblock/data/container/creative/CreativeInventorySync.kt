@@ -53,15 +53,14 @@ class CreativeInventorySync(val player: LocalPlayerEntity) {
         if (throttle > 0) throttle--
     }
 
-    /** Rule 50: sends every menu slot that differs from the last-broadcast copy. */
+    /** Updates the last-broadcast copy of every slot that differs from it, sending the slot while the screen is open. */
     fun broadcast() {
-        if (!attached) return
         val items = player.items.inventory.items
         for (slot in 0 until SLOTS) {
             val stack = items[slot]
             if (same(stack, last[slot])) continue
             last[slot] = stack
-            send(slot, stack)
+            if (attached) send(slot, stack)
         }
     }
 

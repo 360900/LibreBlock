@@ -155,9 +155,9 @@ class PauseMenu(guiRenderer: GUIRenderer, val showMenu: Boolean = true) : SpecSc
         }
 
         /**
-         * Leaves the world: a hosted world closes the connection, shows "Saving world", removes the guests (waiting for the host at most
-         * [SingleplayerManager.GUEST_REMOVAL_LIMIT]) and keeps showing it until its server has shut down, then a new "Saving world" for one
-         * more drawn frame, then the title screen, all off the render thread so frames keep being drawn; a server disconnects, to the title screen with [title].
+         * Leaves the world: a hosted world closes the connection, removes the guests on the render thread so no frame is drawn meanwhile
+         * (waiting for the host at most [SingleplayerManager.GUEST_REMOVAL_LIMIT]), then shows "Saving world" until its server has shut down,
+         * then a new "Saving world" for one more drawn frame, then the title screen; a server disconnects, to the title screen with [title].
          */
         fun leaveWorld(guiRenderer: GUIRenderer, title: Boolean = false) {
             val session = guiRenderer.context.session ?: return
@@ -172,8 +172,11 @@ class PauseMenu(guiRenderer: GUIRenderer, val showMenu: Boolean = true) : SpecSc
                         manager.detach()
                         val context = guiRenderer.context
                         Thread({
-                            client.suspendPlay { it.gui.push(WorldMessageScreen(it, ScreenText.tr(it.context, SAVING))) }
-                            manager.quit()
+                            client.suspendPlay {
+                                manager.departGuests()
+                                it.gui.push(WorldMessageScreen(it, ScreenText.tr(it.context, SAVING)))
+                            }
+                            manager.stop()
                             client.suspendPlay { it.gui.push(WorldMessageScreen(it, ScreenText.tr(it.context, SAVING))) }
                             // the screen's mesh is built in the frame after the push, so the title screen waits for two drawn frames
                             context.afterFrame += { context.afterFrame += { client.backToTitle() } }

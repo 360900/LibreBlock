@@ -506,11 +506,11 @@ class SingleplayerManager(
     }
 
     /**
-     * Save and Quit: removes every guest from the running server, then [stop]s it without removing them again. Reading the players
-     * and kicking them share one deadline [limit] from now and do not wait for this manager, so a host that does not answer, or a
-     * thread holding this manager, cannot delay the kick past it. Blocks until the server has stopped: never call it on the render thread.
+     * Save and Quit: removes every guest from the running server, so that the next [stop] does not remove them again. Reading the players and kicking
+     * them share one deadline [limit] from now and do not wait for this manager, so a host that does not answer, or a thread holding
+     * this manager, cannot delay the kick past it.
      */
-    fun quit(limit: Duration = GUEST_REMOVAL_LIMIT) {
+    fun departGuests(limit: Duration = GUEST_REMOVAL_LIMIT) {
         val deadline = TimeSource.Monotonic.markNow() + limit
         val departing = server
         departing?.management?.takeIf { it.client.isOpen }?.let { management ->
@@ -522,7 +522,6 @@ class SingleplayerManager(
             }
         }
         synchronized(this) { guestsRemoved = departing }
-        stop()
     }
 
     /** Unpublish: every other player is kicked with "Server closed", the broadcast stops and guests lose the level command access gave them. */

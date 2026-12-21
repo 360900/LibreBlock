@@ -135,8 +135,7 @@ class ConnectFlowTest {
         var session = createPlaySession()
         client.connect({ session }, starter = {})
         assertEquals(client.state, ClientStates.CONNECTING)
-        awaitFrames(context, 2)
-        assertSame(screen<ConnectScreen>(guiRenderer)?.session, session)
+        until("the session's connecting screen") { screen<ConnectScreen>(guiRenderer)?.session === session }
 
         session.state = PlaySessionStates.LOADING_ASSETS
         awaitFrames(context, 2)
@@ -181,8 +180,7 @@ class ConnectFlowTest {
         session = createPlaySession()
         client.retry()
         assertEquals(client.state, ClientStates.CONNECTING)
-        awaitFrames(context, 2)
-        assertNotNull(screen<ConnectScreen>(guiRenderer))
+        until("the retried session's connecting screen") { screen<ConnectScreen>(guiRenderer)?.session === session }
         screen<ConnectScreen>(guiRenderer)!!.cancel()
         awaitState(client, ClientStates.TITLE)
         assertNull(context.session)
@@ -732,7 +730,7 @@ class ConnectFlowTest {
         awaitScreen<DisconnectedScreen>(gui)
         val retry = menuButtonElements(screen<DisconnectedScreen>(gui)!!).first()
         client.connect({ throw ConnectException("second") })
-        awaitFrames(client.context, 2)
+        until("the second disconnect") { screen<DisconnectedScreen>(gui).let { it != null && it.reasonText.message == "second" } }
         val second = screen<DisconnectedScreen>(gui)!!
         retry.submit()
         awaitFrames(client.context, 2)
@@ -1299,7 +1297,7 @@ class ConnectFlowTest {
                 awaitPacks()
                 next
             }, starter = {})
-            assertSame(client.session, next)
+            until("the supplied session") { client.session === next }
             awaitScreen<ConnectScreen>(gui)
             PackService.run { PackService.abort() }
             awaitPacks()
@@ -1652,8 +1650,7 @@ class ConnectFlowTest {
             var next = createPlaySession()
             ServerConnector.connect(guiRenderer, server, starter = {}) { next }
             assertEquals(client.state, ClientStates.CONNECTING)
-            awaitFrames(context, 2)
-            assertSame(screen<ConnectScreen>(guiRenderer)?.session, next)
+            until("the session's connecting screen") { screen<ConnectScreen>(guiRenderer)?.session === next }
 
             next.state = PlaySessionStates.PLAYING
             awaitState(client, ClientStates.PLAYING)
@@ -1864,7 +1861,7 @@ class ConnectFlowTest {
             val guiRenderer = context.renderer[GUIRenderer]!!
 
             ServerConnector.connect(guiRenderer, server) { throw RuntimeException("boom") }
-            assertEquals(client.state, ClientStates.DISCONNECTED)
+            awaitState(client, ClientStates.DISCONNECTED)
             awaitFrames(context, 2)
             val disconnected = screen<DisconnectedScreen>(guiRenderer)
             assertNotNull(disconnected)
@@ -1873,6 +1870,36 @@ class ConnectFlowTest {
         } finally {
             client.stop()
         }
+    }
+
+    fun `the address is resolved off the calling thread behind a connecting screen that cancels it`() = withClient { client, gui ->
+        val resolving = CountDownLatch(1)
+        val resume = CountDownLatch(1)
+        val resolved = createPlaySession()
+        val caller = Thread.currentThread()
+        var thread: Thread? = null
+        client.connect({
+            thread = Thread.currentThread()
+            resolving.countDown()
+            check(resume.await(30, SECONDS))
+            resolved
+        }, starter = {})
+        try {
+            assertTrue(resolving.await(30, SECONDS))
+            assertNotSame(thread, caller)
+            awaitScreen<ConnectScreen>(gui)
+            awaitFrames(client.context, 2)
+            val connecting = screen<ConnectScreen>(gui)!!
+            assertNull(connecting.session)
+            assertEquals((connecting.status.text as ChatComponent).message, ScreenText.tr(client.context, "connect.connecting").message)
+            connecting.cancel()
+            awaitState(client, ClientStates.TITLE)
+        } finally {
+            resume.countDown()
+        }
+        until("the resolved session is discarded") { resolved.closed }
+        assertNull(client.session)
+        assertEquals(client.state, ClientStates.TITLE)
     }
 
     /** A join while the connecting screen shows is ignored, and a session handed to the ignored join is ended. */
@@ -1920,7 +1947,7 @@ class ConnectFlowTest {
         val context = client.context
 
         client.connect({ throw ConnectException("Connection refused") })
-        assertEquals(client.state, ClientStates.DISCONNECTED)
+        awaitState(client, ClientStates.DISCONNECTED)
         awaitFrames(context, 2)
         val disconnected = screen<DisconnectedScreen>(guiRenderer)
         assertNotNull(disconnected)
@@ -1944,6 +1971,7 @@ class ConnectFlowTest {
         val context = client.context
 
         client.connect({ throw ConnectException("Connection refused") }, quickPlay = true)
+        awaitScreen<DisconnectedScreen>(guiRenderer)
         awaitFrames(context, 2)
         var disconnected = screen<DisconnectedScreen>(guiRenderer)!!
         assertEquals(disconnected.titleText.message, ScreenText.tr(context, "quickplay.error.title").message)
@@ -1965,6 +1993,7 @@ class ConnectFlowTest {
         connection = NetworkConnection(ServerAddress("127.0.0.1", 25565), native = true)
         session::connection.forceSet(connection)
         client.connect({ session }, starter = {}, quickPlay = true)
+        until("the session") { client.session === session }
         connection.state = ProtocolStates.LOGIN
         session.events.fire(KickEvent(session, ChatComponent.of("Not whitelisted")))
         session.state = PlaySessionStates.KICKED

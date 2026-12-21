@@ -193,6 +193,8 @@ class CreativeInventorySyncTest {
         hotbars.set(0, listOf(session.registries.stack("stone")), session.registries)
         session.player.items.creative.loadHotbar(0, hotbars)
         assertEquals(session.sent(), listOf("39 00 24 01 01 00 00") + (0x25..0x2C).map { "39 00 %02X 00".format(it) })
+        session.sync.attach()
+        assertEquals(session.sent(), emptyList<String>())
     }
 
     fun `destroy with shift leaves the copy`() {

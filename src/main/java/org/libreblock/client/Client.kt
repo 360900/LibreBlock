@@ -289,12 +289,18 @@ class Client(
         conn.retry = { resolve(supplier, starter, quickPlay, serverList, fromList, conn) }
         conn.parent = fromList
         if (!begin(conn, after)) return
-        val session = try {
-            supplier()
-        } catch (error: Throwable) {
-            return fail(conn, error)
+        rendering.runOnRenderThread {
+            gui()?.let { conn.screen = ConnectScreen.open(it, null, onCancel = { cancel(conn, conn.session?.let { session -> session.server != null } ?: true) }) }
         }
-        connect(conn, session, starter)
+        DefaultThreadPool += ThreadPoolRunnable(forcePool = true) {
+            val session = try {
+                supplier()
+            } catch (error: Throwable) {
+                if (live(conn)) fail(conn, error)
+                return@ThreadPoolRunnable
+            }
+            connect(conn, session, starter)
+        }
     }
 
     fun connect(session: PlaySession, retry: (() -> Unit)? = null, starter: (PlaySession) -> Unit = { it.connect() }, quickPlay: Boolean = false, serverList: Boolean = false, fromList: Boolean = false) {

@@ -867,7 +867,7 @@ class SingleplayerManagerTest {
         WorldLock.acquire(store.directory(world)).close()
     }
 
-    fun `leaving a hosted world saves and stops it off the render thread, then returns to the title screen`() {
+    fun `leaving a hosted world draws nothing until the guests are removed, then saves and stops it, then returns to the title screen`() {
         val store = store(); val world = store.create(SingleplayerWorld(name = "Leave"))
         val signals = RpcSignals()
         val runtime = TestRuntime { fake("--management", signals.option, "--gate=$KICK,$STOP") }; val manager = manager(store, runtime)
@@ -901,18 +901,29 @@ class SingleplayerManagerTest {
                 }
                 record()
             }
-            context.rendering.runOnRenderThread { PauseMenu.leaveWorld(gui) }
+            val renderThread = CompletableFuture<Thread>()
+            context.rendering.runOnRenderThread {
+                renderThread.complete(Thread.currentThread())
+                PauseMenu.leaveWorld(gui)
+            }
 
-            // the host holds the kick: frames go on, showing "Saving world" with the connection closed
+            // the host holds the kick: the render thread waits for it, so with the connection closed, no frame is drawn and "Saving world" is not shown yet
             assertTrue(signals.await(KICK))
-            val shown = nextFrame()
-            assertTrue(shown is WorldMessageScreen && shown.text.message == ScreenText.tr(context, PauseMenu.SAVING).message)
+            val removing = { renderThread.get(30, TimeUnit.SECONDS).stackTrace.any { it.className == SingleplayerManager::class.java.name && it.methodName.startsWith("departGuests") } }
+            assertTrue(await { removing() })
+            val resumed = CompletableFuture<Any?>()
+            context.afterFrame += { resumed.complete(top()) }
+            assertFalse(top() is WorldMessageScreen)
             assertTrue(session.state.disconnected)
             assertEquals(0, signals.count(STOP))
+            assertTrue(removing())
+            assertFalse(resumed.isDone)
             signals.release(KICK)
 
-            // the host holds the stop: frames go on while the world is stopping
+            // the host holds the stop: frames go on, from the first one showing "Saving world" while the world is stopping
             assertTrue(signals.await(STOP))
+            val shown = resumed.get(30, TimeUnit.SECONDS)
+            assertTrue(shown is WorldMessageScreen && shown.text.message == ScreenText.tr(context, PauseMenu.SAVING).message)
             assertTrue(nextFrame() === shown)
             assertEquals(manager.state, SingleplayerState.STOPPING)
             signals.release(STOP)
@@ -946,7 +957,10 @@ class SingleplayerManagerTest {
             manager.start(world, "Player")
             val holder = thread(isDaemon = true) { synchronized(manager) { held.countDown(); release.await() } }
             assertTrue(held.await(10, TimeUnit.SECONDS))
-            val quitting = thread(isDaemon = true) { manager.quit() }
+            val quitting = thread(isDaemon = true) {
+                manager.departGuests()
+                manager.stop()
+            }
             assertTrue(signals.await(KICK))
             assertTrue(quitting.isAlive)
             release.countDown()
@@ -971,7 +985,10 @@ class SingleplayerManagerTest {
         try {
             manager.start(world, "Player")
             val started = TimeSource.Monotonic.markNow()
-            val quitting = thread(isDaemon = true) { manager.quit(4.seconds) }
+            val quitting = thread(isDaemon = true) {
+                manager.departGuests(4.seconds)
+                manager.stop()
+            }
             assertTrue(signals.await(PLAYERS))
             Thread.sleep(3000)
             signals.release(PLAYERS)
