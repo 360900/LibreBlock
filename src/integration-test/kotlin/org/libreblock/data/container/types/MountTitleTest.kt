@@ -31,6 +31,7 @@ import org.libreblock.data.scoreboard.team.TeamFormatting
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.events.click.CopyToClipboardClickEvent
 import org.libreblock.data.text.events.click.OpenURLClickEvent
 import org.libreblock.data.text.events.hover.EntityHoverEvent
 import org.libreblock.data.text.formatting.FormattingCodes
@@ -81,6 +82,18 @@ class MountTitleTest {
         assertTrue(FormattingCodes.BOLD in title.formatting)
         assertNull(title.clickEvent)
         assertEquals(name.clickEvent, click)
+    }
+
+    fun `the click events of translatable arguments stay`() {
+        val s = createSession()
+        fun click(value: String) = """{"action":"copy_to_clipboard","value":"$value"}"""
+        val json = """{"translate":"libreblock.test.mount","fallback":"%s by %s %s","clickEvent":${click("name")},"with":[{"text":"Lu","clickEvent":${click("argument")}},{"text":"Bo","bold":true},{"translate":"libreblock.test.inner","fallback":"(%s)","clickEvent":${click("outer")},"with":[{"text":"in","italic":true}]}],"extra":[{"text":"!","clickEvent":${click("sibling")}}]}"""
+        val name = ChatComponent.of(json, s.languageView, restricted = true)
+        val llama = Llama(s, s.type("llama"), EntityData(s), Vec3d.EMPTY, EntityRotation.EMPTY).named(name)
+        val parts = MountMenu.title(s, llama).texts()
+        assertEquals(parts.joinToString("") { it.message }, "Lu by Bo (in)!")
+        assertEquals(parts.map { (it.clickEvent as? CopyToClipboardClickEvent)?.text }, listOf("argument", null, null, null, "outer", "outer", "outer", null))
+        assertEquals(name.texts().map { (it.clickEvent as? CopyToClipboardClickEvent)?.text }, listOf("argument", "name", "name", "name", "outer", "outer", "outer", "sibling"))
     }
 
     fun `the team prefix suffix and colour`() {

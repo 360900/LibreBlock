@@ -18,7 +18,13 @@ import org.libreblock.data.world.chunk.chunk.ChunkData
 import org.libreblock.data.world.chunk.manager.ChunkManager
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugHUDElement
+import org.libreblock.local.LocalChunkManager
+import org.libreblock.local.generator.ChunkBuilder
+import org.libreblock.local.generator.ChunkGenerator
+import org.libreblock.local.generator.VoidGenerator
+import org.libreblock.local.storage.MemoryStorage
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.annotations.Test
 
 /** The F3 "Client Chunks" line of other/gaps-11 Part 4. */
@@ -97,5 +103,44 @@ class ClientChunksDebugTest {
         val chunks = chunks(10).apply { fill(-2..2) }
         chunks.clear()
         assertEquals(chunks.line(), "0 loaded (729 max)")
+    }
+
+    fun `local world keeps its chunks within the storage window`() {
+        val session = ChunkFormatTestUtil.session(small)
+        val d = session.profiles.block.viewDistance
+        val loaded = (2 * d + 1) * (2 * d + 1)
+        val width = 2 * (maxOf(2, d) + 3) + 1
+        val manager = LocalChunkManager(session, MemoryStorage(session), VoidGenerator)
+        manager.forceUpdate(ChunkPosition(0, 0))
+        assertEquals(session.world.chunks.line(), "$loaded loaded (${width * width} max)")
+        manager.forceUpdate(ChunkPosition(40, 0))
+        assertEquals(session.world.chunks.line(), "$loaded loaded (${width * width} max)")
+        assertEquals(session.world.chunks[ChunkPosition(40 + d, d)]?.position, ChunkPosition(40 + d, d))
+    }
+
+    fun `a move during the startup refresh keeps the destination chunks`() {
+        val session = ChunkFormatTestUtil.session(small)
+        val d = session.profiles.block.viewDistance
+        val width = 2 * (maxOf(2, d) + 3) + 1
+        val destination = ChunkPosition(40, 0)
+        lateinit var manager: LocalChunkManager
+        val move = Thread { manager.forceUpdate(destination) }
+        manager = LocalChunkManager(session, MemoryStorage(session), object : ChunkGenerator {
+            override fun generate(builder: ChunkBuilder) {
+                if (move.state != Thread.State.NEW) return
+                move.start()
+                move.join(500)
+            }
+        })
+        manager.forceUpdate(ChunkPosition(0, 0))
+        move.join(10_000)
+        assertFalse(move.isAlive)
+
+        assertEquals(session.world.chunks.center, destination)
+        assertEquals(session.world.chunks.line(), "${(2 * d + 1) * (2 * d + 1)} loaded (${width * width} max)")
+        for (x in -d..d) for (z in -d..d) {
+            val position = ChunkPosition(destination.x + x, destination.z + z)
+            assertEquals(session.world.chunks[position]?.position, position)
+        }
     }
 }

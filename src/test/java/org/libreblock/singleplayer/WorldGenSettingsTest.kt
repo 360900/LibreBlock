@@ -177,6 +177,25 @@ class WorldGenSettingsTest {
     }
 
     @Test
+    fun `only a missing DataPacks key defaults to the vanilla pack`() {
+        worldGen(mapOf("seed" to 1L, "dimensions" to vanilla))
+        level(mapOf("DataPacks" to mapOf("Enabled" to emptyList<String>(), "Disabled" to listOf("vanilla"))))
+        assertEquals(emptyList(), assertNotNull(WorldFiles.summary(null, "world", root, save, SymlinkAllowList.NONE)).dataPacks)
+        assertEquals(emptyList(), recreate().enabledPacks)
+        write(WorldFiles.LEVEL, mapOf("Data" to mapOf("version" to 19133, "DataVersion" to 5136, "LevelName" to "Gen", "GameType" to 0)))
+        assertEquals(listOf("vanilla"), assertNotNull(WorldFiles.summary(null, "world", root, save, SymlinkAllowList.NONE)).dataPacks)
+        assertEquals(listOf("vanilla"), recreate().enabledPacks)
+    }
+
+    @Test
+    fun `an enabled list holding no string defaults to the vanilla pack`() {
+        worldGen(mapOf("seed" to 1L, "dimensions" to vanilla))
+        level(mapOf("DataPacks" to mapOf("Enabled" to listOf(1, 2), "Disabled" to emptyList<String>())))
+        assertEquals(listOf("vanilla"), assertNotNull(WorldFiles.summary(null, "world", root, save, SymlinkAllowList.NONE)).dataPacks)
+        assertEquals(listOf("vanilla"), recreate().enabledPacks)
+    }
+
+    @Test
     fun `the open prompt judges the dimensions and data pack registries, not the enabled features`() {
         level(mapOf("enabled_features" to listOf("minecraft:vanilla", "minecraft:trade_rebalance"), "DataPacks" to mapOf("Enabled" to listOf("vanilla", "file/extra"), "Disabled" to emptyList<String>())))
         val summary = assertNotNull(WorldFiles.summary(null, "world", root, save, SymlinkAllowList.NONE))

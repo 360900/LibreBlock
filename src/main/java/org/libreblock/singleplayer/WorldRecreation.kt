@@ -119,7 +119,7 @@ data class WorldRecreation(
                 generateStructures = worldGen.generateStructures,
                 bonusChest = worldGen.bonusChest,
                 generator = worldGen.overworld?.get("generator") as? Map<*, *>,
-                enabledPacks = (packs?.get("Enabled") as? List<*>)?.filterIsInstance<String>()?.ifEmpty { null } ?: listOf("vanilla"),
+                enabledPacks = summary.dataPacks,
                 disabledPacks = (packs?.get("Disabled") as? List<*>).orEmpty().filterIsInstance<String>(),
                 customized = worldGen.legacyCustomOptions != null,
                 dimensions = worldGen.dimensions,

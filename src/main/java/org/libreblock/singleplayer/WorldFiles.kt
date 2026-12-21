@@ -253,9 +253,12 @@ object WorldFiles {
             hardcore = valid && hardcore!!.toInt() != 0,
             allowCommands = (data["allowCommands"] as? Number)?.let { it.toInt() != 0 } ?: (type == 1),
             experimental = WorldSummary.experimental(data["enabled_features"] as? List<*>),
-            dataPacks = ((data["DataPacks"] as? Map<*, *>)?.get("Enabled") as? List<*>)?.filterIsInstance<String>()?.ifEmpty { null } ?: listOf("vanilla"),
+            dataPacks = enabledPacks((data["DataPacks"] as? Map<*, *>)?.get("Enabled") as? List<*>),
         )
     }
+
+    /** An empty list stays empty; a missing list, or one holding no string, falls back to the vanilla pack. */
+    private fun enabledPacks(list: List<*>?): List<String> = list?.filterIsInstance<String>()?.takeIf { it.isNotEmpty() || list.isEmpty() } ?: listOf("vanilla")
 
     private val DIFFICULTIES = listOf("peaceful", "easy", "normal", "hard")
 

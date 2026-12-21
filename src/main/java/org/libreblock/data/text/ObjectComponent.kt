@@ -43,7 +43,7 @@ class ObjectComponent(
 
     override val plain: String get() = TextVisit.plainText(this)
 
-    override fun copy(): ChatComponent = ObjectComponent(sprite, fallbackText, color, formatting.copy(), font, clickEvent, hoverEvent, shadowColor, insertion, fallbackComponent)
+    override fun copy(): ChatComponent = ObjectComponent(sprite, fallbackText, color, formatting.copy(), font, clickEvent, hoverEvent, shadowColor, insertion, fallbackComponent).also { it.argument = argument }
 
     override fun trim(): ChatComponent? = this
 

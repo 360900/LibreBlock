@@ -160,8 +160,8 @@ object LegacyComponentReader {
     ) {
 
         fun component(text: Any, parent: TextComponent?, click: ClickEvent?): TextComponent {
-            val wrap = wrap ?: return TextComponent(text, color, formatting.copy(), parent?.font, click, parent?.hoverEvent, parent?.shadowColor, parent?.insertion)
-            return ResetPiece(text, color, formatting.copy(), parent?.font, click, parent?.hoverEvent, parent?.shadowColor, parent?.insertion, FormattingCodes.BOLD in wrap)
+            val wrap = wrap ?: return TextComponent(text, color, formatting.copy(), parent?.font, click, parent?.hoverEvent, parent?.shadowColor, parent?.insertion).also { it.argument = parent?.argument }
+            return ResetPiece(text, color, formatting.copy(), parent?.font, click, parent?.hoverEvent, parent?.shadowColor, parent?.insertion, FormattingCodes.BOLD in wrap).also { it.argument = parent?.argument }
         }
     }
 

@@ -51,6 +51,9 @@ open class TextComponent(
     /** Shares the budget slot of the piece right before it in the same parts list, as a later part of one source piece */
     var continuation = false
 
+    /** Set on a piece decoded inside an argument of a translatable text, null elsewhere. */
+    var argument: TranslationArgument? = null
+
     override val plain: String get() = (raw ?: message).take(TextVisit.MAX_PLAIN_LENGTH)
 
     override fun obfuscate(): TextComponent {
@@ -184,7 +187,7 @@ open class TextComponent(
     }
 
     override fun copy(): ChatComponent {
-        return copy(message = message, formatting = formatting.copy()).also { it.raw = raw; it.rawParent = rawParent; it.root = root }
+        return copy(message = message, formatting = formatting.copy()).also { it.raw = raw; it.rawParent = rawParent; it.root = root; it.argument = argument }
     }
 
     override fun hashCode(): Int {
@@ -213,11 +216,17 @@ open class TextComponent(
         if (message.isEmpty() && raw.isNullOrEmpty()) return null
         return this
     }
+
+    /** This style as the parent of a translatable argument: the argument inherits it, but only click events set inside the argument become its own. */
+    fun asArgumentParent(): TextComponent = (copy() as TextComponent).also { it.argument = TranslationArgument(argument?.clickEvent) }
 }
+
+/** Where a piece inside a translatable argument came from: [clickEvent] is the one set inside the argument, not one inherited from the text around it. */
+class TranslationArgument(val clickEvent: ClickEvent?)
 
 /** Explicit empty primitive argument piece: emits one empty piece and consumes visit budget. */
 class EmptyPiece(color: RGBAColor? = null, formatting: BitEnumSet<FormattingCodes> = FormattingCodes.set(), font: ResourceLocation? = null, clickEvent: ClickEvent? = null, hoverEvent: HoverEvent? = null, shadowColor: Int? = null, insertion: String? = null) : TextComponent("", color, formatting, font, clickEvent, hoverEvent, shadowColor, insertion) {
-    override fun copy(): ChatComponent = EmptyPiece(color, formatting.copy(), font, clickEvent, hoverEvent, shadowColor, insertion)
+    override fun copy(): ChatComponent = EmptyPiece(color, formatting.copy(), font, clickEvent, hoverEvent, shadowColor, insertion).also { it.argument = argument }
     override fun trim(): ChatComponent? = this
-    companion object { fun of(parent: TextComponent?): EmptyPiece = EmptyPiece(parent?.color, parent?.formatting?.copy() ?: FormattingCodes.set(), parent?.font, parent?.clickEvent, parent?.hoverEvent, parent?.shadowColor, parent?.insertion) }
+    companion object { fun of(parent: TextComponent?): EmptyPiece = EmptyPiece(parent?.color, parent?.formatting?.copy() ?: FormattingCodes.set(), parent?.font, parent?.clickEvent, parent?.hoverEvent, parent?.shadowColor, parent?.insertion).also { it.argument = parent?.argument } }
 }

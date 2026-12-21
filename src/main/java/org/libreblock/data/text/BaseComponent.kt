@@ -72,7 +72,7 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
             "selector" -> this += ChatComponent.plain(json["selector"].toString(), style, restricted)
             "object" -> objectSprite(json)?.let { sprite ->
                 val fallback = json["fallback"]?.let { ChatComponent.ofTree(it, translator, null, restricted) }
-                this += ObjectComponent(sprite, fallback?.message ?: sprite.fallback, style.color, style.formatting, null, style.clickEvent, style.hoverEvent, style.shadowColor, style.insertion, fallback)
+                this += ObjectComponent(sprite, fallback?.message ?: sprite.fallback, style.color, style.formatting, null, style.clickEvent, style.hoverEvent, style.shadowColor, style.insertion, fallback).also { it.argument = style.argument }
             }
         }
         if (dynamic == null) extras().forEach { this += it }
@@ -308,15 +308,16 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
                 if (code == FormattingCodes.RESET) continue
                 json[code.json]?.toBoolean()?.let { formatting[code] = it }
             }
+            val click = json["click_event", "clickEvent"]?.toJsonObject()?.let { ClickEvents.build(it, restricted) }
             return TextComponent(
                 color = json["color"]?.nullCast<String>()?.toColor() ?: parent?.color,
                 formatting = formatting,
                 font = json["font"]?.toResourceLocation() ?: parent?.font,
-                clickEvent = json["click_event", "clickEvent"]?.toJsonObject()?.let { ClickEvents.build(it, restricted) } ?: parent?.clickEvent,
+                clickEvent = click ?: parent?.clickEvent,
                 hoverEvent = json["hover_event", "hoverEvent"]?.toJsonObject()?.let { HoverEvents.build(it, restricted, translator) } ?: parent?.hoverEvent,
                 shadowColor = json["shadow_color"]?.let { runCatching { TextComponentDecoder.shadowColor(it) }.getOrNull() } ?: parent?.shadowColor,
                 insertion = json["insertion"]?.nullCast<String>() ?: parent?.insertion,
-            )
+            ).also { style -> style.argument = parent?.argument?.let { TranslationArgument(click ?: it.clickEvent) } }
         }
 
         private fun arguments(raw: Any, translator: Translator?, restricted: Boolean): Array<Any?> {
@@ -324,8 +325,8 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
             return Array(list.size) {
                 when (val argument = list[it].let { node -> if (node is Map<*, *> && node.size == 1 && "" in node) node[""] else node }) {
                     is String, is Number, is Boolean -> argument
-                    is Map<*, *> -> argument.plainText() ?: PlaceholderUtil.Argument { parent -> ChatComponent.ofTree(argument, translator, parent, restricted) }
-                    else -> PlaceholderUtil.Argument { parent -> ChatComponent.ofTree(argument, translator, parent, restricted) }
+                    is Map<*, *> -> argument.plainText() ?: PlaceholderUtil.Argument { parent -> ChatComponent.ofTree(argument, translator, parent?.asArgumentParent(), restricted) }
+                    else -> PlaceholderUtil.Argument { parent -> ChatComponent.ofTree(argument, translator, parent?.asArgumentParent(), restricted) }
                 }
             }
         }

@@ -27,6 +27,8 @@ class LocalChunkManager(
 ) {
     private var previous = ChunkPosition(-1, -1)
 
+    /** The startup refresh runs on a pool thread and movement refreshes on the network thread; they share the storage slots, so they run one at a time. */
+    @Synchronized
     fun update() {
         val position = session.player.physics.positionInfo.chunkPosition
         if (position == previous) return
@@ -34,11 +36,14 @@ class LocalChunkManager(
         forceUpdate(position)
     }
 
+    @Synchronized
     fun forceUpdate(position: ChunkPosition = session.player.physics.positionInfo.chunkPosition) {
         val distance = session.profiles.block.viewDistance
 
         // TODO: This is rather slow and only catches the player, but works
         unloadAll(position, distance)
+        session.world.chunks.setCenter(position)
+        session.world.chunks.setRadius(distance)
         load(position, distance)
     }
 

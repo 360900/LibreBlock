@@ -76,12 +76,12 @@ abstract class MountMenu(session: PlaySession, id: Int, val columns: Int, val mo
 
     companion object {
         /**
-         * The title, taken once when the mount-screen packet builds the screen: the custom name without click events, else the translated type name,
+         * The title, taken once when the mount-screen packet builds the screen: the custom name without click events except those set inside translatable arguments, else the translated type name,
          * between the prefix and suffix of the mount's team and in its colour where a part sets none, with the mount's show_entity hover and its UUID as insertion.
          */
         fun title(session: PlaySession, mount: Entity): ChatComponent {
             val id = mount.type.identifier
-            val name = mount.customName?.let { restyle(it) { part -> part.clickEvent = null } } ?: session.language.forceTranslate(minecraft("entity.${id.namespace}.${id.path}"))
+            val name = mount.customName?.let { restyle(it) { part -> part.clickEvent = part.argument?.clickEvent } } ?: session.language.forceTranslate(minecraft("entity.${id.namespace}.${id.path}"))
             val uuid = mount.uuid
             val hover = uuid?.let { EntityHoverEvent(it, id, name.copy()) }
             val formatting = uuid?.let { session.scoreboard.getTeam(it.toString()) }?.formatting
