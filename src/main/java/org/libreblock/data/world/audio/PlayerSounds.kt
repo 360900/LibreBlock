@@ -111,8 +111,8 @@ class PlayerSounds(val player: LocalPlayerEntity) {
             floor(eye.y + world.random.nextInt(span) - mood.extent).toInt(),
             floor(position.z + world.random.nextInt(span) - mood.extent).toInt(),
         )
-        val light = world.chunks[sample.chunkPosition]?.light?.get(sample.inChunkPosition)
-        moodiness = mood(moodiness, light?.sky ?: 0, light?.block ?: 0, mood.delay)
+        val light = world.getLight(sample)
+        moodiness = mood(moodiness, light.sky, light.block, mood.delay)
         if (moodiness >= 1.0f) {
             world.audio?.play(SoundInstance.mood(mood.sound, world.random, moodPosition(eye, sample, mood.offset)))
             moodiness = 0.0f

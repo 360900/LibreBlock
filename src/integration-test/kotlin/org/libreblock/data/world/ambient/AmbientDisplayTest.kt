@@ -395,6 +395,27 @@ class AmbientDisplayTest {
         assertEquals(particles.spawns[1].position.z, 0.25)
     }
 
+    fun `enchanting table glyphs pass plain air`() {
+        val (session, particles) = session()
+        val table = util.customState("enchanting_table")
+        val shelf = util.customState("bookshelf")
+        tags(session, "enchantment_power_provider" to listOf(shelf), "enchantment_power_transmitter" to listOf(util.state(session, "air")))
+        BlockEmitters.emit(AmbientEmit(session, origin, table, Scripted(0)))
+        assertTrue(particles.spawns.isEmpty(), "no shelf")
+
+        session.world[BlockPosition(-2, 64, -2)] = shelf
+        BlockEmitters.emit(AmbientEmit(session, origin, table, Scripted(0, 0.25f, 0.5f, 0.75f)))
+        val spawn = particles.spawns.single()
+        assertEquals(spawn.type, minecraft("enchant"))
+        assertNear(spawn.position, 0.5, 66.0, 0.5)
+        assertNear(spawn.velocity, -2.25, -1.5, -1.75)
+
+        particles.spawns.clear()
+        session.world[BlockPosition(-1, 64, -1)] = util.customState("stone")
+        BlockEmitters.emit(AmbientEmit(session, origin, table, Scripted(0)))
+        assertTrue(particles.spawns.isEmpty(), "blocked")
+    }
+
     fun `spore blossom`() {
         val (session, particles) = session()
         val random = Scripted()
@@ -463,7 +484,7 @@ class AmbientDisplayTest {
     private companion object {
         val PARTICLES = listOf(
             "copper_fire_flame", "dust", "dripping_water", "dripping_lava", "lava", "underwater", "falling_spore_blossom", "spore_blossom_air",
-            "firefly", "crimson_spore", "white_ash", "block_marker", "falling_dust", "tinted_leaves",
+            "firefly", "crimson_spore", "white_ash", "block_marker", "falling_dust", "tinted_leaves", "enchant",
         )
     }
 }

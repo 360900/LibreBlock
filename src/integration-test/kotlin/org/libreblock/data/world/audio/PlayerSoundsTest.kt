@@ -63,10 +63,10 @@ class PlayerSoundsTest {
         override fun stop(sound: ResourceLocation) = Unit
     }
 
-    private fun session(): Triple<PlaySession, Recording, Audio> {
+    private fun session(light: Boolean = false): Triple<PlaySession, Recording, Audio> {
         val ambient = AmbientSounds(mood = AmbientSounds.Mood(minecraft("ambient.cave")), additions = listOf(AmbientSounds.Addition(minecraft("ambient.test.additions"), 0.1)))
         val dimension = DimensionProperties(environment = DimensionEnvironment(attributes = mapOf(EnvironmentAttributes.AMBIENT_SOUNDS to AttributeModifier.Override(ambient))))
-        val session = SessionTestUtil.createSession(1, dimension = dimension)
+        val session = SessionTestUtil.createSession(1, light = light, dimension = dimension)
         val random = Recording()
         World::class.java.getDeclaredField("random").apply { isAccessible = true }.set(session.world, random)
         val audio = Audio()
@@ -115,6 +115,16 @@ class PlayerSoundsTest {
         session.player.sounds.tick()
         assertTrue(audio.played.none { it == minecraft("ambient.cave") })
         assertTrue(session.player.sounds.moodiness.isNaN())
+    }
+
+    fun `mood sample in an unloaded column`() {
+        for ((skyLight, expected) in listOf(true to 0.5f - 0.001f, false to 0.5f + 1 / 6000.0f)) {
+            val (session, _, _) = session(skyLight)
+            session.player.forceTeleport(Vec3d(1000.5, 64.0, 0.5))
+            session.player.sounds.moodiness = 0.5f
+            session.player.sounds.tick()
+            assertEquals(session.player.sounds.moodiness, expected, 1.0E-6f)
+        }
     }
 
     fun `entering and leaving water`() {

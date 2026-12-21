@@ -24,6 +24,7 @@ import org.libreblock.data.registries.blocks.shapes.shapeProperties
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.state.isAir
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.misc.event.world.LevelEventHandler
 import org.libreblock.data.registries.particle.ParticleType
@@ -77,6 +78,7 @@ class AmbientEmit(
     fun inTag(state: BlockState?, tag: ResourceLocation) = inTag(session, state, tag)
 
     companion object {
+        private val AIR = minecraft("air")
         private val FACES = arrayOf("down", "up", "north", "south", "west", "east")
 
         fun state(session: PlaySession, position: BlockPosition): BlockState? {
@@ -124,8 +126,7 @@ class AmbientEmit(
         }
 
         fun inTag(session: PlaySession, state: BlockState?, tag: ResourceLocation): Boolean {
-            if (state == null) return false
-            return session.tags.isIn(MinecraftTagTypes.BLOCK, tag, state.block)
+            return session.tags.isIn(MinecraftTagTypes.BLOCK, tag, state?.block ?: session.registries.block[AIR])
         }
     }
 }
