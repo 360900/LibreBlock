@@ -77,6 +77,7 @@ open class TextBoxElement(
 
     var editable by model::editable
     var active by model::active
+    var editMode by model::editMode
 
     /** The dark grey hint shown while the box is empty (ui/widgets statement 57). */
     var placeholder = placeholder

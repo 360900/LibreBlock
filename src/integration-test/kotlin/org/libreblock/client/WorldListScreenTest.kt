@@ -65,7 +65,11 @@ import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldError
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldFlows
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldMessageScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldWaitingScreen
+import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
 import org.libreblock.gui.rendering.gui.widgets.InputType
+import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -156,15 +160,15 @@ class WorldListScreenTest {
         }
     }
 
-    private fun world(store: WorldStore, name: String, lastPlayed: Long, gameType: Int = 0, allowCommands: Boolean = false): SingleplayerWorld {
+    private fun world(store: WorldStore, name: String, lastPlayed: Long, gameType: Int = 0, allowCommands: Boolean = false, versionId: Int = 5136, series: String = "main"): SingleplayerWorld {
         val world = store.create(SingleplayerWorld(name = name, allowCommands = allowCommands))
-        level(Files.createDirectories(store.saveFolder(world)), name, lastPlayed, gameType)
+        level(Files.createDirectories(store.saveFolder(world)), name, lastPlayed, gameType, versionId, series)
         return world
     }
 
-    private fun level(save: Path, name: String, lastPlayed: Long, gameType: Int = 0) {
+    private fun level(save: Path, name: String, lastPlayed: Long, gameType: Int = 0, versionId: Int = 5136, series: String = "main") {
         val buffer = OutByteBuffer()
-        buffer.writeNBT(mapOf("Data" to mapOf("version" to 19133, "DataVersion" to 5136, "LevelName" to name, "LastPlayed" to lastPlayed, "GameType" to gameType, "Version" to mapOf("Name" to "26.4", "Id" to 5136, "Series" to "main"))), false, true)
+        buffer.writeNBT(mapOf("Data" to mapOf("version" to 19133, "DataVersion" to 5136, "LevelName" to name, "LastPlayed" to lastPlayed, "GameType" to gameType, "Version" to mapOf("Name" to "26.4", "Id" to versionId, "Series" to series))), false, true)
         GZIPOutputStream(Files.newOutputStream(Files.createDirectories(save) / WorldFiles.LEVEL)).use { it.write(buffer.toArray()) }
     }
 
@@ -1138,6 +1142,146 @@ class WorldListScreenTest {
         } finally {
             QuickPlayLog.world = previous
         }
+    }
+
+    fun `world entry lines draw with a shadow`() = run { context, gui, store ->
+        world(store, "Alpha", 100)
+        val screen = open(context, gui, SelectWorldScreen(gui, store))
+        await { !screen.model.loading }
+        awaitFrames(context, 2)
+        val chars = RecordingGuiConsumer().also { screen.forceRender(Vec2f.EMPTY, it, null) }.chars
+        for ((top, shadow) in listOf(54 to 0x3F3F3F, 65 to 0x202020, 74 to 0x202020)) {
+            val band = chars.filter { it.start.x >= 115.0f && it.start.y >= top && it.start.y < top + 9 }
+            assertTrue(band.any { it.tint.rgb == shadow }, "no shadow at line top $top: $band")
+        }
+    }
+
+    fun `hover tooltips and hand follow a search refill under a still pointer`() = run { context, gui, store ->
+        world(store, "Old", 100, versionId = 5137)
+        val screen = open(context, gui, SelectWorldScreen(gui, store))
+        await { !screen.model.loading }
+        fire(context) {
+            gui.widgetInput.setType(InputType.MOUSE)
+            screen.list.onMouseMove(Vec2f(85, 9), Vec2f(85, 58))
+        }
+        awaitFrames(context, 2)
+        assertTrue(gui.popper.shown.isNotEmpty())
+        assertEquals(context.window.cursorShape, CursorShapes.HAND)
+        fire(context) { screen.search.value = "zzz" }
+        awaitFrames(context, 2)
+        assertTrue(screen.model.entries.isEmpty())
+        assertTrue(gui.popper.shown.isEmpty())
+        assertEquals(context.window.cursorShape, CursorShapes.ARROW)
+    }
+
+    fun `a cut off line tooltip hides when a search refill leaves no row under the pointer`() = run { context, gui, store ->
+        world(store, "W".repeat(60), 100)
+        val screen = open(context, gui, SelectWorldScreen(gui, store))
+        await { !screen.model.loading }
+        fire(context) {
+            gui.widgetInput.setType(InputType.MOUSE)
+            screen.list.onMouseMove(Vec2f(120, 9), Vec2f(120, 58))
+        }
+        awaitFrames(context, 2)
+        assertTrue(gui.popper.shown.isNotEmpty())
+        fire(context) { screen.search.value = "zzz" }
+        awaitFrames(context, 2)
+        assertTrue(gui.popper.shown.isEmpty())
+    }
+
+    fun `hover tooltips and hand follow the wheel under a still pointer`() = run { context, gui, store ->
+        world(store, "Top", 500)
+        world(store, "Old", 400, series = "foo")
+        world(store, "Three", 300)
+        world(store, "Four", 200)
+        world(store, "Five", 100)
+        val screen = open(context, gui, SelectWorldScreen(gui, store))
+        await { !screen.model.loading }
+        val position = Vec2f(85, 9)
+        fire(context) {
+            gui.widgetInput.setType(InputType.MOUSE)
+            screen.list.onMouseMove(position, Vec2f(85, 58))
+        }
+        awaitFrames(context, 2)
+        assertEquals(screen.list.hoveredRow, 0)
+        assertTrue(gui.popper.shown.isEmpty())
+        assertEquals(context.window.cursorShape, CursorShapes.HAND)
+        fire(context) { screen.list.onScroll(position, Vec2f(0.0f, -2.0f)) }
+        awaitFrames(context, 2)
+        assertEquals(screen.model.scroll, 36.0)
+        assertEquals(screen.list.hoveredRow, 1)
+        assertTrue(gui.popper.shown.isNotEmpty())
+        assertEquals(context.window.cursorShape, CursorShapes.ARROW)
+    }
+
+    fun `the scroll bar drags and shows its cursor`() = run { context, gui, store ->
+        for (index in 0 until 5) world(store, "W$index", (500 - index * 100).toLong())
+        val screen = open(context, gui, SelectWorldScreen(gui, store))
+        await { !screen.model.loading }
+        awaitFrames(context, 2)
+        val over = Vec2f(356, 59)
+        fire(context) {
+            gui.widgetInput.setType(InputType.MOUSE)
+            screen.onMouseMove(over, over)
+        }
+        awaitFrames(context, 2)
+        assertEquals(context.window.cursorShape, CursorShapes.HAND)
+        fire(context) { screen.onMouseAction(over, MouseButtons.LEFT, MouseActions.PRESS, 1) }
+        awaitFrames(context, 1)
+        assertEquals(context.window.cursorShape, CursorShapes.VERTICAL_RESIZE)
+        fire(context) { screen.onMouseMove(Vec2f(356, 69), Vec2f(356, 69)) }
+        assertEquals(screen.model.scroll, 530.0 / 38.0, 1e-6)
+        fire(context) { screen.onMouseMove(Vec2f(396, 1000), Vec2f(396, 1000)) }
+        assertEquals(screen.model.scroll, 53.0)
+        fire(context) { screen.onMouseAction(Vec2f(396, 1000), MouseButtons.LEFT, MouseActions.RELEASE, 1) }
+        awaitFrames(context, 2)
+        assertEquals(context.window.cursorShape, CursorShapes.ARROW)
+        fire(context) { screen.onMouseMove(over, over) }
+        awaitFrames(context, 2)
+        assertEquals(screen.model.scroll, 53.0)
+        assertEquals(context.window.cursorShape, CursorShapes.HAND)
+    }
+
+    fun `clicking beside the rows keeps focus and selection`() = run { context, gui, store ->
+        world(store, "Alpha", 100)
+        val screen = open(context, gui, SelectWorldScreen(gui, store))
+        await { !screen.model.loading }
+        fire(context) {
+            gui.widgetInput.setType(InputType.MOUSE)
+            screen.onMouseAction(Vec2f(10, 70), MouseButtons.LEFT, MouseActions.PRESS, 1)
+            screen.onMouseAction(Vec2f(10, 70), MouseButtons.LEFT, MouseActions.RELEASE, 1)
+        }
+        assertTrue(screen.focusedElement === screen.search)
+        assertNull(screen.model.selected)
+        fire(context) {
+            screen.onMouseAction(Vec2f(150, 70), MouseButtons.LEFT, MouseActions.PRESS, 1)
+            screen.onMouseAction(Vec2f(150, 70), MouseButtons.LEFT, MouseActions.RELEASE, 1)
+        }
+        assertTrue(screen.focusedElement === screen.list)
+        assertEquals(screen.model.selected?.folder, "Alpha")
+    }
+
+    fun `search and name boxes start in edit mode after arrow navigation`() = run { context, gui, store ->
+        world(store, "Alpha", 100)
+        val screen = SelectWorldScreen(gui, store)
+        fire(context) {
+            gui.widgetInput.setType(InputType.KEYBOARD_ARROW)
+            gui.gui.push(screen)
+        }
+        awaitFrames(context, 2)
+        await { !screen.model.loading }
+        fire(context) { screen.search.onCharPress('a'.code) }
+        assertEquals(screen.search.value, "a")
+        fire(context) {
+            screen.search.value = ""
+            gui.widgetInput.setType(InputType.KEYBOARD_ARROW)
+            screen.flows.edit(screen.model.entries.single())
+        }
+        await { screen<EditWorldScreen>(gui) != null }
+        awaitFrames(context, 2)
+        val edit = screen<EditWorldScreen>(gui)!!
+        fire(context) { edit.name.onCharPress('b'.code) }
+        assertEquals(edit.name.value, "Alphab")
     }
 
     private fun fire(context: RenderContext, action: () -> Unit) = context.rendering.runOnRenderThread(action)

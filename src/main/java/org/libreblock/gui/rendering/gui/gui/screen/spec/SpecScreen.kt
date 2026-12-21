@@ -197,9 +197,9 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
         capturing()?.let { (element, origin) -> if (element.onMouseActionOutside(position - origin, button, action)) return true }
         val pair = getAt(position)
-        pair?.first?.onMouseAction(pair.second, button, action, count)
+        val handled = pair?.first?.onMouseAction(pair.second, button, action, count) == true
         capturing = pair?.first
-        if (action == MouseActions.PRESS && button == MouseButtons.LEFT) focused = pair?.first?.takeIf { it.canFocus && placed.any { entry -> entry.element === it } }
+        if (action == MouseActions.PRESS && button == MouseButtons.LEFT && handled) focused = pair?.first?.takeIf { it.canFocus && placed.any { entry -> entry.element === it } }
         return true
     }
 

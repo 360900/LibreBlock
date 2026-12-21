@@ -41,6 +41,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.WorldListSpec
 import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.ServerEntryElement
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
+import org.libreblock.gui.rendering.gui.input.MouseCapturing
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
@@ -138,6 +139,7 @@ class SelectWorldScreen(
 
     fun changed() {
         updateButtons()
+        list.refreshHover()
         list.cacheUpToDate = false
         cacheUpToDate = false
     }
@@ -184,7 +186,10 @@ class SelectWorldScreen(
         super.onOpen()
         if (first || reloadOnReturn) reload()
         reloadOnReturn = false
-        if (first) focus(search)
+        if (first) {
+            focus(search)
+            search.editMode = true
+        }
     }
 
     override fun relayoutKeep() {
@@ -277,17 +282,30 @@ class SelectWorldScreen(
     fun details(summary: WorldSummary): ChatComponent = TextComponent(summary.folder + if (summary.lastPlayed != -1L) " (" + RecoveryScreen.date(summary.lastPlayed) + ")" else "", color = HudCanvas.argb(WorldListSpec.SECONDARY))
 
     /** The list of statements 15, 18, 23 and 25. */
-    inner class ListElement : Element(guiRenderer) {
+    inner class ListElement : Element(guiRenderer), MouseCapturing {
         private val tooltip = DialogTooltip(guiRenderer)
+        private val bar = ScrollArea(0, 0, 0, 0)
         private var shownTooltip: ChatComponent? = null
         private var hand = false
         private var focused = false
-        private var mouse: Vec2f? = null
+        private var mouse: Pair<Vec2f, Vec2f>? = null
+        private var grab: Float? = null
         val hoveredRow: Int?
-            get() = if (model.loading) null else mouse?.let { model.rowAt(it.x.toInt(), it.y.toInt(), rowLeft) }
+            get() = if (model.loading) null else mouse?.first?.let { model.rowAt(it.x.toInt(), it.y.toInt(), rowLeft) }
         override val canFocus get() = model.rows > 0
+        override val isCapturingMouse get() = grab != null
 
         private val rowLeft get() = size.x.toInt() / 2 - WorldListSpec.ROW_WIDTH / 2
+
+        private fun syncBar(): ScrollArea {
+            bar.width = size.x.toInt()
+            bar.height = size.y.toInt()
+            bar.barX = rowLeft + WorldListSpec.ROW_WIDTH + 8
+            bar.contentHeight = WorldListSpec.ROW_HEIGHT * model.rows + 2 * WorldListSpec.ROW_INSET
+            bar.step = (WorldListSpec.ROW_HEIGHT / 2).toDouble()
+            bar.amount = model.scroll
+            return bar
+        }
 
         override fun onFocusChange(focused: Boolean) {
             this.focused = focused
@@ -295,8 +313,15 @@ class SelectWorldScreen(
         }
 
         override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
-            if (button != MouseButtons.LEFT || action != MouseActions.PRESS) return true
-            val index = model.rowAt(position.x.toInt(), position.y.toInt(), rowLeft) ?: return true
+            if (button != MouseButtons.LEFT || action != MouseActions.PRESS) return false
+            val bar = syncBar()
+            if (bar.press(position.x.toDouble(), position.y.toDouble(), 1)) {
+                updateMouse(position)
+                grab = position.y
+                updateCursor(position)
+                return true
+            }
+            val index = model.rowAt(position.x.toInt(), position.y.toInt(), rowLeft) ?: return false
             val x = position.x.toInt() - rowLeft - WorldListSpec.ROW_INSET
             val y = position.y.toInt() - WorldListSpec.rowTop(index, model.scroll) - WorldListSpec.ROW_INSET
             val entry = model.click(index, x in 0 until WorldListSpec.ICON && y in 0 until WorldListSpec.ICON, count >= 2)
@@ -306,6 +331,40 @@ class SelectWorldScreen(
                 open(entry)
             }
             return true
+        }
+
+        override fun onMouseActionOutside(position: Vec2f, button: MouseButtons, action: MouseActions): Boolean {
+            if (grab == null) return false
+            if (button == MouseButtons.LEFT && action == MouseActions.RELEASE) {
+                updateMouse(position)
+                grab = null
+                bar.release()
+                refreshHover()
+                updateCursor(position)
+                cacheUpToDate = false
+            }
+            return true
+        }
+
+        override fun onMouseMoveOutside(position: Vec2f): Boolean {
+            if (grab == null) return false
+            updateMouse(position)
+            drag(position.y)
+            updateCursor(position)
+            return true
+        }
+
+        private fun updateMouse(position: Vec2f) {
+            mouse = mouse?.let { (old, absolute) -> Pair(position, absolute + (position - old)) }
+        }
+
+        private fun drag(y: Float) {
+            val last = grab ?: return
+            val bar = syncBar()
+            bar.drag(y.toDouble(), (y - last).toDouble())
+            grab = y
+            model.scroll = bar.amount
+            changed()
         }
 
         override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
@@ -336,8 +395,9 @@ class SelectWorldScreen(
         }
 
         override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
-            mouse = position
+            mouse = Pair(position, absolute)
             updateHover(position, absolute)
+            updateCursor()
             cacheUpToDate = false
             return true
         }
@@ -347,15 +407,27 @@ class SelectWorldScreen(
         override fun onMouseLeave(): Boolean {
             mouse = null
             setTooltip(null, Vec2f.EMPTY, Vec2f.EMPTY)
-            setHand(false)
+            hand = false
+            if (grab == null) updateCursor()
             cacheUpToDate = false
             return true
         }
 
-        private fun setHand(hand: Boolean) {
-            if (hand == this.hand) return
-            this.hand = hand
-            guiRenderer.requestCursor(this, if (hand) CursorShapes.HAND else null)
+        /** The pointer stays still while the content under it moves: hover, tooltips and the cursor follow the content. */
+        fun refreshHover() {
+            val (position, absolute) = mouse ?: return
+            updateHover(position, absolute)
+            updateCursor()
+        }
+
+        private fun updateCursor(position: Vec2f? = mouse?.first) {
+            val barShape = position?.let { syncBar().cursor(it.x.toDouble(), it.y.toDouble()) }
+            val shape = when {
+                barShape != null -> barShape
+                hand && grab == null -> CursorShapes.HAND
+                else -> null
+            }
+            if (shape == null) guiRenderer.releaseCursor(this) else guiRenderer.requestCursor(this, shape)
         }
 
         private fun setTooltip(text: ChatComponent?, position: Vec2f, absolute: Vec2f, maxWidth: Int = -1, besideCursor: Boolean = false) {
@@ -370,14 +442,14 @@ class SelectWorldScreen(
             val summary = index?.takeIf { !model.loading }?.let { model.entries[it] }
             if (summary == null) {
                 setTooltip(null, position, absolute)
-                setHand(false)
+                hand = false
                 return
             }
             val x = position.x.toInt() - rowLeft - WorldListSpec.ROW_INSET
             val y = position.y.toInt() - WorldListSpec.rowTop(index, model.scroll) - WorldListSpec.ROW_INSET
             val overIcon = x in 0 until WorldListSpec.ICON && y in 0 until WorldListSpec.ICON
             val decoration = WorldListSpec.decoration(summary, overIcon)
-            setHand(decoration.hand)
+            hand = decoration.hand
             if (decoration.tooltip.isNotEmpty()) {
                 val lines = decoration.tooltip.map { colored(tr(it), decoration.tooltipColor) }
                 val text = BaseComponent(lines.flatMapIndexed { i, line -> if (i == 0) listOf(line) else listOf(TextComponent("\n"), line) }.toMutableList())
@@ -395,8 +467,12 @@ class SelectWorldScreen(
         }
 
         override fun onClose() {
+            mouse = null
+            grab = null
+            bar.release()
             tooltip.hide()
-            setHand(false)
+            hand = false
+            updateCursor()
         }
 
         override fun forceSilentApply() {
@@ -410,7 +486,7 @@ class SelectWorldScreen(
             val clipped = HudCanvas(guiRenderer, offset, consumer.scissor(offset.x, offset.y, offset.x + width, offset.y + height), options)
             ScreenBackground.tile(clipped, if (inWorld) LanguageSettingsMenu.LIST_IN_WORLD else LanguageSettingsMenu.LIST, 0, 0, width, height, ScreenSpec.MENU_TILE, 0, -(model.scroll.toInt() % ScreenSpec.MENU_TILE))
             val keyboard = guiRenderer.widgetInput.inputType.isKeyboard
-            val mouse = mouse
+            val mouse = mouse?.first
             val hovered = mouse?.let { model.rowAt(it.x.toInt(), it.y.toInt(), rowLeft) }
             for (index in 0 until model.rows) {
                 val top = WorldListSpec.rowTop(index, model.scroll)
@@ -437,9 +513,9 @@ class SelectWorldScreen(
                 val x = rowLeft + WorldListSpec.ROW_INSET
                 val y = top + WorldListSpec.ROW_INSET
                 icon(summary)?.let { clipped.element(it, x.toFloat(), y.toFloat()) }
-                clipped.text(clamped(TextComponent(summary.displayName)), x + WorldListSpec.TEXT_LEFT, y + WorldListSpec.LINE_TOPS[0], shadow = false)
-                clipped.text(clamped(details(summary)), x + WorldListSpec.TEXT_LEFT, y + WorldListSpec.LINE_TOPS[1], WorldListSpec.SECONDARY, shadow = false)
-                clipped.text(clamped(info(summary)), x + WorldListSpec.TEXT_LEFT, y + WorldListSpec.LINE_TOPS[2], WorldListSpec.SECONDARY, shadow = false)
+                clipped.text(clamped(TextComponent(summary.displayName)), x + WorldListSpec.TEXT_LEFT, y + WorldListSpec.LINE_TOPS[0])
+                clipped.text(clamped(details(summary)), x + WorldListSpec.TEXT_LEFT, y + WorldListSpec.LINE_TOPS[1], WorldListSpec.SECONDARY)
+                clipped.text(clamped(info(summary)), x + WorldListSpec.TEXT_LEFT, y + WorldListSpec.LINE_TOPS[2], WorldListSpec.SECONDARY)
                 if (index != hovered || mouse == null) continue
                 val px = mouse.x.toInt() - x
                 val py = mouse.y.toInt() - y
@@ -450,12 +526,10 @@ class SelectWorldScreen(
             val canvas = HudCanvas(guiRenderer, offset, consumer, options)
             ScreenBackground.tile(canvas, if (inWorld) LanguageSettingsMenu.HEADER_IN_WORLD else ScreenSprites.HEADER_SEPARATOR, 0, -2, width, 2, ScreenSpec.MENU_TILE)
             ScreenBackground.tile(canvas, if (inWorld) LanguageSettingsMenu.FOOTER_IN_WORLD else ScreenSprites.FOOTER_SEPARATOR, 0, height, width, 2, ScreenSpec.MENU_TILE)
-            val bar = ScrollArea(0, 0, width, height, WorldListSpec.ROW_HEIGHT * model.rows + 2 * WorldListSpec.ROW_INSET)
-            bar.amount = model.scroll
+            val bar = syncBar()
             if (!bar.canScroll) return
-            val barX = rowLeft + WorldListSpec.ROW_WIDTH + 8
-            canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller_background"], barX.toFloat(), 0.0f, ScrollArea.BAR_WIDTH.toFloat(), height.toFloat())
-            canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller"], barX.toFloat(), bar.handleTop.toFloat(), ScrollArea.BAR_WIDTH.toFloat(), bar.handleHeight.toFloat())
+            canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller_background"], bar.barX.toFloat(), 0.0f, ScrollArea.BAR_WIDTH.toFloat(), height.toFloat())
+            canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller"], bar.barX.toFloat(), bar.handleTop.toFloat(), ScrollArea.BAR_WIDTH.toFloat(), bar.handleHeight.toFloat())
         }
     }
 

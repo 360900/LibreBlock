@@ -158,7 +158,7 @@ class EditBoxModel(
 
     /** Switching edit mode while focused and editable gains or loses text input (statement 12.2.3). */
     var editMode = true
-        private set(value) {
+        set(value) {
             val changed = field != value
             field = value
             if (changed && focused && editable) textInput(value)
