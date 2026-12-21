@@ -425,7 +425,7 @@ class GLSLShaderCompileTest {
 
     @Test
     fun `skeletal models light back faces with the reversed normal`() {
-        for (name in listOf("skeletal/lightmap/lightmap", "skeletal/normal/normal", "entities/player/player")) {
+        for (name in listOf("skeletal/lightmap/lightmap", "skeletal/normal/normal", "entities/player/player", "entities/player/arm/arm")) {
             val vertex = ResourceLocation("libreblock", "rendering/shader/$name.vsh")
             val lit = preprocess(vertex, assets[vertex].readAsString())
             assertTrue(Regex("""finBackTintColor\s*=\s*vec4\(vec3\(cardinalLight\(\s*-\s*normal\s*\)\)""").containsMatchIn(lit), "$name:\n$lit")

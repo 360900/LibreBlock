@@ -27,6 +27,7 @@
 #include "libreblock:glint"
 
 flat in uint finAllowTransparency;
+flat in uint finAlphaCutout;
 flat in uint finHurtOverlay;
 
 uniform vec4 uTintColor;
@@ -38,11 +39,8 @@ void main() {
     applyDefaults();
     applyTint();
     vec4 texel = getTexture(finTextureArray, vec3(finTextureUV, finTextureLayer));
-    if (finAllowTransparency != 0u) {
-        if (texel.a < 0.5f) discard;
-    } else {
-        texel.a = 1.0f;
-    }
+    if (finAlphaCutout != 0u && texel.a < 0.1f) discard;
+    if (finAllowTransparency == 0u) texel.a = 1.0f;
 
     foutColor *= texel;
     glint_alpha();

@@ -33,6 +33,7 @@ uniform mat4 uTransform;
 uniform mat4 uFogTransform;
 
 flat out uint finAllowTransparency;
+out lowp vec4 finBackTintColor;
 
 
 #include "libreblock:tint"
@@ -47,6 +48,7 @@ void run_skeletal(uint inTransformNormal, vec3 inPosition) {
     vec3 normal = transformNormal(decodeNormal(inTransformNormal & 0xFFFu), uFogTransform);
 
     finTintColor = vec4(vec3(cardinalLight(normal)), 1.0f);
+    finBackTintColor = vec4(vec3(cardinalLight(-normal)), 1.0f);
     vec3 fogPosition = (uFogTransform * vec4(inPosition, 1.0f)).xyz;
     finFragmentPosition = fogPosition;
     finFogSpherical = length(fogPosition);
@@ -65,6 +67,7 @@ void main() {
     finAllowTransparency = (skinPart >= 2u && skinPart <= 7u) ? 1u : 0u;
     run_skeletal(partTransformNormal, vinPosition);
     finTintColor *= uTintColor;
+    finBackTintColor *= uTintColor;
 
     setTexture(vinUV, uTexture);
 }

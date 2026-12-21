@@ -115,7 +115,7 @@ class PlayerModel(
         val GHOST = DefaultSettings.TRANSLUCENT.copy(faceCulling = true)
 
         /** The body pipeline: blended without culling. */
-        val BODY = RenderSettings(blending = true, faceCulling = false)
+        val BODY = DefaultSettings.TRANSLUCENT.copy(faceCulling = false)
 
         /** The extra ears, drawn after the body and before the cape in the entity solid pipeline: no blending, culling on. */
         val EARS = DefaultSettings.OPAQUE

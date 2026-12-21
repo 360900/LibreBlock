@@ -37,6 +37,7 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.camera.view.person.CameraPlacement
 import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
+import org.libreblock.gui.rendering.entities.model.human.PlayerModel
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerModelMeshBuilder
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerRenderer.Companion.SKIN
 import org.libreblock.gui.rendering.chunk.entities.model.EndCubePass
@@ -277,7 +278,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         val texture = skin.texture.takeIf { it.state == DynamicTextureState.LOADED }
         val model = getModel(arm, skin.model) ?: return
 
-        context.system.reset(faceCulling = true, depthTest = true, blending = true, depthMask = true)
+        context.system.set(PlayerModel.BODY)
         shader.use()
         shader.skinParts = player.skinParts.pack() or PlayerModelMeshBuilder.BASE_BIT
         shader.texture = texture?.shaderId ?: context.textures.debugTexture.shaderId

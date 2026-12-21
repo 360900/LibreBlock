@@ -26,6 +26,7 @@ uniform uint uSkinParts;
 uniform uint uWingsGlint;
 
 flat out uint finAllowTransparency;
+flat out uint finAlphaCutout;
 flat out uint finHurtOverlay;
 
 #include "libreblock:tint"
@@ -44,7 +45,8 @@ void main() {
         finTintColor.a = 0.0f;
         return;
     }
-    finAllowTransparency = ((skinPart >= 2u && skinPart <= 7u) || skinPart == 11u) ? 1u : 0u;
+    finAllowTransparency = (skinPart >= 2u && skinPart <= 7u) ? 1u : 0u;
+    finAlphaCutout = (finAllowTransparency != 0u || skinPart == 11u) ? 1u : 0u;
     finHurtOverlay = skinPart == 1u ? 0u : 1u;
     run_skeletal(partTransformNormal, vinPosition);
 

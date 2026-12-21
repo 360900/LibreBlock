@@ -30,6 +30,7 @@ import org.libreblock.gui.rendering.font.renderer.code.ObjectCodePointRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.social.SocialEntryElement
 import org.libreblock.gui.rendering.entities.model.human.PlayerModel
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerModelMeshBuilder
+import org.libreblock.gui.rendering.system.base.settings.DefaultSettings
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
@@ -280,10 +281,33 @@ class SkinsCapesTest {
         assertFalse(ObjectCodePointRenderer(listOf(layer(loaded), layer(loaded)), false).pending)
     }
 
+    private fun source(name: String) = SkinsCapesTest::class.java.getResourceAsStream("/assets/libreblock/rendering/shader/entities/player/$name")!!.use { it.readAllBytes().decodeToString() }
+
     @Test
     fun `the cape takes no hurt overlay`() {
-        fun source(name: String) = SkinsCapesTest::class.java.getResourceAsStream("/assets/libreblock/rendering/shader/entities/player/player.$name")!!.use { it.readAllBytes().decodeToString() }
-        assertTrue("finHurtOverlay = skinPart == 1u ? 0u : 1u;" in source("vsh"))
-        assertTrue("if (finHurtOverlay != 0u) foutColor.rgb = mix(uOverlay.rgb, foutColor.rgb, uOverlay.a);" in source("fsh"))
+        assertTrue("finHurtOverlay = skinPart == 1u ? 0u : 1u;" in source("player.vsh"))
+        assertTrue("if (finHurtOverlay != 0u) foutColor.rgb = mix(uOverlay.rgb, foutColor.rgb, uOverlay.a);" in source("player.fsh"))
+    }
+
+    @Test
+    fun `skin overlays keep their alpha from 0 point 1 on`() {
+        val body = source("player.fsh")
+        assertTrue("if (finAlphaCutout != 0u && texel.a < 0.1f) discard;" in body)
+        assertTrue("if (finAllowTransparency == 0u) texel.a = 1.0f;" in body)
+        val arm = source("arm/arm.fsh")
+        assertTrue("if (foutColor.a < 0.1f) discard;" in arm)
+        assertFalse(Regex("""\}\s*foutColor\.a = 1\.0f;""").containsMatchIn(arm))
+    }
+
+    @Test
+    fun `player-textured wings are cut out and solid`() {
+        val vertex = source("player.vsh")
+        assertTrue("finAllowTransparency = (skinPart >= 2u && skinPart <= 7u) ? 1u : 0u;" in vertex)
+        assertTrue("finAlphaCutout = (finAllowTransparency != 0u || skinPart == 11u) ? 1u : 0u;" in vertex)
+    }
+
+    @Test
+    fun `player skins blend by their alpha without culling`() {
+        assertEquals(DefaultSettings.TRANSLUCENT.copy(faceCulling = false), PlayerModel.BODY)
     }
 }

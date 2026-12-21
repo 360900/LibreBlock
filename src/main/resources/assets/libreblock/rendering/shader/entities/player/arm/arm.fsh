@@ -16,6 +16,7 @@
 #define FOG
 #define FOG_HAND
 #define DISABLE_ALPHA_DISCARD
+#define PER_FACE_TINT
 
 out lowp vec4 foutColor;
 
@@ -34,7 +35,8 @@ void main() {
     applyTint();
     applyTexel();
     if (finAllowTransparency > 0u) {
-        if (foutColor.a < 0.5f) discard;
+        if (foutColor.a < 0.1f) discard;
+    } else {
+        foutColor.a = 1.0f;
     }
-    foutColor.a = 1.0f;
 }
