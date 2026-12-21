@@ -113,7 +113,7 @@ class PacketReceiverOrderTest {
 
     fun `world changing packets run on the receiving thread after earlier chunks`() {
         val receiving = Thread.currentThread()
-        for (name in listOf("login", "respawn", "start_configuration")) {
+        for (name in listOf("login", "respawn", "start_configuration", "update_tags")) {
             val receiver = receiver()
             receiver.receive("level_chunk_with_light") { Thread.sleep(20); events += "chunk" }
             receiver.receive(name) { events += if (Thread.currentThread() === receiving) name else "$name off thread" }

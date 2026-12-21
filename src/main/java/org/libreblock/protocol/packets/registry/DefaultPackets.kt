@@ -334,7 +334,7 @@ object DefaultPackets {
             registerPlay("ping", ::PingS2CP, threadSafe = false)
             registerPlay("resource_pack_pop", ::RemoveResourcepackS2CP)
             registerPlay("resource_pack_push", ::ResourcepackS2CP)
-            registerPlay("update_tags", ::TagsS2CP, threadSafe = false)
+            registerPlay("update_tags", ::TagsS2CP, threadSafe = false, barrier = true)
 
             registerPlay("update_advancements", ::AdvancementsS2CP, threadSafe = false)
             registerPlay("select_advancements_tab", ::AdvancementTabS2CP, threadSafe = false)

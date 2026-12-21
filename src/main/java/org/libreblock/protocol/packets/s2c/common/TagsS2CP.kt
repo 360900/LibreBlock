@@ -13,6 +13,7 @@
 package org.libreblock.protocol.packets.s2c.common
 
 import org.libreblock.data.builtin.BuiltinRegistries
+import org.libreblock.data.container.stack.ItemDefaults
 import org.libreblock.data.dialog.DialogRegistry
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.synced.SyncedRegistryCollector
@@ -73,6 +74,7 @@ class TagsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         }
         session.tags = session.tags.with(SyncedRegistryCollector.bind(session.registries, raw, BuiltinRegistries.identifiers, session.version >= ProtocolVersions.V_26_4), SyncedRegistryCollector.ids(session.registries, raw))
         SyncedRegistryCollector.bindTimelineTags(session.registries, raw)
+        ItemDefaults.bind(session.registries, session.tags)
         session.player.items.creative.onTags()
         raw[DialogRegistry.REGISTRY]?.let { session.dialogs.tags = it }
     }

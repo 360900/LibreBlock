@@ -35,6 +35,7 @@ object ItemDefaults {
     private val overrides = mutableMapOf<ResourceLocation, Map<ResourceLocation, Any?>>()
     private val builtin = Bound(0)
 
+    /** Registers [defaults] for [item]; they are checked on their own here and merged with the item's own defaults where [of] merges them. */
     fun register(item: ResourceLocation, defaults: Map<ResourceLocation, Any?>) {
         validate(defaults, item)
         overrides[item] = defaults
@@ -45,11 +46,12 @@ object ItemDefaults {
         overrides -= item
     }
 
-    /** The bound defaults of [item]; without [registries] ids resolve in the built-in tables. */
+    /** The bound defaults of [item] with its registered item-specific defaults; without [registries] ids resolve in the built-in tables. */
     fun of(item: Item, registries: Registries?): Map<ResourceLocation, Any?> {
         val bound = cache(registries)
         val defaults = bound.items.getOrPut(item.identifier) { build(item.identifier, item.defaults, registries, bound.tags) }
-        return overrides[item.identifier]?.let { defaults + it } ?: defaults
+        val override = overrides[item.identifier] ?: return defaults
+        return (defaults + override).also { validate(it, item.identifier) }
     }
 
     /** The bound defaults the table lists for [item], for an item whose registry has none; empty without the table. */
@@ -65,12 +67,12 @@ object ItemDefaults {
         return Bound(registries.revision).also { registries.itemDefaults = it }
     }
 
-    /** Builds and binds the defaults of every item against the frozen registries and tags. */
+    /** Builds and binds the defaults of every item against the frozen registries and tags; each is checked merged with its item-specific defaults. */
     fun bind(registries: Registries, tags: TagManager) {
         val bound = Bound(registries.revision, tags)
         for (item in registries.item) {
             val defaults = build(item.identifier, item.defaults, registries, tags)
-            validate(defaults, item.identifier)
+            validate(overrides[item.identifier]?.let { defaults + it } ?: defaults, item.identifier)
             bound.items[item.identifier] = defaults
         }
         for (entry in ItemDefaultsTable.items) {

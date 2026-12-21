@@ -13,6 +13,7 @@
 
 package org.libreblock.data.builtin
 
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.Rarities
 import org.libreblock.data.container.creative.CreativeTestUtil
 import org.libreblock.data.container.menu.ItemRules
@@ -29,8 +30,15 @@ import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.registries.registries.synced.SyncedRegistries
 import org.libreblock.input.interaction.InteractionComponents
+import org.libreblock.protocol.address.ServerAddress
+import org.libreblock.protocol.network.NetworkConnection
+import org.libreblock.protocol.network.network.client.netty.NettyClient
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil
+import org.libreblock.protocol.packets.registry.DefaultPackets
+import org.libreblock.protocol.packets.s2c.PlayS2CPacket
+import org.libreblock.protocol.packets.s2c.common.TagsS2CP
+import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.codec.ItemComponentCodecs
 import org.libreblock.protocol.protocol.buffers.codec.SlotCodec
@@ -43,12 +51,17 @@ import org.libreblock.test.IT
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotEquals
+import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertThrows
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.lang.ref.WeakReference
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 /** Spec `data/item-defaults`: the loaded 26.4 item registry and its defaults bound against the registries, as patch normalization uses them. */
 @Test(groups = ["registries"])
@@ -156,6 +169,91 @@ class ItemDefaultsBindingTest {
         }
     }
 
+    fun `a play tag update rebinds the defaults`() {
+        val previous = registries.itemDefaults
+        val previousTags = session.tags
+        val explosion = mapOf("minecraft:damage_resistant" to mapOf("types" to Codecs.IdSet("minecraft:is_explosion", null)))
+        try {
+            session.tags = TagManager(mapOf(minecraft("damage_type") to TagList(mapOf(minecraft("is_explosion") to Tag<RegistryItem>()))))
+            ItemDefaults.bind(registries, session.tags)
+            assertEquals(slot("nether_star", explosion), ItemComponents.EMPTY)
+            explosionTags().handle(session)
+            assertEquals(slot("nether_star", explosion), ItemComponents.EMPTY)
+        } finally {
+            session.tags = previousTags
+            registries.itemDefaults = previous
+        }
+    }
+
+    /** A play tag update that puts damage type 0 in `minecraft:is_explosion`. */
+    private fun explosionTags(): TagsS2CP {
+        val out = PlayOutByteBuffer(session).apply {
+            writeVarInt(1)
+            writeResourceLocation(minecraft("damage_type"))
+            writeVarInt(1)
+            writeResourceLocation(minecraft("is_explosion"))
+            writeVarInt(1)
+            writeVarInt(0)
+        }
+        return TagsS2CP(PlayInByteBuffer(out.toArray(), session))
+    }
+
+    fun `a slot read right after consecutive play tag updates uses the defaults of the last one`() {
+        val previous = registries.itemDefaults
+        val previousTags = session.tags
+        val previousConnection = session.connection
+        val explosion = mapOf("minecraft:damage_resistant" to mapOf("types" to Codecs.IdSet("minecraft:is_explosion", null)))
+        val connection = NetworkConnection(ServerAddress("test"), false)
+        try {
+            session.tags = TagManager(mapOf(minecraft("damage_type") to TagList(mapOf(minecraft("is_explosion") to Tag<RegistryItem>()))))
+            ItemDefaults.bind(registries, session.tags)
+            session::connection.forceSet(connection)
+            connection.state = ProtocolStates.PLAY
+            val receiver = NettyClient(connection, session).receiver
+            val types = DefaultPackets.S2C[ProtocolStates.PLAY]!!
+            val release = CountDownLatch(1)
+            val events = Collections.synchronizedList(ArrayList<String>())
+            receiver.onReceive(types["level_chunk_with_light"]!!, object : PlayS2CPacket {
+                override fun handle(session: PlaySession) {
+                    release.await(10, TimeUnit.SECONDS)
+                    events += "chunk"
+                }
+
+                override fun log(reducedLog: Boolean) = Unit
+            })
+            val updates = listOf(explosionTags(), explosionTags())
+            val bound = mutableListOf<Pair<TagManager?, TagManager>>()
+            var read: ItemComponents? = null
+            var resistant: Codecs.IdSet? = null
+            val network = thread {
+                for (update in updates) {
+                    receiver.onReceive(types["update_tags"]!!, update)
+                    bound += registries.itemDefaults?.tags to session.tags
+                }
+                read = slot("nether_star", explosion)
+                resistant = (ItemDefaults.of(item("nether_star"), registries)[minecraft("damage_resistant")] as Map<*, *>)["types"] as Codecs.IdSet
+            }
+            try {
+                network.join(200)
+                assertTrue(network.isAlive, "the tag update did not wait for the earlier chunk")
+            } finally {
+                release.countDown()
+                network.join(10_000)
+            }
+            assertFalse(network.isAlive)
+            assertEquals(events, listOf("chunk"))
+            assertEquals(bound.size, 2)
+            for ((defaults, tags) in bound) assertSame(defaults, tags)
+            assertNotSame(bound[0].second, bound[1].second)
+            assertSame(resistant!!.tagSet, session.tags[minecraft("damage_type")]!![minecraft("is_explosion")])
+            assertEquals(read, ItemComponents.EMPTY)
+        } finally {
+            session::connection.forceSet(previousConnection)
+            session.tags = previousTags
+            registries.itemDefaults = previous
+        }
+    }
+
     fun `sign text canonicalizes equal filtered lines`() {
         val lines = listOf("a", "", "", "")
         val custom = object : Item(libreblock("sign_default_test")) {
@@ -195,6 +293,7 @@ class ItemDefaultsBindingTest {
         assertThrows(IllegalArgumentException::class.java) {
             ItemDefaults.register(libreblock("invalid_damage_item"), mapOf(minecraft("damage") to 1, minecraft("max_stack_size") to 2))
         }
+        assertNull(ItemDefaults.specific(libreblock("invalid_damage_item")))
         val valid = object : Item(libreblock("valid_damage_item")) {
             init {
                 defaults = mapOf("minecraft:damage" to 0, "minecraft:max_stack_size" to 1)
@@ -202,6 +301,31 @@ class ItemDefaultsBindingTest {
         }
         assertEquals(ItemDefaults.build(valid, null)[minecraft("damage")], 0)
         assertEquals(ItemDefaults.build(valid, null)[minecraft("max_stack_size")], 1)
+    }
+
+    fun `item-specific defaults are checked merged with the bound defaults of the item`() {
+        val previous = registries.itemDefaults
+        val hoe = item("stone_hoe")
+        val andesite = item("andesite")
+        try {
+            ItemDefaults.register(hoe.identifier, mapOf(minecraft("max_stack_size") to 64))
+            ItemDefaults.register(andesite.identifier, mapOf(minecraft("damage") to 0))
+            assertThrows(IllegalArgumentException::class.java) { ItemDefaults.of(hoe, registries) }
+            assertThrows(IllegalArgumentException::class.java) { ItemDefaults.of(andesite, registries) }
+            assertThrows(IllegalArgumentException::class.java) { ItemDefaults.bind(registries, session.tags) }
+
+            ItemDefaults.register(hoe.identifier, mapOf(minecraft("max_stack_size") to 1, minecraft("rarity") to 2))
+            ItemDefaults.register(andesite.identifier, mapOf(minecraft("damage") to 0, minecraft("max_stack_size") to 1))
+            ItemDefaults.bind(registries, session.tags)
+            assertEquals(ItemDefaults.of(hoe, registries)[minecraft("rarity")], 2)
+            assertEquals(ItemDefaults.of(hoe, registries)[minecraft("damage")], 0)
+            assertEquals(ItemDefaults.of(andesite, registries)[minecraft("damage")], 0)
+            assertEquals(ItemDefaults.of(andesite, registries)[minecraft("max_stack_size")], 1)
+        } finally {
+            ItemDefaults.unregister(hoe.identifier)
+            ItemDefaults.unregister(andesite.identifier)
+            registries.itemDefaults = previous
+        }
     }
 
     fun `rarity is derived from item defaults and stack components`() {

@@ -339,7 +339,7 @@ class ItemStackSpecTest {
         val sword = item("minecraft:iron_sword")
         register(sword.identifier, mapOf(
             ResourceLocation.of("minecraft:weapon") to linkedMapOf("item_damage_per_attack" to 1, "disable_blocking_for_seconds" to 0.0f),
-        ) + ItemDefaults.common(session.registries))
+        ))
         val id = hex(varInt(itemId("minecraft:iron_sword")))
         assertEquals(slot("01 $id 01 00 1D 01 00 00 00 00"), bytes("01 $id 00 00"))
         assertEquals(slot("01 $id 01 00 1D 01 80 00 00 00"), bytes("01 $id 01 00 1D 01 80 00 00 00"))
