@@ -44,6 +44,8 @@ class InputHandlerManager(
         }
     private var skipChar = false
     private var skipKey = false
+    /** The cursor mode key released the pointer with no screen open: a click leaves it released until the key or a closing screen captures it again. */
+    private var cursorReleased = false
 
 
     fun onMouse(position: Vec2f): Boolean {
@@ -86,10 +88,28 @@ class InputHandlerManager(
     }
 
     private fun disable() {
-        if (context.session != null) input.bindings.capture(PlatformInfo.OS != OSTypes.MAC)
-        if (RenderingOptions.cursorCatch) {
+        cursorReleased = false
+        val focused = context.window.focused
+        if (context.session != null) input.bindings.capture(focused && PlatformInfo.OS != OSTypes.MAC)
+        if (focused && RenderingOptions.cursorCatch) {
             context.window.cursorMode = CursorModes.DISABLED
         }
+    }
+
+    /** A press with no screen captures the pointer of a focused window that is not captured; true when it did. */
+    fun capture(): Boolean {
+        if (handler != null || cursorReleased || !context.window.focused || !RenderingOptions.cursorCatch || context.window.cursorMode == CursorModes.DISABLED) return false
+        input.bindings.capture(PlatformInfo.OS != OSTypes.MAC)
+        context.window.cursorMode = CursorModes.DISABLED
+        return true
+    }
+
+    /** Switches the pointer between captured and released (the cursor mode key); returns the new mode. */
+    fun toggleCursor(): CursorModes {
+        val next = if (context.window.cursorMode == CursorModes.NORMAL) CursorModes.DISABLED else CursorModes.NORMAL
+        cursorReleased = handler == null && next == CursorModes.NORMAL
+        context.window.cursorMode = next
+        return next
     }
 
     fun checkSkip(code: KeyCodes, pressed: Boolean, previous: InputHandler?) {

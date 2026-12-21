@@ -209,6 +209,7 @@ class InputManager(
                 this.pressed += code
                 return
             }
+            if (MouseButtons[code] != null && this.handler.capture() && this::interaction.isInitialized) interaction.draw()
         }
         val consumed = this.handler.onKey(code, change)
 
@@ -332,6 +333,7 @@ class InputManager(
 
     fun draw() {
         pauseOnLostFocus()
+        bindings.runOverlayHeld()
         if (context.session == null) return
         val now = now()
         val delta = now - this.time

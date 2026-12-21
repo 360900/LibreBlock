@@ -220,7 +220,8 @@ class GUIManager(
             if (index != order.size - 1 && !element.activeWhenHidden) {
                 continue
             }
-            repeat(due) {
+            val hudTicked = element === guiRenderer.hud?.get(ChatElement) // still prepared here: a hidden HUD does not
+            if (!hudTicked) repeat(due) {
                 element.tick()
                 if (element is Pollable) {
                     if (element.poll()) {

@@ -450,7 +450,7 @@ class DialogFlowTest {
         assertNotNull(narratable)
         assertEquals(narratable!!.narratables().size, 1)
     }
-    fun `quick actions wait for the loading overlay and skip the F3 chord`() = withPlay { context, gui, play ->
+    fun `quick actions pressed under the loading overlay open once it ends and skip the F3 chord`() = withPlay { context, gui, play ->
         val id = minecraft("qa")
         play.dialogs.entries = listOf(id to mapOf("type" to "minecraft:notice", "title" to "qa", "pause" to 0.toByte()))
         play.dialogs.tags = mapOf(DialogRegistry.QUICK_ACTIONS_TAG to intArrayOf(0))
@@ -468,6 +468,11 @@ class DialogFlowTest {
         pressG()
         assertTrue(gui.gui.screens.isEmpty())
         overlay.set(context.reloadManager, null)
+        awaitFrames(context, 2)
+        assertTrue(gui.gui.screens.single() is DialogScreen)
+        context.rendering.runOnRenderThread { gui.gui.clear() }
+        awaitFrames(context, 1)
+        assertTrue(gui.gui.screens.isEmpty())
         pressG(f3 = true)
         assertTrue(gui.gui.screens.isEmpty())
         pressG()

@@ -27,7 +27,6 @@ import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.gui.rendering.system.base.PolygonModes
-import org.libreblock.gui.rendering.system.window.CursorModes
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.util.KUtil.format
@@ -115,12 +114,7 @@ object DebugKeyBindings {
             KeyActions.PRESS to setOf(KeyCodes.KEY_M),
             ignoreConsumer = true,
         ), pressed = true) {
-            val next = when (context.window.cursorMode) {
-                CursorModes.DISABLED -> CursorModes.NORMAL
-                CursorModes.NORMAL -> CursorModes.DISABLED
-                CursorModes.HIDDEN -> CursorModes.NORMAL
-            }
-            context.window.cursorMode = next
+            val next = context.input.handler.toggleCursor()
             session?.util?.sendDebugMessage("Cursor mode: ${next.format()}")
         }
     }

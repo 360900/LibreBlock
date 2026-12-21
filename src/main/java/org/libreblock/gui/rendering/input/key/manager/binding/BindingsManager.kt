@@ -47,6 +47,8 @@ class BindingsManager(
     private var deferred: MutableMap<ResourceLocation, KeyCodes>? = null
     /** Keys a combination used as its modifier since they were last pressed. */
     private var usedModifiers: MutableSet<KeyCodes>? = null
+    /** Game action callbacks of key presses while the loading overlay was shown; they run once it ends. */
+    private var overlayHeld: MutableList<Pair<KeyBindingState, Boolean>>? = null
 
 
     init {
@@ -130,6 +132,7 @@ class BindingsManager(
      */
     fun clear() {
         deferred?.clear()
+        overlayHeld?.clear()
         val released = releasedByScreen ?: mutableSetOf<ResourceLocation>().also { releasedByScreen = it }
         for (name in TOGGLE_CAPABLE) {
             val state = bindings[name] ?: continue
@@ -218,9 +221,7 @@ class BindingsManager(
         // an F3 combination the running crash hold swallows is no debug action
         if (pressed && debugModifier != null && binding.action[KeyActions.MODIFIER]?.contains(debugModifier) == true && !input.debugCrash.suppressing() && state.debugAction()) input.markDebugUsed()
         if (pressed) binding.action[KeyActions.MODIFIER]?.let { markModifiersUsed(it) }
-        for (callback in state.callback) {
-            callback(filterState.result)
-        }
+        notify(name, state, filterState.result)
 
         state.lastChange = time
 
@@ -252,10 +253,28 @@ class BindingsManager(
         val modifiers = state.binding.action[KeyActions.MODIFIER]
         if (modifiers != null && !input.areModifiersDown(modifiers)) return
         synchronized(state) { state.presses++ }
-        for (callback in state.callback) {
-            callback(true)
-        }
+        notify(name, state, true)
         state.lastChange = time
+    }
+
+    /** Runs the callbacks of [state]; those of a game action wait while the loading overlay is shown. */
+    private fun notify(name: ResourceLocation, state: KeyBindingState, down: Boolean) {
+        if (input.context.overlayActive && !state.binding.ignoreConsumer && name !in debugChords && KeyActions.CHANGE !in state.binding.action) {
+            (overlayHeld ?: mutableListOf<Pair<KeyBindingState, Boolean>>().also { overlayHeld = it }) += state to down
+            return
+        }
+        for (callback in state.callback) {
+            callback(down)
+        }
+    }
+
+    /** Runs the callbacks held while the loading overlay was shown, once it ended. */
+    fun runOverlayHeld() {
+        val held = overlayHeld?.takeIf { it.isNotEmpty() } ?: return
+        if (input.context.overlayActive) return
+        val pending = held.toList()
+        held.clear()
+        for ((state, down) in pending) for (callback in state.callback) callback(down)
     }
 
     /** The key [name] matches for physical [code]: the narrator hotkey at its default uses the key the layout puts there, a rebound one stays physical (ui/controls). */

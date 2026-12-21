@@ -51,6 +51,7 @@ import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.network.session.play.tick.FrameTicks
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.protocol.network.session.play.util.SessionUtil
 import org.libreblock.protocol.packets.c2s.play.entity.player.ClientActionC2SP
@@ -345,6 +346,62 @@ class GuiManagerStackTest {
             }
             assertSame((gui.elementOrder.single() as LayoutedGUIElement<*>).layout, chat)
             assertEquals(input.value, "hello chat")
+        } finally {
+            client.stop()
+        }
+    }
+
+    @Test(timeOut = 30_000)
+    fun `an open chat ticks once per client tick`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            client.enterPlay(createPlaySession())
+            val renderer = client.context.renderer[GUIRenderer]!!
+            val tick = ChatElement::class.java.getDeclaredField("tick").apply { isAccessible = true }
+            val ticks = GUIManager::class.java.getDeclaredField("ticks")
+            var ticked = 0L
+            runOnRenderThread(client.context) {
+                renderer.gui.open(ChatElement)
+                val chat = (renderer.gui.elementOrder.single() as LayoutedGUIElement<*>).layout as ChatElement
+                ticks.forceSet(renderer.gui, FrameTicks())
+                renderer.hud!!::ticks.forceSet(FrameTicks())
+                val before = tick.getLong(chat)
+                renderer.hud!!.drawAsync()
+                renderer.gui.drawAsync()
+                ticked = tick.getLong(chat) - before
+            }
+            assertEquals(ticked, 1L)
+        } finally {
+            client.stop()
+        }
+    }
+
+    @Test(timeOut = 30_000)
+    fun `an open chat is still prepared while the HUD is hidden`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            client.enterPlay(createPlaySession())
+            val renderer = client.context.renderer[GUIRenderer]!!
+            val lastRevision = GUIMeshElement::class.java.getDeclaredField("lastRevision").apply { isAccessible = true }
+            var prepared = -1L
+            var revision = 0L
+            runOnRenderThread(client.context) {
+                renderer.hudHidden = true
+                renderer.gui.open(ChatElement)
+                val chat = renderer.gui.elementOrder.single() as LayoutedGUIElement<*>
+                lastRevision.setLong(chat, -1L)
+                renderer.hud!!.drawAsync()
+                renderer.gui.drawAsync()
+                prepared = lastRevision.getLong(chat)
+                revision = chat.element.cache.revision
+            }
+            assertEquals(prepared, revision)
         } finally {
             client.stop()
         }
