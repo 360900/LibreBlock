@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.edit
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.commands.arguments.CommandDispatcher
+import org.libreblock.commands.arguments.CommandNode26
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.entities.block.JigsawBlockEntity
 import org.libreblock.data.entities.block.redstone.command.CommandBlockEditor
@@ -39,6 +40,7 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.input.key.manager.InputManager
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes.PRESS
 import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil
@@ -46,6 +48,7 @@ import org.libreblock.protocol.packets.c2s.play.block.GenerateStructureC2SP
 import org.libreblock.protocol.packets.c2s.play.block.JigsawBlockC2SP
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
@@ -161,8 +164,8 @@ class TechnicalBlockCycleTest {
         assertCycle(air, "Air", "On", "Off")
     }
 
-    private fun commandScreen(): CommandBlockScreen {
-        session.commandDispatcher = CommandDispatcher()
+    private fun commandScreen(dispatcher: CommandDispatcher = CommandDispatcher()): CommandBlockScreen {
+        session.commandDispatcher = dispatcher
         val entity = CommandBlockEntity(session, BlockPosition(0, 0, 0), state("command_block"))
         val screen = CommandBlockScreen(renderer, entity, CommandBlockEditor(session, entity)).open()
         // a resize enables the buttons
@@ -187,6 +190,43 @@ class TechnicalBlockCycleTest {
         assertCycle(screen.button("O"), "Output", "O", "X")
         screen.button("O").press()
         assertEquals(screen.buttons().count { it.label() == "X" }, 1)
+    }
+
+    fun `open command suggestions handle keys before the focused button`() {
+        val root = CommandNode26.Root().apply {
+            addChild(CommandNode26.Literal("give", executable = true))
+            addChild(CommandNode26.Literal("help", executable = true))
+        }
+        val screen = commandScreen(CommandDispatcher(root))
+        val box = screen.focused!!.element as EditTextInput
+        val mode = EditScreenSpec.commandModeButton(screen.width)
+        screen.onMouseAction(Vec2f(mode.x + mode.width / 2, mode.y + mode.height / 2), MouseButtons.LEFT, MouseActions.PRESS, 1)
+        val focused = screen.focused
+        assertTrue(focused?.element === screen.button("Chain"))
+
+        assertEquals(screen.suggestionNarration(), "1/2: give")
+        assertTrue(screen.onKey(KeyCodes.KEY_DOWN, PRESS))
+        assertEquals(screen.suggestionNarration(), "2/2: help")
+        assertTrue(screen.onKey(KeyCodes.KEY_UP, PRESS))
+        assertEquals(screen.suggestionNarration(), "1/2: give")
+        screen.onKey(KeyCodes.KEY_TAB, PRESS)
+        assertEquals(box.value, "give")
+        screen.onKey(KeyCodes.KEY_TAB, PRESS)
+        assertEquals(box.value, "help")
+        hold(KeyCodes.KEY_LEFT_SHIFT)
+        try {
+            screen.onKey(KeyCodes.KEY_TAB, PRESS)
+            assertEquals(box.value, "give")
+        } finally {
+            hold()
+        }
+        assertTrue(screen.focused === focused)
+        assertTrue(screen.onKey(KeyCodes.KEY_ESCAPE, PRESS))
+        assertFalse(screen.canPop)
+        assertNull(screen.suggestionNarration())
+        screen.onKey(KeyCodes.KEY_TAB, PRESS)
+        assertTrue(screen.focused?.element === screen.button("Plain"))
+        assertNull(screen.suggestionNarration())
     }
 
     private fun jigsaw() = JigsawScreen(renderer, JigsawBlockEntity(session, BlockPosition(0, 0, 0), state("jigsaw"))).open()
@@ -291,6 +331,7 @@ class TechnicalBlockCycleTest {
             "advMode.mode.autoexec.bat" to "Always On",
             "advMode.mode.redstoneTriggered" to "Wired",
             "advMode.trackOutput" to "Output",
+            "narration.suggestion" to "%s/%s: %s",
             "jigsaw_block.levels" to "Depth %s",
             "jigsaw_block.keep_jigsaws" to "Keep",
             "jigsaw_block.generate" to "Generate",

@@ -328,6 +328,27 @@ class CommandTreeAndChatTest {
     }
 
     @Test
+    fun `command block suggestions start after the optional slash`() {
+        val say = CommandNode26.Literal("say").addChild(CommandNode26.Argument("message", MessageArgumentType, executable = true))
+        val dispatcher = CommandDispatcher(CommandNode26.Root().apply { addChild(say) })
+        val context = CommandParseContext.normal(playerPermissionLevel = { 2 })
+        val ctrl = CommandBoxController(CommandBoxSettings.COMMAND_BLOCK, { dispatcher }, { context })
+
+        for ((text, cursor) in listOf("" to 0, "say hi" to 0, "say hi" to 1, "say @e[" to 0, "/say hi" to 1)) {
+            ctrl.update(text, cursor)
+            val start = if (text.startsWith("/")) 1 else 0
+            assertEquals(listOf(SuggestionItem(start, cursor, "say")), ctrl.suggestions, "Input '$text' at $cursor")
+        }
+        ctrl.update("say hi", 4)
+        assertEquals(listOf("<message>"), ctrl.usageLines.map { it.plain })
+        ctrl.update("/say hi", 5)
+        assertEquals(listOf("<message>"), ctrl.usageLines.map { it.plain })
+        ctrl.update("/say hi", 0)
+        assertTrue(ctrl.suggestions.isEmpty())
+        assertTrue(ctrl.usageLines.isEmpty())
+    }
+
+    @Test
     fun `chat box disallow restrictions block submit`() {
         val root = CommandNode26.Root()
         val say = CommandNode26.Literal("say").addChild(CommandNode26.Argument("msg", MessageArgumentType, executable = true))

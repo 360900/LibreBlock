@@ -73,7 +73,6 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
     protected val previousOutput = EditTextInput(guiRenderer, "", EditScreenSpec.COMMAND_LENGTH, PROPERTIES, narration = "advMode.previousOutput").apply { editable = false }
     protected var trackOutput = true
     protected val buttons: MutableList<ButtonElement> = mutableListOf()
-    private lateinit var commandBox: Widget
     private lateinit var outputBox: Widget
     private lateinit var track: EditCycleButton<Boolean>
     private val list = SuggestionListState(CommandBoxSettings.COMMAND_BLOCK) { guiRenderer.context.environment.profiles.gui.chat.autoSuggestions }
@@ -114,7 +113,7 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
         clearWidgets()
         buttons.clear()
         val commandRect = EditScreenSpec.commandBox(width)
-        commandBox = add(command, commandRect, bordered = true)
+        val commandBox = add(command, commandRect, bordered = true)
         command.prefMaxSize = Vec2f(commandRect.width - 8, commandRect.height)
         outputBox = add(previousOutput, EditScreenSpec.previousOutputBox(width, minecart), focusable = false, bordered = true)
         track = toggle(EditScreenSpec.trackOutputButton(width, minecart), "advMode.trackOutput", BOOLEANS, trackOutput, { TextComponent(if (it) "O" else "X") }) { applyTrackOutput(it) }
@@ -326,7 +325,7 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
     }
 
     override fun keyBefore(key: KeyCodes): Boolean {
-        if (focused !== commandBox || !EditScreenSpec.suggestionsConsume(suggestions.isNotEmpty(), key)) return false
+        if (!EditScreenSpec.suggestionsConsume(suggestions.isNotEmpty(), key)) return false
         when (key) {
             KeyCodes.KEY_UP -> cycle(-1)
             KeyCodes.KEY_DOWN -> cycle(1)

@@ -438,8 +438,6 @@ object UnattendedCommandChecker {
 /** Rule 31: Chat screen vs command block edit box settings. */
 data class CommandBoxSettings(
     val commandsOnly: Boolean,
-    val showOnlyIfCursorPastParseStop: Boolean,
-    val lineStartOffset: Int,
     val visibleSuggestionLines: Int,
     val anchorBottom: Boolean,
     val usageBackground: Int,
@@ -456,8 +454,6 @@ data class CommandBoxSettings(
 
         val CHAT_SCREEN = CommandBoxSettings(
             commandsOnly = false,
-            showOnlyIfCursorPastParseStop = false,
-            lineStartOffset = 1,
             visibleSuggestionLines = 10,
             anchorBottom = true,
             usageBackground = 0xD0000000.toInt(),
@@ -466,8 +462,6 @@ data class CommandBoxSettings(
 
         val COMMAND_BLOCK = CommandBoxSettings(
             commandsOnly = true,
-            showOnlyIfCursorPastParseStop = true,
-            lineStartOffset = 0,
             visibleSuggestionLines = 7,
             anchorBottom = false,
             usageBackground = 0x80000000.toInt(),
@@ -615,10 +609,10 @@ class CommandBoxController(
             return
         }
 
+        val startCursor = if (text.startsWith("/")) 1 else 0
         val parse = if (cachedText == text && currentParse != null) {
             currentParse!!
         } else {
-            val startCursor = if (text.startsWith("/")) 1 else 0
             cachedText = text
             dispatcher.parse(text, context, startCursor).also { currentParse = it }
         }
@@ -641,13 +635,7 @@ class CommandBoxController(
             0
         }
 
-        val canSuggest = if (settings.showOnlyIfCursorPastParseStop) {
-            cursor >= parse.reader.cursor
-        } else {
-            cursor >= settings.lineStartOffset
-        }
-
-        if (!canSuggest) {
+        if (cursor < startCursor) {
             suggestions = emptyList()
             usageLines = restrictionLines
             return
