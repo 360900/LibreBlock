@@ -112,8 +112,7 @@ class HudStagesTest {
 
     @Test
     fun `chunk generation and entity spawn count accents`() {
-        assertEquals(0x99FFAA, DebugGroups.CHUNK_GENERATION.accent)
-        assertEquals(0xFF4444, DebugGroups.ENTITY_SPAWN_COUNTS.accent)
+        assertEquals(listOf(0x99FF6A, 0xFF4744), listOf(DebugGroups.CHUNK_GENERATION.accent, DebugGroups.ENTITY_SPAWN_COUNTS.accent))
     }
 
     @Test

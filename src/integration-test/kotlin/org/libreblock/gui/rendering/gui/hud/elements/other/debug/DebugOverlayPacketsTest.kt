@@ -35,7 +35,6 @@ import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
-/** Server packets of spec ui/debug-overlay, Behavior 7.2 and 9. */
 @Test(groups = ["protocol"])
 class DebugOverlayPacketsTest {
     private val session = session()
@@ -47,12 +46,29 @@ class DebugOverlayPacketsTest {
         readError(session, "05 ${repeat("00 00 00 00 00 00 00 01", 5)} 00", ::DebugSampleS2CP)
     }
 
-    fun `out of range block intersection and path node ids decode to 0 and other invalid values are packet errors`() {
-        assertEquals((readVector(session, "1D 05 06 01 03", ::DebugEntityValueS2CP).update.data as DebugSubscriptionData.EntityBlockIntersection).id, 0)
-        assertEquals(readVector(session, "1D 05 06 01 02", ::DebugEntityValueS2CP).update.type, 6)
-        val node = "00 00 00 01 00 00 00 02 00 00 00 03 ${repeat("00", 8)} 00 1B 00 00 00 00"
-        val path = readVector(session, "1D 07 05 01 00 00 00 00 01 ${repeat("00", 8)} 01 $node 00 00 00 41 80 00 00 00", ::DebugEntityValueS2CP).update.data as DebugSubscriptionData.EntityPath
-        assertEquals(path.nodes.single().type, 0)
+    fun `unknown debug sample type is a packet error`() {
+        readVectorError(session, "1F 01 00 00 00 00 00 00 00 01 01", ::DebugSampleS2CP)
+    }
+
+    fun `out of range block intersection is a packet error`() {
+        val update = readVector(session, "1D 05 06 01 02", ::DebugEntityValueS2CP).update
+        assertEquals(update.type, 6)
+        assertEquals((update.data as DebugSubscriptionData.EntityBlockIntersection).id, 2)
+        readVectorError(session, "1D 05 06 01 03", ::DebugEntityValueS2CP)
+    }
+
+    fun `out of range path node types decode as blocked`() {
+        val header = "1D 07 05 01 00 00 00 00 01 ${repeat("00", 8)} 01"
+        val node = "00 00 00 01 00 00 00 02 00 00 00 03 ${repeat("00", 8)} 00"
+        val tail = "00 00 00 00 00 00 00 41 80 00 00 00"
+        for ((type, expected) in listOf("1A" to 26, "1B" to 0, "FF FF FF FF 0F" to 0)) {
+            val packet = readVector(session, "$header $node $type $tail", ::DebugEntityValueS2CP)
+            val path = packet.update.data as DebugSubscriptionData.EntityPath
+            assertEquals(path.nodes.single().type, expected, "path node type $type")
+        }
+    }
+
+    fun `unknown and sample-only debug subscriptions are packet errors`() {
         readVectorError(session, "1D 05 00 00", ::DebugEntityValueS2CP)
         readError(session, "${repeat("00", 8)} 00 00", ::DebugChunkValueS2CP)
         readError(session, "${repeat("00", 8)} 00 00", ::DebugBlockValueS2CP)

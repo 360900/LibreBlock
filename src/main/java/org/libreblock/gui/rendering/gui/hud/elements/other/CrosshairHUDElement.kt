@@ -82,7 +82,7 @@ class CrosshairHUDElement(guiRenderer: GUIRenderer) : CustomHUDElement(guiRender
         val size = Vec2f(context.window.size)
         context.framebuffer.post.drawHand {
             lines.use()
-            lines.viewMatrix = view(HandFog.rotation(context.camera.matrix.viewMatrix))
+            lines.viewMatrix = view(HandFog.rotation(context.camera.matrix.viewMatrix), guiRenderer.guiScale)
             lines.projectionMatrix = context.camera.matrix.perspective(context.camera.matrix.handFov, size)
             lines.screenSize = size
             lines.clip = false
@@ -172,9 +172,8 @@ class CrosshairHUDElement(guiRenderer: GUIRenderer) : CustomHUDElement(guiRender
     companion object : HUDBuilder<CrosshairHUDElement> {
         const val CROSSHAIR_SIZE = 15
 
-        /** The 3D crosshair's axes start [AXIS_DISTANCE] blocks in front of the eye and are [AXIS_SIZE] blocks long: LibreBlock's own size, as it is not specified. */
         const val AXIS_DISTANCE = 1.0f
-        const val AXIS_SIZE = 0.025f
+        const val AXIS_SIZE = 2.5f
         const val COLOR_X = 0xFFFF0000.toInt()
         const val COLOR_Y = 0xFF00FF00.toInt()
         const val COLOR_Z = 0xFF7F7FFF.toInt()
@@ -190,8 +189,11 @@ class CrosshairHUDElement(guiRenderer: GUIRenderer) : CustomHUDElement(guiRender
 
         private fun argb(color: Int) = RGBAColor((color shr 16) and 0xFF, (color shr 8) and 0xFF, color and 0xFF, color ushr 24)
 
-        /** The crosshair's view: the camera [rotation] without its translation, the axes moved [AXIS_DISTANCE] in front of the eye. */
-        fun view(rotation: Mat4f): Mat4f = MMat4f().apply { translateAssign(Vec3f(0.0f, 0.0f, -AXIS_DISTANCE)) }.unsafe * rotation
+        /** The view rotation already includes the X/Z flip from world axes to camera space. */
+        fun view(rotation: Mat4f, guiScale: Int): Mat4f = MMat4f().apply {
+            translateAssign(Vec3f(0.0f, 0.0f, -AXIS_DISTANCE))
+            scaleAssign(0.01f * guiScale)
+        }.unsafe * rotation
 
         /** Sets the inverting blend: the colour inverts the scene behind it, the alpha is the crosshair's own. */
         fun invertBlending(system: RenderSystem) {

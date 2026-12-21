@@ -103,7 +103,7 @@ class ChunkBorderRenderer(
         val dimension = context.requireSession().world.dimension
         val mesh = GizmoMesh.Builder(ScreenLineMeshBuilder(context))
         val top = ScreenLineMeshBuilder(context)
-        for ((from, to, width, color) in lines(chunkPosition.x * 16, sectionHeight * 16, chunkPosition.z * 16, dimension.minY, dimension.maxY + 1, dimension.minY <= sectionHeight * 16 && sectionHeight * 16 <= dimension.maxY)) {
+        for ((from, to, width, color) in lines(chunkPosition.x * 16, sectionHeight * 16, chunkPosition.z * 16, dimension.minY, dimension.maxY + 1)) {
             val start = Vec3f(from.x - offset.x, from.y - offset.y, from.z - offset.z)
             val end = Vec3f(to.x - offset.x, to.y - offset.y, to.z - offset.z)
             val rgba = RGBAColor(color ushr 16 and 0xFF, color ushr 8 and 0xFF, color and 0xFF, color ushr 24)
@@ -186,8 +186,8 @@ class ChunkBorderRenderer(
         private const val CYAN = 0xFF009B9B.toInt()
         private const val YELLOW = 0xFFFFFF00.toInt()
 
-        /** Chunk border lines of spec ui/debug-overlay, Behavior 8.2, for the chunk at ([x], [z]) and the section at [y]; widths are in pixels and a negative width is drawn on top. */
-        fun lines(x: Int, y: Int, z: Int, minY: Int, maxY: Int, section: Boolean): List<Line> {
+        /** Widths are in pixels. Negative widths draw on top. */
+        fun lines(x: Int, y: Int, z: Int, minY: Int, maxY: Int): List<Line> {
             val lines = mutableListOf<Line>()
             for (dx in intArrayOf(-16, 0, 16, 32)) for (dz in intArrayOf(-16, 0, 16, 32)) {
                 val current = (dx == 0 || dx == 16) && (dz == 0 || dz == 16)
@@ -202,11 +202,9 @@ class ChunkBorderRenderer(
             }
             for (height in minY..maxY step 2) lines += loop(x, height, z, 1.0f, if (Math.floorMod(height, 8) == 0) CYAN else YELLOW)
             for (height in minY..maxY step 16) lines += loop(x, height, z, 4.0f, MAJOR)
-            if (section) {
-                lines += loop(x, y, z, -1.0f, MAJOR)
-                lines += loop(x, y + 16, z, -1.0f, MAJOR)
-                for (dx in intArrayOf(0, 16)) for (dz in intArrayOf(0, 16)) lines += Line(Vec3i(x + dx, y, z + dz), Vec3i(x + dx, y + 16, z + dz), -1.0f, MAJOR)
-            }
+            lines += loop(x, y, z, -1.0f, MAJOR)
+            lines += loop(x, y + 16, z, -1.0f, MAJOR)
+            for (dx in intArrayOf(0, 16)) for (dz in intArrayOf(0, 16)) lines += Line(Vec3i(x + dx, y, z + dz), Vec3i(x + dx, y + 16, z + dz), -1.0f, MAJOR)
             return lines
         }
 

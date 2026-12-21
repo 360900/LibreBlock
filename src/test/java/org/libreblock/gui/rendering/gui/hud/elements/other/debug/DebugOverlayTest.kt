@@ -379,7 +379,7 @@ class DebugOverlayTest {
 
     @Test
     fun `chunk borders`() {
-        val lines = org.libreblock.gui.rendering.chunk.border.ChunkBorderRenderer.lines(16, 64, 32, -64, 320, true)
+        val lines = org.libreblock.gui.rendering.chunk.border.ChunkBorderRenderer.lines(16, 64, 32, -64, 320)
         val posts = lines.filter { it.width == 4.0f && it.from.y == -64 && it.to.y == 320 }
         assertEquals(16, posts.size)
         assertEquals(12, posts.count { it.color == 0x7FFF0000 })
@@ -394,7 +394,12 @@ class DebugOverlayTest {
         assertEquals(0xFFFFFF00.toInt(), loops.first { it.from.y == 2 }.color)
         assertEquals(25 * 4, lines.count { it.width == 4.0f && it.from.y == it.to.y })
         assertEquals(12, lines.count { it.width < 0.0f })
-        assertEquals(0, org.libreblock.gui.rendering.chunk.border.ChunkBorderRenderer.lines(16, 400, 32, -64, 320, false).count { it.width < 0.0f })
+        for (y in listOf(-80, 320)) {
+            val section = org.libreblock.gui.rendering.chunk.border.ChunkBorderRenderer.lines(16, y, 32, -64, 320).filter { it.width < 0.0f }
+            assertEquals(12, section.size)
+            assertTrue(section.all { it.width == -1.0f && it.color == 0xFF3F3FFF.toInt() })
+            assertEquals(setOf(y, y + 16), section.flatMap { listOf(it.from.y, it.to.y) }.toSet())
+        }
     }
 
     @Test

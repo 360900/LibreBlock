@@ -38,6 +38,21 @@ class Crosshair3dTest {
     }
 
     @Test
+    fun `camera-space axes scale with the gui and follow the view rotation`() {
+        for (scale in 1..4) {
+            val size = 0.01f * scale
+            val south = CrosshairHUDElement.view(rotation(0.0f, 0.0f), scale)
+            assertEquals(Vec3f(0.0f, 0.0f, -1.0f), south * Vec3f.EMPTY)
+            assertEquals(-size, south[0, 0], 1.0e-6f)
+            assertEquals(size, south[1, 1], 1.0e-6f)
+            assertEquals(-size, south[2, 2], 1.0e-6f)
+            val west = CrosshairHUDElement.view(rotation((Math.PI / 2).toFloat(), 0.0f), scale)
+            assertEquals(size, west[2, 0], 1.0e-6f)
+            assertEquals(-size, west[0, 2], 1.0e-6f)
+        }
+    }
+
+    @Test
     fun `passes are black 4 pixels then depth-biased colours 2 pixels, both depth tested`() {
         assertEquals(listOf(4.0f, 2.0f), CrosshairHUDElement.PASSES.map { it.width })
         assertEquals(listOf(0, 255), CrosshairHUDElement.PASSES.map { it.color.red })
@@ -61,7 +76,7 @@ class Crosshair3dTest {
             val screen = Vec2f(gui.x * scale, gui.y * scale)
             val projection = CameraUtil.perspective(Math.toRadians(70.0).toFloat(), screen.x / screen.y, CameraDefinition.NEAR_PLANE, 1024.0f, true)
             for ((yaw, pitch) in listOf(0.5f to 0.35f, -0.8f to -0.2f, 2.4f to 0.9f)) {
-                val view = CrosshairHUDElement.view(rotation(yaw, pitch))
+                val view = CrosshairHUDElement.view(rotation(yaw, pitch), scale)
                 for (pass in CrosshairHUDElement.PASSES) for (axis in axes) {
                     val middle = Vec3f(axis.x * CrosshairHUDElement.AXIS_SIZE / 2.0f, axis.y * CrosshairHUDElement.AXIS_SIZE / 2.0f, axis.z * CrosshairHUDElement.AXIS_SIZE / 2.0f)
                     fun vertex(side: Float) = LineProjection.vertex(view, projection, screen, pass.width, BlockOutlineLogic.SHRINK, middle, axis, side, 1.0f, clip = false)!!
