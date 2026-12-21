@@ -31,7 +31,9 @@ import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.factory.RegisteredEntityModelFactory
 import org.libreblock.gui.rendering.entities.feature.DrawableEntityRenderFeature
+import org.libreblock.gui.rendering.entities.feature.OutlinedMeshFeature
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
+import org.libreblock.gui.rendering.entities.feature.block.OutlineBlockShader
 import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
@@ -47,7 +49,10 @@ import org.libreblock.gui.rendering.models.item.ItemStackDrawer
 import org.libreblock.gui.rendering.models.loader.ModelLoader
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 import org.libreblock.gui.rendering.models.raw.display.ModelDisplay
+import org.libreblock.gui.rendering.system.base.RenderingCapabilities
+import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.util.mesh.Mesh
+import org.libreblock.gui.rendering.util.mesh.MeshStates
 import kotlin.time.Duration
 
 class ItemFrameRenderer<E : ItemFrame>(
@@ -79,7 +84,7 @@ class ItemFrameRenderer<E : ItemFrame>(
 
     private class ItemFrameFeature(
         private val frameRenderer: ItemFrameRenderer<*>,
-    ) : DrawableEntityRenderFeature(frameRenderer) {
+    ) : DrawableEntityRenderFeature(frameRenderer), OutlinedMeshFeature {
         /** The frame and its item draw in the layer of the item's render type: opaque for a cutout item, else translucent (maps, legacy models and no item). */
         override val layer get() = if (itemTranslucent) EntityLayer.TranslucentBlocks else EntityLayer.Opaque
 
@@ -87,6 +92,8 @@ class ItemFrameRenderer<E : ItemFrame>(
         private var frameMeshMapVariant: Boolean? = null
         private var itemMesh: Mesh? = null
         private var itemMeshKey: Any? = null
+        private var itemOutlineMesh: Mesh? = null
+        private var itemOutlineKey: Any? = null
         private var itemDiffuse = false
         private var itemTranslucent = true
         private var itemCulled = false
@@ -183,7 +190,7 @@ class ItemFrameRenderer<E : ItemFrame>(
 
             val fMesh = frameMesh
             if (fMesh != null && !frameRenderer.isInvisible) {
-                if (fMesh.state == org.libreblock.gui.rendering.util.mesh.MeshStates.PREPARING) fMesh.load()
+                if (fMesh.state == MeshStates.PREPARING) fMesh.load()
                 context.system.set(layer.settings)
                 val shader = frameRenderer.renderer.features.block.shader
                 shader.use()
@@ -210,7 +217,7 @@ class ItemFrameRenderer<E : ItemFrame>(
 
             val iMesh = itemMesh
             if (iMesh != null && activeItem != null) {
-                if (iMesh.state == org.libreblock.gui.rendering.util.mesh.MeshStates.PREPARING) iMesh.load()
+                if (iMesh.state == MeshStates.PREPARING) iMesh.load()
                 context.system.set(ItemFeature.settings(itemTranslucent, itemCulled))
                 val shader = frameRenderer.renderer.features.block.item
                 val itemLight = if (frameRenderer.isGlow) MapGeometry.FULL_BRIGHT_LIGHT else entityLight
@@ -224,6 +231,30 @@ class ItemFrameRenderer<E : ItemFrame>(
             }
         }
 
+        override fun drawOutline(shader: OutlineBlockShader) {
+            val context = frameRenderer.renderer.context
+            val frame = frameMesh?.takeIf { it.state == MeshStates.LOADED && !frameRenderer.isInvisible }
+            if (frame != null) {
+                shader.matrix = frameModelMatrix.unsafe
+                context.system[RenderingCapabilities.FACE_CULLING] = layer.settings.faceCulling
+                frame.draw()
+            }
+            activeItem ?: return
+            val mesh = itemMesh?.takeIf { it.state == MeshStates.LOADED } ?: return
+            shader.matrix = contentMatrix.unsafe
+            context.system[RenderingCapabilities.FACE_CULLING] = ItemFeature.settings(itemTranslucent, itemCulled).faceCulling
+            mesh.draw()
+            if (itemEndCubes.isEmpty()) return
+            if (itemOutlineKey !== itemEndCubes || itemOutlineMesh == null) {
+                clearItemOutline()
+                val builder = BlockMeshBuilder(context)
+                for (pass in itemEndCubes) EndCubeRenderer.outline(builder, context.textures.whiteTexture.texture, pass.matrix)
+                itemOutlineMesh = builder.bake().apply { load() }
+                itemOutlineKey = itemEndCubes
+            }
+            itemOutlineMesh?.draw()
+        }
+
         private fun unloadFrameMesh() {
             val mesh = frameMesh ?: return
             frameMesh = null
@@ -231,9 +262,17 @@ class ItemFrameRenderer<E : ItemFrame>(
         }
 
         private fun unloadItemMesh() {
+            clearItemOutline()
             val mesh = itemMesh ?: return
             itemMesh = null
             frameRenderer.renderer.queue += { mesh.dispose() }
+        }
+
+        private fun clearItemOutline() {
+            val old = itemOutlineMesh ?: return
+            itemOutlineMesh = null
+            itemOutlineKey = null
+            frameRenderer.renderer.queue += { old.dispose() }
         }
 
         override fun unload() {

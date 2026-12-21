@@ -24,6 +24,7 @@ import org.libreblock.gui.rendering.entities.model.code.EntityModels.Textured
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.rad
 import org.libreblock.gui.rendering.entities.model.code.HumanoidAnimation
+import org.libreblock.gui.rendering.entities.model.code.HumanoidAnimation.ArmPose
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
@@ -114,12 +115,16 @@ class ArmorStandRenderer(renderer: EntitiesRenderer, entity: ArmorStand) : Livin
 /** Behavior 58: giant (humanoid mesh at mesh scale 6, non-aggressive zombie arm animation, shadow 3). */
 class GiantRenderer(renderer: EntitiesRenderer, entity: Giant) : LivingModelRenderer<Giant>(renderer, entity) {
     private val pose = ModelPose(MODEL.mesh)
+    private val input = HumanoidAnimation.Input()
     private val held = HeldItems.Layer(this)
     private val armor = HumanoidArmor.Layer(HumanoidArmor.GIANT)
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
-        HumanoidAnimation.setup(pose, state, bob = false)
-        HumanoidAnimation.zombieArms(pose, false, true, state.swing)
+        MobItems.poses(entity, input, state.mainArm)
+        HumanoidAnimation.setup(pose, state, input, bob = false)
+        if (input.rightArm != ArmPose.SPEAR && input.leftArm != ArmPose.SPEAR) {
+            HumanoidAnimation.zombieArms(pose, false, true, state.swing, input.rightArm, input.leftArm)
+        }
         HumanoidAnimation.bob(pose, Arms.RIGHT, state.age)
         HumanoidAnimation.bob(pose, Arms.LEFT, state.age)
         submitBase(MODEL.name, MODEL.mesh, pose, base)

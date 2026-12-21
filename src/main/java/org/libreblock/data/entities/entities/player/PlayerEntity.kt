@@ -32,9 +32,7 @@ import org.libreblock.data.entities.interpolation.SteppedInterpolator
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.data.registries.item.behavior.ItemUseLifecycle
-import org.libreblock.data.registries.item.behavior.PerItemPredictions
 import org.libreblock.data.registries.item.items.dye.DyeableItem
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.scoreboard.team.Team
@@ -164,41 +162,6 @@ abstract class PlayerEntity(
 
     protected fun tickCloak() = cloak.tick(physics.position, isFlyingWithElytra)
 
-    enum class ArmPose {
-        EMPTY,
-        ITEM,
-        BLOCK,
-        BOW_AND_ARROW,
-        THROW_TRIDENT,
-        CROSSBOW_CHARGE,
-        CROSSBOW_HOLD,
-        SPYGLASS,
-        TOOT_HORN,
-        BRUSH,
-        SPEAR,
-    }
-
-    /** A charged crossbow holds; the using hand with use ticks left takes its use animation's pose; otherwise the spear use rule selects spear. */
-    fun armPose(hand: Hands): ArmPose {
-        val stack = equipment[hand.slot] ?: return ArmPose.EMPTY
-        if (stack.item.identifier == CROSSBOW && ItemData.templates(stack, "minecraft:charged_projectiles").isNotEmpty() && swing.active == null) return ArmPose.CROSSBOW_HOLD
-        if (usingHand == hand && PerItemPredictions.useDuration(stack, session.registries) - usingTicks > 0) {
-            return when (PerItemPredictions.useAnimation(stack)) {
-                "block" -> ArmPose.BLOCK
-                "bow" -> ArmPose.BOW_AND_ARROW
-                "trident" -> ArmPose.THROW_TRIDENT
-                "crossbow" -> ArmPose.CROSSBOW_CHARGE
-                "spyglass" -> ArmPose.SPYGLASS
-                "toot_horn" -> ArmPose.TOOT_HORN
-                "brush" -> ArmPose.BRUSH
-                "spear" -> ArmPose.SPEAR
-                else -> ArmPose.ITEM
-            }
-        }
-        if (ItemData.kineticWeaponUse(stack, hand, usingHand, usingTicks) != null) return ArmPose.SPEAR
-        return ArmPose.ITEM
-    }
-
     fun stopSleepingWithoutWakeUpdate() {
         data[BED_POSITION_DATA] = null
         if (pose == Poses.SLEEPING) {
@@ -247,7 +210,6 @@ abstract class PlayerEntity(
         val MAIN_ARM_DATA = Avatar.MAIN_ARM_DATA
 
         private val SNEAKING = Vec2f(0.6f, 1.5f)
-        private val CROSSBOW = minecraft("crossbow")
         const val PLAYER_STEPS = 3
         const val PLAYER_WEIGHT = 2
 

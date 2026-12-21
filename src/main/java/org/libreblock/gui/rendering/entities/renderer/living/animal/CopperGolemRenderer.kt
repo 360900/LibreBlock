@@ -28,6 +28,7 @@ import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import org.libreblock.gui.rendering.entities.renderer.living.creature.CreatureAnimations
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HeldItems
+import org.libreblock.gui.rendering.entities.renderer.living.humanoid.WornHead
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.QuadrupedAnimation
 import kotlin.math.max
 import kotlin.math.min
@@ -106,13 +107,15 @@ object CopperGolemAnimation {
 }
 
 /**
- * Behaviors 101, 125 and 149: copper golem with the oxidation textures and the emissive eyes layer. The spec does not name the eye textures of the
- * oxidized levels, so the eyes are drawn only at the unaffected level (copper_golem_eyes). The spec gives no transforms for the antenna block and custom head layers, so they are not drawn.
+ * Copper golem with the oxidation textures, the emissive eyes layer, held items and worn heads. The spec does not name the eye textures of the
+ * oxidized levels, so the eyes are drawn only at the unaffected level (copper_golem_eyes). The spec gives no transform for the antenna block,
+ * so it is not drawn.
  */
 class CopperGolemRenderer(renderer: EntitiesRenderer, entity: CopperGolem) : LivingModelRenderer<CopperGolem>(renderer, entity) {
     private val pose = ModelPose(MESH)
     private val states = CopperGolemAnimation.States(entity.idle, entity.droppingItem, entity.droppingNoItem, entity.gettingItem, entity.gettingNoItem)
     private val held = HeldItems.Layer(this)
+    private val worn = WornHead.Layer(this)
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
         pose.reset()
@@ -124,6 +127,7 @@ class CopperGolemRenderer(renderer: EntitiesRenderer, entity: CopperGolem) : Liv
         if (oxidation == CopperGolem.Oxidation.UNAFFECTED) submit(EYES.name, MESH, pose, base, ChatColors.WHITE.rgb(), translucent = true, eyes = true)
         val idle = entity.state == CopperGolem.States.IDLE
         held.submit(entity, state, base) { matrix, arm -> HeldItems.copperGolem(matrix, pose, arm, idle) }
+        worn.submit(base, pose, state.baby, state.headWalkPosition)
     }
 
     companion object {

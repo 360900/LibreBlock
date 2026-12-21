@@ -17,22 +17,30 @@ import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.math.interpolation.FloatInterpolation.interpolateLinear
 import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.entities.entities.player.Avatar
 import org.libreblock.data.entities.entities.player.AvatarCloak
+import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.SkinParts
 import org.libreblock.data.entities.entities.player.SkinParts.Companion.pack
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.player.properties.textures.metadata.SkinModel
+import org.libreblock.data.entities.entities.projectile.ProjectileMotion.inWater
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Textured
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
+import org.libreblock.gui.rendering.entities.model.code.HumanoidAnimation
+import org.libreblock.gui.rendering.entities.model.code.HumanoidAnimation.ArmPose
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
-import org.libreblock.gui.rendering.entities.model.code.ModelDrawFeature
 import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
+import org.libreblock.gui.rendering.entities.model.code.ModelDrawFeature
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import org.libreblock.gui.rendering.entities.model.human.EquipmentLayers
 import org.libreblock.gui.rendering.entities.model.human.PlayerModel
+import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HeldItems
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.Wings
 import org.libreblock.gui.rendering.entities.renderer.projectile.ArrowRenderer
 import org.libreblock.gui.rendering.models.loader.ModelLoader
@@ -48,7 +56,9 @@ abstract class AvatarRenderer<E : Avatar>(renderer: EntitiesRenderer, entity: E)
     var skin: PlayerSkin? = null
         private set
     protected var pose: ModelPose? = null
+    protected val input = HumanoidAnimation.Input()
     private val wings = Wings.Layer()
+    private val spinPose by lazy { ModelPose(PlayerMeshes.SPIN_ATTACK) }
 
     protected abstract fun querySkin(): PlayerSkin?
 
@@ -95,6 +105,56 @@ abstract class AvatarRenderer<E : Avatar>(renderer: EntitiesRenderer, entity: E)
 
     override fun offset(state: LivingRenderState, matrix: MMat4f) = matrix.translateAssign(renderOffset)
 
+    override fun rotations(matrix: MMat4f, placement: EntityRenderLogic.Placement) {
+        EntityRenderLogic.rotations(matrix, placement)
+        if (state.fallFlying) {
+            if (placement.autoSpin) return
+            val vel = entity.physics.velocity
+            val front = entity.renderInfo.rotation.front
+            PlayerMeshes.fallFlying(matrix, PlayerMeshes.flyingScale(entity.fallFlyTicks + state.partial), state.headPitch, PlayerMeshes.flyingYaw(vel.x.toFloat(), vel.z.toFloat(), front.x, front.z))
+        } else {
+            if (state.swimAmount > 0.0f) matrix.rotateXAssign(EntityRenderLogic.rad(PlayerMeshes.swimPitch(state.swimAmount, state.headPitch, entity.inWater)))
+            if (state.swimming) matrix.translateAssign(Vec3f(0.0f, -1.0f, 0.3f))
+        }
+    }
+
+    protected fun held(arm: Arms, state: LivingRenderState): ItemStack? {
+        val hand = if (arm == state.mainArm) Hands.MAIN else Hands.OFF
+        return entity.equipment[hand.slot]
+    }
+
+    protected fun prepareInput(state: LivingRenderState) {
+        input.using = entity.usingHand?.getArm(state.mainArm)
+        input.rightArm = avatarArmPose(Arms.RIGHT, state)
+        input.leftArm = avatarArmPose(Arms.LEFT, state)
+        input.crossbowCharge = HumanoidAnimation.crossbowCharge(entity)
+        if ((if (state.mainArm == Arms.RIGHT) input.rightArm else input.leftArm).twoHanded) {
+            if (state.mainArm == Arms.RIGHT) input.leftArm = if (held(Arms.LEFT, state) == null) ArmPose.EMPTY else ArmPose.ITEM
+            else input.rightArm = if (held(Arms.RIGHT, state) == null) ArmPose.EMPTY else ArmPose.ITEM
+        }
+        input.swimAmount = state.swimAmount
+    }
+
+    private fun avatarArmPose(arm: Arms, state: LivingRenderState) = armPose(entity, arm, state.mainArm)
+
+    /** A used spyglass is drawn at the head instead of the hand. */
+    protected fun submitSpyglass(state: LivingRenderState, base: MMat4f, pose: ModelPose, held: HeldItems.Layer) {
+        val arm = input.using ?: return
+        val stack = held(arm, state) ?: return
+        if (state.swing >= 0.00001f || stack.item.identifier != SPYGLASS) return
+        held.head(arm, stack, MMat4f(base).apply { HeldItems.spyglass(this, pose, arm) })
+    }
+
+    protected fun submitSpin(state: LivingRenderState, base: MMat4f) {
+        if (!state.spinAttack) return
+        val spinPose = spinPose.apply {
+            reset()
+            this["box_0"].yaw = EntityRenderLogic.rad(PlayerMeshes.spinBoxAngle(state.age, 0))
+            this["box_1"].yaw = EntityRenderLogic.rad(PlayerMeshes.spinBoxAngle(state.age, 1))
+        }
+        submit(PlayerRenderer.SPIN_ATTACK_MODEL.name, PlayerRenderer.SPIN_ATTACK_MODEL.mesh, spinPose, base, tint = ChatColors.WHITE.rgb())
+    }
+
     /** Applies the skin parts, cape and ears to [pose] and hands the frame to the model; a spectator only shows its head and hat. */
     protected fun submitAvatar(state: LivingRenderState, base: MMat4f, pose: ModelPose, spectator: Boolean, ears: Boolean) {
         val model = this.model ?: return
@@ -108,7 +168,7 @@ abstract class AvatarRenderer<E : Avatar>(renderer: EntitiesRenderer, entity: E)
         if (spectator) for (part in SPECTATOR_HIDDEN) pose[part].visible = false
         val layers = if (spectator) emptySet() else EquipmentLayers.of(entity.equipment[EquipmentSlots.CHEST], renderer.context.environment.assets)
         val mode = EntityRenderLogic.baseMode(state.invisible, state.ghost, state.glowing)
-        val override = skin?.wingsTexture(SkinParts.CAPE in parts)?.takeIf { mode == ModelDrawFeature.Mode.DRAW }
+        val override = skin?.wingsTexture(SkinParts.CAPE in parts)
         val kept = if (spectator) emptyList() else this.wings.submit(this, base, state.baby, state.partial, state.crouching, override != null)
         val wings = kept.isNotEmpty()
         if (wings) Wings.pose(pose, this.wings.state.angles(state.partial), state.crouching)
@@ -148,7 +208,10 @@ abstract class AvatarRenderer<E : Avatar>(renderer: EntitiesRenderer, entity: E)
 
     companion object {
         private val SPECTATOR_HIDDEN = arrayOf("body", "right_arm", "left_arm", "right_leg", "left_leg")
+        private val SPYGLASS = minecraft("spyglass")
         val STINGER = Textured("bee_stinger", PlayerMeshes.STINGER, "bee/bee_stinger")
+
+        fun armPose(entity: Avatar, arm: Arms, mainArm: Arms) = ArmPose.valueOf(entity.armPose(if (arm == mainArm) Hands.MAIN else Hands.OFF).name)
 
         /** Registers the stuck arrow and stinger models of behavior 32. */
         fun registerStuck(loader: ModelLoader) {

@@ -40,12 +40,15 @@ class MannequinRenderer(renderer: EntitiesRenderer, entity: Mannequin) : AvatarR
     override fun submit(state: LivingRenderState, base: MMat4f) {
         val model = this.model ?: return
         val pose = this.pose ?: return
-        HumanoidAnimation.setup(pose, state)
+        prepareInput(state)
+        HumanoidAnimation.setup(pose, state, input)
         submitAvatar(state, base, pose, spectator = false, ears = false)
         armor.submit(this, base, pose, state.baby)
         held.submit(entity, state, base) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm, if (model.type == SkinModel.SLIM) 0.5f else 0.0f) }
         submitArrows(base, pose)
         worn.submit(base, pose, state.baby, state.headWalkPosition)
+        submitSpyglass(state, base, pose, held)
+        submitSpin(state, base)
         submitStingers(base, pose)
     }
 

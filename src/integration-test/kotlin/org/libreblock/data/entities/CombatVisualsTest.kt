@@ -36,6 +36,7 @@ import org.libreblock.data.entities.entities.monster.Guardian
 import org.libreblock.data.entities.entities.monster.raid.Evoker
 import org.libreblock.data.entities.entities.monster.raid.Ravager
 import org.libreblock.data.entities.entities.monster.raid.SpellcasterIllager
+import org.libreblock.data.entities.entities.player.Avatar
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
@@ -335,12 +336,12 @@ class CombatVisualsTest {
         p.equipment[EquipmentSlots.MAIN_HAND] = shield
         p.using = ItemUsing(Hands.MAIN, shield, 72000).apply { tick = 4 }
         assertFalse(p.isBlocking)
-        assertEquals(p.armPose(Hands.MAIN), PlayerEntity.ArmPose.BLOCK)
+        assertEquals(p.armPose(Hands.MAIN), Avatar.ArmPose.BLOCK)
         assertEquals(p.maxBodyDifference, 50.0f)
 
         p.using = ItemUsing(Hands.MAIN, shield, 72000).apply { tick = 5 }
         assertTrue(p.isBlocking)
-        assertEquals(p.armPose(Hands.MAIN), PlayerEntity.ArmPose.BLOCK)
+        assertEquals(p.armPose(Hands.MAIN), Avatar.ArmPose.BLOCK)
         assertEquals(p.maxBodyDifference, 15.0f)
     }
 

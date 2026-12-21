@@ -18,6 +18,7 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.entities.ExperienceOrb
 import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.entities.entities.player.PlayerEntity
@@ -126,7 +127,7 @@ class FishingBobberRenderer(renderer: EntitiesRenderer, entity: FishingBobber) :
             val size = context.window.size
             FishingLine.firstPerson(view.eyePosition, view.rotation.yaw, view.rotation.pitch, context.environment.profiles.rendering.camera.fov.toInt(), size.x.toFloat() / size.y, sign, swing)
         } else {
-            FishingLine.thirdPerson(info.eyePosition, rad(EntityRenderLogic.rotLerpDegrees(info.partial, owner.oldBodyYaw, owner.bodyYaw)), owner.attributes[MinecraftAttributes.SCALE].toFloat(), owner.isSneaking, sign)
+            FishingLine.thirdPerson(info.eyePosition, rad(EntityRenderLogic.rotLerpDegrees(info.partial, owner.oldBodyYaw, owner.bodyYaw)), owner.attributes[MinecraftAttributes.SCALE].toFloat(), owner.pose == Poses.SNEAKING, sign)
         }
         return FishingLine.points(entity.renderInfo.position, hand)
     }

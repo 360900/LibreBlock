@@ -21,14 +21,10 @@ import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserveUtil.observer
 import org.libreblock.data.abilities.Gamemodes
-import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.animal.Parrot
-import org.libreblock.data.entities.entities.player.Arms
-import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.properties.textures.metadata.SkinModel
-import org.libreblock.data.entities.entities.projectile.ProjectileMotion.inWater
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -38,9 +34,7 @@ import org.libreblock.gui.rendering.chunk.entities.model.SkeletalModelBuilder
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.factory.RegisteredEntityModelFactory
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh.retexture
-import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
 import org.libreblock.gui.rendering.entities.model.code.HumanoidAnimation
-import org.libreblock.gui.rendering.entities.model.code.HumanoidAnimation.ArmPose
 import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import org.libreblock.gui.rendering.entities.renderer.living.creature.CreatureAnimation
@@ -59,7 +53,6 @@ open class PlayerRenderer<E : PlayerEntity>(renderer: EntitiesRenderer, entity: 
     private var lookup: SkinLookup? = null
     private var entry: PlayerAdditional? = null
     private var observing = -1
-    private val input = HumanoidAnimation.Input()
     private val held = HeldItems.Layer(this)
     private val worn = WornHead.Layer(this)
     private val armor = HumanoidArmor.Layer(HumanoidArmor.PLAYER, visibility = true)
@@ -78,31 +71,10 @@ open class PlayerRenderer<E : PlayerEntity>(renderer: EntitiesRenderer, entity: 
         return lookup.get()
     }
 
-    override fun rotations(matrix: MMat4f, placement: EntityRenderLogic.Placement) {
-        EntityRenderLogic.rotations(matrix, placement)
-        if (state.fallFlying) {
-            if (placement.autoSpin) return
-            val vel = entity.physics.velocity
-            val front = entity.renderInfo.rotation.front
-            PlayerMeshes.fallFlying(matrix, PlayerMeshes.flyingScale(entity.fallFlyTicks + state.partial), state.headPitch, PlayerMeshes.flyingYaw(vel.x.toFloat(), vel.z.toFloat(), front.x, front.z))
-        } else {
-            if (state.swimAmount > 0.0f) matrix.rotateXAssign(EntityRenderLogic.rad(PlayerMeshes.swimPitch(state.swimAmount, state.headPitch, entity.inWater)))
-            if (state.swimming) matrix.translateAssign(Vec3f(0.0f, -1.0f, 0.3f))
-        }
-    }
-
     override fun submit(state: LivingRenderState, base: MMat4f) {
         val model = this.model ?: return
         val pose = this.pose ?: return
-        input.using = entity.usingHand?.getArm(state.mainArm)
-        input.rightArm = armPose(Arms.RIGHT, state)
-        input.leftArm = armPose(Arms.LEFT, state)
-        input.crossbowCharge = HumanoidAnimation.crossbowCharge(entity)
-        if ((if (state.mainArm == Arms.RIGHT) input.rightArm else input.leftArm).twoHanded) {
-            if (state.mainArm == Arms.RIGHT) input.leftArm = if (held(Arms.LEFT, state) == null) ArmPose.EMPTY else ArmPose.ITEM
-            else input.rightArm = if (held(Arms.RIGHT, state) == null) ArmPose.EMPTY else ArmPose.ITEM
-        }
-        input.swimAmount = state.swimAmount
+        prepareInput(state)
         HumanoidAnimation.setup(pose, state, input)
         submitAvatar(state, base, pose, entity.gamemode == Gamemodes.SPECTATOR, entity.additional.name == EARS_NAME)
         if (entity.gamemode == Gamemodes.SPECTATOR) {
@@ -111,14 +83,7 @@ open class PlayerRenderer<E : PlayerEntity>(renderer: EntitiesRenderer, entity: 
             return
         }
         layers(state, base, pose, model.type == SkinModel.SLIM)
-        if (state.spinAttack) {
-            val spinPose = spinPose.apply {
-                reset()
-                this["box_0"].yaw = EntityRenderLogic.rad(PlayerMeshes.spinBoxAngle(state.age, 0))
-                this["box_1"].yaw = EntityRenderLogic.rad(PlayerMeshes.spinBoxAngle(state.age, 1))
-            }
-            submit(SPIN_ATTACK_MODEL.name, SPIN_ATTACK_MODEL.mesh, spinPose, base, tint = org.libreblock.data.text.formatting.color.ChatColors.WHITE.rgb())
-        }
+        submitSpin(state, base)
         submitStingers(base, pose)
     }
 
@@ -130,13 +95,9 @@ open class PlayerRenderer<E : PlayerEntity>(renderer: EntitiesRenderer, entity: 
         worn.submit(base, pose, state.baby, state.headWalkPosition)
         shoulderParrot(state, base, entity.leftShoulderParrot, 0.4f)
         shoulderParrot(state, base, entity.rightShoulderParrot, -0.4f)
-        val arm = input.using ?: return
-        val stack = held(arm, state) ?: return
-        if (state.swing >= 0.00001f || stack.item.identifier != SPYGLASS) return
-        held.head(arm, stack, MMat4f(base).apply { HeldItems.spyglass(this, pose, arm) })
+        submitSpyglass(state, base, pose, held)
     }
 
-    private val spinPose by lazy { ModelPose(PlayerMeshes.SPIN_ATTACK) }
     private val parrotPose by lazy { ModelPose(ParrotRenderer.MESH) }
 
     /** Behavior 32: the shoulder parrot layer, in its on-shoulder pose with the player's animation inputs and flap 0. */
@@ -146,13 +107,6 @@ open class PlayerRenderer<E : PlayerEntity>(renderer: EntitiesRenderer, entity: 
         CreatureAnimation.parrot(parrotPose, CreatureAnimation.ParrotPose.ON_SHOULDER, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed, state.age, 0.0f)
         submit(model.name, model.mesh, parrotPose, MMat4f(base).apply { translateAssign(Vec3f(x, if (state.crouching) -1.3f else -1.5f, 0.0f)) }, ChatColors.WHITE.rgb())
     }
-
-    private fun held(arm: Arms, state: LivingRenderState): ItemStack? {
-        val hand = if (arm == state.mainArm) Hands.MAIN else Hands.OFF
-        return entity.equipment[hand.slot]
-    }
-
-    private fun armPose(arm: Arms, state: LivingRenderState) = armPose(entity, arm, state.mainArm)
 
     companion object : RegisteredEntityModelFactory<PlayerEntity>, Identified, SkeletalMeshBuilder {
         override val identifier get() = PlayerEntity.identifier
@@ -164,13 +118,9 @@ open class PlayerRenderer<E : PlayerEntity>(renderer: EntitiesRenderer, entity: 
         val CODE_SLIM = libreblock("entity_model/player/slim")
         val SPIN_ATTACK_MODEL = org.libreblock.gui.rendering.entities.model.code.EntityModels.Textured("spin_attack", PlayerMeshes.SPIN_ATTACK, "trident/trident_riptide")
         const val SCALE = 0.9375f
-        private val SPYGLASS = minecraft("spyglass")
         private const val EARS_NAME = "deadmau5"
         val AVATAR_WIDE by lazy { PlayerMeshes.avatar(false) }
         val AVATAR_SLIM by lazy { PlayerMeshes.avatar(true) }
-
-        /** Behavior 34: the pose of [arm], chosen by the entity from its held items and use state. */
-        fun armPose(entity: PlayerEntity, arm: Arms, mainArm: Arms) = ArmPose.valueOf(entity.armPose(if (arm == mainArm) Hands.MAIN else Hands.OFF).name)
 
         override fun create(renderer: EntitiesRenderer, entity: PlayerEntity) = PlayerRenderer(renderer, entity)
         override fun buildMesh(context: RenderContext) = PlayerModelMeshBuilder(context)

@@ -209,7 +209,7 @@ class HumanoidLayersTest {
     }
 
     @Test
-    fun `spear item uses held time even when the other hand is using an item`() {
+    fun `spear item use transform applies only to the using hand`() {
         val state = LivingRenderState().apply {
             mainHand = ItemStack(object : Item(minecraft("iron_spear")) {}, components = ItemComponents(
                 added = mapOf(minecraft("kinetic_weapon") to mapOf("delay_ticks" to 10, "forward_movement" to 1.0f)),
@@ -217,6 +217,14 @@ class HumanoidLayersTest {
             usingArm = Arms.LEFT
             usingTicks = 5
         }
+        val other = MMat4f()
+        HeldItems.useItem(other, state, Arms.RIGHT)
+        assertVec(Vec3f(0.0f, 0.0f, 0.0f), origin(other))
+        assertVec(Vec3f(0.0f, 1.0f, 0.0f), other.unsafe * Vec3f(0.0f, 1.0f, 0.0f))
+        assertNull(state.spearUse(Arms.RIGHT))
+
+        state.usingArm = Arms.RIGHT
+        val actual = MMat4f().apply { HeldItems.useItem(this, state, Arms.RIGHT) }
         val expected = MMat4f().apply {
             translateZAssign(0.0876975f)
             translateAssign(Vec3f(0.0f, -0.03125f, 0.125f))
@@ -226,11 +234,8 @@ class HumanoidLayersTest {
             rotateYAssign(-22.5f * pi / 180.0f)
             translateZAssign(-0.125f)
         }
-        val actual = MMat4f()
-        HeldItems.useItem(actual, state, Arms.RIGHT)
         assertVec(origin(expected), origin(actual))
         assertVec(expected.unsafe * Vec3f(0.0f, 1.0f, 0.0f), actual.unsafe * Vec3f(0.0f, 1.0f, 0.0f))
-        assertNull(state.spearUse(Arms.RIGHT))
     }
 
     @Test

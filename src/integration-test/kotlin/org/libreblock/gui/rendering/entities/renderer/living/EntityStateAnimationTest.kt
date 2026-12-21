@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.entities.renderer.living
 
+import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.concurrent.queue.Queue
@@ -56,6 +57,7 @@ import org.libreblock.data.entities.entities.monster.piglin.Piglin
 import org.libreblock.data.entities.entities.monster.raid.Ravager
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.properties.ResolvableProfile
+import org.libreblock.data.entities.entities.player.properties.textures.metadata.SkinModel
 import org.libreblock.data.entities.entities.vehicle.TNTMinecart
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.entities.EntityFactory
@@ -80,17 +82,24 @@ import org.libreblock.gui.rendering.entities.feature.block.BlockFeature
 import org.libreblock.gui.rendering.entities.feature.block.flashing.FlashingBlockFeature
 import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
 import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
+import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
 import org.libreblock.gui.rendering.entities.model.code.KeyframeAnimation
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.ModelDrawFeature
+import org.libreblock.gui.rendering.entities.model.code.ModelPose
+import org.libreblock.gui.rendering.entities.model.human.PlayerModel
 import org.libreblock.gui.rendering.entities.renderer.boss.EnderDragonRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.monster.BreezeRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.monster.HappyGhastRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.monster.ShulkerRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.monster.SlimeRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.monster.SulfurCubeRenderer
+import org.libreblock.gui.rendering.entities.renderer.living.player.AvatarRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.player.MannequinRenderer
+import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerRenderer
+import org.libreblock.gui.rendering.entities.renderer.living.quadruped.PandaRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.WolfRenderer
+import org.libreblock.gui.rendering.entities.renderer.projectile.ArrowRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 import org.libreblock.gui.rendering.system.base.texture.skin.SkinManager
@@ -102,6 +111,7 @@ import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
 import org.libreblock.tags.TagManager
+import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
@@ -114,6 +124,8 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.reflect.full.declaredMemberFunctions
+import kotlin.reflect.jvm.isAccessible
 import kotlin.time.Duration
 import kotlin.time.TimeSource
 
@@ -240,6 +252,58 @@ class EntityStateAnimationTest {
             entity.forceTick()
             renderer.update(time, Duration.ZERO)
             assertEquals(renderer.skin?.texture?.identifier, DefaultSkins.texture(DefaultSkins.index(resolved)))
+        } finally {
+            SkinManager.DEFAULT_OVERRIDE = false
+        }
+    }
+
+    fun `mannequin uses the player arm poses, spyglass head, spin layer and swim rotations`() {
+        val render = EntityRendererTestUtil.create()
+        EntityDataLayout.load(render.session.registries)
+        val textures = render.context.textures
+        render.context::queue.forceSet(Queue())
+        val skins = SkinManager(textures)
+        val assets = MemoryAssetsManager()
+        val image = EntityStateAnimationTest::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readBytes()
+        for (index in 0 until DefaultSkins.SIZE) assets.push(DefaultSkins.texture(index), image)
+        render.session.assets += assets
+        val provider = DefaultSkinProvider(textures.dynamic)
+        provider.initialize()
+        skins::default.forceSet(provider)
+        textures::skins.forceSet(skins)
+        SkinManager.DEFAULT_OVERRIDE = true
+        try {
+            val renderer = render.create(Mannequin) as MannequinRenderer
+            val time = TimeSource.Monotonic.markNow()
+            renderer.update(time, Duration.ZERO)
+            val entity = renderer.entity
+            renderer.model = PlayerModel::class.java.allocate().apply { this::type.forceSet(SkinModel.WIDE) }
+            AvatarRenderer::class.java.getDeclaredField("pose").apply { isAccessible = true }.set(renderer, ModelPose(PlayerRenderer.AVATAR_WIDE))
+            entity.equipment[EquipmentSlots.MAIN_HAND] = ItemStack(render.session.registries.item[minecraft("spyglass")]!!)
+            entity.set("LIVING_ENTITY_ARROW_COUNT", 1)
+            entity.set("LIVING_ENTITY_STINGER_COUNT", 1)
+            entity.set("LIVING_ENTITY_FLAGS", 0x05)
+            renderer.update(time, Duration.ZERO)
+            val right = renderer.model!!.frame!!.poses.entries.first { it.key == "right_arm" || it.key.endsWith(".right_arm") }.value.rotation!!
+            assertEquals(right.x, -1.9198622f, 1.0E-5f)
+            assertEquals(right.y, -Math.PI.toFloat() / 12.0f, 1.0E-5f)
+            assertTrue(renderer.features.filterIsInstance<ItemFeature>().any { it.display == DisplayPositions.HEAD && it.stack != null })
+            assertEquals((renderer.opaque.draws + renderer.translucent.draws).map { it.name }, listOf(ArrowRenderer.NORMAL.name, PlayerRenderer.SPIN_ATTACK_MODEL.name, AvatarRenderer.STINGER.name))
+
+            entity.set("LIVING_ENTITY_FLAGS", 0x01)
+            entity.data[Entity.POSE_DATA] = org.libreblock.data.entities.Poses.SWIMMING
+            entity::swimAmount.forceSet(1.0f)
+            entity::oldSwimAmount.forceSet(1.0f)
+            renderer.update(time, Duration.ZERO)
+            val placement = EntityRenderLogic.Placement(bodyRotation = renderer.state.bodyRotation, height = renderer.state.height, scale = renderer.state.scale)
+            val rotations = LivingModelRenderer::class.declaredMemberFunctions.single { it.name == "rotations" }.apply { isAccessible = true }
+            val actual = MMat4f().also { rotations.call(renderer, it, placement) }
+            val expected = MMat4f().also {
+                EntityRenderLogic.rotations(it, placement)
+                it.rotateXAssign(-Math.PI.toFloat() / 2.0f)
+                it.translateAssign(Vec3f(0.0f, -1.0f, 0.3f))
+            }
+            for (row in 0 until 4) for (column in 0 until 4) assertEquals(actual[row, column], expected[row, column], 1.0E-5f)
         } finally {
             SkinManager.DEFAULT_OVERRIDE = false
         }
@@ -398,6 +462,28 @@ class EntityStateAnimationTest {
     fun `copper golem idle follows the golem`() {
         val golem = render(CopperGolem) { it.idle.start(it.age - 10) }
         assertEquals(golem.part("body").rotation!!.y, Math.toRadians(-35.0).toFloat(), 1.0E-4f)
+    }
+
+    fun `copper golem draws a worn head on its head`() {
+        val golem = render(CopperGolem) { it.equipment[EquipmentSlots.HEAD] = ItemStack(it.session.registries.item[minecraft("red_dye")]!!) }
+        val worn = golem.features.filterIsInstance<ItemFeature>().single { it.display == DisplayPositions.HEAD }
+        assertTrue(worn.stack != null)
+        assertTrue(worn.transform != null)
+    }
+
+    fun `panda variant follows the main gene except brown and weak`() {
+        val panda = render(Panda)
+        fun variant(main: Panda.Genes, hidden: Panda.Genes): ResourceLocation {
+            panda.entity.set("PANDA_MAIN_GENE", main.ordinal.toByte())
+            panda.entity.set("PANDA_HIDDEN_GENE", hidden.ordinal.toByte())
+            panda.redraw(0.0f)
+            return panda.draws.first().name
+        }
+        assertEquals(variant(Panda.Genes.BROWN, Panda.Genes.WEAK), PandaRenderer.SKINS[Panda.Genes.NORMAL]!!.adult.name)
+        assertEquals(variant(Panda.Genes.BROWN, Panda.Genes.BROWN), PandaRenderer.SKINS[Panda.Genes.BROWN]!!.adult.name)
+        assertEquals(variant(Panda.Genes.WEAK, Panda.Genes.BROWN), PandaRenderer.SKINS[Panda.Genes.NORMAL]!!.adult.name)
+        assertEquals(variant(Panda.Genes.WEAK, Panda.Genes.WEAK), PandaRenderer.SKINS[Panda.Genes.WEAK]!!.adult.name)
+        assertEquals(variant(Panda.Genes.WORRIED, Panda.Genes.WEAK), PandaRenderer.SKINS[Panda.Genes.WORRIED]!!.adult.name)
     }
 
     /** Heart and tendril layers take the animations at the partial tick. */

@@ -16,6 +16,8 @@ package org.libreblock.gui.rendering.entities.renderer.decoration
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.Poses
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
 import org.libreblock.data.entities.entities.projectile.FishingBobber
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -30,6 +32,25 @@ import kotlin.time.TimeSource
 /** The third-person fishing line hand uses the owner's interpolated body yaw. */
 @Test(groups = ["entities", "rendering"])
 class FishingLineBodyYawTest {
+
+    fun `third person line hand follows only the owner sneaking pose`() {
+        val renderer = EntityRendererTestUtil.create()
+        fun line(pose: Poses, sneaking: Boolean): Vec3d {
+            val bobber = renderer.session.registries.entityType[minecraft("fishing_bobber")]!!.build(renderer.session, Vec3d(1.0, 64.0, 0.0), EntityRotation.EMPTY, null, null) as FishingBobber
+            bobber.init()
+            val lineRenderer = FishingBobberRenderer(renderer, bobber)
+            val owner = renderer.createEntity(RemotePlayerEntity) as RemotePlayerEntity
+            owner.forceTeleport(Vec3d(0.0, 64.0, 0.0))
+            owner.data[Entity.POSE_DATA] = pose
+            owner.data[Entity.FLAGS_DATA] = if (sneaking) 0x02 else 0x00
+            owner.renderInfo.reset()
+            bobber.owner = owner
+            renderer.session.ticker.timer.withResidual(0.0f) { lineRenderer.update(TimeSource.Monotonic.markNow(), Duration.ZERO) }
+            return lineRenderer.features.filterIsInstance<FishingBobberRenderer.LineFeature>().single().points!!.last()
+        }
+        assertEquals(line(Poses.SNEAKING, sneaking = false).y, 64.0 + 1.27 - 0.1875 - 0.45, 1.0E-5)
+        assertEquals(line(Poses.STANDING, sneaking = true).y, 64.0 + 1.62 - 0.45, 1.0E-5)
+    }
 
     fun `third person line hand uses interpolated body yaw not render yaw`() {
         val renderer = EntityRendererTestUtil.create()

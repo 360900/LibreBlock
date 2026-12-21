@@ -95,7 +95,7 @@ class LlamaRenderer<E : Llama>(renderer: EntitiesRenderer, entity: E) : LivingMo
         submitBase(model.name, model.mesh, pose, base)
         val stack = entity.equipment[EquipmentSlots.BODY]
         val trader = entity is TraderLlama
-        val asset = if (trader) MountEquipment.equippableAsset(stack) else MountEquipment.asset(stack)
+        val asset = MountEquipment.equippableAsset(stack)
         val use = if (state.baby) DECOR_BABY else DECOR
         val kind = LlamaDecor.of(state.baby, trader, asset != null)
         val draws = when (kind) {

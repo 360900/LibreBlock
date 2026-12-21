@@ -284,8 +284,8 @@ class SkinsCapesTest {
     private fun source(name: String) = SkinsCapesTest::class.java.getResourceAsStream("/assets/libreblock/rendering/shader/entities/player/$name")!!.use { it.readAllBytes().decodeToString() }
 
     @Test
-    fun `the cape takes no hurt overlay`() {
-        assertTrue("finHurtOverlay = skinPart == 1u ? 0u : 1u;" in source("player.vsh"))
+    fun `the cape and player-textured wings take no hurt overlay`() {
+        assertTrue("finHurtOverlay = (skinPart == 1u || skinPart == 11u) ? 0u : 1u;" in source("player.vsh"))
         assertTrue("if (finHurtOverlay != 0u) foutColor.rgb = mix(uOverlay.rgb, foutColor.rgb, uOverlay.a);" in source("player.fsh"))
     }
 

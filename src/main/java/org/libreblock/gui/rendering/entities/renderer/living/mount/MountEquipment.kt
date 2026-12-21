@@ -42,8 +42,8 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Behavior 155: equipment asset layers of a layer type drawn on a posed model, with the trim and the enchantment glint. Layer models are
- * registered at load time for the known assets [ASSETS], whose files `<namespace>:equipment/<path>.json` are read then; the trim and the
- * trimmed armor glint pass are drawn with the model of the first layer.
+ * registered at load time for the assets found under `equipment/` (or an explicit list), whose files `<namespace>:equipment/<path>.json` are
+ * read then; the trim and the trimmed armor glint pass are drawn with the model of the first layer.
  */
 object MountEquipment {
     private val EQUIPPABLE = minecraft("equippable")
@@ -79,7 +79,10 @@ object MountEquipment {
     fun prepareReload(assets: AssetsManager): Reloaded {
         val layers = HashMap<ResourceLocation, Map<String, List<Layer>>>()
         val trims = HashMap<ResourceLocation, List<EquipmentLayers.TrimOverride>>()
-        for (asset in loaded.keys.toList()) {
+        val keys = linkedSetOf<ResourceLocation>()
+        keys += loaded.keys
+        keys += discover(assets)
+        for (asset in keys) {
             val (parsed, trimOverrides) = read(assets, asset)
             layers[asset] = parsed
             if (trimOverrides != null) trims[asset] = trimOverrides
@@ -110,14 +113,21 @@ object MountEquipment {
 
     fun name(model: String, type: String, texture: ResourceLocation) = EntityModels.name(model, "equipment/$type/${texture.namespace}.${texture.path}")
 
-    fun register(loader: ModelLoader, uses: Collection<Use>, assets: Collection<ResourceLocation> = ASSETS) {
+    fun register(loader: ModelLoader, uses: Collection<Use>, assets: Collection<ResourceLocation>? = null) {
         if (uses.isEmpty()) return
-        for (asset in assets) {
+        val ids = assets ?: discover(loader.context.environment.assets).ifEmpty { ASSETS }
+        for (asset in ids) {
             val layers = load(loader, asset)
             for (use in uses) for (layer in layers[use.type].orEmpty()) {
                 EntityModels.register(loader, name(use.model, use.type, layer.texture), use.mesh.retexture(texture(use.type, layer.texture)))
             }
         }
+    }
+
+    private fun discover(assets: AssetsManager): List<ResourceLocation> = assets.list("equipment").mapNotNull { path ->
+        val prefix = "equipment/"
+        if (!path.path.startsWith(prefix) || !path.path.endsWith(".json")) return@mapNotNull null
+        ResourceLocation(path.namespace, path.path.removePrefix(prefix).removeSuffix(".json"))
     }
 
     private fun load(loader: ModelLoader, asset: ResourceLocation) = loaded.getOrPut(asset) {
@@ -133,13 +143,7 @@ object MountEquipment {
         emptyMap<String, List<Layer>>() to null
     }
 
-    /** The equippable asset id of [stack]; an item without an equippable patch uses its own id. */
-    fun asset(stack: ItemStack?): ResourceLocation? {
-        stack ?: return null
-        val equippable = stack.components[EQUIPPABLE] as? Map<*, *>
-        return equippable?.get("asset_id")?.toString()?.let { ResourceLocation.of(it) } ?: stack.item.identifier
-    }
-
+    /** The equippable asset id of [stack], or null when the item has no equippable asset id. */
     fun equippableAsset(stack: ItemStack?): ResourceLocation? {
         stack ?: return null
         val equippable = ItemData[stack, EQUIPPABLE.toString()] as? Map<*, *> ?: return null
@@ -188,7 +192,7 @@ object MountEquipment {
     }
 
     /** The submissions of [stack] on [use] from order [start] up: its dye, its foil and, with [registries], its trim. */
-    fun draws(stack: ItemStack?, use: Use, registries: Registries? = null, asset: ResourceLocation? = asset(stack), start: Int = 1): List<Draw> {
+    fun draws(stack: ItemStack?, use: Use, registries: Registries? = null, asset: ResourceLocation? = equippableAsset(stack), start: Int = 1): List<Draw> {
         if (stack == null) return emptyList()
         return draws(asset, use.type, use.model, dye(stack), ItemGlint.hasFoil(stack), registries?.let { trim(stack, it) }, start)
     }

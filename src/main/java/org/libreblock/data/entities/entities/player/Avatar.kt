@@ -24,6 +24,9 @@ import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.registries.entities.EntityType
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.item.behavior.ItemData
+import org.libreblock.data.registries.item.behavior.PerItemPredictions
 import org.libreblock.protocol.network.session.play.PlaySession
 
 abstract class Avatar(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : LivingEntity(session, entityType, data, position, rotation) {
@@ -54,7 +57,43 @@ abstract class Avatar(session: PlaySession, entityType: EntityType, data: Entity
         data.observe(SKIN_PARTS_DATA) { raw: Any? -> updateSkinParts(raw?.toInt() ?: defaultSkinParts) }
     }
 
+    enum class ArmPose {
+        EMPTY,
+        ITEM,
+        BLOCK,
+        BOW_AND_ARROW,
+        THROW_TRIDENT,
+        CROSSBOW_CHARGE,
+        CROSSBOW_HOLD,
+        SPYGLASS,
+        TOOT_HORN,
+        BRUSH,
+        SPEAR,
+    }
+
+    /** A charged crossbow holds; the using hand with use ticks left takes its use animation's pose; otherwise the spear use rule selects spear. */
+    fun armPose(hand: Hands): ArmPose {
+        val stack = equipment[hand.slot] ?: return ArmPose.EMPTY
+        if (stack.item.identifier == CROSSBOW && ItemData.templates(stack, "minecraft:charged_projectiles").isNotEmpty() && swing.active == null) return ArmPose.CROSSBOW_HOLD
+        if (usingHand == hand && PerItemPredictions.useDuration(stack, session.registries) - usingTicks > 0) {
+            return when (PerItemPredictions.useAnimation(stack)) {
+                "block" -> ArmPose.BLOCK
+                "bow" -> ArmPose.BOW_AND_ARROW
+                "trident" -> ArmPose.THROW_TRIDENT
+                "crossbow" -> ArmPose.CROSSBOW_CHARGE
+                "spyglass" -> ArmPose.SPYGLASS
+                "toot_horn" -> ArmPose.TOOT_HORN
+                "brush" -> ArmPose.BRUSH
+                "spear" -> ArmPose.SPEAR
+                else -> ArmPose.ITEM
+            }
+        }
+        if (ItemData.kineticWeaponUse(stack, hand, usingHand, usingTicks) != null) return ArmPose.SPEAR
+        return ArmPose.ITEM
+    }
+
     companion object {
+        private val CROSSBOW = minecraft("crossbow")
         val SKIN_PARTS_DATA = EntityDataField("PLAYER_SKIN_PARTS_FLAGS")
         val MAIN_ARM_DATA = EntityDataField("PLAYER_SKIN_MAIN_HAND")
     }

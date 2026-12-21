@@ -134,7 +134,7 @@ object HeldItems {
 
     /** The spear use item transform applied to the held item of [arm] when the spear use rule selects it. */
     fun useItem(matrix: MMat4f, state: LivingRenderState, arm: Arms) {
-        if (state.usingTicks == 0) return
+        if (state.usingTicks == 0 || (state.usingArm != null && state.usingArm != arm)) return
         val kinetic = ItemData.kineticWeaponData(state.hand(arm)) ?: return
         SpearAnimation.useItem(matrix, SpearAnimation.kinetic(kinetic), state.usingTicks.toFloat(), side(arm), state.swing, state.sinceKineticHit)
     }

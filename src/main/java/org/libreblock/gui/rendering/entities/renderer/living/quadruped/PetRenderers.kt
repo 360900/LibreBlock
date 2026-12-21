@@ -453,9 +453,8 @@ class PandaRenderer(renderer: EntitiesRenderer, entity: Panda) : QuadrupedRender
         }
     }
 
-    private fun variant(): Panda.Genes = when {
-        entity.mainGene == Panda.Genes.BROWN && entity.hiddenGene == Panda.Genes.BROWN -> Panda.Genes.BROWN
-        entity.mainGene == Panda.Genes.WEAK && entity.hiddenGene == Panda.Genes.WEAK -> Panda.Genes.WEAK
+    private fun variant(): Panda.Genes = when (entity.mainGene) {
+        Panda.Genes.BROWN, Panda.Genes.WEAK -> if (entity.mainGene == entity.hiddenGene) entity.mainGene else Panda.Genes.NORMAL
         else -> entity.mainGene
     }
 

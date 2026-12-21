@@ -81,7 +81,7 @@ class ZombieRenderer<E : Zombie>(renderer: EntitiesRenderer, entity: E, private 
             if (state.mainArm == Arms.RIGHT) input.rightArm = ArmPose.THROW_TRIDENT else input.leftArm = ArmPose.THROW_TRIDENT
         }
         zombie(pose, state, input, entity.isAggressive, !state.baby || main == null)
-        if (entity is Drowned && state.swimming) drownedSwim(pose, state.age, state.swimAmount)
+        if (entity is Drowned && state.swimming) drownedSwim(pose, state, input)
     }
 
     /** The adult and baby models of one zombie type, with the optional outer layers. */
@@ -121,16 +121,24 @@ class ZombieRenderer<E : Zombie>(renderer: EntitiesRenderer, entity: E, private 
             HumanoidAnimation.bob(pose, Arms.LEFT, state.age)
         }
 
-        /** Behavior 44: drowned swimming arm, leg and head animation. */
-        fun drownedSwim(pose: ModelPose, age: Float, swimAmount: Float) {
+        /** Drowned swimming arm, leg and head animation; spear-pose, swinging and used arms keep their poses. */
+        fun drownedSwim(pose: ModelPose, state: LivingRenderState, input: HumanoidAnimation.Input) {
             val pi = PI.toFloat()
-            val wave = sin(0.1f * age)
+            val swimAmount = state.swimAmount
+            val wave = sin(0.1f * state.age)
             val rightArm = pose["right_arm"]
             val leftArm = pose["left_arm"]
-            rightArm.pitch = rotlerp(swimAmount, rightArm.pitch, -0.8f * pi) + swimAmount * 0.35f * wave
-            leftArm.pitch = rotlerp(swimAmount, leftArm.pitch, -0.8f * pi) - swimAmount * 0.35f * wave
-            rightArm.roll = rotlerp(swimAmount, rightArm.roll, -0.15f)
-            leftArm.roll = rotlerp(swimAmount, leftArm.roll, 0.15f)
+            val swinging = if (state.swing > 0.0f) state.swingArm else null
+            if (state.usingArm == null) {
+                if (input.rightArm != ArmPose.SPEAR && swinging != Arms.RIGHT) {
+                    rightArm.pitch = rotlerp(swimAmount, rightArm.pitch, -0.8f * pi) + swimAmount * 0.35f * wave
+                    rightArm.roll = rotlerp(swimAmount, rightArm.roll, -0.15f)
+                }
+                if (input.leftArm != ArmPose.SPEAR && swinging != Arms.LEFT) {
+                    leftArm.pitch = rotlerp(swimAmount, leftArm.pitch, -0.8f * pi) - swimAmount * 0.35f * wave
+                    leftArm.roll = rotlerp(swimAmount, leftArm.roll, 0.15f)
+                }
+            }
             pose["left_leg"].pitch -= swimAmount * 0.55f * wave
             pose["right_leg"].pitch += swimAmount * 0.55f * wave
             pose["head"].pitch = 0.0f

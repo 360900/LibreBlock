@@ -18,6 +18,7 @@ import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.data.EntityDataField
@@ -39,6 +40,7 @@ import org.libreblock.data.registries.item.items.Item
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.createEntity
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.setInvisible
 import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
@@ -47,10 +49,16 @@ import org.libreblock.gui.rendering.entities.model.code.ModelEntityRenderer
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import org.libreblock.gui.rendering.entities.model.human.PlayerModel
 import org.libreblock.gui.rendering.entities.renderer.living.monster.BreezeRenderer
+import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment
 import org.libreblock.gui.rendering.entities.renderer.living.player.AvatarRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerRenderer
+import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerModelMeshBuilder
 import org.libreblock.gui.rendering.entities.renderer.projectile.ArrowRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
+import org.libreblock.gui.rendering.glint.ItemGlint
+import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
+import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
+import org.libreblock.gui.rendering.system.base.texture.skin.PlayerSkin
 import org.libreblock.gui.rendering.system.base.texture.skin.SkinLookup
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.protocol.network.session.play.tick.TickTimerTestUtil.withResidual
@@ -58,6 +66,8 @@ import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotEquals
+import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.lang.reflect.Modifier
@@ -221,9 +231,109 @@ class LivingPipelineGapsTest {
         AvatarRenderer::class.java.getDeclaredField("pose").apply { isAccessible = true }.set(player, ModelPose(PlayerRenderer.AVATAR_WIDE))
         player.entity.set("LIVING_ENTITY_ARROW_COUNT", 1)
         player.entity.set("LIVING_ENTITY_STINGER_COUNT", 1)
+        player.entity.set("LIVING_ENTITY_FLAGS", 0x04)
         player.entity.data[Entity.POSE_DATA] = Poses.SPIN_ATTACK
         player.frame()
         val names = player.draws().map { it.name }
         assertEquals(names, listOf(ArrowRenderer.NORMAL.name, PlayerRenderer.SPIN_ATTACK_MODEL.name, AvatarRenderer.STINGER.name))
+
+        player.entity.set("LIVING_ENTITY_FLAGS", 0)
+        player.frame()
+        assertEquals(player.draws().map { it.name }, listOf(ArrowRenderer.NORMAL.name, AvatarRenderer.STINGER.name))
+    }
+
+    fun `player textured wings follow the avatar through draw, ghost, outline and glint`() {
+        val renderer = EntityRendererTestUtil.create()
+        val player = renderer.create(RemotePlayerEntity).unsafeCast<AvatarRenderer<*>>()
+        player.model = PlayerModel::class.java.allocate().apply {
+            this::type.forceSet(SkinModel.WIDE)
+            PlayerModel::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(this, SkeletalInstance::class.java.allocate())
+        }
+        PlayerRenderer::class.java.getDeclaredField("entry").apply { isAccessible = true }.set(player, player.entity.unsafeCast<RemotePlayerEntity>().resolveAdditional())
+        val body = object : DynamicTexture("body") { override val shaderId = 0 }
+        val elytra = object : DynamicTexture("elytra") { override val shaderId = 1 }
+        val skin = PlayerSkin(body, null, elytra, SkinModel.WIDE, true)
+        PlayerRenderer::class.java.getDeclaredField("lookup").apply { isAccessible = true }.set(player, SkinLookup(null, CompletableFuture.completedFuture(skin), false))
+        AvatarRenderer::class.java.getDeclaredField("pose").apply { isAccessible = true }.set(player, ModelPose(PlayerRenderer.AVATAR_WIDE))
+        player.entity.equipment[EquipmentSlots.CHEST] = ItemStack(
+            object : Item(minecraft("elytra")) {},
+            components = ItemComponents(added = mapOf(
+                minecraft("equippable") to mapOf("slot" to "chest", "asset_id" to "minecraft:elytra"),
+                minecraft("enchantment_glint_override") to true,
+            )),
+        )
+        val wings = MountEquipment.Layer(minecraft("elytra"), false, null, player = true)
+        MountEquipment.applyReload(MountEquipment.Reloaded(mapOf(minecraft("elytra") to mapOf("wings" to listOf(wings))), emptyMap()))
+        val direct = MountEquipment.name("elytra", "wings", minecraft("elytra"))
+        try {
+            player.frame()
+            val model = player.model!!
+            assertTrue(model.mask and PlayerModelMeshBuilder.WINGS_BIT != 0)
+            assertSame(model.frame!!.wings, elytra)
+            assertEquals(model.frame!!.glint, ItemGlint.STANDARD or ItemGlint.ARMOR)
+            assertFalse(model.frame!!.outline)
+            assertTrue(model.outlineInstances.isNotEmpty())
+            assertFalse(player.draws().any { it.name == direct })
+
+            player.entity.data[Entity.FLAGS_DATA] = 0x40
+            player.frame()
+            assertFalse(model.frame!!.outline)
+            assertSame(model.frame!!.wings, elytra)
+            assertEquals(model.frame!!.glint, ItemGlint.STANDARD or ItemGlint.ARMOR)
+            assertTrue(model.outlineInstances.isNotEmpty())
+            assertFalse(player.draws().any { it.name == direct })
+
+            player.entity.data[Entity.FLAGS_DATA] = 0x20
+            spectate(renderer)
+            player.frame()
+            assertTrue(model.frame!!.alpha < 1.0f)
+            assertTrue(model.mask and PlayerModelMeshBuilder.WINGS_BIT != 0)
+            assertSame(model.frame!!.wings, elytra)
+            assertEquals(model.frame!!.glint, ItemGlint.STANDARD or ItemGlint.ARMOR)
+            assertTrue(model.outlineInstances.single().faceCulling)
+            assertFalse(player.draws().any { it.name == direct })
+
+            renderer.session.tabList.uuid[renderer.session.player.uuid] = PlayerAdditional("me")
+            renderer.session.player.forgetListEntry()
+            player.entity.data[Entity.FLAGS_DATA] = 0x60
+            player.frame()
+            assertTrue(model.frame!!.outline)
+            assertTrue(model.mask and PlayerModelMeshBuilder.WINGS_BIT != 0)
+            assertSame(model.frame!!.wings, elytra)
+            assertTrue(model.outlineInstances.isNotEmpty())
+            assertFalse(player.draws().any { it.name == direct })
+
+            player.entity.data[Entity.FLAGS_DATA] = 0x20
+            player.frame()
+            assertNull(model.frame)
+            assertTrue(model.outlineInstances.isEmpty())
+            assertFalse(player.draws().any { it.name == direct })
+        } finally {
+            MountEquipment.applyReload(MountEquipment.Reloaded(emptyMap(), emptyMap()))
+        }
+    }
+
+    fun `invisible player does not draw player textured wings directly`() {
+        val renderer = EntityRendererTestUtil.create()
+        val player = renderer.create(RemotePlayerEntity).unsafeCast<AvatarRenderer<*>>()
+        player.model = PlayerModel::class.java.allocate().apply { this::type.forceSet(SkinModel.WIDE) }
+        PlayerRenderer::class.java.getDeclaredField("entry").apply { isAccessible = true }.set(player, player.entity.unsafeCast<RemotePlayerEntity>().resolveAdditional())
+        val texture = object : DynamicTexture("body") { override val shaderId = 0 }
+        val skin = PlayerSkin(texture, null, texture, SkinModel.WIDE, true)
+        PlayerRenderer::class.java.getDeclaredField("lookup").apply { isAccessible = true }.set(player, SkinLookup(null, CompletableFuture.completedFuture(skin), false))
+        AvatarRenderer::class.java.getDeclaredField("pose").apply { isAccessible = true }.set(player, ModelPose(PlayerRenderer.AVATAR_WIDE))
+        player.entity.equipment[EquipmentSlots.CHEST] = ItemStack(
+            object : Item(minecraft("elytra")) {},
+            components = ItemComponents(added = mapOf(minecraft("equippable") to mapOf("slot" to "chest", "asset_id" to "minecraft:elytra"))),
+        )
+        val wings = MountEquipment.Layer(minecraft("elytra"), false, null, player = true)
+        MountEquipment.applyReload(MountEquipment.Reloaded(mapOf(minecraft("elytra") to mapOf("wings" to listOf(wings))), emptyMap()))
+        try {
+            player.entity.setInvisible(true)
+            player.frame()
+            assertFalse(player.draws().any { it.name == MountEquipment.name("elytra", "wings", minecraft("elytra")) })
+        } finally {
+            MountEquipment.applyReload(MountEquipment.Reloaded(emptyMap(), emptyMap()))
+        }
     }
 }

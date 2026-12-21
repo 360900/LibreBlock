@@ -14,16 +14,20 @@
 package org.libreblock.gui.rendering.entities.draw
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
+import de.bixilon.kmath.mat.mat4.f.UnsafeMat4f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.reflection.ReflectionUtil.field
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.animal.Pig
+import org.libreblock.data.entities.entities.decoration.ItemFrame
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.entities.feature.EntityRenderFeature
 import org.libreblock.gui.rendering.entities.feature.FeatureDrawable
 import org.libreblock.gui.rendering.entities.feature.block.BlockFeature
@@ -33,11 +37,13 @@ import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
 import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
+import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
 import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
 import org.libreblock.gui.rendering.system.base.RenderingCapabilities
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
 import org.libreblock.gui.rendering.util.mesh.Mesh
+import org.libreblock.test.ITUtil.allocate
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertTrue
@@ -279,6 +285,37 @@ class EntityDrawerTest {
         system[RenderingCapabilities.FACE_CULLING] = true
         item.drawOutline(shader)
         assertEquals(culling, listOf(block.layer.settings.faceCulling, item.layer.settings.faceCulling))
+        system.onDraw = null
+    }
+
+    fun `item frame feature outlines its loaded frame and item meshes unless the frame is invisible`() {
+        val entities = EntityRendererTestUtil.create()
+        val frame = entities.create(ItemFrame)
+        frame.updateVisibility(EntityVisibilityLevels.VISIBLE)
+        frame.entity.data[Entity.FLAGS_DATA] = 0x40
+        val drawer = EntityDrawer(entities)
+        frame.collect(drawer)
+        drawer.prepare()
+        val outline = drawer.meshOutlines().single().first
+        val context = entities.context
+        context::thread.forceSet(Thread.currentThread())
+        val system = context.system as DummyRenderSystem
+        val draws = ArrayList<VertexBuffer>()
+        system.onDraw = { draws += it }
+        val shader = OutlineBlockShader(DummyNativeShader(context))
+        val frameMesh = BlockMeshBuilder(context).bake().apply { load() }
+        val itemMesh = BlockMeshBuilder(context).bake().apply { load() }
+        outline::class.java.getDeclaredField("frameMesh").apply { isAccessible = true; set(outline, frameMesh) }
+        outline::class.java.getDeclaredField("itemMesh").apply { isAccessible = true; set(outline, itemMesh) }
+        outline::class.java.getDeclaredField("activeItem").apply { isAccessible = true; set(outline, ItemStack::class.java.allocate()) }
+        outline.drawOutline(shader)
+        val contentMatrix = outline::class.java.getDeclaredField("contentMatrix").apply { isAccessible = true }.get(outline) as UnsafeMat4f
+        assertEquals(draws, listOf(frameMesh.buffer, itemMesh.buffer))
+        assertEquals(shader.matrix._0.array.toList(), contentMatrix.array.toList())
+        frame.entity.data[Entity.FLAGS_DATA] = 0x60
+        outline.drawOutline(shader)
+        assertEquals(draws, listOf(frameMesh.buffer, itemMesh.buffer, itemMesh.buffer))
+        assertEquals(shader.matrix._0.array.toList(), contentMatrix.array.toList())
         system.onDraw = null
     }
 

@@ -21,7 +21,7 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.animal.Pig
 import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.entities.entities.player.Hands
-import org.libreblock.data.entities.entities.player.PlayerEntity.ArmPose
+import org.libreblock.data.entities.entities.player.Avatar.ArmPose
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.swing.SwingTypes
 import org.libreblock.data.physics.spec.MovementSpecUtil.set
@@ -39,8 +39,8 @@ import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import org.libreblock.gui.rendering.entities.model.code.SpearAnimation
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HeldItems
+import org.libreblock.gui.rendering.entities.renderer.living.player.AvatarRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerMeshes
-import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerRenderer
 import org.libreblock.gui.rendering.models.item.EntityItemOwner
 import org.libreblock.physics.ItemUsing
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -108,13 +108,13 @@ class UseAnimationsTest {
     fun `player model takes the entity's pose for each arm`() {
         val player = world().spawn()
         player.equipment[EquipmentSlots.MAIN_HAND] = stack("crossbow", mapOf("charged_projectiles" to listOf(mapOf("item" to 1))))
-        assertEquals(PlayerRenderer.armPose(player, Arms.RIGHT, Arms.RIGHT), HumanoidAnimation.ArmPose.CROSSBOW_HOLD)
-        assertEquals(PlayerRenderer.armPose(player, Arms.LEFT, Arms.RIGHT), HumanoidAnimation.ArmPose.EMPTY)
-        assertEquals(PlayerRenderer.armPose(player, Arms.LEFT, Arms.LEFT), HumanoidAnimation.ArmPose.CROSSBOW_HOLD)
+        assertEquals(AvatarRenderer.armPose(player, Arms.RIGHT, Arms.RIGHT), HumanoidAnimation.ArmPose.CROSSBOW_HOLD)
+        assertEquals(AvatarRenderer.armPose(player, Arms.LEFT, Arms.RIGHT), HumanoidAnimation.ArmPose.EMPTY)
+        assertEquals(AvatarRenderer.armPose(player, Arms.LEFT, Arms.LEFT), HumanoidAnimation.ArmPose.CROSSBOW_HOLD)
         player.use(stack("shield", mapOf("blocks_attacks" to emptyMap<String, Any?>())), 5)
-        assertEquals(PlayerRenderer.armPose(player, Arms.RIGHT, Arms.RIGHT), HumanoidAnimation.ArmPose.BLOCK)
+        assertEquals(AvatarRenderer.armPose(player, Arms.RIGHT, Arms.RIGHT), HumanoidAnimation.ArmPose.BLOCK)
         player.use(stack("stick", mapOf("consumable" to mapOf("consume_seconds" to 2.0f, "animation" to "brush"))), 5)
-        assertEquals(PlayerRenderer.armPose(player, Arms.RIGHT, Arms.RIGHT), HumanoidAnimation.ArmPose.BRUSH)
+        assertEquals(AvatarRenderer.armPose(player, Arms.RIGHT, Arms.RIGHT), HumanoidAnimation.ArmPose.BRUSH)
     }
 
     fun `third person spear use pose follows the used ticks`() {
@@ -194,7 +194,7 @@ class UseAnimationsTest {
         assertMatrix(expected, feature.transform!!)
     }
 
-    fun `third person spear item pose uses held time even in the other hand`() {
+    fun `third person spear item pose skips the non using hand`() {
         val renderer = EntityRendererTestUtil.create().create(Pig)
         val layer = HeldItems.Layer(renderer)
         val player = world().spawn()
@@ -202,15 +202,13 @@ class UseAnimationsTest {
         player.equipment[EquipmentSlots.OFF_HAND] = offSpear
         player.use(kineticSpear, 5)
         val state = LivingRenderState().apply { extract(player, 0.0f, 0.0f, 0.0f, false) }
+        assertEquals(state.usingArm, Arms.RIGHT)
         val pose = ModelPose(PlayerMeshes.WIDE).apply { reset() }
         layer.submit(player, state, MMat4f()) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) }
 
         val left = HeldItems.Layer::class.java.getDeclaredField("left").apply { isAccessible = true }.get(layer) as ItemFeature
         val resting = HeldItems.matrix(MMat4f(), Arms.LEFT, false) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) }
-        val expected = MMat4f(resting).apply {
-            SpearAnimation.useItem(this, SpearAnimation.Kinetic(20.0f, forward = 1.0f), 5.0f, -1.0f, 0.0f, 0.0f)
-        }
-        assertMatrix(expected, left.transform!!)
+        assertMatrix(resting, left.transform!!)
 
         player.using = null
         state.extract(player, 0.0f, 0.0f, 0.0f, false)

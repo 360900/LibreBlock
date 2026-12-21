@@ -42,8 +42,8 @@ object EquineMeshes {
                     part("left_ear", 1.25f, -10, 4, PI / 12, 0, PI / 12) { box(0, 12, -1, -7, 0, 2, 7, 1) }
                     part("right_ear", -1.25f, -10, 4, PI / 12, 0, -PI / 12) { box(0, 12, -1, -7, 0, 2, 7, 1) }
                 } else {
-                    part("left_ear") { box(19, 16, 0.55f, -13, 4, 2, 3, 1, g - 0.001f) }
-                    part("right_ear") { box(19, 16, -2.55f, -13, 4, 2, 3, 1, g - 0.001f) }
+                    part("left_ear") { box(19, 16, 0.55f, -13, 4, 2, 3, 1, -0.001f) }
+                    part("right_ear") { box(19, 16, -2.55f, -13, 4, 2, 3, 1, -0.001f) }
                 }
             }
             part("mane") { box(56, 36, -1, -11, 5.01f, 2, 16, 2) }

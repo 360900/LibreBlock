@@ -127,7 +127,7 @@ class LivingRenderState {
         swimAmount = entity.oldSwimAmount + partial * (entity.swimAmount - entity.oldSwimAmount)
         fallFlying = pose == Poses.ELYTRA_FLYING
         speedDivisor = if (fallFlying) HumanoidAnimation.fallFlyingDivisor(entity.physics.velocity.length2().toFloat()) else 1.0f
-        spinAttack = pose == Poses.SPIN_ATTACK
+        spinAttack = entity.isRiptideAttacking
         mainArm = when (entity) {
             is Avatar -> entity.mainArm
             is Mob -> if (entity.isLeftHanded) Arms.LEFT else Arms.RIGHT

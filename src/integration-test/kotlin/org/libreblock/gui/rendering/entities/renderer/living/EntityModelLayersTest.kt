@@ -41,8 +41,10 @@ import org.libreblock.data.entities.entities.monster.Drowned
 import org.libreblock.data.entities.entities.monster.Giant
 import org.libreblock.data.entities.entities.monster.Shulker
 import org.libreblock.data.entities.entities.monster.raid.Witch
+import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
 import org.libreblock.data.entities.entities.projectile.FishingBobber
+import org.libreblock.data.entities.entities.swing.SwingTypes
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.variants.MobVariant
 import org.libreblock.data.registries.entities.variants.WolfVariant
@@ -64,6 +66,7 @@ import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.ModelDrawFeature
 import org.libreblock.gui.rendering.entities.model.code.ModelEntityRenderer
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
+import org.libreblock.gui.rendering.entities.renderer.boss.EnderDragonRenderer
 import org.libreblock.gui.rendering.entities.renderer.decoration.FishingBobberRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.aquatic.NautilusRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.creature.CreatureAnimation
@@ -83,6 +86,7 @@ import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotEquals
 import org.testng.Assert.assertNotNull
+import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.UUID
@@ -178,13 +182,14 @@ class EntityModelLayersTest {
     }
 
     fun `pig and strider saddles come from the equipment asset without overlay, also when invisible`() {
+        assertNull(MountEquipment.equippableAsset(item("stone")))
         val saddle = MountEquipment.Layer(minecraft("saddle"), false, null)
         MountEquipment.applyReload(MountEquipment.Reloaded(mapOf(minecraft("saddle") to mapOf("pig_saddle" to listOf(saddle), "strider_saddle" to listOf(saddle))), emptyMap()))
         try {
             renderer.session.registries.pigVariants.add(null, MobVariant(minecraft("temperate"), mapOf("asset_id" to "minecraft:entity/pig/temperate_pig")))
             for ((factory, use) in listOf(Pig to FarmSkins.PIG_SADDLE, Strider to StriderRenderer.SADDLE)) {
                 val mob = living(factory)
-                mob.entity.equipment[EquipmentSlots.SADDLE] = item("saddle")
+                mob.entity.equipment[EquipmentSlots.SADDLE] = item("saddle", ItemComponents(added = mapOf(minecraft("equippable") to equippable("saddle", "saddle"))))
                 mob.entity.hurtTime = 10
                 mob.entity.setInvisible(true)
                 val draw = mob.draws().single { it.name == MountEquipment.name(use.model, use.type, minecraft("saddle")) }
@@ -274,6 +279,17 @@ class EntityModelLayersTest {
         }
     }
 
+    fun `equipment assets are discovered without an explicit list`() {
+        withEquipmentAssets("custom_saddle" to "pig_saddle") { render ->
+            val loader = render.context.models
+            MountEquipment.register(loader, listOf(FarmSkins.PIG_SADDLE))
+            val name = MountEquipment.name("pig_saddle", "pig_saddle", minecraft("custom_saddle"))
+            assertTrue(name in loader.skeletal)
+            val reloaded = MountEquipment.prepareReload(render.session.assets)
+            assertTrue(minecraft("custom_saddle") in reloaded.layers)
+        }
+    }
+
     fun `drowned swim tilt and pose blend by the swim amount`() {
         val drowned = living(Drowned)
         drowned.entity.data[Entity.POSE_DATA] = Poses.SWIMMING
@@ -285,12 +301,23 @@ class EntityModelLayersTest {
         drowned.entity::oldSwimAmount.forceSet(1.0f)
         val swimming = drowned.draws().first()
         assertEquals(swimming.part("right_arm").rotation!!.x, EntityRenderLogic.rotlerp(1.0f, 0.0f, -0.8f * PI.toFloat()) + 0.35f * sin(0.1f * drowned.state.age), 1.0E-4f)
+        drowned.entity.startSwing(Hands.MAIN, SwingTypes.STAB, 10)
+        val spear = drowned.draws().first()
+        assertEquals(spear.part("right_arm").rotation!!.x, -PI.toFloat() / 2.0f + 0.8f, 1.0E-4f)
     }
 
     fun `giant keeps its arms raised while holding an item`() {
         val giant = living(Giant)
         giant.entity.equipment[EquipmentSlots.MAIN_HAND] = item("stick")
         assertEquals(giant.draws().first().part("right_arm").rotation!!.y, -0.1f, 1.0E-5f)
+    }
+
+    fun `giant uses the spear arm pose on a stab swing`() {
+        val giant = living(Giant)
+        giant.entity.startSwing(Hands.MAIN, SwingTypes.STAB, 10)
+        val right = giant.draws().first().part("right_arm").rotation!!
+        assertEquals(right.x, -PI.toFloat() / 2.0f + 0.8f, 1.0E-5f)
+        assertEquals(right.y, -0.1f, 1.0E-5f)
     }
 
     fun `wolf collar has no hurt overlay and armor stays on an invisible wolf`() {
@@ -316,6 +343,13 @@ class EntityModelLayersTest {
         dragon.entity.flap = 0.3f
         val jaw = dragon.draws(0.5f).first().part("jaw").rotation!!.x
         assertEquals(jaw, (sin(0.3f * 2.0f * PI.toFloat()) + 1.0f) * 0.2f, 1.0E-5f)
+    }
+
+    fun `invisible dragon still submits its body and eyes`() {
+        val dragon = renderer.create(EnderDragon).unsafeCast<ModelEntityRenderer<EnderDragon>>()
+        dragon.entity.setInvisible(true)
+        assertFalse(dragon.isHidden())
+        assertEquals(dragon.draws().map { it.name }, listOf(EnderDragonRenderer.DRAGON.name, EnderDragonRenderer.EYES.name))
     }
 
     fun `cat on a sleeping player shifts after the roll`() {

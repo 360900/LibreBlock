@@ -93,6 +93,13 @@ class EquineTest {
     }
 
     @Test
+    fun horseArmorLeavesEarsDeflated() {
+        val armor = EquineMeshes.adult(g = 0.1f)
+        for (name in listOf("left_ear", "right_ear")) assertEquals(-0.001f, armor.find(name)!!.cubes.single().inflate, 1e-6f)
+        assertEquals(0.1f, armor.find("head")!!.cubes.single().inflate, 1e-6f)
+    }
+
+    @Test
     fun donkeySaddleKeepsEarsAndChests() {
         val use = EquineRenderer.DONKEY_TYPE.saddle
         assertEquals("donkey_saddle", use.type)

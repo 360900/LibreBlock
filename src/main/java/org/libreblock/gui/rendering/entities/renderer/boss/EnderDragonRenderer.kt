@@ -43,6 +43,8 @@ import kotlin.math.sqrt
 /** Behaviors 69 and 103: ender dragon renderer (bypasses living-entity pipeline), its death dissolve and rays and its healing beam. */
 class EnderDragonRenderer(renderer: EntitiesRenderer, entity: EnderDragon) : ModelEntityRenderer<EnderDragon>(renderer, entity) {
     override val cullingExempt get() = true
+    override val hidesInvisible get() = false
+    override fun isHidden() = false
     private val rays = RaysFeature(this).register()
     private val healing = BeamFeature(this, BeamRegister.CRYSTAL, false).register()
     private val pose = ModelPose(EnderDragonModel.MESH)
