@@ -510,6 +510,7 @@ class TestInstanceScreen(guiRenderer: GUIRenderer, val entity: TestInstanceBlock
         override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
             if (action != MouseActions.PRESS || button != MouseButtons.LEFT) return false
             lastY = screenY(position)
+            focus(statusPanel)
             return statusArea.press(screenX(position), lastY, WidgetKeys.MOUSE_LEFT)
         }
 

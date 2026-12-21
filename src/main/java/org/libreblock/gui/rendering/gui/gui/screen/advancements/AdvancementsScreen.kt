@@ -92,8 +92,14 @@ class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstra
         done.size = Vec2f(200, 20)
     }
 
-    /** Whether Done, the screen's only focusable widget, holds keyboard focus: Tab and Shift+Tab focus it, the selection keys then activate it. */
+    /** Whether Done, the screen's only focusable widget, holds keyboard focus: Tab, Shift+Tab and the arrow keys focus it, the selection keys then activate it. */
     private var doneFocused = false
+        set(value) {
+            if (field == value) return
+            field = value
+            done.onFocusChange(value)
+            cacheUpToDate = false
+        }
 
     override val narrationTitle get() = translate("gui.advancements").plain
     override fun narratables() = listOf(NarratableEntry.widget(done, doneFocused, activeElement === done && !guiRenderer.widgetInput.inputType.isKeyboard))
@@ -334,7 +340,7 @@ class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstra
             guiRenderer.gui.pop()
             return true
         }
-        if (key == KeyCodes.KEY_TAB && type != KeyChangeTypes.RELEASE) {
+        if (type != KeyChangeTypes.RELEASE && context.window.layoutKey(key).let { it == KeyCodes.KEY_TAB || it == KeyCodes.KEY_UP || it == KeyCodes.KEY_DOWN || it == KeyCodes.KEY_LEFT || it == KeyCodes.KEY_RIGHT }) {
             doneFocused = true
             return true
         }

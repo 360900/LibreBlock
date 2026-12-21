@@ -30,7 +30,9 @@ import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
 import org.libreblock.gui.rendering.gui.elements.layout.ScrollListElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.AbstractLayout
+import org.libreblock.gui.rendering.gui.gui.ElementFocusNode
 import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
+import org.libreblock.gui.rendering.gui.gui.navigateFocus
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
@@ -41,10 +43,7 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.FocusDirection
 import org.libreblock.gui.rendering.gui.widgets.FocusNavigationEvent
-import org.libreblock.gui.rendering.gui.widgets.FocusPath
 import org.libreblock.gui.rendering.gui.widgets.Rect
-import org.libreblock.gui.rendering.gui.widgets.WidgetNode
-import org.libreblock.gui.rendering.gui.widgets.WidgetScreen
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 
 abstract class Menu(
@@ -259,21 +258,12 @@ abstract class Menu(
         node.element.onMouseEnter(Vec2f.EMPTY, layoutOffset + Vec2f(node.rect.x, node.rect.y))
     }
 
-    private class MenuNode(val element: Element, override var rect: Rect) : WidgetNode {
-        override var visible = true
-        override var enabled = element.canFocus
-        override var tabOrderGroup = 0
-        private var focused = false
-        override fun isFocused() = focused
-        override fun setFocused(focused: Boolean) { this.focused = focused }
-    }
-
-    private fun layoutRects(): List<MenuNode> {
-        val nodes: MutableList<MenuNode> = mutableListOf()
+    private fun layoutRects(): List<ElementFocusNode<Element>> {
+        val nodes: MutableList<ElementFocusNode<Element>> = mutableListOf()
         for ((row, origin) in rows.zip(origins())) {
             var x = origin.x
             for (element in row) {
-                nodes += MenuNode(element, Rect(x.toInt(), origin.y.toInt(), element.size.x.toInt(), element.size.y.toInt()))
+                nodes += ElementFocusNode(element, element, Rect(x.toInt(), origin.y.toInt(), element.size.x.toInt(), element.size.y.toInt()))
                 x += element.size.x + columnMargin
             }
         }
@@ -281,22 +271,7 @@ abstract class Menu(
     }
 
     private fun navigate(event: FocusNavigationEvent) {
-        val screen = WidgetScreen(Rect(0, 0, size.x.toInt(), size.y.toInt()))
-        val nodes = layoutRects()
-        screen.children += nodes
-        nodes.find { it.element === focused }?.let { screen.changeFocus(FocusPath.Path(screen, FocusPath.Leaf(it))) }
-        var path = screen.nextFocusPath(event)
-        if (path == null && event is FocusNavigationEvent.Tab) {
-            screen.changeFocus(null)
-            path = screen.nextFocusPath(event)
-        }
-        val leaf = path?.leaf() as? MenuNode
-        if (leaf == null) {
-            if (event is FocusNavigationEvent.Arrow && focused?.dropsFocusOnArrowExit == true) focus(null)
-            return
-        }
-        focus(leaf.element)
-        leaf.element.onFocusNavigation(event)
+        navigateFocus(Rect(0, 0, size.x.toInt(), size.y.toInt()), layoutRects(), focused, focused, event) { focus(it) }
     }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {

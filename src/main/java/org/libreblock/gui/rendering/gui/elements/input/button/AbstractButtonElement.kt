@@ -99,6 +99,14 @@ abstract class AbstractButtonElement(
             forceApply()
         }
 
+    private var focused: Boolean = false
+
+    override fun onFocusChange(focused: Boolean) {
+        if (this.focused == focused) return
+        this.focused = focused
+        forceApply()
+    }
+
     override val canFocus: Boolean
         get() = !disabled
 
@@ -143,7 +151,7 @@ abstract class AbstractButtonElement(
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val texture = when {
             disabled -> disabledAtlas
-            hovered -> hoveredAtlas
+            guiRenderer.widgetInput.isHighlighted(hovered, focused) -> hoveredAtlas
             else -> normalAtlas
         } ?: guiRenderer.context.textures.whiteTexture
 

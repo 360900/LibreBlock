@@ -59,6 +59,7 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.Rect
+import org.libreblock.gui.rendering.gui.widgets.WidgetSound
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.protocol.packets.c2s.play.entity.player.ClientActionC2SP
@@ -84,6 +85,15 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
     private var lists: List<StatisticsList>? = null
     private var tab = 0
     private var focus = Focus.NONE
+        set(value) {
+            if (field == value) return
+            val was = field == Focus.DONE
+            field = value
+            if (was != (value == Focus.DONE)) {
+                done.onFocusChange(value == Focus.DONE)
+                cacheUpToDate = false
+            }
+        }
     private var mouse: Vec2f? = null
     private var absolute = Vec2f.EMPTY
     private var tooltip: Popper? = null
@@ -411,7 +421,7 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
         }
 
         private fun sortBy(column: Int) {
-            session.world.audio?.play2D(CLICK)
+            WidgetSound.playClick(guiRenderer)
             sort.click(column)
             rows = sort.sort(rows, { item, it -> StatisticsLists.itemKey(it, item, itemBlocks[item], counter::get) }, registries.item::getId)
         }
@@ -485,7 +495,7 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
 
     private fun selectTab(index: Int) {
         if (index == tab || !active(index)) return
-        session.world.audio?.play2D(CLICK)
+        WidgetSound.playClick(guiRenderer)
         tab = index
     }
 
@@ -669,7 +679,6 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
     companion object {
         private const val BLACK = 0xFF000000.toInt()
         private const val INACTIVE = 0xFFA0A0A0.toInt()
-        private val CLICK = minecraft("ui.button.click")
 
         fun open(guiRenderer: GUIRenderer) = guiRenderer.gui.push(StatisticsScreen(guiRenderer))
     }

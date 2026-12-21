@@ -14,15 +14,19 @@
 package org.libreblock.gui.rendering.gui.gui.screen.statistics
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.assets.MemoryAssetsManager
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.SoundCategories
 import org.libreblock.data.container.creative.withGui
 import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.statistics.StatisticsCounter
 import org.libreblock.data.registries.statistics.StatisticsLists
+import org.libreblock.data.world.audio.AbstractAudioPlayer
 import org.libreblock.gui.narrator.NarrationElements
 import org.libreblock.gui.narrator.NarrationOutput
 import org.libreblock.gui.narrator.NarrationTriggers
@@ -67,6 +71,17 @@ class StatisticsScreenTest {
         override fun nest() = this
     }
 
+    private class RecordingAudio : AbstractAudioPlayer {
+        val played = mutableListOf<Pair<ResourceLocation, Float>>()
+
+        override fun play(sound: ResourceLocation, position: Vec3d?, volume: Float, pitch: Float, category: SoundCategories, seed: Long?) {
+            played += sound to volume
+        }
+
+        override fun stopAll() = Unit
+        override fun stop(sound: ResourceLocation) = Unit
+    }
+
     private fun create(): Pair<GUIRenderer, StatisticsScreen> {
         val renderer = GuiRenderTestUtil.create(Vec2f(width.toFloat(), 1080.0f))
         val session = SessionTestUtil.createSession()
@@ -91,6 +106,43 @@ class StatisticsScreenTest {
 
     /** The first row of the current list (top 24, row padding 2); the mobs tab is used as its rows are selectable. */
     private fun StatisticsScreen.clickRow() = click(StatisticsLists.rowLeft(width) + 10, 30)
+
+    private fun session() = SessionTestUtil.createSession().apply {
+        player.statistics = StatisticsCounter().apply {
+            this[StatisticsLists.ITEM_COLUMNS[0], registries.item[minecraft("stone")]!!] = 1
+            this[StatisticsLists.KILLED, registries.entityType[minecraft("zombie")]!!] = 1
+        }
+    }
+
+    /** The focused Done button draws the highlighted sprite. */
+    fun `focused done button draws the highlighted sprite`() {
+        val session = session()
+        val renderer = GuiRenderTestUtil.create(session, Vec2f(width.toFloat(), 1080.0f))
+        ScreenSpriteTestUtil.loadButton(session, renderer)
+        val screen = StatisticsScreen(renderer)
+        screen.receive()
+        renderer.widgetInput.setType(InputType.KEYBOARD_TAB)
+        screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
+        screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
+        assertTrue(screen.narratables().last().focused)
+        val recording = RecordingGuiConsumer()
+        screen.forceRender(Vec2f.EMPTY, recording, null)
+        assertEquals(ScreenSpriteTestUtil.button(renderer, recording), "hovered")
+    }
+
+    /** Tab and sort clicks play at the widget volume 0.25. */
+    fun `tab and sort clicks play at the widget volume`() {
+        val session = session()
+        val audio = RecordingAudio()
+        session.world.audio = audio
+        val renderer = GuiRenderTestUtil.create(session, Vec2f(width.toFloat(), 1080.0f))
+        val screen = StatisticsScreen(renderer)
+        screen.receive()
+        screen.clickTab(1)
+        screen.click(StatisticsLists.rowLeft(width) + 2 + StatisticsLists.columnX(0) - 18 + 5, 34)
+        assertEquals(audio.played.map { it.first }, List(2) { minecraft("ui.button.click") })
+        assertTrue(audio.played.all { it.second == 0.25f }, audio.played.toString())
+    }
 
     private fun StatisticsScreen.focus() = narratables().let { Pair(it[0].focused, it[1].focused) }
 

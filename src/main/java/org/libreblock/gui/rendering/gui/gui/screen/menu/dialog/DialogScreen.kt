@@ -324,10 +324,16 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
         }
         focused = element
         if (previous != null) {
-            if (previous is DialogFocus) previous.focused = false else if (keyboard && previous !== hovered) previous.onMouseLeave()
+            if (previous is DialogFocus) previous.focused = false else {
+                if (keyboard && previous !== hovered) previous.onMouseLeave()
+                previous.onFocusChange(false)
+            }
         }
         if (element == null) return
-        if (element is DialogFocus) element.focused = true else if (keyboard && element !== hovered) element.onMouseEnter(Vec2f.EMPTY, position(element))
+        if (element is DialogFocus) element.focused = true else {
+            if (keyboard && element !== hovered) element.onMouseEnter(Vec2f.EMPTY, position(element))
+            element.onFocusChange(true)
+        }
         if (keyboard && element in body) {
             val top = positions[element]?.y?.toInt() ?: 0
             scroll = DialogLogic.scrollTo(scroll, top, top + element.size.y.toInt(), layout.view, layout.maxScroll)

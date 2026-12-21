@@ -32,8 +32,10 @@ import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElem
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.primitive.ColorElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.gui.ElementFocusNode
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
+import org.libreblock.gui.rendering.gui.gui.navigateFocus
 import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreenSpec.Rect
@@ -45,6 +47,8 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.FocusDirection
+import org.libreblock.gui.rendering.gui.widgets.FocusNavigationEvent
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 
 /** In-game screen with widgets at absolute GUI pixel positions (spec ui/book-sign-edit, statements 1 to 3). */
@@ -164,6 +168,11 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
         guiRenderer.popper += popper
     }
 
+    private fun Widget?.focusChange(focused: Boolean) {
+        val element = this?.element ?: return
+        if (element is PageButtonElement) element.isFocused = focused else element.onFocusChange(focused)
+    }
+
     fun focus(widget: Widget?) {
         val previous = focused
         if (previous === widget) {
@@ -171,10 +180,10 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
             return
         }
         focused = widget
-        (previous?.element as? TextInputElement)?.let { it.hideCursor(); it.unmark(); it.onFocusChange(false) }
-        (previous?.element as? PageButtonElement)?.isFocused = false
-        (widget?.element as? TextInputElement)?.let { it.showCursor(); it.onFocusChange(true) }
-        (widget?.element as? PageButtonElement)?.isFocused = true
+        (previous?.element as? TextInputElement)?.let { it.hideCursor(); it.unmark() }
+        previous?.focusChange(false)
+        (widget?.element as? TextInputElement)?.showCursor()
+        widget?.focusChange(true)
         onFocus(previous, widget)
         cacheUpToDate = false
     }
@@ -314,9 +323,9 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
         }
         if (action == MouseActions.PRESS && clickBefore(position.x.toInt(), position.y.toInt(), button)) return true
         val widget = widgetAt(position) ?: return true
-        if (action == MouseActions.PRESS && widget.focusable && widget.focusOnClick && (widget.element is TextInputElement || widget.element.canFocus || widget.element is AbstractButtonElement || widget.element is PageButtonElement)) focus(widget)
         if (widget.element is AbstractButtonElement && (widget.element as AbstractButtonElement).disabled) return true
-        widget.element.onMouseAction(local(widget, position), button, action, count)
+        val handled = widget.element.onMouseAction(local(widget, position), button, action, count)
+        if (action == MouseActions.PRESS && button == MouseButtons.LEFT && handled && widget.focusable && widget.focusOnClick && widget.element.canFocus) focus(widget)
         val element = widget.element
         if (element is MouseCapturing && element.isCapturingMouse) capturing = widget
         cacheUpToDate = false
@@ -329,12 +338,10 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
         return true
     }
 
-    private fun cycleFocus(backwards: Boolean) {
-        val candidates = widgets.filter { it.visible && it.focusable && (it.element !is AbstractButtonElement || !(it.element as AbstractButtonElement).disabled) }
-        if (candidates.isEmpty()) return
-        val index = candidates.indexOf(focused)
-        val next = if (index < 0) (if (backwards) candidates.size - 1 else 0) else Math.floorMod(index + if (backwards) -1 else 1, candidates.size)
-        focus(candidates[next])
+    private fun navigate(event: FocusNavigationEvent) {
+        val nodes = widgets.filter { it.visible && it.focusable && it.element.canFocus }
+            .map { ElementFocusNode(it, it.element, WidgetRect(it.rect.x, it.rect.y, it.rect.width, it.rect.height)) }
+        navigateFocus(WidgetRect(0, 0, width, height), nodes, focused, focused?.element, event) { focus(it) }
     }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
@@ -345,30 +352,40 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
             return taken
         }
         if (keyBefore(key)) return true
-        if (key == KeyCodes.KEY_TAB) {
-            cycleFocus(guiRenderer.isKeyDown(ModifierKeys.SHIFT))
-            return true
-        }
         val element = focused?.element
         val confirm = key == KeyCodes.KEY_ENTER || key == KeyCodes.KEY_KP_ENTER
-        when {
+        val handled = when {
             element is AbstractButtonElement && (confirm || key == KeyCodes.KEY_SPACE) -> {
                 if (!element.disabled) element.onMouseAction(Vec2f.EMPTY, MouseButtons.LEFT, MouseActions.PRESS, 1)
-                return true
+                true
             }
 
             element is PageButtonElement && (confirm || key == KeyCodes.KEY_SPACE) -> {
                 element.press()
-                return true
+                true
             }
 
             element is TextInputElement && !(confirm && element.editMode && !(element is EditTextInput && element.multiline)) && key != KeyCodes.KEY_PAGE_UP && key != KeyCodes.KEY_PAGE_DOWN -> {
                 cacheUpToDate = false
                 // a key the field does not use reaches the F3 keys
-                return element.onKey(key, type)
+                element.onKey(key, type)
             }
 
-            element != null && element !is TextInputElement && element !is AbstractButtonElement && element !is PageButtonElement && element.onKey(key, type) -> return true
+            element != null && element !is TextInputElement && element !is AbstractButtonElement && element !is PageButtonElement -> element.onKey(key, type)
+            else -> false
+        }
+        if (handled) return true
+        val navigation = when (context.window.layoutKey(key)) {
+            KeyCodes.KEY_TAB -> FocusNavigationEvent.Tab(!guiRenderer.isKeyDown(ModifierKeys.SHIFT))
+            KeyCodes.KEY_RIGHT -> FocusNavigationEvent.Arrow(FocusDirection.RIGHT)
+            KeyCodes.KEY_LEFT -> FocusNavigationEvent.Arrow(FocusDirection.LEFT)
+            KeyCodes.KEY_DOWN -> FocusNavigationEvent.Arrow(FocusDirection.DOWN)
+            KeyCodes.KEY_UP -> FocusNavigationEvent.Arrow(FocusDirection.UP)
+            else -> null
+        }
+        if (navigation != null) {
+            navigate(navigation)
+            return true
         }
         return keyAfter(key)
     }

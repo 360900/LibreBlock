@@ -200,6 +200,10 @@ class DebugOptionsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED
             button.render(offset + Vec2f(0.0f, 1.0f), consumer, options)
         }
 
+        override fun onFocusChange(focused: Boolean) {
+            button.onFocusChange(focused)
+        }
+
         override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
             if (dimmed && popper == null) {
                 popper = TextPopper(guiRenderer, absolute, TextComponent(REDUCED_TOOLTIP), widget = Popper.widget(this, position, absolute)).also { guiRenderer.popper.add(it) }

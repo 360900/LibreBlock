@@ -31,6 +31,8 @@ import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
 import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
 import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
 import org.libreblock.gui.rendering.gui.gui.AbstractLayout
+import org.libreblock.gui.rendering.gui.gui.ElementFocusNode
+import org.libreblock.gui.rendering.gui.gui.navigateFocus
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
@@ -42,10 +44,7 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer.C
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.FocusDirection
 import org.libreblock.gui.rendering.gui.widgets.FocusNavigationEvent
-import org.libreblock.gui.rendering.gui.widgets.FocusPath
 import org.libreblock.gui.rendering.gui.widgets.Rect
-import org.libreblock.gui.rendering.gui.widgets.WidgetNode
-import org.libreblock.gui.rendering.gui.widgets.WidgetScreen
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 
@@ -242,15 +241,6 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
         return true
     }
 
-    private class FocusNode(val element: Element, override var rect: Rect) : WidgetNode {
-        override var visible = true
-        override var enabled = element.canFocus
-        override var tabOrderGroup = 0
-        private var focused = false
-        override fun isFocused() = focused
-        override fun setFocused(focused: Boolean) { this.focused = focused }
-    }
-
     /** The widgets keyboard navigation may reach, in tab order. */
     protected open fun focusOrder(): List<Placed> = placed.filter { it.visible }
 
@@ -259,23 +249,9 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
 
     private fun navigate(event: FocusNavigationEvent) {
         relayout()
-        val screen = WidgetScreen(Rect(0, 0, width, height))
-        val nodes = focusOrder().map { FocusNode(it.element, Rect(it.x, it.y, it.element.size.x.toInt(), it.element.size.y.toInt())) }
-        screen.children += nodes
-        nodes.find { it.element === focused }?.let { screen.changeFocus(FocusPath.Path(screen, FocusPath.Leaf(it))) }
-        var path = screen.nextFocusPath(event)
-        if (path == null && event is FocusNavigationEvent.Tab) {
-            screen.changeFocus(null)
-            path = screen.nextFocusPath(event)
-        }
-        val leaf = path?.leaf() as? FocusNode
-        if (leaf == null) {
-            if (event is FocusNavigationEvent.Arrow && focused?.dropsFocusOnArrowExit == true) focus(null)
-            return
-        }
-        focus(leaf.element)
-        leaf.element.onFocusNavigation(event)
-        onNavigated(leaf.element)
+        val nodes = focusOrder().map { ElementFocusNode(it.element, it.element, Rect(it.x, it.y, it.element.size.x.toInt(), it.element.size.y.toInt())) }
+        val navigated = navigateFocus(Rect(0, 0, width, height), nodes, focused, focused, event) { focus(it) } ?: return
+        onNavigated(navigated)
     }
 
     fun focus(element: Element?) {
