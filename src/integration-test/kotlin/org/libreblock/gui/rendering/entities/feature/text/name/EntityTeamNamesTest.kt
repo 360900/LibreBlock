@@ -15,9 +15,12 @@ package org.libreblock.gui.rendering.entities.feature.text.name
 
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.json.JsonObject
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import java.util.UUID
+import kotlin.time.TimeSource.Monotonic.markNow
 import org.libreblock.camera.target.targets.EntityTarget
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.creative.CreativeTestUtil
@@ -84,6 +87,7 @@ import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.createEntity
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.setInvisible
 import org.libreblock.gui.rendering.entities.PickupAnimations
 import org.libreblock.gui.rendering.entities.draw.EntityDrawer
+import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
 import org.libreblock.gui.rendering.entities.model.code.EntityLight
 import org.libreblock.gui.rendering.entities.renderer.DummyEntityRenderer
 import org.libreblock.gui.rendering.entities.renderer.EntityDisplay
@@ -128,8 +132,6 @@ import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
-import java.util.UUID
-import kotlin.time.TimeSource.Monotonic.markNow
 
 /** rendering/entity-team-names */
 @Test(groups = ["entities", "rendering"])
@@ -1021,6 +1023,25 @@ class EntityTeamNamesTest {
                 }
             }
         }
+    }
+
+    fun `sneaking invisible illusioner submits score then name per copy`() = with(Scene()) {
+        val illusioner = world("illusioner", "Illusion").entity as Illusioner
+        val renderer = IllagerRenderer.ILLUSIONER.create(render, illusioner) as IllagerRenderer<*>
+        score(renderer)
+        session.player.additional.team = red
+        red.visibility.invisibleTeam = true
+        illusioner.setInvisible(true)
+        illusioner.data[Entity.FLAGS_DATA] = 0x22
+        TickTimer.GAME.withResidual(0.0f) { renderer.update(markNow()) }
+        renderer.lines("[Illusion]")
+        val drawer = submit(renderer)
+        drawer.prepare()
+        val layers = EntityDrawer::class.java.getDeclaredField("layers").apply { isAccessible = true }.get(drawer).unsafeCast<Map<EntityLayer, List<Any>>>()
+        val owner = BillboardTextFeature.Pass::class.java.getDeclaredField("this$0").apply { isAccessible = true }
+        val tags = layers[EntityLayer.Translucent]!!.filterIsInstance<BillboardTextFeature.Pass>()
+        assertEquals(tags.size, 8)
+        assertEquals(tags.map { owner.get(it) }, List(4) { listOf(renderer.score, renderer.name) }.flatten())
     }
 
     fun `at zero attachment score stays at half a block and name is raised one step`() = with(Scene()) {

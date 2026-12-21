@@ -150,23 +150,31 @@ open class BillboardTextFeature(
         }
     }
 
-    /** Statement 10: pass 1 before pass 2. */
-    fun submit(drawer: EntityDrawer) {
+    private fun prepare() {
         val text = text
         if (text == null) {
             matrices = emptyArray()
             return
         }
         prepare(text, renderer.nameAttachment, renderer.copyOffsets)
-        for (i in matrices.indices) {
-            if (!discrete) drawer += copies[i].solid
-            drawer += copies[i].faded
-        }
     }
 
+    /** Pass 1 before pass 2. */
+    private fun submit(drawer: EntityDrawer, copy: Int) {
+        if (copy >= matrices.size) return
+        if (!discrete) drawer += copies[copy].solid
+        drawer += copies[copy].faded
+    }
+
+    /** Per copy, the score line then the name. */
     override fun collect(drawer: EntityDrawer) {
-        below?.takeIf { it.isVisible() }?.submit(drawer)
-        submit(drawer)
+        val below = below?.takeIf { it.isVisible() }
+        below?.prepare()
+        prepare()
+        for (i in 0 until maxOf(below?.matrices?.size ?: 0, matrices.size)) {
+            below?.submit(drawer, i)
+            submit(drawer, i)
+        }
     }
 
     override fun enqueueUnload() = forEachPass { it.enqueueUnload() }
