@@ -106,33 +106,17 @@ class WeightedBlockRender(
         val model: BakedModel,
     )
 
+    /** Any entry can be drawn, so a side only has properties if all entries have the same ones; an entry without any (null) counts as well. */
     private fun Array<WeightedEntry>.getProperties(): Array<SideProperties?> {
-        val sizes: Array<SideProperties?> = arrayOfNulls(Directions.SIZE)
-        val mismatch = BooleanArray(Directions.SIZE)
+        val properties: Array<SideProperties?> = arrayOfNulls(Directions.SIZE)
 
-        for ((_, model) in this) {
-            for (direction in Directions) {
-                if (mismatch[direction.ordinal]) continue
-
-                val current = sizes[direction.ordinal]
-                val size = model.getProperties(direction)
-                if (current == null) {
-                    sizes[direction.ordinal] = size
-                    continue
-                }
-                if (current != size) {
-                    mismatch[direction.ordinal] = true
-                    continue
-                }
-            }
+        for (direction in Directions) {
+            val first = first().model.getProperties(direction) ?: continue
+            if (any { it.model.getProperties(direction) != first }) continue
+            properties[direction.ordinal] = first
         }
 
-        for ((index, skip) in mismatch.withIndex()) {
-            if (!skip) continue
-            sizes[index] = null
-        }
-
-        return sizes
+        return properties
     }
 
     companion object {

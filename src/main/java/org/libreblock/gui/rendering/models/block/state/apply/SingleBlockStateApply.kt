@@ -105,9 +105,11 @@ data class SingleBlockStateApply(
 
     /** A texture-only model draws nothing but keeps its particle texture (other/gaps-11 statements 9 and 10). */
     private fun particleOnly(): BakedModel? {
-        val particle = this.particle ?: return null
-        return BakedModel(Array(Directions.SIZE) { emptyArray() }, arrayOfNulls(Directions.SIZE), model.display, particle, model.ambientOcclusion, emptyArray()).also { cache = it }
+        if (particle == null) return null
+        return empty().also { cache = it }
     }
+
+    fun empty() = BakedModel(Array(Directions.SIZE) { emptyArray() }, arrayOfNulls(Directions.SIZE), model.display, particle, model.ambientOcclusion, emptyArray())
 
     private fun bake(element: ModelElement, direction: Directions, face: ModelFace): BakedFace? {
         val texture = model.getTexture(face.texture) ?: return null

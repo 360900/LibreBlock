@@ -13,7 +13,6 @@
 
 package org.libreblock.gui.rendering.models.block.state.apply
 
-import de.bixilon.kutil.array.ArrayUtil.cast
 import de.bixilon.kutil.json.JsonObject
 import de.bixilon.kutil.primitive.IntUtil.toInt
 import org.libreblock.gui.rendering.models.block.state.render.WeightedBlockRender
@@ -33,18 +32,11 @@ data class WeightedBlockStateApply(
 
     override fun bake(): WeightedBlockRender? {
         cache?.let { return it }
-        val baked: Array<WeightedBlockRender.WeightedEntry?> = arrayOfNulls(models.size)
-        var totalWeight = 0
+        val baked = models.map { it.apply.bake() }
+        if (baked.all { it == null }) return null
 
-        for ((index, entry) in models.withIndex()) {
-            val model = entry.apply.bake() ?: continue
-            baked[index] = WeightedBlockRender.WeightedEntry(entry.weight, model)
-            totalWeight += entry.weight
-        }
-
-        if (totalWeight == 0) return null
-
-        val render = WeightedBlockRender(baked.cast(), totalWeight)
+        val entries = Array(models.size) { WeightedBlockRender.WeightedEntry(models[it].weight, baked[it] ?: models[it].apply.empty()) }
+        val render = WeightedBlockRender(entries, models.sumOf { it.weight })
         this.cache = render
 
         return render

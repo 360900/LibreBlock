@@ -13,7 +13,9 @@
 
 package org.libreblock.gui.rendering.models.baked
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.models.baked.BakedModelTestUtil.createFaces
@@ -23,9 +25,14 @@ import org.libreblock.gui.rendering.models.block.element.ModelElement
 import org.libreblock.gui.rendering.models.block.state.apply.SingleBlockStateApply
 import org.libreblock.gui.rendering.models.block.state.apply.WeightedBlockStateApply
 import org.libreblock.gui.rendering.models.block.state.baked.BakedModel
+import org.libreblock.gui.rendering.models.block.state.baked.cull.side.FaceProperties
+import org.libreblock.gui.rendering.models.block.state.baked.cull.side.SideProperties
 import org.libreblock.gui.rendering.models.block.state.render.WeightedBlockRender
+import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
+import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureRenderData
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNull
 import org.testng.annotations.Test
 import java.util.*
 
@@ -40,8 +47,7 @@ class WeightedModelTest {
             WeightedBlockStateApply.WeightedApply(1, D),
         ))
 
-        model.load(createTextureManager("block/test"))
-        val baked = model.bake()!!
+        val baked = model.loadAndBake()
 
         // rendering/terrain rules 8 to 10: one bounded draw below 4 (power of two: top 2 bits of a 31-bit draw) from the position seed
         baked.assert(BlockPosition(29, -61, 12), 1)
@@ -80,12 +86,74 @@ class WeightedModelTest {
         baked.assert(BlockPosition(33, -61, 17), 1)
     }
 
+    fun `empty model keeps its weight`() {
+        for (scale in intArrayOf(1, 10)) {
+            val model = WeightedBlockStateApply(listOf(
+                WeightedBlockStateApply.WeightedApply(1 * scale, A),
+                WeightedBlockStateApply.WeightedApply(2 * scale, EMPTY),
+                WeightedBlockStateApply.WeightedApply(1 * scale, C),
+            ))
+
+            val baked = model.loadAndBake()
+            assertEquals(baked.totalWeight, 4 * scale)
+
+            for (x in 0 until 64) {
+                val seed = BlockPosition(x, -61, 12).hash
+                val expected = when (Random(seed).nextInt(4 * scale) / scale) {
+                    0 -> 1
+                    3 -> 3
+                    else -> null
+                }
+                assertEquals(baked.getModel(Random(seed)).faces[0].firstOrNull()?.positions?.get(0)?.toInt(), expected, "at $x")
+            }
+        }
+    }
+
+    fun `only empty models`() {
+        val model = WeightedBlockStateApply(listOf(WeightedBlockStateApply.WeightedApply(1, EMPTY), WeightedBlockStateApply.WeightedApply(1, EMPTY)))
+        model.load(createTextureManager())
+        assertNull(model.bake())
+    }
+
+    fun `side is only full if all entries have it`() {
+        val full = SideProperties(arrayOf(FaceProperties(Vec2f(0.0f), Vec2f(1.0f), TextureTransparencies.OPAQUE)), TextureTransparencies.OPAQUE)
+
+        assertSides(null, EMPTY, FULL)
+        assertSides(null, FULL, EMPTY)
+        assertSides(null, EMPTY, FULL, FULL)
+        assertSides(null, FULL, EMPTY, FULL)
+        assertSides(null, A, FULL)
+        assertSides(full, FULL, FULL)
+    }
+
+    private fun assertSides(expected: SideProperties?, vararg models: SingleBlockStateApply) {
+        val baked = WeightedBlockStateApply(models.map { WeightedBlockStateApply.WeightedApply(1, it) }).loadAndBake()
+        for (direction in Directions) {
+            assertEquals(baked.getProperties(direction), expected, "$direction of ${models.map { it.model.elements?.first()?.from }}")
+        }
+    }
+
+    /**
+     * Nothing is loaded or uploaded here, so the textures have neither render data (needed to transform the uv) nor a transparency, and no face could be baked.
+     * Both are set to what an uploaded opaque texture has; they do not influence which entry is drawn.
+     */
+    private fun WeightedBlockStateApply.loadAndBake(): WeightedBlockRender {
+        load(createTextureManager("block/test"))
+        for (texture in models.flatMap { it.apply.model.loadedTextures.values }) {
+            texture.renderData = DummyTextureRenderData
+            texture.transparency = TextureTransparencies.OPAQUE
+        }
+        return bake()!!
+    }
+
     private fun WeightedBlockRender.assert(position: BlockPosition, entry: Int) {
         val model = getModel(Random(position.hash))
         assertEquals(model.faces[0][0].positions[0].toInt(), entry)
     }
 
 
+    private val EMPTY = SingleBlockStateApply(BlockModel(elements = null, textures = null))
+    private val FULL = SingleBlockStateApply(BlockModel(elements = listOf(ModelElement(Vec3f(0.0f), Vec3f(1.0f), faces = createFaces())), textures = mapOf("test" to minecraft("block/test").texture())))
     private val A = SingleBlockStateApply(BlockModel(elements = listOf(ModelElement(Vec3f(1), Vec3f(10), faces = createFaces())), textures = mapOf("test" to minecraft("block/test").texture())))
     private val B = SingleBlockStateApply(BlockModel(elements = listOf(ModelElement(Vec3f(2), Vec3f(10), faces = createFaces())), textures = mapOf("test" to minecraft("block/test").texture())))
     private val C = SingleBlockStateApply(BlockModel(elements = listOf(ModelElement(Vec3f(3), Vec3f(10), faces = createFaces())), textures = mapOf("test" to minecraft("block/test").texture())))
