@@ -765,6 +765,7 @@ class WorldRendererPipelineTest {
         val text = TextComponent("ab")
         val entity = TestInstanceBlockBlockEntity(session, BlockPosition(), TestBlockStates.OPAQUE1)
         entity.errors += TestInstanceBlockBlockEntity.Error(position, text)
+        entity.errors += TestInstanceBlockBlockEntity.Error(position, TextComponent("ab".repeat(100)))
         val renderer = StructureBoxRenderer(entity, context)
         val blockEntities = object : RenderLayer {
             override val settings = RenderSettings()
@@ -773,7 +774,7 @@ class WorldRendererPipelineTest {
         val layers = manager.register(renderer()).layers
         layers.register(blockEntities, null, { draws += "block entity"; renderer.draw() })
 
-        var textDraws = 0
+        val characters = mutableListOf<Int>()
         var textMatrix: Mat4f? = null
         var textTint = 0
         // the session's shared text shader, left fogged by the water level labels
@@ -785,10 +786,9 @@ class WorldRendererPipelineTest {
             val billboard = shader as BillboardTextShader
             assertSame(billboard, context.shaders.billboardTextShader)
             assertEquals(billboard.fogged, 0)
-            textDraws++
-            textMatrix = billboard.matrix
+            characters += (buffer as DummyVertexBuffer).data.size / buffer.struct.floats / 4
+            textMatrix = textMatrix ?: billboard.matrix
             textTint = billboard.tint.rgb
-            assertTrue((buffer as DummyVertexBuffer).data.isNotEmpty())
             assertTrue(dummy[RenderingCapabilities.BLENDING])
             assertEquals(dummy.depth, DepthFunctions.ALWAYS)
             assertFalse(dummy.depthMask)
@@ -799,7 +799,7 @@ class WorldRendererPipelineTest {
         gizmos.prePrepareDraw()
         draws.clear()
         pipeline.draw()
-        assertEquals(textDraws, 1)
+        assertEquals(characters, listOf(2, 200))
         assertEquals(textTint, ChatColors.WHITE.rgb)
         val offset = context.camera.offset.offset
         val width = ChatComponentRenderer.render3d(context, BillboardTextFeature.PROPERTIES, BillboardTextFeature.MAX_SIZE, BillboardTextMeshBuilder(context), text, null).size.x

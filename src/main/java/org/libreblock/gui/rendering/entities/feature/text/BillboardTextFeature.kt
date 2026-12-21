@@ -264,7 +264,7 @@ open class BillboardTextFeature(
         }
 
         val PROPERTIES = TextRenderProperties(allowNewLine = false, shadow = false, charSpacing = CharSpacing(top = 1.0f, bottom = 1.0f))
-        val MAX_SIZE = Vec2f(300.0f, PROPERTIES.lineHeight)
+        val MAX_SIZE = Vec2f(Float.MAX_VALUE, PROPERTIES.lineHeight)
 
         /** One line, white unless the style says otherwise, no drop shadow (statements 6 to 9). */
         private val NAME_PROPERTIES = TextRenderProperties(allowNewLine = false, wordWrap = false, shadow = false, charSpacing = CharSpacing(top = 0.0f, bottom = 1.0f))

@@ -105,7 +105,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         return context.models.skeletal[name]
     }
 
-    private fun shouldDraw(state: FirstPersonState?, player: LocalPlayerEntity) = shouldDraw(state, context.camera.view.view is FirstPersonView, context.renderer[GUIRenderer]?.hudHidden != true, context.requireSession().camera.entity, player)
+    private fun shouldDraw(state: FirstPersonState?, player: LocalPlayerEntity) = shouldDraw(state, context.panoramic, context.camera.view.view is FirstPersonView, context.renderer[GUIRenderer]?.hudHidden != true, context.requireSession().camera.entity, player)
 
     override fun draw() {
         val session = context.session ?: return
@@ -395,7 +395,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
             return if (UseAnimations.isSpear(stack)) SPEAR_SWAP_SCALE else 1.0f
         }
 
-        fun shouldDraw(state: FirstPersonState?, firstPerson: Boolean, hud: Boolean, camera: Entity, player: LocalPlayerEntity) = state != null && shouldDraw(firstPerson, hud, camera, player)
+        fun shouldDraw(state: FirstPersonState?, panoramic: Boolean, firstPerson: Boolean, hud: Boolean, camera: Entity, player: LocalPlayerEntity) = state != null && !panoramic && shouldDraw(firstPerson, hud, camera, player)
 
         /** Rule 40; only the sleeping test reads the camera entity (rendering/first-person-light 12 and 13). */
         fun shouldDraw(firstPerson: Boolean, hud: Boolean, camera: Entity, player: LocalPlayerEntity): Boolean {

@@ -231,7 +231,7 @@ class FirstPersonMapTest {
             view.set(ThirdPersonView(context.camera, true))
         }
         val session = context.requireSession()
-        assertFalse(ArmRenderer.shouldDraw(context.firstPerson, context.camera.view.view is FirstPersonView, !hudHidden, session.camera.entity, session.player))
+        assertFalse(ArmRenderer.shouldDraw(context.firstPerson, context.panoramic, context.camera.view.view is FirstPersonView, !hudHidden, session.camera.entity, session.player))
         val maps = session.world.maps
         var uploads = 0
         maps.textures.backend = object : MapTextureBackend {

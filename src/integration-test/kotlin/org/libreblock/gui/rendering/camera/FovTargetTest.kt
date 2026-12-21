@@ -49,4 +49,13 @@ class FovTargetTest {
         assertEquals(camera.ticker.eye, 0.81f, 1e-5f)
         assertEquals(camera.ticker.fov, 0.5f, 1e-5f)
     }
+
+    @Test
+    fun `panoramic field of view is 90 degrees outright`() {
+        val context = EntityRendererTestUtil.createContext()
+        context.panoramic = true
+        context.camera.matrix.zoom = 1.0f
+        context.camera.matrix.updateFov()
+        assertEquals(context.camera.matrix.fov, 90.0f)
+    }
 }

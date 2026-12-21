@@ -229,11 +229,12 @@ class FirstPersonLightTest {
         val state = context.firstPerson!!
         assertEquals(state.partial, 0.4f, 1.0E-5f)
         assertEquals(state.light, EntityLight.light(player, state.partial, session.world::getLight))
-        assertTrue(ArmRenderer.shouldDraw(state, true, true, player, player))
+        assertTrue(ArmRenderer.shouldDraw(state, false, true, true, player, player))
+        assertFalse(ArmRenderer.shouldDraw(state, true, true, true, player, player))
         context.advancingGameTime = false
         context.extractFirstPerson()
         assertNull(context.firstPerson)
-        assertFalse(ArmRenderer.shouldDraw(context.firstPerson, true, true, player, player))
+        assertFalse(ArmRenderer.shouldDraw(context.firstPerson, false, true, true, player, player))
         context.advancingGameTime = true
         session.world.loaded = false
         context.extractFirstPerson()

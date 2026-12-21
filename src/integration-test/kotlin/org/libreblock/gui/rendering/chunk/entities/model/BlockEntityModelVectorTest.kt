@@ -21,6 +21,7 @@ import de.bixilon.kutil.time.DateUtil
 import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.block.BlockEntityRenderGate
 import org.libreblock.data.entities.block.DecoratedPotBlockEntity
 import org.libreblock.data.entities.block.banner.BannerBlockEntity
@@ -31,6 +32,7 @@ import org.libreblock.data.registries.blocks.properties.ChestTypes
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.camera.view.person.CameraPlacement
 import org.libreblock.gui.rendering.chunk.entities.renderer.conduit.ConduitBlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.skull.SkullBlockEntityRenderer
@@ -153,6 +155,8 @@ class BlockEntityModelVectorTest {
         assertFront(front(90.0f, 0.0f), 1.0f, 0.0f, 0.0f)
         assertFront(front(0.0f, 90.0f), 0.0f, 1.0f, 0.0f)
         assertFront(front(90.0f, 90.0f), 0.0f, 1.0f, 0.0f)
+        val mirrored = CameraPlacement.front(EntityRotation(90.0f, 30.0f))
+        assertFront(front(mirrored.yaw, mirrored.pitch), -0.8660254f, -0.5f, 0.0f)
     }
 
     fun `block display chest checks the date every frame`() {

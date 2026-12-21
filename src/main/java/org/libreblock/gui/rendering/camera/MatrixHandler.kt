@@ -97,7 +97,7 @@ class MatrixHandler(
         val partial = entity.renderInfo.partial()
         val death = (entity as? LivingEntity)?.takeIf { it.isDeadOrDying }?.let { it.deathTime + partial }
         val fluid = camera.fog.state.type == FogType.WATER || camera.fog.state.type == FogType.LAVA
-        fov = FieldOfView.world(profile.fov, camera.ticker.fov(entity), effects, death, fluid) / (zoom + 1.0f)
+        fov = if (context.panoramic) FieldOfView.PANORAMIC else FieldOfView.world(profile.fov, camera.ticker.fov(entity), effects, death, fluid) / (zoom + 1.0f)
         handFov = FieldOfView.apply(FieldOfView.HAND, effects, death, fluid)
     }
 
