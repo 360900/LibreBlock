@@ -16,6 +16,7 @@ import org.libreblock.data.dialog.DialogCodec
 import org.libreblock.data.entities.entities.player.properties.ResolvableProfile
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.protocol.protocol.buffers.codec.DataFormCodec
 import java.net.URI
 import java.util.*
 
@@ -45,6 +46,14 @@ object TextComponentDecoder {
     fun decode(value: Any?, registries: Boolean = true): Any = decode(value, registries, null)
 
     fun decode(value: Any?, registryAccess: Boolean, registries: Registries?, lookup: DialogCodec.DialogLookup? = null): Any = Decoder(registryAccess, registries, lookup).component(value, 0)
+
+    /**
+     * Decodes and checks registry references in the same pass. With [reference], every registry-bound id is reported to it instead of being looked up;
+     * otherwise item and entity type ids in hover events are checked against [registries]. [dialog], when given, decodes each `show_dialog` value (id or inline).
+     */
+    fun decodeChecked(value: Any?, registryAccess: Boolean, registries: Registries?, lookup: DialogCodec.DialogLookup? = null, reference: ((String, String) -> Unit)? = null, dialog: ((Any) -> Unit)? = null): Any {
+        return Decoder(registryAccess, registries, lookup, reference, true, dialog).component(value, 0)
+    }
 
     fun color(value: Any?): String {
         val text = value as? String ?: fail("Color is not a string")
@@ -91,7 +100,14 @@ object TextComponentDecoder {
         else -> fail("Expected a list: $value")
     }
 
-    private class Decoder(val registryAccess: Boolean, val registries: Registries?, val lookup: DialogCodec.DialogLookup?) {
+    private class Decoder(
+        val registryAccess: Boolean,
+        val registries: Registries?,
+        val lookup: DialogCodec.DialogLookup?,
+        val reference: ((String, String) -> Unit)? = null,
+        val checkReferences: Boolean = false,
+        val dialog: ((Any) -> Unit)? = null,
+    ) {
 
         fun component(value: Any?, depth: Int): Any {
             if (depth > MAX_DEPTH) fail("Text component nested too deeply")
@@ -305,6 +321,7 @@ object TextComponentDecoder {
         }
 
         private fun uuid(value: Any?, string: Boolean): UUID {
+            if (value is UUID) return value
             if (string && value is String) return UUID.fromString(value)
             val ints = list(value)
             if (ints.size != 4 || ints.any { it !is Int }) fail("Invalid uuid $value")
@@ -341,15 +358,15 @@ object TextComponentDecoder {
 
                 "show_dialog" -> {
                     val dialog = event["dialog"] ?: fail("Missing dialog")
-                    out["dialog"] = when {
-                        dialog is Map<*, *> -> {
-                            DialogCodec.decode(dialog, registries, lookup = if (registryAccess) lookup ?: DialogCodec.ANY else null, registryAccess = registryAccess)
-                            dialog
-                        }
-
-                        registryAccess -> identifier(dialog)
-                        else -> fail("Dialogs need registry access")
+                    if (dialog !is Map<*, *> && !registryAccess) fail("Dialogs need registry access")
+                    val id = if (dialog is Map<*, *>) null else identifier(dialog)
+                    when {
+                        this.dialog != null -> this.dialog.invoke(dialog)
+                        dialog is Map<*, *> && reference != null -> DialogCodec.decode(dialog, registries, null, lookup ?: DialogCodec.ANY, reference)
+                        dialog is Map<*, *> -> DialogCodec.decode(dialog, registries, lookup = if (registryAccess) lookup ?: DialogCodec.ANY else null, registryAccess = registryAccess)
+                        else -> reference?.invoke("dialog", id!!)
                     }
+                    out["dialog"] = id ?: dialog
                 }
 
                 "change_page" -> {
@@ -381,11 +398,16 @@ object TextComponentDecoder {
                     if (count !in 1..99) fail("Item count out of range $count")
                     out["id"] = id
                     out["count"] = count
-                    event["components"]?.let { out["components"] = NbtComponents.checkItemComponents(it, registries, registryAccess) }
+                    if (checkReferences) NbtComponents.itemReferences(event, registries, reference, registryAccess)
+                    event["components"]?.let { components ->
+                        // Collected references resolve once the registries being received are bound, never against the ones they replace.
+                        out["components"] = reference?.let { DataFormCodec.deferReferences(it) { NbtComponents.checkItemComponents(components, null, true) } } ?: NbtComponents.checkItemComponents(components, registries, registryAccess)
+                    }
                 }
 
                 "show_entity" -> {
                     out["id"] = identifier(event["id"])
+                    if (checkReferences) NbtComponents.entityReference(event["id"], registries, reference, registryAccess)
                     out["uuid"] = uuid(event["uuid"], true)
                     event["name"]?.let { out["name"] = component(it, depth + 1) }
                 }

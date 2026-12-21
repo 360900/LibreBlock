@@ -27,6 +27,7 @@ import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.synced.SyncedRegistryCollector.Companion.has
 import org.libreblock.data.registries.sound.SoundEvents
 import org.libreblock.data.text.NbtComponents
+import org.libreblock.data.text.TextComponentDecoder
 import org.libreblock.data.world.environment.AttributeModifier
 import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.data.world.environment.Easings
@@ -101,8 +102,8 @@ object SyncedSchemas {
                 val height = it.int("height")
                 require(width in 1..16 && height in 1..16) { "Painting size out of range" }
                 val out = linkedMapOf<String, Any?>("asset_id" to identifier(it["asset_id"], "asset_id"), "width" to width, "height" to height)
-                it["title"]?.let { title -> text(title, references); out["title"] = title }
-                it["author"]?.let { author -> text(author, references); out["author"] = author }
+                it["title"]?.let { title -> out["title"] = text(title, references) }
+                it["author"]?.let { author -> out["author"] = text(author, references) }
                 out
             }
 
@@ -137,13 +138,13 @@ object SyncedSchemas {
             "cow_sound_variant" -> sounds(data.compound(), COW_SOUNDS, references)
             "world_clock" -> data.compound().let { emptyMap<String, Any?>() }
             "trim_material" -> data.compound().let {
-                text(it["description"] ?: throw IllegalArgumentException("Missing description"), references)
-                linkedMapOf("palette_id" to identifier(it["palette_id"], "palette_id"), "description" to it["description"])
+                val description = text(it["description"] ?: throw IllegalArgumentException("Missing description"), references)
+                linkedMapOf("palette_id" to identifier(it["palette_id"], "palette_id"), "description" to description)
             }
 
             "trim_pattern" -> data.compound().let {
-                text(it["description"] ?: throw IllegalArgumentException("Missing description"), references)
-                linkedMapOf("asset_id" to identifier(it["asset_id"], "asset_id"), "description" to it["description"], "decal" to it.bool("decal", false))
+                val description = text(it["description"] ?: throw IllegalArgumentException("Missing description"), references)
+                linkedMapOf("asset_id" to identifier(it["asset_id"], "asset_id"), "description" to description, "decal" to it.bool("decal", false))
             }
 
             "banner_pattern" -> data.compound().let {
@@ -164,7 +165,7 @@ object SyncedSchemas {
 
             "enchantment" -> enchantment(data.compound(), references)
             "instrument" -> data.compound().let {
-                text(it["description"] ?: throw IllegalArgumentException("Missing description"), references)
+                val description = text(it["description"] ?: throw IllegalArgumentException("Missing description"), references)
                 val useDuration = it.float("use_duration")
                 val range = it.float("range")
                 require(totalCompare(useDuration, 0.0f) >= 0 && totalCompare(useDuration, Float.MAX_VALUE) <= 0) { "Invalid use duration $useDuration" }
@@ -173,17 +174,17 @@ object SyncedSchemas {
                 require(damage >= 0) { "Negative durability damage" }
                 linkedMapOf(
                     "sound_event" to soundHolder(it["sound_event"] ?: throw IllegalArgumentException("Missing sound_event"), references),
-                    "use_duration" to useDuration, "range" to range, "durability_damage" to damage, "description" to it["description"],
+                    "use_duration" to useDuration, "range" to range, "durability_damage" to damage, "description" to description,
                 )
             }
 
             "jukebox_song" -> data.compound().let {
-                text(it["description"] ?: throw IllegalArgumentException("Missing description"), references)
+                val description = text(it["description"] ?: throw IllegalArgumentException("Missing description"), references)
                 val length = it.float("length_in_seconds")
                 require(totalCompare(length, 0.0f) > 0 && totalCompare(length, Float.MAX_VALUE) <= 0) { "Non-positive song length" }
                 linkedMapOf(
                     "sound_event" to soundHolder(it["sound_event"] ?: throw IllegalArgumentException("Missing sound_event"), references),
-                    "description" to it["description"], "length_in_seconds" to length, "comparator_output" to it.int("comparator_output").also { v -> require(v in 0..15) { "Comparator output out of range" } },
+                    "description" to description, "length_in_seconds" to length, "comparator_output" to it.int("comparator_output").also { v -> require(v in 0..15) { "Comparator output out of range" } },
                 )
             }
 
@@ -268,8 +269,7 @@ object SyncedSchemas {
     }
 
     private fun enchantment(data: Map<*, *>, references: SyncedReferences): Map<String, Any?> {
-        val description = data["description"] ?: throw IllegalArgumentException("Missing description")
-        text(description, references)
+        val description = text(data["description"] ?: throw IllegalArgumentException("Missing description"), references)
         val supported = data["supported_items"] ?: throw IllegalArgumentException("Missing supported_items")
         references.holderSet(ITEM, supported)
         val primary = data["primary_items"]?.also { references.holderSet(ITEM, it) }
@@ -293,10 +293,7 @@ object SyncedSchemas {
         ).also { if (primary == null) it.remove("primary_items") }
     }
 
-    private fun text(value: Any?, references: SyncedReferences) {
-        NbtComponents.requireDecodable(value)
-        NbtComponents.validate(value, null, referenceCallback(references))
-    }
+    private fun text(value: Any?, references: SyncedReferences): Any = TextComponentDecoder.decodeChecked(value, true, null, DialogCodec.ANY, referenceCallback(references))
 
     private fun referenceCallback(references: SyncedReferences): (String, String) -> Unit = ref@{ registry, value ->
         val target = when (registry) {

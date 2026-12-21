@@ -17,6 +17,7 @@ import org.libreblock.data.registries.containers.ContainerType
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
+import org.libreblock.protocol.protocol.buffers.RegistryLookups.readValue
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -24,19 +25,18 @@ import org.libreblock.util.logging.LogMessageType
 
 class OpenContainerS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val id = buffer.readVarInt()
-    val containerType: ContainerType? = buffer.readRegistryItemOrNull(buffer.session.registries.containerType)
+    val containerType: ContainerType = buffer.readValue(buffer.session.registries.containerType)
     val title: ChatComponent = buffer.readNbtChatComponent()
     val slotCount: Int = 0
 
     override fun handle(session: PlaySession) {
         if (id == PlayerInventory.CONTAINER_ID) return
-        val type = containerType
-        val factory = type?.factory
+        val factory = containerType.factory
         if (factory == null) {
             Log.log(LogMessageType.NETWORK_IN, LogLevels.WARN) { "No screen for menu $containerType" }
             return
         }
-        val container = factory.build(session, type, title, slotCount, id)
+        val container = factory.build(session, containerType, title, slotCount, id)
 
         session.player.items.containers[id] = container
         session.player.items.opened = container

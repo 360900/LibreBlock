@@ -278,10 +278,7 @@ object DialogCodec {
         return command
     }
 
-    private fun Context.text(node: Any?): ChatComponent {
-        NbtComponents.requireDecodable(node) { dialog -> holder(dialog) }
-        return NbtComponents.of(node, translator, registries, reference, registryAccess)
-    }
+    private fun Context.text(node: Any?): ChatComponent = NbtComponents.of(node, translator, registries, reference, registryAccess) { dialog -> holder(dialog) }
 
     private fun values(node: Any?, compact: Boolean): List<Any?> {
         if (compact && node !is List<*> && node !is ByteArray && node !is IntArray && node !is LongArray) {

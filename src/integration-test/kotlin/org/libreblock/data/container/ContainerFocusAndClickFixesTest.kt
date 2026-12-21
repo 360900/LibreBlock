@@ -544,7 +544,7 @@ class ContainerFocusAndClickFixesTest {
         assertNull(screen.focusedSlot)
     }
 
-    fun `an unknown menu id leaves the open menu`() {
+    fun `a menu id outside the registry fails to decode and leaves the open menu`() {
         val s = createSession()
         val chest = ContainerTestUtil.createChest(s)
         s.player.items.opened = chest
@@ -552,9 +552,7 @@ class ContainerFocusAndClickFixesTest {
         out.writeVarInt(3)
         out.writeVarInt(9999)
         out.writeNBT("Box")
-        val packet = OpenContainerS2CP(PlayInByteBuffer(out.toArray(), s))
-        assertNull(packet.containerType)
-        packet.handle(s)
+        assertThrows(IllegalArgumentException::class.java) { OpenContainerS2CP(PlayInByteBuffer(out.toArray(), s)) }
         assertSame(s.player.items.opened, chest)
     }
 

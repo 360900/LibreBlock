@@ -31,6 +31,9 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.banner.BannerBlockEntityRenderer
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 import org.libreblock.util.math.SineTable
 import kotlin.math.PI
 
@@ -43,7 +46,14 @@ class BannerBlockEntity(session: PlaySession, position: BlockPosition, state: Bl
 
     override fun read(nbt: JsonObject) {
         patterns.clear()
-        customName = nbt["CustomName"]?.let { NbtComponents.of(it, session.languageView, session.registries) }
+        customName = nbt["CustomName"]?.let {
+            try {
+                NbtComponents.of(it, session.languageView, session.registries)
+            } catch (error: Exception) {
+                Log.log(LogMessageType.OTHER, LogLevels.WARN) { "Can not read banner custom name: $error" }
+                null
+            }
+        }
         val data = nbt.list("patterns") ?: return
         for (value in data) {
             val layer = value?.toJsonObject() ?: continue

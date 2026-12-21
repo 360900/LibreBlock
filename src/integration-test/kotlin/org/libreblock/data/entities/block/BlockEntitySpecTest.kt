@@ -1977,6 +1977,19 @@ class BlockEntitySpecTest {
         assertTrue(entity.components.added.isEmpty())
     }
 
+    fun `banner name that fails to decode is absent and the patterns still load`() {
+        val session = session()
+        val entity = BannerBlockEntity(session, BlockPosition(1, 2, 3), state("white_banner"))
+        val patterns = listOf(mapOf("pattern" to mapOf("asset_id" to "minecraft:stripe_top", "translation_key" to "block.minecraft.banner.stripe_top"), "color" to "red"))
+        entity.load(mapOf("CustomName" to "Flag", "patterns" to patterns))
+        assertEquals(entity.customName?.message, "Flag")
+        for (invalid in listOf(mapOf("selector" to "@p extra"), mapOf("text" to "x", "color" to "not a color"), 5)) {
+            entity.load(mapOf("CustomName" to invalid, "patterns" to patterns))
+            assertNull(entity.customName, invalid.toString())
+            assertEquals(entity.patterns.map { it.pattern to it.color }, listOf("minecraft:stripe_top" to DyeColors.RED), invalid.toString())
+        }
+    }
+
     fun `57 spawner weighted potentials`() {
         val session = session()
         val entity = MobSpawnerBlockEntity(session, BlockPosition(3, 64, 3), state("spawner"))

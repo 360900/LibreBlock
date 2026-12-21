@@ -22,9 +22,10 @@ import java.net.URI
 /** Validates NBT text components; registry-bound references are reported to [reference] or fail unless [registryAccess] is true. */
 object NbtComponents {
 
-    fun of(tag: Any?, translator: Translator?, registries: Registries?, reference: ((String, String) -> Unit)? = null, registryAccess: Boolean = registries != null): ChatComponent {
-        validate(tag, registries, reference, registryAccess)
-        return ChatComponent.ofTree(tag, translator, null, restricted = true)
+    /** Decodes [tag] once, checking its registry references on the way; [dialog], when given, decodes every `show_dialog` value. */
+    fun of(tag: Any?, translator: Translator?, registries: Registries?, reference: ((String, String) -> Unit)? = null, registryAccess: Boolean = registries != null, dialog: ((Any) -> Unit)? = null): ChatComponent {
+        val tree = TextComponentDecoder.decodeChecked(tag, registryAccess, registries.takeIf { reference == null }, reference = reference, dialog = dialog)
+        return ChatComponent.ofTree(tree, translator, null, restricted = true)
     }
 
     fun validate(tag: Any?, registries: Registries?, reference: ((String, String) -> Unit)? = null, registryAccess: Boolean = false) {
@@ -253,6 +254,13 @@ object NbtComponents {
         val type = TextComponentDecoder.contentType(component)
         if (type == "selector") component["separator"]?.let { validate(it, registries, reference, registryAccess) }
         if (type == "object") component["fallback"]?.let { if (it is Map<*, *> || it is List<*>) validate(it, registries, reference, registryAccess) }
+    }
+
+    /** The registry references of a hover show_item template: its item id and the ids its components name. */
+    internal fun itemReferences(item: Map<*, *>, registries: Registries?, reference: ((String, String) -> Unit)?, registryAccess: Boolean) = scanItem(item, registries, reference, registryAccess)
+
+    internal fun entityReference(id: Any?, registries: Registries?, reference: ((String, String) -> Unit)?, registryAccess: Boolean) {
+        checkReference("entity_type", id ?: throw IllegalArgumentException("Missing entity id"), registries, reference, registryAccess) { registries, entry -> registries.entityType[entry] }
     }
 
     private fun scanItem(item: Map<*, *>, registries: Registries?, reference: ((String, String) -> Unit)?, registryAccess: Boolean) {
