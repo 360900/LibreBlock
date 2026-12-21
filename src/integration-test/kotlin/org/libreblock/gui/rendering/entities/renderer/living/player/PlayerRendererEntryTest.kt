@@ -17,7 +17,6 @@ import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.observer.ObserveUtil.observer
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
-import org.libreblock.assets.MemoryAssetsManager
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.properties.PlayerProperties
@@ -40,7 +39,7 @@ class PlayerRendererEntryTest {
         val renderer = create().create(RemotePlayerEntity).unsafeCast<PlayerRenderer<RemotePlayerEntity>>()
         val textures = renderer.renderer.context.textures
         val skins = SkinManager(textures)
-        skins::default.forceSet(DefaultSkinProvider(textures.dynamic, MemoryAssetsManager()))
+        skins::default.forceSet(DefaultSkinProvider(textures.dynamic))
         textures::skins.forceSet(skins)
         val entity = renderer.entity
         val uuid = UUID(5L, 6L)

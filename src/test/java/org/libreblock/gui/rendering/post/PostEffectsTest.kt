@@ -138,6 +138,24 @@ class PostEffectsTest {
     }
 
     @Test
+    fun `an effect whose persistent target can not be created fails alone`() {
+        val history = minecraft("history")
+        file(history, """{"targets": {"kept": {"persistent": true}, "wide": {"persistent": true, "width": 8}}}""")
+        assertEquals(listOf(history, creeper), effects.apply(listOf(history, creeper), size).map { it.id })
+        val targets = backend.created.toList()
+        backend.unsupported += Vec2i(8, 5)
+        val resized = Vec2i(5, 5)
+        assertEquals(listOf(creeper), effects.apply(listOf(history, creeper, history), resized).map { it.id })
+        assertEquals(setOf(history), effects.failed)
+        assertTrue(targets.all { it.deleted })
+        assertTrue(backend.created.all { it.deleted })
+        assertEquals(listOf(creeper), effects.apply(listOf(history, creeper), resized).map { it.id })
+        effects.reload()
+        backend.unsupported.clear()
+        assertEquals(listOf(history, creeper), effects.apply(listOf(history, creeper), resized).map { it.id })
+    }
+
+    @Test
     fun `failed set is emptied at reload`() {
         effects.apply(emptyList<ResourceLocation>().let { PostEffects.requested(it, null) }, size)
         assertTrue(PostEffects.END_OF_FRAME in effects.failed)

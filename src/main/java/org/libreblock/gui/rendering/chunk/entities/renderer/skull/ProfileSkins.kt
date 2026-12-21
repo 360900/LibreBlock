@@ -18,9 +18,9 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
+import org.libreblock.gui.rendering.system.base.texture.loader.file.PNGTextureLoader
 import org.libreblock.gui.rendering.system.base.texture.skin.ExpiringCache
 import org.libreblock.gui.rendering.system.base.texture.skin.PlayerSkin
-import org.libreblock.gui.rendering.textures.TextureUtil.readTexture
 import java.util.concurrent.CompletableFuture
 import kotlin.time.Duration.Companion.minutes
 
@@ -31,7 +31,7 @@ object ProfileSkins {
     fun resolve(context: RenderContext, profile: Any?): DynamicTexture? {
         BlockEntityRenderLogic.profileOverride(profile)?.let { file ->
             val path = ResourceLocation.of(file)
-            return context.textures.dynamic.push(path) { context.environment.assets[path].readTexture() }
+            return context.textures.dynamic.pushStandalone(path, PNGTextureLoader(path))
         }
         if (profile == null) return null
         return cache.getOrPut(profile) { lookup(context, profile) }?.getNow(null)?.texture

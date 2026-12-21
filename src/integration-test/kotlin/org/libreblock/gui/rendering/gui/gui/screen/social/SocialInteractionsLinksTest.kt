@@ -14,9 +14,9 @@
 package org.libreblock.gui.rendering.gui.gui.screen.social
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kutil.concurrent.queue.Queue
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
-import org.libreblock.assets.MemoryAssetsManager
 import org.libreblock.data.entities.entities.player.additional.AdditionalDataUpdate
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.language.IntegratedLanguage
@@ -81,8 +81,9 @@ class SocialInteractionsLinksTest {
         renderer::currentMousePosition.forceSet(DataObserver(Vec2f.EMPTY))
         GUIRenderer::class.java.getDeclaredField("gui").apply { isAccessible = true }.set(renderer, GUIManager(renderer))
         val textures = renderer.context.textures
+        renderer.context::queue.forceSet(Queue())
         val skins = SkinManager(textures)
-        skins::default.forceSet(DefaultSkinProvider(textures.dynamic, MemoryAssetsManager()).apply { initialize() })
+        skins::default.forceSet(DefaultSkinProvider(textures.dynamic).apply { initialize() })
         textures::skins.forceSet(skins)
         val screen = SocialInteractionsScreen(renderer)
         screen.widgets.filterIsInstance<TabButton>().single { it.tab == Tabs.BLOCKED }.onMouseAction(Vec2f.EMPTY, MouseButtons.LEFT, MouseActions.PRESS, 1)

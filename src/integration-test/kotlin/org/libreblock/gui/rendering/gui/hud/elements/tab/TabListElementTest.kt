@@ -78,7 +78,8 @@ class TabListElementTest {
         val assets = MemoryAssetsManager()
         val image = TabListElementTest::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readBytes()
         for (index in 0 until DefaultSkins.SIZE) assets.push(DefaultSkins.texture(index), image)
-        skins::default.forceSet(DefaultSkinProvider(textures.dynamic, assets).apply { initialize() })
+        session.assets += assets
+        skins::default.forceSet(DefaultSkinProvider(textures.dynamic).apply { initialize() })
         textures::skins.forceSet(skins)
         val sizes = Sizes()
         TabListElement(gui).forceRender(Vec2f.EMPTY, Sizing(sizes), null)

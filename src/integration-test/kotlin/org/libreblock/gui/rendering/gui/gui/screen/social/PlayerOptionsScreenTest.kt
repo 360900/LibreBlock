@@ -49,7 +49,7 @@ class PlayerOptionsScreenTest {
         ScreenSprites.register(gui)
         gui.atlas.load()
         val textures = gui.context.textures
-        textures::skins.forceSet(SkinManager(textures).apply { this::default.forceSet(DefaultSkinProvider(textures.dynamic, MemoryAssetsManager())) })
+        textures::skins.forceSet(SkinManager(textures).apply { this::default.forceSet(DefaultSkinProvider(textures.dynamic)) })
         val screen = PlayerOptionsScreen(gui, SocialList.Entry(UUID(1, 2), "Player1")) {}
         val recording = RecordingGuiConsumer()
         screen.forceRender(Vec2f.EMPTY, recording, null)

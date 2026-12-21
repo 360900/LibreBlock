@@ -169,7 +169,8 @@ class EntityStateAnimationTest {
         val assets = MemoryAssetsManager()
         val image = EntityStateAnimationTest::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readBytes()
         for (index in 0 until DefaultSkins.SIZE) assets.push(DefaultSkins.texture(index), image)
-        val provider = DefaultSkinProvider(textures.dynamic, assets)
+        render.session.assets += assets
+        val provider = DefaultSkinProvider(textures.dynamic)
         provider.initialize()
         skins::default.forceSet(provider)
         textures::skins.forceSet(skins)
@@ -216,7 +217,8 @@ class EntityStateAnimationTest {
         val assets = MemoryAssetsManager()
         val image = EntityStateAnimationTest::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readBytes()
         for (index in 0 until DefaultSkins.SIZE) assets.push(DefaultSkins.texture(index), image)
-        val provider = DefaultSkinProvider(textures.dynamic, assets)
+        render.session.assets += assets
+        val provider = DefaultSkinProvider(textures.dynamic)
         provider.initialize()
         skins::default.forceSet(provider)
         textures::skins.forceSet(skins)
@@ -252,7 +254,8 @@ class EntityStateAnimationTest {
         val assets = MemoryAssetsManager()
         val image = EntityStateAnimationTest::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readBytes()
         for (index in 0 until DefaultSkins.SIZE) assets.push(DefaultSkins.texture(index), image)
-        val provider = DefaultSkinProvider(textures.dynamic, assets)
+        render.session.assets += assets
+        val provider = DefaultSkinProvider(textures.dynamic)
         provider.initialize()
         skins::default.forceSet(provider)
         textures::skins.forceSet(skins)

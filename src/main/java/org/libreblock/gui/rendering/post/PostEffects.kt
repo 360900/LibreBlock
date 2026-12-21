@@ -93,11 +93,20 @@ class PostEffects(
         for (chain in applied) {
             if (chain !in next) chain.destroyPersistent()
         }
-        for (chain in next) {
+        applied = next.filter { it.id !in failed && prepare(it, main) }
+        return applied
+    }
+
+    private fun prepare(chain: PostChain, main: Vec2i): Boolean {
+        try {
             chain.prepare(main)
+            return true
+        } catch (error: Throwable) {
+            Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not prepare post effect ${chain.id}: $error" }
+            failed += chain.id
+            chain.destroyPersistent()
+            return false
         }
-        applied = next
-        return next
     }
 
     fun clear() = apply(emptyList(), Vec2i(1, 1))

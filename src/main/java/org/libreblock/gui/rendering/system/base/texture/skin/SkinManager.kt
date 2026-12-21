@@ -13,7 +13,6 @@
 
 package org.libreblock.gui.rendering.system.base.texture.skin
 
-import org.libreblock.assets.AssetsManager
 import org.libreblock.data.accounts.Account
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.properties.PlayerProperties
@@ -28,6 +27,7 @@ import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffe
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureListener
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
+import org.libreblock.gui.rendering.system.base.texture.loader.file.PNGTextureLoader
 import org.libreblock.gui.rendering.system.base.texture.skin.vanilla.DefaultSkinProvider
 import org.libreblock.gui.rendering.textures.TextureUtil.isBlack
 import org.libreblock.gui.rendering.textures.TextureUtil.readTexture
@@ -48,8 +48,8 @@ class SkinManager(private val textures: TextureManager) {
     private var resolver = ProfileResolver(null)
     private val loaded = SkinTextureType.entries.associateWith { HashMap<String, CompletableFuture<DynamicTexture>>() }
 
-    fun initialize(account: Account, assets: AssetsManager) {
-        default = DefaultSkinProvider(this.textures.dynamic, assets)
+    fun initialize(account: Account) {
+        default = DefaultSkinProvider(this.textures.dynamic)
         default.initialize()
         local = account.uuid
         resolver = ProfileResolver(if (ProfileResolver.online(account)) NameStore((RunConfiguration.home / NameStore.FILE).toFile()) else null)
@@ -138,7 +138,7 @@ class SkinManager(private val textures: TextureManager) {
 
     private fun resource(id: ResourceLocation): DynamicTexture {
         val path = ResolvableProfile.SkinPatch.texture(id)
-        return textures.dynamic.pushSingle(path) { default.assets[path].readTexture() }
+        return textures.dynamic.pushStandalone(path, PNGTextureLoader(path))
     }
 
     private fun DynamicTexture.loaded(): CompletableFuture<DynamicTexture> {

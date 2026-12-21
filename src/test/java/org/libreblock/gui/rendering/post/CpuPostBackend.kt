@@ -26,6 +26,7 @@ class CpuPostBackend : PostBackend {
     val created = ArrayList<Image>()
     val drawn = ArrayList<PostPass>()
     val failing = HashSet<ResourceLocation>()
+    val unsupported = HashSet<Vec2i>()
     var clears = 0
 
     class Image(override val size: Vec2i, override val depth: Boolean = true) : PostRenderTarget {
@@ -73,7 +74,10 @@ class CpuPostBackend : PostBackend {
 
     class Program(val pass: PostPass) : PostProgram
 
-    override fun createTarget(size: Vec2i, depth: Boolean) = Image(size, depth).also { created += it }
+    override fun createTarget(size: Vec2i, depth: Boolean): Image {
+        check(size !in unsupported) { "Can not create a $size target" }
+        return Image(size, depth).also { created += it }
+    }
 
     override fun clear(target: PostRenderTarget, color: FloatArray) {
         clears++

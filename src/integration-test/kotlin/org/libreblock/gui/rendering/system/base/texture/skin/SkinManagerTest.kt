@@ -19,6 +19,10 @@ import de.bixilon.kutil.stream.InputStreamUtil.readAll
 import de.bixilon.kutil.unsafe.UnsafeUtil.setUnsafeAccessible
 import de.bixilon.kutil.url.URLUtil.toURL
 import org.libreblock.assets.MemoryAssetsManager
+import org.libreblock.assets.properties.manager.AssetsManagerProperties
+import org.libreblock.assets.properties.manager.pack.PackProperties
+import org.libreblock.assets.session.SessionAssetsManager
+import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.accounts.types.offline.OfflineAccount
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
@@ -29,15 +33,20 @@ import org.libreblock.data.entities.entities.player.properties.textures.PlayerTe
 import org.libreblock.data.entities.entities.player.properties.textures.SkinPlayerTexture
 import org.libreblock.data.entities.entities.player.properties.textures.metadata.SkinMetadata
 import org.libreblock.data.entities.entities.player.properties.textures.metadata.SkinModel
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBAColor.Companion.rgba
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.RenderEnvironment
+import org.libreblock.gui.rendering.chunk.entities.renderer.skull.ProfileSkins
 import org.libreblock.gui.rendering.system.base.texture.TextureSampler
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.system.base.texture.skin.vanilla.DefaultSkinProvider
+import org.libreblock.gui.rendering.system.base.texture.skin.vanilla.DefaultSkins
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
 import org.libreblock.gui.rendering.textures.TextureUtil.readTexture
@@ -48,7 +57,12 @@ import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.*
 import org.testng.annotations.Test
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
 import java.util.*
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import javax.imageio.ImageIO
 import kotlin.reflect.full.companionObject
 
 @Test(groups = ["rendering", "textures"]) // TODO: flip skin correctly
@@ -100,7 +114,7 @@ class SkinManagerTest {
             context::system.forceSet(DummyRenderSystem(context))
             val textures = DummyTextureManager(context)
             val skins = SkinManager(textures)
-            skins::default.forceSet(DefaultSkinProvider(textures.dynamic, MemoryAssetsManager()))
+            skins::default.forceSet(DefaultSkinProvider(textures.dynamic))
             val uuid = UUID(1L, 2L)
             val first = skins.lookup(uuid, null)
             val second = skins.lookup(uuid, null)
@@ -119,7 +133,7 @@ class SkinManagerTest {
             context::system.forceSet(DummyRenderSystem(context))
             val textures = DummyTextureManager(context)
             val skins = SkinManager(textures)
-            skins::default.forceSet(DefaultSkinProvider(textures.dynamic, MemoryAssetsManager()))
+            skins::default.forceSet(DefaultSkinProvider(textures.dynamic))
             val data = SkinManager::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readAll()
             val body = SkinPlayerTexture("https://skins.example/signed".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) }
             val uuid = UUID(1L, 2L)
@@ -138,7 +152,7 @@ class SkinManagerTest {
         context::system.forceSet(DummyRenderSystem(context))
         val textures = DummyTextureManager(context)
         val skins = SkinManager(textures)
-        skins::default.forceSet(DefaultSkinProvider(textures.dynamic, MemoryAssetsManager()))
+        skins::default.forceSet(DefaultSkinProvider(textures.dynamic))
         SkinManager::class.java.getDeclaredField("resolver").apply { isAccessible = true }.set(skins, ProfileResolver(null))
         val profile = ResolvableProfile(null, "Tester", emptyList(), dynamic = true)
         val first = skins.lookup(profile, null)
@@ -153,7 +167,7 @@ class SkinManagerTest {
         context::system.forceSet(DummyRenderSystem(context))
         val textures = DummyTextureManager(context)
         val skins = SkinManager(textures)
-        skins::default.forceSet(DefaultSkinProvider(textures.dynamic, MemoryAssetsManager()))
+        skins::default.forceSet(DefaultSkinProvider(textures.dynamic))
         val queued = ArrayList<() -> Unit>()
         var fetches = 0
         SkinManager::class.java.getDeclaredField("resolver").apply { isAccessible = true }.set(skins, ProfileResolver(NameStore(null), service = { fetches++; null }, pool = { queued += it }))
@@ -173,7 +187,7 @@ class SkinManagerTest {
         val textures = DummyTextureManager(context)
 
         val skins = SkinManager(textures)
-        skins::default.forceSet(DefaultSkinProvider(textures.dynamic, MemoryAssetsManager()))
+        skins::default.forceSet(DefaultSkinProvider(textures.dynamic))
         val player = RemotePlayerEntity::class.java.allocate()
         player::session.forceSet(createSession())
         player.session.world.entities.add(null, UUID(1L, 2L), player)
@@ -200,7 +214,7 @@ class SkinManagerTest {
             context::system.forceSet(DummyRenderSystem(context))
             val textures = DummyTextureManager(context)
             val skins = SkinManager(textures)
-            skins::default.forceSet(DefaultSkinProvider(textures.dynamic, MemoryAssetsManager()))
+            skins::default.forceSet(DefaultSkinProvider(textures.dynamic))
             val uuid = UUID(3L, 4L)
             val player = RemotePlayerEntity::class.java.allocate()
             player::session.forceSet(createSession())
@@ -229,7 +243,7 @@ class SkinManagerTest {
             context::system.forceSet(DummyRenderSystem(context))
             val textures = DummyTextureManager(context, initialSize = 4)
             val skins = SkinManager(textures)
-            skins::default.forceSet(DefaultSkinProvider(textures.dynamic, MemoryAssetsManager()))
+            skins::default.forceSet(DefaultSkinProvider(textures.dynamic))
             val data = SkinManager::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readAll()
             fun properties(path: String) = PlayerProperties(PlayerTextures(skin = SkinPlayerTexture("https://skins.example/$path".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) }, secure = false))
 
@@ -273,7 +287,7 @@ class SkinManagerTest {
             context::system.forceSet(DummyRenderSystem(context))
             val textures = DummyTextureManager(context, initialSize = 4)
             val skins = SkinManager(textures)
-            skins::default.forceSet(DefaultSkinProvider(textures.dynamic, MemoryAssetsManager()))
+            skins::default.forceSet(DefaultSkinProvider(textures.dynamic))
             val data = SkinManager::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readAll()
             fun properties(path: String) = PlayerProperties(PlayerTextures(skin = SkinPlayerTexture("https://skins.example/$path".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) }, secure = false))
 
@@ -342,7 +356,7 @@ class SkinManagerTest {
         context::system.forceSet(DummyRenderSystem(context))
         val textures = DummyTextureManager(context, mipmaps = 4, initialSize = 8)
         val skins = SkinManager(textures)
-        skins::default.forceSet(DefaultSkinProvider(textures.dynamic, MemoryAssetsManager()))
+        skins::default.forceSet(DefaultSkinProvider(textures.dynamic))
         val data = SkinManager::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readAll()
         fun texture(path: String) = PlayerTexture("https://skins.example/$path".toURL()).apply { this::data.forceSet(data) }
         val properties = PlayerProperties(PlayerTextures(
@@ -356,5 +370,79 @@ class SkinManagerTest {
             assertEquals(texture.sampler, TextureSampler.STANDALONE)
             assertEquals(texture.shaderId and ShaderTextureIds.HANDLE_MASK, ShaderTextureIds.SINGLE_LEVEL)
         }
+    }
+
+    private class Reloadable {
+        val assets = MemoryAssetsManager()
+        val context = RenderContext::class.java.allocate().apply {
+            this::system.forceSet(DummyRenderSystem(this))
+            environment = RenderEnvironment(createProfiles(), SessionAssetsManager(AssetsManagerProperties(PackProperties(0))).apply { this += assets }, null)
+        }
+        val textures = DummyTextureManager(context, initialSize = 32)
+        val skins = SkinManager(textures)
+
+        init {
+            context::textures.forceSet(textures)
+            for (index in 0 until DefaultSkins.SIZE) image(DefaultSkins.texture(index), RED)
+            skins::default.forceSet(DefaultSkinProvider(textures.dynamic).apply { initialize() })
+        }
+
+        fun image(path: ResourceLocation, rgb: Int) {
+            val image = BufferedImage(64, 64, BufferedImage.TYPE_INT_RGB).apply { setRGB(8, 0, rgb) }
+            assets.push(path, ByteArrayOutputStream().also { ImageIO.write(image, "png", it) }.toByteArray())
+        }
+    }
+
+    private fun DynamicTexture.await() = apply {
+        val done = CountDownLatch(1)
+        addListener { done.countDown(); true }
+        if (state == DynamicTextureState.LOADING) assertTrue(done.await(10, TimeUnit.SECONDS))
+        assertEquals(state, DynamicTextureState.LOADED)
+    }
+
+    private val DynamicTexture.probe get() = data!!.buffer.getRGBA(8, 0).rgb
+
+    fun `default skins are read again on a reload`() {
+        val fixture = Reloadable()
+        val skin = fixture.skins.default[0]!!.texture
+        val filtered = fixture.skins.default[1]!!.texture
+        assertEquals(skin.probe, RED)
+        fixture.image(DefaultSkins.texture(0), BLUE)
+        fixture.assets.remove(DefaultSkins.texture(1))
+        fixture.textures.dynamic.reload()
+        assertSame(fixture.skins.default[0]!!.texture, skin)
+        assertEquals(skin.probe, BLUE)
+        assertEquals(filtered.probe, MISSING)
+        assertEquals(filtered.state, DynamicTextureState.LOADED)
+    }
+
+    fun `downloaded skins survive a reload`() {
+        val fixture = Reloadable()
+        val data = SkinManager::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readAll()
+        val properties = PlayerProperties(PlayerTextures(skin = SkinPlayerTexture("https://skins.example/kept".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) }))
+        val skin = fixture.skins.getSkin(UUID(1L, 2L), properties, async = false)!!.texture
+        val image = skin.data
+        fixture.textures.dynamic.reload()
+        assertSame(skin.data, image)
+        assertEquals(skin.state, DynamicTextureState.LOADED)
+    }
+
+    fun `profile patch textures are missing or read again on a reload`() {
+        val fixture = Reloadable()
+        val body = fixture.skins.getDefault(ResolvableProfile(UUID(0L, 0L), null, emptyList(), ResolvableProfile.SkinPatch(body = minecraft("entity/patch"))))!!.texture.await()
+        val head = ProfileSkins.resolve(fixture.context, mapOf("texture" to "minecraft:entity/head"))!!.await()
+        assertEquals(body.probe, MISSING)
+        assertEquals(head.probe, MISSING)
+        fixture.image(minecraft("textures/entity/patch.png"), BLUE)
+        fixture.image(minecraft("textures/entity/head.png"), BLUE)
+        fixture.textures.dynamic.reload()
+        assertEquals(body.probe, BLUE)
+        assertEquals(head.probe, BLUE)
+    }
+
+    private companion object {
+        const val RED = 0xFF0000
+        const val BLUE = 0x0000FF
+        const val MISSING = 0xF800F8
     }
 }

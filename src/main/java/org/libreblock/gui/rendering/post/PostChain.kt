@@ -48,10 +48,11 @@ class PostChain(
         for ((id, target) in definition.targets) {
             if (!target.persistent) continue
             val size = target.size(main)
-            val current = persistent[id]
-            if (current != null && current.size == size) continue
-            current?.delete()
-            persistent[id] = backend.createTarget(size).also { backend.clear(it, target.clear) }
+            if (persistent[id]?.size == size) continue
+            persistent.remove(id)?.delete()
+            val created = backend.createTarget(size)
+            persistent[id] = created
+            backend.clear(created, target.clear)
         }
     }
 
