@@ -34,7 +34,6 @@ import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.flatten0
 import org.libreblock.physics.PhysicsConstants
 import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.physics.entities.living.player.local.LocalPlayerPhysics
-import org.libreblock.physics.handlers.movement.PowderSnowHandler
 import org.libreblock.physics.input.MovementInput
 import org.libreblock.physics.parts.EntityPushPhysics.pushBy
 import org.libreblock.physics.parts.JumpPhysics.addJumpVelocity
@@ -49,7 +48,6 @@ import org.libreblock.tags.block.MinecraftBlockTags.isIn
 import kotlin.math.abs
 
 open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(entity) {
-    protected val powderSnow = PowderSnowHandler(this)
     open val canMove: Boolean get() = entity.health > 0.0
     val input = MovementInput()
 
@@ -251,8 +249,6 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
         }
         entity.updateWalkAnimation()
         push()
-
-        powderSnow.tick()
     }
 
     private fun updateSleepPosition(position: BlockPosition) {

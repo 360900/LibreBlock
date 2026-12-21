@@ -21,7 +21,6 @@ import org.libreblock.data.registries.blocks.shapes.collision.context.EntityColl
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.collision.CollisionShape
 import org.libreblock.data.registries.shapes.shape.Shape
-import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.physics.entities.EntityPhysics
 import it.unimi.dsi.fastutil.floats.FloatArrayList
 import kotlin.math.abs
@@ -97,7 +96,6 @@ object CollisionMovementPhysics {
     fun EntityPhysics<*>.collide(movement: Vec3d): MVec3d {
         val aabb = aabb ?: return MVec3d(movement)
         if (movement.length2() == 0.0) return MVec3d(movement)
-        if (aabb.min.y <= BlockPosition.MIN_Y || aabb.max.y >= BlockPosition.MAX_Y) return MVec3d(movement) // TODO: also check movement
 
         val collisions = collectCollisions(movement, aabb)
         try {

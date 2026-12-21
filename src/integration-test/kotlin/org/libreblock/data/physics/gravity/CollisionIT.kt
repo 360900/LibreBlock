@@ -14,14 +14,20 @@
 package org.libreblock.data.physics.gravity
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.entities.vehicle.boat.Boat
 import org.libreblock.data.physics.PhysicsTestUtil.assertPosition
 import org.libreblock.data.physics.PhysicsTestUtil.assertVelocity
 import org.libreblock.data.physics.PhysicsTestUtil.createPlayer
 import org.libreblock.data.physics.PhysicsTestUtil.runTicks
 import org.libreblock.data.registries.blocks.GlassTest0
 import org.libreblock.data.registries.blocks.SlabTest0
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.physics.parts.CollisionMovementPhysics.collide
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.testng.Assert.assertEquals
 import org.testng.annotations.Test
 
 @Test(groups = ["physics"], dependsOnGroups = ["block"])
@@ -109,5 +115,18 @@ class CollisionIT {
         player.forceTeleport(Vec3d(0.0, 2040.0, 0.0))
         player.physics.velocity.put(Vec3d(0.0, 150.0, 0.0))
         player.runTicks(10)
+    }
+
+    fun `collides with a boat at extreme heights`() {
+        for (y in listOf(-2048.0, 2046.0)) {
+            val session = createSession(2)
+            val player = createPlayer(session)
+            player.forceTeleport(Vec3d(0.5, y, 0.5))
+            val boat = Boat.build(session, (session.registries.entityType[minecraft("oak_boat")] ?: session.registries.entityType[Boat])!!, EntityData(session), Vec3d(2.0, y, 0.5), EntityRotation.EMPTY)
+            boat.init()
+            session.world.entities.add(1, null, boat)
+            val moved = player.physics.collide(Vec3d(1.0, 0.0, 0.0))
+            assertEquals(moved.x, 0.5125, 1.0E-7, "y=$y")
+        }
     }
 }

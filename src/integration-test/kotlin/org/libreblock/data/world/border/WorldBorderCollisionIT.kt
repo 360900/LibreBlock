@@ -49,6 +49,17 @@ class WorldBorderCollisionIT {
         assertEquals(moved3.x, 0.5, 1.0E-9)
     }
 
+    fun movementSweepClipsAtBorderAtExtremeHeights() {
+        val session = createSession(worldSize = 3, light = false)
+        val player = createPlayer(session)
+        session.world.border.setSize(20.0)
+        for (y in listOf(-2048.0, 2046.0)) {
+            player.forceTeleport(Vec3d(9.5, y, 0.0))
+            val moved = player.physics.collide(Vec3d(1.0, 0.0, 0.0))
+            assertEquals(moved.x, 0.2, 1.0E-7, "y=$y")
+        }
+    }
+
     fun ledgeExitTestsBorderOverlapFromPlayerPosition() {
         val session = createSession(worldSize = 3, light = false)
         val player = createPlayer(session)
