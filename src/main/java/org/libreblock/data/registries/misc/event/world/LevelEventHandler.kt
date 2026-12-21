@@ -623,9 +623,9 @@ object LevelEventHandler {
         val count = data.toFloat()
         val random = session.world.random
         val create = state != null && state.block.identifier !in NO_TERRAIN && state.block.identifier != minecraft("moving_piston")
-        var index = 0.0f
+        var index = 0
         val first = count / 3.0f
-        while (index < first) {
+        while (index.toFloat() < first) {
             val x = position.x + 0.5 + 0.5 * random.nextGaussian()
             val y = position.y + 0.5 + 0.5
             val z = position.z + 0.5 + 0.5 * random.nextGaussian()
@@ -633,11 +633,11 @@ object LevelEventHandler {
             val vy = 0.2f.toDouble() * random.nextGaussian()
             val vz = 0.2f.toDouble() * random.nextGaussian()
             insert(session, type, Vec3d(x, y, z), MVec3d(vx, vy, vz), if (state == null) type.default() else BlockParticleData(state, type), create = create)
-            index += 1.0f
+            index++
         }
         val second = count / 1.5f
-        var secondIndex = 0.0f
-        while (secondIndex < second) {
+        var secondIndex = 0
+        while (secondIndex.toFloat() < second) {
             val angle = secondIndex.toDouble()
             val x = position.x + 0.5 + 3.5 * cos(angle) + 0.5 * random.nextGaussian()
             val y = position.y + 0.5 + 0.5
@@ -646,7 +646,7 @@ object LevelEventHandler {
             val vy = 0.05f.toDouble() * random.nextGaussian()
             val vz = 0.05f.toDouble() * random.nextGaussian()
             insert(session, type, Vec3d(x, y, z), MVec3d(vx, vy, vz), if (state == null) type.default() else BlockParticleData(state, type), create = create)
-            secondIndex += 1.0f
+            secondIndex += 1
         }
     }
 

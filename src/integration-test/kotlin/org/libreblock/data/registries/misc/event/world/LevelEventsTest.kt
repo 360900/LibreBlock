@@ -700,6 +700,23 @@ class LevelEventsTest {
         assertEquals(particles.counts[minecraft("dust_pillar")], 5592408 + 11184816)
     }
 
+    fun `2013 dust pillar terminates on large counts`() {
+        val session = util.session()
+        val (particles, _) = util.setup(session)
+        session.camera(0.5, 64.5, 0.5)
+        val expectedLoops = 8388609 + 16777218
+        var draws = 0
+        util.setRandom(session, object : Random() {
+            override fun nextGaussian(): Double {
+                if (++draws > expectedLoops * 5) throw AssertionError("dust pillar loops do not terminate")
+                return 0.0
+            }
+        })
+        sound(session, 2013, data = 25165826)
+        assertEquals(draws, expectedLoops * 5)
+        assertEquals(particles.counts.size, 0)
+    }
+
     fun `2013 draws five normals with widened single-precision factors`() {
         val session = util.session()
         val (particles, _) = util.setup(session)
