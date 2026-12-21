@@ -105,6 +105,8 @@ class WorldEnvironment(private val world: World) {
     fun reset() {
         sampler.invalidate()
         sampledSources = null
+        supplied = emptySet()
+        suppliedSize = -1
         flash = 0
         skyDarkening = 0
         endFlash = EndFlash()

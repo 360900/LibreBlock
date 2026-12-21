@@ -15,6 +15,7 @@ package org.libreblock.data.world.environment
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.SoundCategories
+import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -108,6 +109,26 @@ class WorldEnvironmentTest {
         environment.tick()
         fogStart(30.0f)
         assertEquals(environment[EnvironmentAttributes.FOG_START, 0.5f], 25.0f)
+    }
+
+    fun `biome supplied attributes refresh on a reconfiguration with the same biome count`() {
+        val session = createSession()
+        val environment = session.world.environment
+        val registry = session.registries.biome
+        environment.camera = { Vec3d.EMPTY }
+        session.world.dimension = DimensionProperties(environment = DimensionEnvironment())
+        fun biome(attributes: AttributeMap) = Biome(minecraft("plains"), 0.0f, 0.0f, attributes = attributes)
+
+        registry.clear()
+        registry.add(0, biome(mapOf(EnvironmentAttributes.FOG_START to AttributeModifier.Override(10.0f))))
+        environment.tick()
+        assertEquals(10.0f, environment[EnvironmentAttributes.FOG_START, 0.0f])
+
+        session.world.clear()
+        registry.clear()
+        registry.add(0, biome(mapOf(EnvironmentAttributes.FOG_END to AttributeModifier.Override(123.0f))))
+        environment.tick()
+        assertEquals(123.0f, environment[EnvironmentAttributes.FOG_END, 0.0f])
     }
 
     fun `hide lightning flash applies as soon as the option changes`() {

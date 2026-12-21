@@ -414,6 +414,14 @@ class GLSLShaderCompileTest {
         assertTrue(main.indexOf("applyTexel()") in 0 until discard, main)
     }
 
+    /** rendering/shaders-core beacon beam: beams have no alpha cutout, so fully transparent texels are kept */
+    @Test
+    fun `beacon beam keeps fully transparent texels`() {
+        val file = ResourceLocation("libreblock", "rendering/shader/block_entities/beam/beam.fsh")
+        val main = preprocess(file, assets[file].readAsString()).substringAfter("void main")
+        assertFalse("discard" in main, main)
+    }
+
     /** rendering/first-person-light 11, rendering/entity-models 18: the arm is lit by the level light directions on its world-axis pose, like the player's own model */
     @Test
     fun `first-person arm takes the diffuse light of world entities`() {

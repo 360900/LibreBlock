@@ -22,13 +22,11 @@ in vec2 finBeamUV;
 in lowp vec4 finBeamColor;
 
 #include "libreblock:texture"
-#include "libreblock:alpha"
 #include "libreblock:fog"
 
 void main() {
     vec2 uv = fract(finBeamUV) * uUVEnd;
     foutColor = getTexture(uTexture >> 27u, vec3(uv, texture_layer(uTexture)), 0u) * finBeamColor;
-    discard_alpha();
     fog_set(1.0f / gl_FragCoord.w);
     transparency_output();
 }
