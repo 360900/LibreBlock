@@ -1365,6 +1365,44 @@ class VehiclesSpecIT {
         assertEquals(horse.physics().movementMultiplier, CobwebBlock.SLOW)
     }
 
+    fun `a locally authoritative camel allows rider sprinting even when not client controlled`() {
+        val session = world()
+        val player = session.spawn(0.0, 64.0, 0.0)
+        val type = session.registries.entityType[minecraft("camel")]!!
+        val camel = object : Camel(session, type, EntityData(session), Vec3d(0.0, 64.0, 0.0), EntityRotation(0.0f, 0.0f)) {
+            override val clientControlled: Boolean get() = false
+        }
+        camel.init()
+        camel._id = 157
+        session.world.entities.add(157, null, camel)
+        camel.equipment[EquipmentSlots.SADDLE] = session.saddleStack()
+        player.attachment.vehicle = camel
+        assertFalse(camel.clientControlled)
+        assertTrue(camel.isLocallyAuthoritative)
+        assertTrue(player.physics().canSprint(true))
+    }
+
+    fun `a dead locally authoritative mount still sends move_vehicle and sprint command`() {
+        val session = world()
+        val player = session.spawn(0.0, 64.0, 0.0)
+        player._id = 1
+        session.world.entities.add(1, null, player)
+        val horse = session.spawnEntity("horse", Vec3d(0.0, 64.0, 0.0), id = 159) as Horse
+        horse.equipment[EquipmentSlots.SADDLE] = session.saddleStack()
+        player.attachment.vehicle = horse
+        horse.handleEvent(3)
+        assertFalse(horse.clientControlled)
+        assertTrue(horse.isLocallyAuthoritative)
+        player.input = PlayerMovementInput(forward = true, sprint = true)
+        session.packets()
+        player.forceTick()
+        player.isSprinting = true
+        player.physics().sendMovement()
+        val packets = session.packets()
+        assertTrue(packets.any { it is MoveVehicleC2SP }, packets.toString())
+        assertTrue(packets.any { it is EntityActionC2SP && it.action == EntityActionC2SP.EntityActions.START_SPRINTING && it.entityId == player.id }, packets.toString())
+    }
+
     fun `a grounded unridden sitting camel keeps a server velocity through its tick`() {
         val session = world()
         session.world.time = WorldTime(age = 100L)

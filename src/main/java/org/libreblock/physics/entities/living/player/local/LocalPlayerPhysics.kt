@@ -181,7 +181,7 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
         if (entity.effects[VisionEffect.Blindness] != null) return false
         val vehicle = entity.attachment.vehicle
         if (vehicle != null) {
-            if (!vehicle.clientControlled || !vehicle.canSprint) return false
+            if (!vehicle.isLocallyAuthoritative || !vehicle.canSprint) return false
         } else if (entity.healthCondition.hunger <= 6 && !entity.abilities.allowFly) {
             return false
         }

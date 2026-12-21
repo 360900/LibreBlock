@@ -122,7 +122,7 @@ class MovementPacketSender(
 
     private fun sendVehicle(vehicle: Entity) {
         session.connection.send(RotationC2SP(player.physics.rotation, player.physics.onGround, player.physics.horizontalCollision))
-        if (vehicle == player || !vehicle.clientControlled) {
+        if (vehicle == player || !vehicle.isLocallyAuthoritative) {
             return
         }
         session.connection.send(MoveVehicleC2SP(vehicle.currentPosition, vehicle.currentRotation, vehicle.physics.onGround))
