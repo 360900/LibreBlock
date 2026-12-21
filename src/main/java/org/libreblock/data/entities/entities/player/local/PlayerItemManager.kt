@@ -44,6 +44,29 @@ class PlayerItemManager(private val player: LocalPlayerEntity) {
 
     var opened: Container? by observed(null)
 
+    /** How many menu closes the server has sent: a screen chosen before the latest one must not reopen its menu. */
+    @Volatile
+    var serverCloses = 0
+        private set
+
+    /** A server close: the menu [id] names and the open menu close without a reply; window 0 stays registered. */
+    fun closeFromServer(id: Int) {
+        synchronized(this) {
+            serverCloses++
+            val opened = opened
+            val named = containers[id]
+            if (named !== opened) named?.close(force = true)
+            opened?.close(force = true)
+        }
+    }
+
+    /** Opens [container] for a screen chosen when [serverCloses] was [chosenAt]; false, opening nothing, when the server closed a menu since. */
+    fun activate(container: Container, chosenAt: Int): Boolean = synchronized(this) {
+        if (serverCloses != chosenAt) return false
+        opened = container
+        return true
+    }
+
     val recipes = ClientRecipes()
 
     /** The menu container packets of a window id apply to: window 0 is always the player inventory, any other id only the open menu (inventory/player-slots rules 22 and 23). */

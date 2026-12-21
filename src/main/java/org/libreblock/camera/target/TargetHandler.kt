@@ -34,21 +34,19 @@ import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.projectile.AbstractArrow
 import org.libreblock.data.entities.entities.projectile.Projectile
 import org.libreblock.data.entities.entities.projectile.ShulkerBullet
-import org.libreblock.data.registries.blocks.properties.BlockProperties
+import org.libreblock.data.registries.blocks.flags.FluidContent
 import org.libreblock.data.registries.blocks.shapes.BlockShapes
 import org.libreblock.data.registries.blocks.shapes.ShapeContext
 import org.libreblock.data.registries.blocks.shapes.shapeProperties
 import org.libreblock.data.registries.blocks.shapes.collision.context.CollisionContext
 import org.libreblock.data.registries.blocks.shapes.collision.context.EntityCollisionContext
 import org.libreblock.data.registries.blocks.state.BlockState
-import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
-import org.libreblock.data.registries.blocks.types.fluid.FluidHolder
 import org.libreblock.data.registries.blocks.types.properties.shape.outline.OutlinedBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.outline.resolveOutlineShape
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
-import org.libreblock.data.registries.fluid.Fluid
-import org.libreblock.data.registries.fluid.fluids.WaterFluid
+import org.libreblock.data.registries.fluid.FluidStates.fluidContent
+import org.libreblock.data.registries.fluid.FluidStates.height
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.shape.Shape
@@ -253,20 +251,14 @@ class TargetHandler(
         return BlockTarget(hit.point, sqrt(distance2(start, hit.point)), hit.face, state, session.world.getBlockEntity(position), position, hit.inside)
     }
 
-    private val fluidHeights: MutableMap<Pair<Fluid, Int>, Float> = HashMap()
+    private val fluidHeights: MutableMap<FluidContent, Float> = HashMap()
 
     private fun fluid(state: BlockState, position: BlockPosition, mode: FluidModes): Shape? {
         if (mode == FluidModes.NONE) return null
-        val waterlogged = BlockStateFlags.WATERLOGGED in state.flags
-        val fluid = when {
-            waterlogged -> session.registries.fluid[WaterFluid] ?: return null
-            BlockStateFlags.FLUID in state.flags && state.block is FluidHolder -> state.block.fluid
-            else -> return null
-        }
-        val level = if (waterlogged) 0 else state.properties[BlockProperties.FLUID_LEVEL] as Int? ?: 0
-        if (mode == FluidModes.SOURCE_ONLY && level != 0) return null
+        val content = state.fluidContent
+        if (content.empty || (mode == FluidModes.SOURCE_ONLY && !content.source)) return null
         val height = synchronized(fluidHeights) {
-            fluidHeights.getOrPut(Pair(fluid, minOf(level, 8))) { if (fluid.matches(session.world[position + Directions.UP])) 1.0f else fluid.getHeight(state) }
+            fluidHeights.getOrPut(content) { if (content.sameFluid(session.world[position + Directions.UP].fluidContent)) 1.0f else content.height }
         }
         return AABB(0.0, 0.0, 0.0, 1.0, height.toDouble(), 1.0) + position
     }

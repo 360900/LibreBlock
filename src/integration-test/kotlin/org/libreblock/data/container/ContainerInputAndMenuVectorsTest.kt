@@ -337,6 +337,18 @@ class ContainerInputAndMenuVectorsTest {
         assertEquals(menu.floating?.count, 3)
     }
 
+    fun `a quick move into a full mount chest stays put instead of crossing inventory and hotbar`() {
+        val s = createSession()
+        val llama = Llama(s, s.registries.entityType[minecraft("llama")]!!, EntityData(s), Vec3d.EMPTY, EntityRotation.EMPTY)
+        val menu = HorseMenu(s, 2, 3, llama)
+        val start = menu.playerStart
+        for (slot in 2 until start) menu.setItem(slot, s.item("dirt", 64))
+        menu.setItem(start, s.stone(3))
+        assertNull(menu.quickMove(start))
+        assertEquals(menu[start]?.count, 3)
+        assertTrue((start + 27 until start + 36).all { menu[it] == null })
+    }
+
     fun `vector 650 greedy drag wins over the pick-item clone on the right button`() {
         val s = createSession()
         s.player.testInfiniteMaterials()

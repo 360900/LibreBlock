@@ -23,6 +23,9 @@ import org.libreblock.client.ClientStates
 import org.libreblock.commands.arguments.CommandDispatcher
 import org.libreblock.commands.arguments.CommandNode26
 import org.libreblock.commands.arguments.CustomChatCompletions
+import org.libreblock.commands.arguments.CustomSuggestionSpec
+import org.libreblock.commands.arguments.ServerSuggestionManager
+import org.libreblock.commands.arguments.SuggestionItem
 import org.libreblock.commands.arguments.WordArgumentType
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
@@ -223,6 +226,31 @@ class ChatSuggestionListTest {
         assertEquals(input.value, "/he")
         assertEquals(list.items.map { it.text }.sorted(), listOf("help", "here"))
         assertFalse(list.shown)
+    }
+
+    /** A server reply for text the input no longer shows is dropped, here after a dot command took the input without a command update. */
+    fun `a late server reply leaves a dot command typed meanwhile alone`() = withChat(CommandNode26.Root().apply {
+        addChild(CommandNode26.Literal("give").apply {
+            addChild(CommandNode26.Literal("all", executable = true))
+            addChild(CommandNode26.Argument("who", WordArgumentType, executable = true, customSuggestion = CustomSuggestionSpec.AskServer))
+        })
+    }) { gui, play, _ ->
+        val input = gui.chat().field(ChatElement::class.java, "input") as NodeTextInputElement
+        play::serverSuggestions.forceSet(ServerSuggestionManager { _, _ -> })
+        fire { ChatElement.open(gui, "/give ") }
+        awaitFrames()
+        assertEquals(input.value, "/give ")
+        val pending = play.serverSuggestions.currentId
+        assertTrue(pending >= 0)
+        assertEquals(input.suggestions.items.map { it.text }, listOf("all"))
+
+        fire { input.value = ".he" }
+        val local = input.suggestions.items.map { it.text }
+        assertTrue(play.serverSuggestions.onResponse(pending, 6, 0, listOf(SuggestionItem(6, 6, "Bob"))))
+        awaitFrames()
+        assertEquals(input.value, ".he")
+        assertEquals(input.suggestions.items.map { it.text }, local)
+        assertFalse("Bob" in local)
     }
 
     /** Hidden suggestions take the place of the usage and parse hints, but not of the line saying chat messages are not allowed. */

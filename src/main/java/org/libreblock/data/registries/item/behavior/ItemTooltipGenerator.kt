@@ -771,12 +771,13 @@ object ItemTooltipGenerator {
         val map = ItemData[stack, componentId] as? Map<*, *> ?: return
         if (map.isEmpty()) return
         val order = ctx.tooltipOrder.ifEmpty { ctx.tags?.get(minecraft("enchantment"))?.get(minecraft("tooltip_order"))?.map { it.identifier }.orEmpty() }
+        val ordered = order.toHashSet()
 
         val resolved = LinkedHashMap<ResourceLocation, Pair<EnchantmentMeta, Int>>()
         for ((k, v) in map) {
             val level = (v as? Number)?.toInt() ?: continue
             val meta = resolveEnchantment(k, ctx) ?: continue
-            if (level <= 0 && meta.id in order) continue
+            if (level <= 0 && meta.id in ordered) continue
             resolved[meta.id] = meta to level
         }
         if (resolved.isEmpty()) return
@@ -793,17 +794,17 @@ object ItemTooltipGenerator {
             is ResourceLocation -> key
             else -> null
         } ?: return null
-        val tag = ctx.tags?.get(minecraft("enchantment"))?.get(minecraft("curse"))
+        val curses = ctx.tags?.get(minecraft("enchantment"))?.get(minecraft("curse"))?.identifiers.orEmpty()
         val registries = ctx.registries
         val entry = registries?.let { SyncedData.entry(it, minecraft("enchantment"), id) }
         if (registries != null && entry != null) {
             return EnchantmentMeta(
-                id, maxLevel = (entry["max_level"] as Number).toInt(), isCurse = tag?.any { it.identifier == id } == true,
+                id, maxLevel = (entry["max_level"] as Number).toInt(), isCurse = id in curses,
                 description = entry["description"],
                 attributeModifiers = modifierLevel?.let { registries.evaluateSynced { enchantmentModifiers(entry, it) } }.orEmpty(),
             )
         }
-        val isCurse = id.path.endsWith("_curse") || tag?.any { it.identifier == id } == true
+        val isCurse = id.path.endsWith("_curse") || id in curses
         val maxLevel = if (id.path in SINGLE_LEVEL_ENCHANTMENTS) 1 else 5
         return EnchantmentMeta(id, maxLevel = maxLevel, isCurse = isCurse)
     }

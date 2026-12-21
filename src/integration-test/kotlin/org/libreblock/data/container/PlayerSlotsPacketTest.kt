@@ -30,6 +30,7 @@ import org.libreblock.protocol.network.network.client.netty.exceptions.ciritical
 import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.play.entity.player.HotbarSlotC2SP
+import org.libreblock.protocol.packets.s2c.play.container.CloseContainerS2CP
 import org.libreblock.protocol.packets.s2c.play.container.ContainerItemS2CP
 import org.libreblock.protocol.packets.s2c.play.container.ContainerItemsS2CP
 import org.libreblock.protocol.packets.s2c.play.container.SetCursorItemS2CP
@@ -69,6 +70,20 @@ class PlayerSlotsPacketTest {
     }
 
     private fun assertStack(actual: ItemStack?, id: String?, count: Int = 1) = assertEquals(actual?.let { it.item.identifier.path to it.count }, id?.let { it to count })
+
+    fun `a server close removes the open menu whatever its window id, without a close packet`() {
+        for (window in listOf(0, 1, 2, 7)) {
+            val session = session()
+            val stale = session.chest(1)
+            session.chest(2)
+            CloseContainerS2CP(session.buffer { writeVarInt(window) }).handle(session)
+            assertNull(session.player.items.opened, "window $window")
+            assertNull(session.player.items.containers[2], "window $window")
+            assertEquals(session.player.items.containers[1], if (window == 1) null else stale, "window $window")
+            assertSame(session.player.items.containers[0], session.inventory, "window $window")
+            assertEquals(session.sent(), emptyList<Any>())
+        }
+    }
 
     fun `set player inventory writes the backing index`() {
         val session = session()

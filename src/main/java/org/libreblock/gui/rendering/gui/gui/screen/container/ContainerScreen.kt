@@ -131,6 +131,10 @@ abstract class ContainerScreen<C : Container>(
     private var carriedY = Double.NaN
     private var lastFrameMs = 0L
     private var closed = false
+    private val chosenAt = session.player.items.serverCloses
+    /** The server closed a menu after this screen was chosen: it neither opens nor closes its menu. */
+    protected var stale = false
+        private set
     private var initialized = false
     private var overlays: MutableList<() -> Unit>? = null
     private var portrait: EntityPortrait? = null
@@ -178,7 +182,11 @@ abstract class ContainerScreen<C : Container>(
     }
 
     override fun onOpen() {
-        session.player.items.opened = container
+        if (stale || !session.player.items.activate(container, chosenAt)) {
+            stale = true
+            context.queue += { closeFromClient() }
+            return
+        }
         if (recipeBook != null) session.player.recipeBook.screen = container
         container.onOpen()
         container.beforeSlotRebuild = ::leaveRebuiltSlots
@@ -217,7 +225,7 @@ abstract class ContainerScreen<C : Container>(
             ContainerClicks.deselectBundle(container, lastHoveredBundle)
             lastHoveredBundle = -1
         }
-        container.close()
+        if (!stale) container.close()
         portrait?.unload()
         portrait = null
         tooltipLayer.unload()
@@ -232,7 +240,7 @@ abstract class ContainerScreen<C : Container>(
         }
         canPop = true
         val element = guiRenderer.gui.elementOrder.firstOrNull { (it as? org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement<*>)?.element === this }
-        if (element != null) guiRenderer.gui.pop(element) else container.close()
+        if (element != null) guiRenderer.gui.pop(element) else if (!stale) container.close()
     }
 
     override fun drawAsync() {

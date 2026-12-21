@@ -356,6 +356,7 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
 
     override fun onOpen() {
         super.onOpen()
+        if (stale) return
         container.creative.sync.attach()
         if (container.tab == CreativeTabs.SEARCH) {
             searchFocused = true
@@ -364,7 +365,7 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
     }
 
     override fun onClose() {
-        container.creative.sync.detach()
+        if (!stale) container.creative.sync.detach()
         super.onClose()
     }
 

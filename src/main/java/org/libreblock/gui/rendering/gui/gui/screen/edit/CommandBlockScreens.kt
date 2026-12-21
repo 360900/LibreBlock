@@ -103,9 +103,11 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
         }
     }
 
-    private val controller by lazy {
+    private val controller: CommandBoxController by lazy {
         CommandBoxController(CommandBoxSettings.COMMAND_BLOCK, { session.commandDispatcher }, { session.createCommandContext() }, session.serverSuggestions, session.languageOrNull).apply {
-            onAsyncUpdate = { guiRenderer.context.queue += { usage(); if (list.shown) show(suggestions); cacheUpToDate = false } }
+            replyExecutor = { reply -> guiRenderer.context.queue += reply }
+            editorState = { command.value to command._pointer.coerceIn(0, command.value.length) }
+            onAsyncUpdate = { usage(); if (list.shown) show(suggestions); cacheUpToDate = false }
         }
     }
 

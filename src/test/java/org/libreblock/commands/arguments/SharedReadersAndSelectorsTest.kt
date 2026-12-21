@@ -280,6 +280,10 @@ class SharedReadersAndSelectorsTest {
         // scores & advancements trailing comma vs ", }" (rule 57)
         EntitySelectorParser(BrigadierReader("@e[scores={a=1,}]"), true, c).parse()
         assertThrows<CommandSyntaxError> { EntitySelectorParser(BrigadierReader("@e[scores={a=1, }]"), true, c).parse() }
+        assertEquals("parsing.expected" to 16, selectorErr("@e[scores={a=1, b=2}]").let { it.key to it.position })
+        EntitySelectorParser(BrigadierReader("@e[scores={a=1 b=2}]"), true, c).parse()
+        assertEquals("parsing.expected" to 44, selectorErr("@e[advancements={minecraft:story/root=true, b=true}]").let { it.key to it.position })
+        assertEquals("parsing.expected" to 50, selectorErr("@e[advancements={minecraft:story/root={done=true, b=true}}]").let { it.key to it.position })
         val advSel = EntitySelectorParser(BrigadierReader("@e[advancements={minecraft:story/root={done=true,},}]"), true, c).parse()
         assertFalse(advSel.includesEntities)
     }

@@ -580,6 +580,12 @@ class CommandBoxController(
     var usageStart = 0
         private set
     var onAsyncUpdate: (() -> Unit)? = null
+
+    /** Runs a server reply on the thread that owns the editor; without one the reply is used where it arrives. */
+    var replyExecutor: ((() -> Unit) -> Unit)? = null
+
+    /** The editor's current text and caret: a server reply for another text or caret is dropped. */
+    var editorState: (() -> Pair<String, Int>)? = null
     private var generation = 0
 
     fun isCommandInput(text: String): Boolean = settings.commandsOnly || text.startsWith("/")
@@ -647,12 +653,18 @@ class CommandBoxController(
             suggestions = SuggestionMatcher.sortForChatBox(upToCursor, items)
             usageLines = restrictionLines + buildUsageLines(text, cursor, parse, suggestions, dispatcher, context)
         }
-        show(result.local.items)
-        if (!result.askServer) return
-        serverSuggestions?.request(text)?.thenAccept { remote ->
-            if (generation != this.generation) return@thenAccept
-            show(CommandDispatcher.mergeSuggestions(text, listOf(result.local, remote).filter { it.items.isNotEmpty() }).items)
-            onAsyncUpdate?.invoke()
+        val request = if (result.askServer) serverSuggestions?.request(text) else null
+        if (request == null) return show(result.local.items)
+        suggestions = SuggestionMatcher.sortForChatBox(upToCursor, result.local.items)
+        usageLines = restrictionLines
+        request.thenAccept { remote ->
+            val publish = publish@{
+                if (generation != this.generation) return@publish
+                if (editorState?.invoke()?.let { (current, caret) -> current == text && caret == cursor } == false) return@publish
+                show(CommandDispatcher.mergeSuggestions(text, listOf(result.local, remote).filter { it.items.isNotEmpty() }).items)
+                onAsyncUpdate?.invoke()
+            }
+            replyExecutor?.invoke(publish) ?: publish()
         }
     }
 

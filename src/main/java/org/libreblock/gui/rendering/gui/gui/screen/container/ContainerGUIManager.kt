@@ -81,7 +81,15 @@ object ContainerGUIManager {
     /** Whether the player inventory menu shows the creative picker. */
     fun creative(session: PlaySession) = session.player.abilities.infiniteMaterials
 
-    fun setContainer(renderer: GUIRenderer, opened: Container? = renderer.context.session?.player?.items?.opened) {
+    /** Shows the screen of the open menu. */
+    fun setContainer(renderer: GUIRenderer) {
+        val items = renderer.context.session?.player?.items ?: return
+        val chosenAt = items.serverCloses // read first, so that a close after the menu was read is noticed
+        setContainer(renderer, items.opened, chosenAt)
+    }
+
+    /** Shows the screen of [opened], unless the server closes a menu after [chosenAt] was read from its close count. */
+    fun setContainer(renderer: GUIRenderer, opened: Container?, chosenAt: Int? = renderer.context.session?.player?.items?.serverCloses) {
         val session = renderer.context.session ?: return
         val container = if (opened is CreativeMenu) opened.playerInventory else opened
         val wantCreative = container is PlayerInventory && creative(session)
@@ -106,6 +114,7 @@ object ContainerGUIManager {
             Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "No screen for menu $container" }
             return
         }
+        if (session.player.items.serverCloses != chosenAt) return
         renderer.gui.push(screen)
     }
 

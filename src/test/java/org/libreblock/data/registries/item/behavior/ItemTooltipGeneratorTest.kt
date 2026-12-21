@@ -414,6 +414,16 @@ class ItemTooltipGeneratorTest {
 
 
     @Test
+    fun `level 0 enchantments are listed only when not in the tooltip order`() {
+        val book = ItemStack(
+            TestItem("enchanted_book"),
+            components = ItemComponents(added = mapOf(minecraft("stored_enchantments") to mapOf("minecraft:sharpness" to 0, "minecraft:unbreaking" to 0, "minecraft:efficiency" to 2))),
+        )
+        val lines = ItemTooltipGenerator.generate(book, ItemTooltipGenerator.TooltipContext(tooltipOrder = listOf(minecraft("sharpness"), minecraft("efficiency"))))
+        assertEquals(listOf("enchantment.minecraft.efficiency enchantment.level.2", "enchantment.minecraft.unbreaking enchantment.level.0"), lines.drop(1).map { it.message })
+    }
+
+    @Test
     fun `base name defaults to item name or empty text and container count argument order`() {
         val unnamed = TestItem("stone", itemName = false)
         assertEquals("", ItemTooltipGenerator.hoverName(ItemStack(unnamed), ItemTooltipGenerator.TooltipContext()).message)

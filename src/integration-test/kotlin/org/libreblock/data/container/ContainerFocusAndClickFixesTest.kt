@@ -15,6 +15,7 @@ package org.libreblock.data.container
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.Trade
@@ -675,6 +676,90 @@ class ContainerFocusAndClickFixesTest {
         assertFalse(screen.input.swallowRelease)
         screen.onMouseAction(Vec2f.EMPTY, MouseButtons.LEFT, MouseActions.RELEASE, 1)
         assertEquals(released, 1)
+    }
+
+    private fun GUIRenderer.assertStaleScreenDropped(s: PlaySession, closedId: Int? = null) {
+        context.queue.work()
+        assertTrue(gui.screens.isEmpty())
+        assertNull(s.player.items.opened)
+        if (closedId != null) assertNull(s.player.items.containers[closedId])
+        assertSame(s.player.items.containers[0], s.player.items.inventory)
+        s.assertNoPacket()
+    }
+
+    fun `a server close between choosing and opening a chest screen keeps it closed`() {
+        val s = createSession()
+        s.withGui {
+            val chest = ContainerTestUtil.createChest(s, id = 2).also { s.player.items.opened = it }
+            val screen = ContainerGUIFactories.build(this, chest)!!
+            s.serverClose(0)
+            gui.push(screen)
+            assertStaleScreenDropped(s, 2)
+        }
+    }
+
+    fun `a server close between choosing and opening a lectern screen keeps it closed`() {
+        val s = createSession()
+        s.withGui {
+            val lectern = LecternMenu(s, ContainerTestUtil.menuType("lectern"), null, 5)
+            s.player.items.containers[5] = lectern
+            s.player.items.opened = lectern
+            val screen = ContainerGUIFactories.build(this, lectern)!!
+            assertTrue(screen is LecternScreen)
+            s.serverClose(0)
+            gui.push(screen)
+            assertStaleScreenDropped(s, 5)
+        }
+    }
+
+    fun `a server close between choosing and opening the creative inventory keeps it closed and switching still works`() {
+        val s = CreativeTestUtil.session()
+        s.withGui {
+            s.player.items.opened = s.player.items.inventory
+            val screen = ContainerGUIFactories.build(this, s.player.items.inventory)!!
+            assertTrue(screen is CreativeScreen)
+            s.serverClose(0)
+            gui.push(screen)
+            assertFalse((screen as CreativeScreen).container.creative.sync.attached)
+            assertStaleScreenDropped(s)
+
+            ContainerGUIManager.register(this)
+            ContainerGUIManager.openInventory(s)
+            context.queue.work()
+            assertTrue(gui.screens.single() is CreativeScreen)
+            assertTrue(s.player.items.opened is CreativeMenu)
+            s.player.abilities = s.player.abilities.copy(infiniteMaterials = false)
+            scaledSize = Vec2f(480, 270)
+            gui.onScreenChange()
+            context.queue.work()
+            assertTrue(gui.screens.single() is PlayerInventoryScreen)
+            assertSame(s.player.items.opened, s.player.items.inventory)
+        }
+    }
+
+    fun `a server close while the survival inventory hands over to the creative one opens neither`() {
+        for (interrupted in listOf(false, true)) {
+            val s = CreativeTestUtil.session()
+            s.withGui {
+                val creative = s.player.abilities
+                s.player.abilities = creative.copy(infiniteMaterials = false)
+                ContainerGUIManager.openInventory(s)
+                ContainerGUIManager.setContainer(this)
+                assertTrue(gui.screens.single() is PlayerInventoryScreen)
+                s.player.abilities = creative
+                // leaving the survival screen clears the open menu, between choosing and opening the creative screen
+                if (interrupted) s.player.items::opened.observe(this) { if (it == null) s.serverClose(0) }
+                ContainerGUIManager.setContainer(this)
+                context.queue.work()
+                assertSame(s.player.items.containers[0], s.player.items.inventory)
+                if (interrupted) {
+                    assertTrue(gui.screens.isEmpty())
+                    assertNull(s.player.items.opened)
+                } else {
+                    assertTrue(gui.screens.single() is CreativeScreen)
+                }
+            }
+        }
     }
 
     private object NoVertices : GuiVertexConsumer {

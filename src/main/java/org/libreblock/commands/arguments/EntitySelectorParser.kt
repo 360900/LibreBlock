@@ -405,7 +405,6 @@ class EntitySelectorParser(
                 reader.expect('{')
                 reader.skipWhitespace()
                 while (reader.canRead() && reader.peek() != '}') {
-                    reader.skipWhitespace()
                     reader.readUnquotedString()
                     reader.skipWhitespace()
                     reader.expect('=')
@@ -425,7 +424,6 @@ class EntitySelectorParser(
                 reader.skipWhitespace()
                 var count = 0
                 while (reader.canRead() && reader.peek() != '}') {
-                    reader.skipWhitespace()
                     IdentifierReader.read(reader)
                     reader.skipWhitespace()
                     reader.expect('=')
@@ -434,7 +432,6 @@ class EntitySelectorParser(
                         reader.skip()
                         reader.skipWhitespace()
                         while (reader.canRead() && reader.peek() != '}') {
-                            reader.skipWhitespace()
                             reader.readUnquotedString()
                             reader.skipWhitespace()
                             reader.expect('=')

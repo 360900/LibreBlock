@@ -15,6 +15,7 @@ package org.libreblock.input.interaction
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.camera.target.TargetHandler
 import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.SoundCategories
@@ -61,6 +62,7 @@ import org.libreblock.tags.TagManager
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.Random
@@ -142,6 +144,43 @@ class ItemUseFixesIT {
         assertEquals(outcome.kind, UseResultKind.SUCCESS)
         assertNull(session.world[position])
     }
+
+    fun `a glass bottle fills from every block that holds water`() {
+        val blocks = listOf("seagrass" to arrayOf(), "tall_seagrass" to arrayOf("half" to "lower"), "kelp" to arrayOf("age" to "0"), "kelp_plant" to arrayOf(), "bubble_column" to arrayOf("drag" to "true"))
+        for ((name, properties) in blocks) for (corner in if (name == "seagrass") listOf(false, true) else listOf(false)) {
+            val label = if (corner) "$name beside its outline" else name
+            val player = modern(pitch = 90f)
+            if (corner) player.forceTeleport(Vec3d(0.05, 64.0, 0.05))
+            val session = player.session
+            val sounds = Sounds().also { session.world.audio = it }
+            val position = BlockPosition(0, 63, 0)
+            session.world[position] = session.state(name, *properties)
+            if (corner) assertNull(session.camera.target.fluidRay(TargetHandler.FluidModes.NONE) as? BlockTarget, label)
+            val bottle = player.stack("glass_bottle")
+            player.items.inventory[Hands.MAIN] = bottle
+            assertEquals(session.camera.interactions.use.predictions.useItem(Hands.MAIN, bottle).kind, UseResultKind.SUCCESS, label)
+            val potion = player.items.inventory[Hands.MAIN]
+            assertEquals(potion?.item?.identifier, minecraft("potion"), label)
+            val contents = potion?.components?.get(minecraft("potion_contents")) as Map<*, *>
+            assertEquals(session.registries.potion.getOrNull((contents["potion_id"] as Number).toInt()), minecraft("water"), label)
+            assertEquals(contents["custom_effects"], emptyList<Any>(), label)
+            assertNull(contents["custom_color"], label)
+            assertEquals(sounds.played.map { it.first }, listOf(minecraft("item.bottle.fill")), label)
+        }
+    }
+
+    fun `a glass bottle passes over a flowing water cell`() {
+        val player = modern(pitch = 90f)
+        val session = player.session
+        val sounds = Sounds().also { session.world.audio = it }
+        session.world[BlockPosition(0, 63, 0)] = session.state("water", "level" to "3")
+        val bottle = player.stack("glass_bottle")
+        player.items.inventory[Hands.MAIN] = bottle
+        assertEquals(session.camera.interactions.use.predictions.useItem(Hands.MAIN, bottle).kind, UseResultKind.PASS)
+        assertSame(player.items.inventory[Hands.MAIN], bottle)
+        assertEquals(sounds.played, emptyList<Any>())
+    }
+
     fun `local insertion order and damaged stack merge gate`() {
         val player = modern()
         val inventory = player.items.inventory

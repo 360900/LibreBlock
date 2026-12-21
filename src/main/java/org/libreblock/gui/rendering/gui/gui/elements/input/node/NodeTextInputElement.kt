@@ -100,7 +100,9 @@ class NodeTextInputElement(
             serverSuggestions = session.serverSuggestions,
             translator = try { session.language } catch (_: Throwable) { null },
         ).also {
-            it.onAsyncUpdate = { guiRenderer.context.queue += { applyController(it, false); forceApply() } }
+            it.replyExecutor = { reply -> guiRenderer.context.queue += reply }
+            it.editorState = { value to (caret ?: _pointer) }
+            it.onAsyncUpdate = { applyController(it, false); forceApply() }
             cachedController = it
         }
     }

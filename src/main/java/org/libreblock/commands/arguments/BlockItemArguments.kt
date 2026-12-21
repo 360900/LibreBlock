@@ -477,10 +477,8 @@ object ItemStackArgumentType : CommandArgumentType<ParsedItemStack> {
 
         private fun suggestComponentStart(builder: SuggestionCollector, allowClose: Boolean): SuggestionResult.Local {
             val typed = builder.remainingLowercase
-            if (typed.isEmpty()) {
-                builder.suggest("!")
-                if (allowClose) builder.suggest("]")
-            }
+            builder.suggest("!")
+            if (typed.isEmpty() && allowClose) builder.suggest("]")
             for (id in context.registries.nonTransientComponentTypes()) {
                 if (id !in seen && SuggestionMatcher.matchesIdentifier(id, typed)) {
                     builder.suggest("${id}=")

@@ -63,7 +63,7 @@ abstract class MountMenu(session: PlaySession, id: Int, val columns: Int, val mo
             index < start -> move(index, start, slots.size, true)
             slots[1].mayPlace(stack) && slots[1].stack == null -> move(index, 1, 2, false)
             slots[0].mayPlace(stack) && slots[0].stack == null -> move(index, 0, 1, false)
-            columns > 0 -> move(index, 2, chestEnd, false) ?: crossPlayer(index, start)
+            columns > 0 -> move(index, 2, chestEnd, false)
             else -> crossPlayer(index, start)
         }
     }

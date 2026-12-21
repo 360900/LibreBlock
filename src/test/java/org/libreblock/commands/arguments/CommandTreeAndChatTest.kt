@@ -304,9 +304,11 @@ class CommandTreeAndChatTest {
         assertEquals(listOf("all"), ctrl.suggestions.map { it.text })
         assertEquals(6, ctrl.usageStart)
         assertEquals(listOf(0 to "/give "), sent)
+        assertEquals(emptyList<ChatComponent>(), ctrl.usageLines)
         manager.onResponse(0, 6, 0, listOf(SuggestionItem(6, 6, "Bob")))
         assertEquals(1, updates)
         assertEquals(listOf("all", "Bob"), ctrl.suggestions.map { it.text })
+        assertEquals(listOf("<who>"), ctrl.usageLines.map { it.message })
 
         ctrl.update("/give a")
         ctrl.update("/give al")
@@ -315,6 +317,77 @@ class CommandTreeAndChatTest {
         assertEquals(1, updates)
         assertTrue(manager.onResponse(1, 6, 2, listOf(SuggestionItem(6, 8, "Alice"))))
         assertEquals(listOf("all", "Alice"), ctrl.suggestions.map { it.text })
+    }
+
+    private fun pendingController(): Triple<CommandBoxController, ServerSuggestionManager, MutableList<() -> Unit>> {
+        val root = CommandNode26.Root()
+        root.addChild(CommandNode26.Literal("give")
+            .addChild(CommandNode26.Literal("all", executable = true))
+            .addChild(CommandNode26.Argument("who", WordArgumentType, executable = true, customSuggestion = CustomSuggestionSpec.AskServer)))
+        val dispatcher = CommandDispatcher(root)
+        val manager = ServerSuggestionManager { _, _ -> }
+        val ctx = CommandParseContext.normal(playerPermissionLevel = { 0 })
+        val queued = mutableListOf<() -> Unit>()
+        val ctrl = CommandBoxController(CommandBoxSettings.CHAT_SCREEN, { dispatcher }, { ctx }, manager)
+        ctrl.replyExecutor = { queued += it }
+        return Triple(ctrl, manager, queued)
+    }
+
+    @Test
+    fun `a server reply is published on the editor queue only while the editor still shows its text and caret`() {
+        val (ctrl, manager, queued) = pendingController()
+        var editor = "/give " to 6
+        var updates = 0
+        ctrl.editorState = { editor }
+        ctrl.onAsyncUpdate = { updates++ }
+
+        ctrl.update("/give ")
+        assertTrue(manager.onResponse(0, 6, 0, listOf(SuggestionItem(6, 6, "Bob"))))
+        assertEquals(listOf("all"), ctrl.suggestions.map { it.text })
+        assertEquals(1, queued.size)
+        queued.removeAt(0)()
+        assertEquals(listOf("all", "Bob"), ctrl.suggestions.map { it.text })
+        assertEquals(listOf("<who>"), ctrl.usageLines.map { it.message })
+        assertEquals(1, updates)
+
+        // the editor took a text no update saw, as a dot command or a Tab cycle puts in
+        ctrl.update("/give ")
+        editor = ".help" to 5
+        assertTrue(manager.onResponse(0, 6, 0, listOf(SuggestionItem(6, 6, "Carol"))))
+        queued.removeAt(0)()
+        assertEquals(listOf("all"), ctrl.suggestions.map { it.text })
+        assertEquals(1, updates)
+
+        // same text, caret moved without an update
+        editor = "/give " to 6
+        ctrl.update("/give ")
+        editor = "/give " to 3
+        assertTrue(manager.onResponse(0, 6, 0, listOf(SuggestionItem(6, 6, "Dave"))))
+        queued.removeAt(0)()
+        assertEquals(listOf("all"), ctrl.suggestions.map { it.text })
+        assertEquals(1, updates)
+
+        // a newer update between the reply and its turn on the queue
+        editor = "/give " to 6
+        ctrl.update("/give ")
+        assertTrue(manager.onResponse(0, 6, 0, listOf(SuggestionItem(6, 6, "Erin"))))
+        ctrl.update("/give ")
+        queued.removeAt(0)()
+        assertEquals(listOf("all"), ctrl.suggestions.map { it.text })
+        assertEquals(1, updates)
+        assertTrue(queued.isEmpty())
+    }
+
+    @Test
+    fun `usage lines of the previous text are cleared while a reply is pending`() {
+        val (ctrl, manager, queued) = pendingController()
+        ctrl.update("/foo")
+        assertEquals(1, ctrl.usageLines.size)
+        ctrl.update("/give ")
+        assertEquals(emptyList<ChatComponent>(), ctrl.usageLines)
+        assertTrue(manager.onResponse(0, 6, 0, emptyList()))
+        queued.single()()
+        assertEquals(listOf("<who>"), ctrl.usageLines.map { it.message })
     }
 
     @Test
