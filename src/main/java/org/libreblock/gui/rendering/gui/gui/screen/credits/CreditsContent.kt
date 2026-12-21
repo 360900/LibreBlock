@@ -45,36 +45,44 @@ object CreditsContent {
         }
     }
 
-    /** One poem file; [wrap] splits text into visual lines of at most [WRAP_WIDTH] pixels. */
-    fun poem(text: String, username: String, wrap: (String) -> List<String>): List<Line> {
+    private val FORMATTING = Regex("§.?")
+
+    /** One poem file; [wrap] splits text into visual lines of at most [WRAP_WIDTH] pixels, [narration] takes the narrated lines. */
+    fun poem(text: String, username: String, wrap: (String) -> List<String>, narration: MutableList<String> = ArrayList()): List<Line> {
         val random = Random(SEED)
         val lines = ArrayList<Line>()
         for (input in text.reader().readLines()) {
             val line = obfuscate(input.replace(PLAYER_NAME, username), random)
             for (visual in wrap(line)) lines += Line(visual)
+            narration += line.replace(FORMATTING, "")
             lines += Line.EMPTY
+            narration += ""
         }
         repeat(8) { lines += Line.EMPTY }
         return lines
     }
 
-    /** The lines of a credits JSON array of sections. */
-    fun credits(sections: List<Map<String, Any?>>): List<Line> {
+    /** The lines of a credits JSON array of sections; [narration] takes the narrated ones. */
+    fun credits(sections: List<Map<String, Any?>>, narration: MutableList<String> = ArrayList()): List<Line> {
         val lines = ArrayList<Line>()
+        fun narrated(text: String, line: Line) {
+            lines += line
+            narration += text
+        }
         for (section in sections) {
             lines += Line(RULE, centered = true)
-            lines += Line(section["section"] as String, centered = true, color = YELLOW)
+            (section["section"] as String).let { narrated(it, Line(it, centered = true, color = YELLOW)) }
             lines += Line(RULE, centered = true)
             lines += Line.EMPTY; lines += Line.EMPTY
             for (discipline in section.list("disciplines")) {
                 val name = discipline["discipline"] as String
                 if (name.isNotEmpty()) {
-                    lines += Line(name, centered = true, color = YELLOW)
+                    narrated(name, Line(name, centered = true, color = YELLOW))
                     lines += Line.EMPTY; lines += Line.EMPTY
                 }
                 for (title in discipline.list("titles")) {
-                    lines += Line(title["title"] as String, color = GRAY)
-                    for (person in title["names"] as List<*>) lines += Line(INDENT + person as String)
+                    (title["title"] as String).let { narrated(it, Line(it, color = GRAY)) }
+                    for (person in title["names"] as List<*>) narrated(person as String, Line(INDENT + person))
                     lines += Line.EMPTY; lines += Line.EMPTY
                 }
             }

@@ -82,6 +82,23 @@ class CreditsContentTest {
     }
 
     @Test
+    fun `narrated poem lines are whole, without formatting and each followed by an empty entry`() {
+        val narration = ArrayList<String>()
+        CreditsContent.poem("§3PLAYERNAME " + "word ".repeat(60).trim() + "\n\n§f§k§a§b", "Tester", wrap, narration)
+        assertEquals(listOf("Tester " + "word ".repeat(60).trim(), "", "", "", "XXXXXX", ""), narration)
+    }
+
+    @Test
+    fun `credits narrate all texts but the rules`() {
+        val narration = ArrayList<String>()
+        CreditsContent.credits(listOf(mapOf("section" to "S", "disciplines" to listOf(
+            mapOf("discipline" to "D", "titles" to listOf(mapOf("title" to "T", "names" to listOf("A", "B")))),
+            mapOf("discipline" to "", "titles" to listOf(mapOf("title" to "U", "names" to emptyList<String>()))),
+        ))), narration)
+        assertEquals(listOf("S", "D", "T", "A", "B", "U"), narration)
+    }
+
+    @Test
     fun `scroll advances by game delta ticks`() {
         assertEquals(11.0f, CreditsContent.scroll(10.0f, 2.0f, 0.5f), 1.0e-6f)
         assertEquals(0.0f, CreditsContent.scroll(1.0f, -2.0f, 0.5f), 1.0e-6f)

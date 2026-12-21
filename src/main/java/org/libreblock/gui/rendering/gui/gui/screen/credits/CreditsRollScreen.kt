@@ -22,6 +22,9 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.misc.event.world.handler.win.WinGameEvent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.gui.narrator.NarratableEntry
+import org.libreblock.gui.narrator.NarratableScreen
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.EscapeHandler
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
@@ -45,11 +48,18 @@ import org.libreblock.util.logging.LogMessageType
 class CreditsRollScreen(
     guiRenderer: GUIRenderer,
     val poem: Boolean,
-) : Screen(guiRenderer), AsyncDrawable, TitleBackgroundRenderer.BackgroundScreen, EscapeHandler {
+) : Screen(guiRenderer), AsyncDrawable, TitleBackgroundRenderer.BackgroundScreen, EscapeHandler, NarratableScreen {
     private val base = if (poem) 0.5f else 0.75f
     var lines: List<CreditsContent.Line> = emptyList()
         private set
     private var loaded = false
+
+    /** The narrated lines as one title. */
+    override var narrationTitle = ""
+        private set
+
+    override fun narratables() = emptyList<NarratableEntry>()
+
     var scroll = 0.0f
         private set
     private var direction = 1
@@ -73,6 +83,7 @@ class CreditsRollScreen(
 
     override fun onOpen() {
         super.onOpen()
+        if (!loaded) load()
         context.session?.world?.environment?.suppressEndFlashAudio = true
     }
 
@@ -84,14 +95,22 @@ class CreditsRollScreen(
     val speed get() = CreditsContent.speed(base, direction, speedup, controls.size)
 
     private fun load() {
-        loaded = true
         val username = context.session?.account?.username ?: context.environmentOrNull?.profiles?.account?.selected?.username ?: ""
         val lines = ArrayList<CreditsContent.Line>()
         val wrap = { text: String -> CreditsContent.wrap(text, CreditsContent.WRAP_WIDTH) { HudCanvas.width(guiRenderer, ChatComponent.of(it, ignoreJson = true)) } }
-        if (poem) read(END) { lines += CreditsContent.poem(it, username, wrap) }
-        read(CREDITS) { lines += CreditsContent.credits(Jackson.MAPPER.readValue(it, List::class.java).unsafeCast()) }
-        if (poem) read(POST_CREDITS) { lines += CreditsContent.poem(it, username, wrap) }
+        val narration = ArrayList<String>()
+        fun add(file: ResourceLocation, parse: (String, MutableList<String>) -> List<CreditsContent.Line>) = read(file) {
+            val narrated = ArrayList<String>()
+            lines += parse(it, narrated)
+            narration += narrated
+        }
+        if (poem) add(END) { text, narrated -> CreditsContent.poem(text, username, wrap, narrated) }
+        add(CREDITS) { text, narrated -> CreditsContent.credits(Jackson.MAPPER.readValue(text, List::class.java).unsafeCast(), narrated) }
+        if (poem) add(POST_CREDITS) { text, narrated -> CreditsContent.poem(text, username, wrap, narrated) }
         this.lines = lines
+        narrationTitle = WidgetNarration.join(*narration.toTypedArray())
+        loaded = true
+        cacheUpToDate = false
     }
 
     private fun read(file: ResourceLocation, consumer: (String) -> Unit) {
@@ -103,7 +122,9 @@ class CreditsRollScreen(
         }
     }
 
+    /** The roll neither scrolls nor draws before [onOpen] has loaded its lines. */
     override fun drawAsync() {
+        if (!loaded) return
         val now = TitleSpec.millis()
         if (previous >= 0) scroll = CreditsContent.scroll(scroll, (now - previous).toFloat() / TickTimer.GAME.target, speed)
         previous = now
@@ -144,7 +165,7 @@ class CreditsRollScreen(
     }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-        if (!loaded) load()
+        if (!loaded) return
         val width = size.x.toInt()
         val height = size.y.toInt()
         val canvas = HudCanvas(guiRenderer, offset, consumer, options)

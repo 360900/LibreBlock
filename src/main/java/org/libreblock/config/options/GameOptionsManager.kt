@@ -138,7 +138,8 @@ object GameOptionsManager : ObserverOwner {
 
     private fun <T> bind(option: GameOption<T>, property: KMutableProperty0<T>) = bind(option, property, { it }, { it })
 
-    private fun bindFloat(option: GameOption<Double>, property: KMutableProperty0<Float>) = bind(option, property, { it.toFloat() }, { it.toDouble() })
+    /** The option takes the decimal the float is written as, 0.7 and not 0.699999988079071. */
+    private fun bindFloat(option: GameOption<Double>, property: KMutableProperty0<Float>) = bind(option, property, { it.toFloat() }, { it.toString().toDouble() })
 
     /** Startup: loads `options.txt`, runs the clean-boot guard and applies the options to [profiles]. */
     fun boot(profiles: SelectedProfiles, onSave: () -> Unit = {}) {

@@ -265,7 +265,7 @@ class KeyOption(val id: String, initial: String) : GameOption<String>("key_$id",
     override fun write() = value
 }
 
-/** The saved fullscreen video mode; written last and only when one is set. */
+/** The saved fullscreen video mode; written last and only when it is a valid one. */
 class FullscreenResolutionOption(key: String) : GameOption<String?>(key, null) {
     override fun read(raw: String) {
         value = raw

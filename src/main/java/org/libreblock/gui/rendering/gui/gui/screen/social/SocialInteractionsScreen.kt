@@ -147,15 +147,18 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val background
 
     private fun update(event: TabListEntryChangeEvent) {
         var changed = false
+        var population = false
         for ((uuid, update) in event.entries) {
             if (update == null) {
+                population = true
                 changed = SocialList.leave(source, uuid) or changed
                 continue
             }
             val name = update.name ?: continue
+            population = true
             changed = SocialList.join(source, shown, uuid, name, tab, manager.isMuted(uuid) || social.isAccountBlocked(uuid), query) or changed
         }
-        if (changed) refresh()
+        if (changed) refresh() else if (population) tabs[Tabs.ALL.ordinal].cacheUpToDate = false
     }
 
     private fun openOptions(entry: SocialList.Entry) {

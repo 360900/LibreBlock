@@ -22,14 +22,12 @@ import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
-import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.title.mods.RestartRequiredScreen
 import org.libreblock.gui.rendering.sound.OpenALBackend
 
 /** Music and Sounds (spec ui/screens statement 42); LibreBlock adds its Vanilla Sounds toggle at the end. */
 class MusicSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer, ScreenText.tr(guiRenderer.context, "options.sounds.title")) {
-    private val volume = guiRenderer.context.environment.profiles.audio.volume
     private val resources = guiRenderer.context.environment.profiles.resources
 
     init {
@@ -48,8 +46,8 @@ class MusicSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
     }
 
     private fun slider(category: SoundCategories): SliderElement {
-        val caption = tr("soundCategory.${category.name.lowercase()}").message
-        return slider(caption, 0.0, 1.0, volume[category].toDouble(), { OptionsSpec.percentOrOff(caption, it, optionLabels) }) { volume[category] = it.toFloat() }
+        val name = category.name.lowercase()
+        return unitOption("soundCategory.$name", options.sounds.getValue(name))
     }
 
     companion object : GUIBuilder<LayoutedGUIElement<MusicSettingsMenu>> {

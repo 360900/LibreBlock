@@ -272,7 +272,7 @@ class GameOptions(
         val lines = ArrayList<String>(ordered.size + 1)
         lines += "$VERSION:$DATA_VERSION"
         for (option in ordered) {
-            if (option === fullscreenResolution && option.value == null) continue
+            if (option === fullscreenResolution && fullscreenResolution.mode() == null) continue
             lines += "${option.key}:${option.write()}"
         }
         return lines

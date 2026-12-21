@@ -85,6 +85,16 @@ class GameOptionsManagerTest {
     }
 
     @Test
+    fun `a float profile value reaches the option as its decimal`() {
+        val options = attach("soundCategory_music:0.7")
+        assertEquals(0.7f, profiles.audio.volume.music)
+        assertEquals(0.7, options.sounds.getValue("music").value)
+        profiles.audio.volume.master = 0.7f
+        assertEquals(0.7, options.sounds.getValue("master").value)
+        assertTrue("soundCategory_master:0.7" in options.lines())
+    }
+
+    @Test
     fun `the zoom key is saved to the options file and read back`(@TempDir dir: Path) {
         val home = RunConfiguration.home
         val enabled = GameOptionsManager.enabled

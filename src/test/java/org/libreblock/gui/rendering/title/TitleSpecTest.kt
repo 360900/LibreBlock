@@ -72,6 +72,17 @@ class TitleSpecTest {
     }
 
     @Test
+    fun `panorama spin loses no time to the frame rate`() {
+        for (fps in listOf(60, 144, 2000)) {
+            val now = 2_000_000_000L
+            Panorama.update(now, 0.0f)
+            val start = Panorama.spin
+            repeat(fps) { Panorama.update(now + (it + 1) * 1_000_000_000L / fps) }
+            assertEquals(2.0f, Panorama.wrap(Panorama.spin - start), 1.0e-2f, "$fps frames per second")
+        }
+    }
+
+    @Test
     fun `title fade keeps widgets hidden for the first second`() {
         assertEquals(0.0f, Title.widgetAlpha(1000))
         assertEquals(0.0f, Title.widgetAlpha(0))

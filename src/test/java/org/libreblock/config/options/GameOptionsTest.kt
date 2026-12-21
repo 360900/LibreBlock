@@ -122,7 +122,11 @@ class GameOptionsTest {
         val options = loaded("fullscreenResolution:{\"width\":1920,\"height\":1080,\"red_bits\":8,\"green_bits\":8,\"blue_bits\":8,\"refresh_rate\":60.0}")
         assertEquals(FullscreenResolutionOption.VideoMode(1920, 1080, 8, 8, 8, 60.0f), options.fullscreenResolution.mode())
         assertTrue(options.lines().last().startsWith("fullscreenResolution:{"))
-        assertNull(loaded("fullscreenResolution:1920x1080").fullscreenResolution.mode())
+        for (invalid in listOf("1920x1080", "{\"width\":1920}", "")) {
+            val unset = loaded("fullscreenResolution:$invalid")
+            assertNull(unset.fullscreenResolution.mode())
+            assertTrue(unset.lines().none { it.startsWith("fullscreenResolution") })
+        }
     }
 
     @Test

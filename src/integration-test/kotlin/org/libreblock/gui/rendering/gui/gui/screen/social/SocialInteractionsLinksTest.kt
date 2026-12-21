@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.concurrent.queue.Queue
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.entities.player.additional.AdditionalDataUpdate
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.language.IntegratedLanguage
@@ -114,9 +115,11 @@ class SocialInteractionsLinksTest {
         return field.get(screen) as ChatComponent?
     }
 
-    private fun Fixture.join(uuid: UUID, name: String) {
+    private fun Fixture.join(uuid: UUID, name: String) = update(uuid, AdditionalDataUpdate(name = name))
+
+    private fun Fixture.update(uuid: UUID, update: AdditionalDataUpdate?) {
         SocialInteractionsScreen::class.java.getDeclaredMethod("update", TabListEntryChangeEvent::class.java).apply { isAccessible = true }
-            .invoke(screen, TabListEntryChangeEvent(session, mapOf(uuid to AdditionalDataUpdate(name = name))))
+            .invoke(screen, TabListEntryChangeEvent(session, mapOf(uuid to update)))
     }
 
     private fun Fixture.search(text: String) {
@@ -167,6 +170,33 @@ class SocialInteractionsLinksTest {
         it.join(UUID(0, 13), "Azz")
         assertEquals(it.rows(), listOf("zzPlayer", "Azz"), "matching joins append in arrival order")
         assertNull(it.component("notice"))
+    }
+
+    fun `joins and leaves update the all count on the other tabs`() = withScreen {
+        val all = it.screen.widgets.filterIsInstance<TabButton>().single { button -> button.tab == Tabs.ALL }
+        val uuid = UUID(0, 31)
+        all.cacheUpToDate = true
+        it.session.tabList.uuid[uuid] = PlayerAdditional("Player3")
+        it.join(uuid, "Player3")
+        assertEquals(it.rows(), emptyList<String>())
+        assertFalse(all.cacheUpToDate)
+        all.cacheUpToDate = true
+        it.session.tabList.uuid -= uuid
+        it.update(uuid, null)
+        assertFalse(all.cacheUpToDate)
+    }
+
+    fun `latency and game mode updates keep the all count`() = withScreen {
+        val all = it.screen.widgets.filterIsInstance<TabButton>().single { button -> button.tab == Tabs.ALL }
+        val uuid = UUID(0, 32)
+        it.session.tabList.uuid[uuid] = PlayerAdditional("Player4")
+        for (tab in listOf(Tabs.ALL, Tabs.BLOCKED)) {
+            it.tab(tab)
+            all.cacheUpToDate = true
+            it.update(uuid, AdditionalDataUpdate(ping = 50))
+            it.update(uuid, AdditionalDataUpdate(gamemode = Gamemodes.CREATIVE))
+            assertTrue(all.cacheUpToDate, "$tab")
+        }
     }
 
     fun `a muted player joining the blocked tab is listed above the blocking footer`() = withScreen {

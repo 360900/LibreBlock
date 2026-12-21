@@ -36,8 +36,9 @@ object Panorama {
 
     /** Advances the spin by the real time since the last call, once per frame whoever draws; frame gaps over 7 ticks count as half a tick (spec ui/title-loading statement 4). */
     fun update(nanos: Long, speed: Float = 1.0f) {
-        if (last >= 0 && nanos > last && !stopped) advance(TitleSpec.realTimeDelta((nanos - last) / 1_000_000L), speed)
-        last = nanos
+        val millis = nanos / 1_000_000L
+        if (last >= 0 && millis > last && !stopped) advance(TitleSpec.realTimeDelta(millis - last), speed)
+        last = millis
     }
 
     /** Adds real-time [deltaTicks] times [speed] times 0.1 degrees, wrapped into -180..180. */
