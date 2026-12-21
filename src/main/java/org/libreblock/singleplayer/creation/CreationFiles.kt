@@ -124,7 +124,7 @@ object CreationFiles {
             "difficulty_settings" to mapOf("difficulty" to world.difficulty.lowercase(), "hardcore" to byte(world.hardcore), "locked" to byte(false)),
             "DataPacks" to mapOf("Enabled" to creation.enabledPacks, "Disabled" to creation.disabledPacks),
         )
-        val features = creation.features.ifEmpty { WorldRecreation.fresh(world).features }
+        val features = WorldRecreation.features(world)
         if (features != listOf(WorldRecreation.VANILLA_FEATURE)) data["enabled_features"] = features
         return data
     }

@@ -39,13 +39,16 @@ import org.libreblock.gui.rendering.gui.gui.screen.container.*
 import org.libreblock.gui.rendering.gui.gui.screen.container.recipe.*
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
 import org.libreblock.gui.rendering.gui.test.ScreenSpriteTestUtil
+import org.libreblock.gui.rendering.gui.widgets.InputType
 import org.libreblock.gui.rendering.models.item.ItemRender
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -430,10 +433,74 @@ class RecipeBookFixesTest {
         widget.searchFocused = true
         val editing = draw()
         assertEquals(sprites(editing), listOf(HIGHLIGHTED))
-        assertEquals(editing.chars.map { it.tint }.distinct().filter { it in hint }.size, 2, "the empty field keeps its hint and shadow while editing")
+        assertTrue(editing.chars.none { it.tint in hint }, "the empty focused field hides its hint while editing")
         widget.setSearch("a")
         assertTrue(draw().chars.none { it.tint in hint }, "no hint once text is typed")
     }
+
+    fun `recipe book widgets request their cursor shapes`() {
+        val s = createSession()
+        s.player.recipeBook.setOpen(RecipeBookTypes.CRAFTING, true)
+        val result = ItemSlotDisplay(s.registries.item.getId(s.registries.item[minecraft("stone")]!!))
+        val display = ShapelessRecipeDisplay(emptyList(), result, EmptySlotDisplay)
+        val entries = mutableListOf<Pair<RecipeBookEntry, Int>>()
+        entries += Pair(RecipeBookTestUtil.entry(1, category = RecipeBookCategories.CRAFTING_EQUIPMENT, display = display), 0)
+        entries += Pair(RecipeBookTestUtil.entry(2, group = 1, display = display), 0)
+        entries += Pair(RecipeBookTestUtil.entry(3, group = 1, display = display), 0)
+        for (id in 4..22) entries += Pair(RecipeBookTestUtil.entry(id, display = display), 0)
+        s.player.recipeBook.add(entries, true)
+        val (screen, gui) = openCrafting(s)
+        val panel = panel(screen)
+        val widget = panel.widget
+        gui.widgetInput.setType(InputType.MOUSE)
+        fun shape(x: Int, y: Int): CursorShapes {
+            screen.onMouseMove(Vec2f(x.toFloat(), y.toFloat()), Vec2f(x.toFloat(), y.toFloat()))
+            ContainerScreen::class.java.getDeclaredMethod("updateCursor").apply { isAccessible = true }.invoke(screen)
+            gui.updateCursor()
+            return gui.context.window.cursorShape
+        }
+        assertEquals(shape(widget.panelX + 30, widget.panelY + 18), CursorShapes.IBEAM)
+        assertEquals(shape(widget.panelX + 115, widget.panelY + 18), CursorShapes.HAND)
+        assertEquals(shape(RecipeBookLayout.tabX(widget.panelX) + 5, RecipeBookLayout.tabY(widget.panelY, 0) + 5), CursorShapes.ARROW)
+        assertEquals(shape(RecipeBookLayout.tabX(widget.panelX) + 5, RecipeBookLayout.tabY(widget.panelY, 1) + 5), CursorShapes.HAND)
+        assertEquals(shape(widget.buttonX(0) + 5, widget.buttonY(0) + 5), CursorShapes.HAND)
+        assertEquals(shape(widget.panelX + 98, widget.panelY + 145), CursorShapes.HAND)
+        assertEquals(shape(panel.toggleX + 5, panel.toggleY + 5), CursorShapes.HAND)
+        val opener = widget.buttons.indexOfFirst { it.entries.size > 1 }
+        assertTrue(opener >= 0)
+        widget.openOverlay(opener, widget.buttonX(opener), widget.buttonY(opener))
+        val overlay = widget.overlay!!
+        assertEquals(shape(overlay.buttonX(0) + 5, overlay.buttonY(0) + 5), CursorShapes.HAND)
+        assertEquals(shape(widget.panelX + 30, widget.panelY + 18), CursorShapes.ARROW)
+    }
+
+    fun `only the left mouse button focuses the recipe book search box`() {
+        val s = createSession()
+        s.player.recipeBook.setOpen(RecipeBookTypes.CRAFTING, true)
+        val (screen, _) = openCrafting(s)
+        val panel = panel(screen)
+        val element = panel.element
+        val widget = panel.widget
+        panel.element.draw(Vec2f.EMPTY, Sink(), null, Int.MIN_VALUE, Int.MIN_VALUE)
+        element.searchBox.model.setValue("abcdef")
+        val x = widget.panelX + 27
+        val y = widget.panelY + 18
+        assertTrue(element.press(x, y, MouseButtons.RIGHT))
+        assertFalse(widget.searchFocused)
+        assertEquals(element.searchBox.model.cursor, 6)
+        assertEquals(element.searchBox.model.selectionStart, 6)
+        assertTrue(element.press(x, y, MouseButtons.MIDDLE))
+        assertFalse(widget.searchFocused)
+        assertEquals(element.searchBox.model.cursor, 6)
+        val magnifierX = widget.panelX + 12
+        assertTrue(element.press(magnifierX, y, MouseButtons.RIGHT))
+        assertFalse(widget.searchFocused)
+        assertTrue(element.press(magnifierX, y, MouseButtons.MIDDLE))
+        assertFalse(widget.searchFocused)
+        assertTrue(element.press(x, y, MouseButtons.LEFT))
+        assertTrue(widget.searchFocused)
+    }
+
     fun `search box without its sprites draws the plain frame`() {
         val s = createSession()
         s.player.recipeBook.setOpen(RecipeBookTypes.CRAFTING, true)

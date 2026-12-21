@@ -132,6 +132,7 @@ object WorldFiles {
         gameType = WorldSummary.GAME_TYPES.indexOf(world.gameMode.lowercase()).coerceAtLeast(0),
         hardcore = world.hardcore,
         allowCommands = world.allowCommands,
+        experimental = WorldSummary.experimental(WorldRecreation.features(world)),
         dataPacks = world.creation?.enabledPacks ?: listOf("vanilla"),
         fresh = true,
     )

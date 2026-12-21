@@ -143,7 +143,7 @@ object WorldListSpec {
         const val BUTTON = 120
         const val ROW_GAP = 5
 
-        class Column(val origin: Point, val height: Int, val title: Int, val message: Int, val issues: Int, val report: Point, val restore: Point, val back: Point)
+        class Column(val origin: Point, val width: Int, val height: Int, val title: Int, val message: Int, val issues: Int, val report: Point, val restore: Point, val back: Point)
 
         /** Statement 47 for a column [columnWidth] wide (its widest child). */
         fun layout(width: Int, height: Int, columnWidth: Int, messageLines: Int, issueLines: Int): Column {
@@ -154,7 +154,7 @@ object WorldListSpec {
             val issues = message + ScreenSpec.FONT_HEIGHT * messageLines + GAP
             val row = issues + ScreenSpec.FONT_HEIGHT * issueLines + GAP
             val rowLeft = x + (columnWidth - (2 * BUTTON + ROW_GAP)) / 2
-            return Column(Point(x, y), total, y, message, issues, Point(rowLeft, row), Point(rowLeft + BUTTON + ROW_GAP, row), Point(x + (columnWidth - BUTTON) / 2, row + ScreenSpec.BUTTON_HEIGHT + GAP))
+            return Column(Point(x, y), columnWidth, total, y, message, issues, Point(rowLeft, row), Point(rowLeft + BUTTON + ROW_GAP, row), Point(x + (columnWidth - BUTTON) / 2, row + ScreenSpec.BUTTON_HEIGHT + GAP))
         }
     }
 

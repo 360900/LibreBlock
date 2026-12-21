@@ -259,6 +259,16 @@ class CreationFilesTest {
     }
 
     @Test
+    fun `fresh store worlds show their experimental features`() {
+        val world = world(features = listOf("minecraft:vanilla", "minecraft:trade_rebalance"))
+        CreationFiles.level(save, world)
+        val summary = assertNotNull(WorldFiles.summary(world, "Desert", directory, save, SymlinkAllowList.NONE))
+        assertTrue(summary.fresh)
+        assertTrue(summary.experimental)
+        assertTrue(summary.info().any { it.key == "selectWorld.experimental" })
+    }
+
+    @Test
     fun `a world whose level data waits for the server is listed and re-created as fresh`() {
         val world = world().also { it.created = Instant.fromEpochMilliseconds(1_000_000L) }
         CreationFiles.level(save, world)

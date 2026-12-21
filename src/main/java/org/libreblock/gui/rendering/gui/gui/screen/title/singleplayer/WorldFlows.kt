@@ -31,6 +31,7 @@ import org.libreblock.singleplayer.WorldGenSettings
 import org.libreblock.singleplayer.WorldRecreation
 import org.libreblock.singleplayer.WorldStore
 import org.libreblock.singleplayer.WorldSummary
+import java.io.IOException
 import java.net.URI
 import java.time.LocalDateTime
 import java.util.concurrent.CompletableFuture
@@ -145,14 +146,22 @@ class WorldFlows private constructor(
         null
     }
 
+    /** Whether [world]'s save holds a rejected link; null when traversing it fails. */
+    private fun rejectedLink(world: SingleplayerWorld): Boolean? = try {
+        store.rejectedLink(world) != null
+    } catch (_: IOException) {
+        null
+    }
+
     /** Statement 32: on a lock or read failure the message screen stays current, as in 26.4. */
     fun edit(summary: WorldSummary) {
         val world = summary.world ?: return
         val screen = host.list ?: return
         message("selectWorld.data_read")
         later {
-            if (store.rejectedLink(world) != null) return@later host.show(SymlinkWarningScreen(gui, "world") { host.back(false) })
-            val access = access(summary, world)
+            val link = rejectedLink(world)
+            if (link == true) return@later host.show(SymlinkWarningScreen(gui, "world") { host.back(false) })
+            val access = if (link == false) access(summary, world) else null
             val level = access?.let { level(summary, it) }
             if (access == null || level == null) {
                 access?.close()
@@ -186,8 +195,9 @@ class WorldFlows private constructor(
         val world = summary.world ?: return
         message("selectWorld.data_read")
         later {
-            if (store.rejectedLink(world) != null) return@later host.show(SymlinkWarningScreen(gui, "world") { host.back(false) })
-            val recreation = access(summary, world)?.use {
+            val link = rejectedLink(world)
+            if (link == true) return@later host.show(SymlinkWarningScreen(gui, "world") { host.back(false) })
+            val recreation = (if (link == false) access(summary, world) else null)?.use {
                 try {
                     if (summary.fresh && !it.saved) WorldRecreation.fresh(world, it.save) { path -> toast("pack.copyFailure", path.toString()) }
                     else WorldRecreation.read(it.save) { path -> toast("pack.copyFailure", path.toString()) }.copy(allowCommands = world.allowCommands)
@@ -211,8 +221,9 @@ class WorldFlows private constructor(
         val world = summary.world ?: return
         message("selectWorld.data_read")
         later {
-            if (store.rejectedLink(world) != null) return@later host.show(SymlinkWarningScreen(gui, "world") { toTitle() })
-            val access = access(summary, world)
+            val link = rejectedLink(world)
+            if (link == true) return@later host.show(SymlinkWarningScreen(gui, "world") { toTitle() })
+            val access = if (link == false) access(summary, world) else null
             if (access == null) {
                 toast("selectWorld.access_failure", summary.folder)
                 return@later toTitle()

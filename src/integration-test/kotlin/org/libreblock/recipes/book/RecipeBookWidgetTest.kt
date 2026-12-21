@@ -15,6 +15,7 @@ package org.libreblock.recipes.book
 
 import org.libreblock.data.container.Container
 import org.libreblock.data.container.ContainerTestUtil
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.container.types.CraftingMenu
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
@@ -145,6 +146,34 @@ class RecipeBookWidgetTest {
         assertEquals(session.sent(), listOf("30 05"))
         assertFalse(session.player.recipeBook.isHighlighted(5))
         assertEquals(widget.buttonSqueeze[0], RecipeBookLayout.SQUEEZE)
+    }
+
+    fun `refresh squeezes tabs when an inventory change arrives in the same tick`() {
+        val session = session(true, Pair(entry(1), 0))
+        val widget = widget(session)
+        session.player.items.inventory.setItem(36, ItemStack(session.item("stick")))
+        session.player.recipeBook.add(listOf(Pair(entry(5, CRAFTING_EQUIPMENT), 2)), false)
+        widget.tick()
+        assertEquals(widget.tabSqueeze[RecipeBookTypes.CRAFTING.tabs.indexOf(CRAFTING_EQUIPMENT)], RecipeBookLayout.SQUEEZE)
+        assertEquals(session.sent(), listOf("30 05"))
+        assertFalse(session.player.recipeBook.isHighlighted(5))
+    }
+
+    fun `toggle filter and page buttons play the click sound`() {
+        val entries = (1..21).map { Pair(entry(it), 0) }.toTypedArray()
+        val session = session(true, *entries)
+        val widget = widget(session)
+        assertEquals(widget.pages, 2)
+        widget.changePage(1)
+        assertEquals(clicks, 1)
+        widget.changePage(-1)
+        assertEquals(clicks, 2)
+        widget.pressFilter()
+        assertEquals(clicks, 3)
+        widget.pressToggle()
+        assertEquals(clicks, 4)
+        widget.pressToggle()
+        assertEquals(clicks, 5)
     }
 
     fun `listing again does not cut a running button squeeze`() {

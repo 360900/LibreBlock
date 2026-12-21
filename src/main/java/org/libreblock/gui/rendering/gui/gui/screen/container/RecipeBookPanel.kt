@@ -33,6 +33,8 @@ import org.libreblock.gui.rendering.gui.gui.screen.container.recipe.RecipeBookCa
 import org.libreblock.gui.rendering.gui.gui.screen.container.recipe.RecipeBookElement
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.gui.rendering.gui.widgets.InputType
+import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.recipes.book.RecipeBookLayout
 import org.libreblock.recipes.book.RecipeBookMenu
@@ -306,6 +308,21 @@ class RecipeBookPanel(
         val lines = element.tooltip(mouseX, mouseY, focus()) ?: return false
         ContainerTooltips.drawLines(canvas, lines, mouseX, mouseY, titleLines = 0)
         return true
+    }
+
+    fun cursor(x: Int, y: Int): CursorShapes? {
+        if (screen.guiRenderer.widgetInput.inputType != InputType.MOUSE) return null
+        if (toggleShown && toggleHovered(x, y)) return CursorShapes.HAND
+        if (!visible) return null
+        val overlay = widget.overlay
+        if (overlay != null) return if (overlay.at(x, y) >= 0) CursorShapes.HAND else null
+        if (element.searchHovered(x, y)) return CursorShapes.IBEAM
+        if (element.filterHovered(x, y)) return CursorShapes.HAND
+        val tab = element.tabAt(x, y)
+        if (tab >= 0) return if (widget.tabs[tab] == widget.type.tabs.getOrNull(widget.selected)) null else CursorShapes.HAND
+        if (element.pageHovered(false, x, y) || element.pageHovered(true, x, y)) return CursorShapes.HAND
+        if (widget.buttonAt(x, y) >= 0) return CursorShapes.HAND
+        return null
     }
 
     fun onMousePress(x: Double, y: Double, button: Int, count: Int = 1): Boolean {

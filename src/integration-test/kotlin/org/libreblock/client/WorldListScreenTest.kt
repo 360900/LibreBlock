@@ -67,6 +67,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldError
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldFlows
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldMessageScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldWaitingScreen
+import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
@@ -105,6 +106,7 @@ import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
+import org.testng.SkipException
 import org.testng.annotations.Test
 import java.nio.file.Files
 import java.io.IOException
@@ -450,6 +452,98 @@ class WorldListScreenTest {
             store.saves.toFile().setWritable(true)
         }
         assertFalse(Files.exists(store.directory(alpha)))
+    }
+
+    fun `an unreadable world folder fails play with a toast and the title screen`() = run { context, gui, store ->
+        val alpha = world(store, "Alpha", 100)
+        val screen = open(context, gui, SelectWorldScreen(gui, store))
+        await { !screen.model.loading }
+        val save = store.saveFolder(alpha).toFile()
+        save.setReadable(false, false)
+        try {
+            if (Files.isReadable(save.toPath())) throw SkipException("Folder permissions are not enforced")
+            fire(context) { screen.flows.open(screen.model.entries.single()) }
+            await { screen<TitleScreen>(gui) != null }
+            val failure = text(context, "selectWorld.access_failure")
+            await { gui.toasts?.showing?.filterIsInstance<ToastsElement.SystemToast>()?.any { it.title.message == failure && it.message?.message == "Alpha" } == true }
+        } finally {
+            save.setReadable(true, false)
+        }
+    }
+
+    fun `an unreadable world folder fails edit with a toast`() = run { context, gui, store ->
+        val alpha = world(store, "Alpha", 100)
+        val screen = open(context, gui, SelectWorldScreen(gui, store))
+        await { !screen.model.loading }
+        val save = store.saveFolder(alpha).toFile()
+        save.setReadable(false, false)
+        try {
+            if (Files.isReadable(save.toPath())) throw SkipException("Folder permissions are not enforced")
+            fire(context) { screen.flows.edit(screen.model.entries.single()) }
+            val failure = text(context, "selectWorld.access_failure")
+            await { gui.toasts?.showing?.filterIsInstance<ToastsElement.SystemToast>()?.any { it.title.message == failure && it.message?.message == "Alpha" } == true }
+            awaitFrames(context, 2)
+            assertEquals(screen<WorldMessageScreen>(gui)?.text?.message, text(context, "selectWorld.data_read"))
+        } finally {
+            save.setReadable(true, false)
+        }
+    }
+
+    fun `an unreadable world folder fails re-create with an alert`() = run { context, gui, store ->
+        val alpha = world(store, "Alpha", 100)
+        val screen = open(context, gui, SelectWorldScreen(gui, store))
+        await { !screen.model.loading }
+        val save = store.saveFolder(alpha).toFile()
+        save.setReadable(false, false)
+        try {
+            if (Files.isReadable(save.toPath())) throw SkipException("Folder permissions are not enforced")
+            fire(context) { screen.flows.recreate(screen.model.entries.single()) }
+            await { screen<WorldAlertScreen>(gui) != null }
+            val alert = screen<WorldAlertScreen>(gui)!!
+            assertEquals(alert.title.message, text(context, "selectWorld.recreate.error.title"))
+            assertEquals(alert.message.message, text(context, "selectWorld.recreate.error.text"))
+        } finally {
+            save.setReadable(true, false)
+        }
+    }
+
+    fun `recovery screen text is centred in the shared column`() = run { context, gui, store ->
+        val save = Path.of("recovery-missing")
+        val width = 427
+        fun columnWidth(screen: RecoveryScreen): Int {
+            val messageLines = screen.lines(screen.message, width - 50)
+            val issueLines = screen.issues.flatMap { screen.lines(it, width - 50) }
+            return maxOf(HudCanvas.width(gui, screen.title), (messageLines + issueLines).maxOfOrNull { HudCanvas.width(gui, it) } ?: 0, 2 * WorldListSpec.Recovery.BUTTON + WorldListSpec.Recovery.ROW_GAP)
+        }
+        fun differs(screen: RecoveryScreen): Boolean {
+            val cw = columnWidth(screen)
+            val x = (width - cw) / 2
+            val titleWidth = HudCanvas.width(gui, screen.title)
+            if (width / 2 - titleWidth / 2 != x + (cw - titleWidth) / 2) return true
+            if (screen.lines(screen.message, width - 50).any { width / 2 - HudCanvas.width(gui, it) / 2 != x + (cw - HudCanvas.width(gui, it)) / 2 }) return true
+            val block = screen.issues.flatMap { screen.lines(it, width - 50) }.maxOfOrNull { HudCanvas.width(gui, it) } ?: 0
+            return x + (cw - block) / 2 != (width - block) / 2
+        }
+        val folder = "i"
+        assertTrue(differs(RecoveryScreen(gui, save, folder, {}, {}, {})), "the fixed folder differs between screen and column centring")
+        val screen = RecoveryScreen(gui, save, folder, {}, {}, {})
+        fire(context) { gui.gui.push(screen) }
+        awaitFrames(context, 2)
+        val chars = RecordingGuiConsumer().also { screen.forceRender(Vec2f.EMPTY, it, null) }.chars
+        val cw = columnWidth(screen)
+        val x = (width - cw) / 2
+        val messageLines = screen.lines(screen.message, width - 50)
+        val issueLines = screen.issues.flatMap { screen.lines(it, width - 50) }
+        val layout = WorldListSpec.Recovery.layout(width, 240, cw, messageLines.size, issueLines.size)
+        fun leftOf(y: Int): Int {
+            val band = chars.filter { it.start.y >= y && it.start.y < y + 9 }
+            assertTrue(band.isNotEmpty(), "no text at y=$y")
+            return band.minOf { it.start.x }.toInt()
+        }
+        assertEquals(leftOf(layout.title), x + (cw - HudCanvas.width(gui, screen.title)) / 2)
+        for ((index, line) in messageLines.withIndex()) assertEquals(leftOf(layout.message + index * 9), x + (cw - HudCanvas.width(gui, line)) / 2)
+        val block = issueLines.maxOf { HudCanvas.width(gui, it) }
+        for ((index, line) in issueLines.withIndex()) assertEquals(leftOf(layout.issues + index * 9), x + (cw - block) / 2, line.message)
     }
 
     fun `deleting the last world opens world creation and leaving it goes to the title screen`() = run { context, gui, store ->

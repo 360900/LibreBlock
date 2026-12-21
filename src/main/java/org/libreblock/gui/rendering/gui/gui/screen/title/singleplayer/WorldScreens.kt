@@ -49,6 +49,9 @@ abstract class WorldScreen(guiRenderer: GUIRenderer, background: Backgrounds = B
 
     fun centred(canvas: HudCanvas, text: ChatComponent, y: Int, color: Int = HudCanvas.WHITE) = canvas.text(text, ScreenSpec.centeredLeft(width / 2, canvas.width(text)), y, color)
 
+    /** Centres [text] within the column starting at [origin] and [span] pixels wide. */
+    fun centred(canvas: HudCanvas, text: ChatComponent, y: Int, origin: Int, span: Int, color: Int = HudCanvas.WHITE) = canvas.text(text, origin + (span - canvas.width(text)) / 2, y, color)
+
     /** A header title in a vertical stack at least [stack] wide. */
     fun stackTitle(canvas: HudCanvas, title: ChatComponent, y: Int, stack: Int = 0) = canvas.text(title, ScreenSpec.stackX(width, stack, canvas.width(title)), y)
 
@@ -269,11 +272,11 @@ class RecoveryScreen(guiRenderer: GUIRenderer, private val save: Path, folder: S
 
     override fun drawForeground(canvas: HudCanvas) {
         val column = place(width, height)
-        centred(canvas, title, column.title)
-        centredLines(canvas, lines(message, width - 50), column.message)
+        centred(canvas, title, column.title, column.origin.x, column.width)
+        for ((index, line) in lines(message, width - 50).withIndex()) centred(canvas, line, column.message + index * ScreenSpec.FONT_HEIGHT, column.origin.x, column.width)
         val issueLines = issues.flatMap { lines(it, width - 50) }
         val block = issueLines.maxOfOrNull { canvas.width(it) } ?: 0
-        for ((index, line) in issueLines.withIndex()) canvas.text(line, (width - block) / 2, column.issues + index * ScreenSpec.FONT_HEIGHT)
+        for ((index, line) in issueLines.withIndex()) canvas.text(line, column.origin.x + (column.width - block) / 2, column.issues + index * ScreenSpec.FONT_HEIGHT)
     }
 
     override fun onEscape() = onBack()

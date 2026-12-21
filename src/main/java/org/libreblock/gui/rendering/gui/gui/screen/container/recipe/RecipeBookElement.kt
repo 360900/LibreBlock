@@ -180,7 +180,7 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
             canvas.fill(x - 1, y - 1, x + 82, y + 15, if (sprite == EditBoxModel.TEXT_FIELD_HIGHLIGHTED.path) 0xFFFFFFFF.toInt() else 0xFFA0A0A0.toInt())
             canvas.fill(x, y, x + 81, y + 14, 0xFF000000.toInt())
         }
-        if (widget.search.isEmpty()) canvas.text(session.language.forceTranslate(SEARCH_HINT).apply { setFallbackColor(ChatColors.GRAY) }.italic(), x + 4, y + 3, 0xFFA0A0A0.toInt())
+        if (widget.search.isEmpty() && !searchBox.model.editing) canvas.text(session.language.forceTranslate(SEARCH_HINT).apply { setFallbackColor(ChatColors.GRAY) }.italic(), x + 4, y + 3, 0xFFA0A0A0.toInt())
         searchBox.draw(canvas.hud, x, y, 0xFFFFFFFF.toInt())
     }
 
@@ -321,9 +321,10 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
             widget.pressOverlayAt(it.at(x, y), button == MouseButtons.LEFT, shift)
             return true
         }
+        val left = button == MouseButtons.LEFT
         val search = searchHovered(x, y)
-        widget.searchFocused = search || (button == MouseButtons.LEFT && inside(x, y, panelX + 8, panelY + 13, 17, 14))
-        if (widget.searchFocused) {
+        if (left) widget.searchFocused = search || inside(x, y, panelX + 8, panelY + 13, 17, 14) else if (!search) widget.searchFocused = false
+        if (left && widget.searchFocused) {
             syncSearch()
             if (search) searchBox.press(x.toDouble(), shift, count)
             return true

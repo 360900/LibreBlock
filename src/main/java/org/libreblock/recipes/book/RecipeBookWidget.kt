@@ -150,6 +150,7 @@ class RecipeBookWidget(
 
     /** The toggle button. */
     fun pressToggle() {
+        sound()
         book.setOpen(type, !visible)
         visible = !visible
         if (!visible) overlay = null
@@ -176,7 +177,7 @@ class RecipeBookWidget(
         if (visible && changes != session.player.items.inventory.changes) {
             countItems()
             select()
-            relist(false)
+            if (revision == book.revision) relist(false)
         }
         poll()
     }
@@ -286,6 +287,7 @@ class RecipeBookWidget(
     fun changePage(delta: Int) {
         val next = page + delta
         if (next < 0 || next >= pages) return
+        sound()
         page = next
         showPage()
     }
@@ -313,6 +315,7 @@ class RecipeBookWidget(
 
     /** The filter button. */
     fun pressFilter() {
+        sound()
         filterButton = !filterButton
         book.setFiltering(type, !book.isFiltering(type))
         sendSettings()

@@ -629,7 +629,7 @@ abstract class ContainerScreen<C : Container>(
     protected open fun creativeTooltip(slot: MenuSlot?): Boolean = false
     protected open fun emptySlotTooltip(slot: MenuSlot): List<ChatComponent>? = null
 
-    protected open fun requestedCursor(): CursorShapes? = null
+    protected open fun requestedCursor(): CursorShapes? = recipeBook?.cursor(mouseX.toInt(), mouseY.toInt())
 
     private fun updateCursor() {
         val shape = requestedCursor()
