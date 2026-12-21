@@ -167,12 +167,15 @@ class AbilityRewriteTest {
         assertEquals(player.localGamemode, Gamemodes.ADVENTURE)
     }
 
-    fun `movement speed follows the walking speed ability`() = session().run {
+    fun `abilities packet preserves movement speed and its modifiers`() = session().run {
         local(Gamemodes.SURVIVAL, false)
+        val movementSpeed = player.attributes.getOrCreate(MinecraftAttributes.MOVEMENT_SPEED)
+        movementSpeed.base = 0.125
         player.attributes += IntegratedAttributeModifiers.SPRINT_SPEED_BOOST
         read(this, "00 3D 4C CC CD 3E 4C CC CD", ::PlayerAbilitiesS2CP).handle(this)
-        assertEquals(player.attributes.getOrCreate(MinecraftAttributes.MOVEMENT_SPEED).base, 0.2f.toDouble())
-        assertEquals(player.attributes[MinecraftAttributes.MOVEMENT_SPEED], 0.26, 1.0E-6)
+        assertEquals(player.abilities.walkingSpeed, 0.2f)
+        assertEquals(movementSpeed.base, 0.125)
+        assertEquals(player.attributes[MinecraftAttributes.MOVEMENT_SPEED], 0.1625, 1.0E-6)
     }
 
     fun `login makes a fresh local player`() = session().run {

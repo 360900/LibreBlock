@@ -21,7 +21,9 @@ import org.libreblock.data.bossbar.BossbarFlags
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.entities.player.Avatar
 import org.libreblock.data.entities.entities.player.Hands
+import org.libreblock.data.entities.entities.player.SkinParts
 import org.libreblock.data.entities.entities.player.local.Abilities
 import org.libreblock.data.entities.entities.player.local.HealthCondition
 import org.libreblock.data.registries.effects.attributes.AttributeOperations
@@ -70,6 +72,7 @@ class RespawnDataTest {
     private fun PlaySession.old(health: Float = 7.0f, maxHealth: Double = 20.0, modifier: Boolean = true) {
         player.healthCondition = HealthCondition(hp = health)
         player.isSprinting = true
+        player.data[Avatar.SKIN_PARTS_DATA] = SkinParts.RIGHT_SLEEVE.bitmask.toByte()
         player.forceRotate(EntityRotation(30.0f, 10.0f))
         player.physics.velocity.x = 0.1
         player.attributes.getOrCreate(MinecraftAttributes.MAX_HEALTH).base = maxHealth
@@ -83,6 +86,7 @@ class RespawnDataTest {
     private fun PlaySession.assertKept(maxHealth: Double) {
         assertEquals(player.health, 7.0)
         assertTrue(player.isSprinting)
+        assertEquals(player.skinParts, setOf(SkinParts.RIGHT_SLEEVE))
         assertEquals(player.physics.rotation, EntityRotation(30.0f, 10.0f))
         assertEquals(player.physics.velocity.x, 0.1)
         assertEquals(this.maxHealth, maxHealth)
@@ -93,6 +97,7 @@ class RespawnDataTest {
         assertEquals(player.physics.rotation, EntityRotation(-180.0f, 0.0f))
         assertEquals(player.physics.velocity.x, 0.0)
         assertFalse(player.isSprinting)
+        assertTrue(player.skinParts.isEmpty(), "skin layers must start at the metadata default")
         assertEquals(this.maxHealth, maxHealth)
     }
 
