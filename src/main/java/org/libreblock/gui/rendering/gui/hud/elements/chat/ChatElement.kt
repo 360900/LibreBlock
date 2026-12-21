@@ -345,8 +345,10 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         var hovered: TextComponent? = null
         var pointed: TextComponent? = null
         val shift = guiRenderer.isKeyDown(ModifierKeys.SHIFT)
-        fun hover(pieces: List<TextComponent>, bounds: () -> TextLayout.Bounds, textTop: Int) {
-            if (mouse != null) hits(pieces, bounds(), mouse.x, mouse.y - textTop) { if (it.hoverEvent != null) hovered = it; if (ChatLayout.clickable(it, shift)) pointed = it }
+        fun hover(pieces: List<TextComponent>, bounds: () -> TextLayout.Bounds, textTop: Int): Boolean {
+            var hit = false
+            if (mouse != null) hits(pieces, bounds(), mouse.x, mouse.y - textTop) { hit = true; if (it.hoverEvent != null) hovered = it; if (ChatLayout.clickable(it, shift)) pointed = it }
+            return hit
         }
 
         val page = synchronized(log) { (0 until linesPerPage).mapNotNull { index -> log.lines.getOrNull(log.scroll + index)?.let { Pair(index, it) } } }
@@ -370,13 +372,13 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
             val textTop = entryBottom - textOffset
             val textAlpha = ChatLayout.alpha(alpha, textOpacity)
             if (textAlpha > 0) canvas.element(line.content.element, line.content.indent, textTop.toFloat(), textAlpha / 255.0f)
-            hover(line.content.pieces, { lineBounds(line.content) }, textTop)
+            val hit = hover(line.content.pieces, { lineBounds(line.content) }, textTop)
             val tag = line.entry.tag ?: continue
             canvas.fill(-4, entryTop, -2, entryBottom, HudCanvas.alpha(textAlpha, tag.indicator))
             if (mouse == null) continue
+            if (hit) hoveringMessage = true
 
             val textWidth = (line.content.element.size.x / scale + line.content.indent).toInt()
-            if (mouse.x >= 0 && mouse.x < textWidth && mouse.y >= entryTop && mouse.y < entryBottom) hoveringMessage = true
             val iconX = textWidth + 4
             val iconY = textTop - 1
             val inIcon = tag.icon != null && mouse.x >= iconX && mouse.x < iconX + 9 && mouse.y >= iconY && mouse.y < textTop + 9

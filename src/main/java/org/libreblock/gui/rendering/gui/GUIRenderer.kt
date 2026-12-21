@@ -351,19 +351,21 @@ class GUIRenderer(
             }
             popper.draw()
             dragged.draw()
-            hud?.drawSaving()
-            hud?.drawToasts()
             if (overlayPhase != null) hud?.drawDeferredCaptions()
-            menuToasts?.takeIf { hud == null }?.let {
-                it.postPrepare()
-                setup()
-                it.mesh?.draw()
-            }
         }
         overlay?.element?.let {
             it.postPrepare()
             setup()
             it.mesh?.draw()
+        }
+        hud?.drawSaving()
+        if (context.gameLoaded) {
+            hud?.drawToasts()
+            menuToasts?.takeIf { hud == null }?.let {
+                it.postPrepare()
+                setup()
+                it.mesh?.draw()
+            }
         }
         hud?.drawDebug()
         if (overlayPhase == null) hud?.drawDeferredCaptions()

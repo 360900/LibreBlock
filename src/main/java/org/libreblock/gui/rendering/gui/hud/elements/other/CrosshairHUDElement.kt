@@ -21,12 +21,14 @@ import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
 import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.camera.target.targets.EntityTarget
+import org.libreblock.camera.target.targets.GenericTarget
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.config.profile.profiles.gui.hud.HudC
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.data.world.World
 import org.libreblock.gui.rendering.camera.arm.HandFog
 import org.libreblock.gui.rendering.chunk.outline.BlockOutlineRenderer
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -118,7 +120,7 @@ class CrosshairHUDElement(guiRenderer: GUIRenderer) : CustomHUDElement(guiRender
         if (context.camera.view.view !is FirstPersonView) return null
         val crosshair3d = context.debug.isEnabled(DebugEntries.CROSSHAIR_3D)
         val target = session.camera.target.target
-        if (!crosshair3d && player.gamemode == Gamemodes.SPECTATOR && target !is EntityTarget && (target !is BlockTarget || !BlockOutlineRenderer.spectatorInteractable(session.world.getBlockEntity(target.blockPosition), target.state))) return null
+        if (!crosshair3d && player.gamemode == Gamemodes.SPECTATOR && !spectatorVisible(session.world, target)) return null
         if (profile.hud.attackIndicator != HudC.AttackIndicators.CROSSHAIR) return State(Indicator.NONE, 0, crosshair3d)
         val strength = player.attackStrength(0.0f)
         val entity = (target as? EntityTarget)?.entity as? LivingEntity
@@ -188,6 +190,13 @@ class CrosshairHUDElement(guiRenderer: GUIRenderer) : CustomHUDElement(guiRender
         )
 
         private fun argb(color: Int) = RGBAColor((color shr 16) and 0xFF, (color shr 8) and 0xFF, color and 0xFF, color ushr 24)
+
+        /** Whether a spectator sees the crosshair on [target]. */
+        fun spectatorVisible(world: World, target: GenericTarget?) = when (target) {
+            is EntityTarget -> target.entity.providesMenu
+            is BlockTarget -> BlockOutlineRenderer.spectatorInteractable(world.getBlockEntity(target.blockPosition), target.state)
+            else -> false
+        }
 
         /** The view rotation already includes the X/Z flip from world axes to camera space. */
         fun view(rotation: Mat4f, guiScale: Int): Mat4f = MMat4f().apply {

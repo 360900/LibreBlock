@@ -22,6 +22,8 @@ import org.libreblock.protocol.network.session.play.PlaySession
 
 class HopperMinecart(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractMinecartContainer(session, entityType, data, position, rotation) {
 
+    override val providesMenu: Boolean get() = true
+
     override val defaultBlock
         get() = session.registries.block[minecraft("hopper")]?.states?.default
 

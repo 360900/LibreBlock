@@ -27,6 +27,9 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.textures.CodeTexturePart
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.TerrainScreen
+import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.rendering.gui.hud.elements.other.SavingIndicatorElement
+import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntryOptions
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntryStatus
@@ -134,6 +137,53 @@ class HudLoadingTest {
             draws.clear()
             gui.draw()
             assertEquals(draws, listOf(requireNotNull(reload.element.mesh).buffer, requireNotNull(debug.mesh).buffer))
+        } finally {
+            TitleSpec.clock = clock
+            system.onDraw = null
+            gui.hideReload()
+            hud.unload()
+            gui.context.queue.work()
+        }
+    }
+
+    fun `saving indicator and toasts draw over the reload overlay and below the debug overlay`() {
+        val gui = gui(createSession()) { this[DebugEntries.FPS] = DebugEntryStatus.ALWAYS_ON }
+        val hud = gui.hud!!
+        hud.register(SavingIndicatorElement)
+        hud.register(ToastsElement)
+        val saving = hud[SavingIndicatorElement]!!
+        val toasts = hud[ToastsElement]!!
+        val assets = AssetsProgress()
+        gui.context.assetsProgress = assets
+        val draws = mutableListOf<VertexBuffer>()
+        val system = gui.context.system as DummyRenderSystem
+        system.onDraw = { draws += it }
+        val clock = TitleSpec.clock
+        var now = 1000L
+        TitleSpec.clock = { now }
+        fun draw(): List<VertexBuffer> {
+            repeat(20) { saving.layout.indicator.tick(true) }
+            saving.layout.cacheUpToDate = false
+            gui.prepareDrawAsync()
+            draws.clear()
+            gui.draw()
+            return draws.toList()
+        }
+        try {
+            gui.showReload(fadeIn = false, complete = { false })
+            val reload = requireNotNull(gui.overlay)
+            gui.systemToast(TextComponent("toast"), null)
+            gui.context.queue.work()
+            draw()
+            Thread.sleep(100)
+            assertEquals(draw(), listOf(reload.element, saving).map { requireNotNull(it.mesh).buffer })
+            assertEquals(toasts.layout.shown, 1)
+
+            assets.finish()
+            assertTrue(reload.hidesScreen)
+            val drawn = draw()
+            assertNotNull(toasts.mesh)
+            assertEquals(drawn, listOf(reload.element, saving, toasts, hud[DebugHUDElement]!!).map { requireNotNull(it.mesh).buffer })
         } finally {
             TitleSpec.clock = clock
             system.onDraw = null

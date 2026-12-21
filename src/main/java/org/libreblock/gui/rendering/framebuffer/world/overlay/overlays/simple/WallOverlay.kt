@@ -19,6 +19,7 @@ import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.registries.blocks.flags.BlockFlags
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.misc.event.world.LevelEventHandler
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.positions.BlockPosition
@@ -49,7 +50,7 @@ class WallOverlay(context: RenderContext) : SimpleOverlay(context) {
         val box = AABB(near[0], near[1], near[2], maxOf(near[3], Math.nextUp(near[0])), maxOf(near[4], Math.nextUp(near[1])), maxOf(near[5], Math.nextUp(near[2])))
         var found: Pair<BlockPosition, BlockState>? = null
         for (position in HudSpec.nearPlaneBlocks(near)) {
-            val state = session.world[position] ?: continue
+            val state = session.world[position]?.takeIf { it.block.identifier !in LevelEventHandler.INVISIBLE_RENDER } ?: continue
             if (BlockFlags.live(session.world, position, state)?.blocksView(box, position, session.tags, state.block) != true) continue
             found = Pair(position, state)
             break
@@ -61,8 +62,9 @@ class WallOverlay(context: RenderContext) : SimpleOverlay(context) {
         val (position, state) = found
         if (this.blockState == state) return
         random.setSeed(position.hash)
-        texture = state.model?.getParticleTexture(random, position) ?: return
-        this.blockState = state
+        val texture = state.model?.getParticleTexture(random, position)
+        this.blockState = state.takeIf { texture != null }
+        this.texture = texture ?: return
         invalid = true
     }
 

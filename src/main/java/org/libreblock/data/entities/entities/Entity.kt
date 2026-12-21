@@ -132,6 +132,7 @@ abstract class Entity(
 
     open val canSprint: Boolean get() = false
     open val hasCustomInventory: Boolean get() = false
+    open val providesMenu: Boolean get() = false
 
     open fun isCollidableWith(other: Entity?): Boolean = false
 
