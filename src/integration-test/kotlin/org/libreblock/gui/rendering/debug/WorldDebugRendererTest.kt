@@ -29,7 +29,10 @@ import org.libreblock.data.registries.fluid.fluids.LavaFluid
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.data.world.WorldTestUtil.fill
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -138,5 +141,38 @@ class WorldDebugRendererTest {
         assertFalse(WorldDebugRenderer.isWater(lava, water, null))
         assertTrue(WorldDebugRenderer.isWater(lava, water, true))
         assertFalse(WorldDebugRenderer.isWater(water, water, false))
+    }
+
+    fun `light levels cover the blocks within 10 blocks except opaque and unloaded ones`() {
+        val session = createSession(1, light = true)
+        session.registries.parent = CreativeTestUtil.vanilla
+        val center = BlockPosition(8, 64, 8)
+        session.world.fill(center, center, s("glowstone"))
+        session.world[BlockPosition(8, 60, 8)] = s("stone")
+        session.world.light.run()
+        val levels = WorldDebugRenderer.lightLevels(session.world, center).toMap()
+        assertEquals(levels[BlockPosition(9, 64, 8)]!!.block, 14)
+        assertEquals(levels[BlockPosition(8, 64, 18)]!!.block, 5)
+        assertEquals(levels[BlockPosition(9, 64, 8)]!!.sky, 15)
+        assertFalse(BlockPosition(8, 60, 8) in levels)
+        assertFalse(BlockPosition(8, 64, 19) in levels)
+        assertFalse(BlockPosition(16, 72, 8) in levels)
+        assertTrue(WorldDebugRenderer.lightLevels(session.world, BlockPosition(1000, 64, 1000)).isEmpty())
+    }
+
+    fun `light level labels are coloured by level`() {
+        assertEquals(WorldDebugRenderer.lightColor(0), RGBColor(0xFF0000))
+        assertEquals(WorldDebugRenderer.lightColor(15), RGBColor(0x00FF00))
+        assertEquals((0..15).map { WorldDebugRenderer.lightColor(it) }.toSet().size, 16)
+    }
+
+    fun `chunk labels show missing and empty chunks`() {
+        val session = createSession(1)
+        session.registries.parent = CreativeTestUtil.vanilla
+        assertEquals(ServerChunksRenderer.status(null), "Client: 0n/a")
+        val chunk = session.world.chunks[ChunkPosition(0, 0)]!!
+        assertEquals(ServerChunksRenderer.status(chunk), "Client:  E")
+        session.world[BlockPosition(1, 64, 1)] = s("stone")
+        assertEquals(ServerChunksRenderer.status(chunk), "Client: ")
     }
 }

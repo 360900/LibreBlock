@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.gui.hud.elements.other.debug
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.camera.target.targets.EntityTarget
 import org.libreblock.config.key.KeyActions
@@ -171,8 +172,9 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
             DebugEntries.GAME_VERSION -> builder.priority(gameVersion(session))
             DebugEntries.FPS -> builder.priority(DebugFormat.fps(context.renderStats.smoothAvgFPS.toInt(), context.framerateLimit, if (context.window.swapInterval == 0) " (immediate)" else " (fifo)", context.window.refreshRate))
             DebugEntries.TPS -> {
-                builder.fact(DebugGroups.MISCELLANEOUS, "Server", DebugFormat.server(session.serverInfo.brand ?: "", world.ticks.frozen, world.ticks.stepping))
                 val samples = session.debugSamples
+                val ticks = world.ticks
+                builder.fact(DebugGroups.MISCELLANEOUS, "Server", if (singleplayer) DebugFormat.integratedServer(samples.tickTime(), ticks.millisPerTick, ticks.frozen, ticks.stepping) else DebugFormat.server(session.serverInfo.brand ?: "", ticks.frozen, ticks.stepping))
                 builder.fact(DebugGroups.MISCELLANEOUS, "Packets", DebugFormat.packets(samples.sentAverage, samples.receivedAverage))
             }
 
@@ -197,6 +199,7 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
                 builder.fact(DebugGroups.SYSTEM_SPECS, "CPU", SystemInformation.PROCESSOR_TEXT)
                 builder.fact(DebugGroups.SYSTEM_SPECS, "Display", display)
                 builder.fact(DebugGroups.SYSTEM_SPECS, "Window", window)
+                DebugFormat.dxgi(PlatformInfo.OS)?.let { builder.fact(DebugGroups.SYSTEM_SPECS, "DXGI", it) }
                 builder.line(DebugGroups.SYSTEM_SPECS, context.system.gpuType)
                 builder.line(DebugGroups.SYSTEM_SPECS, "OpenGL ${context.system.version.lineSequence().first()}")
             }
@@ -416,9 +419,10 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
         fun visibleColumns(sections: List<SectionPosition>) = sections.mapTo(HashSet()) { it.chunkPosition }
 
         fun chunkSectionCellColor(chunk: Chunk?, compiled: Boolean, queued: Boolean): Int {
-            val empty = chunk == null || chunk.sections.sections.all { it == null || it.blocks.isEmpty }
-            return DebugFormat.chunkSectionCellColor(compiled, queued, empty, chunk?.light?.enabled ?: true)
+            return DebugFormat.chunkSectionCellColor(compiled, queued, chunk == null || isEmpty(chunk), chunk?.light?.enabled ?: true)
         }
+
+        fun isEmpty(chunk: Chunk) = chunk.sections.sections.all { it == null || it.blocks.isEmpty }
 
         /** ui/debug-overlay 12: the storage slots holding a chunk and the slot count (other/gaps-11 statements 18 to 20). */
         fun clientChunks(chunks: ChunkManager) = "${chunks.held} loaded (${chunks.capacity} max)"

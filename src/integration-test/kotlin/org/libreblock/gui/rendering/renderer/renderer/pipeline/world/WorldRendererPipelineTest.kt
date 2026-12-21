@@ -65,6 +65,7 @@ import org.libreblock.gui.rendering.chunk.outline.BlockOutlineRenderer
 import org.libreblock.gui.rendering.chunk.transients.TransientBlockRenderer
 import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
 import org.libreblock.gui.rendering.debug.GizmoMesh
+import org.libreblock.gui.rendering.debug.ServerChunksRenderer
 import org.libreblock.gui.rendering.debug.WorldDebugRenderer
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
@@ -133,6 +134,8 @@ import org.libreblock.gui.rendering.util.mesh.integrated.PositionOnlyMeshStruct
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.singleplayer.SingleplayerManager
+import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.test.IT
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
@@ -1031,6 +1034,55 @@ class WorldRendererPipelineTest {
             assertFalse(RGBAColor(0, 255, 0, 38).rgba in colors)
             assertTrue(RGBAColor(255, 0, 0, 96).rgba in colors)
         }
+        scene.manager.unload()
+    }
+
+    /** Every block near the camera carries its light level, coloured by level. */
+    fun `light level labels draw coloured digits`() {
+        for (entry in listOf("visualize_block_light_levels", "visualize_sky_light_levels")) {
+            val water = WaterScene(arrayOf(minecraft(entry))) {}
+            val scene = water.scene
+            val session = scene.context.session!!
+            val levels = WorldDebugRenderer.lightLevels(session.world, session.camera.entity.physics.positionInfo.position).map { if ("sky" in entry) it.second.sky else it.second.block }
+            for (oit in listOf(false, true)) {
+                scene.frame(oit, prepare = true)
+                assertTrue(scene.labels.isNotEmpty())
+                assertEquals(scene.labels.map { it.tint }, levels.map { WorldDebugRenderer.lightColor(it) })
+                assertTrue(scene.labels.all { it.shared && it.depth == DepthFunctions.GREATER_OR_EQUAL })
+            }
+            scene.context.debug[minecraft(entry)] = DebugEntryStatus.NEVER
+            scene.frame(false, prepare = true)
+            assertEquals(scene.labels, emptyList<LabelDraw>())
+            scene.manager.unload()
+        }
+    }
+
+    /** 25 x 25 white always-on-top chunk labels at 0.85 times the camera height, only on a hosted world. */
+    fun `chunk labels draw on a hosted world only`() {
+        lateinit var renderer: ServerChunksRenderer
+        val scene = gizmoScene(minecraft("visualize_chunks_on_server"), extra = { scene, _ ->
+            renderer = scene.manager.register(ServerChunksRenderer(scene.context))
+            renderer.registerLayers()
+            (scene.context.font.missingGlyph as TextureGlyph).texture.renderData = DummyTextureRenderData
+        }) { ChunkBorderRenderer(it.session!!, it) }
+        val context = scene.context
+        val session = context.session!!
+        renderer.prePrepareDraw()
+        scene.frame(false)
+        assertEquals(scene.topTexts, emptyList<TopTextDraw>())
+
+        SingleplayerSessions.attach(session, SingleplayerManager::class.java.allocate())
+        (context.camera.view.view as FirstPersonView).eyePosition = Vec3d(0.0, 100.0, 0.0)
+        renderer.prePrepareDraw()
+        scene.frame(false)
+        assertEquals(scene.topTexts, List(625) { TopTextDraw(shared = true, fogged = 0) })
+        val shader = context.shaders.billboardTextShader
+        assertEquals(shader.tint, ChatColors.WHITE.rgb())
+        val width = ChatComponentRenderer.render3d(context, BillboardTextFeature.PROPERTIES, BillboardTextFeature.MAX_SIZE, BillboardTextMeshBuilder(context), ChatComponent.of("Client: 0n/a"), null).size.x
+        val chunk = session.camera.entity.physics.positionInfo.position.chunkPosition
+        val last = Vec3d((chunk.x + 12) * 16 + 8.0, 85.0, (chunk.z + 12) * 16 + 8.0)
+        assertEquals(shader.matrix, GameTestHighlightRenderer.textMatrix(Vec3f(last - context.camera.offset.offset), context.camera.view.view.rotation, width, 2.4f))
+        SingleplayerSessions.detach(session)
         scene.manager.unload()
     }
 

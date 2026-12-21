@@ -23,6 +23,7 @@ import org.libreblock.gui.rendering.chunk.markers.GameTestHighlightRenderer
 import org.libreblock.gui.rendering.chunk.markers.StructureDebugRenderer
 import org.libreblock.gui.rendering.chunk.outline.BlockOutlineRenderer
 import org.libreblock.gui.rendering.chunk.transients.TransientBlockRenderer
+import org.libreblock.gui.rendering.debug.ServerChunksRenderer
 import org.libreblock.gui.rendering.debug.WorldDebugRenderer
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -53,6 +54,7 @@ object DefaultRenderer {
         WeatherRenderer,
         ChunkBorderRenderer,
         WorldDebugRenderer,
+        ServerChunksRenderer,
         StructureDebugRenderer,
         BlockEntityGizmoRenderer,
         WorldBorderRenderer,

@@ -94,8 +94,11 @@ class DebugChartsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layou
         context.profilerPieActive = active
     }
 
+    /** Whether the tick chart or the tick time of a hosted world's server entry shows; an always on entry shows without the overlay. */
+    private val tickTimeShown get() = (overlayShown && toggles.fps) || (SingleplayerSessions.manager(session) != null && context.debug.isEnabled(DebugEntries.TPS))
+
     override fun tick() {
-        session.requestDebugSubscription(DebugSubscriber.TICK_TIME, overlayShown && toggles.fps)
+        session.requestDebugSubscription(DebugSubscriber.TICK_TIME, tickTimeShown)
         if (overlayShown && toggles.network) session.connection.send(PingC2SP(DebugSamples.millis()))
     }
 

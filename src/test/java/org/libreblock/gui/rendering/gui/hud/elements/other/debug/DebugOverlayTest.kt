@@ -15,6 +15,7 @@
 package org.libreblock.gui.rendering.gui.hud.elements.other.debug
 
 import de.bixilon.kmath.vec.vec2.i.Vec2i
+import de.bixilon.kutil.os.OSTypes
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.libreblock.config.profile.profiles.rendering.textures.TextureFiltering
@@ -316,6 +317,9 @@ class DebugOverlayTest {
         assertEquals("\"vanilla\"", DebugFormat.server("vanilla", frozen = false, stepping = false))
         assertEquals("\"vanilla\" (frozen)", DebugFormat.server("vanilla", frozen = true, stepping = false))
         assertEquals("\"vanilla\" (frozen - stepping)", DebugFormat.server("vanilla", frozen = true, stepping = true))
+        assertEquals("Integrated @ 3.3/50.0 ms", DebugFormat.integratedServer(3.25f, 50.0f, frozen = false, stepping = false))
+        assertEquals("Integrated @ -/25.0 ms (frozen)", DebugFormat.integratedServer(null, 25.0f, frozen = true, stepping = false))
+        assertEquals("Integrated @ 1.0/50.0 ms (frozen - stepping)", DebugFormat.integratedServer(1.0f, 50.0f, frozen = true, stepping = true))
         val positions = listOf(BlockPosition(1, 64, 1), BlockPosition(15, 79, 15), BlockPosition(16, 64, 0), BlockPosition(0, 80, 0))
         assertEquals("4 in 3 sections (25 ticking chunks)", DebugHUDElement.clientEntities(positions, 25))
         assertEquals(setOf(ChunkPosition(1, 2), ChunkPosition(-1, 0)), DebugHUDElement.visibleColumns(listOf(SectionPosition(1, 0, 2), SectionPosition(1, 5, 2), SectionPosition(-1, -4, 0))))
@@ -461,6 +465,12 @@ class DebugOverlayTest {
     fun `help lines name the bound keys`() {
         val lines = HudSpec.debugHelpLines("F3", HudSpec.ChartToggles(), integratedServer = false, localServer = false, lightmap = false, keys = listOf("Q", "W", "E", "R", "Y"))
         assertEquals(listOf("Debug charts: [F3+Q] Profiler hidden; [F3+W] fps hidden;", "[F3+E] Bandwidth + Ping hidden; [F3+R] Lightmap hidden", "To edit: press [F3+Y]"), lines)
+    }
+
+    @Test
+    fun `system specs show the DXGI state on Windows only`() {
+        assertEquals("Off", DebugFormat.dxgi(OSTypes.WINDOWS))
+        for (os in OSTypes.entries - OSTypes.WINDOWS) assertNull(DebugFormat.dxgi(os))
     }
 
     @Test

@@ -136,12 +136,12 @@ class GameTestHighlightRenderer(override val context: RenderContext) : WorldRend
         private val TRANSLUCENT = RenderSettings(faceCulling = false, depthMask = false, blending = true, sourceRGB = BlendingFunctions.SOURCE_ALPHA, destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, sourceAlpha = BlendingFunctions.ONE, destinationAlpha = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA)
         internal val TEXT = TRANSLUCENT.copy(depth = DepthFunctions.ALWAYS)
 
-        /** Always on top marker text of [width] centered at the camera relative [position], facing the camera with [rotation], scaled 0.16. */
-        fun textMatrix(position: Vec3f, rotation: EntityRotation, width: Float) = MMat4f().apply {
+        /** Always on top marker text of [width] centered at the camera relative [position], facing the camera with [rotation]. */
+        fun textMatrix(position: Vec3f, rotation: EntityRotation, width: Float, scale: Float = GameTestHighlights.TEXT_SCALE) = MMat4f().apply {
             translateAssign(position)
             rotateYAssign((EntityRotation.HALF_CIRCLE_DEGREE - rotation.yaw).rad)
             rotateXAssign((180.0f - rotation.pitch).rad)
-            scaleAssign(GameTestHighlights.TEXT_SCALE / 16.0f / BillboardTextMeshBuilder.SCALE)
+            scaleAssign(scale / 16.0f / BillboardTextMeshBuilder.SCALE)
             translateXAssign(width / -2.0f * BillboardTextMeshBuilder.SCALE)
         }.unsafe
 

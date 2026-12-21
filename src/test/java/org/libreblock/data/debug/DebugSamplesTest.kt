@@ -15,6 +15,7 @@ package org.libreblock.data.debug
 
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class DebugSamplesTest {
 
@@ -23,6 +24,18 @@ class DebugSamplesTest {
         val samples = DebugSamples()
         samples.pong(1000L, now = 1250L)
         assertEquals(listOf(250L), samples.ping.toList())
+    }
+
+    @Test
+    fun `tick time averages the work of the last ticks without idle`() {
+        val samples = DebugSamples()
+        assertNull(samples.tickTime())
+        samples.ticks += longArrayOf(900_000_000L, 0L, 0L, 0L)
+        repeat(DebugSamples.TICK_TIME_WINDOW / 2) {
+            samples.ticks += longArrayOf(50_000_000L, 1L, 1L, 48_000_000L)
+            samples.ticks += longArrayOf(50_000_000L, 1L, 1L, 46_000_000L)
+        }
+        assertEquals(3.0f, samples.tickTime())
     }
 
     @Test

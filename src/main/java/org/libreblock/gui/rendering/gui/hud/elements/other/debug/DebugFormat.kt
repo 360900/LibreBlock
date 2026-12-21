@@ -15,6 +15,7 @@
 package org.libreblock.gui.rendering.gui.hud.elements.other.debug
 
 import de.bixilon.kmath.vec.vec2.i.Vec2i
+import de.bixilon.kutil.os.OSTypes
 import org.libreblock.config.profile.profiles.rendering.textures.TextureFiltering
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -75,7 +76,12 @@ object DebugFormat {
 
     fun light(sky: Int, block: Int) = "${maxOf(sky, block)} ($sky sky, $block block)"
 
-    fun server(brand: String, frozen: Boolean, stepping: Boolean) = "\"$brand\"" + when {
+    /** [tickTime] is the average tick work in ms, null without current tick samples. */
+    fun integratedServer(tickTime: Float?, target: Float, frozen: Boolean, stepping: Boolean) = "Integrated @ ${tickTime?.let { format("%.1f", it) } ?: "-"}/${format("%.1f", target)} ms" + runStatus(frozen, stepping)
+
+    fun server(brand: String, frozen: Boolean, stepping: Boolean) = "\"$brand\"" + runStatus(frozen, stepping)
+
+    private fun runStatus(frozen: Boolean, stepping: Boolean) = when {
         frozen && stepping -> " (frozen - stepping)"
         frozen -> " (frozen)"
         else -> ""
@@ -83,6 +89,9 @@ object DebugFormat {
 
     /** The display line (framebuffer pixels and graphics vendor) and the window line (screen coordinates and pixel density). */
     fun displaySizes(framebuffer: Vec2i, window: Vec2i, density: Float, vendor: String) = Pair("${framebuffer.x}x${framebuffer.y} ($vendor)", "${window.x}x${window.y} (${format("%.2f", density)}x pixel density)")
+
+    /** Whether the window presents through DXGI, null on systems without it. */
+    fun dxgi(os: OSTypes) = if (os == OSTypes.WINDOWS) "Off" else null
 
     fun packets(sent: Float, received: Float) = format("%.0f tx, %.0f rx", sent, received)
 

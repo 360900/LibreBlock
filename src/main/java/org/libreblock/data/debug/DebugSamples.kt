@@ -51,6 +51,12 @@ class DebugSamples {
         ping += now - payload
     }
 
+    /** The average work of the last [TICK_TIME_WINDOW] server ticks in ms, their idle time left out. */
+    fun tickTime(): Float? {
+        val samples = ticks.toList().takeLast(TICK_TIME_WINDOW).ifEmpty { return null }
+        return (samples.sumOf { it.getOrElse(0) { 0L } - it.getOrElse(3) { 0L } } / 1_000_000.0 / samples.size).toFloat()
+    }
+
     fun disconnect() {
         ticks.clear()
         ping.clear()
@@ -112,6 +118,7 @@ class DebugSamples {
         const val SIZE = 240
         const val TICK_TIME = 0
         const val TICK_TIME_LENGTH = 4
+        const val TICK_TIME_WINDOW = 100
 
         fun millis() = System.nanoTime() / 1_000_000L
     }
