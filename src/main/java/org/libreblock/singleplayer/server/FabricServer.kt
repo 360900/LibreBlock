@@ -81,7 +81,7 @@ class FabricServer(
         ServerFiles.cleanup(directory)
         ServerFiles.eula(directory)
         ServerFiles.properties(directory, config.properties())
-        if (!config.keepOperators) ServerFiles.operators(directory, config.player, config.allowCommands, config.playerId ?: ResolvableProfile.offline(config.player))
+        ServerFiles.operators(directory, config.player, config.allowCommands, config.playerId ?: ResolvableProfile.offline(config.player))
         ServerFiles.mods(directory, runtime.mods)
         val libraries = directory.resolve(RuntimeInstaller.LIBRARIES)
         ServerFiles.linkTree(runtime.unpacked.resolve(RuntimeInstaller.LIBRARIES), libraries)

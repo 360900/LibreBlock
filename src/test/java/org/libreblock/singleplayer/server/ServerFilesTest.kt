@@ -74,10 +74,11 @@ class ServerFilesTest {
         assertEquals("survival", values["gamemode"])
         assertEquals("normal", values["difficulty"])
         assertEquals("My World", values["motd"])
-        assertEquals(listOf("--nogui", "--world", "world"), config.arguments())
-        assertEquals(listOf("--nogui", "--world", "world", "--safeMode"), config.copy(safeMode = true).arguments())
-        assertEquals(listOf("--nogui", "--world", "world", "--bonusChest"), config.copy(creation = config.creation!!.copy(bonusChest = true)).arguments())
-        assertEquals(listOf("--nogui", "--world", "world"), config.copy(creation = null).arguments())
+        assertFalse("enforce-whitelist" in values)
+        assertEquals(listOf("--nogui", "--universe", ".", "--world", "world"), config.arguments())
+        assertEquals(listOf("--nogui", "--universe", ".", "--world", "world", "--safeMode"), config.copy(safeMode = true).arguments())
+        assertEquals(listOf("--nogui", "--universe", ".", "--world", "world", "--bonusChest"), config.copy(creation = config.creation!!.copy(bonusChest = true)).arguments())
+        assertEquals(listOf("--nogui", "--universe", ".", "--world", "world"), config.copy(creation = null).arguments())
     }
 
     @Test
@@ -214,6 +215,26 @@ class ServerFilesTest {
         assertEquals("false", values["pvp"])
         assertEquals("second", values["motd"])
         assertEquals(1, text.lines().count { it.startsWith("server-port=") })
+    }
+
+    @Test
+    fun `keeps the values of keys it does not write`() {
+        Files.writeString(root.resolve(ServerFiles.PROPERTIES), "enforce-whitelist=true\nwhite-list=true\n")
+
+        ServerFiles.properties(root, config().properties())
+        val values = ServerFiles.read(root)
+
+        assertEquals("true", values["enforce-whitelist"])
+        assertEquals("false", values["white-list"])
+    }
+
+    @Test
+    fun `replaces and keeps values continued on the next line`() {
+        Files.writeString(root.resolve(ServerFiles.PROPERTIES), "motd=a\\\n  b=c\nlevel\\-seed=x\\\\\nserver-port=1\\\n   continued\n# comment\\\npvp=false\n")
+
+        ServerFiles.properties(root, mapOf("server-port" to "25601", "level-seed" to "42"))
+
+        assertEquals(mapOf("motd" to "ab=c", "level-seed" to "42", "server-port" to "25601", "pvp" to "false"), ServerFiles.read(root))
     }
 
     @Test

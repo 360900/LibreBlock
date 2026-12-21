@@ -155,9 +155,6 @@ class SingleplayerManager(
     @Volatile
     private var staleDefault: Gamemodes? = null
 
-    /** Publishing restarts keep the operator file as the server left it. */
-    private var restarting = false
-
     @Volatile
     private var stopping = false
 
@@ -202,7 +199,6 @@ class SingleplayerManager(
         this.accessChosen = false
         this.forcedGameMode = false
         this.staleDefault = null
-        this.restarting = false
         this.overridden.clear()
         this.guestsRemoved = null
         this.attached = null
@@ -333,10 +329,9 @@ class SingleplayerManager(
 
     private val hostId get() = playerId ?: ResolvableProfile.offline(player)
 
-    /** `serversettings/game_mode`, the saved value without the API; after `/defaultgamemode` the value it set. */
+    /** `serversettings/game_mode`, stale after `/defaultgamemode` until the next start; the saved value without the API. */
     override val defaultGameMode: Gamemodes
         get() {
-            staleDefault?.let { return it }
             val name = read(Setting.GAME_MODE.getter) { it.takeIf { node -> node.isTextual }?.asText() } ?: world?.gameMode?.lowercase()
             return Gamemodes.VALUES.find { it.name.equals(name, true) } ?: Gamemodes.SURVIVAL
         }
@@ -473,7 +468,7 @@ class SingleplayerManager(
     private fun enforce(only: UUID? = null) {
         if (!forcedGameMode) return
         val levels = operators()?.let(::levels) ?: return
-        val mode = defaultGameMode.name.lowercase()
+        val mode = (staleDefault ?: defaultGameMode).name.lowercase()
         for (online in online() ?: return) {
             val id = online.id ?: continue
             if (only != null && id != only) continue
@@ -554,12 +549,7 @@ class SingleplayerManager(
                 ignoreAll { store.save(it) }
             }
         }
-        restarting = true
-        try {
-            return restart(port, installed)
-        } finally {
-            restarting = false
-        }
+        return restart(port, installed)
     }
 
     private fun restart(port: Int?, installed: InstalledRuntime): Rebind {
@@ -792,7 +782,6 @@ class SingleplayerManager(
             entityRange = ServerConfig.entityRange(runCatching(entityScaling).getOrDefault(1.0)),
             difficulty = if (existing) level?.difficulty else world.difficulty.lowercase(),
             allowCommands = world.allowCommands,
-            keepOperators = restarting,
             creation = if (existing) null else creation(world),
             viewDistance = world.viewDistance.coerceIn(3, 32),
             simulationDistance = world.simulationDistance.coerceIn(3, 32),

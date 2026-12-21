@@ -59,7 +59,7 @@ class FabricLaunchTest {
             listOf(
                 "java", "-Xmx2048M", "-XX:+UnlockDiagnosticVMOptions", "-Dfabric.gameJarPath=.fabric/server/26.4-server.jar",
                 "-cp", "libraries/org/ow2/asm/asm/9.10.1/asm-9.10.1.jar${File.pathSeparator}libraries/b/b.jar",
-                "net.fabricmc.loader.impl.launch.knot.KnotServer", "--nogui", "--world", "world",
+                "net.fabricmc.loader.impl.launch.knot.KnotServer", "--nogui", "--universe", ".", "--world", "world",
             ),
             FabricServer.command(runtime, config, 2048, Path.of("java")),
         )

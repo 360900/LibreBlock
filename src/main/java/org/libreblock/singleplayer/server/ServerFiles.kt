@@ -15,6 +15,7 @@ package org.libreblock.singleplayer.server
 
 import org.libreblock.data.entities.entities.player.properties.ResolvableProfile
 import java.io.IOException
+import java.io.StringReader
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
@@ -39,7 +40,7 @@ object ServerFiles {
     fun properties(directory: Path, values: Map<String, String>) {
         val file = directory.resolve(PROPERTIES)
         val remaining = LinkedHashMap(values)
-        val lines = if (Files.isRegularFile(file)) readText(file).reader().readLines() else emptyList()
+        val lines = if (Files.isRegularFile(file)) entries(readText(file).reader().readLines()) else emptyList()
         val merged = lines.mapNotNull { line ->
             val key = key(line) ?: return@mapNotNull line
             val value = remaining.remove(key)
@@ -142,12 +143,19 @@ object ServerFiles {
         if (Files.getLastModifiedTime(target) != time) Files.setLastModifiedTime(target, time)
     }
 
-    private fun key(line: String): String? {
-        val trimmed = line.trimStart()
-        if (trimmed.isEmpty() || trimmed[0] == '#' || trimmed[0] == '!') return null
-        val end = trimmed.indexOfFirst { it == '=' || it == ':' || it.isWhitespace() }
-        return if (end <= 0) null else trimmed.substring(0, end)
+    /** Joins each line ending in an odd number of backslashes, outside comments, with the next one, as the server reads them. */
+    private fun entries(lines: List<String>): List<String> {
+        val entries = ArrayList<String>()
+        var continued = false
+        for (line in lines) {
+            if (continued) entries[entries.lastIndex] += "\n$line" else entries += line
+            val entry = entries.last().trimStart()
+            continued = !entry.startsWith('#') && !entry.startsWith('!') && entry.takeLastWhile { it == '\\' }.length % 2 == 1
+        }
+        return entries
     }
+
+    private fun key(entry: String): String? = java.util.Properties().apply { load(StringReader(entry)) }.stringPropertyNames().singleOrNull()
 
     fun escape(value: String): String = buildString {
         for ((index, char) in value.withIndex()) {

@@ -26,8 +26,6 @@ data class ServerConfig(
     val gameMode: String? = LevelData.GAME_TYPES[0],
     val difficulty: String? = LevelData.NORMAL,
     val allowCommands: Boolean = false,
-    /** Leave `ops.json` as the server last wrote it instead of writing the host player's entry from [allowCommands]. */
-    val keepOperators: Boolean = false,
     val creation: Creation? = null,
     val viewDistance: Int = 8,
     val simulationDistance: Int = 8,
@@ -71,7 +69,6 @@ data class ServerConfig(
         "max-players" to MAX_PLAYERS.toString(),
         "enforce-secure-profile" to "false",
         "white-list" to "false",
-        "enforce-whitelist" to "false",
         "spawn-protection" to "0",
         "management-server-enabled" to "true",
         "management-server-host" to HOST,
@@ -97,13 +94,14 @@ data class ServerConfig(
         }
     }
 
-    /** Launch options after the main class: no console window, the world folder named separately from its name, the optimize, safe mode and bonus chest options. */
-    fun arguments(): List<String> = listOf("--nogui", "--world", WORLD) + (if (forceUpgrade) listOf("--forceUpgrade") else emptyList()) + (if (eraseCache) listOf("--eraseCache") else emptyList()) + (if (safeMode) listOf("--safeMode") else emptyList()) + (if (creation?.bonusChest == true) listOf("--bonusChest") else emptyList())
+    /** Launch options after the main class: no console window, the saves folder (the working directory) and the world folder named separately from its name, the optimize, safe mode and bonus chest options. */
+    fun arguments(): List<String> = listOf("--nogui", "--universe", UNIVERSE, "--world", WORLD) + (if (forceUpgrade) listOf("--forceUpgrade") else emptyList()) + (if (eraseCache) listOf("--eraseCache") else emptyList()) + (if (safeMode) listOf("--safeMode") else emptyList()) + (if (creation?.bonusChest == true) listOf("--bonusChest") else emptyList())
 
     override fun toString() = "ServerConfig(host=$host, port=$port, managementPort=$managementPort, player=$player, onlineMode=$onlineMode)"
 
     companion object {
         const val HOST = "127.0.0.1"
+        const val UNIVERSE = "."
         const val WORLD = "world"
         const val SECRET_LENGTH = 40
 
