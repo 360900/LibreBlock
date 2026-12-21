@@ -147,4 +147,13 @@ class SignBlockEntityTest {
             assertEquals(entity.front.filtered.map { it.message }, listOf("A", "A", "A", "A"))
         }
     }
+
+    fun `waxed and op features are any numeric tag read as a byte`() {
+        val entity = create("26.4")
+        for ((value, expected) in listOf(2.toByte() to true, (-1).toByte() to true, 256 to false, 0.5 to false, -0.5 to true, 256.0 to true, Double.NaN to false, "true" to false, "x" to false)) {
+            entity.updateNBT(mapOf("is_waxed" to value, "allow_op_features" to value))
+            assertEquals(entity.waxed, expected, "$value")
+            assertEquals(entity.allowOpFeatures, expected, "$value")
+        }
+    }
 }

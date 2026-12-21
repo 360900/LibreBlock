@@ -48,14 +48,27 @@ object BlockEntityNbt {
         return value.toLong()
     }
 
+    fun JsonObject.short(key: String, default: Short): Short {
+        val value = this[key] ?: return default
+        if (value !is Number) return default
+        if (value is Float || value is Double) return value.floorIn(Short.MIN_VALUE.toDouble(), Short.MAX_VALUE.toDouble()).toInt().toShort()
+        return value.toShort()
+    }
+
     fun JsonObject.float(key: String, default: Float): Float = (this[key] as? Number)?.toFloat() ?: default
 
     fun JsonObject.double(key: String, default: Double): Double = (this[key] as? Number)?.toDouble() ?: default
 
     fun JsonObject.boolean(key: String, default: Boolean): Boolean {
         val value = this[key] as? Number ?: return default
-        if (value is Float && value.isNaN() || value is Double && value.isNaN()) return false
+        if (value is Float || value is Double) return value.floorIn(Byte.MIN_VALUE.toDouble(), Byte.MAX_VALUE.toDouble()).toInt() != 0
         return value.toByte().toInt() != 0
+    }
+
+    private fun Number.floorIn(min: Double, max: Double): Double {
+        val value = toDouble()
+        if (value.isNaN()) return 0.0
+        return floor(value).coerceIn(min, max)
     }
 
     fun JsonObject.string(key: String, default: String): String = this[key] as? String ?: default

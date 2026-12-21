@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.json.JsonObject
 import org.libreblock.data.entities.block.BlockEntityNbt.int
 import org.libreblock.data.entities.block.BlockEntityNbt.map
+import org.libreblock.data.entities.block.BlockEntityNbt.short
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.entities.WorldEntities
@@ -57,7 +58,7 @@ class MobSpawnerBlockEntity(session: PlaySession, position: BlockPosition, state
     }
 
     override fun read(nbt: JsonObject) {
-        delay = nbt.int("Delay", 20).toShort().toInt()
+        delay = nbt.short("Delay", 20).toInt()
         minSpawnDelay = nbt.int("MinSpawnDelay", 200)
         maxSpawnDelay = nbt.int("MaxSpawnDelay", 800)
         spawnCount = nbt.int("SpawnCount", 4)

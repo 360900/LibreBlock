@@ -20,6 +20,7 @@ import de.bixilon.kutil.primitive.BooleanUtil.toBoolean
 import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.block.BlockEntityFactory
+import org.libreblock.data.entities.block.BlockEntityNbt.boolean
 import org.libreblock.data.entities.block.BlockEntityNeighbours
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -38,8 +39,8 @@ class SignBlockEntity(session: PlaySession, position: BlockPosition, state: Bloc
     var allowOpFeatures = false
 
     override fun read(nbt: JsonObject) {
-        allowOpFeatures = nbt["allow_op_features"]?.toBoolean() ?: false
-        waxed = nbt["is_waxed"]?.toBoolean() ?: false
+        allowOpFeatures = nbt.boolean("allow_op_features", false)
+        waxed = nbt.boolean("is_waxed", false)
         val front = nbt["front_text"]?.toJsonObject()
         val back = nbt["back_text"]?.toJsonObject()
         if (front == null && back == null && session.version < ProtocolVersions.V_26_4) {

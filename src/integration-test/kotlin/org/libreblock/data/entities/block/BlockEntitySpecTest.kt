@@ -474,6 +474,14 @@ class BlockEntitySpecTest {
         assertEquals(trial.requiredPlayerRange, 20)
     }
 
+    fun `spawner delay saturates float tags to 16 bits`() {
+        val spawner = MobSpawnerBlockEntity(session(), BlockPosition(3, 64, 3), state("spawner"))
+        for ((value, expected) in listOf(40000.0 to 32767, -40000.5f to -32768, 19.9 to 19, Double.NaN to 0, 40000 to -25536, "5" to 20)) {
+            spawner.load(mapOf("Delay" to value))
+            assertEquals(spawner.delay, expected, "$value")
+        }
+    }
+
     fun `spawn data without entity is invalid and keeps the old data`() {
         val session = session()
         val spawner = MobSpawnerBlockEntity(session, BlockPosition(3, 64, 3), state("spawner"))
