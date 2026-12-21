@@ -62,7 +62,8 @@ class PlayerSounds(val player: LocalPlayerEntity) {
     fun underwater(underwater: Boolean) {
         if (spectator) return
         val position = player.physics.position
-        world.audio?.playLevel(if (underwater) ENTER else EXIT, position, SoundCategories.AMBIENT, 1.0f, 1.0f, seed = world.random.nextLong())
+        val seed = world.random.nextLong()
+        world.audio?.playLevel(if (underwater) ENTER else EXIT, position, SoundCategories.AMBIENT, 1.0f, 1.0f, seed = seed)
         if (underwater) world.audio?.play(UnderwaterLoopSound(player, this))
     }
 
@@ -85,7 +86,8 @@ class PlayerSounds(val player: LocalPlayerEntity) {
         val dimension = world.dimension
         val found = findBubbleColumn(aabb, dimension.minY, dimension.maxY) { x, y, z -> world[BlockPosition(x, y, z)]?.takeIf { it.block is BubbleColumnBlock } }
         if (found != null && !inBubbleColumn && !firstBubbleTick && !spectator) {
-            world.audio?.playLevel(if (found.hasDrag()) WHIRLPOOL else UPWARDS, player.physics.position, SoundCategories.PLAYER, 1.0f, 1.0f, seed = world.random.nextLong())
+            val seed = world.random.nextLong()
+            world.audio?.playLevel(if (found.hasDrag()) WHIRLPOOL else UPWARDS, player.physics.position, SoundCategories.PLAYER, 1.0f, 1.0f, seed = seed)
         }
         inBubbleColumn = found != null
         firstBubbleTick = false

@@ -19,7 +19,7 @@ import java.util.*
 /** A sound event: its subtitle and weighted elements in definition order (sound/engine 1.2, 1.5 and 2.1). */
 class SoundType(
     val identifier: ResourceLocation,
-    val subtitle: ResourceLocation?,
+    val subtitle: String?,
     val sounds: MutableList<Sound> = mutableListOf(),
 ) {
 

@@ -14,12 +14,16 @@
 package org.libreblock.gui.rendering.gui.hud.elements.other
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.advancements.AdvancementFrames
+import org.libreblock.data.SoundCategories
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.data.world.audio.AbstractAudioPlayer
 import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.gui.elements.items.RawItemElement
 import org.libreblock.gui.rendering.gui.gui.screen.ScreenCanvas
@@ -52,6 +56,24 @@ class ToastsElementTest {
         assertEquals(toasts.shown, 1)
         toasts.update(START + 2 * ToastSpec.SLIDE_MS + SHOWN + 1)
         assertEquals(toasts.shown, 0)
+    }
+
+    fun `toast sounds play at full volume`() {
+        val session = createSession()
+        val volumes = mutableListOf<Pair<ResourceLocation, Float>>()
+        session.world.audio = object : AbstractAudioPlayer {
+            override fun play(sound: ResourceLocation, position: Vec3d?, volume: Float, pitch: Float, category: SoundCategories, seed: Long?) {
+                volumes += sound to volume
+            }
+
+            override fun stopAll() = Unit
+            override fun stop(sound: ResourceLocation) = Unit
+        }
+        val toasts = ToastsElement(GuiRenderTestUtil.create(session))
+        toasts.toast()
+        toasts.update(START)
+        toasts.update(START + 1)
+        assertEquals(volumes, listOf(minecraft("ui.toast.in") to 1.0f))
     }
 
     fun `the queue fills the slots finished toasts free`() {

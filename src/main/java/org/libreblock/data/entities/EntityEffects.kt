@@ -60,7 +60,8 @@ object EntityEffects {
 
     /** A sound played locally at [position] regardless of the entity (entity/client-entities 50); its seed comes from the level source (entity/combat-visuals). */
     fun Entity.localSound(id: ResourceLocation, position: Vec3d, volume: Float, pitch: Float, category: SoundCategories = soundSource) {
-        session.world.audio?.playLevel(id, position, category, volume, pitch, seed = session.world.random.nextLong())
+        val seed = session.world.random.nextLong()
+        session.world.audio?.playLevel(id, position, category, volume, pitch, seed = seed)
     }
 
     /** A sound event of an item component: a registry id or an inline event. */
@@ -99,7 +100,8 @@ object EntityEffects {
 
     /** A sound following the entity. */
     fun Entity.followingSound(id: ResourceLocation, volume: Float, pitch: Float, category: SoundCategories = soundSource, checkSilent: Boolean = true) {
-        session.world.audio?.play(EntityFollowingSound(id, category, volume, pitch, this, Random(session.world.random.nextLong()), checkSilent))
+        val seed = session.world.random.nextLong()
+        session.world.audio?.play(EntityFollowingSound(id, category, volume, pitch, this, Random(seed), checkSilent))
     }
 
     /** Unit view vector for a pitch and yaw in degrees (physics/vehicles 8a). */

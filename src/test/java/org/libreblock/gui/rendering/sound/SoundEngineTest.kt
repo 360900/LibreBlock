@@ -209,6 +209,22 @@ class SoundEngineTest {
     }
 
     @Test
+    fun `a stopped preview delays the next category's until it is no longer active`() {
+        definitions.add("minecraft", mapOf("entity.zombie.ambient" to mapOf("sounds" to listOf("z")), "entity.cow.ambient" to mapOf("sounds" to listOf("c")))) { true }
+        engine.updateVolume(SoundCategories.HOSTILE, level = false)
+        val voice = voice()
+        engine.updateVolume(SoundCategories.NEUTRAL, level = false)
+        assertTrue(voice.stopped)
+        assertEquals(1, backend.voices.size)
+        repeat(19) { engine.tick(false) }
+        engine.updateVolume(SoundCategories.NEUTRAL, level = false)
+        assertEquals(1, backend.voices.size)
+        engine.tick(false)
+        engine.updateVolume(SoundCategories.NEUTRAL, level = false)
+        assertEquals(minecraft("entity.cow.ambient"), voice().sound!!.event)
+    }
+
+    @Test
     fun `unknown sound makes no caption`() {
         assertEquals(StartResult.NOT_STARTED, engine.play(positioned(minecraft("unknown"))))
         assertTrue(captions.captions.isEmpty())

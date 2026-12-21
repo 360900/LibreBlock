@@ -60,7 +60,7 @@ class SoundManagerTest {
     fun `lower pack variants come first and keep the lower subtitle`() {
         val manager = manager(mapOf("e" to event("low", subtitle = "low.subtitle")), mapOf("e" to event("high", subtitle = "high.subtitle")))
         assertEquals(listOf("low", "high"), paths(manager))
-        assertEquals(ResourceLocation.of("low.subtitle"), manager.subtitle(e))
+        assertEquals("low.subtitle", manager.subtitle(e))
     }
 
     @Test
@@ -68,6 +68,12 @@ class SoundManagerTest {
         val manager = manager(mapOf("e" to event("low", subtitle = "low.subtitle")), mapOf("e" to event("high", replace = true)))
         assertEquals(listOf("high"), paths(manager))
         assertNull(manager.subtitle(e))
+    }
+
+    @Test
+    fun `subtitles are plain translation keys`() {
+        val manager = manager(mapOf("e" to event("a", subtitle = "Mod:sub"), "f" to event("a", subtitle = ":x"), "g" to event("a", subtitle = "minecraft:y")))
+        assertEquals(listOf("Mod:sub", ":x", "minecraft:y"), listOf("e", "f", "g").map { manager.subtitle(minecraft(it)).toString() })
     }
 
     @Test

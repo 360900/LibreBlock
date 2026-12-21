@@ -16,6 +16,8 @@ package org.libreblock.data.world.audio
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.entities.EntityEffects.followingSound
+import org.libreblock.data.entities.EntityEffects.localSound
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -90,6 +92,26 @@ class PlayerSoundsTest {
         player.sounds.tick()
         assertEquals(random.draws, listOf("float", "long", "double", "int", "int", "int"))
         assertEquals(audio.played, listOf(PlayerSounds.UPWARDS))
+    }
+
+    fun `local sounds draw their seed without an audio player`() {
+        val (session, random, _) = session()
+        session.world.audio = null
+        val player = session.player
+        player.sounds.tick()
+        column(session, BlockPosition(0, 64, 0), false)
+        random.draws.clear()
+        player.sounds.tick()
+        assertEquals(random.draws, listOf("long", "double", "int", "int", "int"))
+        for (sound in listOf<() -> Unit>(
+            { player.sounds.underwater(true) },
+            { player.localSound(PlayerSounds.ENTER, Vec3d.EMPTY, 1.0f, 1.0f) },
+            { player.followingSound(PlayerSounds.ENTER, 1.0f, 1.0f) },
+        )) {
+            random.draws.clear()
+            sound()
+            assertEquals(random.draws, listOf("long"))
+        }
     }
 
     fun `no bubble sound on the first handler tick`() {

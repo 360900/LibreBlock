@@ -299,7 +299,8 @@ class UseHandler(
         val hand = entity.usingHand ?: return
         val stack = entity.equipment[if (hand == Hands.MAIN) EquipmentSlots.MAIN_HAND else EquipmentSlots.OFF_HAND] ?: return
         val sound = EntityEffects.soundId(session, InteractionComponents.map(stack, InteractionComponents.KINETIC_WEAPON)?.get("hit_sound")) ?: return
-        session.world.audio?.play(EntityFollowingSound(sound, entity.soundSource, 1.0f, 1.0f, entity, Random(session.world.random.nextLong())))
+        val seed = session.world.random.nextLong()
+        session.world.audio?.play(EntityFollowingSound(sound, entity.soundSource, 1.0f, 1.0f, entity, Random(seed)))
     }
 
     /** A local-player sound at [position] in the player's sound category (item/client-behavior statement 1). */

@@ -24,6 +24,7 @@ import org.libreblock.config.options.OptionsSpec
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.builtin.BuiltinRegistries
 import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.world.audio.AbstractAudioPlayer
@@ -63,7 +64,7 @@ class AudioPlayer(
     override fun knownSounds() = definitions.sounds.keys
     val captions = SoundCaptions<ChatComponent>()
     val backend = OpenALBackend({ assets }, queue, { profile.directional }, { profile.device.ifEmpty { null } })
-    val engine = SoundEngine(definitions, backend, profile.volume::get, captions, { environment.profiles.gui.hud.subtitles }, enabled = { profile.enabled }, events = { BuiltinRegistries["sound_event"].entries }, translate = { (session?.language ?: IntegratedLanguage.LANGUAGE).forceTranslate(it) })
+    val engine = SoundEngine(definitions, backend, profile.volume::get, captions, { environment.profiles.gui.hud.subtitles }, enabled = { profile.enabled }, events = { BuiltinRegistries["sound_event"].entries }, translate = { (session?.language ?: IntegratedLanguage.LANGUAGE).forceTranslate(minecraft(it)) })
     val music: MusicManager = MusicManager({ this }, ::situational, ::targetVolume, frequency = profile.musicFrequency)
     var initialized = false
         private set

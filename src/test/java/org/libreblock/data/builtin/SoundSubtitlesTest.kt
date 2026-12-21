@@ -94,7 +94,7 @@ class SoundSubtitlesTest {
             add("minecraft", events.associateWith { mapOf("subtitle" to SoundSubtitles[it], "sounds" to listOf("a")) }) { true }
         }
         val captions = SoundCaptions<ChatComponent>()
-        val engine = SoundEngine(definitions, FakeSoundBackend(), { 1.0f }, captions, { true }, translate = { IntegratedLanguage.LANGUAGE.forceTranslate(it) })
+        val engine = SoundEngine(definitions, FakeSoundBackend(), { 1.0f }, captions, { true }, translate = { IntegratedLanguage.LANGUAGE.forceTranslate(minecraft(it)) })
         for ((index, event) in events.withIndex()) {
             engine.play(SoundInstance.positioned(minecraft(event), SoundCategories.BLOCK, 1.0f, 1.0f, Random(0), Vec3d((index + 1).toDouble(), 0.0, 0.0)))
         }
@@ -110,8 +110,8 @@ class SoundSubtitlesTest {
             "music.game" to mapOf("replace" to true, "sounds" to listOf("libreblock:sounds/c.ogg")),
         )
         val manager = SoundManager().apply { add("minecraft", SoundSubtitles.fill(file)) { true } }
-        assertEquals("subtitles.block.door.toggle", manager.subtitle(minecraft("block.wooden_door.open"))?.path)
-        assertEquals("custom.key", manager.subtitle(minecraft("block.iron_door.close"))?.path)
+        assertEquals("subtitles.block.door.toggle", manager.subtitle(minecraft("block.wooden_door.open")))
+        assertEquals("custom.key", manager.subtitle(minecraft("block.iron_door.close")))
         assertNull(manager.subtitle(minecraft("music.game")))
     }
 }

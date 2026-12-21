@@ -45,7 +45,7 @@ class SoundEngine(
     private val enabled: () -> Boolean = { true },
     private val events: () -> List<ResourceLocation> = { emptyList() },
     private val warn: (String) -> Unit = { Log.log(LogMessageType.AUDIO, LogLevels.WARN, it) },
-    private val translate: (ResourceLocation) -> ChatComponent = { TextComponent(it.path) },
+    private val translate: (String) -> ChatComponent = { TextComponent(it) },
 ) {
     private class Channel(val variant: ResolvedSound, val voice: SoundVoice, val removeAt: Int)
 
@@ -247,11 +247,8 @@ class SoundEngine(
     /** Volume slider preview with no level loaded (sound/engine 12.6). */
     private fun preview(category: SoundCategories, value: Float) {
         val previous = preview
-        if (previous != null && previous.category != category) {
-            stop(previous)
-            preview = null
-        }
-        if (preview?.let { it in active } == true) return
+        if (previous != null && previous.category != category) stop(previous)
+        if (previous in active) return
         val sound = PREVIEW[category] ?: return
         preview = SoundInstance.preview(sound, category, value).also { play(it) }
     }

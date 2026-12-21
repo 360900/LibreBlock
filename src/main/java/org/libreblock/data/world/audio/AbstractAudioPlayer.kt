@@ -52,7 +52,8 @@ interface AbstractAudioPlayer {
         seed: Long? = null,
     ) = play(sound, position, volume, pitch, category, seed)
 
-    fun play2D(sound: ResourceLocation, volume: Float = 1.0f, pitch: Float = 1.0f) {
+    /** An interface sound. */
+    fun play2D(sound: ResourceLocation, volume: Float = 0.25f, pitch: Float = 1.0f) {
         play(sound, null as Vec3d?, volume, pitch, SoundCategories.UI)
     }
 

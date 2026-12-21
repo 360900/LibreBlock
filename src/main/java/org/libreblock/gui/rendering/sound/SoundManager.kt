@@ -70,7 +70,7 @@ class SoundManager {
             val identifier = ResourceLocation(namespace, entry.key)
             var type = sounds[identifier]
             if (type == null || entry.replace) {
-                type = SoundType(identifier, entry.subtitle?.let { ResourceLocation.of(it) })
+                type = SoundType(identifier, entry.subtitle)
                 sounds[identifier] = type
             }
             for (sound in entry.sounds) {

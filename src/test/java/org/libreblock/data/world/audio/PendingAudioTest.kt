@@ -80,4 +80,21 @@ class PendingAudioTest {
         pending.attach(player)
         assertEquals(listOf("b", "c"), player.played)
     }
+
+    @Test
+    fun `interface sounds without a volume are quiet`() {
+        var played: Float? = null
+        val player = object : AbstractAudioPlayer {
+            override fun play(sound: ResourceLocation, position: Vec3d?, volume: Float, pitch: Float, category: SoundCategories, seed: Long?) {
+                played = volume
+            }
+
+            override fun stopAll() = Unit
+            override fun stop(sound: ResourceLocation) = Unit
+        }
+        player.play2D(minecraft("ui.button.click"))
+        assertEquals(0.25f, played)
+        player.play2D(minecraft("ui.toast.in"), 1.0f)
+        assertEquals(1.0f, played)
+    }
 }
