@@ -14,6 +14,8 @@
 package org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
+import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
 import de.bixilon.kutil.os.OSTypes
 import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.client.resourcepack.PackService
@@ -48,6 +50,7 @@ import org.libreblock.singleplayer.WorldRecreation
 import org.libreblock.singleplayer.WorldStore
 import org.libreblock.singleplayer.creation.CreationPacks
 import org.libreblock.singleplayer.creation.CreationFiles
+import org.libreblock.singleplayer.creation.FlatSettings
 import org.libreblock.singleplayer.creation.WorldCreation
 import org.libreblock.singleplayer.creation.WorldFolder
 import java.io.IOException
@@ -71,6 +74,7 @@ class CreateWorldScreen(
     var packFolder: Path? = recreation?.dataPacks
         private set
     private var packs: CreationPacks? = null
+    private var biomes = FlatSettings.biomes
     var proposal = ""
         private set
     var tab = Tab.GAME
@@ -110,6 +114,8 @@ class CreateWorldScreen(
         difficulty.cycle = { CycleNarration(tr("options.difficulty").plain, tr("options.difficulty.${state.effectiveDifficulty}").plain, tr("options.difficulty.${state.nextDifficulty()}").plain) }
         allowCommands.cycle = { CycleNarration(tr("selectWorld.allowCommands").plain, onOff(state.allowCommands).plain, onOff(!state.allowCommands).plain) }
         worldType.cycle = { CycleNarration(tr("selectWorld.mapType").plain, tr(WorldCreation.typeKey(state.worldType)).plain, tr(WorldCreation.typeKey(state.nextWorldType(guiRenderer.isKeyDown(ModifierKeys.ALT)))).plain) }
+        structures.cycle = { CycleNarration(tr("selectWorld.mapFeatures").plain, onOff(state.effectiveStructures).plain, onOff(!state.effectiveStructures).plain) }
+        bonusChest.cycle = { CycleNarration(tr("selectWorld.bonusItems").plain, onOff(state.effectiveBonusChest).plain, onOff(!state.effectiveBonusChest).plain) }
         structures.narration = { output, focused -> WorldNarration.switch(output, tr("selectWorld.mapFeatures").plain, state.effectiveStructures, !structures.disabled, focused, tooltip = tr("selectWorld.mapFeatures.info").plain) }
         bonusChest.narration = { output, focused -> WorldNarration.switch(output, tr("selectWorld.bonusItems").plain, state.effectiveBonusChest, !bonusChest.disabled, focused) }
         propose()
@@ -161,8 +167,8 @@ class CreateWorldScreen(
     /** Statement 22. */
     private fun customize() {
         when (state.worldType) {
-            WorldCreation.FLAT -> push(FlatWorldScreen(guiRenderer, state.flatSettings()) { state.overworld = WorldCreation.Overworld.Flat(it); refresh() })
-            WorldCreation.SINGLE_BIOME -> push(SingleBiomeScreen(guiRenderer, state.biome()) { state.overworld = WorldCreation.Overworld.Fixed(it); refresh() })
+            WorldCreation.FLAT -> push(FlatWorldScreen(guiRenderer, state.flatSettings(), biomes) { state.overworld = WorldCreation.Overworld.Flat(it); refresh() })
+            WorldCreation.SINGLE_BIOME -> push(SingleBiomeScreen(guiRenderer, state.biome(), biomes) { state.overworld = WorldCreation.Overworld.Fixed(it); refresh() })
         }
     }
 
@@ -181,20 +187,20 @@ class CreateWorldScreen(
         return CreationPacks(folder, PackService.detector).also { packs = it }
     }
 
-    private fun openExperiments() {
+    private fun openExperiments(enabled: List<String> = state.configuration.enabled) {
         val packs = packs() ?: return
-        push(ExperimentsScreen(guiRenderer, packs, state.configuration.enabled) { apply(it, false, ::openExperiments) })
+        push(ExperimentsScreen(guiRenderer, packs, enabled) { apply(it, false, ::openExperiments) })
     }
 
-    private fun openDataPacks() {
+    private fun openDataPacks(enabled: List<String> = state.configuration.enabled) {
         val packs = packs() ?: return
         packs.repository.refresh()
-        packs.repository.select(state.configuration.enabled)
+        packs.repository.select(enabled)
         push(PackSelectionScreen(guiRenderer, PackSelectionScreen.DataPacks(packs) { apply(packs.repository.selectedIds, true, ::openDataPacks) }))
     }
 
-    /** Statements 59 to 63; [reopen] reopens the screen that started the change. */
-    fun apply(enabled: List<String>, confirm: Boolean, reopen: () -> Unit) {
+    /** Applies a new enabled list, asking first for experimental packs if [confirm]; [reopen] reopens the screen that started the change with an enabled list. */
+    fun apply(enabled: List<String>, confirm: Boolean, reopen: (List<String>) -> Unit) {
         val packs = packs ?: return
         val selection = packs.select(enabled, state.configuration)
         if (enabled == state.configuration.enabled) {
@@ -205,16 +211,55 @@ class CreateWorldScreen(
             lateinit var screen: ExperimentalConfirmScreen
             screen = ExperimentalConfirmScreen(guiRenderer, enabled, packs) { proceed ->
                 screen.close()
-                if (proceed) reload(packs, selection) else reopen()
+                if (proceed) reload(packs, selection, reopen) else reopen(state.configuration.enabled)
             }
             return push(screen)
         }
-        reload(packs, selection)
+        reload(packs, selection, reopen)
     }
 
-    private fun reload(packs: CreationPacks, selection: WorldCreation.DataConfiguration) {
-        state.reloaded(packs.reload(selection))
-        refresh()
+    /** Runs [work] off the render thread, then [done] on it unless the screen closed meanwhile. */
+    private fun <T> background(work: () -> T, done: (T) -> Unit) {
+        DefaultThreadPool += ThreadPoolRunnable {
+            val result = work()
+            context.queue += { if (guiRenderer.gui.find(this) != null) done(result) }
+        }
+    }
+
+    /** Reads the world types and biomes of the packs a recreated world starts with. */
+    private fun load() {
+        val packs = packs() ?: return
+        val enabled = state.configuration.enabled
+        background({ Pair(packs.worldTypes(enabled), packs.biomes(enabled)) }) { (types, biomes) ->
+            if (state.configuration.enabled != enabled) return@background
+            this.biomes = biomes
+            state.loaded(types)
+        }
+    }
+
+    /** Validates and applies the packs; a failed validation keeps the settings; Back reopens with the current packs, Reset with the default ones. */
+    private fun reload(packs: CreationPacks, selection: WorldCreation.DataConfiguration, reopen: (List<String>) -> Unit) {
+        val message = WorldMessageScreen(guiRenderer, tr("dataPack.validation.working"))
+        push(message)
+        val configuration = packs.reload(selection)
+        val biome = (state.overworld as? WorldCreation.Overworld.Fixed)?.biome
+        val enabled = configuration.enabled
+        background({ if (packs.valid(enabled, biome)) Pair(packs.worldTypes(enabled), packs.biomes(enabled)) else null }) { result ->
+            message.close()
+            if (result == null) return@background validationFailed(reopen)
+            biomes = result.second
+            state.reloaded(configuration, result.first)
+            refresh()
+        }
+    }
+
+    private fun validationFailed(reopen: (List<String>) -> Unit) {
+        lateinit var confirm: ConfirmScreen
+        confirm = ConfirmScreen(guiRenderer, tr("dataPack.validation.failed"), ChatComponent.EMPTY, tr("dataPack.validation.back"), tr("dataPack.validation.reset")) { back ->
+            confirm.close()
+            reopen(if (back) state.configuration.enabled else WorldCreation.DEFAULT_CONFIGURATION.enabled)
+        }
+        push(confirm)
     }
 
     /** Statement 79 to 83: the warning, then the world folder, its packs and the store entry; the world then starts. */
@@ -383,7 +428,9 @@ class CreateWorldScreen(
         val first = !built
         built = true
         super.onOpen()
-        if (first) focus(name)
+        if (!first) return
+        focus(name)
+        if (packFolder != null) load()
     }
 
     /** A menu tab button (ui/widgets statement 82). */

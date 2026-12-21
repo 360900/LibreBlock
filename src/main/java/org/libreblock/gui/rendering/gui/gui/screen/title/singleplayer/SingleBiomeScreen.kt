@@ -30,12 +30,12 @@ import java.util.Locale
 import kotlin.math.max
 
 /** The single biome screen (spec ui/world-create statements 48 to 51); [done] receives the remembered biome. */
-class SingleBiomeScreen(guiRenderer: GUIRenderer, current: ResourceLocation, private val done: (ResourceLocation) -> Unit) : CreateSubScreen(guiRenderer) {
+class SingleBiomeScreen(guiRenderer: GUIRenderer, current: ResourceLocation, biomes: List<ResourceLocation> = FlatSettings.biomes, private val done: (ResourceLocation) -> Unit) : CreateSubScreen(guiRenderer) {
     override val narrationTitle get() = tr("createWorld.customize.buffet.title").plain
     class Entry(val biome: ResourceLocation, val name: ChatComponent)
 
     /** Statement 49: every biome, named by its translation or its id, sorted with the operating system locale's collation. */
-    val entries = FlatSettings.biomes.map { Entry(it, ScreenText.trOrNull(context, "biome.${it.namespace}.${it.path}") ?: TextComponent(it.toString())) }.sortedWith(compareBy(Collator.getInstance()) { it.name.message })
+    val entries = biomes.map { Entry(it, ScreenText.trOrNull(context, "biome.${it.namespace}.${it.path}") ?: TextComponent(it.toString())) }.sortedWith(compareBy(Collator.getInstance()) { it.name.message })
     var shown = entries
         private set
 

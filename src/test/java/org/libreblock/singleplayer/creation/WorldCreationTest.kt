@@ -15,6 +15,7 @@ package org.libreblock.singleplayer.creation
 
 import org.junit.jupiter.api.Test
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.gamerule.GameRules
 import org.libreblock.singleplayer.CreationSettings
 import org.libreblock.singleplayer.WorldRecreation
@@ -173,6 +174,50 @@ class WorldCreationTest {
         state.selectWorldType(LARGE_BIOMES)
         state.selectWorldType(FLAT)
         assertEquals(FlatSettings.default().write(), state.flatSettings().write())
+    }
+
+    @Test
+    fun `a pack reload finds the world type again or selects the first one`() {
+        val odd = ResourceLocation("test", "odd")
+        val types = WorldCreation.Types(listOf(odd, FLAT, NORMAL), listOf(odd, FLAT, NORMAL, WorldCreation.DEBUG))
+        val state = creation()
+        state.reloaded(WorldCreation.DEFAULT_CONFIGURATION, types)
+        assertEquals(NORMAL, state.worldType)
+        assertEquals(2, state.worldTypeIndex)
+        state.cycleWorldType(false, true)
+        assertEquals(WorldCreation.DEBUG, state.worldType)
+        state.reloaded(WorldCreation.DEFAULT_CONFIGURATION, types)
+        assertTrue(state.debug)
+        assertEquals(odd, state.nextWorldType(true))
+        state.selectWorldType(FLAT)
+        val settings = state.flatSettings()
+        state.reloaded(WorldCreation.DEFAULT_CONFIGURATION, types)
+        assertSame(settings, state.flatSettings())
+        state.selectWorldType(LARGE_BIOMES)
+        state.reloaded(WorldCreation.DEFAULT_CONFIGURATION, types)
+        assertEquals(odd, state.worldType)
+        assertEquals(0, state.worldTypeIndex)
+        assertEquals("test:odd", state.world("Odd").creation!!.levelType)
+        val custom = creation(recreation(generator = mapOf("type" to "test:generator")))
+        custom.reloaded(WorldCreation.DEFAULT_CONFIGURATION, types)
+        assertEquals(null, custom.worldType)
+        assertEquals(WorldCreation.Overworld.Custom, custom.overworld)
+    }
+
+    @Test
+    fun `an empty world type list keeps the current type`() {
+        val empty = WorldCreation.Types(emptyList(), emptyList())
+        val opened = creation()
+        opened.selectWorldType(LARGE_BIOMES)
+        opened.loaded(empty)
+        val reloaded = creation()
+        reloaded.selectWorldType(LARGE_BIOMES)
+        reloaded.reloaded(WorldCreation.DEFAULT_CONFIGURATION, empty)
+        for (state in listOf(opened, reloaded)) for (alternate in listOf(false, true)) for (back in listOf(false, true)) {
+            state.cycleWorldType(back, alternate)
+            assertEquals(LARGE_BIOMES, state.worldType)
+            assertEquals(LARGE_BIOMES, state.nextWorldType(alternate))
+        }
     }
 
     @Test

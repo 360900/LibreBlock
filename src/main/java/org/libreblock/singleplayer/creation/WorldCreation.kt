@@ -37,6 +37,17 @@ class WorldCreation(defaultName: String, recreation: WorldRecreation? = null, pr
     /** Enabled and disabled pack ids and the enabled features (statement 2). */
     data class DataConfiguration(val enabled: List<String>, val disabled: List<String>, val features: Set<ResourceLocation>)
 
+    /** The world types the button cycles through: [normal], or [extended] while Alt is held. */
+    data class Types(val normal: List<ResourceLocation>, val extended: List<ResourceLocation>) {
+        fun list(alternate: Boolean) = if (alternate) extended else normal
+
+        companion object {
+            val DEFAULT = Types(DEFAULT_TYPES, ALTERNATE_TYPES)
+        }
+    }
+
+    var types = Types.DEFAULT
+        private set
     val recreated = recreation != null
     var name = recreation?.name ?: defaultName
     var mode = when (recreation?.gameMode) {
@@ -111,7 +122,7 @@ class WorldCreation(defaultName: String, recreation: WorldRecreation? = null, pr
                 overworld = Overworld.Custom
             }
         }
-        worldTypeIndex = DEFAULT_TYPES.indexOf(worldType)
+        worldTypeIndex = types.normal.indexOf(worldType)
     }
 
     val debug get() = overworld == Overworld.Debug
@@ -161,16 +172,18 @@ class WorldCreation(defaultName: String, recreation: WorldRecreation? = null, pr
         bonusChest = !effectiveBonusChest
     }
 
-    /** Statement 19: moves the stored index by one in the default list, or in the alternate list while Alt is held. */
+    /** Moves the stored index by one in the normal list, or in the extended list while Alt is held. */
     fun cycleWorldType(back: Boolean, alternate: Boolean) {
-        val list = if (alternate) ALTERNATE_TYPES else DEFAULT_TYPES
+        val list = types.list(alternate)
+        if (list.isEmpty()) return
         worldTypeIndex = Math.floorMod(worldTypeIndex + if (back) -1 else 1, list.size)
         selectWorldType(list[worldTypeIndex])
     }
 
     /** The world type one forward step would choose. */
-    fun nextWorldType(alternate: Boolean): ResourceLocation {
-        val list = if (alternate) ALTERNATE_TYPES else DEFAULT_TYPES
+    fun nextWorldType(alternate: Boolean): ResourceLocation? {
+        val list = types.list(alternate)
+        if (list.isEmpty()) return worldType
         return list[Math.floorMod(worldTypeIndex + 1, list.size)]
     }
 
@@ -195,12 +208,27 @@ class WorldCreation(defaultName: String, recreation: WorldRecreation? = null, pr
     /** Statement 66: the rules adjusted to the current features. */
     fun adjustedRules(): Map<GameRules.Rule, Any> = GameRules.enabled(configuration.features).associateWith { rules[it] ?: it.default }
 
-    /** Statement 63: the world type after a pack reload; flat, single biome and custom keep their dimensions. */
-    fun reloaded(configuration: DataConfiguration) {
+    /** The [types] of the packs the screen opened with; the world type stays. */
+    fun loaded(types: Types) {
+        if (types == this.types) return
+        this.types = types
+        worldTypeIndex = types.normal.indexOf(worldType)
+    }
+
+    /** The world type after a pack reload, the first of the new [types] when they lack it; flat, single biome and custom keep their dimensions. */
+    fun reloaded(configuration: DataConfiguration, types: Types = Types.DEFAULT) {
         this.configuration = configuration
+        this.types = types
         flatPreset = FlatSettings.default()
         rules = adjustedRules()
-        if (worldType != null && worldType != FLAT && worldType != SINGLE_BIOME) storedDimensions = emptyMap()
+        val type = worldType ?: return
+        worldTypeIndex = types.normal.indexOf(type).takeIf { it >= 0 } ?: types.extended.indexOf(type)
+        if (worldTypeIndex < 0) {
+            worldTypeIndex = 0
+            types.normal.firstOrNull()?.let { selectWorldType(it) }
+        } else if (type != FLAT && type != SINGLE_BIOME) {
+            selectWorldType(type)
+        }
     }
 
     /** The selected dimensions with the enabled data packs' own dimension definitions overriding them. */

@@ -62,7 +62,7 @@ abstract class CreateSubScreen(guiRenderer: GUIRenderer) : WorldScreen(guiRender
 }
 
 /** The superflat customization screen (spec ui/world-create statements 34 to 40); [done] receives the edited settings. */
-class FlatWorldScreen(guiRenderer: GUIRenderer, settings: FlatSettings, private val done: (FlatSettings) -> Unit) : CreateSubScreen(guiRenderer) {
+class FlatWorldScreen(guiRenderer: GUIRenderer, settings: FlatSettings, val biomes: List<ResourceLocation> = FlatSettings.biomes, private val done: (FlatSettings) -> Unit) : CreateSubScreen(guiRenderer) {
     override val narrationTitle get() = tr("createWorld.customize.flat.title").plain
     var settings = settings
         private set
@@ -94,6 +94,7 @@ class FlatWorldScreen(guiRenderer: GUIRenderer, settings: FlatSettings, private 
         settings.layers.removeAt(layer(row))
         val rows = 1 + settings.layers.size
         list.select(if (settings.layers.isEmpty()) null else minOf(row, rows - 1))
+        list.forceSilentApply()
     }
 
     /** Statement 45: the preset screen's result; the selected row stays when still valid. */
@@ -162,6 +163,7 @@ class FlatPresetsScreen(guiRenderer: GUIRenderer, private val flat: FlatWorldScr
 
     override val narrationTitle get() = tr("createWorld.customize.presets.title").plain
     override val narratesOnResize get() = true
+    override val keepsState get() = false
 
     /** Statement 44. */
     private fun picked(index: Int) {
@@ -178,7 +180,7 @@ class FlatPresetsScreen(guiRenderer: GUIRenderer, private val flat: FlatWorldScr
 
     /** Statement 45. */
     fun use() {
-        flat.receive(FlatSettings.parse(box.value, base))
+        flat.receive(FlatSettings.parse(box.value, base, biomes = { it in flat.biomes }))
         close()
     }
 
@@ -198,17 +200,19 @@ class FlatPresetsScreen(guiRenderer: GUIRenderer, private val flat: FlatWorldScr
         updateUse()
     }
 
-    /** Statement 47: a resize clears the selection and resets the base. */
-    override fun onGuiResize() {
+    /** Only the box text survives a resize. */
+    override fun rebuild(): Boolean {
         list.selected = null
+        list.scroll = 0
         base = flat.settings
-        super.onGuiResize()
+        return true
     }
 
     override fun drawForeground(canvas: HudCanvas) {
         centred(canvas, tr("createWorld.customize.presets.title"), TITLE_Y)
         canvas.text(tr("createWorld.customize.presets.share"), BOX_X + 1, SHARE_Y, TEXT)
         canvas.text(tr("createWorld.customize.presets.list"), BOX_X + 1, LIST_Y, TEXT)
+        separators(canvas, LIST_TOP, max(LIST_TOP, height - LIST_BOTTOM))
     }
 
     override fun onEscape() = close()

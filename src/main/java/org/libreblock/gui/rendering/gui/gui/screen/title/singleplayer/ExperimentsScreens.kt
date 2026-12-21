@@ -21,6 +21,7 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.narrator.WorldNarration
+import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
@@ -63,7 +64,7 @@ class ExperimentsScreen(guiRenderer: GUIRenderer, private val packs: CreationPac
 
     private fun descriptionText(pack: Pack) = (pack.description as? PackText)?.let { tr(it.key) } ?: TextComponent(pack.description.toString())
 
-    fun description(pack: Pack): List<ChatComponent> = lines(colored(descriptionText(pack), WorldListSpec.GRAY), DESCRIPTION_WIDTH).take(2)
+    fun description(pack: Pack): List<ChatComponent> = TextLayout.clampLines(colored(descriptionText(pack), WorldListSpec.GRAY), DESCRIPTION_WIDTH.toFloat(), 2, context.font)
 
     fun infoLines() = lines(colored(tr("selectWorld.experiments.info"), RED), INFO_WIDTH)
 

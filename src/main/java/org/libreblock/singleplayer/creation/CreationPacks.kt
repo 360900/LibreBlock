@@ -71,12 +71,60 @@ class CreationPacks(val folder: Path?, detector: PackDetector? = null) {
     /** Statement 61: the selected packs request a feature beyond vanilla. */
     fun experimental(enabled: List<String>) = enabled.flatMap { features(it) }.any { it != FeatureFlags.VANILLA }
 
-    /** Statement 62: the configuration the packs load with in creation mode; LibreBlock does not load them, so validation always succeeds. */
+    /** The configuration the packs load with in creation mode. */
     fun reload(selection: DataConfiguration): DataConfiguration {
         val enabled = selection.enabled.filter { it in repository.available }.toMutableList()
         for (id in ids) if (id !in enabled && id !in selection.disabled && automatic(id)) enabled += id
         if (enabled.isEmpty()) enabled += WorldCreation.VANILLA
         return DataConfiguration(enabled, ids.filter { it !in enabled }, enabled.flatMapTo(LinkedHashSet()) { features(it) })
+    }
+
+    private fun vanilla(enabled: List<String>) = enabled.isEmpty() || WorldCreation.VANILLA in enabled
+
+    /** The biomes of the enabled packs. */
+    fun biomes(enabled: List<String>): List<ResourceLocation> {
+        val biomes = LinkedHashSet<ResourceLocation>()
+        if (vanilla(enabled)) biomes += FlatSettings.biomes
+        for (pack in folderPacks(enabled)) scanPack(pack) { name, _ -> entryId(name, "worldgen/biome") }?.filterNotNullTo(biomes)
+        return biomes.toList()
+    }
+
+    /**
+     * Whether the enabled packs load. The entries of their data-driven registries must be readable JSON and their dimensions must have a generator;
+     * entries are not checked against their registry's format. [biome] is the fixed biome of the current overworld.
+     */
+    fun valid(enabled: List<String>, biome: ResourceLocation? = null): Boolean {
+        val entries = HashMap<String, Boolean>()
+        for (pack in folderPacks(enabled)) {
+            scanPack(pack) { name, bytes -> if (registryEntry(name)) entries[name] = validEntry(name, bytes) } ?: return false
+        }
+        if (false in entries.values) return false
+        if (!vanilla(enabled) && entries.keys.none { entryId(it, PRESETS) != null }) return false
+        val biomes = biomes(enabled)
+        return biomes.isNotEmpty() && (biome == null || biome in biomes)
+    }
+
+    /** The world types of the enabled packs: the presets of the tags `normal` and `extended`, with every preset and the normal list in place of a missing or empty tag. */
+    fun worldTypes(enabled: List<String>): WorldCreation.Types {
+        val presets = LinkedHashSet<ResourceLocation>()
+        val tags = HashMap<ResourceLocation, List<TagEntry>>()
+        if (vanilla(enabled)) {
+            presets += WorldCreation.ALTERNATE_TYPES // the vanilla registry order is not known, the tag order stands in
+            tags[NORMAL_TAG] = WorldCreation.DEFAULT_TYPES.map { TagEntry(it) }
+            tags[EXTENDED_TAG] = listOf(TagEntry(NORMAL_TAG, tag = true), TagEntry(WorldCreation.DEBUG))
+        }
+        val added = HashSet<ResourceLocation>()
+        for (pack in folderPacks(enabled)) {
+            scanPack(pack) { name, bytes ->
+                entryId(name, PRESETS)?.let { added += it }
+                val tag = entryId(name, "tags/$PRESETS") ?: return@scanPack
+                val (replace, entries) = tagFile(bytes) ?: return@scanPack
+                tags[tag] = if (replace) entries else tags[tag].orEmpty() + entries
+            }
+        }
+        presets += added.sortedBy { it.toString() }
+        val normal = resolve(NORMAL_TAG, tags, presets).orEmpty().ifEmpty { presets }.toList()
+        return WorldCreation.Types(normal, resolve(EXTENDED_TAG, tags, presets).orEmpty().ifEmpty { normal }.toList())
     }
 
     /** The dimension definitions of the enabled packs, later packs overriding earlier ones. */
@@ -103,7 +151,13 @@ class CreationPacks(val folder: Path?, detector: PackDetector? = null) {
         }
     }
 
+    private class TagEntry(val id: ResourceLocation, val tag: Boolean = false, val required: Boolean = true)
+
     companion object {
+        private const val PRESETS = "worldgen/world_preset"
+        private const val DIMENSIONS = "dimension"
+        private val NORMAL_TAG = minecraft("normal")
+        private val EXTENDED_TAG = minecraft("extended")
         private val REGISTRIES = SyncedRegistries.IDS.map { it.path }.toSet() + setOf("dimension", "dimension_type")
 
         private fun builtIn(id: String, title: Any, description: Any, source: PackSource, position: PackPosition, feature: ResourceLocation) =
@@ -146,14 +200,44 @@ class CreationPacks(val folder: Path?, detector: PackDetector? = null) {
             null
         }
 
-        private fun dimensionId(path: String): String? {
-            val parts = path.removePrefix("/").split('/')
-            if (parts.size != 5 || parts[0] != "data" || parts[2] != "worldgen" || parts[3] != "dimension" || !parts[4].endsWith(".json")) return null
-            return "${parts[1]}:${parts[4].removeSuffix(".json")}"
+        /** The id of the entry of [registry] in the file `data/<namespace>/<registry>/<path>.json`, null for other files. */
+        private fun entryId(file: String, registry: String): ResourceLocation? {
+            val parts = file.split('/', limit = 3)
+            if (parts.size < 3 || parts[0] != "data" || !parts[2].startsWith("$registry/") || !file.endsWith(".json")) return null
+            return FlatSettings.identifier("${parts[1]}:${parts[2].removePrefix("$registry/").removeSuffix(".json")}")
+        }
+
+        private fun validEntry(file: String, bytes: () -> ByteArray) = try {
+            val value = Jackson.STRICT.readValue(bytes(), Any::class.java)
+            entryId(file, DIMENSIONS) == null || ((value as? Map<*, *>)?.get("generator") as? Map<*, *>)?.get("type") is String
+        } catch (_: Exception) {
+            false
+        }
+
+        /** Whether a tag file replaces the entries of earlier packs, and its own entries; null when it is not a tag. */
+        private fun tagFile(bytes: () -> ByteArray): Pair<Boolean, List<TagEntry>>? = try {
+            val file = Jackson.STRICT.readValue(bytes(), Any::class.java) as Map<*, *>
+            Pair(file["replace"] == true, (file["values"] as List<*>).map { value ->
+                val name = (value as? Map<*, *>)?.get("id") ?: value
+                TagEntry(FlatSettings.identifier((name as String).removePrefix("#"))!!, name.startsWith('#'), (value as? Map<*, *>)?.get("required") != false)
+            })
+        } catch (_: Exception) {
+            null
+        }
+
+        /** The [presets] of [tag] in tag order; null when the tag is missing, contains itself or lacks a required entry. */
+        private fun resolve(tag: ResourceLocation, tags: Map<ResourceLocation, List<TagEntry>>, presets: Set<ResourceLocation>, parents: Set<ResourceLocation> = emptySet()): Set<ResourceLocation>? {
+            if (tag in parents) return null
+            val result = LinkedHashSet<ResourceLocation>()
+            for (entry in tags[tag] ?: return null) {
+                val found = if (entry.tag) resolve(entry.id, tags, presets, parents + tag) else setOf(entry.id).takeIf { entry.id in presets }
+                if (found != null) result += found else if (entry.required) return null
+            }
+            return result
         }
 
         private fun readDimensions(pack: Path): Map<String, Map<*, *>>? = scanPack(pack) { name, bytes ->
-            val id = dimensionId(name) ?: return@scanPack null
+            val id = entryId(name, DIMENSIONS)?.toString() ?: return@scanPack null
             val value = Jackson.MAPPER.readValue(bytes(), Map::class.java) as? Map<*, *> ?: return@scanPack null
             id to value
         }?.let { entries ->

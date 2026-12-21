@@ -53,7 +53,12 @@ private class Tip(private val guiRenderer: GUIRenderer, private val element: Ele
         popper = TextPopper(guiRenderer, absolute, text, widget = Popper.widget(element, position, absolute)).apply { show() }
     }
 
-    fun refresh() = at?.let { if (popper != null) show(it.first, it.second) }
+    /** Follows the current text; a hovered widget's tooltip stays at the pointer. */
+    fun refresh() {
+        val (position, absolute) = at ?: return
+        val mouse = if (guiRenderer.widgetInput.inputType.isKeyboard) absolute else guiRenderer.currentMousePosition
+        show(position + (mouse - absolute), mouse)
+    }
 
     fun leave() {
         at = null
@@ -135,6 +140,12 @@ class RowList(guiRenderer: GUIRenderer, var rowWidth: Int, private val count: ()
             field = value.coerceIn(0, maxScroll)
             cacheUpToDate = false
         }
+    override var size: Vec2f
+        get() = super.size
+        set(value) {
+            super.size = value
+            forceSilentApply()
+        }
     var selected: Int? = null
         set(value) {
             field = value
@@ -200,7 +211,9 @@ class RowList(guiRenderer: GUIRenderer, var rowWidth: Int, private val count: ()
         canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller"], barX, bar.handleTop.toFloat(), ScrollArea.BAR_WIDTH.toFloat(), bar.handleHeight.toFloat())
     }
 
+    /** Clamps the scroll again: the rows or the size may have changed. */
     override fun forceSilentApply() {
+        scroll = scroll
         cacheUpToDate = false
     }
 

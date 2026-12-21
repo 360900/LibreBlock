@@ -16,11 +16,13 @@ package org.libreblock.singleplayer.creation
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.libreblock.assets.IntegratedAssets
 import org.libreblock.assets.pack.PackDetector
 import org.libreblock.assets.pack.PackSource
 import org.libreblock.assets.pack.PackType
 import org.libreblock.assets.pack.SymlinkAllowList
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.util.json.Jackson
 import java.nio.file.Files
 import java.nio.file.Path
@@ -35,6 +37,7 @@ class CreationPacksTest {
 
     @BeforeEach
     fun setup() {
+        if (!IntegratedAssets.DEFAULT.loaded) IntegratedAssets.DEFAULT.load()
         root = Files.createTempDirectory("libreblock-creation-packs")
     }
 
@@ -137,12 +140,76 @@ class CreationPacksTest {
 
     @Test
     fun `data pack dimensions override the selected dimensions`() {
-        folderPack("dims", "data/test/worldgen/dimension/custom.json")
-        Files.writeString(root.resolve("dims/data/test/worldgen/dimension/custom.json"), """{"type":"test:type","generator":{"type":"minecraft:noise"}}""")
+        folderPack("dims", "data/test/dimension/custom.json", "data/test/worldgen/dimension/other.json")
+        Files.writeString(root.resolve("dims/data/test/dimension/custom.json"), """{"type":"test:type","generator":{"type":"minecraft:noise"}}""")
         val packs = packs()
         val dimensions = packs.dimensions(listOf("vanilla", "file/dims"))
         assertEquals(setOf("test:custom"), dimensions.keys)
         assertEquals("test:type", dimensions["test:custom"]!!["type"])
+        assertTrue(packs.valid(listOf("vanilla", "file/dims")))
+    }
+
+    private fun tag(pack: String, name: String, content: String) {
+        val file = root.resolve("$pack/data/minecraft/tags/worldgen/world_preset/$name.json")
+        Files.createDirectories(file.parent)
+        Files.writeString(file, content)
+    }
+
+    @Test
+    fun `the world types follow the tags of the enabled packs`() {
+        val odd = ResourceLocation("test", "odd")
+        val even = ResourceLocation("test", "even")
+        folderPack("presets", "data/test/worldgen/world_preset/odd.json", "data/test/worldgen/world_preset/even.json")
+        folderPack("tags")
+        val packs = packs()
+        fun types(vararg enabled: String) = packs.worldTypes(enabled.toList())
+        assertEquals(WorldCreation.Types.DEFAULT, types("vanilla", "trade_rebalance"))
+        assertEquals(WorldCreation.Types.DEFAULT, types("vanilla", "file/presets"))
+        assertEquals(WorldCreation.Types(emptyList(), emptyList()), types("trade_rebalance"))
+        assertEquals(WorldCreation.Types(listOf(even, odd), listOf(even, odd)), types("file/presets"))
+        tag("presets", "normal", """{"values": ["test:odd", {"id": "test:missing", "required": false}]}""")
+        assertEquals(WorldCreation.Types(WorldCreation.DEFAULT_TYPES + odd, WorldCreation.DEFAULT_TYPES + odd + WorldCreation.DEBUG), types("vanilla", "file/presets"))
+        assertEquals(WorldCreation.Types(listOf(odd), listOf(odd)), types("file/presets"))
+        tag("tags", "normal", """{"replace": true, "values": ["test:even"]}""")
+        assertEquals(WorldCreation.Types(listOf(even), listOf(even, WorldCreation.DEBUG)), types("vanilla", "file/presets", "file/tags"))
+        tag("tags", "normal", """{"replace": true, "values": []}""")
+        assertEquals(WorldCreation.ALTERNATE_TYPES + even + odd, types("vanilla", "file/presets", "file/tags").normal)
+        tag("tags", "normal", """{"values": ["test:missing"]}""")
+        assertEquals(WorldCreation.ALTERNATE_TYPES, types("vanilla", "file/tags").normal)
+        tag("tags", "normal", """{"values": ["#minecraft:extended"]}""")
+        assertEquals(WorldCreation.ALTERNATE_TYPES, types("vanilla", "file/tags").normal)
+        tag("tags", "normal", "{")
+        assertEquals(WorldCreation.Types.DEFAULT, types("vanilla", "file/tags"))
+    }
+
+    @Test
+    fun `the biomes are those of the enabled packs`() {
+        folderPack("biomes", "data/test/worldgen/biome/cave/odd.json", "data/test/tags/worldgen/biome/tag.json")
+        val packs = packs()
+        assertEquals(FlatSettings.biomes, packs.biomes(listOf("vanilla")))
+        assertEquals(FlatSettings.biomes + ResourceLocation("test", "cave/odd"), packs.biomes(listOf("vanilla", "file/biomes")))
+        assertEquals(listOf(ResourceLocation("test", "cave/odd")), packs.biomes(listOf("file/biomes")))
+    }
+
+    @Test
+    fun `packs that do not load fail the validation`() {
+        folderPack("biomes", "data/test/worldgen/biome/odd.json", "data/test/dimension_type/odd.json")
+        folderPack("broken", "data/test/worldgen/biome/odd.json")
+        Files.writeString(root.resolve("broken/data/test/worldgen/biome/odd.json"), "{")
+        folderPack("dimension", "data/test/dimension/odd.json")
+        folderPack("preset", "data/test/worldgen/world_preset/odd.json", "data/test/worldgen/biome/odd.json")
+        val packs = packs()
+        val odd = ResourceLocation("test", "odd")
+        assertTrue(packs.valid(listOf("vanilla", "trade_rebalance", "file/biomes"), odd))
+        assertFalse(packs.valid(listOf("vanilla", "file/broken")))
+        assertTrue(packs.valid(listOf("vanilla", "file/broken", "file/biomes")))
+        assertFalse(packs.valid(listOf("vanilla", "file/dimension")))
+        Files.writeString(root.resolve("dimension/data/test/dimension/odd.json"), """{"type": "test:odd", "generator": {"type": "minecraft:noise"}}""")
+        assertTrue(packs.valid(listOf("vanilla", "file/dimension")))
+        assertFalse(packs.valid(listOf("vanilla"), odd))
+        assertFalse(packs.valid(listOf("trade_rebalance")))
+        assertFalse(packs.valid(listOf("file/biomes")))
+        assertTrue(packs.valid(listOf("file/preset")))
     }
 
     @Test

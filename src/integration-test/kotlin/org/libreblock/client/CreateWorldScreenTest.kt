@@ -16,7 +16,10 @@ package org.libreblock.client
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.LibreBlockSIT
+import org.libreblock.assets.pack.FormatRange
+import org.libreblock.assets.pack.Pack
 import org.libreblock.assets.pack.PackDetector
+import org.libreblock.assets.pack.PackMetadata
 import org.libreblock.assets.pack.PackType
 import org.libreblock.assets.pack.SymlinkAllowList
 import org.libreblock.config.key.KeyCodes
@@ -24,6 +27,7 @@ import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.gamerule.GameRules
 import org.libreblock.gui.narrator.NarrationCollector
@@ -46,6 +50,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.FlatPreset
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.RowList
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.FlatWorldScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.SingleBiomeScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldMessageScreen
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
@@ -65,6 +70,7 @@ import org.libreblock.singleplayer.WorldRecreation
 import org.libreblock.singleplayer.WorldStore
 import org.libreblock.singleplayer.creation.CreationFiles
 import org.libreblock.singleplayer.creation.CreationPacks
+import org.libreblock.singleplayer.creation.FlatSettings
 import org.libreblock.singleplayer.creation.WorldCreation
 import org.libreblock.util.json.Jackson
 import org.testng.Assert.assertEquals
@@ -517,6 +523,163 @@ class CreateWorldScreenTest {
         awaitFrames(2)
         assertFalse(top() is ConfirmScreen)
         await { created != null }
+    }
+
+    fun `a tooltip follows the value under a resting pointer`() = run {
+        val screen = open(CreateWorldScreen(gui, store))
+        fun tips() = gui.popper.shown.filter { !it.dead }
+        fire {
+            screen.selectTab(CreateWorldScreen.Tab.WORLD, false)
+            gui.widgetInput.setType(InputType.MOUSE)
+            gui.onMouseMove(Vec2f(120, 80))
+            gui.onMouseMove(Vec2f(200, 90))
+            repeat(2) { screen.worldType.onSubmit() }
+        }
+        assertEquals(tips().size, 0)
+        fire { screen.worldType.onSubmit() }
+        assertEquals(screen.state.worldType, WorldCreation.AMPLIFIED)
+        assertEquals(tips().map { it.position }, listOf(Vec2f(100, 45)))
+        assertEquals(tips().single().widget!!.let { Pair(it.x, it.y) }, Pair(58, 35))
+        fire { screen.worldType.onSubmit() }
+        assertEquals(tips().size, 0)
+    }
+
+    fun `the wheel cycles the world tab switches`() = run {
+        val screen = open(CreateWorldScreen(gui, store))
+        fire { screen.structures.onScroll(Vec2f.EMPTY, Vec2f(0, -1)); screen.bonusChest.onScroll(Vec2f.EMPTY, Vec2f(0, 1)) }
+        assertFalse(screen.state.effectiveStructures)
+        assertTrue(screen.state.effectiveBonusChest)
+        assertEquals(screen.structures.textElement.chatComponent.message, screen.trText("options.off"))
+    }
+
+    fun `the layer list keeps its scroll in range`() = run {
+        val settings = FlatSettings.parse(List(10) { "minecraft:stone" }.joinToString(","), FlatSettings.default())
+        val screen = open(FlatWorldScreen(gui, settings) {})
+        fire { screen.list.scroll = Int.MAX_VALUE }
+        assertEquals(screen.list.scroll, 13 + 10 * 24 + 4 - 143)
+        fire { context.window.size = Vec2i(854, 700) }
+        awaitFrames(2)
+        assertEquals(screen.list.size, Vec2f(427, 253))
+        assertEquals(screen.list.scroll, 13 + 10 * 24 + 4 - 253)
+        fire { screen.list.select(10); screen.removeLayer() }
+        assertEquals(screen.list.scroll, 0)
+    }
+
+    fun `the preset list starts over on a resize`() = run {
+        val screen = open(FlatPresetsScreen(gui, open(FlatWorldScreen(gui, FlatSettings.default()) {})))
+        fire { screen.box.value = "minecraft:stone"; screen.focus(screen.list); screen.list.select(8, true) }
+        assertTrue(screen.list.scroll > 0)
+        fire { context.window.size = Vec2i(854, 482) }
+        awaitFrames(2)
+        assertEquals(screen.list.scroll, 0)
+        assertNull(screen.list.selected)
+        assertNull(screen.focusedElement)
+        assertEquals(screen.box.value, "minecraft:stone")
+    }
+
+    fun `a long experiment description ends in an ellipsis`() = run {
+        val packs = packs()
+        val screen = open(ExperimentsScreen(gui, packs, listOf("vanilla")) {})
+        val feature = packs.featurePacks.first()
+        val long = Pack("long", "long", feature.source, false, feature.position, false, null, PackMetadata("word ".repeat(100), FormatRange(PackType.DATA.game, PackType.DATA.game), type = PackType.DATA), feature.opener)
+        var lines = emptyList<String>()
+        fire { lines = screen.description(long).map { it.message } }
+        assertEquals(lines.size, 2)
+        assertTrue(lines[1].endsWith("..."), lines[1])
+    }
+
+    private fun dataPack(name: String, vararg files: Pair<String, String>) {
+        val pack = Files.createDirectories(temporary.resolve(name))
+        val format = PackType.DATA.game.let { listOf(it.major, it.minor) }
+        Files.writeString(pack.resolve("pack.mcmeta"), Jackson.MAPPER.writeValueAsString(mapOf("pack" to mapOf("description" to "test", "min_format" to format, "max_format" to format))))
+        for ((file, content) in files) {
+            val path = pack.resolve("data/test").resolve(file)
+            Files.createDirectories(path.parent)
+            Files.writeString(path, content)
+        }
+    }
+
+    fun `a pack change rebuilds the world types`() = run {
+        dataPack("types", "worldgen/world_preset/odd.json" to "{}")
+        val tag = Files.createDirectories(temporary.resolve("types/data/minecraft/tags/worldgen/world_preset")).resolve("normal.json")
+        Files.writeString(tag, """{"values": ["test:odd"]}""")
+        val recreation = WorldRecreation("Old", false, "normal", "survival", "1", temporary, listOf("minecraft:vanilla"), generator = mapOf("type" to "minecraft:noise"))
+        val screen = open(CreateWorldScreen(gui, store, recreation) {})
+        fire { screen.experiments.onSubmit() }
+        fire { (top() as ExperimentsScreen).cancel.onSubmit() }
+        fire { screen.apply(listOf("vanilla", "file/types"), false) {} }
+        await { screen.state.types.normal == WorldCreation.DEFAULT_TYPES + ResourceLocation("test", "odd") }
+        fire { assertTrue(top() === screen) }
+        fire { repeat(5) { screen.worldType.onSubmit() } }
+        assertEquals(screen.state.worldType, ResourceLocation("test", "odd"))
+        fire { screen.apply(listOf("vanilla"), false) {} }
+        await { screen.state.types == WorldCreation.Types.DEFAULT }
+        fire { assertTrue(top() === screen) }
+        assertEquals(screen.state.worldType, WorldCreation.NORMAL)
+        assertEquals(screen.worldType.textElement.chatComponent.message, screen.trText("options.generic_value", screen.trText("selectWorld.mapType"), screen.trText("generator.minecraft.normal")))
+    }
+
+    fun `a recreated world offers the world types and biomes of its packs`() = run {
+        val odd = ResourceLocation("test", "odd")
+        dataPack("types", "worldgen/world_preset/odd.json" to "{}", "worldgen/biome/odd.json" to "{}")
+        val tag = Files.createDirectories(temporary.resolve("types/data/minecraft/tags/worldgen/world_preset")).resolve("normal.json")
+        Files.writeString(tag, """{"values": ["test:odd"]}""")
+        val recreation = WorldRecreation("Old", false, "normal", "survival", "1", temporary, listOf("minecraft:vanilla"), generator = mapOf("type" to "minecraft:noise"), enabledPacks = listOf("vanilla", "file/types"))
+        val screen = open(CreateWorldScreen(gui, store, recreation) {})
+        await { screen.state.types.normal == WorldCreation.DEFAULT_TYPES + odd }
+        fire { repeat(4) { screen.worldType.onSubmit() } }
+        assertEquals(screen.state.worldType, WorldCreation.SINGLE_BIOME)
+        fire { screen.customize.onSubmit() }
+        assertTrue((top() as SingleBiomeScreen).entries.any { it.biome == odd })
+    }
+
+    fun `a validation ending after the screen closed does nothing`() = run {
+        dataPack("bad", "worldgen/biome/odd.json" to "{")
+        val recreation = WorldRecreation("Old", false, "normal", "survival", "1", temporary, listOf("minecraft:vanilla"))
+        for (enabled in listOf(listOf("vanilla", "file/bad"), listOf("vanilla", "trade_rebalance"))) {
+            val screen = open(CreateWorldScreen(gui, store, recreation) {})
+            fire { screen.experiments.onSubmit() }
+            fire { (top() as ExperimentsScreen).cancel.onSubmit() }
+            val other = CreateWorldScreen(gui, store, recreation) {}
+            var reopened = false
+            fire {
+                screen.apply(enabled, false) { reopened = true }
+                assertTrue(top() is WorldMessageScreen)
+                gui.gui.clear()
+                gui.gui.push(other)
+            }
+            // the same validation started later on the open screen shows its result
+            fire { other.apply(listOf("vanilla", "file/bad"), false) {} }
+            await { top() is ConfirmScreen }
+            awaitFrames(10)
+            fire { (top() as ConfirmScreen).yesButton.onSubmit() }
+            assertEquals(gui.gui.screens.size, 1)
+            assertTrue(top() === other)
+            assertFalse(reopened)
+            assertEquals(screen.state.configuration.enabled, listOf("vanilla"))
+        }
+    }
+
+    fun `a pack change is validated and a failure offers back and reset`() = run {
+        dataPack("bad", "worldgen/biome/odd.json" to "{")
+        val recreation = WorldRecreation("Old", false, "normal", "survival", "1", temporary, listOf("minecraft:vanilla"))
+        val screen = open(CreateWorldScreen(gui, store, recreation) {})
+        fire { screen.experiments.onSubmit() }
+        fire { (top() as ExperimentsScreen).cancel.onSubmit() }
+        var reopened: List<String>? = null
+        fire { screen.apply(listOf("vanilla", "trade_rebalance"), false) { reopened = it } }
+        await { screen.state.configuration.enabled == listOf("vanilla", "trade_rebalance") }
+        await { top() === screen }
+        for ((back, enabled) in listOf(true to listOf("vanilla", "trade_rebalance"), false to listOf("vanilla"))) {
+            fire { screen.apply(listOf("vanilla", "file/bad"), false) { reopened = it } }
+            await { top() is ConfirmScreen }
+            val confirm = top() as ConfirmScreen
+            assertEquals(confirm.title.message, screen.trText("dataPack.validation.failed"))
+            fire { (if (back) confirm.yesButton else confirm.noButton).onSubmit() }
+            assertEquals(reopened, enabled)
+            assertEquals(screen.state.configuration.enabled, listOf("vanilla", "trade_rebalance"))
+        }
+        assertTrue(top() === screen)
     }
 
     fun `name and seed labels are white`() = run {
