@@ -23,6 +23,7 @@ import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.TextVisit
+import org.libreblock.data.text.events.click.ClickEvent
 import org.libreblock.data.text.events.hover.EntityHoverEvent
 import org.libreblock.data.text.events.hover.HoverEvent
 import org.libreblock.data.text.events.hover.ItemHoverEvent
@@ -33,6 +34,8 @@ import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.elements.text.background.TextBackground
+import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil.assetPrefSize
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil.assetSize
@@ -61,6 +64,38 @@ class TextElementTest {
         element.onMouseEnter(Vec2f(2.0f, 5.0f), Vec2f(2.0f, 5.0f))
         element.onMouseMove(Vec2f(7.0f, 5.0f), Vec2f(7.0f, 5.0f))
         assertEquals(log, listOf("enter a", "leave a", "enter b"))
+    }
+
+    /** The italic second piece's hit area starts a pixel before its pen, over the first piece. */
+    private fun overlapping(gui: GUIRenderer, first: TextComponent): TextElement {
+        gui.context::window.forceSet(DummyWindow(gui.context))
+        return TextElement(gui, BaseComponent(listOf(first, TextComponent("ee").italic())), background = null, properties = TextRenderProperties(shadow = false))
+    }
+
+    fun `a later hit without a hover event keeps the earlier hover`() {
+        val log = mutableListOf<String>()
+        val element = overlapping(GuiRenderTestUtil.create(), TextComponent("ee", hoverEvent = Recording("a", log)))
+        val overlap = Vec2f(3.5f, 5.0f)
+        assertTrue(FormattingCodes.ITALIC in element.getTextComponentAt(overlap)!!.first.formatting)
+        element.onMouseEnter(overlap, overlap)
+        assertEquals(log, listOf("enter a"))
+        element.onMouseMove(Vec2f(6.0f, 5.0f), Vec2f(6.0f, 5.0f))
+        element.onMouseMove(overlap, overlap)
+        assertEquals(log, listOf("enter a", "leave a", "enter a"))
+    }
+
+    fun `a later hit without a click event keeps the earlier click`() {
+        var clicks = 0
+        val click = object : ClickEvent {
+            override fun onClick(guiRenderer: GUIRenderer, position: Vec2f, button: MouseButtons, action: MouseActions) {
+                clicks++
+            }
+        }
+        val element = overlapping(GuiRenderTestUtil.create(), TextComponent("ee", clickEvent = click))
+        assertTrue(element.onMouseAction(Vec2f(3.5f, 5.0f), MouseButtons.LEFT, MouseActions.PRESS, 1))
+        assertEquals(clicks, 1)
+        assertTrue(element.onMouseAction(Vec2f(6.0f, 5.0f), MouseButtons.LEFT, MouseActions.PRESS, 1))
+        assertEquals(clicks, 1)
     }
 
     fun `pieces are hit only inside their glyph areas`() {

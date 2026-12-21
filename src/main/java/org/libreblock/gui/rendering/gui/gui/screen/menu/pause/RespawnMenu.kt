@@ -108,7 +108,7 @@ class RespawnMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer, Background
     /** The cause of death: hover text shows, and only an open-URL click event runs. */
     private class CauseText(guiRenderer: GUIRenderer) : TextElement(guiRenderer, ChatComponent.EMPTY, background = null, properties = TextRenderProperties(charSpacing = CharSpacing.VERTICAL)) {
         override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
-            if (getTextComponentAt(position)?.first?.clickEvent !is OpenURLClickEvent) return true
+            if (getTextComponentAt(position) { it.clickEvent != null }?.first?.clickEvent !is OpenURLClickEvent) return true
             return super.onMouseAction(position, button, action, count)
         }
     }

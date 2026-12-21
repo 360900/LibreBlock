@@ -88,7 +88,7 @@ class DialogText(guiRenderer: GUIRenderer, text: ChatComponent, wrap: Int, prope
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
         val click = click ?: return super.onMouseAction(position, button, action, count)
         if (action != MouseActions.PRESS || button != MouseButtons.LEFT) return true
-        getTextComponentAt(position)?.first?.clickEvent?.let(click)
+        getTextComponentAt(position) { it.clickEvent != null }?.first?.clickEvent?.let(click)
         return true
     }
 }

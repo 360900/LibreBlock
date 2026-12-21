@@ -281,7 +281,7 @@ open class BookViewScreen(guiRenderer: GUIRenderer, pages: List<ChatComponent>, 
         if (button != MouseButtons.LEFT) return false
         val rect = pageRect()
         if (x < rect.x || y < rect.y || x >= rect.x + rect.width || y >= rect.y + rect.height) return false
-        val event = text.getTextComponentAt(Vec2f(x - rect.x, y - rect.y))?.first?.clickEvent ?: return false
+        val event = text.getTextComponentAt(Vec2f(x - rect.x, y - rect.y)) { it.clickEvent != null }?.first?.clickEvent ?: return false
         click(event)
         return true
     }

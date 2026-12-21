@@ -38,6 +38,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments.Companion.getLineOffset
 import org.libreblock.gui.rendering.gui.elements.text.background.TextBackground
+import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatLayout
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
@@ -300,9 +301,10 @@ open class TextElement private constructor(
         if (action != MouseActions.PRESS || button != MouseButtons.LEFT) {
             return true
         }
-        val pair = getTextComponentAt(position) ?: return false
         val insert = onInsert
-        if (insert != null && guiRenderer.isKeyDown(ModifierKeys.SHIFT)) {
+        val shift = insert != null && guiRenderer.isKeyDown(ModifierKeys.SHIFT)
+        val pair = getTextComponentAt(position) { ChatLayout.clickable(it, shift) } ?: return getTextComponentAt(position) != null
+        if (insert != null && shift) {
             pair.first.insertion?.let(insert)
             return true
         }
@@ -310,21 +312,26 @@ open class TextElement private constructor(
         return true
     }
 
+    /** The last hit style with a hover event, else the last hit style */
+    private fun hoveredAt(position: Vec2f) = getTextComponentAt(position) { it.hoverEvent != null } ?: getTextComponentAt(position)
+
+    private fun updateCursor(position: Vec2f) = guiRenderer.requestClickableText(this, getTextComponentAt(position) { it.clickEvent != null } != null)
+
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
-        val pair = getTextComponentAt(position) ?: return false
+        val pair = hoveredAt(position) ?: return false
         activeElement = pair.first
         pair.first.hoverEvent?.onMouseEnter(guiRenderer, pair.second, absolute)
-        guiRenderer.requestClickableText(this, pair.first.clickEvent != null)
+        updateCursor(position)
         return true
     }
 
     override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
-        val pair = getTextComponentAt(position)
+        val pair = hoveredAt(position)
+        updateCursor(position)
 
         if (activeElement != pair?.first) {
             val activeElement = activeElement
             this.activeElement = pair?.first
-            guiRenderer.requestClickableText(this, pair?.first?.clickEvent != null)
             val left = activeElement?.hoverEvent?.onMouseLeave(guiRenderer) ?: false
             val entered = pair?.first?.hoverEvent?.onMouseEnter(guiRenderer, pair.second, absolute) ?: false
             return left || entered
@@ -362,8 +369,8 @@ open class TextElement private constructor(
         return null
     }
 
-    /** The style of the last glyph whose hit area contains [position] inside the drawn bounds, and [position] relative to the start of that style's piece */
-    fun getTextComponentAt(position: Vec2f): Pair<TextComponent, Vec2f>? {
+    /** The last style [accept] takes of the glyphs whose hit area contains [position] inside the drawn bounds, and [position] relative to the start of that style's piece */
+    fun getTextComponentAt(position: Vec2f, accept: (TextComponent) -> Boolean = { true }): Pair<TextComponent, Vec2f>? {
         val info = this.info
         val properties = this.properties
         if (empty || position !in drawnBounds(info)) return null
@@ -376,6 +383,7 @@ open class TextElement private constructor(
         var pen = 0.0f
         for (piece in TextVisit.styledPieces(line.text)) {
             val start = pen
+            val accepted = accept(piece)
             val font = TextComponentRenderer.getFont(properties, piece, fonts)
             val shadow = TextComponentRenderer.getShadowColor(properties, piece, TextComponentRenderer.getColor(properties, piece)) != null
             val bold = FormattingCodes.BOLD in piece.formatting
@@ -384,7 +392,7 @@ open class TextElement private constructor(
             TextLayout.forEachCodePoint(TextLayout.glyphs(piece)) { _, _, codePoint ->
                 val glyph = fonts.glyph(piece, codePoint, font)
                 val drawn = if (obfuscated) fonts.obfuscate(piece, font, codePoint, glyph) else glyph
-                if (TextLayout.hit(drawn, pen, bold, italic, shadow, x, top)) hit = Pair(piece, Vec2f((x - start) * scale, y))
+                if (accepted && TextLayout.hit(drawn, pen, bold, italic, shadow, x, top)) hit = Pair(piece, Vec2f((x - start) * scale, y))
                 pen += drawn.getAdvance(bold)
                 true
             }
