@@ -187,17 +187,17 @@ class DefaultComponentReader(val registries: Registries?, private val tags: TagM
     )
 
     private fun blocksAttacks(map: Map<String, Any?>): Map<String, Any?> {
-        val damage = map["item_damage"]?.let(::map) ?: emptyMap()
-        val reductions = map["damage_reductions"]?.let { list(it).map(::map) } ?: listOf(emptyMap())
+        val damage = map(map["item_damage"] ?: ITEM_DAMAGE)
+        val reductions = map["damage_reductions"]?.let { list(it).map(::map) } ?: listOf(DAMAGE_REDUCTION)
         return linkedMapOf(
             "block_delay_seconds" to float(map["block_delay_seconds"], 0.0f),
             "disable_cooldown_scale" to float(map["disable_cooldown_scale"], 1.0f),
             "damage_reductions" to reductions.map {
-                linkedMapOf("horizontal_blocking_angle" to float(it["horizontal_blocking_angle"], 90.0f), "type" to it["type"]?.let { type -> holderSet(type, "damage_type") }, "base" to float(it["base"], 0.0f), "factor" to float(it["factor"], 1.0f))
+                linkedMapOf("horizontal_blocking_angle" to float(it["horizontal_blocking_angle"], 90.0f), "type" to it["type"]?.let { type -> holderSet(type, "damage_type") }, "base" to float(it["base"]), "factor" to float(it["factor"]))
             },
-            "item_damage_threshold" to float(damage["threshold"], 1.0f),
-            "item_damage_base" to float(damage["base"], 0.0f),
-            "item_damage_factor" to float(damage["factor"], 1.0f),
+            "item_damage_threshold" to float(damage["threshold"]),
+            "item_damage_base" to float(damage["base"]),
+            "item_damage_factor" to float(damage["factor"]),
             "bypassed_by" to map["bypassed_by"]?.let { holderSet(it, "damage_type") },
             "block_sound" to map["block_sound"]?.let(::sound),
             "disabled_sound" to map["disabled_sound"]?.let(::sound),
@@ -209,7 +209,7 @@ class DefaultComponentReader(val registries: Registries?, private val tags: TagM
         val result = linkedMapOf<String, Any?>("type" to type)
         when (type) {
             0 -> {
-                result["effects"] = list(map["effects"] ?: emptyList<Any>()).map { potionEffect(map(it)) }
+                result["effects"] = list(map["effects"]).map { potionEffect(map(it)) }
                 result["probability"] = float(map["probability"], 1.0f)
             }
             1 -> result["effects"] = holderSet(map["effects"], "mob_effect")
@@ -335,6 +335,8 @@ class DefaultComponentReader(val registries: Registries?, private val tags: TagM
         val EQUIPMENT_SLOTS = listOf("mainhand", "feet", "legs", "chest", "head", "offhand", "body", "saddle")
         val DISPLAYS = listOf("default", "hidden", "override")
         val CONSUME_EFFECTS = listOf("apply_effects", "remove_effects", "clear_all_effects", "teleport_randomly", "play_sound").map { "minecraft:$it" }
+        val DAMAGE_REDUCTION = mapOf("base" to 0.0f, "factor" to 1.0f)
+        val ITEM_DAMAGE = mapOf("threshold" to 1.0f, "base" to 0.0f, "factor" to 1.0f)
         val SIDES = listOf("back", "left", "right", "front")
         val RANGE = linkedMapOf("min_reach" to 0.0f, "max_reach" to 3.0f, "min_creative_reach" to 0.0f, "max_creative_reach" to 5.0f, "hitbox_margin" to 0.3f, "mob_factor" to 1.0f)
         val SYNCED_IDS = mapOf(

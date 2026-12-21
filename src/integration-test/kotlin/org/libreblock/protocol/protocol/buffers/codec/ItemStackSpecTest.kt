@@ -508,7 +508,8 @@ class ItemStackSpecTest {
         val equippable = linkedMapOf("slot" to 0, "equip_sound" to null, "asset_id" to null, "camera_overlay" to null, "allowed_entities" to null, "dispensable" to true, "swappable" to true, "damage_on_hurt" to true, "equip_on_interact" to false, "can_be_sheared" to false, "shearing_sound" to null)
         assertEquals(form("minecraft:equippable", equippable), node("slot" to "mainhand"))
         val apply = linkedMapOf("type" to 0, "effects" to emptyList<Any>(), "probability" to 1.0f)
-        assertEquals(form("minecraft:death_protection", mapOf("death_effects" to listOf(apply))), node("death_effects" to HashNode.ListNode(listOf(node("type" to "apply_effects", "effects" to HashNode.ListNode(emptyList()))))))
+        assertEquals(form("minecraft:death_protection", mapOf("death_effects" to listOf(apply))), node("death_effects" to HashNode.ListNode(listOf(node("type" to "minecraft:apply_effects", "effects" to HashNode.ListNode(emptyList()))))))
+        assertEquals(form("minecraft:death_protection", mapOf("death_effects" to listOf(mapOf("type" to 2)))), node("death_effects" to HashNode.ListNode(listOf(node("type" to "minecraft:clear_all_effects")))))
         val blocks = linkedMapOf(
             "block_delay_seconds" to 0.0f, "disable_cooldown_scale" to 1.0f,
             "damage_reductions" to listOf(linkedMapOf("horizontal_blocking_angle" to 90.0f, "type" to null, "base" to 0.0f, "factor" to 1.0f)),

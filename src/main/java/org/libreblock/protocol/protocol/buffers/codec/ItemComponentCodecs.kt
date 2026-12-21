@@ -749,7 +749,7 @@ object ItemComponentCodecs {
         "minecraft:custom_name" to TEXT,
         "minecraft:item_name" to TEXT,
         "minecraft:minimum_attack_charge" to Codecs.FLOAT,
-        "minecraft:damage_type" to Codecs.VAR_INT,
+        "minecraft:damage_type" to synced("damage_type"),
         "minecraft:item_model" to Codecs.IDENTIFIER,
         "minecraft:lore" to textList(256),
         "minecraft:rarity" to enum(4),

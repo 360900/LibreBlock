@@ -43,6 +43,8 @@ import org.libreblock.input.interaction.InteractionSpecUtil.stone
 import org.libreblock.local.LocalConnection
 import org.libreblock.local.generator.VoidGenerator
 import org.libreblock.local.storage.MemoryStorage
+import org.libreblock.protocol.address.ServerAddress
+import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.setDeferred
@@ -51,6 +53,7 @@ import org.libreblock.protocol.network.session.play.util.SessionUtil
 import org.libreblock.protocol.packets.c2s.common.PongC2SP
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.read
 import org.libreblock.protocol.packets.s2c.play.ReconfigureS2CP
+import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
@@ -339,6 +342,30 @@ class SessionTickerTest {
             tick(ticker)
             assertEquals(deferred.size, 1)
             TickTimer.GAME.paused = false
+            tick(ticker)
+            assertEquals(deferred.size, 0)
+        } finally {
+            TickTimer.GAME.paused = previous
+        }
+    }
+
+    /** During reconfiguration only its screen ticks the connection, so a dialog over it keeps deferred packets waiting. */
+    fun `reconfiguration does not flush deferred packets`() {
+        val session = createSession()
+        val connection = NetworkConnection(ServerAddress("test"), false).apply { state = ProtocolStates.CONFIGURATION }
+        session::connection.forceSet(connection)
+        var stalled = true
+        val deferred = DeferredPackets({ stalled }) {}
+        setDeferred(session, deferred)
+        deferred.send(PongC2SP(1), now = 0L)
+        stalled = false
+        val ticker = SessionTicker(session).apply { init() }
+        val previous = TickTimer.GAME.paused
+        try {
+            TickTimer.GAME.paused = false
+            tick(ticker)
+            assertEquals(deferred.size, 1)
+            connection.state = ProtocolStates.PLAY
             tick(ticker)
             assertEquals(deferred.size, 0)
         } finally {

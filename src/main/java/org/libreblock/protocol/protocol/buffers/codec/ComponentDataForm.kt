@@ -589,7 +589,7 @@ object ComponentDataForm {
     private fun consumeEffect(value: Map<String, Any?>, registries: Registries?): HashNode {
         val type = value["type"] as Int
         val name = listOf("apply_effects", "remove_effects", "clear_all_effects", "teleport_randomly", "play_sound")[type]
-        val entries = mutableListOf<Pair<HashNode, HashNode>>(HashNode.StringNode("type") to HashNode.StringNode(name))
+        val entries = mutableListOf<Pair<HashNode, HashNode>>(HashNode.StringNode("type") to HashNode.StringNode("minecraft:$name"))
         when (type) {
             0 -> {
                 @Suppress("UNCHECKED_CAST")

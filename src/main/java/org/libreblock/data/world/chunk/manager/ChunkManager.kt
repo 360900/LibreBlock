@@ -139,10 +139,7 @@ class ChunkManager(
 
     @Synchronized
     fun unload(position: ChunkPosition) {
-        if (get(position) == null) {
-            if (stored(position) == null) disableTicking(position)
-            return
-        }
+        if (get(position) == null) return
         remove(position)
     }
 

@@ -25,9 +25,11 @@ import org.libreblock.config.DebugOptions
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.world.ambient.AmbientDisplay
 import org.libreblock.gui.rendering.Rendering
+import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.ticking
 import org.libreblock.protocol.packets.c2s.play.ClientTickEndC2SP
+import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.util.MonotonicClock
 import org.libreblock.util.logging.Log
@@ -94,7 +96,7 @@ class SessionTicker(private val session: PlaySession) {
         tasks += skipPaused(Runnable { SingleplayerSessions.manager(session)?.followViewDistance(session.profiles.block.viewDistance) })
         tasks += Runnable {
             session.debugSubscriber.tick()
-            if (!timer.paused) session.deferred.tick()
+            if (!timer.paused && (session.connection as? NetworkConnection)?.state != ProtocolStates.CONFIGURATION) session.deferred.tick() // the reconfiguration screen ticks it then
         }
         tasks += Runnable { session.player.items.creative.sync.tick() }
         tasks += Runnable {

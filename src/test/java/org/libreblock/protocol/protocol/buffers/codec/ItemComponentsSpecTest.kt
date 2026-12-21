@@ -1194,6 +1194,19 @@ class ItemComponentsSpecTest {
     }
 
     @Test
+    fun `data form fields without a default are required`() {
+        fun read(type: String, value: Any) = ComponentDataFormReader.patch(mapOf(type to value), null)
+        fun complete(type: String, fields: Map<String, Any>, wrap: (Map<String, Any>) -> Any) {
+            read(type, wrap(fields))
+            for (key in fields.keys) assertThrows(RuntimeException::class.java, { read(type, wrap(fields - key)) }, "$type without $key")
+        }
+        read("minecraft:blocks_attacks", emptyMap<String, Any>())
+        complete("minecraft:blocks_attacks", mapOf("base" to 0.0f, "factor" to 1.0f)) { mapOf("damage_reductions" to listOf(it)) }
+        complete("minecraft:blocks_attacks", mapOf("threshold" to 1.0f, "base" to 0.0f, "factor" to 1.0f)) { mapOf("item_damage" to it) }
+        complete("minecraft:consumable", mapOf("effects" to emptyList<Any>())) { mapOf("on_consume_effects" to listOf(it + ("type" to "minecraft:apply_effects"))) }
+    }
+
+    @Test
     fun `enum data forms are bare names`() {
         fun read(type: String, value: Any) = ComponentDataFormReader.patch(mapOf(type to value), null)
         val modifier = mapOf("type" to "minecraft:armor", "id" to "minecraft:x", "amount" to 1.0, "operation" to "add_value")

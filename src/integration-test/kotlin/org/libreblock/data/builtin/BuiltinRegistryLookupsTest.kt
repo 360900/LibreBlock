@@ -220,6 +220,10 @@ class BuiltinRegistryLookupsTest {
         resistant { writeVarInt(0); writeString("minecraft:is_fire") }
         fails { resistant { writeVarInt(0); writeString("minecraft:is_drowning") } }
 
+        assertEquals(read("minecraft:damage_type") { writeVarInt(1) }, 1)
+        fails { read("minecraft:damage_type") { writeVarInt(2) } }
+        fails { read("minecraft:damage_type") { writeVarInt(-1) } }
+
         read("minecraft:provides_banner_patterns") { writeVarInt(2); writeVarInt(0) }
         fails { read("minecraft:provides_banner_patterns") { writeVarInt(2); writeVarInt(1) } }
 

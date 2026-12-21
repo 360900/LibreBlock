@@ -138,6 +138,23 @@ class ChunkStorageTest {
         assertNull(chunks[position])
     }
 
+    fun `forget without a stored chunk keeps its entities ticking`() {
+        val session = createSession(dimension = small)
+        val chunks = session.world.chunks
+        chunks.setRadius(2)
+        val position = ChunkPosition(3, 0)
+        val pig = Pig(session, session.registries.entityType[Pig]!!, EntityData(session), Vec3d(3 * 16 + 0.5, 64.0, 0.5), EntityRotation.EMPTY).apply { init() }
+        session.world.entities.add(1, null, pig)
+        chunks.enableTicking(position) // as a chunk biomes entry does
+
+        chunks.unload(position)
+        assertTrue(pig.isTicking)
+
+        chunks.update(position, ChunkData(), false)
+        chunks.unload(position)
+        assertFalse(pig.isTicking)
+    }
+
     fun `chunk resent after a radius change replaces the dropped column without unloading it`() {
         val session = createSession(dimension = small)
         val chunks = session.world.chunks
