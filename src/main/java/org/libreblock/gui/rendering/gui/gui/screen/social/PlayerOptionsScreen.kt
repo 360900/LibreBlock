@@ -98,6 +98,11 @@ class PlayerOptionsScreen(guiRenderer: GUIRenderer, private val entry: SocialLis
         changed()
     }
 
+    override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
+        this.position(portrait)?.let { portrait.onMouseMove(position - it, absolute) }
+        return super.onMouseMove(position, absolute)
+    }
+
     override fun layout(width: Int, height: Int) {
         val bodyLeft = (width - (PORTRAIT_WIDTH + SPACING + STACK_WIDTH)) / 2
         val contentTop = HEADER + TOP_MARGIN

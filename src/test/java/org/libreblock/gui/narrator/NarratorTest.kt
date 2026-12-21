@@ -272,4 +272,48 @@ class NarratorTest {
         }
         assertEquals(listOf("cancel", "100 hello"), Files.readAllLines(log))
     }
+
+    private fun command(path: Path, script: String) {
+        Files.writeString(path, "#!/bin/sh\n$script\n")
+        path.toFile().setExecutable(true)
+    }
+
+    private fun await(log: Path, lines: List<String>) {
+        val deadline = System.currentTimeMillis() + 10_000
+        while (!Files.exists(log) || Files.readAllLines(log) != lines) {
+            check(System.currentTimeMillis() < deadline) { "No speech" }
+            Thread.sleep(20)
+        }
+    }
+
+    @Test
+    fun `system speech on mac and windows`(@TempDir dir: Path) {
+        val mac = dir.resolve("mac.log")
+        command(dir.resolve("say"), "printf '%s\\n' \"$1\" >> '$mac'")
+        NarratorBackend.system(OSTypes.MAC, dir.toString()).say("hi [[slnc 9]]", false, 0.5f)
+        await(mac, listOf("[[volm 0.5]] hi [ [slnc 9]]"))
+        NarratorBackend.system(OSTypes.MAC, dir.toString()).say("quiet", false, 0.0001f)
+        await(mac, listOf("[[volm 0.5]] hi [ [slnc 9]]", "[[volm 0.00010]] quiet"))
+
+        val windows = dir.resolve("windows.log")
+        command(dir.resolve("powershell.exe"), "echo \"\$NARRATOR_VOLUME \$NARRATOR_TEXT\" >> '$windows'")
+        val backend = NarratorBackend.system(OSTypes.WINDOWS, dir.toString())
+        backend.say("muted", false, 0.0f)
+        backend.say("\"ünï\" \$x", false, 0.5f)
+        await(windows, listOf("50 \"ünï\" \$x"))
+
+        assertFalse(NarratorBackend.system(OSTypes.LINUX, dir.toString()).active)
+    }
+
+    @Test
+    fun `an interrupt ends the running line and drops the waiting ones`(@TempDir dir: Path) {
+        val log = dir.resolve("log")
+        command(dir.resolve("say"), "echo \"$1\" >> '$log'\ncase \"$1\" in *long) exec sleep 60;; esac")
+        val backend = NarratorBackend.system(OSTypes.MAC, dir.toString())
+        backend.say("long", false, 1.0f)
+        await(log, listOf("[[volm 1.0]] long"))
+        backend.say("waiting", false, 1.0f)
+        backend.say("now", true, 1.0f)
+        await(log, listOf("[[volm 1.0]] long", "[[volm 1.0]] now"))
+    }
 }

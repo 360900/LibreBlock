@@ -46,11 +46,13 @@ import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.gui.rendering.gui.widgets.InputType
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.title.Panorama
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -190,6 +192,13 @@ class AccessibilityOnboardingFlowTest {
             option.set(true)
             context.rendering.runOnRenderThread { AccessibilityOnboardingScreen.openOrNext(gui) { gui.gui.open(TitleScreen) } }
             val screen = gui.gui.screens.single() as AccessibilityOnboardingScreen
+            assertNull(screen.focusedElement)
+            context.rendering.runOnRenderThread {
+                gui.widgetInput.setType(InputType.KEYBOARD_TAB)
+                gui.gui.push(MusicSettingsMenu(gui))
+                gui.gui.pop()
+            }
+            assertSame(screen.focusedElement, screen.narratorButton)
             val before = screen.narratorButton.textElement.chatComponent.message
             context.rendering.runOnRenderThread { NarratorHotkey.press(gui) }
             assertEquals(mode, NarratorModes.ALL)

@@ -102,7 +102,7 @@ class AccessibilityOnboardingScreen(guiRenderer: GUIRenderer, private val next: 
     override fun onOpen() {
         super.onOpen()
         syncNarrator()
-        if (speaks) focus(narratorButton)
+        if (speaks && guiRenderer.widgetInput.inputType.isKeyboard) focus(narratorButton)
     }
 
     override fun layout(width: Int, height: Int) {

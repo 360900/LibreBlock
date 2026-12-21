@@ -13,10 +13,13 @@
 
 package org.libreblock.gui.narrator
 
+import de.bixilon.kutil.os.OSTypes
+import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.io.File
+import java.math.BigDecimal
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -56,14 +59,68 @@ interface NarratorBackend {
         override fun clear() = run("-C")
     }
 
+    /** Speaks each line through an own process of [command], one after another; a clear ends the running one. */
+    private class ProcessSpeech(private val command: (text: String, volume: Float) -> ProcessBuilder) : NarratorBackend {
+        override val active get() = true
+        private val lines = Executors.newSingleThreadExecutor { Thread(it, "Narrator").apply { isDaemon = true } }
+        private var generation = 0
+        private var current: Process? = null
+
+        @Synchronized
+        private fun start(generation: Int, text: String, volume: Float): Process? {
+            if (generation != this.generation) return null
+            return command(text, volume).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start().also { current = it }
+        }
+
+        override fun say(text: String, interrupt: Boolean, volume: Float) {
+            if (interrupt) clear()
+            if (volume <= 0.0f) return
+            val generation = synchronized(this) { generation }
+            lines.execute {
+                try {
+                    start(generation, text, volume.coerceAtMost(1.0f))?.waitFor()
+                } catch (error: Throwable) {
+                    Log.log(LogMessageType.GENERAL, LogLevels.VERBOSE) { "Narrator failed: $error" }
+                }
+            }
+        }
+
+        @Synchronized
+        override fun clear() {
+            generation++
+            current?.destroy()
+            current = null
+        }
+    }
+
     companion object {
+
+        private const val WINDOWS_SCRIPT = "Add-Type -AssemblyName System.Speech; \$speech = New-Object System.Speech.Synthesis.SpeechSynthesizer; \$speech.Volume = [int]\$env:NARRATOR_VOLUME; \$speech.Speak(\$env:NARRATOR_TEXT)"
+
+        /** `say` reads the volume from a command in the text, so the text itself may not hold one. */
+        private fun mac(command: String) = ProcessSpeech { text, volume -> ProcessBuilder(command, "[[volm ${BigDecimal(volume.toString()).toPlainString()}]] " + text.replace("[[", "[ [")) }
+
+        private fun windows(command: String) = ProcessSpeech { text, volume ->
+            ProcessBuilder(command, "-NoProfile", "-NonInteractive", "-Command", WINDOWS_SCRIPT).apply {
+                environment()["NARRATOR_TEXT"] = text
+                environment()["NARRATOR_VOLUME"] = (volume * 100.0f).toInt().toString()
+            }
+        }
 
         fun system(): NarratorBackend {
             if (System.getenv("LIBREBLOCK_NARRATOR") == "off") return Inactive
-            val path = System.getenv("PATH") ?: return Inactive
+            return system(PlatformInfo.OS, System.getenv("PATH") ?: return Inactive)
+        }
+
+        internal fun system(os: OSTypes, path: String): NarratorBackend {
+            val (name, backend) = when (os) {
+                OSTypes.WINDOWS -> Pair("powershell.exe", ::windows)
+                OSTypes.MAC -> Pair("say", ::mac)
+                else -> Pair("spd-say", ::SpeechDispatcher)
+            }
             for (directory in path.split(File.pathSeparatorChar)) {
-                val file = File(directory, "spd-say")
-                if (file.canExecute()) return SpeechDispatcher(file.path)
+                val file = File(directory, name)
+                if (file.canExecute()) return backend(file.path)
             }
             return Inactive
         }

@@ -50,6 +50,7 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.Rect
 import org.libreblock.gui.rendering.gui.widgets.ScrollArea
 import org.libreblock.gui.rendering.gui.widgets.ScrollingLabel
+import org.libreblock.gui.rendering.gui.widgets.WidgetKeys
 import org.libreblock.gui.rendering.gui.widgets.WidgetSound
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
@@ -70,8 +71,9 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val background
     private var source: MutableList<SocialList.Entry> = mutableListOf()
     private var shown: MutableList<SocialList.Entry> = mutableListOf()
     private var rows: List<SocialEntryElement> = emptyList()
-    private var scroll = 0
-    private var grab: Int? = null
+    private var scroll = 0.0
+    private val bar = ScrollArea(0, 0, 0, 0, step = WHEEL_STEP.toDouble())
+    private var grab = 0.0f
     private var notice: ChatComponent? = null
     private var footer: ChatComponent? = null
     private val tabs = Tabs.entries.map { add(TabButton(it)) }
@@ -97,7 +99,7 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val background
         if (tab == this.tab) return
         this.tab = tab
         if (sound) WidgetSound.playClick(guiRenderer)
-        scroll = 0
+        scroll = 0.0
         reload()
         narrateEmpty()
     }
@@ -117,7 +119,10 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val background
 
     private fun refresh() {
         val focused = (focusedElement as? SocialEntryElement)?.entry?.uuid
-        for (row in rows) remove(row)
+        for (row in rows) {
+            row.onMouseLeave()
+            remove(row)
+        }
         rows = shown.map { entry -> add(SocialEntryElement(guiRenderer, entry, { status(entry) }, ::openOptions)) }
         sortButton.sprite = sort.sprite
         val empty = SocialList.emptyState(tab, source.isEmpty(), shown.isEmpty())
@@ -170,10 +175,10 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val background
         for ((index, button) in tabs.withIndex()) move(button, layout.tabs[index], layout.tabBar.y)
         move(sortButton, layout.sort.x, layout.sort.y)
         move(search, layout.search.x, layout.search.y)
-        scroll = scroll.coerceIn(0, maxScroll(layout))
+        scroll = scroll.coerceIn(0.0, maxScroll(layout).toDouble())
         val list = layout.list
         for ((index, row) in rows.withIndex()) {
-            val top = list.y + ENTRY_SPACER + index * SocialEntryElement.HEIGHT.toInt() - scroll
+            val top = list.y + ENTRY_SPACER + index * SocialEntryElement.HEIGHT.toInt() - scroll.toInt()
             move(row, list.x, top, top + SocialEntryElement.HEIGHT >= list.y && top <= list.y + list.height, Rect(list.x - 1, list.y, list.width + 1, list.height))
         }
     }
@@ -196,7 +201,7 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val background
         val list = layout.list
         val clipped = ScreenCanvas(guiRenderer, canvas.offset, canvas.consumer, canvas.options).clip(list.x, list.y, list.width + BAR_GAP + ScrollArea.BAR_WIDTH, list.height).hud
         notice?.let { centered(clipped, it, list, list.y + NOTICE_TOP) }
-        footer?.let { centered(clipped, it, list, list.y + ENTRY_SPACER + rows.size * SocialEntryElement.HEIGHT.toInt() + FOOTER_PADDING - scroll) }
+        footer?.let { centered(clipped, it, list, list.y + ENTRY_SPACER + rows.size * SocialEntryElement.HEIGHT.toInt() + FOOTER_PADDING - scroll.toInt()) }
         val bar = bar(layout)
         if (!bar.canScroll) return
         val screen = ScreenCanvas(guiRenderer, canvas.offset, canvas.consumer, canvas.options)
@@ -209,21 +214,29 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val background
         canvas.element(element, (list.x + (list.width - element.size.x.toInt()) / 2).toFloat(), y.toFloat())
     }
 
+    /** The scroll bar, kept over a drag, at the current [layout], content and scroll. */
     private fun bar(layout: Layout): ScrollArea {
         val list = layout.list
-        return ScrollArea(list.x, list.y, list.width + BAR_GAP + ScrollArea.BAR_WIDTH, list.height, listHeight(), (SocialEntryElement.HEIGHT / 2).toDouble(), list.x + list.width + BAR_GAP).apply { amount = scroll.toDouble() }
+        bar.x = list.x
+        bar.y = list.y
+        bar.width = list.width + BAR_GAP + ScrollArea.BAR_WIDTH
+        bar.height = list.height
+        bar.barX = list.x + list.width + BAR_GAP
+        bar.contentHeight = listHeight()
+        bar.amount = scroll
+        return bar
     }
 
-    private fun scrollTo(value: Int) {
+    private fun scrollTo(value: Double) {
         val layout = rects()
-        scroll = value.coerceIn(0, maxScroll(layout))
+        scroll = value.coerceIn(0.0, maxScroll(layout).toDouble())
         forceSilentApply()
     }
 
     override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
         val list = rects().list
         if (position.x < list.x || position.x >= list.x + list.width + BAR_GAP + ScrollArea.BAR_WIDTH || position.y < list.y || position.y >= list.y + list.height) return super.onScroll(position, scrollOffset)
-        scrollTo((scroll - scrollOffset.y * (SocialEntryElement.HEIGHT / 2)).toInt())
+        scrollTo(scroll - scrollOffset.y * WHEEL_STEP)
         return true
     }
 
@@ -232,10 +245,11 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val background
         val index = rows.indexOf(element).takeIf { it >= 0 } ?: return
         val list = rects().list
         val top = ENTRY_SPACER + index * SocialEntryElement.HEIGHT.toInt()
-        when {
-            top < scroll -> scrollTo(top)
-            top + SocialEntryElement.HEIGHT.toInt() > scroll + list.height -> scrollTo(top + SocialEntryElement.HEIGHT.toInt() - list.height)
-        }
+        val bottom = top + SocialEntryElement.HEIGHT.toInt()
+        val target = if (top < scroll) top else if (bottom > scroll + list.height) bottom - list.height else return
+        element.onMouseLeave()
+        scrollTo(target.toDouble())
+        focus(element)
     }
 
     /** The current tab's button stands for the bar (ui/widgets 81), then the sort button, the search box and the rows. */
@@ -289,13 +303,13 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val background
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
         val layout = rects()
         val bar = bar(layout)
-        grab?.let {
-            if (button == MouseButtons.LEFT && action == MouseActions.RELEASE) grab = null
+        if (bar.dragging) {
+            if (button == MouseButtons.LEFT && action == MouseActions.RELEASE) bar.release()
             return true
         }
         if (button == MouseButtons.LEFT && action == MouseActions.PRESS) {
-            if (bar.canScroll && bar.isOverBar(position.x.toDouble(), position.y.toDouble())) {
-                grab = position.y.toInt()
+            if (bar.press(position.x.toDouble(), position.y.toDouble(), WidgetKeys.MOUSE_LEFT)) {
+                grab = position.y
                 return true
             }
             val content = layout.content
@@ -308,11 +322,11 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val background
     }
 
     override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
-        val start = grab ?: return super.onMouseMove(position, absolute)
+        if (!bar.dragging) return super.onMouseMove(position, absolute)
         val bar = bar(rects())
-        bar.drag(position.y.toDouble(), (position.y - start).toDouble())
-        grab = position.y.toInt()
-        scrollTo(bar.amount.toInt())
+        bar.drag(position.y.toDouble(), (position.y - grab).toDouble())
+        grab = position.y
+        scrollTo(bar.amount)
         return true
     }
 
@@ -402,6 +416,7 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val background
         const val SEARCH = 185
         const val SEPARATOR = 2
         const val ENTRY_SPACER = 3
+        val WHEEL_STEP = SocialEntryElement.HEIGHT.toInt() / 2
         const val FOOTER_PADDING = 6
         const val NOTICE_TOP = 6
         const val BAR_GAP = 0

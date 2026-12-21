@@ -18,6 +18,7 @@ import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
+import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.entities.entities.player.additional.AdditionalDataUpdate
 import org.libreblock.data.language.IntegratedLanguage
@@ -38,15 +39,25 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
 import org.libreblock.gui.rendering.gui.gui.screen.social.PlayerOptionsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.social.SocialEntryElement
 import org.libreblock.gui.rendering.gui.gui.screen.social.SocialInteractionsScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.spec.TooltipButtonElement
+import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.gui.rendering.gui.widgets.InputType
+import org.libreblock.gui.rendering.gui.widgets.Rect
+import org.libreblock.gui.rendering.sound.AudioPlayer
+import org.libreblock.gui.rendering.system.window.CursorShapes
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.modding.event.events.TabListEntryChangeEvent
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.UUID
+import kotlin.math.atan
 
 @Test(groups = ["rendering"])
 class SocialScreensTest {
@@ -126,6 +137,108 @@ class SocialScreensTest {
             client.stop()
         }
     }
+
+    /** The profile button's click, cursor, tooltip and highlight, the fractional scroll and the portrait following the pointer outside its box. */
+    fun `profile button, scrolling and portrait`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val client = Client(createProfiles())
+        var audio: AudioPlayer? = null
+        try {
+            client.start(audio = false, assets = false)
+            val backend = ClientAudioTest.Backend()
+            audio = AudioPlayer(client.rendering).apply {
+                engine.backend = backend
+                load()
+                definitions.add("minecraft", mapOf("ui.button.click" to mapOf("sounds" to listOf("random/click")))) { true }
+            }
+            client.rendering.audioPlayer = audio
+            val session = createSession()
+            session::assets.forceSet(AssetsLoader.create(session.profiles.resources, session.version))
+            session.assets.load()
+            session::error.forceSet(DataObserver(null))
+            client.enterPlay(session)
+            val context = client.context
+            val gui = context.renderer[GUIRenderer]!!
+            val deadline = System.currentTimeMillis() + 30_000
+            while (context.session !== session) {
+                check(System.currentTimeMillis() < deadline) { "Timed out waiting for session" }
+                Thread.sleep(20)
+            }
+            fun top() = (gui.gui.elementOrder.first() as LayoutedGUIElement<*>).layout
+            fun run(action: () -> Unit) {
+                context.rendering.runOnRenderThread(action)
+                awaitFrames(context, 2)
+            }
+            fun join(name: String) = session.events.fire(TabListEntryChangeEvent(session, mapOf(UUID.randomUUID() to AdditionalDataUpdate(name = name))))
+            run { SocialInteractionsScreen.open(gui, false) }
+            val social = top() as SocialInteractionsScreen
+            repeat(12) { join("Player$it") }
+            awaitFrames(context, 2)
+            fun rows() = field(social, "rows") as List<*>
+            fun row(index: Int) = rows()[index] as SocialEntryElement
+            fun scroll() = field(social, "scroll") as Double
+            val tooltip = listOf(ScreenText.tr(context, "gui.friends.player_options").message)
+
+            val button = social.position(row(0))!! + Vec2f(10.0f, 10.0f)
+            run { social.onMouseMove(button, button) }
+            assertEquals(context.window.cursorShape, CursorShapes.HAND)
+            assertEquals(openTooltips(gui), tooltip)
+            join("Late")
+            awaitFrames(context, 3)
+            assertEquals(context.window.cursorShape, CursorShapes.ARROW)
+            assertEquals(openTooltips(gui), emptyList<String>())
+
+            repeat(5) { run { social.onScroll(button, Vec2f(0.0f, -0.05f)) } }
+            assertEquals(scroll(), 3.5, 0.001)
+            val bar = Vec2f(social.position(row(0))!!.x + SocialEntryElement.WIDTH + 2, 100.0f)
+            run {
+                social.onMouseAction(bar, MouseButtons.LEFT, MouseActions.PRESS, 1)
+                social.onMouseMove(bar + Vec2f(0.0f, 5.0f), bar)
+                social.onMouseAction(bar, MouseButtons.LEFT, MouseActions.RELEASE, 1)
+            }
+            assertTrue(scroll() > 5.0)
+            run {
+                social.onMouseAction(bar + Vec2f(0.0f, 5.0f), MouseButtons.LEFT, MouseActions.PRESS, 1)
+                for (step in 9 downTo 0) social.onMouseMove(bar + Vec2f(0.0f, step * 0.5f), bar)
+                social.onMouseAction(bar, MouseButtons.LEFT, MouseActions.RELEASE, 1)
+                social.onMouseMove(bar + Vec2f(0.0f, 20.0f), bar)
+            }
+            assertEquals(scroll(), 3.5, 0.001)
+
+            run {
+                social.onScroll(button, Vec2f(0.0f, 100.0f))
+                gui.widgetInput.setType(InputType.KEYBOARD_TAB)
+                social.focus(row(0))
+                repeat(6) { social.onKey(KeyCodes.KEY_DOWN, KeyChangeTypes.PRESS) }
+            }
+            assertSame(social.focusedElement, row(6))
+            assertTrue(scroll() > 0.0)
+            assertEquals(field(row(6), "profileHovered"), true)
+            assertEquals(openTooltips(gui), tooltip)
+            val corner = social.position(row(6))!!
+            assertEquals((popper(gui) as TextPopper).widget, Rect(corner.x.toInt() + 1, corner.y.toInt() + 2, 24, 24))
+            assertFalse(minecraft("ui.button.click") in backend.played)
+            run { social.onKey(KeyCodes.KEY_ENTER, KeyChangeTypes.PRESS) }
+            assertEquals(backend.played.count { it == minecraft("ui.button.click") }, 1)
+            assertFalse(tooltip.single() in openTooltips(gui))
+
+            val options = top() as PlayerOptionsScreen
+            val center = options.position(options.portrait)!! + Vec2f(55.0f, 80.0f)
+            run { options.onMouseMove(center + Vec2f(200.0f, 0.0f), center) }
+            assertEquals(field(options.portrait, "yaw") as Float, atan(0.5f) * 20.0f, 0.001f)
+        } finally {
+            client.rendering.audioPlayer = null
+            client.stop()
+            audio?.exit()
+        }
+    }
+
+    private fun field(owner: Any, name: String): Any? = owner::class.java.getDeclaredField(name).apply { isAccessible = true }.get(owner)
+
+    private fun popper(gui: GUIRenderer) = ((field(gui.popper, "poppers") as List<*>).single() as PopperGUIElement).layout
+
     private fun openTooltips(gui: GUIRenderer) = (PopperManager::class.java.getDeclaredField("poppers").apply { isAccessible = true }.get(gui.popper) as List<*>).map {
         (TextPopper::class.java.getDeclaredMethod("getTextElement").apply { isAccessible = true }.invoke((it as PopperGUIElement).layout) as TextElement).chatComponent.message
     }

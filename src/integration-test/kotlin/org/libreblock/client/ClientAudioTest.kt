@@ -60,7 +60,7 @@ import kotlin.time.TimeSource
 @Test(groups = ["rendering"])
 class ClientAudioTest {
 
-    private class Backend : SoundBackend {
+    class Backend : SoundBackend {
         override val running = true
         val played: MutableList<ResourceLocation> = CopyOnWriteArrayList()
         var releases = 0

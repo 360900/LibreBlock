@@ -25,6 +25,7 @@ import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.primitive.DynamicImageElement
+import org.libreblock.gui.rendering.gui.gui.popper.Popper
 import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
@@ -35,7 +36,10 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.GuiAnimation
 import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer.Companion.scissor
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.Rect
 import org.libreblock.gui.rendering.gui.widgets.ScrollingLabel
+import org.libreblock.gui.rendering.gui.widgets.WidgetSound
+import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 
 /** One 208 by 29 player row (ui/social-accessibility 1.7). */
@@ -63,10 +67,10 @@ class SocialEntryElement(
         val canvas = HudCanvas(guiRenderer, offset, consumer, options)
         val width = size.x.toInt()
         face.render(offset + Vec2f(0, 1), consumer, options)
-        if (entry.removed) canvas.fill(1, 2, 25, 26, OFFLINE_SHADE)
+        if (entry.removed) canvas.fill(PROFILE.left, PROFILE.top, PROFILE.right, PROFILE.bottom, OFFLINE_SHADE)
         if (highlighted) {
-            canvas.fill(1, 2, 25, 26, HIGHLIGHT_SHADE)
-            canvas.sprite(if (profileHovered) "friends/profile_highlighted" else "friends/profile", 1, 2, 24, 24)
+            canvas.fill(PROFILE.left, PROFILE.top, PROFILE.right, PROFILE.bottom, HIGHLIGHT_SHADE)
+            canvas.sprite(if (profileHovered) "friends/profile_highlighted" else "friends/profile", PROFILE.x, PROFILE.y, PROFILE.width, PROFILE.height)
         }
         canvas.text(TextComponent(entry.name), TEXT_LEFT, NAME_TOP)
         status(canvas, width)
@@ -108,7 +112,7 @@ class SocialEntryElement(
         cacheUpToDate = false
     }
 
-    private fun onProfile(position: Vec2f) = position.x in 1.0f..25.0f && position.y in 2.0f..26.0f
+    private fun onProfile(position: Vec2f) = PROFILE.contains(position.x.toDouble(), position.y.toDouble())
 
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
         if (button != MouseButtons.LEFT || action != MouseActions.PRESS) return true
@@ -123,7 +127,8 @@ class SocialEntryElement(
     }
 
     private fun open() {
-        hidePopper()
+        WidgetSound.playClick(guiRenderer)
+        onMouseLeave()
         open(entry)
     }
 
@@ -139,9 +144,11 @@ class SocialEntryElement(
 
     override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
         val over = onProfile(position)
-        if (over && popper == null) popper = TextPopper(guiRenderer, absolute, ScreenText.tr(context, "gui.friends.player_options")).apply { show() }
-        if (!over) hidePopper()
-        profileHovered = over
+        val active = over || (focused && guiRenderer.widgetInput.inputType.isKeyboard)
+        if (active && popper == null) popper = TextPopper(guiRenderer, absolute, ScreenText.tr(context, "gui.friends.player_options"), widget = Popper.widget(this, position, absolute).let { PROFILE.copy(x = it.x + PROFILE.x, y = it.y + PROFILE.y) }).apply { show() }
+        if (!active) hidePopper()
+        profileHovered = active
+        if (over) guiRenderer.requestCursor(this, CursorShapes.HAND) else guiRenderer.releaseCursor(this)
         cacheUpToDate = false
         return true
     }
@@ -150,6 +157,7 @@ class SocialEntryElement(
         hovered = false
         profileHovered = false
         hidePopper()
+        guiRenderer.releaseCursor(this)
         cacheUpToDate = false
         return true
     }
@@ -161,6 +169,7 @@ class SocialEntryElement(
 
     override fun onClose() {
         hidePopper()
+        guiRenderer.releaseCursor(this)
         super.onClose()
     }
 
@@ -186,6 +195,9 @@ class SocialEntryElement(
         const val FACE = 26.0f
         const val WIDTH = 208.0f
         const val HEIGHT = 29.0f
+
+        /** The profile button over the face, relative to the row. */
+        val PROFILE = Rect(1, 2, 24, 24)
         const val TEXT_LEFT = 31
         const val NAME_TOP = 5
         const val STATUS_TOP = 16
