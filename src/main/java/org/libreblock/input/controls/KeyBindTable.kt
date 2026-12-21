@@ -33,7 +33,7 @@ object KeyBindTable {
         Category.MOVEMENT to setOf("key.forward", "key.left", "key.back", "key.right", "key.jump", "key.sneak", "key.sprint"),
         Category.INVENTORY to setOf("key.drop", "key.inventory", "key.swapOffhand", "key.repeatRecipeOrTrade") + (1..9).map { "key.hotbar.$it" },
         Category.MULTIPLAYER to setOf("key.chat", "key.playerlist", "key.command", "key.friends", "key.otherPlayers"),
-        Category.MISC to setOf("key.toggleGui", "key.toggleSpectatorShaderEffects", "key.screenshot", "key.togglePerspective", "key.smoothCamera", "key.fullscreen", "key.advancements", "key.quickActions"),
+        Category.MISC to setOf("key.toggleGui", "key.toggleSpectatorShaderEffects", "key.screenshot", "key.togglePerspective", "key.smoothCamera", "key.zoom", "key.fullscreen", "key.advancements", "key.quickActions"),
         Category.SPECTATOR to setOf("key.spectatorOutlines", "key.spectatorHotbar"),
         Category.CREATIVE to setOf("key.saveToolbarActivator", "key.loadToolbarActivator"),
     )

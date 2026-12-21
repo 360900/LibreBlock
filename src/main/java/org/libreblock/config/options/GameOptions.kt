@@ -358,6 +358,6 @@ class GameOptions(
             "key.debug.dumpDynamicTextures" to "key.keyboard.s", "key.debug.reloadResourcePacks" to "key.keyboard.t", "key.debug.profiling" to "key.keyboard.l",
             "key.debug.copyLocation" to "key.keyboard.c", "key.debug.dumpVersion" to "key.keyboard.v", "key.debug.profilingChart" to "key.keyboard.1", "key.debug.fpsCharts" to "key.keyboard.2",
             "key.debug.networkCharts" to "key.keyboard.3", "key.debug.lightmapTexture" to "key.keyboard.4", "key.debug.improvedTransparency" to "key.keyboard.x",
-        )
+        ) + listOf("key.zoom" to "key.keyboard.c") // LibreBlock's own bindings come after the game's
     }
 }

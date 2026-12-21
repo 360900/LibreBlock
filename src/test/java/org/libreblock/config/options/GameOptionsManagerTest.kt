@@ -43,6 +43,7 @@ import org.libreblock.config.profile.profiles.rendering.RenderingProfile
 import org.libreblock.config.profile.profiles.rendering.textures.TextureFiltering
 import org.libreblock.config.profile.profiles.resources.ResourcesProfile
 import org.libreblock.config.profile.profiles.session.SessionProfile
+import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.world.audio.MusicFrequencies
 import org.libreblock.terminal.RunConfiguration
 import java.net.URI
@@ -80,6 +81,32 @@ class GameOptionsManagerTest {
             assertEquals("key.keyboard.d", OptionKeys.name(binding))
         } finally {
             GameOptionsManager.enabled = enabled
+        }
+    }
+
+    @Test
+    fun `the zoom key is saved to the options file and read back`(@TempDir dir: Path) {
+        val home = RunConfiguration.home
+        val enabled = GameOptionsManager.enabled
+        val file = dir.resolve(GameOptionsManager.FILE)
+        val zoom = libreblock("zoom")
+        try {
+            RunConfiguration.home = dir
+            GameOptionsManager.enabled = true
+            GameOptionsManager.boot(newProfiles())
+            assertTrue("key_key.zoom:key.keyboard.c" in Files.readAllLines(file))
+            GameOptionsManager.options.setBinding("key.zoom", "key.keyboard.z")
+            GameOptionsManager.save()
+            assertTrue("key_key.zoom:key.keyboard.z" in Files.readAllLines(file))
+
+            GameOptionsManager.boot(newProfiles())
+            assertEquals("key.keyboard.z", GameOptionsManager.options.keys.getValue("key.zoom").value)
+            val binding = KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_C))
+            assertTrue(GameOptionsManager.syncKey(zoom, binding))
+            assertEquals(setOf(KeyCodes.KEY_Z), binding.action[KeyActions.CHANGE])
+        } finally {
+            GameOptionsManager.enabled = enabled
+            RunConfiguration.home = home
         }
     }
 

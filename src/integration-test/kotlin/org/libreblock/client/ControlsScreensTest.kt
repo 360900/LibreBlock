@@ -201,6 +201,55 @@ class ControlsScreensTest {
         fire(context) { binds.set("key.jump", "key.keyboard.space") }
     }
 
+    fun `the zoom key is listed, rebound and reset like the other keys`() = DialogFlowHarness.withPlay { context, gui, _ ->
+        try {
+            val matrix = context.camera.matrix
+            fun assertZoomKey(code: KeyCodes, zooms: Boolean) {
+                fire(context) { context.events.fire(KeyInputEvent(context, code, KeyChangeTypes.PRESS)) }
+                assertEquals(matrix.zoom, if (zooms) 2.0f else 0.0f)
+                fire(context) { context.events.fire(KeyInputEvent(context, code, KeyChangeTypes.RELEASE)) }
+                assertEquals(matrix.zoom, 0.0f)
+            }
+            fun scrollTo(screen: KeyBindsScreen, row: KeyBindsScreen.Row) {
+                fire(context) { screen.onScroll(Vec2f.EMPTY, Vec2f(0.0f, 4.0f - 2.0f * screen.rows.indexOf(row))) } // two steps a row, leaving two rows above
+                awaitFrames(context, 1)
+            }
+            assertZoomKey(KeyCodes.KEY_C, true)
+
+            fire(context) { gui.gui.push(KeyBindsScreen(gui)) }
+            awaitFrames(context, 2)
+            val binds = screen<KeyBindsScreen>(gui)!!
+            val zoom = binds.rows.filterIsInstance<KeyBindsScreen.Row.Key>().single { it.entry.id == "key.zoom" }
+            assertEquals(ScreenText.tr(context, zoom.entry.id).message, "Zoom")
+            assertEquals(zoom.change.textElement.chatComponent.message, KeyDisplayNames.of(context, InputKey.parse("key.keyboard.c")))
+            assertTrue(zoom.reset.disabled)
+            assertNull(binds.tooltip(zoom))
+            scrollTo(binds, zoom)
+            click(context, gui, binds, zoom.change)
+            assertSame(binds.selected, zoom)
+            key(context, KeyCodes.KEY_Z)
+            assertEquals(binds.key("key.zoom"), "key.keyboard.z")
+            assertEquals(GameOptionsManager.options.keys.getValue("key.zoom").value, "key.keyboard.z")
+            assertFalse(zoom.reset.disabled)
+            click(context, gui, binds, binds.done)
+            assertZoomKey(KeyCodes.KEY_C, false)
+            assertZoomKey(KeyCodes.KEY_Z, true)
+
+            fire(context) { gui.gui.push(KeyBindsScreen(gui)) }
+            awaitFrames(context, 2)
+            val again = screen<KeyBindsScreen>(gui)!!
+            val row = again.rows.filterIsInstance<KeyBindsScreen.Row.Key>().single { it.entry.id == "key.zoom" }
+            scrollTo(again, row)
+            click(context, gui, again, row.reset)
+            assertEquals(again.key("key.zoom"), "key.keyboard.c")
+            click(context, gui, again, again.done)
+            assertZoomKey(KeyCodes.KEY_Z, false)
+            assertZoomKey(KeyCodes.KEY_C, true)
+        } finally {
+            GameOptionsManager.options.keys.getValue("key.zoom").reset()
+        }
+    }
+
     fun `partially visible key bind rows stay clipped to the list`() = run { context, gui ->
         fire(context) { gui.gui.push(KeyBindsScreen(gui)) }
         awaitFrames(context, 2)

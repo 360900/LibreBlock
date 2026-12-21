@@ -23,7 +23,7 @@ class KeyBindTableTest {
 
     @Test
     fun `every saved binding is listed once`() {
-        assertEquals(63, KeyBindTable.ENTRIES.size)
+        assertEquals(63 + 1, KeyBindTable.ENTRIES.size) // the game's and zoom
         assertEquals(KeyBindTable.ENTRIES.size, KeyBindTable.ENTRIES.map { it.id }.toSet().size)
     }
 
@@ -37,6 +37,14 @@ class KeyBindTableTest {
         val tail = listOf("key.debug.profilingChart", "key.debug.fpsCharts", "key.debug.networkCharts", "key.debug.lightmapTexture")
         assertEquals(tail, debug.takeLast(tail.size))
         assertEquals(listOf("key.saveToolbarActivator", "key.loadToolbarActivator").sorted(), sorted.filter { it.category == KeyBindTable.Category.CREATIVE }.map { it.id })
+    }
+
+    @Test
+    fun `zoom is listed with the other camera keys and defaults to c`() {
+        val zoom = KeyBindTable.ENTRIES.single { it.id == "key.zoom" }
+        assertEquals(KeyBindTable.Category.MISC, zoom.category)
+        assertEquals("key.keyboard.c", zoom.default)
+        assertEquals(listOf("key.zoom"), KeyBindTable.conflicts(mapOf("key.zoom" to "key.keyboard.q"))["key.drop"])
     }
 
     @Test

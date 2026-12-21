@@ -103,6 +103,7 @@ class GameOptionsTest {
         val keyCount = GameOptions.KEYS.size
         assertEquals("key_key.attack:key.mouse.left", lines[116])
         assertEquals("key_key.debug.improvedTransparency:key.keyboard.x", lines[116 + 63 - 1])
+        assertEquals("key_key.zoom:key.keyboard.c", lines[116 + 63])
         assertEquals("soundCategory_master:1.0", lines[116 + keyCount])
         assertEquals("modelPart_hat:true", lines.last())
         assertEquals(116 + keyCount + 11 + 7, lines.size)

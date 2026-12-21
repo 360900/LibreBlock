@@ -37,7 +37,7 @@ object OptionKeys {
         "key.debug.debugOptions" to "debug_options", "key.debug.focusPause" to "debug_focus_pause", "key.debug.dumpDynamicTextures" to "debug_dump_textures", "key.debug.reloadResourcePacks" to "debug_reload_resources",
         "key.debug.profiling" to "debug_profiling", "key.debug.copyLocation" to "debug_copy_location", "key.debug.dumpVersion" to "debug_version", "key.debug.profilingChart" to "debug_chart_profiler",
         "key.debug.fpsCharts" to "debug_chart_fps", "key.debug.networkCharts" to "debug_chart_network", "key.debug.lightmapTexture" to "debug_lightmap", "key.debug.improvedTransparency" to "debug_oit",
-    ).mapValues { libreblock(it.value) } + (1..9).associate { "key.hotbar.$it" to libreblock("hotbar_slot_$it") }
+    ).mapValues { libreblock(it.value) } + (1..9).associate { "key.hotbar.$it" to libreblock("hotbar_slot_$it") } + ("key.zoom" to libreblock("zoom"))
 
     private val IDS = BINDINGS.entries.associate { (id, name) -> name to id }
 
