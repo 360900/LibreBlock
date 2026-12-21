@@ -85,7 +85,6 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
     private var culling: FrustumCulling.BoxTest? = null
     private var listRequested = true
     private var angles: Long? = null
-    private var capturing = false
     var visible: List<SectionPosition> = emptyList()
         private set
     private val propagation = ConcurrentLinkedQueue<SectionPosition>()
@@ -174,13 +173,11 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
         }
         tracker.recenter(cameraBlock.sectionPosition.chunkPosition, this::discard)
 
-        if (view.updateFrustum) {
+        if (view.updateFrustum && !renderer.context.camera.frustum.capturing) {
             val rotation = view.rotation
             val angles = (floor(rotation.pitch / ANGLE_STEP).toLong() shl 32) or (floor(rotation.yaw / ANGLE_STEP).toLong() and 0xFFFFFFFFL)
-            val capturing = renderer.context.camera.frustum.capturing
-            if (listRequested || angles != this.angles || capturing != this.capturing) {
+            if (listRequested || angles != this.angles) {
                 this.angles = angles
-                this.capturing = capturing
                 collect(view.front)
             }
         }

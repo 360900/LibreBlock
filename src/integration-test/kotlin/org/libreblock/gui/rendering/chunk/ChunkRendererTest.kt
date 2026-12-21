@@ -31,6 +31,7 @@ import org.libreblock.camera.SessionCamera
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.accounts.types.test.TestAccount
 import org.libreblock.data.entities.EntityRenderInfo
+import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.PlayerEntity
@@ -117,6 +118,7 @@ import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
+import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
@@ -417,6 +419,37 @@ class ChunkRendererTest {
         assertTrue(renderer.frames { renderer.loaded[section] != null })
         assertTrue(section in renderer.sections.visible)
         assertFalse(renderer.sections.tracker.isDirty(section))
+    }
+
+    fun `visible list is kept while the cull frustum is captured`() {
+        val renderer = create()
+        renderer.meshed()
+        renderer.frames(10)
+        val sections = renderer.sections
+        val view = renderer.context.camera.view.view as FirstPersonView
+        val frustum = renderer.context.camera.frustum
+        val visible = sections.visible
+
+        frustum.capture()
+        renderer.frame()
+        assertSame(sections.visible, visible)
+        view.rotation = EntityRotation(90.0f, 0.0f)
+        renderer.frame()
+        assertSame(sections.visible, visible)
+        view.rotation = EntityRotation.EMPTY
+        frustum.clearCapture()
+        renderer.frame()
+        assertSame(sections.visible, visible)
+
+        frustum.capture()
+        val graph = sections.graph
+        view.eyePosition = Vec3d(view.eyePosition.x + 8.0, view.eyePosition.y, view.eyePosition.z)
+        assertTrue(renderer.frames { sections.graph !== graph })
+        renderer.frame()
+        assertSame(sections.visible, visible)
+        frustum.clearCapture()
+        renderer.frame()
+        assertNotSame(sections.visible, visible)
     }
 
     fun `selection snapshot survives world changes before compiling`() {
