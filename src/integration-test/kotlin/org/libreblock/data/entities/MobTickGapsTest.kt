@@ -49,6 +49,7 @@ import org.libreblock.data.registries.particle.ParticleType
 import org.libreblock.data.registries.particle.data.BlockParticleData
 import org.libreblock.data.registries.particle.data.ParticleData
 import org.libreblock.data.registries.registries.Registries
+import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.world.WorldTestUtil.fill
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
@@ -57,6 +58,10 @@ import org.libreblock.input.camera.PlayerMovementInput
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.tick.Ticks.Companion.ticks
+import org.libreblock.tags.MinecraftTagTypes
+import org.libreblock.tags.Tag
+import org.libreblock.tags.TagList
+import org.libreblock.tags.TagManager
 import org.testng.Assert.*
 import org.testng.annotations.Test
 import java.util.*
@@ -351,6 +356,49 @@ class MobTickGapsTest {
         val particles = setup.particles.spawns.filter { it.type == minecraft("bubble") || it.type == minecraft("splash") }
         assertEquals(particles.map { it.type }, List(13) { minecraft("bubble") } + List(13) { minecraft("splash") })
         for (particle in particles) assertEquals(particle.position.y, 62.888889312744140625)
+    }
+
+    private fun PlaySession.waterTag(vararg fluids: String) {
+        tags = TagManager(mapOf(MinecraftTagTypes.FLUID to TagList(mapOf(minecraft("water") to Tag<RegistryItem>(fluids.map { registries.fluid[minecraft(it)]!! }.toSet())))))
+    }
+
+    fun `B splash surface without water in the water tag`() {
+        for ((y, surface) in listOf(62.5 to 62.0f + 8.0f / 9.0f, 61.5 to 61.0f)) {
+            for (local in listOf(true, false)) {
+                val setup = setup()
+                val session = setup.session
+                session.world[BlockPosition(3, 62, 7)] = session.water()
+                session.waterTag()
+                val player = if (local) session.local(Vec3d(3.5, y, 7.5)) else session.remote(Vec3d(3.5, y, 7.5))
+                player.physics.firstTick = false
+                player.physics.submersion.tick()
+                val particles = setup.particles.of("bubble") + setup.particles.of("splash")
+                assertEquals(particles.size, 26)
+                for (particle in particles) assertEquals(particle.position.y, surface.toDouble())
+            }
+        }
+    }
+
+    fun `B splash surface with water in the water tag`() {
+        val setup = setup()
+        setup.session.world[BlockPosition(3, 62, 7)] = setup.session.water()
+        setup.session.waterTag("water")
+        val player = setup.session.remote(Vec3d(3.5, 61.5, 7.5))
+        player.physics.firstTick = false
+        player.physics.submersion.tick()
+        assertEquals(setup.particles.of("splash").map { it.position.y }.toSet(), setOf(62.888889312744140625))
+    }
+
+    fun `B slime size splash surface without water in the water tag`() {
+        val setup = setup()
+        val session = setup.session
+        session.world[BlockPosition(0, 62, 0)] = session.water()
+        session.waterTag()
+        val slime = session.spawn<Slime>("slime", Vec3d(0.5, 61.9, 0.5))
+        slime.physics.submersion.tick()
+        slime.random = Draws(ints = listOf(0))
+        slime.set("SLIME_SIZE", 2)
+        assertEquals(setup.particles.of("splash").map { it.position.y }.toSet(), setOf(61.0))
     }
 
     fun `B splash speeds`() {

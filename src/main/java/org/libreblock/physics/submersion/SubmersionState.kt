@@ -38,6 +38,7 @@ import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import org.libreblock.physics.VanillaMath.vanillaNormalizeAssign
 import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.physics.properties.SwimmingVehicle
+import org.libreblock.tags.MinecraftTagTypes
 import it.unimi.dsi.fastutil.objects.Object2DoubleOpenHashMap
 import kotlin.math.abs
 
@@ -54,6 +55,20 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
     var waterSurface: Double? = null
         private set
 
+    /** Height of the splash particles; the fluid at the block position when the water tag lacks water. */
+    val splashSurface: Double?
+        get() {
+            val surface = waterSurface ?: return null
+            val fluids = physics.entity.session.registries.fluid
+            val water = fluids.water ?: return surface
+            val tag = physics.entity.session.tags[MinecraftTagTypes.FLUID]?.get(WaterFluid.identifier) ?: return surface
+            if (water in tag) return surface
+            val position = physics.positionInfo.position
+            val state = world[position]
+            val fluid = if (water.matches(state)) water else fluids.lava?.takeIf { it.matches(state) }
+            val height = if (state == null || fluid == null) 0.0f else fluid.cellHeight(state, world[position + Directions.UP])
+            return (position.y + height).toDouble()
+        }
 
     private fun getFluidUpdate(fluid: Fluid, aabb: AABB, pushable: Boolean): FluidUpdate? {
         val wide = AABB(aabb.min.x - 1, aabb.min.y, aabb.min.z - 1, aabb.max.x + 1, aabb.max.y, aabb.max.z + 1)
@@ -184,8 +199,8 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
 
     /** Runs the water splash when this update entered water (entity/mob-tick-gaps 6). */
     private fun splash(hadWater: Boolean, velocity: Vec3d) {
-        val surface = waterSurface ?: return
         if (hadWater || physics.firstTick) return
+        val surface = splashSurface ?: return
         physics.entity.waterSplash(velocity, surface)
     }
 

@@ -70,7 +70,7 @@ open class Slime(session: PlaySession, entityType: EntityType, data: EntityData,
             refreshDimensions()
             physics.setRotation(physics.headYaw, physics.rotation.pitch)
             bodyYaw = physics.headYaw
-            val surface = physics.submersion.waterSurface
+            val surface = physics.submersion.splashSurface
             if (surface != null && random.nextInt(20) == 0) waterSplash(physics.velocity.let { Vec3d(it.x, it.y, it.z) }, surface)
         }
     }
