@@ -78,4 +78,27 @@ class CloakIT {
         assertEquals(physics.bob0, 0.0144f, 1.0E-7f)
         assertEquals(physics.bob, 0.0f)
     }
+
+    fun `bob targets zero while dead with health left`() {
+        val player = createPlayer(createSession(5))
+        val physics = player.physics as PlayerPhysics<*>
+        physics.onGround = true
+        physics.velocity += Vec3d(0.2, 0.0, 0.0)
+        player.dead = true
+        physics::bob.forceSet(0.04f)
+        PlayerPhysics::class.java.getDeclaredMethod("tickBob").apply { isAccessible = true }.invoke(physics)
+        assertEquals(physics.bob, 0.024f, 1.0E-7f)
+    }
+
+    fun `only the local player accumulates walk distance`() {
+        val session = createSession(5)
+        val player = createPlayer(session)
+        player.forceTeleport(Vec3d(0.5, 200.0, 0.5))
+        player.physics.move(Vec3d(1.0, 0.0, 0.0))
+        assertEquals(player.physics.walkDistance, 0.6f, 1.0E-6f)
+        val pig = Pig.build(session, session.registries.entityType[Pig]!!, EntityData(session), Vec3d(0.5, 200.0, 0.5), EntityRotation.EMPTY)
+        pig.init()
+        pig.physics.move(Vec3d(1.0, 0.0, 0.0))
+        assertEquals(pig.physics.walkDistance, 0.0f)
+    }
 }

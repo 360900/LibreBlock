@@ -147,6 +147,25 @@ class SkinManagerTest {
         }
     }
 
+    fun `static profile textures unpack off the calling thread`() {
+        val context = RenderContext::class.java.allocate()
+        context::system.forceSet(DummyRenderSystem(context))
+        val textures = DummyTextureManager(context)
+        val skins = SkinManager(textures)
+        skins::default.forceSet(DefaultSkinProvider(textures.dynamic))
+        var unpacked: Thread? = null
+        val property = object : kotlin.collections.AbstractMap<String, Any?>() {
+            override val entries get() = mapOf<String, Any?>("name" to PlayerProperties.TEXTURE_PROPERTIES, "value" to "e30=").entries
+            override fun get(key: String): Any? {
+                if (key == "value") unpacked = Thread.currentThread()
+                return super.get(key)
+            }
+        }
+        skins.lookup(ResolvableProfile(UUID(0L, 9L), "Tester", listOf(property)), null).get(10, TimeUnit.SECONDS)
+        assertNotNull(unpacked)
+        assertNotSame(unpacked, Thread.currentThread())
+    }
+
     fun `render cache holds dynamic fallback results`() {
         val context = RenderContext::class.java.allocate()
         context::system.forceSet(DummyRenderSystem(context))

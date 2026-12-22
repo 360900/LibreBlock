@@ -24,7 +24,6 @@ import org.libreblock.data.entities.entities.player.AvatarCloak
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.SkinParts
 import org.libreblock.data.entities.entities.player.SkinParts.Companion.pack
-import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.player.properties.textures.metadata.SkinModel
 import org.libreblock.data.entities.entities.projectile.ProjectileMotion.inWater
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -194,7 +193,7 @@ abstract class AvatarRenderer<E : Avatar>(renderer: EntitiesRenderer, entity: E)
         val entity = this.entity
         val info = entity.renderInfo
         val partial = state.partial
-        val walk = if (entity is LocalPlayerEntity) interpolateLinear(partial, entity.physics.walkDistance0, entity.physics.walkDistance) else 0.0f
+        val walk = interpolateLinear(partial, entity.physics.walkDistance0, entity.physics.walkDistance)
         val bob = (entity.physics as? PlayerPhysics<*>)?.let { interpolateLinear(partial, it.bob0, it.bob) } ?: 0.0f
         val angles = AvatarCloak.angles(entity.cloak.offset(partial, info.previousPosition, info.currentPosition), state.bodyRotation, entity.cloak.fallFlyingTicks, partial, walk, bob)
         val cape = pose["cape"]

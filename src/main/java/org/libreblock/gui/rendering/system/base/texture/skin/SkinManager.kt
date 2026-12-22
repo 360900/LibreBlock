@@ -13,6 +13,8 @@
 
 package org.libreblock.gui.rendering.system.base.texture.skin
 
+import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
+import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
 import org.libreblock.data.accounts.Account
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.properties.PlayerProperties
@@ -36,6 +38,7 @@ import kotlin.io.path.div
 import java.io.ByteArrayInputStream
 import java.util.*
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Executor
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -115,7 +118,11 @@ class SkinManager(private val textures: TextureManager) {
     fun lookupFresh(profile: ResolvableProfile, players: TabList?): CompletableFuture<PlayerSkin?> = resolveProfile(profile, players)
 
     private fun resolveProfile(profile: ResolvableProfile, players: TabList?): CompletableFuture<PlayerSkin?> {
-        if (!profile.dynamic) return lookup(profile.id, profile.textures).thenApply { it?.patch(profile.patch) }
+        if (!profile.dynamic) {
+            return CompletableFuture.supplyAsync({ profile.textures }, EXECUTOR)
+                .thenCompose { lookup(profile.id, it) }
+                .thenApply { it?.patch(profile.patch) }
+        }
         return resolver.resolve(profile, players).thenCompose { resolved ->
             val (uuid, textures) = resolved?.let { Pair(it.id, it.textures) } ?: Pair(profile.id, profile.textures)
             lookup(uuid, textures).thenApply { it?.patch(profile.patch) }
@@ -166,6 +173,8 @@ class SkinManager(private val textures: TextureManager) {
     }
 
     companion object {
+        private val EXECUTOR = Executor { task -> DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { task.run() } }
+
         /** Debug flag: every profile uses its default skin without unpacking or downloading. */
         var DEFAULT_OVERRIDE = false
 

@@ -455,7 +455,7 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
             if (pushed || entity.simulatedEverywhere) entity.interpolator?.predict(position - start)
             if (deferInsideBlocks && !pushed) moves += start to position
         }
-        if (entity.attachment.vehicle == null) walkDistance += collisionMovement.xz.length().toFloat() * 0.6f
+        if (entity is LocalPlayerEntity && entity.attachment.vehicle == null) walkDistance += collisionMovement.xz.length().toFloat() * 0.6f
         if (deferInsideBlocks) {
             moveDeferred(adjusted.unsafe, collisionMovement.unsafe)
             if (pushed) applyPushedInsideBlocks(start)

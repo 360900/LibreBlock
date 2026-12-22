@@ -58,7 +58,7 @@ open class PlayerPhysics<E : PlayerEntity>(entity: E) : LivingEntityPhysics<E>(e
 
     private fun tickBob() {
         bob0 = bob
-        bob = nextBob(bob, onGround && entity.health > 0.0 && !entity.isSwimming, velocity.xz.length())
+        bob = nextBob(bob, onGround && !entity.isDeadOrDying && !entity.isSwimming, velocity.xz.length())
     }
 
     override fun tickMovement() {
