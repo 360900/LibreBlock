@@ -118,6 +118,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.GZIPOutputStream
 import kotlin.io.path.div
+import kotlin.reflect.KClass
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -126,6 +127,8 @@ import kotlin.time.TimeSource
 /** The Select World flows of spec ui/world-list on a 427 by 240 GUI. */
 @Test(groups = ["rendering"], singleThreaded = true)
 class WorldListScreenTest {
+    /** Screens a quick play world opening ends on when it fails, so waits for a later step stop at once. */
+    private val openFailures = arrayOf<KClass<*>>(DisconnectedScreen::class, WorldAlertScreen::class, RecoveryScreen::class, DataPackFailureScreen::class)
 
     private fun run(test: (RenderContext, GUIRenderer, WorldStore) -> Unit) {
         LibreBlockSIT.setup()
@@ -1191,10 +1194,9 @@ class WorldListScreenTest {
         val folder = SingleplayerWorld(directory = "World")
         level(Files.createDirectories(store.saveFolder(folder)), "World", 100)
         fire(context) { QuickPlayJoin.singleplayer(gui, folder.directoryName, store) }
-        await { screen<ServerDownloadScreen>(gui) != null || screen<TitleScreen>(gui) != null || screen<DisconnectedScreen>(gui) != null }
-        val download = screen<ServerDownloadScreen>(gui)
-        assertNotNull(download)
-        fire(context) { download!!.onEscape() }
+        val download = awaitScreen<ServerDownloadScreen>(gui, *openFailures)
+        assertTrue(screen<ServerDownloadScreen>(gui) === download)
+        fire(context) { download.onEscape() }
         await { screen<TitleScreen>(gui) != null }
         assertNull(screen<DisconnectedScreen>(gui))
         assertTrue(store.worlds.isEmpty())
@@ -1204,12 +1206,11 @@ class WorldListScreenTest {
         world(store, "A", 100)
         world(store, "B", 200)
         fire(context) { QuickPlayJoin.singleplayer(gui, "", store) }
-        await { screen<ServerDownloadScreen>(gui) != null || screen<TitleScreen>(gui) != null || screen<DisconnectedScreen>(gui) != null }
-        val consent = screen<ServerDownloadScreen>(gui)
-        assertNotNull(consent)
+        val consent = awaitScreen<ServerDownloadScreen>(gui, *openFailures)
+        assertTrue(screen<ServerDownloadScreen>(gui) === consent)
         var chosen: String? = null
         fire(context) {
-            buttons(consent!!)[1].onSubmit()
+            buttons(consent)[1].onSubmit()
             val starting = screen<StartingWorldScreen>(gui)
             if (starting != null) {
                 val field = StartingWorldScreen::class.java.getDeclaredField("world").apply { isAccessible = true }
@@ -1247,8 +1248,11 @@ class WorldListScreenTest {
             OtherProfileManager.selected.singleplayer.eula = true
             store.lock(alpha).use {
                 fire(context) { QuickPlayJoin.singleplayer(gui, alpha.directoryName, store) }
-                await { screen<TitleScreen>(gui) != null || screen<DisconnectedScreen>(gui) != null }
-                assertNotNull(screen<TitleScreen>(gui))
+                val failure = text(context, "selectWorld.access_failure")
+                await { gui.toasts?.showing?.filterIsInstance<ToastsElement.SystemToast>()?.any { it.title.message == failure && it.message?.message == "Alpha" } == true }
+                fire(context) { }
+                awaitScreen<TitleScreen>(gui, ServerDownloadScreen::class, *openFailures)
+                assertEquals(gui.gui.screens.size, 1)
                 assertNull(screen<DisconnectedScreen>(gui))
             }
         } finally {
@@ -1263,10 +1267,8 @@ class WorldListScreenTest {
         buffer.writeNBT(mapOf("Data" to mapOf("version" to 19133, "DataVersion" to 5136, "LevelName" to "Incompatible", "Version" to mapOf("Name" to "26.4", "Id" to 5136, "Series" to "foo"))), false, true)
         GZIPOutputStream(Files.newOutputStream(Files.createDirectories(store.saveFolder(incompatible)) / WorldFiles.LEVEL)).use { it.write(buffer.toArray()) }
         fire(context) { QuickPlayJoin.singleplayer(gui, incompatible.directoryName, store) }
-        await { screen<WorldAlertScreen>(gui) != null || screen<TitleScreen>(gui) != null || screen<DisconnectedScreen>(gui) != null }
-        val alert = screen<WorldAlertScreen>(gui)
-        assertNotNull(alert)
-        assertEquals(alert!!.title.message, text(context, "selectWorld.incompatible.title"))
+        val alert = awaitScreen<WorldAlertScreen>(gui, ServerDownloadScreen::class, *openFailures)
+        assertEquals(alert.title.message, text(context, "selectWorld.incompatible.title"))
         assertEquals(alert.message.message, ScreenText.tr(context, "selectWorld.incompatible.description", "26.4").message)
         fire(context) { alert.button.onSubmit() }
         await { screen<TitleScreen>(gui) != null }
@@ -1276,30 +1278,24 @@ class WorldListScreenTest {
         old.writeNBT(mapOf("Data" to mapOf("version" to 19133, "DataVersion" to 5136, "LevelName" to "Downgrade", "Version" to mapOf("Name" to "26.4", "Id" to 5137, "Series" to "main"))), false, true)
         GZIPOutputStream(Files.newOutputStream(store.saveFolder(downgrade) / WorldFiles.LEVEL)).use { it.write(old.toArray()) }
         fire(context) { QuickPlayJoin.singleplayer(gui, downgrade.directoryName, store) }
-        await { screen<BackupConfirmScreen>(gui) != null || screen<TitleScreen>(gui) != null || screen<DisconnectedScreen>(gui) != null }
-        val backup = screen<BackupConfirmScreen>(gui)
-        assertNotNull(backup)
-        assertEquals(backup!!.title.message, text(context, "selectWorld.backupQuestion.downgrade"))
+        val backup = awaitScreen<BackupConfirmScreen>(gui, ServerDownloadScreen::class, *openFailures)
+        assertEquals(backup.title.message, text(context, "selectWorld.backupQuestion.downgrade"))
         fire(context) { backup.onEscape() }
         await { screen<TitleScreen>(gui) != null }
 
         val customized = world(store, "Customized", 100)
         worldGen(store, customized, mapOf("seed" to 1L, "legacy_custom_options" to "x", "dimensions" to dimensions("minecraft:overworld")))
         fire(context) { QuickPlayJoin.singleplayer(gui, customized.directoryName, store) }
-        await { screen<BackupConfirmScreen>(gui) != null || screen<TitleScreen>(gui) != null || screen<DisconnectedScreen>(gui) != null }
-        val warning = screen<BackupConfirmScreen>(gui)
-        assertNotNull(warning)
-        assertEquals(warning!!.title.message, text(context, "selectWorld.backupQuestion.customized"))
+        val warning = awaitScreen<BackupConfirmScreen>(gui, ServerDownloadScreen::class, *openFailures)
+        assertEquals(warning.title.message, text(context, "selectWorld.backupQuestion.customized"))
         fire(context) { warning.onEscape() }
         await { screen<TitleScreen>(gui) != null }
 
         val packed = world(store, "Packed", 100)
         Files.write(Files.createDirectories(store.saveFolder(packed) / "resourcepacks") / "resources.zip", byteArrayOf(1, 2, 3))
         fire(context) { QuickPlayJoin.singleplayer(gui, packed.directoryName, store) }
-        await { screen<ConfirmScreen>(gui) != null || screen<ServerDownloadScreen>(gui) != null || screen<TitleScreen>(gui) != null }
-        val pack = screen<ConfirmScreen>(gui)
-        assertNotNull(pack)
-        assertEquals(pack!!.title.message, text(context, "multiplayer.texturePrompt.failure.line1"))
+        val pack = awaitScreen<ConfirmScreen>(gui, ServerDownloadScreen::class, *openFailures)
+        assertEquals(pack.title.message, text(context, "multiplayer.texturePrompt.failure.line1"))
         assertEquals(pack.message.chatComponent.message, text(context, "multiplayer.texturePrompt.failure.line2"))
         fire(context) { pack.noButton.onSubmit() }
         await { screen<TitleScreen>(gui) != null }
@@ -1476,6 +1472,21 @@ class WorldListScreenTest {
         val timeout = TimeSource.Monotonic.markNow() + 30.seconds
         while (!condition()) {
             if (timeout.hasPassedNow()) throw AssertionError("Timed out")
+            Thread.sleep(10)
+        }
+    }
+
+    /**
+     * Waits until [T] is the current screen and returns it; fails at once when one of [failures] becomes current instead.
+     * Screens a flow passes through (like the title screen a world flow shows its screens over) are waited past.
+     */
+    private inline fun <reified T : Any> awaitScreen(guiRenderer: GUIRenderer, vararg failures: KClass<*>): T {
+        val timeout = TimeSource.Monotonic.markNow() + 30.seconds
+        while (true) {
+            val current = (guiRenderer.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout
+            if (current is T) return current
+            if (current != null && failures.any { it.isInstance(current) }) throw AssertionError("Expected ${T::class.simpleName}, but ${current::class.simpleName} opened")
+            if (timeout.hasPassedNow()) throw AssertionError("Timed out waiting for ${T::class.simpleName}, current screen: ${current?.let { it::class.simpleName }}")
             Thread.sleep(10)
         }
     }
