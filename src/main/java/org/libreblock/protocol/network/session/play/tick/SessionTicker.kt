@@ -18,7 +18,6 @@ import de.bixilon.kutil.concurrent.lock.Lock
 import de.bixilon.kutil.concurrent.pool.ThreadPool
 import de.bixilon.kutil.concurrent.schedule.RepeatedTask
 import de.bixilon.kutil.concurrent.schedule.TaskScheduler
-import de.bixilon.kutil.concurrent.schedule.TaskScheduler.runLater
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.config.DebugOptions
@@ -63,9 +62,7 @@ class SessionTicker(private val session: PlaySession) {
             if (!it.ticking) {
                 unregister()
             } else {
-                // Ticks are postponed 10 ticks
-                // When joining/respawning the lock on chunks, etc is the performance bottleneck and makes the game laggy.
-                runLater(TickUtil.TIME_PER_TICK * 10) { register() }
+                register()
             }
         }
     }
@@ -88,7 +85,14 @@ class SessionTicker(private val session: PlaySession) {
         tasks += skipPaused(level(entities))
         tasks += level(audio)
         tasks += skipPaused(Runnable { TutorialHost.tick(session) })
-        tasks += skipPaused(level(Runnable { session.world.tick() }))
+        tasks += skipPaused(level(Runnable {
+            val world = session.world
+            if (world.loaded) {
+                world.environment.updateDarkening()
+                if (world.runsNormally) world.tickTime()
+            }
+            world.tick()
+        }))
         tasks += skipPaused(Runnable { session.debugSamples.connectionTick() })
         tasks += skipPaused(Runnable {
             val manager = SingleplayerSessions.manager(session) ?: return@Runnable

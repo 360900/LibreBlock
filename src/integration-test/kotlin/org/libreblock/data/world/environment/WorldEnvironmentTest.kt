@@ -58,6 +58,7 @@ class WorldEnvironmentTest {
         val start = (EndFlash.PERIOD.toLong() until 3L * EndFlash.PERIOD).first { probe.tick(it) }
         session.clocks[end].set(start - 1, 0.0f, 1.0f)
         session.world.updateTime()
+        session.world.tickTime()
         return session to audio
     }
 

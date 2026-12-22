@@ -37,6 +37,7 @@ import org.libreblock.data.world.environment.AttributeModifier
 import org.libreblock.data.world.environment.DimensionEnvironment
 import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.weather.WorldWeather
 import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.TutorialHost
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
@@ -101,33 +102,66 @@ class SessionTickerTest {
         }
     }
 
-    fun `client ticks are driven 10 ticks after the session starts ticking`() {
+    fun `client ticks are driven as soon as the session starts ticking`() {
         val session = createSession()
         session.state = PlaySessionStates.SPAWNING
         val ticker = SessionTicker(session)
         ticker.init()
         try {
-            val start = System.nanoTime()
             session.state = PlaySessionStates.PLAYING
-            assertFalse(ticker.driving)
-            while (!ticker.driving && System.nanoTime() - start < 5_000_000_000L) Thread.sleep(5)
             assertTrue(ticker.driving)
-            assertTrue(System.nanoTime() - start >= 450_000_000L, "driven after ${(System.nanoTime() - start) / 1_000_000} ms")
         } finally {
             session.state = PlaySessionStates.DISCONNECTED
         }
         assertFalse(ticker.driving)
     }
 
-    fun `a session that stops ticking within the delay is never driven`() {
-        val session = createSession()
-        session.state = PlaySessionStates.SPAWNING
-        val ticker = SessionTicker(session)
-        ticker.init()
-        session.state = PlaySessionStates.PLAYING
-        session.state = PlaySessionStates.DISCONNECTED
-        Thread.sleep(1000)
-        assertFalse(ticker.driving)
+    fun `level time and sky darkening update at the start of a tick even while frozen`() {
+        val session = createSession(1)
+        val overworld = minecraft("overworld")
+        session.registries.worldClock.addItem(overworld, 0)
+        val world = session.world
+        world.dimension = DimensionProperties(skyLight = true, defaultClock = overworld)
+        world.name = overworld
+        world.create()
+        world.weather = WorldWeather.SUNNY.withRain(1.0f)
+        val position = BlockPosition(0, 64, 0)
+        val state = LevelEventTestUtil.state(session, "stone")
+        world[position] = state
+        var blockAge = -1L
+        var blockDarkening = -1
+        world.chunks[position.chunkPosition]!![position.sectionHeight]!!.entities[position.inSectionPosition] = object : BlockEntity(session, position, state) {
+            override fun tick() {
+                blockAge = world.time.age
+                blockDarkening = world.environment.skyDarkening
+            }
+        }
+        var borderAge = -1L
+        var borderDarkening = -1
+        world.border.area = object : BorderArea by StaticBorderArea(world.border, WorldBorder.DEFAULT_SIZE) {
+            override fun tick(): BorderArea {
+                borderAge = world.time.age
+                borderDarkening = world.environment.skyDarkening
+                return this
+            }
+        }
+        val ticker = SessionTicker(session).apply { init() }
+        val previous = TickTimer.GAME.paused
+        try {
+            TickTimer.GAME.paused = false
+            tick(ticker)
+            assertEquals(blockAge, 0L)
+            assertEquals(blockDarkening, 0)
+            assertEquals(borderAge, 1L)
+            assertEquals(borderDarkening, 3)
+            world.weather = WorldWeather.SUNNY
+            world.ticks.state(20.0f, true)
+            tick(ticker)
+            assertEquals(world.time.age, 1L)
+            assertEquals(world.environment.skyDarkening, 0)
+        } finally {
+            TickTimer.GAME.paused = previous
+        }
     }
 
     /** One client tick runs entities and block entities, then the music and sound engine, then the tutorial and the level. */

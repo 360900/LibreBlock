@@ -137,9 +137,7 @@ class WorldEnvironment(private val world: World) {
     }
 
     fun tick() {
-        updateDarkening()
         if (world.runsNormally) {
-            world.tickTime()
             world.breaking.tick(world.time.age)
         }
         if (flash > 0) flash--

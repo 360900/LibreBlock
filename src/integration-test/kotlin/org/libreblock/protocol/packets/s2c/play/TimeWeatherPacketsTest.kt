@@ -23,6 +23,8 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.time.WorldClock
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.network.session.play.tick.SessionTicker
+import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.read
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.readError
 import org.libreblock.protocol.packets.s2c.play.tick.TickRateS2CP
@@ -105,13 +107,20 @@ class TimeWeatherPacketsTest {
 
     fun `level tick advances the world age and clocks`() {
         val session = session()
-        session.world.tickTime()
-        assertEquals(session.world.time.age, 1L)
-        assertClock(session.clocks[overworld], 1L, 0.0f, 1.0f)
-        session.world.ticks.state(20.0f, true)
-        session.world.ticks.tick()
-        session.world.environment.tick()
-        assertEquals(session.world.time.age, 1L)
+        val ticker = SessionTicker(session).apply { init() }
+        val tick = SessionTicker::class.java.getDeclaredMethod("tick").apply { isAccessible = true }
+        val previous = TickTimer.GAME.paused
+        try {
+            TickTimer.GAME.paused = false
+            tick.invoke(ticker)
+            assertEquals(session.world.time.age, 1L)
+            assertClock(session.clocks[overworld], 1L, 0.0f, 1.0f)
+            session.world.ticks.state(20.0f, true)
+            tick.invoke(ticker)
+            assertEquals(session.world.time.age, 1L)
+        } finally {
+            TickTimer.GAME.paused = previous
+        }
     }
 
     fun `ticking packets`() {
