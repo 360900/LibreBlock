@@ -19,21 +19,15 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
-import org.libreblock.gui.rendering.font.manager.FontManager
-import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
-import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
-import org.libreblock.gui.rendering.font.types.FontType
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.hud.elements.hotbar.NowPlayingElement
 import org.libreblock.gui.rendering.gui.hud.elements.hotbar.NowPlayingState
 import org.libreblock.gui.rendering.gui.mesh.DummyGuiVertexConsumer
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
-import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
-import org.libreblock.gui.rendering.system.dummy.texture.DummyTexture
 import org.libreblock.modding.event.events.title.TitleSetEvent
 import org.libreblock.modding.event.events.title.TitleSubtitleSetEvent
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
@@ -57,23 +51,6 @@ class HudFadeTest {
 
     private class Sizing(recorder: Recorder) : GuiVertexConsumer by recorder {
         override fun ensureSize(primitives: Int) = Unit
-    }
-
-    private fun font(): FontManager {
-        val texture = DummyTexture()
-        val glyph = object : CodePointRenderer {
-            override val advance = 5.0f
-            override val quadWidth = 5.0f
-            override val quadHeight = 8.0f
-            override val topOffset = 0.0f
-
-            override fun render(position: Vec2f, properties: TextRenderProperties, color: RGBAColor, shadow: RGBAColor?, bold: Boolean, italic: Boolean, scale: Float, consumer: CharVertexConsumer, options: GUIVertexOptions?) {
-                consumer.addChar(position, Vec2f(position.x + quadWidth, position.y + quadHeight), texture, Vec2f.EMPTY, Vec2f.ONE, 0.0f, 0.0f, color, options)
-            }
-        }
-        return FontManager(object : FontType {
-            override fun get(codePoint: Int) = glyph
-        })
     }
 
     private fun tint(element: Element): Pair<Int, Int> {
@@ -121,7 +98,7 @@ class HudFadeTest {
     fun `title fade out at timer 10`() {
         val session = createSession()
         val renderer = GuiRenderTestUtil.create(session, Vec2f(960.0f, 540.0f))
-        renderer.context.font = font()
+        renderer.context.font = GuiRenderTestUtil.font()
         val title = TitleElement(renderer)
         title.postInit()
         renderer.context.events.fire(TitleSetEvent(session, TextComponent("ab")))
@@ -157,10 +134,23 @@ class HudFadeTest {
         }
     }
 
+    fun `action bar stays centred on one line beyond the screen width`() {
+        val session = createSession()
+        val renderer = GuiRenderTestUtil.create(session, Vec2f(960.0f, 540.0f))
+        renderer.context.font = GuiRenderTestUtil.font()
+        val bar = NowPlayingElement(renderer)
+        NowPlayingElement::class.java.getDeclaredMethod("show", ChatComponent::class.java, Boolean::class.javaPrimitiveType).apply { isAccessible = true }.invoke(bar, TextComponent("f".repeat(200)), false)
+        val recorder = RecordingGuiConsumer()
+        atPartial(0.0f) {
+            bar.forceRender(Vec2f.EMPTY, recorder, null)
+            assertEquals(recorder.chars.filter { it.tint == ChatColors.WHITE }.map { it.start }, List(200) { Vec2f(-20 + 5 * it, 468) })
+        }
+    }
+
     fun `animated action bar fade and hue at timer 10`() {
         val session = createSession()
         val renderer = GuiRenderTestUtil.create(session, Vec2f(960.0f, 540.0f))
-        renderer.context.font = font()
+        renderer.context.font = GuiRenderTestUtil.font()
         val bar = NowPlayingElement(renderer)
         NowPlayingElement::class.java.getDeclaredMethod("show", ChatComponent::class.java, Boolean::class.javaPrimitiveType).apply { isAccessible = true }.invoke(bar, TextComponent("disc"), true)
         repeat(50) { bar.tick() }

@@ -18,6 +18,7 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.gui.mesh.GuiMeshBuilder
 import org.libreblock.gui.rendering.gui.mesh.GuiMeshCache
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
+import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -37,5 +38,13 @@ class HudCanvasTextTest {
     fun `a line drawn without wrapping keeps a single row`() {
         assertEquals(rows(wrap = false), 2)
         assertTrue(rows(wrap = true) > 2)
+    }
+
+    fun `a bounded line keeps one row and is cut off at the screen width`() {
+        val gui = GuiRenderTestUtil.create(Vec2f(100.0f, 100.0f))
+        gui.context.font = GuiRenderTestUtil.font()
+        val recorder = RecordingGuiConsumer()
+        HudCanvas(gui, Vec2f.EMPTY, recorder, null).boundedText(TextComponent("b".repeat(40)), 0.0f, 50.0f, shadow = false)
+        assertEquals(recorder.chars.map { it.start }, List(20) { Vec2f(5.0f * it, 50.0f) })
     }
 }

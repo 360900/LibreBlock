@@ -251,7 +251,7 @@ class RenderLoop(
         if (!recovering) context.runAfterFrame()
         context.gpuUtilization.endFrame(gpuCpuNanos, ranGpuQuery)
         context.fpsCounter.onFrameEnd(MonotonicClock.nanos, MonotonicClock.millis)
-        context.session?.debugSamples?.frameEnd(System.nanoTime())
+        context.debugSamples.frameEnd(System.nanoTime())
         if (join != null && context.joinTimings === join && join.frame(System.nanoTime(), ready)) context.clearJoin(join)
 
 

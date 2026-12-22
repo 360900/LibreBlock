@@ -19,8 +19,10 @@ import java.util.concurrent.atomic.AtomicLong
 
 /** Sample logs of the debug charts (spec ui/hud statement 79e). */
 class DebugSamples {
-    val frames = SampleLog<Long>()
-    val frameWindow = FrameWindow()
+    var frames = SampleLog<Long>()
+        private set
+    var frameWindow = FrameWindow()
+        private set
     val ticks = SampleLog<LongArray>()
     val ping = SampleLog<Long>()
     val bandwidth = SampleLog<Long>()
@@ -33,6 +35,12 @@ class DebugSamples {
         private set
     private var connectionTicks = 0
     private var lastFrameEnd = 0L
+
+    /** Uses the client wide frame log of [samples], so frame samples survive this sample set's disconnect. */
+    internal fun shareFrames(samples: DebugSamples) {
+        frames = samples.frames
+        frameWindow = samples.frameWindow
+    }
 
     fun frameEnd(nanos: Long) {
         if (lastFrameEnd != 0L) (nanos - lastFrameEnd).let { frames += it; frameWindow += it }

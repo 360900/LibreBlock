@@ -121,7 +121,7 @@ class TabListElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
         if (header.isNotEmpty()) {
             canvas.fill(centre - half - 1, top - 1, centre + half + 1, top + header.size * 9, BACKGROUND)
             for (line in header) {
-                canvas.text(line, centre - canvas.width(line) / 2, top)
+                canvas.text(line, centre - canvas.width(line) / 2, top, wrap = false)
                 top += 9
             }
             top++
@@ -142,14 +142,14 @@ class TabListElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
                 x += 9
             }
             val spectator = player.gamemode == Gamemodes.SPECTATOR
-            canvas.text(if (spectator) names[index].copy().italic() else names[index], x, y, if (spectator) SPECTATOR else HudCanvas.WHITE)
+            canvas.text(if (spectator) names[index].copy().italic() else names[index], x, y, if (spectator) SPECTATOR else HudCanvas.WHITE, wrap = false)
             if (objective != null && !spectator && scoreWidth > 5) {
                 val areaLeft = x + maxName + 1
                 val areaRight = areaLeft + scoreWidth
                 if (heartsObjective) {
                     drawHearts(canvas, uuid, objective.scores[player.name]?.value ?: 0, areaLeft, areaRight, y)
                 } else {
-                    scoreTexts[index]?.let { canvas.text(it, areaRight - canvas.width(it), y) }
+                    scoreTexts[index]?.let { canvas.text(it, areaRight - canvas.width(it), y, wrap = false) }
                 }
             }
             canvas.sprite("icon/" + HudSpec.tabPingSprite(player.ping), originalX + slot - 11, y, 10, 8)
@@ -158,7 +158,7 @@ class TabListElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
         top += rows * 9 + 1
         canvas.fill(centre - half - 1, top - 1, centre + half + 1, top + footer.size * 9, BACKGROUND)
         for (line in footer) {
-            canvas.text(line, centre - canvas.width(line) / 2, top)
+            canvas.text(line, centre - canvas.width(line) / 2, top, wrap = false)
             top += 9
         }
     }
@@ -175,7 +175,7 @@ class TabListElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
             val half = HudSpec.tabHalfScore(score)
             var text = session.language.forceTranslate(HP, data = arrayOf(half))
             if (canvas.width(text) > areaRight - areaLeft) text = TextComponent(half)
-            canvas.text(text, (areaLeft + areaRight - canvas.width(text)) / 2, y, HudSpec.tabHeartColor(score))
+            canvas.text(text, (areaLeft + areaRight - canvas.width(text)) / 2, y, HudSpec.tabHeartColor(score), wrap = false)
             return
         }
         val blinking = state.blinking(tick)

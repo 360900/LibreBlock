@@ -111,15 +111,27 @@ class HudCanvas(
 
     fun triangle(x0: Float, y0: Float, x1: Float, y1: Float, x2: Float, y2: Float, color: Int) = quad(x0, y0, x1, y1, x2, y2, x2, y2, color)
 
-    /** Draws [text]; it wraps at [maxWidth] GUI pixels, or at the GUI width when null. */
+    /** Draws [text]; it wraps at [maxWidth] GUI pixels, or at the GUI width when null, or stays on one unbounded line when [wrap] is false. */
     fun text(text: ChatComponent, x: Float, y: Float, color: Int = WHITE, shadow: Boolean = true, scale: Float = 1.0f, wrap: Boolean = true, maxWidth: Float? = null) {
         if (color ushr 24 == 0) return
-        val element = textElement(gui, text, properties(shadow, scale * this.scale, color).copy(allowNewLine = wrap), maxWidth?.let { it * this.scale })
+        val properties = properties(shadow, scale * this.scale, color)
+        val element = if (wrap) textElement(gui, text, properties.copy(allowNewLine = true), maxWidth?.let { it * this.scale }) else line(gui, text, properties)
+        draw(element, x, y, color)
+    }
+
+    /** Draws [text] on one line, cut off at [maxWidth] GUI pixels, or at the GUI width when null. */
+    fun boundedText(text: ChatComponent, x: Float, y: Float, color: Int = WHITE, shadow: Boolean = true) {
+        if (color ushr 24 == 0) return
+        val element = textElement(gui, text, properties(shadow, this.scale, color).copy(allowNewLine = false), null)
+        draw(element, x, y, color)
+    }
+
+    private fun draw(element: Element, x: Float, y: Float, color: Int) {
         val alpha = (color ushr 24) / 255.0f
         element.render(Vec2f(offset.x + x * this.scale, offset.y + y * this.scale), consumer, if (alpha >= 1.0f) options else options.copy(alpha = alpha))
     }
 
-    fun text(text: ChatComponent, x: Int, y: Int, color: Int = WHITE, shadow: Boolean = true) = text(text, x.toFloat(), y.toFloat(), color, shadow)
+    fun text(text: ChatComponent, x: Int, y: Int, color: Int = WHITE, shadow: Boolean = true, wrap: Boolean = true) = text(text, x.toFloat(), y.toFloat(), color, shadow, wrap = wrap)
 
     fun element(element: Element, x: Float, y: Float, alpha: Float = 1.0f) {
         if (alpha <= 0.0f) return
@@ -129,7 +141,7 @@ class HudCanvas(
     /** Text with backdrop (spec ui/hud statement 2a). */
     fun textWithBackdrop(text: ChatComponent, x: Int, y: Int, width: Int, color: Int, defaultOpacity: Float = 0.0f) {
         textBackdrop(x, y, width, color, defaultOpacity)
-        text(text, x, y, color)
+        text(text, x, y, color, wrap = false)
     }
 
     fun centredLineWithBackdrop(text: ChatComponent, y: Int, color: Int) {

@@ -221,6 +221,7 @@ object RenderLoader {
     /** Makes the prepared session the drawn one, on the render thread */
     fun RenderContext.commitPlay() {
         val session = requireSession()
+        session.debugSamples.shareFrames(debugSamples)
         this.session = session
         preparing = null
         renderer.commitPlay()

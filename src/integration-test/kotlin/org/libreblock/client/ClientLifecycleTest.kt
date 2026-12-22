@@ -183,6 +183,42 @@ class ClientLifecycleTest {
         }
     }
 
+    fun `frame samples survive a disconnect while tick ping and bandwidth logs clear`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            val first = createPlaySession()
+            client.enterPlay(first)
+            awaitFrames(context, 2)
+            first.debugSamples.ticks += longArrayOf(1L, 2L, 3L, 4L)
+            first.debugSamples.ping += 25L
+            first.debugSamples.bandwidth += 128L
+            awaitFrames(context, 2)
+            val before = first.debugSamples.frames.toList()
+            assertTrue(before.isNotEmpty())
+            client.leavePlay()
+            assertEquals(first.debugSamples.ticks.size, 0)
+            assertEquals(first.debugSamples.ping.size, 0)
+            assertEquals(first.debugSamples.bandwidth.size, 0)
+            assertTrue(before.last() in first.debugSamples.frames.toList())
+            awaitFrames(context, 2)
+            val second = createPlaySession()
+            client.enterPlay(second)
+            assertTrue(second.debugSamples.frames === context.debugSamples.frames)
+            assertTrue(before.last() in second.debugSamples.frames.toList())
+            awaitFrames(context, 2)
+            assertTrue(second.debugSamples.frames.size >= before.size)
+            assertEquals(second.debugSamples.ticks.size, 0)
+            assertEquals(second.debugSamples.ping.size, 0)
+            assertEquals(second.debugSamples.bandwidth.size, 0)
+        } finally {
+            client.stop()
+        }
+    }
+
     fun `death opens the respawn screen in a session attached after the title`() {
         LibreBlockSIT.setup()
         LibreBlockPropertiesLoader.load()

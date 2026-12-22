@@ -283,6 +283,7 @@ class PlaySession(
                 established = true
                 world.maps.clearAll()
                 telemetry.onDisconnect(MonotonicClock.millis)
+                debugSamples.disconnect()
                 releaseAssets()
                 state = PlaySessionStates.DISCONNECTED
                 ACTIVE_CONNECTIONS -= this
@@ -470,6 +471,7 @@ class PlaySession(
         cancelTransfer()
         world.maps.clearAll()
         telemetry.onDisconnect(MonotonicClock.millis)
+        debugSamples.disconnect()
         connection.disconnect()
         state = PlaySessionStates.DISCONNECTED
     }

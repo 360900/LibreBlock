@@ -28,6 +28,7 @@ import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.options.OptionsSpec
 import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.data.SoundCategories
+import org.libreblock.data.debug.DebugSamples
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.chunk.light.types.LightLevel
@@ -121,6 +122,7 @@ class RenderContext(
     /** Survives disconnects and world changes (ui/spectator-menu statement 2). */
     val spectatorMenu = SpectatorMenu()
     val fpsCounter = FpsCounter()
+    val debugSamples = DebugSamples()
     val fence = PreparationFence { queue += it }
 
     /** Handles a failed video or manual reload; the client sets pack recovery here. */

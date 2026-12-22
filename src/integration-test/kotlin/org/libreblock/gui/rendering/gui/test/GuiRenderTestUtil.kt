@@ -18,15 +18,21 @@ import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.concurrent.queue.Queue
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.camera.CameraTicker
 import org.libreblock.gui.rendering.font.manager.FontManager
+import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
+import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
+import org.libreblock.gui.rendering.font.types.FontType
 import org.libreblock.gui.rendering.font.types.dummy.DummyFontType
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasManager
 import org.libreblock.gui.rendering.gui.atlas.textures.CodeTexturePart
 import org.libreblock.gui.rendering.gui.elements.Element
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.WidgetInputTracker
 import org.libreblock.gui.rendering.input.key.manager.InputManager
 import org.libreblock.gui.rendering.models.loader.ModelLoader
@@ -93,6 +99,24 @@ object GuiRenderTestUtil {
         return gui
     }
 
+
+    /** A font whose glyphs all advance 5 pixels and draw 5 by 8, for layout tests. */
+    fun font(): FontManager {
+        val texture = DummyTexture()
+        val glyph = object : CodePointRenderer {
+            override val advance = 5.0f
+            override val quadWidth = 5.0f
+            override val quadHeight = 8.0f
+            override val topOffset = 0.0f
+
+            override fun render(position: Vec2f, properties: TextRenderProperties, color: RGBAColor, shadow: RGBAColor?, bold: Boolean, italic: Boolean, scale: Float, consumer: CharVertexConsumer, options: GUIVertexOptions?) {
+                consumer.addChar(position, Vec2f(position.x + quadWidth, position.y + quadHeight), texture, Vec2f.EMPTY, Vec2f.ONE, 0.0f, 0.0f, color, options)
+            }
+        }
+        return FontManager(object : FontType {
+            override fun get(codePoint: Int) = glyph
+        })
+    }
 
     fun Element.assetSize(size: Vec2f) {
         assertEquals(this.size, size)

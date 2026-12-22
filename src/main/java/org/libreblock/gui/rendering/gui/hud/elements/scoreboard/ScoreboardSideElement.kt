@@ -78,11 +78,11 @@ class ScoreboardSideElement(guiRenderer: GUIRenderer) : Element(guiRenderer), La
         val top = bottom - count * 9
         canvas.fill(left - 2, top - 10, right, top - 1, HudCanvas.backdrop(guiRenderer, 0.4f))
         canvas.fill(left - 2, top - 1, right, bottom, HudCanvas.backdrop(guiRenderer, 0.3f))
-        canvas.text(title, left + width / 2 - titleWidth / 2, top - 9, HudCanvas.WHITE, false)
+        canvas.text(title, left + width / 2 - titleWidth / 2, top - 9, HudCanvas.WHITE, false, wrap = false)
         for ((index, entry) in entries.withIndex()) {
             val y = bottom - (count - index) * 9
-            canvas.text(entry.first, left, y, HudCanvas.WHITE, false)
-            canvas.text(entry.second, right - canvas.width(entry.second), y, HudCanvas.WHITE, false)
+            canvas.text(entry.first, left, y, HudCanvas.WHITE, false, wrap = false)
+            canvas.text(entry.second, right - canvas.width(entry.second), y, HudCanvas.WHITE, false, wrap = false)
         }
     }
 

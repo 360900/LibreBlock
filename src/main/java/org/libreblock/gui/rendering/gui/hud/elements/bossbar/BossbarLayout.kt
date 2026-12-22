@@ -59,7 +59,7 @@ class BossbarLayout(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
             draw(canvas, left, y, 182, color, notches, "background")
             if (width > 0) draw(canvas, left, y, width, color, notches, "progress")
             val name = bar.title
-            canvas.text(name, canvas.width / 2 - canvas.width(name) / 2, y - 9)
+            canvas.text(name, canvas.width / 2 - canvas.width(name) / 2, y - 9, wrap = false)
             y += 19
             if (y >= canvas.height / 3) break
         }

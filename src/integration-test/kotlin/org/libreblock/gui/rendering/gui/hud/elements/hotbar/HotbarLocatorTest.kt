@@ -46,6 +46,7 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
+import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
 import org.libreblock.gui.rendering.models.loader.ModelLoader
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTexture
@@ -196,6 +197,20 @@ class HotbarLocatorTest {
         val recorder = Recorder()
         hotbar.forceRender(Vec2f.EMPTY, SizingRecorder(recorder), null)
         assertEquals(recorder.chars.toString(), "Second Book")
+    }
+
+    fun `selected item name stays centred on one line beyond the screen width`() {
+        val session = createSession()
+        val inventory = session.player.items.inventory
+        inventory.setItem(36, writtenBook(session, "f".repeat(200)))
+        session.player.items.hotbar = 0
+        val (renderer, hotbar) = renderer(session)
+        renderer.context.font = encodedFont()
+        hotbar.tick()
+        val recorder = RecordingGuiConsumer()
+        hotbar.forceRender(Vec2f.EMPTY, recorder, null)
+        val y = HudSpec.selectedNameY(512, session.player.localGamemode.survival)
+        assertEquals(recorder.chars.map { it.start }, List(200) { Vec2f(-20 + 5 * it, y) })
     }
 
     fun `locator bar without camera entity draws only its background`() {
