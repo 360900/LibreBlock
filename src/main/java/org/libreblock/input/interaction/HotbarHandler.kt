@@ -26,6 +26,10 @@ class HotbarHandler(
     var sent = 0
         private set
 
+    fun reset() {
+        sent = 0
+    }
+
     fun selectSlot(slot: Int) {
         session.player.items.hotbar = slot
     }

@@ -220,8 +220,10 @@ class ContainerInputAndMenuVectorsTest {
         menu.setItem(1, s.item("white_dye"))
         assertEquals(menu.selectable.size, 3)
         assertEquals(menu.selected, -1)
+        assertNull(menu[3])
         assertTrue(ContainerClicks.button(menu, 2))
         assertEquals(menu.selected, 2)
+        assertEquals(menu[3], s.item("white_banner", 1, ItemComponents(added = mapOf(LoomMenu.BANNER_PATTERNS to listOf(mapOf("pattern" to Codecs.IdOr<Any?>(2, null), "color" to 0))))))
         assertEquals(s.takeHex(), "11 04 02")
         s.assertNoPacket()
         assertTrue(ContainerClicks.button(menu, 2))
@@ -316,6 +318,40 @@ class ContainerInputAndMenuVectorsTest {
         assertEquals(menu[0]?.count, 1)
         assertNull(menu[1])
         assertEquals(menu.selected, -1)
+    }
+
+    fun `the loom result adds the pattern to the banner, follows the inputs and is computed again after a take`() {
+        val s = createSession()
+        val menu = LoomMenu(s, ContainerTestUtil.menuType("loom"), null, 4)
+        fun layer(pattern: Int, color: Int) = mapOf("pattern" to Codecs.IdOr<Any?>(pattern, null), "color" to color)
+        fun banner(count: Int, vararg layers: Map<String, Any?>) = s.item("white_banner", count, ItemComponents(added = mapOf(LoomMenu.BANNER_PATTERNS to layers.toList())))
+        fun dye(name: String, color: Int, count: Int) = s.item(name, count, ItemComponents(added = mapOf(ItemRules.DYE to color)))
+        menu.setItem(2, s.item("flower_banner_pattern", 1, ItemComponents(added = mapOf(ItemRules.PROVIDES_BANNER_PATTERNS to Codecs.IdSet(null, intArrayOf(0, 1, 2))))))
+        menu.setItem(0, banner(3, layer(0, 4)))
+        menu.setItem(1, dye("red_dye", 14, 3))
+        assertTrue(menu.clickButton(1))
+        assertEquals(menu[3], banner(1, layer(0, 4), layer(1, 14)))
+
+        menu.setItem(1, dye("blue_dye", 11, 3))
+        assertEquals(menu.selected, 1)
+        assertEquals(menu[3], banner(1, layer(0, 4), layer(1, 11)))
+
+        menu.click(3, 0, Container.PICKUP)
+        assertEquals(menu.floating, banner(1, layer(0, 4), layer(1, 11)))
+        assertEquals(listOf(menu[0]?.count, menu[1]?.count, menu[2]?.count), listOf(2, 2, 1))
+        assertEquals(menu[3], menu.floating)
+
+        menu.floating = null
+        menu.click(3, 0, Container.QUICK_MOVE)
+        assertEquals((4 until 40).sumOf { menu[it]?.count ?: 0 }, 2)
+        for (slot in listOf(0, 1, 3)) assertNull(menu[slot])
+        assertEquals(menu.selected, -1)
+
+        menu.setItem(0, banner(1))
+        menu.setItem(1, dye("red_dye", 14, 1))
+        assertTrue(menu.clickButton(0))
+        menu.setItem(1, null)
+        assertNull(menu[3])
     }
 
     fun `vector 639 press on an inactive mount slot is a press on no slot`() {

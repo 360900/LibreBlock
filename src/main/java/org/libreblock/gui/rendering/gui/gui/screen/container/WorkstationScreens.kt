@@ -22,6 +22,7 @@ import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.gui.narrator.NarratableEntry
 import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.widgets.Composition
+import org.libreblock.gui.rendering.gui.widgets.WidgetSound
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.options.OptionKeys
 import org.libreblock.data.Trade
@@ -435,7 +436,7 @@ class BeaconScreen(gui: GUIRenderer, container: BeaconMenu) : ContainerScreen<Be
     override fun drawForeground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
         val hovered = state.buttonAt(mouseX - left, mouseY - top)?.id
         for (button in state.buttons()) {
-            drawPlan(canvas, button.plan(left, top, button.id == hovered || tabOrder.focused == button.id))
+            drawPlan(canvas, button.plan(left, top, highlighted(button.id, button.id == hovered)))
         }
     }
 
@@ -472,9 +473,10 @@ class BeaconScreen(gui: GUIRenderer, container: BeaconMenu) : ContainerScreen<Be
     override fun widgetPosition(focused: Any) = state.buttons().firstOrNull { it.id == focused }?.let { Pair(left + it.x, top + it.y) } ?: super.widgetPosition(focused)
 
     private fun press(pressed: BeaconState.BeaconButton) {
+        if (!pressed.active) return
+        WidgetSound.playClick(guiRenderer)
         when {
             pressed.id == BeaconState.CANCEL -> closeFromClient()
-            !pressed.active -> Unit
             pressed.id == BeaconState.CONFIRM -> if (state.confirm()) closeFromClient()
             pressed.primary -> pressed.effect?.let { state.selectPrimary(it) }
             else -> pressed.effect?.let { state.selectSecondary(it) }
@@ -553,7 +555,7 @@ class EnchantmentScreen(gui: GUIRenderer, container: EnchantmentMenu) : Containe
         random.setSeed(container.seed.toLong())
         val hovered = optionAt(mouseX, mouseY)
         for (i in 0 until 3) {
-            drawPlan(canvas, optionPlan(container, i, left, top, hovered == i || tabOrder.focused == OptionFocus(i), random) { canvas.hud.width(it) })
+            drawPlan(canvas, optionPlan(container, i, left, top, highlighted(OptionFocus(i), hovered == i), random) { canvas.hud.width(it) })
         }
     }
 
@@ -985,12 +987,7 @@ class LoomScreen(gui: GUIRenderer, container: LoomMenu) : ContainerScreen<LoomMe
         fun patternTooltip(menu: LoomMenu, i: Int): ChatComponent? {
             val id = menu.selectable.getOrNull(i) ?: return null
             val key = SyncedData.entry(menu.session.registries, LoomMenu.BANNER_PATTERN, id)?.get("translation_key") ?: return null
-            val color = when (val dye = menu.slots[1].stack?.let { ItemRules.component(menu.session, it, ItemRules.DYE) }) {
-                is Number -> DyeColors.VALUES.getOrNull(dye.toInt())?.name?.lowercase()
-                is String -> dye
-                else -> null
-            } ?: "white"
-            return menu.session.language.tr("$key.$color")
+            return menu.session.language.tr("$key.${menu.color.name.lowercase()}")
         }
 
         private val PATTERN_GRAY = BlockEntityRenderLogic.dyeTint(DyeColors.GRAY)
@@ -1287,7 +1284,7 @@ class MerchantScreen(gui: GUIRenderer, container: MerchantMenu) : ContainerScree
             val by = top + buttonY(i, scrollAmount)
             if (by + 20 <= top + 18 || by >= top + 157) continue
             val hovered = mouseX in bx until (bx + 88) && mouseY in by until (by + 20) && mouseY in (top + 18) until (top + 157)
-            drawPlan(list, buttonPlan(offer, bx, by, hovered || tabOrder.focused == TradeFocus(i)))
+            drawPlan(list, buttonPlan(offer, bx, by, highlighted(TradeFocus(i), hovered)))
         }
     }
 
@@ -1334,7 +1331,7 @@ class MerchantScreen(gui: GUIRenderer, container: MerchantMenu) : ContainerScree
         if (x >= left + 5 && x < left + 93 && y >= top + 18 && y < top + 157) {
             val idx = ((y - (top + 18) + scrollAmount.toInt()).toInt()) / 20
             if (idx in container.offers.indices) {
-                container.selectTrade(idx)
+                press(idx)
                 return true
             }
         }
@@ -1360,8 +1357,13 @@ class MerchantScreen(gui: GUIRenderer, container: MerchantMenu) : ContainerScree
 
     override fun activateFocusedWidget(): Boolean {
         val focus = tabOrder.focused as? TradeFocus ?: return super.activateFocusedWidget()
-        if (focus.index in container.offers.indices) container.selectTrade(focus.index)
+        if (focus.index in container.offers.indices) press(focus.index)
         return true
+    }
+
+    private fun press(index: Int) {
+        WidgetSound.playClick(guiRenderer)
+        container.selectTrade(index)
     }
 
     override fun listStep(focused: Any, key: KeyCodes) = (focused as? TradeFocus)?.let { TabOrder.gridStep(it.index, container.offers.size, 1, key) }?.let { TradeFocus(it) }

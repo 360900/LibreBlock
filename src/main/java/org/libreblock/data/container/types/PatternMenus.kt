@@ -15,6 +15,7 @@
 package org.libreblock.data.container.types
 
 import org.libreblock.data.Trade
+import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.container.Container
 import org.libreblock.data.container.ResultSlot
 import org.libreblock.data.container.menu.ItemRules
@@ -43,13 +44,35 @@ class LoomMenu(session: PlaySession, type: ContainerType, title: ChatComponent?,
         own(2, 23, 45, SlotSection.INPUT) { pattern(it) }
         result(3, 143, 57) {
             for (index in 0..1) slots[index].stack?.let { slots[index].stack = it.with(count = it.count - 1) }
-            if (slots[0].stack == null || slots[1].stack == null) data[0] = -1
+            if (slots[0].stack == null || slots[1].stack == null) data[0] = -1 else if (selected >= 0) setupResult()
         }
         playerBlock(8, 84)
         data[0] = -1
     }
 
     val selected get() = data[0]
+
+    /** The dye slot item's colour, white without a dye component. */
+    val color: DyeColors
+        get() = when (val dye = slots[1].stack?.let { ItemRules.component(session, it, ItemRules.DYE) }) {
+            is Number -> DyeColors.VALUES.getOrNull(dye.toInt())
+            is String -> DyeColors.NAME_MAP[dye]
+            else -> null
+        } ?: DyeColors.WHITE
+
+    /** The result is one banner with the selected pattern in the dye's colour as its last layer. */
+    private fun setupResult() {
+        val banner = slots[0].stack
+        val pattern = selectable.getOrNull(selected)
+        if (banner == null || pattern == null) {
+            slots[3].stack = null
+            return
+        }
+        val layers = ItemRules.component(session, banner, BANNER_PATTERNS) as? List<*> ?: emptyList<Any>()
+        val layer = mapOf("pattern" to Codecs.IdOr<Any?>(pattern, null), "color" to color.ordinal)
+        val components = banner.components
+        slots[3].stack = banner.copy(count = 1, components = components.copy(added = components.added + (BANNER_PATTERNS to layers + layer), removed = components.removed - BANNER_PATTERNS))
+    }
 
     private fun dye(stack: ItemStack) = ItemRules.inTag(session, LOOM_DYES, stack) && ItemRules.has(session, stack, ItemRules.DYE)
     private fun pattern(stack: ItemStack) = ItemRules.inTag(session, LOOM_PATTERNS, stack) && ItemRules.has(session, stack, ItemRules.PROVIDES_BANNER_PATTERNS)
@@ -85,13 +108,14 @@ class LoomMenu(session: PlaySession, type: ContainerType, title: ChatComponent?,
     fun update() {
         val banner = slots[0].stack
         val dye = slots[1].stack
+        val index = data[0]
         if (banner == null || dye == null) {
             selectable = emptyList()
             data[0] = -1
+            if (index >= 0) slots[3].stack = null
             return
         }
         val old = selectable
-        val index = data[0]
         selectable = patterns()
         data[0] = when {
             selectable.size == 1 -> 0
@@ -101,12 +125,15 @@ class LoomMenu(session: PlaySession, type: ContainerType, title: ChatComponent?,
         if (layers(banner) >= MAX_LAYERS) {
             data[0] = -1
             slots[3].stack = null
+        } else if (index >= 0 || selected >= 0) {
+            setupResult()
         }
     }
 
     override fun clickButton(button: Int): Boolean {
         if (button !in selectable.indices) return false
         data[0] = button
+        setupResult()
         changed()
         return true
     }

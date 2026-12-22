@@ -129,6 +129,7 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         playerEntity.id = entityId
         playerEntity.permissionLevel = 0
         session.camera.interactions.breaking.reset()
+        session.camera.interactions.hotbar.reset()
         session.world.border.reset()
         playerEntity.physics().moveToFreeStandingY()
 

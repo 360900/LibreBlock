@@ -15,6 +15,7 @@ package org.libreblock.data.container
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.observer.map.MapObserver.Companion.observeMap
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.container.creative.CreativeTestUtil
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
@@ -30,6 +31,11 @@ import org.libreblock.protocol.network.network.client.netty.exceptions.ciritical
 import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.play.entity.player.HotbarSlotC2SP
+import org.libreblock.data.world.World
+import org.libreblock.protocol.network.session.play.util.SessionUtil
+import org.libreblock.protocol.packets.s2c.play.InitializeS2CP
+import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil
+import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.read
 import org.libreblock.protocol.packets.s2c.play.container.CloseContainerS2CP
 import org.libreblock.protocol.packets.s2c.play.container.ContainerItemS2CP
 import org.libreblock.protocol.packets.s2c.play.container.ContainerItemsS2CP
@@ -44,6 +50,7 @@ import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.expectThrows
 import org.testng.annotations.Test
+import java.util.UUID
 
 /** inventory/player-slots: the packets that write the player inventory and its menus. */
 @Test(groups = ["player_slots"])
@@ -227,6 +234,26 @@ class PlayerSlotsPacketTest {
         player.items.reset()
         session.heldSlot(4)
         assertEquals(player.clientTick(), emptyList<Any>())
+    }
+
+    fun `login resets the last sent slot`() {
+        val session = PlayPacketTestUtil.session()
+        session::sessionId.forceSet(UUID.randomUUID())
+        session::world.forceSet(World(session))
+        session::util.forceSet(SessionUtil(session))
+        val hotbar = session.camera.interactions.hotbar
+        session.heldSlot(3)
+        hotbar.sync()
+        assertEquals(hotbar.sent, 3)
+        val overworld = "13 6D 69 6E 65 63 72 61 66 74 3A 6F 76 65 72 77 6F 72 6C 64"
+        read(session, "00 00 00 01 00 01 $overworld 14 0A 0A 00 01 00 00 $overworld 00 00 00 00 00 3F 01 00", ::InitializeS2CP).handle(session)
+        assertEquals(hotbar.sent, 0)
+        session.sent()
+        hotbar.sync()
+        assertEquals(session.sent(), emptyList<Any>())
+        session.heldSlot(3)
+        hotbar.sync()
+        assertEquals(session.sent().map { (it as HotbarSlotC2SP).slot }, listOf(3))
     }
 
     fun `set slot of window 0 pops grown hotbar and offhand stacks`() {
