@@ -84,7 +84,6 @@ class ArmorStandRenderer(renderer: EntitiesRenderer, entity: ArmorStand) : Livin
     }
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
-        if (entity.isMarker && state.invisible && !state.ghost) return
         val isSmall = entity.isSmall
         val model = if (isSmall) SMALL else ADULT
         val pose = if (isSmall) small else adult
@@ -93,9 +92,9 @@ class ArmorStandRenderer(renderer: EntitiesRenderer, entity: ArmorStand) : Livin
             entity.headRotation, entity.bodyRotation,
             entity.leftArmRotation, entity.rightArmRotation,
             entity.leftLegRotation, entity.rightLegRotation,
-            entity.hasArms, !entity.hasNoBasePlate, state.bodyRotation,
+            entity.hasArms, !entity.hasNoBasePlate, entity.renderInfo.rotation.yaw,
         )
-        submitBase(model.name, model.mesh, pose, base)
+        if (!entity.isMarker || !state.invisible || state.ghost) submitBase(model.name, model.mesh, pose, base)
         armor.submit(this, base, pose, isSmall)
         held.submit(entity, state, base, false) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) }
         wings.submit(this, base, isSmall, state.partial, state.crouching)

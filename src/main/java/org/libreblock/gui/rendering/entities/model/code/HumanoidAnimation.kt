@@ -183,7 +183,7 @@ object HumanoidAnimation {
         val sign = if (arm == Arms.RIGHT) 1.0f else -1.0f
         when (poseOf(input, arm)) {
             ArmPose.EMPTY -> Unit
-            ArmPose.SPEAR -> SpearAnimation.arm(part, sign, head.yaw, head.pitch, state.fallFlying || input.swimAmount > 0.0f, state.spearUse(arm))
+            ArmPose.SPEAR -> SpearAnimation.arm(part, sign, head.yaw, head.pitch, state.fallFlying || state.swimAmount > 0.0f, state.spearUse(arm))
             ArmPose.ITEM -> part.pitch = part.pitch * 0.5f - PI_F / 10.0f
             ArmPose.BLOCK -> {
                 part.pitch = part.pitch * 0.5f - 0.9424779f + head.pitch.coerceIn(-4.0f * PI_F / 9.0f, 0.43633232f)

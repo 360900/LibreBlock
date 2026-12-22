@@ -24,6 +24,7 @@ import org.libreblock.assets.MemoryAssetsManager
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.entities.AgeableMob
 import org.libreblock.data.entities.entities.Entity
@@ -38,6 +39,7 @@ import org.libreblock.data.entities.entities.animal.horse.TraderLlama
 import org.libreblock.data.entities.entities.animal.water.Nautilus
 import org.libreblock.data.entities.entities.animation.AnimationState
 import org.libreblock.data.entities.entities.boss.enderdragon.EnderDragon
+import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
 import org.libreblock.data.entities.entities.monster.Drowned
 import org.libreblock.data.entities.entities.monster.Giant
 import org.libreblock.data.entities.entities.monster.Shulker
@@ -52,6 +54,7 @@ import org.libreblock.data.registries.entities.variants.MobVariant
 import org.libreblock.data.registries.entities.variants.WolfVariant
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.items.Item
+import org.libreblock.data.registries.item.items.armor.extra.ElytraItem
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
@@ -68,12 +71,14 @@ import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.ModelDrawFeature
 import org.libreblock.gui.rendering.entities.model.code.ModelEntityRenderer
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
+import org.libreblock.gui.rendering.entities.model.human.EquipmentLayers as CapeLayers
 import org.libreblock.gui.rendering.entities.portrait.EntityPortrait
 import org.libreblock.gui.rendering.entities.renderer.boss.EnderDragonRenderer
 import org.libreblock.gui.rendering.entities.renderer.decoration.FishingBobberRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.aquatic.NautilusRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.creature.CreatureAnimation
 import org.libreblock.gui.rendering.entities.renderer.living.creature.CreatureMeshes
+import org.libreblock.gui.rendering.entities.renderer.living.humanoid.ArmorStandRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HumanoidArmor
 import org.libreblock.gui.rendering.entities.renderer.living.mount.LlamaRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment
@@ -394,7 +399,7 @@ class EntityModelLayersTest {
         assertEquals(swimming.part("right_arm").rotation!!.x, EntityRenderLogic.rotlerp(1.0f, 0.0f, -0.8f * PI.toFloat()) + 0.35f * sin(0.1f * drowned.state.age), 1.0E-4f)
         drowned.entity.startSwing(Hands.MAIN, SwingTypes.STAB, 10)
         val spear = drowned.draws().first()
-        assertEquals(spear.part("right_arm").rotation!!.x, -PI.toFloat() / 2.0f + 0.8f, 1.0E-4f)
+        assertEquals(spear.part("right_arm").rotation!!.x, -PI.toFloat() / 2.0f + 0.8f - 0.9599311f, 1.0E-4f)
     }
 
     fun `drowned swim pose fades out after the swimming pose ends`() {
@@ -408,6 +413,51 @@ class EntityModelLayersTest {
         assertEquals(fading.part("right_leg").rotation!!.x, (still.part("right_leg").rotation?.x ?: 0.0f) + 0.5f * 0.55f * wave, 1.0E-5f)
         assertEquals(fading.part("right_arm").rotation!!.x, EntityRenderLogic.rotlerp(0.5f, still.part("right_arm").rotation!!.x, -0.8f * PI.toFloat()) + 0.5f * 0.35f * wave, 0.05f)
         assertNotEquals(fading.matrix, still.matrix)
+    }
+
+    fun `invisible marker armor stand skips only its body`() {
+        val stand = living(ArmorStand)
+        stand.entity.data[ArmorStand.FLAGS_DATA] = 0x10.toByte()
+        stand.entity.equipment[EquipmentSlots.HEAD] = item("stick")
+        val worn = stand.features.filterIsInstance<ItemFeature>()
+        stand.entity.data[Entity.FLAGS_DATA] = 0x20.toByte()
+        assertTrue(stand.draws().isEmpty())
+        assertEquals(worn.count { it.stack != null }, 1)
+        stand.entity.data[Entity.FLAGS_DATA] = 0x60.toByte()
+        assertTrue(stand.draws().isEmpty())
+        assertTrue(stand.state.glowing)
+        stand.entity.data[Entity.FLAGS_DATA] = 0x00.toByte()
+        assertEquals(stand.draws().map { it.name }, listOf(ArmorStandRenderer.ADULT.name))
+    }
+
+    fun `riding armor stand turns its base plate by its own yaw`() {
+        val stand = living(ArmorStand)
+        val pig = renderer.createEntity(Pig)
+        pig.bodyYaw = 90.0f
+        pig.oldBodyYaw = 90.0f
+        stand.entity.attachment.vehicle = pig
+        stand.entity.forceRotate(EntityRotation(20.0f, 0.0f))
+        stand.entity.renderInfo.reset()
+        val plate = stand.draws().first().part("base_plate").rotation!!
+        assertNotEquals(stand.state.bodyRotation, 20.0f)
+        assertEquals(plate.y, -20.0f * deg, 1.0E-5f)
+    }
+
+    fun `cape layers come from the effective equipment asset`() {
+        val assets = MemoryAssetsManager()
+        assets.push(minecraft("equipment/winged.json"), """{"layers":{"humanoid":[{"texture":"minecraft:winged"}],"wings":[{"texture":"minecraft:winged"}]}}""")
+        assets.push(minecraft("equipment/elytra.json"), """{"layers":{"wings":[{"texture":"minecraft:elytra"}]}}""")
+        CapeLayers.reload()
+        try {
+            val chestplate = item("winged_chestplate").item.apply { defaults = mapOf("minecraft:equippable" to equippable("chest", "winged")) }
+            assertEquals(CapeLayers.of(ItemStack(chestplate), assets), setOf(CapeLayers.HUMANOID, CapeLayers.WINGS))
+            val removed = ItemComponents(removed = setOf(minecraft("equippable")))
+            assertEquals(CapeLayers.of(ItemStack(chestplate, components = removed), assets), emptySet<String>())
+            assertEquals(CapeLayers.of(ItemStack(ElytraItem()), assets), setOf(CapeLayers.WINGS))
+            assertEquals(CapeLayers.of(ItemStack(ElytraItem(), components = removed), assets), emptySet<String>())
+        } finally {
+            CapeLayers.reload()
+        }
     }
 
     fun `held items are drawn at the arm of the same frame`() {

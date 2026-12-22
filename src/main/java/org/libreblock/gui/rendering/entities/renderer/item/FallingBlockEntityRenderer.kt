@@ -35,6 +35,11 @@ import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 class FallingBlockEntityRenderer(renderer: EntitiesRenderer, entity: FallingBlockEntity) : EntityRenderer<FallingBlockEntity>(renderer, entity) {
     val block = BlockFeature(this, null).apply { moving = true }.register()
     override val showsName get() = block.state != null
+    override val shadowRadius: Float
+        get() {
+            val state = entity.blockState
+            return if (state != null && state == entity.session.world[entity.physics.positionInfo.position]) 0.0f else super.shadowRadius
+        }
 
     override fun update(time: ValueTimeMark, delta: Duration) {
         super.update(time, delta)

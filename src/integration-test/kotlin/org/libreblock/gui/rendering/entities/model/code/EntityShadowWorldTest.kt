@@ -114,6 +114,17 @@ class EntityShadowWorldTest {
         assertNull(renderer.block.state)
     }
 
+    fun `falling block equal to the block at its position has no shadow`() {
+        val session = createSession(1)
+        val renderer = EntityRendererTestUtil.create(session).create(FallingBlockEntity) as FallingBlockEntityRenderer
+        renderer.entity.setObjectData(session.registries.blockState.getId(session.state("sand")!!))
+        assertEquals(renderer.shadowRadius, 0.5f)
+        session[1, 1, 1] = session.state("sand")
+        assertEquals(renderer.shadowRadius, 0.0f)
+        session[1, 1, 1] = session.state("stone")
+        assertEquals(renderer.shadowRadius, 0.5f)
+    }
+
     fun `spawner mob shadow uses the display entity's own position for extraction`() {
         val session = createSession(2, light = true)
         session[0, 63, 0] = session.state("stone")
