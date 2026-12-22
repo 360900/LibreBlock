@@ -20,14 +20,14 @@ uniform float uTextureLayer;
 uniform vec2 uUVEnd;
 
 in vec2 finUV;
-in float finAlpha;
+in lowp vec4 finColor;
 
 #include "libreblock:texture"
 #include "libreblock:fog"
 
 // uTexture is a texture handle (ShadowRegister.Sampling), so the texture's own filtering and addressing apply
 void main() {
-    foutColor = getTexture(uTexture, vec3(clamp(finUV, 0.0f, 1.0f) * uUVEnd, uTextureLayer), 0u) * vec4(1.0f, 1.0f, 1.0f, finAlpha);
+    foutColor = getTexture(uTexture, vec3(clamp(finUV, 0.0f, 1.0f) * uUVEnd, uTextureLayer), 0u) * finColor;
     fog_set();
     transparency_output();
 }

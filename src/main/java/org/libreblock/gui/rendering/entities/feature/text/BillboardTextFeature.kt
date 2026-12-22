@@ -39,7 +39,6 @@ import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 import org.libreblock.gui.rendering.sky.SkyRenderer
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
-import org.libreblock.gui.rendering.system.base.DepthFunctions
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.util.mesh.Mesh
 
@@ -246,9 +245,9 @@ open class BillboardTextFeature(
 
     companion object {
         private val WORLD = RenderSettings(blending = true, sourceRGB = BlendingFunctions.SOURCE_ALPHA, destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, sourceAlpha = BlendingFunctions.ONE, destinationAlpha = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA)
-        private val SEE_THROUGH = WORLD.copy(depth = DepthFunctions.ALWAYS, depthMask = false)
+        private val SEE_THROUGH = WORLD.copy(depthTest = false, depthMask = false)
 
-        /** The text pipelines: translucent blend with back faces culled; see-through text passes every depth without writing it. */
+        /** The text pipelines: translucent blend with back faces culled; see-through text tests and writes no depth. */
         fun settings(seeThrough: Boolean) = if (seeThrough) SEE_THROUGH else WORLD
 
         /** rendering/text 30 and 32: the background rectangle, then the glyphs, in the draw colour white with [alpha], in text units from the pen; returns the text width. */

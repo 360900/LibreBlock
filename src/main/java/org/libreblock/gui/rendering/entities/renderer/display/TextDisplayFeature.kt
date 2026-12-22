@@ -156,12 +156,13 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(rend
 
         /** The see-through or the polygon offset display mode */
         fun settings(seeThrough: Boolean) = RenderSettings(
+            depthTest = !seeThrough,
             blending = true,
             sourceRGB = BlendingFunctions.SOURCE_ALPHA,
             destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA,
-            sourceAlpha = BlendingFunctions.SOURCE_ALPHA,
-            destinationAlpha = BlendingFunctions.DESTINATION_ALPHA,
-            depth = if (seeThrough) DepthFunctions.ALWAYS else DepthFunctions.GREATER_OR_EQUAL,
+            sourceAlpha = BlendingFunctions.ONE,
+            destinationAlpha = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA,
+            depth = DepthFunctions.GREATER_OR_EQUAL,
             depthMask = !seeThrough,
             polygonOffset = !seeThrough,
             polygonOffsetFactor = POLYGON_OFFSET_FACTOR,

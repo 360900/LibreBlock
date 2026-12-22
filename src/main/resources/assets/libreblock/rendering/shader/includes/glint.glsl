@@ -124,7 +124,7 @@ void glint_overlay() {
 
 // the separate glint pass, drawn with the glint blending: source colour times source plus destination
 void glint_pass() {
-    vec4 texel = glint_texel(glint_uv()) * uColorModulator * finTintColor;
+    vec4 texel = glint_texel(glint_uv()) * uColorModulator;
     if (texel.a < 0.1f) discard;
     foutColor = vec4(glint_fade() * texel.rgb, texel.a);
 }

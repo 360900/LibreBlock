@@ -56,6 +56,7 @@ class VignetteOverlay(context: RenderContext) : SimpleOverlay(context) {
 
     override fun draw() {
         context.system.reset(
+            depthTest = false,
             blending = true,
             sourceRGB = BlendingFunctions.ZERO,
             destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_COLOR,

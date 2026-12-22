@@ -20,8 +20,10 @@ import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.system.opengl.texture.OpenGlTextureData
 import org.libreblock.gui.rendering.textures.atlas.TextureMetadataParser
 import org.libreblock.gui.rendering.textures.atlas.TextureSectionMeta
+import kotlin.reflect.full.primaryConstructor
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** rendering/entity-light-shadows B11: the shadow shader samples the shadow texture's own array, layer and sampler */
 class ShadowSamplingTest {
@@ -51,5 +53,15 @@ class ShadowSamplingTest {
     @Test
     fun `blend and glint bits stay out of the handle`() {
         assertEquals(Sampling(9 or ShaderTextureIds.CLAMP, 300), Sampling.of(id(9, 300) or ShaderTextureIds.BLEND_MASK or 0x1F))
+    }
+
+    @Test
+    fun `shadow uses the entity color`() {
+        assertEquals(listOf("position", "color", "uv"), ShadowFeature.ShadowMeshStruct::class.primaryConstructor!!.parameters.map { it.name })
+        fun source(path: String) = javaClass.getResourceAsStream("/assets/libreblock/rendering/shader/entities/shadow/$path")!!.use { it.readAllBytes().decodeToString() }
+        val vertex = source("shadow.vsh")
+        assertTrue("layout (location = 1) in float vinColor;" in vertex && "layout (location = 2) in vec2 vinUV;" in vertex)
+        assertTrue("getRGBAColor(floatBitsToUint(vinColor))" in vertex)
+        assertTrue("* finColor;" in source("shadow.fsh"))
     }
 }

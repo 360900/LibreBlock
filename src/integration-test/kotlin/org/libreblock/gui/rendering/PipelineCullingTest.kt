@@ -28,12 +28,15 @@ import org.libreblock.gui.rendering.entities.renderer.display.TextDisplayFeature
 import org.libreblock.gui.rendering.entities.renderer.item.FallingBlockEntityRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerModelMeshBuilder
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
+import org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.simple.NauseaOverlay
+import org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.simple.VignetteOverlay
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
+import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
+import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
 import org.libreblock.gui.rendering.util.mesh.uv.array.UnpackedUVArray
-import org.libreblock.gui.rendering.system.base.DepthFunctions
 import org.libreblock.gui.rendering.title.TitleBackgroundRenderer
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -58,7 +61,13 @@ class PipelineCullingTest {
         assertTrue(BillboardTextFeature.settings(false).depthMask)
         assertTrue(BillboardTextFeature.settings(true).faceCulling)
         assertFalse(BillboardTextFeature.settings(true).depthMask)
-        assertEquals(BillboardTextFeature.settings(true).depth, DepthFunctions.ALWAYS)
+        assertFalse(BillboardTextFeature.settings(true).depthTest)
+        for (settings in listOf(BillboardTextFeature.settings(true), TextDisplayFeature.settings(true))) {
+            assertFalse(settings.depthTest)
+            assertFalse(settings.depthMask)
+            assertEquals(BlendingFunctions.ONE, settings.sourceAlpha)
+            assertEquals(BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, settings.destinationAlpha)
+        }
         assertTrue(TextDisplayFeature.settings(false).faceCulling)
         assertTrue(TextDisplayFeature.settings(true).faceCulling)
         assertTrue(SignTextRenderer.OUTLINE.faceCulling)
@@ -66,11 +75,32 @@ class PipelineCullingTest {
         assertTrue(SignTextRenderer.TEXT.polygonOffset)
     }
 
-    fun `gui and vignette pipelines do not cull`() {
+    fun `gui does not cull and vignette culls`() {
         assertFalse(GUIRenderer.SETTINGS.faceCulling)
         assertFalse(GUIRenderer.SETTINGS.depthTest)
-        assertFalse(TitleBackgroundRenderer.VIGNETTE.faceCulling)
+        assertTrue(TitleBackgroundRenderer.VIGNETTE.faceCulling)
         assertFalse(TitleBackgroundRenderer.VIGNETTE.depthTest)
+    }
+
+    fun `nausea and vignette overlays set their blend and omit depth`() {
+        val context = EntityRendererTestUtil.createContext()
+        val system = context.system as DummyRenderSystem
+        NauseaOverlay(context).draw()
+        var settings = system.settings
+        assertFalse(settings.depthTest)
+        assertTrue(settings.blending)
+        assertEquals(BlendingFunctions.ONE, settings.sourceRGB)
+        assertEquals(BlendingFunctions.ONE, settings.destinationRGB)
+        assertEquals(BlendingFunctions.ONE, settings.sourceAlpha)
+        assertEquals(BlendingFunctions.ONE, settings.destinationAlpha)
+        VignetteOverlay(context).draw()
+        settings = system.settings
+        assertFalse(settings.depthTest)
+        assertTrue(settings.blending)
+        assertEquals(BlendingFunctions.ZERO, settings.sourceRGB)
+        assertEquals(BlendingFunctions.ONE_MINUS_SOURCE_COLOR, settings.destinationRGB)
+        assertEquals(BlendingFunctions.ZERO, settings.sourceAlpha)
+        assertEquals(BlendingFunctions.ONE, settings.destinationAlpha)
     }
 
     fun `extra ears are solid`() {

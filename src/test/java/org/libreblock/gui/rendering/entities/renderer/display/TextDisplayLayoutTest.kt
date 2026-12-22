@@ -54,7 +54,7 @@ class TextDisplayLayoutTest {
         assertTrue(offset.polygonOffset && offset.depthMask && offset.depth == DepthFunctions.GREATER_OR_EQUAL)
         assertEquals(1.0f to 10.0f, offset.polygonOffsetFactor to offset.polygonOffsetUnit)
         val seeThrough = TextDisplayFeature.settings(true)
-        assertTrue(!seeThrough.polygonOffset && !seeThrough.depthMask && seeThrough.depth == DepthFunctions.ALWAYS)
+        assertTrue(!seeThrough.polygonOffset && !seeThrough.depthMask && !seeThrough.depthTest)
     }
 
     @Test

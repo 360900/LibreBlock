@@ -14,9 +14,8 @@
 #version 330 core
 
 layout (location = 0) in vec3 vinPosition;
-layout (location = 1) in vec2 vinUV;
-layout (location = 2) in float vinTexture;
-layout (location = 3) in float vinTintColor;
+layout (location = 1) in float vinColor;
+layout (location = 2) in vec2 vinUV;
 
 uniform mat4 uViewProjectionMatrix;
 uniform mat4 uMatrix;
@@ -32,5 +31,5 @@ void main() {
     gl_Position = uViewProjectionMatrix * position;
     finFragmentPosition = position.xyz;
     finBeamUV = vinUV;
-    finBeamColor = getRGBAColor(floatBitsToUint(vinTintColor));
+    finBeamColor = getRGBAColor(floatBitsToUint(vinColor));
 }

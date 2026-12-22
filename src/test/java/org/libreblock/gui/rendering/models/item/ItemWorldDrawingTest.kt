@@ -22,11 +22,13 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.registries.blocks.properties.ChestTypes
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.entities.model.SpecialModel
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
 import org.libreblock.gui.rendering.entities.feature.item.ItemShader
@@ -155,6 +157,18 @@ class ItemWorldDrawingTest {
         val translucent = ItemRenderState(DisplayContext.GROUND).apply { add(ItemRenderState.Layer(renderType = ItemLayerRenderType.CUTOUT)); add(ItemRenderState.Layer(renderType = ItemLayerRenderType.TRANSLUCENT)) }
         assertFalse(ItemFeature.translucent(cutout))
         assertTrue(ItemFeature.translucent(translucent))
+    }
+
+    @Test
+    fun `special models keep their render type and follow their culling`() {
+        val cutout = ItemRenderState(DisplayContext.GROUND).apply { add(ItemRenderState.Layer(special = ResourceLocation.of("minecraft:shulker_box"), specialModel = SpecialModel.Shulker("entity/shulker/shulker"))) }
+        val translucent = ItemRenderState(DisplayContext.GROUND).apply { add(ItemRenderState.Layer(special = ResourceLocation.of("minecraft:chest"), specialModel = SpecialModel.Chest(ChestTypes.SINGLE, "entity/chest/normal"), renderType = ItemLayerRenderType.TRANSLUCENT)) }
+        assertTrue(ItemFeature.translucent(cutout))
+        assertTrue(ItemFeature.translucent(translucent))
+        assertFalse(ItemFeature.culled(cutout))
+        assertFalse(ItemFeature.settings(true, ItemFeature.culled(cutout)).faceCulling)
+        assertTrue(ItemFeature.culled(translucent))
+        assertTrue(ItemFeature.settings(true, ItemFeature.culled(translucent)).faceCulling)
     }
 
     @Test

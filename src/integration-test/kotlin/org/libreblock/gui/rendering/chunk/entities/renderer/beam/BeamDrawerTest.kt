@@ -31,6 +31,7 @@ import org.libreblock.gui.rendering.system.base.settings.DefaultSettings
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
+import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureLoader
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureRenderData
 import org.libreblock.physics.ItemUsing
@@ -38,6 +39,7 @@ import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import kotlin.reflect.full.primaryConstructor
 
 @Test(groups = ["block_entity_rendering"])
 class BeamDrawerTest {
@@ -81,18 +83,31 @@ class BeamDrawerTest {
             }
             val render = context.system as DummyRenderSystem
             val draws = ArrayList<RenderSettings>()
-            render.onDraw = { draws += render.settings }
+            val buffers = ArrayList<DummyVertexBuffer>()
+            render.onDraw = { draws += render.settings; buffers += it as DummyVertexBuffer }
             val system = BlockEntityRenderSystem.of(context)
             BeamDrawer.draw(system, BlockPosition(0, 64, 0), BeamDrawer.BEACON, 0.0f, 2048.0f, 1.0f, 0.2f, 0.25f, -1, 0.0f)
             assertEquals(draws.map { it.blending }, listOf(false))
             assertTrue(draws.single().depthMask)
+            assertFalse(draws.single().faceCulling)
+            assertEquals(listOf("position", "color", "uv"), BeamDrawer.BeamMeshStruct::class.primaryConstructor!!.parameters.map { it.name })
+            assertEquals(BeamDrawer.BeamMeshStruct, buffers.single().struct)
+            val data = buffers.single().data
+            for (vertex in 0 until data.size / BeamDrawer.BeamMeshStruct.floats) assertEquals(data[vertex * BeamDrawer.BeamMeshStruct.floats + 3].toRawBits(), -1)
 
             draws.clear()
+            buffers.clear()
             for (draw in system.glows) draw()
             assertEquals(draws, listOf(DefaultSettings.TRANSLUCENT.copy(faceCulling = false, depthMask = false)))
         } finally {
             BlockEntityRenderSystem.unload(context)
         }
+    }
+
+    fun `beam shader reads block vertex color`() {
+        val vertex = BeamDrawerTest::class.java.getResourceAsStream("/assets/libreblock/rendering/shader/block_entities/beam/beam.vsh")!!.use { it.readAllBytes().decodeToString() }
+        assertTrue("layout (location = 1) in float vinColor;" in vertex && "layout (location = 2) in vec2 vinUV;" in vertex)
+        assertTrue("getRGBAColor(floatBitsToUint(vinColor))" in vertex)
     }
 
     fun `beam radius scale measures from the camera, not the camera entity`() {

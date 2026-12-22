@@ -300,7 +300,7 @@ class LivingModelRendererTest {
         val stride = org.libreblock.gui.rendering.entities.feature.shadow.ShadowFeature.ShadowMeshStruct.floats
         assertEquals(data.size, 4 * stride)
         assertEquals(data[1], 64.0f, 1.0E-4f)
-        assertEquals(data[5], 75.0f / 255.0f, 1.0E-5f)
+        assertEquals(data[3].toRawBits() and 0xFF, 75)
     }
 
     fun `picked up item keeps the light of the animation start`() {

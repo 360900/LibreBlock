@@ -79,10 +79,10 @@ class SkyCompositionTest {
     @Test
     fun `cloud background and blit overlap at exactly the depth of fully faded terrain`() {
         val geometry = OpenGlTransparencyTargets.GEOMETRY
-        assertTrue(geometry.depthTest && !geometry.depthMask && !geometry.polygonOffset)
+        assertTrue(geometry.depthTest && !geometry.depthMask && !geometry.polygonOffset && geometry.faceCulling)
         assertEquals(DepthFunctions.GREATER_OR_EQUAL, geometry.depth)
         val composite = OpenGlTransparencyTargets.COMPOSITE
-        assertTrue(composite.depthTest && composite.depthMask)
+        assertTrue(composite.depthTest && composite.depthMask && composite.faceCulling)
         assertEquals(DepthFunctions.ALWAYS, composite.depth)
 
         val blue = EnvColor(0.0f, 0.0f, 1.0f)

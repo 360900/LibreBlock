@@ -231,11 +231,11 @@ class OpenGlTransparencyTargets(private val system: OpenGlRenderSystem) : Transp
         leave()
         bind(culledFbo)
         bindTexture(0, GL_TEXTURE_2D, bounds)
-        system.set(RenderSettings(depthTest = false, depthMask = false, faceCulling = false, blending = false))
+        system.set(RenderSettings(depthTest = false, depthMask = false, blending = false))
         drawFullScreen(blitShader) {
             setTexture("uBounds", 0)
         }
-        system.set(RenderSettings(depth = DepthFunctions.GREATER_OR_EQUAL, depthMask = true, faceCulling = false, blending = false))
+        system.set(RenderSettings(depth = DepthFunctions.GREATER_OR_EQUAL, depthMask = true, blending = false))
         drawFullScreen(cullShader) {
             setTexture("uBounds", 0)
             setVec3f("uOitDepth", Vec3f(depthTerms[0], depthTerms[1], depthTerms[2]))
@@ -305,7 +305,7 @@ class OpenGlTransparencyTargets(private val system: OpenGlRenderSystem) : Transp
             sourceAlpha = BlendingFunctions.ONE, destinationAlpha = BlendingFunctions.ONE,
         )
         internal val COMPOSITE = RenderSettings(
-            depth = DepthFunctions.ALWAYS, depthMask = true, faceCulling = false, blending = true,
+            depth = DepthFunctions.ALWAYS, depthMask = true, blending = true,
             sourceRGB = BlendingFunctions.ONE, destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA,
             sourceAlpha = BlendingFunctions.ONE, destinationAlpha = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA,
         )

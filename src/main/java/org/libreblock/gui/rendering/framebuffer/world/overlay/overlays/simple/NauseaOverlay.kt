@@ -49,10 +49,11 @@ class NauseaOverlay(context: RenderContext) : SimpleOverlay(context) {
 
     override fun draw() {
         context.system.reset(
+            depthTest = false,
             blending = true,
             sourceRGB = BlendingFunctions.ONE,
             destinationRGB = BlendingFunctions.ONE,
-            sourceAlpha = BlendingFunctions.ZERO,
+            sourceAlpha = BlendingFunctions.ONE,
             destinationAlpha = BlendingFunctions.ONE,
         )
         super.draw()

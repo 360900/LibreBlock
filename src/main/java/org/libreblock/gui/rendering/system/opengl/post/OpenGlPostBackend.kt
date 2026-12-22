@@ -226,7 +226,7 @@ class OpenGlPostBackend(private val system: OpenGlRenderSystem) : PostBackend {
     override fun draw(program: PostProgram, output: PostRenderTarget, samplers: List<PostSampler>, blocks: Map<String, ByteBuffer>, blend: PostBlend) {
         program as Program
         system.shader.shader = null
-        system.reset(depthTest = false, blending = blend != PostBlend.NONE, faceCulling = false, sourceRGB = blend.sourceRGB, destinationRGB = blend.destinationRGB, sourceAlpha = blend.sourceAlpha, destinationAlpha = blend.destinationAlpha)
+        system.reset(depthTest = false, blending = blend != PostBlend.NONE, sourceRGB = blend.sourceRGB, destinationRGB = blend.destinationRGB, sourceAlpha = blend.sourceAlpha, destinationAlpha = blend.destinationAlpha)
         system.polygonMode = PolygonModes.FILL
         bind(output)
 
@@ -294,7 +294,7 @@ class OpenGlPostBackend(private val system: OpenGlRenderSystem) : PostBackend {
         destination.bind()
         val program = integrateProgram()
         gl { glUseProgram(program) }
-        system.reset(depthTest = true, depth = DepthFunctions.ALWAYS, depthMask = true, blending = false, faceCulling = false)
+        system.reset(depthTest = true, depth = DepthFunctions.ALWAYS, depthMask = true, blending = false)
         system.polygonMode = PolygonModes.FILL
         gl { glColorMask(false, false, false, false) }
         system.activeTexture(0)

@@ -159,7 +159,7 @@ class TitleBackgroundRenderer(
     companion object : RendererBuilder<TitleBackgroundRenderer> {
         private const val TILE = 32
         val GUI = RenderSettings(depthTest = false, depthMask = false)
-        val VIGNETTE = RenderSettings(blending = true, depthTest = false, sourceRGB = BlendingFunctions.ZERO, destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_COLOR, sourceAlpha = BlendingFunctions.ZERO, destinationAlpha = BlendingFunctions.ONE, faceCulling = false)
+        val VIGNETTE = RenderSettings(blending = true, depthTest = false, sourceRGB = BlendingFunctions.ZERO, destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_COLOR, sourceAlpha = BlendingFunctions.ZERO, destinationAlpha = BlendingFunctions.ONE)
         /** The full-screen quad in clip space, listed so the front-face quad indices (0, 3, 2, 1) wind counter-clockwise and survive back-face culling. */
         val SCREEN = floatArrayOf(-1.0f, -1.0f, 0.0f, -1.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f, -1.0f, 0.0f)
 

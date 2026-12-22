@@ -17,12 +17,14 @@ import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.config.options.GameOptionsManager
+import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.entities.draw.EntityDrawer
 import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
 import org.libreblock.gui.rendering.entities.model.code.EntityShadowPieces
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.player.AvatarRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
+import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadMeshBuilder
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
@@ -65,7 +67,7 @@ class ShadowFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
         var index = 0
         for (piece in pieces) {
             val quad = EntityShadowPieces.quad(piece, position.x, position.y, position.z, renderer.shadowRadius)
-            val alpha = piece.alphaByte / 255.0f
+            val alpha = piece.alphaByte.toFloat()
             for (vertex in 0 until 4) {
                 val corner = vertex * 5
                 if (displayPose != null) {
@@ -80,7 +82,10 @@ class ShadowFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
         if (mesh == null || !vertices.contentEquals(this.vertices)) {
             val mesh = ShadowMeshBuilder(renderer, pieces.size)
             for (start in vertices.indices step 4 * VERTEX_FLOATS) {
-                for (vertex in start until start + 4 * VERTEX_FLOATS step VERTEX_FLOATS) mesh.data.add(vertices[vertex], vertices[vertex + 1], vertices[vertex + 2], vertices[vertex + 3], vertices[vertex + 4], vertices[vertex + 5])
+                for (vertex in start until start + 4 * VERTEX_FLOATS step VERTEX_FLOATS) {
+                    val color = RGBAColor(255, 255, 255, vertices[vertex + 5].toInt())
+                    mesh.data.add(vertices[vertex], vertices[vertex + 1], vertices[vertex + 2], color.rgba.buffer(), vertices[vertex + 3], vertices[vertex + 4])
+                }
                 mesh.addIndexQuad(false, true)
             }
             this.mesh = mesh.bake()
@@ -103,8 +108,8 @@ class ShadowFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
 
     data class ShadowMeshStruct(
         val position: Vec3f,
+        val color: RGBAColor,
         val uv: Vec2f,
-        val alpha: Float,
     ) {
         companion object : MeshStruct(ShadowMeshStruct::class)
     }

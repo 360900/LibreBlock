@@ -49,7 +49,9 @@ class GlintShaderRulesTest {
     fun `separate glint pass uses its own pipeline`() {
         val block = shader("entities/features/block/block.fsh")
         assertTrue("GLINT_OVERLAY" in block && "glint_pass()" in block)
-        assertEquals(listOf("glint_overlay", "glint_pass").map { "finTintColor" in body(it) }, listOf(true, true))
+        assertTrue("finTintColor" in body("glint_overlay"))
+        assertFalse("finTintColor" in body("glint_pass"))
+        assertTrue("glint_texel(glint_uv()) * uColorModulator" in body("glint_pass"))
     }
 
     @Test
@@ -59,7 +61,6 @@ class GlintShaderRulesTest {
         assertTrue("max(foutColor.a, uGlintStrength)" in alpha)
         for (name in listOf("glint_overlay", "glint_pass")) {
             val body = body(name)
-            assertTrue("finTintColor" in body, name)
             assertTrue("texel.a < 0.1f" in body, name)
         }
     }

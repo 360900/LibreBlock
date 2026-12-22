@@ -14,18 +14,20 @@
 #version 330 core
 
 layout (location = 0) in vec3 vinPosition;
-layout (location = 1) in vec2 vinUV;
-layout (location = 2) in float vinAlpha;
+layout (location = 1) in float vinColor;
+layout (location = 2) in vec2 vinUV;
 
 uniform mat4 uMatrix;
 
 out vec3 finFragmentPosition;
+out lowp vec4 finColor;
 out vec2 finUV;
-out float finAlpha;
+
+#include "libreblock:color"
 
 void main() {
     gl_Position = uMatrix * vec4(vinPosition, 1.0f);
     finFragmentPosition = vinPosition;
+    finColor = getRGBAColor(floatBitsToUint(vinColor));
     finUV = vinUV;
-    finAlpha = vinAlpha;
 }
