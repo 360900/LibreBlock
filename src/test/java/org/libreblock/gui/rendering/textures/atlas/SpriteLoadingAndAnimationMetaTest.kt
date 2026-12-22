@@ -73,6 +73,12 @@ class SpriteLoadingAndAnimationMetaTest {
     }
 
     @Test
+    fun `sprite texture ignores standalone keys`() {
+        val metadata = TextureMetadataParser.parseForSprite("""{"texture":{"mipmap_strategy":"mean","alpha_cutoff_bias":0.25,"blur":"invalid","clamp":"invalid"}}""".toByteArray(), false)
+        assertEquals(TextureSectionMeta(mipmapStrategy = MipmapStrategy.MEAN, alphaCutoffBias = 0.25f), metadata.texture)
+    }
+
+    @Test
     fun `non-integer frametime is an invalid animation section`() {
         val error = assertThrows(IllegalArgumentException::class.java) { TextureMetadataParser.parseForSprite("""{"animation":{"frametime":2.5}}""".toByteArray(), false) }
         assertEquals("Key 'frametime' must be positive int: 2.5", error.message)

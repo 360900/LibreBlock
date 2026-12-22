@@ -30,6 +30,7 @@ import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.entities.feature.EntityRenderFeature
 import org.libreblock.gui.rendering.entities.feature.FeatureDrawable
+import org.libreblock.gui.rendering.entities.feature.OutlinedFeature
 import org.libreblock.gui.rendering.entities.feature.block.BlockFeature
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.entities.feature.block.OutlineBlockShader
@@ -38,6 +39,7 @@ import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
+import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
 import org.libreblock.gui.rendering.system.base.RenderingCapabilities
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
@@ -220,6 +222,32 @@ class EntityDrawerTest {
         assertEquals(drawer.meshOutlines(), emptyList<Any>())
         renderer.entity.data[Entity.FLAGS_DATA] = 0x40
         assertEquals(drawer.meshOutlines(), listOf(item to 0xFFFFFFFF.toInt(), block to 0xFFFFFFFF.toInt()))
+    }
+
+    fun `pickup copies have no outlines`() {
+        val drawer = create()
+        val normal = drawer.feature(EntityLayer.Opaque)
+        val copy = drawer.feature(EntityLayer.Opaque, collect = false).apply { pickup = true }
+        normal.entity.data[Entity.FLAGS_DATA] = 0x40
+        copy.entity.data[Entity.FLAGS_DATA] = 0x40
+        val normalItem = ItemFeature(normal, null, null).also { drawer += it }
+        ItemFeature(copy, null, null).also { drawer += it }
+        val instance = SkeletalInstance::class.java.allocate()
+        fun outlined(owner: EntityRenderer<*>): OutlinedFeature.Outline {
+            val outline = OutlinedFeature.Outline(instance)
+            drawer += object : EntityRenderFeature(owner), FeatureDrawable, OutlinedFeature {
+                override val sort = 0
+                override val distance2 = 0.0
+                override val outlineInstances = listOf(outline)
+                override fun collect(drawer: EntityDrawer) = Unit
+                override fun draw() = Unit
+            }
+            return outline
+        }
+        val normalOutlined = outlined(normal)
+        outlined(copy)
+        assertEquals(drawer.meshOutlines(), listOf(normalItem to 0xFFFFFFFF.toInt()))
+        assertEquals(drawer.outlines(), listOf(normalOutlined to 0xFFFFFFFF.toInt()))
     }
 
     fun `outline draws loaded item and block meshes at their matrix`() {

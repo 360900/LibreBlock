@@ -48,11 +48,18 @@ open class ParticleConsumer(
             TextureAtlasType.ITEMS -> if (translucent) ParticleMeshLayer.ITEMS_TRANSLUCENT else ParticleMeshLayer.ITEMS_OPAQUE
             else -> if (translucent) ParticleMeshLayer.PARTICLES_TRANSLUCENT else ParticleMeshLayer.PARTICLES_OPAQUE
         }.let { meshes[it] } ?: return
-        mesh.addVertex(
-            (x - offset.x).toFloat(), (y - offset.y).toFloat(), (z - offset.z).toFloat(),
-            rightX, rightY, rightZ, upX, upY, upZ,
-            texture.transformUV(particle.u0, particle.v0), texture.transformUV(particle.u1, particle.v1),
-            texture, particle.drawColor(partial), light,
-        )
+        val px = (x - offset.x).toFloat()
+        val py = (y - offset.y).toFloat()
+        val pz = (z - offset.z).toFloat()
+        val color = particle.drawColor(partial)
+        val u0 = particle.u0
+        val u1 = particle.u1
+        val v0 = particle.v0
+        val v1 = particle.v1
+        mesh.addVertex(px + rightX - upX, py + rightY - upY, pz + rightZ - upZ, texture.transformUV(u1, v1), texture, color, light)
+        mesh.addVertex(px + rightX + upX, py + rightY + upY, pz + rightZ + upZ, texture.transformUV(u1, v0), texture, color, light)
+        mesh.addVertex(px - rightX + upX, py - rightY + upY, pz - rightZ + upZ, texture.transformUV(u0, v0), texture, color, light)
+        mesh.addVertex(px - rightX - upX, py - rightY - upY, pz - rightZ - upZ, texture.transformUV(u0, v1), texture, color, light)
+        mesh.addIndexQuad(front = false, reverse = true)
     }
 }

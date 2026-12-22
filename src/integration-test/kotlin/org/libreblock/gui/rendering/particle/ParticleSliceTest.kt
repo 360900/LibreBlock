@@ -28,7 +28,9 @@ import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTexture
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
+import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
+import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -36,6 +38,7 @@ import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.test.ITUtil.allocate
 import org.libreblock.util.collections.floats.FloatListUtil
+import org.libreblock.util.collections.ints.IntListUtil
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -76,17 +79,29 @@ class ParticleSliceTest {
         override fun light(partial: Float) = ParticleLight.pack(index % 16, (index / 16) % 16)
     }
 
-    private fun ParticleRenderer.vertices(translucent: Boolean) = (meshes[if (translucent) ParticleMeshLayer.PARTICLES_TRANSLUCENT else ParticleMeshLayer.PARTICLES_OPAQUE]?.buffer as DummyVertexBuffer?)?.data ?: FloatArray(0)
+    private data class Built(val vertices: FloatArray, val indices: IntArray)
 
-    private fun ParticleRenderer.sequential(): Pair<FloatArray, FloatArray> {
+    private fun ParticleRenderer.buffer(translucent: Boolean) = meshes[if (translucent) ParticleMeshLayer.PARTICLES_TRANSLUCENT else ParticleMeshLayer.PARTICLES_OPAQUE]?.buffer as DummyVertexBuffer?
+
+    private fun ParticleRenderer.vertices(translucent: Boolean) = buffer(translucent)?.data ?: FloatArray(0)
+
+    private fun ParticleRenderer.indices(translucent: Boolean) = buffer(translucent)?.indices ?: IntArray(0)
+
+    private fun ParticleRenderer.sequential(): Pair<Built, Built> {
         val opaque = FloatListUtil.direct(1024, false)
         val translucent = FloatListUtil.direct(1024, false)
+        val opaqueIndices = IntListUtil.direct(1024, false)
+        val translucentIndices = IntListUtil.direct(1024, false)
         val view = context.camera.view.view
         val (right, up, yawRight) = ParticleRenderer.vectors(view.front, view.rotation.yaw)
         val offset = context.camera.offset.offset.let { Vec3d(it.x.toDouble(), it.y.toDouble(), it.z.toDouble()) }
-        val consumer = ParticleConsumer(mapOf(ParticleMeshLayer.PARTICLES_OPAQUE to ParticleMeshBuilder(context, opaque), ParticleMeshLayer.PARTICLES_TRANSLUCENT to ParticleMeshBuilder(context, translucent)), offset, right, up, yawRight, ParticleRenderer.UP) { _, _ -> null }
+        val consumer = ParticleConsumer(mapOf(
+            ParticleMeshLayer.PARTICLES_OPAQUE to ParticleMeshBuilder(context, opaque, opaqueIndices),
+            ParticleMeshLayer.PARTICLES_TRANSLUCENT to ParticleMeshBuilder(context, translucent, translucentIndices),
+        ), offset, right, up, yawRight, ParticleRenderer.UP) { _, _ -> null }
         for (particle in engine[ParticleGroups.BILLBOARD]) (particle as BillboardParticle).render(consumer, 0.0f)
-        return opaque.toArray().copyOf(opaque.size) to translucent.toArray().copyOf(translucent.size)
+        return Built(opaque.toArray().copyOf(opaque.size), opaqueIndices.toArray().copyOf(opaqueIndices.size)) to
+            Built(translucent.toArray().copyOf(translucent.size), translucentIndices.toArray().copyOf(translucentIndices.size))
     }
 
     private fun check(count: Int) {
@@ -98,9 +113,48 @@ class ParticleSliceTest {
 
         renderer.prepareDrawAsync()
         val (opaque, translucent) = renderer.sequential()
-        assertTrue(opaque.isNotEmpty() && translucent.isNotEmpty())
-        assertEquals(renderer.vertices(false), opaque)
-        assertEquals(renderer.vertices(true), translucent)
+        assertTrue(opaque.vertices.isNotEmpty() && translucent.vertices.isNotEmpty())
+        assertEquals(renderer.vertices(false), opaque.vertices)
+        assertEquals(renderer.vertices(true), translucent.vertices)
+        assertEquals(renderer.indices(false).toList(), opaque.indices.toList())
+        assertEquals(renderer.indices(true).toList(), translucent.indices.toList())
+    }
+
+    fun `billboards are emitted as four corner quads`() {
+        val context = create().context
+        val data = FloatListUtil.direct(64, false)
+        val builder = ParticleMeshBuilder(context, data)
+        val texture = DummyTexture()
+        val particle = object : BillboardParticle(context.requireSession(), 1.0, 2.0, 3.0, Vec3d.EMPTY, ParticleTestUtil.Scripted()) {
+            init {
+                this.texture = texture
+                quadSize = 0.5f
+                u0 = 0.25f; u1 = 0.5f; v0 = 0.0f; v1 = 0.125f
+                previousX = x; previousY = y; previousZ = z
+            }
+        }
+        val consumer = ParticleConsumer(mapOf(ParticleMeshLayer.PARTICLES_OPAQUE to builder), Vec3d.EMPTY, Vec3f(1f, 0f, 0f), Vec3f(0f, 1f, 0f), Vec3f(1f, 0f, 0f), Vec3f(0f, 1f, 0f)) { _, _ -> null }
+        particle.render(consumer, 0.0f)
+
+        assertEquals(builder.primitive, if (PrimitiveTypes.QUAD in context.system.primitives) PrimitiveTypes.QUAD else PrimitiveTypes.TRIANGLE)
+        val stride = ParticleMeshBuilder.ParticleMeshStruct.floats
+        assertEquals(data.size, 4 * stride)
+        val floats = data.toArray().copyOf(data.size)
+        val positions = listOf(
+            Triple(1.5f, 1.5f, 3f),
+            Triple(1.5f, 2.5f, 3f),
+            Triple(0.5f, 2.5f, 3f),
+            Triple(0.5f, 1.5f, 3f),
+        )
+        val uvs = listOf(PackedUV(0.5f, 0.125f), PackedUV(0.5f, 0f), PackedUV(0.25f, 0f), PackedUV(0.25f, 0.125f))
+        for (index in 0 until 4) {
+            val offset = index * stride
+            assertEquals(floats[offset], positions[index].first, 1.0E-6f)
+            assertEquals(floats[offset + 1], positions[index].second, 1.0E-6f)
+            assertEquals(floats[offset + 2], positions[index].third, 1.0E-6f)
+            assertEquals(floats[offset + 3], uvs[index].raw)
+        }
+        assertEquals(builder._index?.toArray()?.toList(), if (builder.primitive == PrimitiveTypes.QUAD) listOf(0, 1, 2, 3) else listOf(0, 1, 2, 2, 3, 0))
     }
 
     fun `one slice`() = check(1500)

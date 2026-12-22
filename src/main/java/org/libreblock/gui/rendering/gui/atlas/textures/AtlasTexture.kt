@@ -25,10 +25,11 @@ import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 
 class AtlasTexture(
     val size: Vec2i,
+    sampler: TextureSampler = TextureSampler.GUI,
 ) {
     private val pixel = Vec2f(1.0f) / size
     val buffer = RGBA8Buffer(size)
-    val texture = Texture(MemoryLoader { buffer }, 0, TextureSampler.GUI)
+    val texture = Texture(MemoryLoader { buffer }, 0, sampler)
 
     fun request(size: Vec2i): Vec2i? = null
 

@@ -29,6 +29,12 @@ class StandaloneTexturesTest {
     }
 
     @Test
+    fun `standalone texture ignores mipmap keys`() {
+        val texture = TextureMetadataParser.parseTextureOnly("""{"texture":{"blur":true,"clamp":true,"mipmap_strategy":"invalid","alpha_cutoff_bias":"invalid"}}""".toByteArray())
+        assertEquals(TextureSectionMeta(blur = true, clamp = true), texture)
+    }
+
+    @Test
     fun `invalid texture section fails`() {
         assertThrows(IllegalArgumentException::class.java) { TextureMetadataParser.parseTextureOnly("""{"texture":{"blur":"yes"}}""".toByteArray()) }
     }

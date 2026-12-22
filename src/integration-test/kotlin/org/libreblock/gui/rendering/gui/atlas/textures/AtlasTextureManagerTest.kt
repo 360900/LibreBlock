@@ -116,9 +116,27 @@ class AtlasTextureManagerTest {
 
     fun `missing texture is generated when no pack has it`() {
         val manager = create()
-        val part = manager.add(manager.sprite(MissingTexture.TEXTURE, MemoryAssetsManager()), Vec2i(0, 0), Vec2i(16, 16), Vec2i(16, 16))
+        val part = manager.add(manager.sprite(MissingTexture.TEXTURE, MemoryAssetsManager()), MissingTexture.TEXTURE, Vec2i(0, 0), Vec2i(16, 16), Vec2i(16, 16))
         assertEquals(part.size, Vec2i(16, 16))
         assertMissing(part.texture)
+    }
+
+    fun `missing standalone atlas element is nearest and repeating`() {
+        val manager = create()
+        val file = minecraft("textures/gui/container/missing.png")
+        val element = RawAtlasElement.deserialize(file, MemoryAssetsManager(), mapOf("resolution" to listOf(16, 16))).load(manager)
+        assertEquals(element.texture.sampler, TextureSampler.STANDALONE)
+    }
+
+    fun `standalone atlas element uses its metadata sampler`() {
+        val bytes = javaClass.getResourceAsStream("/texture_reading/sand_interlaced.png")!!.use { it.readBytes() }
+        val file = minecraft("textures/gui/icons.png")
+        val assets = MemoryAssetsManager().apply {
+            push(file, bytes)
+            push(file.suffix(".mcmeta"), """{"texture":{"blur":true,"clamp":true}}""".toByteArray())
+        }
+        val element = RawAtlasElement.deserialize(file, assets, mapOf("resolution" to listOf(16, 16))).load(create())
+        assertEquals(element.texture.sampler, TextureSampler(linear = true, addressing = TextureSampler.Addressing.CLAMP))
     }
 
     fun `generated missing sprite ignores nine slice sidecar scaling`() {
@@ -165,7 +183,7 @@ class AtlasTextureManagerTest {
         assertEquals(button.size, Vec2i(200, 20))
         assertEquals(button.scaling, GuiSpriteScaling.Stretch)
         assertMissing(button.texture)
-        val region = manager.add(manager.sprite(file, assets), Vec2i(5, 0), Vec2i(15, 10), Vec2i(20, 10))
+        val region = manager.add(manager.sprite(file, assets), file, Vec2i(5, 0), Vec2i(15, 10), Vec2i(20, 10))
         assertSame(region.texture, button.texture)
         assertEquals(region.uvStart, button.uvStart)
         assertEquals(region.uvEnd, button.uvEnd)
@@ -181,7 +199,7 @@ class AtlasTextureManagerTest {
             push(MissingTexture.TEXTURE, bytes)
         }
         val manager = create()
-        fun add(path: ResourceLocation) = manager.add(manager.sprite(path, assets), Vec2i.EMPTY, Vec2i(16, 16), Vec2i(16, 16))
+        fun add(path: ResourceLocation) = manager.add(manager.sprite(path, assets), path, Vec2i.EMPTY, Vec2i(16, 16), Vec2i(16, 16))
         assertMissing(add(file).texture)
         for (path in listOf(highlighted, MissingTexture.TEXTURE)) {
             val buffer = add(path).texture.loader.unsafeCast<MemoryLoader>().loader()
@@ -191,7 +209,7 @@ class AtlasTextureManagerTest {
 
     fun `a missing file is the missing sprite and read failures propagate`() {
         val file = minecraft("textures/gui/sprites/widget/button.png")
-        fun add(assets: AssetsManager) = create().let { it.add(it.sprite(file, assets), Vec2i.EMPTY, Vec2i(200, 20), Vec2i(200, 20)) }
+        fun add(assets: AssetsManager) = create().let { it.add(it.sprite(file, assets), file, Vec2i.EMPTY, Vec2i(200, 20), Vec2i(200, 20)) }
         assertMissing(add(MemoryAssetsManager()).texture)
         for (failure in listOf(IOException(), InterruptedIOException(), InterruptedException(), AssertionError())) {
             val assets = object : AssetsManager by MemoryAssetsManager() {

@@ -15,32 +15,26 @@ package org.libreblock.gui.rendering.particle.mesh
 
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.collections.primitive.floats.FloatList
+import de.bixilon.kutil.collections.primitive.ints.IntList
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
-import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
-import org.libreblock.gui.rendering.util.mesh.builder.MeshBuilder
+import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadMeshBuilder
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 
-class ParticleMeshBuilder(context: RenderContext, data: FloatList) : MeshBuilder(context, ParticleMeshStruct, PrimitiveTypes.POINT, -1, data = data) {
+class ParticleMeshBuilder(context: RenderContext, data: FloatList, index: IntList? = null) : QuadMeshBuilder(context, ParticleMeshStruct, 32, data = data, index = index) {
     override val reused get() = true
 
-    fun addVertex(x: Float, y: Float, z: Float, rightX: Float, rightY: Float, rightZ: Float, upX: Float, upY: Float, upZ: Float, minUV: PackedUV, maxUV: PackedUV, texture: ShaderTexture, color: Int, light: Int) {
-        data.add(x, y, z)
-        data.add(rightX, rightY, rightZ)
-        data.add(upX, upY, upZ)
-        data.add(minUV.raw, maxUV.raw)
+    fun addVertex(x: Float, y: Float, z: Float, uv: PackedUV, texture: ShaderTexture, color: Int, light: Int) {
+        data.add(x, y, z, uv.raw)
         data.add(texture.shaderId.buffer(), color.buffer(), light.buffer())
     }
 
     data class ParticleMeshStruct(
         val position: Vec3f,
-        val right: Vec3f,
-        val up: Vec3f,
-        val minUV: PackedUV,
-        val maxUV: PackedUV,
+        val uv: PackedUV,
         val texture: ShaderTexture,
         val tint: RGBColor,
         val light: Int,

@@ -101,7 +101,9 @@ class EntityDrawer(
         for (features in this.layers.values) {
             for (feature in features) {
                 if (feature !is F) continue
-                val color = EntityOutline.color(owner(feature).entity, scoreboard, localSpectator, outlinesKeyHeld)
+                val owner = owner(feature)
+                if (owner.pickup) continue
+                val color = EntityOutline.color(owner.entity, scoreboard, localSpectator, outlinesKeyHeld)
                 if (color != 0) add(feature, color)
             }
         }

@@ -114,7 +114,7 @@ object TextureMetadataParser {
     fun parseForSprite(bytes: ByteArray?, readsGuiMeta: Boolean): SpriteMetadata {
         if (bytes == null) return SpriteMetadata.DEFAULT
         val root = TextureAssetAccess.parseStrictObject(bytes)
-        val texture = parseTextureSection(root)
+        val texture = parseAtlasTextureSection(root)
         val animation = parseAnimationSection(root)
         val gui = if (readsGuiMeta) parseGuiSection(root) else GuiSectionMeta.DEFAULT
         return SpriteMetadata(texture = texture, animation = animation, gui = gui)
@@ -123,7 +123,7 @@ object TextureMetadataParser {
     fun parseTextureOnly(bytes: ByteArray?): TextureSectionMeta {
         if (bytes == null) return TextureSectionMeta.DEFAULT
         val root = TextureAssetAccess.parseStrictObject(bytes)
-        return parseTextureSection(root)
+        return parseStandaloneTextureSection(root)
     }
 
     fun parsePaletteSection(bytes: ByteArray?): PaletteSectionMeta? {
@@ -146,14 +146,25 @@ object TextureMetadataParser {
         return VillagerSectionMeta(VillagerHat.fromId(hatNode.asText()))
     }
 
-    private fun parseTextureSection(root: ObjectNode): TextureSectionMeta {
-        val node = root.get("texture") ?: return TextureSectionMeta.DEFAULT
-        val obj = node as? ObjectNode ?: throw IllegalArgumentException("texture section must be object")
+    private fun parseTextureObject(root: ObjectNode): ObjectNode? {
+        val node = root.get("texture") ?: return null
+        return node as? ObjectNode ?: throw IllegalArgumentException("texture section must be object")
+    }
+
+    /** Standalone textures read only blur and clamp; atlas-only keys are ignored. */
+    private fun parseStandaloneTextureSection(root: ObjectNode): TextureSectionMeta {
+        val obj = parseTextureObject(root) ?: return TextureSectionMeta.DEFAULT
         val blur = optBool(obj, "blur") ?: false
         val clamp = optBool(obj, "clamp") ?: false
+        return TextureSectionMeta(blur = blur, clamp = clamp)
+    }
+
+    /** Atlas sprites read only mipmap_strategy and alpha_cutoff_bias; blur and clamp are ignored. */
+    private fun parseAtlasTextureSection(root: ObjectNode): TextureSectionMeta {
+        val obj = parseTextureObject(root) ?: return TextureSectionMeta.DEFAULT
         val strategy = optString(obj, "mipmap_strategy")?.let(MipmapStrategy::fromId) ?: MipmapStrategy.AUTO
         val bias = optFloat(obj, "alpha_cutoff_bias") ?: 0.0f
-        return TextureSectionMeta(blur, clamp, strategy, bias)
+        return TextureSectionMeta(mipmapStrategy = strategy, alphaCutoffBias = bias)
     }
 
     private fun parseAnimationSection(root: ObjectNode): AnimationSectionMeta? {

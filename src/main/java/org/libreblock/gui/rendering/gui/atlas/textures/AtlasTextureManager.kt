@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.assets.AssetsManager
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.system.base.texture.TextureSampler
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.textures.atlas.LoadedSprite
 import org.libreblock.gui.rendering.textures.atlas.MissingTexture
@@ -33,22 +34,22 @@ class AtlasTextureManager(private val context: RenderContext) {
     // null: no sprite, drawn as the missing sprite
     private val cache: MutableMap<ResourceLocation, LoadedSprite?> = HashMap()
     private val textures: MutableList<AtlasTexture> = mutableListOf()
-    private var missing: CodeTexturePart? = null
+    private val missing: MutableMap<TextureSampler, CodeTexturePart> = HashMap()
 
-    private fun missingSprite(): CodeTexturePart {
-        missing?.let { return it }
+    private fun missingSprite(sampler: TextureSampler): CodeTexturePart {
+        missing[sampler]?.let { return it }
         val image = MissingTexture.createImage()
-        return request(image.size).put(image, Vec2i.EMPTY, image.size).also { missing = it }
+        return request(image.size, sampler).put(image, Vec2i.EMPTY, image.size).also { missing[sampler] = it }
     }
 
     /** The image of [texture] with its metadata from its own or a higher layer, or null when it yields no sprite */
     fun sprite(texture: ResourceLocation, assets: AssetsManager): LoadedSprite? {
-        if (texture !in cache) cache[texture] = if (texture.isGuiSprite()) SpriteLoader.loadSprite(PendingSprite.File(texture, texture), assets, readsGuiMeta = true) else standalone(texture, assets)
+        if (texture !in cache) cache[texture] = if (isGuiSprite(texture)) SpriteLoader.loadSprite(PendingSprite.File(texture, texture), assets, readsGuiMeta = true) else standalone(texture, assets)
         return cache[texture]
     }
 
     /** GUI atlas sprite files; everything else is a standalone texture */
-    private fun ResourceLocation.isGuiSprite() = path.startsWith("textures/gui/sprites/") || path.startsWith("textures/mob_effect/")
+    private fun isGuiSprite(texture: ResourceLocation) = texture.path.startsWith("textures/gui/sprites/") || texture.path.startsWith("textures/mob_effect/")
 
     /** A standalone texture reads only its metadata's texture section */
     private fun standalone(texture: ResourceLocation, assets: AssetsManager): LoadedSprite? {
@@ -63,30 +64,35 @@ class AtlasTextureManager(private val context: RenderContext) {
         }
     }
 
-    fun add(sprite: LoadedSprite?, start: Vec2i, end: Vec2i, resolution: Vec2i): CodeTexturePart {
-        val buffer = sprite?.sheet ?: return missingSprite()
+    fun add(sprite: LoadedSprite?, texture: ResourceLocation, start: Vec2i, end: Vec2i, resolution: Vec2i): CodeTexturePart {
+        val sampler = when {
+            isGuiSprite(texture) -> TextureSampler.GUI
+            sprite != null -> TextureSampler.of(sprite.metadata.texture)
+            else -> TextureSampler.STANDALONE
+        }
+        val buffer = sprite?.sheet ?: return missingSprite(sampler)
         val (realStart, size) = region(buffer.size, start, end, resolution)
 
-        val target = request(size)
+        val target = request(size, sampler)
 
         return target.put(buffer, realStart, size)
     }
 
-    private fun request(size: Vec2i): Target {
+    private fun request(size: Vec2i, sampler: TextureSampler): Target {
         for (texture in textures) {
             val offset = texture.request(size) ?: continue
             return Target(texture, offset)
         }
 
-        val target = createTarget(size)
+        val target = createTarget(size, sampler)
         this.textures += target.texture
 
         return target
     }
 
-    private fun createTarget(minSize: Vec2i): Target {
+    private fun createTarget(minSize: Vec2i, sampler: TextureSampler): Target {
         // TODO: create larger atlases to optimize space
-        return Target(AtlasTexture(minSize), Vec2i.EMPTY)
+        return Target(AtlasTexture(minSize, sampler), Vec2i.EMPTY)
     }
 
 
@@ -95,7 +101,7 @@ class AtlasTextureManager(private val context: RenderContext) {
             context.textures.static.pushAtlas(texture.texture)
         }
         this.cache.clear()
-        this.missing = null
+        this.missing.clear()
         this.textures.clear()
     }
 

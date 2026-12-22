@@ -14,30 +14,18 @@
 #version 330 core
 
 layout (location = 0) in vec3 vinPosition;
-layout (location = 1) in vec3 vinRight;
-layout (location = 2) in vec3 vinUp;
-layout (location = 3) in float vinMinUV;
-layout (location = 4) in float vinMaxUV;
-layout (location = 5) in float vinTexture;
-layout (location = 6) in float vinTintColor;
-layout (location = 7) in float vinLight;
+layout (location = 1) in float vinUV;
+layout (location = 2) in float vinTexture;
+layout (location = 3) in float vinTint;
+layout (location = 4) in float vinLight;
 
+uniform mat4 uViewProjectionMatrix;
+
+out vec3 finFragmentPosition;
 
 #include "libreblock:vsh"
+#include "libreblock:tint"
 #include "libreblock:light"
-
-
-out Vertex
-{
-    vec3 right;
-    vec3 up;
-    vec2 minUV;
-    vec2 maxUV;
-    flat uint array; flat float layer;
-
-    vec4 tintColor;
-} ginVertex;
-
 #include "libreblock:color"
 #include "libreblock:animation"
 
@@ -62,16 +50,8 @@ vec4 getPackedLight(uint light) {
 }
 
 void main() {
-    gl_Position = vec4(vinPosition, 1.0f);
-    ginVertex.right = vinRight;
-    ginVertex.up = vinUp;
-
-    ginVertex.maxUV = uv_unpack(floatBitsToUint(vinMaxUV));
-    ginVertex.minUV = uv_unpack(floatBitsToUint(vinMinUV));
-
-    ginVertex.tintColor = getRGBAColor(floatBitsToUint(vinTintColor)) * getPackedLight(floatBitsToUint(vinLight));
-
-    setTexture(vinTexture);
-    ginVertex.array = textureArray;
-    ginVertex.layer = textureLayer;
+    gl_Position = uViewProjectionMatrix * vec4(vinPosition, 1.0f);
+    finFragmentPosition = vinPosition;
+    finTintColor = getRGBAColor(floatBitsToUint(vinTint)) * getPackedLight(floatBitsToUint(vinLight));
+    setTexture(uv_unpack(floatBitsToUint(vinUV)), vinTexture);
 }

@@ -38,7 +38,7 @@ class RawAtlasElement(
 
     fun load(textures: AtlasTextureManager): AtlasElement {
         val sprite = textures.sprite(texture, assets)
-        val part = textures.add(sprite, start, end, resolution)
+        val part = textures.add(sprite, texture, start, end, resolution)
         val metadata = sprite?.metadata?.takeUnless { texture == MissingTexture.TEXTURE }
         val scaling = if (metadata == null || start != START || end != resolution) GuiSpriteScaling.Stretch else GuiSpriteScaling.of(metadata.gui.scaling)
         return AtlasElement(part.texture, part.uvStart, part.uvEnd, end - start, slots, areas, scaling, metadata?.animation?.frameTime)

@@ -29,7 +29,7 @@ class ParticleDrawTest {
 
     private class Quad(val x: Double, val y: Double, val z: Double, val right: Vec3f, val up: Vec3f, val light: Int, val u0: Float, val u1: Float, val v0: Float, val v1: Float) {
 
-        /** The corners in the geometry shader's emission order, paired with their texture coordinates. */
+        /** The corners in the emission order, paired with their texture coordinates. */
         fun corners() = listOf(1.0f to -1.0f, 1.0f to 1.0f, -1.0f to 1.0f, -1.0f to -1.0f).map { (a, b) ->
             Vec3d(x + right.x * a + up.x * b, y + right.y * a + up.y * b, z + right.z * a + up.z * b) to Pair(if (a > 0) u1 else u0, if (b > 0) v0 else v1)
         }

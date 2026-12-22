@@ -35,6 +35,7 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.gui.atlas.textures.AtlasTextureManager
 import org.libreblock.gui.rendering.gui.widgets.GuiSpriteScaling
+import org.libreblock.gui.rendering.system.base.texture.TextureSampler
 import org.libreblock.gui.rendering.system.base.texture.loader.MemoryLoader
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
@@ -108,6 +109,27 @@ class GuiSpriteMetadataTest {
         for (invalid in listOf("{", """{"texture":{"blur":1}}""")) {
             load(session(memory(inventory to png(0x24538B), "$inventory.mcmeta" to invalid)), "minecraft:gui/container/inventory").assertMissing()
         }
+    }
+
+    fun `legacy atlas standalone textures use their metadata sampler`() {
+        val inventory = "textures/gui/container/inventory.png"
+        val assets = session(memory(
+            inventory to png(0x24538B, 16),
+            "$inventory.mcmeta" to """{"texture":{"blur":true,"clamp":true}}""",
+        ))
+        assertEquals(load(assets, "minecraft:gui/container/inventory").texture.sampler, TextureSampler(linear = true, addressing = TextureSampler.Addressing.CLAMP))
+
+        val spriteAssets = session(memory(
+            file.path to png(0x24538B),
+            meta.path to """{"texture":{"blur":true,"clamp":true}}""",
+        ))
+        assertEquals(load(spriteAssets).texture.sampler, TextureSampler.GUI)
+
+        val missing = session(memory(
+            inventory to png(0x24538B),
+            "$inventory.mcmeta" to "{",
+        ))
+        assertEquals(load(missing, "minecraft:gui/container/inventory").texture.sampler, TextureSampler.STANDALONE)
     }
 
     fun `a replacement PNG ignores metadata below it and filters hide metadata`() {

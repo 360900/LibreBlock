@@ -56,6 +56,7 @@ import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.ticking
 import org.libreblock.util.collections.floats.FloatListUtil
+import org.libreblock.util.collections.ints.IntListUtil
 import de.bixilon.kutil.primitive.FloatUtil.rad
 import java.util.*
 import kotlin.math.cos
@@ -69,11 +70,12 @@ class ParticleRenderer(
     override val random: Random = ParticleRandom()
     override val layers = LayerSettings()
     private val profile = context.environment.profiles.particle
-    private val shader = context.system.shader.create(libreblock("particle")) { ParticleShader(it) }
+    private val shader = ParticleShader(context.system.shader.create(vertex = libreblock("particle.vsh"), fragment = libreblock("particle.fsh")))
 
     private val data = ParticleMeshLayer.entries.associateWith {
         FloatListUtil.direct((if (it in TRANSLUCENT_LAYERS) 512 else 1024) * ParticleMeshBuilder.ParticleMeshStruct.floats, false)
     }
+    private val indices = allocateIndices()
     private val slices = ArrayList<Slice>()
     var meshes: Map<ParticleMeshLayer, Mesh?> = emptyMap()
 
@@ -153,7 +155,8 @@ class ParticleRenderer(
 
     override fun prepareDrawAsync() {
         for (list in data.values) list.clear()
-        val builders = data.mapValues { ParticleMeshBuilder(context, it.value) }
+        for (list in indices.values) list.clear()
+        val builders = data.mapValues { ParticleMeshBuilder(context, it.value, indices.getValue(it.key)) }
         val partial = partial
         val view = context.camera.view.view
         val (right, up, yawRight) = vectors(view.front, view.rotation.yaw)
@@ -174,7 +177,8 @@ class ParticleRenderer(
                 val work = { index: Int ->
                     val slice = slices[index]
                     for (list in slice.data.values) list.clear()
-                    render(particles, particles.size * index / count, particles.size * (index + 1) / count, consumer(slice.data.mapValues { ParticleMeshBuilder(context, it.value) }), partial, frustum)
+                    for (list in slice.indices.values) list.clear()
+                    render(particles, particles.size * index / count, particles.size * (index + 1) / count, consumer(slice.data.mapValues { ParticleMeshBuilder(context, it.value, slice.indices.getValue(it.key)) }), partial, frustum)
                 }
                 for (index in 1 until count) {
                     DefaultThreadPool += ThreadPoolRunnable(priority = ThreadPool.Priorities.HIGHER) {
@@ -191,7 +195,16 @@ class ParticleRenderer(
                 latch.await()
                 error?.let { throw it }
                 for (index in 0 until count) {
-                    for ((layer, list) in slices[index].data) data.getValue(layer).add(list, 0, list.size)
+                    val slice = slices[index]
+                    for (layer in ParticleMeshLayer.entries) {
+                        val destination = data.getValue(layer)
+                        val source = slice.data.getValue(layer)
+                        val vertexOffset = destination.size / ParticleMeshBuilder.ParticleMeshStruct.floats
+                        destination.add(source, 0, source.size)
+                        val destinationIndex = indices.getValue(layer)
+                        val sourceIndex = slice.indices.getValue(layer)
+                        for (i in 0 until sourceIndex.size) destinationIndex.add(sourceIndex[i] + vertexOffset)
+                    }
                 }
             }
             guardians = engine[ParticleGroups.ELDER_GUARDIAN].filter { it is ElderGuardianParticle && !it.removed }.map { (it as ElderGuardianParticle).progress(partial) }.toFloatArray()
@@ -217,6 +230,7 @@ class ParticleRenderer(
         val data = ParticleMeshLayer.entries.associateWith {
             FloatListUtil.direct((if (it in TRANSLUCENT_LAYERS) 512 else 1024) * ParticleMeshBuilder.ParticleMeshStruct.floats, false)
         }
+        val indices = allocateIndices()
     }
 
     override fun postPrepareDraw() {
@@ -231,7 +245,11 @@ class ParticleRenderer(
         for (mesh in meshes.values) mesh?.unload()
         meshes = emptyMap()
         for (list in data.values) list.free()
-        for (slice in slices) for (list in slice.data.values) list.free()
+        for (list in indices.values) list.free()
+        for (slice in slices) {
+            for (list in slice.data.values) list.free()
+            for (list in slice.indices.values) list.free()
+        }
         slices.clear()
     }
 
@@ -241,6 +259,10 @@ class ParticleRenderer(
         val UP = Vec3f(0.0f, 1.0f, 0.0f)
         private val OPAQUE_LAYERS = listOf(ParticleMeshLayer.TERRAIN_OPAQUE, ParticleMeshLayer.ITEMS_OPAQUE, ParticleMeshLayer.PARTICLES_OPAQUE)
         private val TRANSLUCENT_LAYERS = listOf(ParticleMeshLayer.TERRAIN_TRANSLUCENT, ParticleMeshLayer.ITEMS_TRANSLUCENT, ParticleMeshLayer.PARTICLES_TRANSLUCENT)
+
+        private fun allocateIndices() = ParticleMeshLayer.entries.associateWith {
+            IntListUtil.direct((if (it in TRANSLUCENT_LAYERS) 512 else 1024) * 6, false)
+        }
 
         val PARTICLE_TRANSLUCENT = object : RenderLayer {
             override val settings = RenderSettings(
