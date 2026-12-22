@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.entities.feature.item
 
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kmath.vec.vec4.f.Vec4f
 import org.libreblock.gui.rendering.camera.fog.FogManager
 import org.libreblock.gui.rendering.glint.GlintShader
 import org.libreblock.gui.rendering.glint.ItemGlint
@@ -43,6 +44,7 @@ class ItemShader(native: NativeShader) : Shader(native), TextureShader, ViewProj
     var matrix: Mat4f by uniform("uMatrix", Mat4f())
     var light by uniform("uLight", 0xFF, NativeShader::setUInt)
     var lights by lights()
+    var colorModulator by uniform("uColorModulator", Vec4f(1.0f, 1.0f, 1.0f, 1.0f))
 
     /** Whether the shader shades the faces; legacy meshes bake their shade. */
     var diffuse by uniform("uDiffuse", true)

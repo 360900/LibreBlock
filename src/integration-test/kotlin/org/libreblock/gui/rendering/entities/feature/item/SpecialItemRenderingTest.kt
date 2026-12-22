@@ -17,6 +17,7 @@ import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kmath.vec.vec4.f.Vec4f
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.container.stack.ItemComponents
@@ -76,6 +77,7 @@ import org.libreblock.gui.rendering.system.base.texture.skin.ExpiringCache
 import org.libreblock.gui.rendering.system.base.texture.skin.PlayerSkin
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
+import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
 import org.libreblock.gui.rendering.system.dummy.texture.DummyDynamicTexture
 import org.libreblock.gui.rendering.textures.TextureTestUtil.png
 import org.libreblock.gui.rendering.textures.TextureTestUtil.prepare
@@ -358,6 +360,12 @@ class SpecialItemRenderingTest {
         val side = DecoratedPotBlockEntityRenderer::class.java.getDeclaredMethod("side", Int::class.javaPrimitiveType, ResourceLocation::class.java).apply { isAccessible = true }
         for ((index, name) in sideNames.withIndex()) (side.invoke(potRenderer, index, name)!!.field("instance") as SkeletalInstance).load()
         assertSolid(skeletalDraws(context) { potRenderer.draw() }, 5)
+    }
+
+    fun `world item shader binds a white color modulator for the patterned shield glint`() {
+        val shader = EntityRendererTestUtil.create().features.block.item
+        shader.load()
+        assertEquals((shader.native as DummyNativeShader).vec4s["uColorModulator"], Vec4f(1.0f, 1.0f, 1.0f, 1.0f))
     }
 
     fun `block state forms propagate special model culling`() {

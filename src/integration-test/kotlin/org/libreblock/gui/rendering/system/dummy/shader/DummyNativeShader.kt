@@ -35,6 +35,7 @@ class DummyNativeShader(
     val samplers: MutableMap<String, Int> = mutableMapOf()
     val uints: MutableMap<String, Int> = mutableMapOf()
     val booleans: MutableMap<String, Boolean> = mutableMapOf()
+    val vec4s: MutableMap<String, Vec4f> = mutableMapOf()
 
     override fun load() {
         loaded = true
@@ -62,7 +63,9 @@ class DummyNativeShader(
 
     override fun setVec3f(uniform: String, vec3: Vec3f) = Unit
 
-    override fun setVec4f(uniform: String, vec4: Vec4f) = Unit
+    override fun setVec4f(uniform: String, vec4: Vec4f) {
+        vec4s[uniform] = vec4
+    }
 
     override fun setRGBColor(uniform: String, color: RGBColor) = Unit
     override fun setRGBAColor(uniform: String, color: RGBAColor) = Unit
