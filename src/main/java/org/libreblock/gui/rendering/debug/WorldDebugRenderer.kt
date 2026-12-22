@@ -28,8 +28,10 @@ import org.libreblock.data.registries.blocks.types.properties.shape.collision.Co
 import org.libreblock.data.registries.fluid.Fluid
 import org.libreblock.data.registries.fluid.FluidStates.fluidContent
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
+import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.data.registries.shapes.aabb.AABBList
 import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBColor
@@ -37,9 +39,9 @@ import org.libreblock.data.world.World
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
-import org.libreblock.gui.rendering.RenderConstants
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.markers.GameTestHighlightRenderer
+import org.libreblock.gui.rendering.chunk.markers.GizmoLogic
 import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugFormat
@@ -49,12 +51,15 @@ import org.libreblock.gui.rendering.renderer.renderer.AsyncRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
+import org.libreblock.gui.rendering.shader.generic.LineShader
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.layer.LayerTransparency
 import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
+import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadConsumer.Companion.iterate
 import org.libreblock.gui.rendering.util.mesh.integrated.LineMeshBuilder
+import org.libreblock.gui.rendering.util.mesh.integrated.ScreenLineMeshBuilder
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.tags.MinecraftTagTypes
 
@@ -67,6 +72,9 @@ class WorldDebugRenderer(
     override var mesh: GizmoMesh? = null
     override var nextMesh: GizmoMesh? = null
     override var unload = false
+    private val lineShader = context.system.shader.create(libreblock("generic/line"), ::LineShader)
+    private var lines: Mesh? = null
+    private var nextLines: Mesh? = null
     private var lastBuild = 0L
     private var lastKey: Any? = null
 
@@ -83,9 +91,11 @@ class WorldDebugRenderer(
     override fun postInit(latch: AbstractLatch) {
         // loads the shared text shader before the first frame
         context.shaders.billboardTextShader
+        lineShader.load()
     }
 
     override fun registerLayers() {
+        layers.register(LineLayer, lineShader, this::drawLines, skip = { lines == null })
         layers.register(DebugLayer, context.shaders.genericColorShader, this::draw, skip = { mesh == null })
         layers.register(LabelLayer, null, this::drawLabels, skip = { labels.isEmpty() })
     }
@@ -103,6 +113,7 @@ class WorldDebugRenderer(
         if (!water && !heightmap && !collision && !supporting && !solid && !skyLight && !blockLevels && !skyLevels) {
             unload = true
             nextMesh = null
+            nextLines = null
             nextLabels = emptyList()
             lastKey = null
             return
@@ -111,11 +122,13 @@ class WorldDebugRenderer(
         // A rebase or another visualizer selection rebuilds at once, so no frame draws boxes or labels of the old ones.
         val key = listOf(water, heightmap, collision, supporting, solid, skyLight, blockLevels, skyLevels, offset)
         val now = System.nanoTime() / 1_000_000
-        if (mesh != null && key == lastKey && now - lastBuild < 100L) return
+        if (key == lastKey && now - lastBuild < 100L) return
         lastBuild = now
         lastKey = key
 
-        val builder = GizmoMesh.Builder(LineMeshBuilder(context))
+        val fills = LineMeshBuilder(context)
+        val builder = GizmoMesh.Builder(fills)
+        val lines = ScreenLineMeshBuilder(context)
         val world = session.world
         val cameraBlock = session.camera.entity.physics.positionInfo.position
         val labels = ArrayList<Label>()
@@ -157,13 +170,13 @@ class WorldDebugRenderer(
             for (dy in -6..6) for (dz in -6..6) for (dx in -6..6) {
                 val pos = BlockPosition(cameraBlock.x + dx, cameraBlock.y + dy, cameraBlock.z + dz)
                 val shape = collisionShape(world[pos] ?: continue, pos, session) ?: continue
-                builder.add(argb(0xFFFFFFFF.toInt())) { drawShape(shape, Vec3d(pos.x.toDouble(), pos.y.toDouble(), pos.z.toDouble()), 0.004f, it) }
+                lines.addShape(shape + pos, offset, argb(0xFFFFFFFF.toInt()))
             }
         }
 
         if (supporting) {
             for ((pos, shape, color) in supportShapes(world, session.player)) {
-                builder.add(argb(color)) { drawShape(shape, Vec3d(pos.x.toDouble(), pos.y.toDouble(), pos.z.toDouble()), RenderConstants.DEFAULT_LINE_WIDTH, it) }
+                lines.addShape(shape + pos, offset, argb(color))
             }
         }
 
@@ -185,7 +198,7 @@ class WorldDebugRenderer(
                     val section = chunk[sy]
                     val color = if (section == null || section.blocks.count == 0) argb(0xFF808080.toInt()) else argb(0xFF00FFFF.toInt())
                     val min = Vec3d((center.x * 16).toDouble(), (sy * 16).toDouble(), (center.z * 16).toDouble())
-                    builder.add(color) { drawShape(AABB(min, min + Vec3d(16.0, 16.0, 16.0)), color = it) }
+                    lines.addShape(AABB(min, min + Vec3d(16.0, 16.0, 16.0)), offset, color)
                 }
             }
         }
@@ -196,7 +209,8 @@ class WorldDebugRenderer(
         }
 
         unload = true
-        nextMesh = builder.bake()
+        nextMesh = if (fills.data.isEmpty) fills.drop().let { null } else builder.bake()
+        nextLines = if (lines.data.isEmpty) lines.drop().let { null } else lines.bake()
         nextLabels = labels
     }
 
@@ -206,11 +220,22 @@ class WorldDebugRenderer(
 
     override fun postPrepareDraw() {
         val cleared = unload
-        val next = nextMesh
         super<MeshSwapper>.postPrepareDraw()
-        if (next != null) labels = nextLabels else if (cleared) labels = emptyList()
-        if (next != null || cleared) nextLabels = emptyList()
+        if (cleared) {
+            labels = nextLabels
+            nextLabels = emptyList()
+            lines?.unload()
+            lines = nextLines?.apply { load() }
+            nextLines = null
+        }
         texts.prepare(labels.map { it.text })
+    }
+
+    private fun ScreenLineMeshBuilder.addShape(shape: Shape, offset: BlockPosition, color: RGBAColor) {
+        when (shape) {
+            is AABB -> addBox(Vec3f(shape.min - offset), Vec3f(shape.max - offset), 1.0f, color)
+            is AABBList -> for (aabb in shape) addShape(aabb, offset, color)
+        }
     }
 
     private fun LineMeshBuilder.drawFilledAABB(aabb: AABB, offset: BlockPosition, color: RGBAColor, faces: List<Directions> = Directions.VALUES.asList()) {
@@ -230,6 +255,11 @@ class WorldDebugRenderer(
         mesh.drawTranslucent()
     }
 
+    private fun drawLines() {
+        lineShader.useGizmo(context, GizmoLogic.STROKE_WIDTH)
+        lines?.draw()
+    }
+
     private fun drawLabels() {
         val shader = textShader
         shader.use()
@@ -245,6 +275,10 @@ class WorldDebugRenderer(
 
     override fun unload() {
         super<MeshSwapper>.unload()
+        lines?.dispose()
+        lines = null
+        nextLines?.dispose()
+        nextLines = null
         texts.unload()
         labels = emptyList()
         nextLabels = emptyList()
@@ -255,6 +289,11 @@ class WorldDebugRenderer(
         override val settings = BillboardTextFeature.settings(false).copy(faceCulling = false, depthMask = false)
         override val priority get() = GizmoMesh.PRIORITY + 1
         override val oitPhase get() = RenderLayer.OitPhase.SEE_THROUGH
+    }
+
+    private object LineLayer : RenderLayer {
+        override val settings = RenderSettings(faceCulling = false)
+        override val priority get() = 1480
     }
 
     private object DebugLayer : RenderLayer {

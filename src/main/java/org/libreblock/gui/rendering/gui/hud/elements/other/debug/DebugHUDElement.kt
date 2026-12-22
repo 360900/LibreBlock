@@ -14,7 +14,6 @@
 package org.libreblock.gui.rendering.gui.hud.elements.other.debug
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
-import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.camera.target.targets.EntityTarget
@@ -333,8 +332,7 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
     }
 
     private fun raycast(physics: EntityPhysics<*>): Pair<BlockTarget?, BlockTarget?> {
-        val origin = physics.position + Vec3d(0.0, physics.entity.eyeHeight.toDouble(), 0.0)
-        val (block, fluid) = session.camera.target.raycastBlock(origin, Vec3d(physics.rotation.front))
+        val (block, fluid) = session.camera.target.raycastBlock(physics.entity)
         return Pair(block?.takeIf { it.distance <= RAYCAST }, fluid?.takeIf { it.distance <= RAYCAST })
     }
 

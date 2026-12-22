@@ -101,6 +101,7 @@ import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
 import org.libreblock.gui.rendering.shader.ShaderManager
 import org.libreblock.gui.rendering.shader.generic.ColorShader
+import org.libreblock.gui.rendering.shader.generic.LineShader
 import org.libreblock.gui.rendering.sky.SkyRenderer
 import org.libreblock.gui.rendering.sky.clouds.CloudRenderer
 import org.libreblock.gui.rendering.sky.weather.WeatherRenderer
@@ -869,9 +870,36 @@ class WorldRendererPipelineTest {
             it.session!!.world[BlockPosition(1, 0, 0)] = IT.REGISTRIES.block["minecraft:water"]!!.states.default
             WorldDebugRenderer(it.session!!, it)
         }
-        assertTranslucentGizmos(scene, null, mapOf(RGBAColor(255, 0, 0, 96).rgba to 6, RGBAColor(0, 255, 0, 38).rgba to 6), listOf("outline", "translucent", "label", "water"))
+        assertTranslucentGizmos(scene, 1480, mapOf(RGBAColor(255, 0, 0, 96).rgba to 6, RGBAColor(0, 255, 0, 38).rgba to 6), listOf("outline", "translucent", "label", "water"))
         val camera = scene.context.camera.matrix
         assertEquals(scene.context.shaders.genericColorShader.viewProjectionMatrix, camera.projectionMatrix * CameraUtil.layering(ColorShader.LAYER_BIAS) * camera.viewMatrix)
+        scene.manager.unload()
+    }
+
+    /** One screen-space quad of 2.5 pixels per edge, in the solid phase. */
+    fun `debug shape outlines are 2,5 pixels wide`() {
+        lateinit var renderer: WorldDebugRenderer
+        lateinit var shader: LineShader
+        val scene = gizmoScene(minecraft("visualize_collision_boxes"), extra = { _, _ ->
+            shader = renderer.layers.elements.single { it.layer.oitPhase == RenderLayer.OitPhase.SOLID }.shader as LineShader
+        }) {
+            it.session!!.world[BlockPosition()] = TestBlockStates.OPAQUE1
+            WorldDebugRenderer(it.session!!, it).also { created -> renderer = created }
+        }
+        for (oit in listOf(false, true)) {
+            assertNull(renderer.mesh)
+            shader.lineWidth = 1.0f
+            scene.frame(oit)
+            assertEquals(shader.lineWidth, 2.5f)
+            assertTrue(shader.clip)
+            val record = scene.records.single()
+            assertEquals(record.colors, List(12) { ChatColors.WHITE.rgba })
+            assertTrue(record.depthMask)
+            assertFalse(record.faceCulling)
+        }
+        scene.context.debug[minecraft("visualize_collision_boxes")] = DebugEntryStatus.NEVER
+        scene.frame(false, prepare = true)
+        assertTrue(scene.records.isEmpty())
         scene.manager.unload()
     }
 
@@ -974,13 +1002,13 @@ class WorldRendererPipelineTest {
         val markers = GameTestHighlightRenderer(context).apply { registerLayers() }
         val labels = WorldDebugRenderer(context.session!!, context).apply { registerLayers() }
         // the layers bind it when they draw: registering them neither creates nor loads it
-        assertEquals(labels.layers.elements.map { it.layer.oitPhase to (it.shader == null) }, listOf(RenderLayer.OitPhase.FEATURES to false, RenderLayer.OitPhase.SEE_THROUGH to true))
+        assertEquals(labels.layers.elements.map { it.layer.oitPhase to (it.shader == null) }, listOf(RenderLayer.OitPhase.SOLID to false, RenderLayer.OitPhase.FEATURES to false, RenderLayer.OitPhase.SEE_THROUGH to true))
         assertEquals(markers.layers.elements.map { it.layer.oitPhase to (it.shader == null) }, listOf(RenderLayer.OitPhase.FEATURES to false, RenderLayer.OitPhase.ON_TOP to true))
         val loaded = context.system.shader.toList()
         labels.postInit(SimpleLatch(0))
         val shader = context.shaders.billboardTextShader
         assertTrue(shader in context.system.shader)
-        assertEquals(context.system.shader.toList() - loaded.toSet(), listOf(shader))
+        assertEquals(context.system.shader.toSet() - loaded.toSet(), setOf(shader, labels.layers.elements.first().shader))
         // the markers find it loaded and do not load it a second time
         shader.unload()
         markers.postInit(SimpleLatch(0))

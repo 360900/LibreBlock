@@ -16,6 +16,9 @@ package org.libreblock.gui.rendering.gui.hud.elements.other.debug
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.data.container.creative.CreativeTestUtil
+import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.EntityTestUtil
+import org.libreblock.data.entities.entities.animal.Sheep
 import org.libreblock.data.physics.PhysicsTestUtil.createPlayer
 import org.libreblock.data.registries.blocks.flags.FluidContent
 import org.libreblock.data.registries.blocks.flags.FluidKind
@@ -123,5 +126,24 @@ class DebugFluidRayTest {
         assertNull(session.down())
         session.world[BlockPosition(0, 50, 0)] = s("stone")
         assertEquals(session.down()!!.blockPosition, BlockPosition(0, 50, 0))
+    }
+
+    fun `the ray starts at the pose of the previous tick`() {
+        val session = session()
+        session.world[BlockPosition(0, 64, 0)] = s("stone")
+        session.world[BlockPosition(4, 64, 0)] = s("dirt")
+        val sheep = EntityTestUtil.createEntity(session, Sheep)!!.apply { init() }
+        for (entity in listOf(session.player, sheep)) {
+            entity.physics.forceTeleport(Vec3d(4.5, 66.0, 0.5))
+            entity.physics.forceSetRotation(EntityRotation(0.0f, 90.0f))
+            entity.physics.setOld(Vec3d(0.5, 66.0, 0.5), EntityRotation(0.0f, 90.0f))
+            assertEquals(session.camera.target.raycastBlock(entity).first!!.blockPosition, BlockPosition(0, 64, 0))
+            entity.physics.setOld(Vec3d(4.5, 66.0, 0.5), EntityRotation(0.0f, -90.0f))
+            assertNull(session.camera.target.raycastBlock(entity).first)
+        }
+        session.world[BlockPosition(-3, 67, 0)] = s("stone")
+        sheep.physics.setOld(Vec3d(0.5, 66.0, 0.5), EntityRotation(0.0f, 0.0f))
+        sheep.oldHeadYaw = 90.0f
+        assertEquals(session.camera.target.raycastBlock(sheep).first!!.blockPosition, BlockPosition(-3, 67, 0))
     }
 }

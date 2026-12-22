@@ -187,6 +187,13 @@ class TargetHandler(
         return Pair(traverse(origin, end, FluidModes.NONE).target as? BlockTarget, traverse(origin, end, FluidModes.ANY).target as? BlockTarget)
     }
 
+    /** [raycastBlock] from the previous tick's pose of [entity]. */
+    fun raycastBlock(entity: Entity): Pair<BlockTarget?, BlockTarget?> {
+        val old = entity.physics.oldRotation
+        val yaw = if (entity is LivingEntity && entity !is LocalPlayerEntity) entity.oldHeadYaw else old.yaw
+        return raycastBlock(entity.physics.oldPosition.plus(y = entity.eyeHeight.toDouble()), InteractionMath.view(old.pitch, yaw))
+    }
+
     /** The first block visual shape hit, ignoring fluids. */
     fun visualRay(origin: Vec3d, front: Vec3d, maxDistance: Double): BlockTarget? {
         val camera = OutlinedBlock.camera(session)
