@@ -40,6 +40,8 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.container.*
 import org.libreblock.gui.rendering.gui.gui.screen.container.recipe.RecipeBookElement
 import org.libreblock.gui.rendering.gui.gui.screen.edit.LecternScreen
+import org.libreblock.gui.rendering.gui.gui.screen.edit.PageButtonElement
+import org.libreblock.gui.rendering.gui.widgets.InputType
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
@@ -286,6 +288,20 @@ class ContainerFocusAndClickFixesTest {
         assertTrue(inv.slots[5].mayPlace(s.item("iron_helmet")))
         assertTrue(inv.slots[5].mayPlace(helmet("minecraft:player")))
         assertFalse(inv.slots[5].mayPlace(helmet("minecraft:horse")))
+    }
+
+    fun `lectern screen gets initial keyboard focus from its first visible control`() {
+        val s = createSession()
+        val lectern = LecternMenu(s, ContainerTestUtil.menuType("lectern"), null, 5).also { s.player.items.containers[5] = it }
+        fun book(pages: Int) = s.item("writable_book", 1, ItemComponents(added = mapOf(LecternState.WRITABLE_BOOK_CONTENT to mapOf("pages" to List(pages) { "p$it" }))))
+        lectern.setItem(0, book(3))
+        val gui = gui(s)
+        gui.widgetInput.setType(InputType.KEYBOARD_TAB)
+        val screen = LecternScreen(gui, lectern)
+        screen.forceSilentApply()
+        val first = screen.narratables().first().element
+        assertTrue(first is PageButtonElement && first.forward)
+        assertSame(screen.focused?.element, first)
     }
 
     fun `lectern book swap clamps the shown page, not data slot 0`() {

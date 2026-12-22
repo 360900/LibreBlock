@@ -70,7 +70,7 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
             HudCanvas(guiRenderer, offset, consumer, options).text(TextComponent(preview), cursorOffset.x - 1, cursorOffset.y, ChatSpec.PREVIEW)
         }
     }
-    protected val previousOutput = EditTextInput(guiRenderer, "", EditScreenSpec.COMMAND_LENGTH, PROPERTIES.copy(fallbackColor = argb(EditBoxModel.UNEDITABLE_COLOR)), narration = "advMode.previousOutput").apply { editable = false }
+    protected val previousOutput = EditTextInput(guiRenderer, "", EditScreenSpec.COMMAND_LENGTH, PROPERTIES.copy(fallbackColor = argb(EditBoxModel.UNEDITABLE_COLOR)), narration = "advMode.previousOutput", scrolls = true).apply { editable = false }
     protected var trackOutput = true
     protected val buttons: MutableList<ButtonElement> = mutableListOf()
     private lateinit var outputBox: Widget
@@ -117,7 +117,7 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
         val commandRect = EditScreenSpec.commandBox(width)
         val commandBox = add(command, commandRect, bordered = true)
         command.prefMaxSize = Vec2f(commandRect.width - 8, commandRect.height)
-        outputBox = add(previousOutput, EditScreenSpec.previousOutputBox(width, minecart), focusable = false, bordered = true)
+        outputBox = add(previousOutput, EditScreenSpec.previousOutputBox(width, minecart), bordered = true)
         track = toggle(EditScreenSpec.trackOutputButton(width, minecart), "advMode.trackOutput", BOOLEANS, trackOutput, { TextComponent(if (it) "O" else "X") }) { applyTrackOutput(it) }
         extraButtons(width)
         buttons.add(0, track)

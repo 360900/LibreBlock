@@ -33,9 +33,16 @@ object ScreenSpriteTestUtil {
     }
 
     /** Pushes a texture for each of [sprites] into the session's assets and loads the screen sprite atlas of [gui]. */
-    fun load(session: PlaySession, gui: GUIRenderer, vararg sprites: String) {
+    fun load(session: PlaySession, gui: GUIRenderer, vararg sprites: String) = load(session, gui, emptyMap(), *sprites)
+
+    /** Pushes a texture for each of [sprites], with the `.png.mcmeta` sidecars in [metadata] keyed by sprite name, and loads the screen sprite atlas of [gui]. */
+    fun load(session: PlaySession, gui: GUIRenderer, metadata: Map<String, String>, vararg sprites: String) {
         val assets = MemoryAssetsManager()
-        for ((index, sprite) in sprites.withIndex()) assets.push(minecraft("textures/gui/sprites/$sprite.png"), png(0xFF000000.toInt() or (index * 0x404040 + 0x102030)))
+        for ((index, sprite) in sprites.withIndex()) {
+            val path = "textures/gui/sprites/$sprite"
+            assets.push(minecraft("$path.png"), png(0xFF000000.toInt() or (index * 0x404040 + 0x102030)))
+            metadata[sprite]?.let { assets.push(minecraft("$path.png.mcmeta"), it.toByteArray()) }
+        }
         session.assets += assets
         ScreenSprites.register(gui)
         gui.atlas.load()

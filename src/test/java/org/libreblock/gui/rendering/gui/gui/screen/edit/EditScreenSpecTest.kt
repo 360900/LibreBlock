@@ -370,9 +370,6 @@ class EditScreenSpecTest {
         assertEquals(6, EditScreenSpec.wordBoundaryLeft("hello world", 11))
         assertEquals(6, EditScreenSpec.wordBoundaryRight("hello world", 0))
         assertEquals(11, EditScreenSpec.wordBoundaryRight("hello world", 6))
-        assertEquals(0, EditScreenSpec.scrollOffset(-2, 20, 14))
-        assertEquals(6, EditScreenSpec.scrollOffset(10, 20, 14))
-        assertEquals(0, EditScreenSpec.scrollOffset(3, 10, 14))
         assertEquals("Edit Book. Page 1 of 2", EditScreenSpec.bookNarration("Edit Book", "Page 1 of 2"))
         assertEquals("Book\nPage 1 of 2\nHello", EditScreenSpec.bookViewNarration("Book", "Page 1 of 2", "Hello"))
     }

@@ -70,6 +70,8 @@ class TextInputHandoffTest {
 
     private fun anchor(registration: Any) = listOf("x", "y").map { registration.javaClass.getDeclaredField(it).apply { isAccessible = true }.getInt(registration) }
 
+    private fun EditTextInput.scrollArea() = EditTextInput::class.java.getDeclaredField("scroll").apply { isAccessible = true }.get(this) as ScrollArea
+
     fun `a box focused by arrow navigation gets no composition until a selection key enters edit mode`() {
         val renderer = renderer()
         val box = TextInputElement(renderer)
@@ -154,7 +156,7 @@ class TextInputHandoffTest {
         page.prefMaxSize = Vec2f(100.0f, -1.0f)
         page.forceSilentApply()
         page.onKey(KeyCodes.KEY_DOWN, KeyChangeTypes.PRESS)
-        assertEquals(page.scrollLine, 3)
+        assertEquals(page.scrollArea().amount, 33.0)
         page.onComposition(stored)
         page.forceRender(Vec2f(10.0f, 20.0f), GuiMeshCache(renderer.context, renderer.halfSize), null)
         val properties = TextRenderProperties(shadow = false)

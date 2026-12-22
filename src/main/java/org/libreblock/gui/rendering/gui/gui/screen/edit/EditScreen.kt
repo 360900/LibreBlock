@@ -50,6 +50,7 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.FocusDirection
 import org.libreblock.gui.rendering.gui.widgets.FocusNavigationEvent
+import org.libreblock.gui.rendering.gui.widgets.ScrollArea
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 
 /** In-game screen with widgets at absolute GUI pixel positions (spec ui/book-sign-edit, statements 1 to 3). */
@@ -272,7 +273,8 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
         for (widget in widgets.asReversed()) {
             if (!widget.visible) continue
             val rect = widget.rect
-            if (position.x >= rect.x && position.y >= rect.y && position.x < rect.x + rect.width && position.y < rect.y + rect.height) return widget
+            val right = rect.x + rect.width + if (widget.element is EditTextInput && widget.element.multiline) ScrollArea.BAR_WIDTH + 1 else 0
+            if (position.x >= rect.x && position.y >= rect.y && position.x < right && position.y < rect.y + rect.height) return widget
         }
         return null
     }
@@ -345,6 +347,10 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
         val nodes = widgets.filter { it.visible && it.focusable && it.element.canFocus }
             .map { ElementFocusNode(it, it.element, WidgetRect(it.rect.x, it.rect.y, it.rect.width, it.rect.height)) }
         navigateFocus(WidgetRect(0, 0, width, height), nodes, focused, focused?.element, event) { focus(it) }
+    }
+
+    protected fun initialFocus() {
+        if (lastInputKeyboard) navigate(FocusNavigationEvent.Tab(true))
     }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {

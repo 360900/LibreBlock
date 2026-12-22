@@ -33,6 +33,7 @@ import org.libreblock.gui.rendering.gui.gui.EscapeHandler
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogTooltip
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.SymlinkWarningScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ListScrollBar
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
@@ -528,8 +529,7 @@ class SelectWorldScreen(
             ScreenBackground.tile(canvas, if (inWorld) LanguageSettingsMenu.FOOTER_IN_WORLD else ScreenSprites.FOOTER_SEPARATOR, 0, height, width, 2, ScreenSpec.MENU_TILE)
             val bar = syncBar()
             if (!bar.canScroll) return
-            canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller_background"], bar.barX.toFloat(), 0.0f, ScrollArea.BAR_WIDTH.toFloat(), height.toFloat())
-            canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller"], bar.barX.toFloat(), bar.handleTop.toFloat(), ScrollArea.BAR_WIDTH.toFloat(), bar.handleHeight.toFloat())
+            ListScrollBar.draw(canvas, bar)
         }
     }
 

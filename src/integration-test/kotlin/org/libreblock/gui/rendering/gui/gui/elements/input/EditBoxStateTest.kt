@@ -58,7 +58,7 @@ class EditBoxStateTest {
 
     private fun DialogEditBox.input() = DialogEditBox::class.java.getDeclaredField("input").apply { isAccessible = true }.get(this) as TextInputElement
 
-    private fun RecordingGuiConsumer.underscores() = chars.filter { it.end.y - it.start.y == CaretFontType.UNDERSCORE_HEIGHT }
+    private fun RecordingGuiConsumer.underscores() = chars.filter { it.end.y - it.start.y == CaretFontType.UNDERSCORE_HEIGHT && it.end.x - it.start.x == 4.0f }
 
     /** The glyphs inside a box [height] high other than the `_`; the character counter below it is left out. */
     private fun RecordingGuiConsumer.text(height: Float = 20.0f) = chars.filter { it.end.y - it.start.y != CaretFontType.UNDERSCORE_HEIGHT && it.end.y <= height }

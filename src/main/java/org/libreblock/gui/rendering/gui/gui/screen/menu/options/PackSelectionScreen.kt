@@ -42,6 +42,7 @@ import org.libreblock.gui.rendering.gui.gui.EscapeHandler
 import org.libreblock.gui.rendering.gui.gui.FileDropTarget
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ConfirmScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ListScrollBar
 import org.libreblock.gui.rendering.gui.gui.screen.spec.PackList
 import org.libreblock.gui.rendering.gui.gui.screen.spec.PackScreenModel
 import org.libreblock.gui.rendering.gui.gui.screen.spec.PackScreenSpec
@@ -58,7 +59,6 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer.Companion.scissor
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.CursorRequestTracker
-import org.libreblock.gui.rendering.gui.widgets.ScrollArea
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
@@ -452,9 +452,7 @@ class PackSelectionScreen(guiRenderer: GUIRenderer, private val target: Target =
             ScreenBackground.tile(canvas, if (inWorld) LanguageSettingsMenu.HEADER_IN_WORLD else ScreenSprites.HEADER_SEPARATOR, state.left, PackScreenSpec.LIST_TOP - 2, PackScreenSpec.LIST_WIDTH, 2, ScreenSpec.MENU_TILE)
             ScreenBackground.tile(canvas, if (inWorld) LanguageSettingsMenu.FOOTER_IN_WORLD else ScreenSprites.FOOTER_SEPARATOR, state.left, state.bottom, PackScreenSpec.LIST_WIDTH, 2, ScreenSpec.MENU_TILE)
             if (!state.canScroll) return
-            val bar = state.bar
-            canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller_background"], bar.barX.toFloat(), bar.y.toFloat(), ScrollArea.BAR_WIDTH.toFloat(), bar.height.toFloat())
-            canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller"], bar.barX.toFloat(), bar.handleTop.toFloat(), ScrollArea.BAR_WIDTH.toFloat(), bar.handleHeight.toFloat())
+            ListScrollBar.draw(canvas, state.bar)
         }
     }
 

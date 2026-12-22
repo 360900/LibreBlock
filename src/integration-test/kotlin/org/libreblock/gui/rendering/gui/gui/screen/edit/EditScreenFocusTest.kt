@@ -37,15 +37,20 @@ import org.libreblock.gui.rendering.gui.gui.GUIManager
 import org.libreblock.gui.rendering.gui.gui.PreeditLayer
 import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreenSpec.Rect
 import org.libreblock.gui.rendering.gui.gui.screen.spec.IconButtonElement
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
 import org.libreblock.gui.rendering.gui.test.ScreenSpriteTestUtil
 import org.libreblock.gui.rendering.gui.widgets.InputType
+import org.libreblock.gui.rendering.gui.widgets.ScrollArea
+import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -53,6 +58,8 @@ import org.testng.annotations.Test
 /** Edit screen button highlight, arrow navigation and click focus. */
 @Test(groups = ["gui"])
 class EditScreenFocusTest {
+
+    private fun EditTextInput.scrollArea() = EditTextInput::class.java.getDeclaredField("scroll").apply { isAccessible = true }.get(this) as ScrollArea
 
     private fun renderer(): GUIRenderer {
         val session = SessionTestUtil.createSession()
@@ -87,6 +94,16 @@ class EditScreenFocusTest {
         val on = add(ButtonElement(guiRenderer, "On") {}, Rect(120, 40, 100, 20))
         val slider = add(SliderElement(guiRenderer, "S", 0.0, 1.0, 0.5) {}, Rect(10, 70, 100, 20))
         override fun layout(width: Int, height: Int, resize: Boolean) = Unit
+    }
+
+    private class PageScreen(renderer: GUIRenderer, text: String) : EditScreen(renderer) {
+        val page = EditTextInput(guiRenderer, text, EditScreenSpec.PAGE_LENGTH, TextRenderProperties(shadow = false, charSpacing = EditScreen.COMPACT_SPACING), multiline = true).apply {
+            prefMaxSize = Vec2f(EditScreenSpec.PAGE_WIDTH.toFloat(), -1.0f)
+        }
+        override fun layout(width: Int, height: Int, resize: Boolean) {
+            clearWidgets()
+            focus(add(page, EditScreenSpec.pageEditBox(width)))
+        }
     }
 
     /** Keyboard focus shows the highlighted button sprite. */
@@ -213,6 +230,17 @@ class EditScreenFocusTest {
         tabThrough(screen, second)
     }
 
+    fun `turning to a long book page scrolls to the cursor at its end`() {
+        val renderer = renderer()
+        val screen = BookEditScreen(renderer, Hands.MAIN, listOf("short", List(20) { "line$it" }.joinToString("\n")))
+        screen.forceSilentApply()
+        screen.onKey(KeyCodes.KEY_PAGE_DOWN, KeyChangeTypes.PRESS)
+        val page = screen.narratables().first().element as EditTextInput
+        assertEquals(page.value, List(20) { "line$it" }.joinToString("\n"))
+        assertEquals(page._pointer, page.value.length)
+        assertEquals(page.scrollArea().amount, 54.0)
+    }
+
     /** The book signing screen tabs through its title box, enabled Sign and Cancel. */
     fun `tab order on book sign screen is unchanged`() {
         val renderer = renderer()
@@ -267,5 +295,140 @@ class EditScreenFocusTest {
 
         val icon = RecordingGuiConsumer().also { IconButtonElement(renderer, sprites[0], 16, 16, disabled = true) {}.forceRender(Vec2f.EMPTY, it, null) }
         assertTrue(icon.quads.isNotEmpty() && icon.quads.all { it.options == null })
+    }
+
+    fun `book reader gets initial keyboard focus and page buttons follow the input type`() {
+        val renderer = renderer()
+        renderer.widgetInput.setType(InputType.KEYBOARD_TAB)
+        val screen = BookViewScreen(renderer, listOf(TextComponent("one"), TextComponent("two")))
+        screen.forceSilentApply()
+        val first = screen.narratables().first().element
+        assertTrue((first as PageButtonElement).forward)
+        assertSame(screen.focused?.element, first)
+        assertTrue(first.highlighted)
+        first.isFocused = false
+        assertFalse(first.highlighted)
+
+        renderer.widgetInput.setType(InputType.MOUSE)
+        val mouse = BookViewScreen(renderer, listOf(TextComponent("one"), TextComponent("two")))
+        mouse.forceSilentApply()
+        assertNull(mouse.focused)
+        val button = PageButtonElement(renderer, true, false) {}
+        button.onMouseEnter(Vec2f.EMPTY, Vec2f.EMPTY)
+        assertTrue(button.highlighted)
+        renderer.widgetInput.setType(InputType.NONE)
+        assertFalse(button.highlighted)
+    }
+
+    fun `previous output box is focusable but not editable`() {
+        val renderer = renderer()
+        val session = renderer.context.requireSession()
+        session.commandDispatcher = CommandDispatcher()
+        val state = session.registries.block[minecraft("command_block")]?.states?.default ?: TestBlocks.TestBlock(minecraft("command_block")).states.default
+        val entity = CommandBlockEntity(session, BlockPosition(0, 0, 0), state)
+        val editor = CommandBlockEditor(session, entity).apply { previousOutput = "out" }
+        val screen = CommandBlockScreen(renderer, entity, editor)
+        screen.forceSilentApply()
+        val output = screen.narratables().map { it.element }.filterIsInstance<EditTextInput>()[1]
+        assertFalse(output.editable)
+        val rect = EditScreenSpec.previousOutputBox(screen.width, false)
+        screen.onMouseAction(Vec2f(rect.x + 5, rect.y + 5), MouseButtons.LEFT, MouseActions.PRESS, 1)
+        assertSame(screen.focused?.element, output)
+    }
+
+    fun `long previous output scrolls inside its box on End`() {
+        val renderer = renderer()
+        val session = renderer.context.requireSession()
+        session.commandDispatcher = CommandDispatcher()
+        val state = session.registries.block[minecraft("command_block")]?.states?.default ?: TestBlocks.TestBlock(minecraft("command_block")).states.default
+        val entity = CommandBlockEntity(session, BlockPosition(0, 0, 0), state)
+        val editor = CommandBlockEditor(session, entity).apply { previousOutput = "x".repeat(200) }
+        val screen = CommandBlockScreen(renderer, entity, editor)
+        screen.forceSilentApply()
+        val output = screen.narratables().map { it.element }.filterIsInstance<EditTextInput>()[1]
+        val rect = EditScreenSpec.previousOutputBox(screen.width, false)
+        screen.onMouseAction(Vec2f(rect.x + 5, rect.y + 5), MouseButtons.LEFT, MouseActions.PRESS, 1)
+        assertSame(screen.focused?.element, output)
+        screen.onKey(KeyCodes.KEY_HOME, KeyChangeTypes.PRESS)
+        assertEquals(output.viewStart, 0)
+        screen.onKey(KeyCodes.KEY_END, KeyChangeTypes.PRESS)
+        assertTrue(output.viewStart > 0)
+    }
+
+    fun `long book page scrolls with scroller sprites and a four pixel wheel step`() {
+        val renderer = renderer()
+        val session = renderer.context.requireSession()
+        ScreenSpriteTestUtil.load(session, renderer, "widget/scroller", "widget/scroller_background")
+        val screen = PageScreen(renderer, List(100) { "k" }.joinToString("\n"))
+        screen.forceSilentApply()
+        val rect = EditScreenSpec.pageEditBox(screen.width)
+        val position = Vec2f(rect.x + rect.width + 2.0f, rect.y + 10.0f)
+        assertTrue(screen.onScroll(position, Vec2f(0.0f, -1.0f)))
+        assertEquals(screen.page.scrollArea().amount, 4.0)
+        screen.onScroll(position, Vec2f(0.0f, -1.0f))
+        assertEquals(screen.page.scrollArea().amount, 8.0)
+        screen.onScroll(position, Vec2f(0.0f, -1.0f))
+        assertEquals(screen.page.scrollArea().amount, 12.0)
+        val recording = RecordingGuiConsumer().also { screen.forceRender(Vec2f.EMPTY, it, null) }
+        val drawn = ScreenSpriteTestUtil.drawn(renderer, recording, "widget/scroller", "widget/scroller_background").map { it.first }.distinct()
+        assertTrue(drawn.containsAll(listOf("widget/scroller", "widget/scroller_background")), drawn.toString())
+    }
+
+    fun `scroll bar thumb draws its top and bottom edge rows nine sliced`() {
+        val renderer = renderer()
+        val session = renderer.context.requireSession()
+        val meta = """{"gui":{"scaling":{"type":"nine_slice","width":6,"height":32,"border":1}}}"""
+        ScreenSpriteTestUtil.load(session, renderer, mapOf("widget/scroller" to meta, "widget/scroller_background" to meta), "widget/scroller", "widget/scroller_background")
+        val screen = PageScreen(renderer, List(24) { "k" }.joinToString("\n"))
+        screen.forceSilentApply()
+        val bar = screen.page.scrollArea()
+        assertEquals(bar.handleHeight, 80)
+        val recording = RecordingGuiConsumer().also { screen.forceRender(Vec2f.EMPTY, it, null) }
+        val element = ScreenSprites[renderer, "widget/scroller"]!!
+        val thumb = ScreenSpriteTestUtil.drawn(renderer, recording, "widget/scroller").map { it.second }
+        val left = thumb.minOf { it.start.x }
+        val right = thumb.maxOf { it.end.x }
+        val top = thumb.minOf { it.start.y }
+        val bottom = thumb.maxOf { it.end.y }
+        assertEquals(right - left, 6.0f)
+        assertEquals(bottom - top, 80.0f)
+        val uvHeight = element.uvEnd.y - element.uvStart.y
+        val topEdge = thumb.singleOrNull { it.start.y == top && it.end.y == top + 1.0f }
+        val bottomEdge = thumb.singleOrNull { it.start.y == bottom - 1.0f && it.end.y == bottom }
+        assertTrue(topEdge != null && topEdge.start.x == left && topEdge.end.x == right, thumb.toString())
+        assertTrue(bottomEdge != null && bottomEdge.start.x == left && bottomEdge.end.x == right, thumb.toString())
+        assertEquals(topEdge!!.uvStart.y, element.uvStart.y, 1e-5f)
+        assertEquals(topEdge.uvEnd.y, element.uvStart.y + uvHeight / 32.0f, 1e-5f)
+        assertEquals(bottomEdge!!.uvStart.y, element.uvStart.y + uvHeight * 31.0f / 32.0f, 1e-5f)
+        assertEquals(bottomEdge.uvEnd.y, element.uvEnd.y, 1e-5f)
+        assertEquals(thumb.count { it.start.y == top && it.end.y == bottom }, 0)
+    }
+
+    fun `book page scroll bar drags from just outside the box`() {
+        val screen = PageScreen(renderer(), List(15) { "k" }.joinToString("\n"))
+        screen.forceSilentApply()
+        val rect = EditScreenSpec.pageEditBox(screen.width)
+        val x = rect.x + rect.width + 2.0f
+        screen.onMouseAction(Vec2f(x, rect.y + 2.0f), MouseButtons.LEFT, MouseActions.PRESS, 1)
+        screen.onMouseMove(Vec2f(x, rect.y + 11.0f), Vec2f(x, rect.y + 11.0f))
+        assertEquals(screen.page.scrollArea().amount, 9.0)
+        screen.onMouseAction(Vec2f(x, rect.y + 11.0f), MouseButtons.LEFT, MouseActions.RELEASE, 1)
+    }
+
+    fun `hovering a book page scroll bar asks for the scroll cursor`() {
+        val renderer = renderer()
+        val screen = PageScreen(renderer, List(20) { "k" }.joinToString("\n"))
+        screen.forceSilentApply()
+        val rect = EditScreenSpec.pageEditBox(screen.width)
+        val position = Vec2f(rect.x + rect.width + 2.0f, rect.y + 10.0f)
+        screen.onMouseMove(position, position)
+        renderer.updateCursor()
+        assertSame(renderer.context.window.cursorShape, CursorShapes.HAND)
+        screen.onMouseAction(position, MouseButtons.LEFT, MouseActions.PRESS, 1)
+        renderer.updateCursor()
+        assertSame(renderer.context.window.cursorShape, CursorShapes.VERTICAL_RESIZE)
+        screen.onMouseAction(position, MouseButtons.LEFT, MouseActions.RELEASE, 1)
+        renderer.updateCursor()
+        assertSame(renderer.context.window.cursorShape, CursorShapes.HAND)
     }
 }

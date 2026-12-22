@@ -36,7 +36,7 @@ class PageButtonElement(guiRenderer: GUIRenderer, val forward: Boolean, val soun
             field = value
             refresh()
         }
-    val highlighted get() = hovered || isFocused
+    val highlighted get() = guiRenderer.widgetInput.isHighlighted(hovered, isFocused)
 
     private fun refresh() {
         cacheUpToDate = false

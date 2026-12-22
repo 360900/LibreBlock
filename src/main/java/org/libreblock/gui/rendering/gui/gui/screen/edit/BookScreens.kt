@@ -230,6 +230,7 @@ open class BookViewScreen(guiRenderer: GUIRenderer, pages: List<ChatComponent>, 
         text.prefMaxSize = Vec2f(EditScreenSpec.PAGE_WIDTH.toFloat(), (EditScreenSpec.MAX_LINES * EditScreenSpec.LINE_HEIGHT).toFloat())
         controls(width)
         update()
+        initialFocus()
     }
 
     override fun narration(): String {
@@ -321,8 +322,8 @@ class LecternScreen(guiRenderer: GUIRenderer, val container: LecternMenu) : Book
     private var stale = false
 
     override fun layout(width: Int, height: Int, resize: Boolean) {
-        super.layout(width, height, resize)
         refresh()
+        super.layout(width, height, resize)
     }
 
     override fun onEscape() {

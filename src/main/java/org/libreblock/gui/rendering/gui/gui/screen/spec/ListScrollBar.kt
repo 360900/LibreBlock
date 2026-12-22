@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.spec
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.screen.ScreenCanvas
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.input.MouseCapturing
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
@@ -31,8 +32,16 @@ class ListScrollBar(private val guiRenderer: GUIRenderer, private val area: () -
 
     fun draw(canvas: HudCanvas) {
         val bar = area()?.takeIf { it.canScroll } ?: return
-        canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller_background"], bar.barX.toFloat(), bar.y.toFloat(), bar.barWidth.toFloat(), bar.height.toFloat())
-        canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller"], bar.barX.toFloat(), bar.handleTop.toFloat(), bar.barWidth.toFloat(), bar.handleHeight.toFloat())
+        draw(canvas, bar)
+    }
+
+    companion object {
+        /** Draws [bar]'s track and handle nine-sliced at [canvas]'s position. */
+        fun draw(canvas: HudCanvas, bar: ScrollArea) {
+            val screen = ScreenCanvas(canvas.gui, canvas.offset, canvas.consumer, canvas.options)
+            screen.sprite("widget/scroller_background", bar.barX, bar.y, bar.barWidth, bar.height)
+            screen.sprite("widget/scroller", bar.barX, bar.handleTop, bar.barWidth, bar.handleHeight)
+        }
     }
 
     fun press(position: Vec2f, button: MouseButtons): Boolean {

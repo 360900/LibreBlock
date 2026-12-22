@@ -112,8 +112,6 @@ object EditScreenSpec {
         return i
     }
 
-    fun scrollOffset(scroll: Int, totalLines: Int, visibleLines: Int) = clamp(scroll, 0, maxOf(totalLines - visibleLines, 0))
-
     // signs
 
     private val FORMATTING = Regex("§[0-9a-fk-or]", RegexOption.IGNORE_CASE)
