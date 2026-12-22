@@ -338,7 +338,7 @@ class BindingsManager(
                     val totalKeyCount = modifierKeys.size + actionKeys.size
                     
                     satisfiedBindings[name] = totalKeyCount
-                    if (totalKeyCount > maxKeyCount) {
+                    if (totalKeyCount > maxKeyCount && state.debugAction()) { // a chord that is no debug action leaves the key to its other bindings
                         maxKeyCount = totalKeyCount
                     }
                 }

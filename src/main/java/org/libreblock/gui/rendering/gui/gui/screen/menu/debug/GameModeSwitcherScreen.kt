@@ -125,7 +125,7 @@ class GameModeSwitcherScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Na
     override fun onMouseMove(position: Vec2f, absolute: Vec2f) = true
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
-        if (key == switchKey && type == KeyChangeTypes.PRESS) {
+        if (key == switchKey && type != KeyChangeTypes.RELEASE) {
             state.next()
             return true
         }

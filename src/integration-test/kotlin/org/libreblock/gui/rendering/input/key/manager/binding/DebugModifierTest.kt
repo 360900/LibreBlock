@@ -161,6 +161,33 @@ class DebugModifierTest {
         assertEquals(overlay, 1)
     }
 
+    fun `a chord whose condition fails leaves the key to its bindings`() {
+        val input = input()
+        val toolbar = libreblock("save_toolbar_activator")
+        var allowed = false
+        var actions = 0
+        input.bindings.registerCheck(toolbar to KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_C)))
+        input.bindings.register(libreblock("quick_actions"), KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_G))) { actions++ }
+        input.bindings.register(BindingsManager.DEBUG_CRASH, KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.CHANGE to setOf(KeyCodes.KEY_C)), debugAction = { false }) {}
+        for ((name, key) in listOf("debug_copy_location" to KeyCodes.KEY_C, "toggle_chunk_borders" to KeyCodes.KEY_G)) {
+            input.bindings.register(libreblock(name), KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(key)), debugAction = { allowed }) {}
+        }
+        input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_C, KeyChangeTypes.PRESS)
+        assertTrue(toolbar in input.bindings)
+        input.simulate(KeyCodes.KEY_C, KeyChangeTypes.RELEASE)
+        assertFalse(toolbar in input.bindings)
+        input.tap(KeyCodes.KEY_G)
+        assertEquals(actions, 1)
+
+        allowed = true
+        input.simulate(KeyCodes.KEY_C, KeyChangeTypes.PRESS)
+        assertFalse(toolbar in input.bindings)
+        input.simulate(KeyCodes.KEY_C, KeyChangeTypes.RELEASE)
+        input.tap(KeyCodes.KEY_G)
+        assertEquals(actions, 1)
+    }
+
     fun `a handled global key reaches neither the screen nor other bindings`() {
         val input = create()
         input.context::input.forceSet(input)

@@ -480,6 +480,11 @@ class DialogFlowTest {
         assertTrue(gui.gui.screens.isEmpty())
         pressG()
         assertTrue(gui.gui.screens.single() is DialogScreen)
+        context.rendering.runOnRenderThread { gui.gui.clear() }
+        awaitFrames(context, 1)
+        play.player.reducedDebugInfo = true
+        pressG(f3 = true)
+        assertTrue(gui.gui.screens.single() is DialogScreen)
     }
     fun `dialogs open, replace, clear and wait`() {
         LibreBlockSIT.setup()

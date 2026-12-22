@@ -698,6 +698,10 @@ class GuiManagerStackTest {
             assertEquals(switcher.selected, initial)
             runOnRenderThread(context) { context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F7, KeyChangeTypes.PRESS)) }
             assertEquals(switcher.selected, GameModeSwitcherScreen.nextMode(initial))
+            runOnRenderThread(context) { context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F7, KeyChangeTypes.REPEAT)) }
+            assertEquals(switcher.selected, GameModeSwitcherScreen.nextMode(GameModeSwitcherScreen.nextMode(initial)))
+            runOnRenderThread(context) { context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F7, KeyChangeTypes.RELEASE)) }
+            assertEquals(switcher.selected, GameModeSwitcherScreen.nextMode(GameModeSwitcherScreen.nextMode(initial)))
         } finally {
             client.stop()
         }
