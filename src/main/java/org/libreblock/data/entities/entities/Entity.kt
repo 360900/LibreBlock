@@ -27,6 +27,7 @@ import org.libreblock.data.abilities.Gamemodes
 import de.bixilon.kutil.math.simple.DoubleMath.floor
 import org.libreblock.data.entities.EntityEffects.blockData
 import org.libreblock.data.entities.EntityEffects.localSound
+import org.libreblock.data.entities.EntityEffects.mutedSound
 import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRenderInfo
 import org.libreblock.data.entities.EntityRotation
@@ -272,7 +273,7 @@ abstract class Entity(
     fun repositionPlayer() {
         val player = session.player
         if (!player.isPassengerOf(this)) return
-        player.attachment.vehicle?.positionPassenger(player)
+        seat(player)
         player.physics.resetOld()
         if (player.renderInfo != null) player.renderInfo.reset()
     }
@@ -291,7 +292,10 @@ abstract class Entity(
 
     /** Rider positioning (entity/interpolation-tracking 35). */
     fun positionPassenger(passenger: Entity) {
-        if (passenger.attachment.vehicle !== this) return
+        if (passenger.attachment.vehicle === this) seat(passenger)
+    }
+
+    private fun seat(passenger: Entity) {
         val mount = EntityAttachments.rotate(passenger.vehicleAttachment(this), passenger.physics.rotation.yaw)
         passenger.physics.forceTeleport(physics.position + passengerAttachment(passenger) - mount)
         couple(passenger)
@@ -502,7 +506,7 @@ abstract class Entity(
         val speed = splashSpeed(v, controller != null)
         val pitch = 1.0f + (random.nextFloat() - random.nextFloat()) * 0.4f
         if (this is LocalPlayerEntity) localSound(if (speed < 0.25f) PLAYER_SPLASH else PLAYER_SPLASH_HIGH_SPEED, physics.position, speed, pitch, SoundCategories.PLAYER)
-        else if (!isSilent) session.world.soundSeeds.nextLong()
+        else mutedSound()
         val position = physics.position
         val width = dimensions.x
         val count = splashCount(width)

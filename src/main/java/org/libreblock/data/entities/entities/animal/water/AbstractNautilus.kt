@@ -15,6 +15,7 @@ package org.libreblock.data.entities.entities.animal.water
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import org.libreblock.data.entities.EntityEffects
+import org.libreblock.data.entities.EntityEffects.mutedSound
 import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
@@ -67,7 +68,7 @@ abstract class AbstractNautilus(session: PlaySession, entityType: EntityType, da
     override fun tick() {
         super.tick()
         if (isDashing && dashCooldown < 35) data[DASHING_DATA] = false
-        if (dashCooldown > 0) dashCooldown--
+        if (dashCooldown > 0 && --dashCooldown == 0) mutedSound()
         if (!inWater) return
         val speed = physics.velocity.length()
         if (random.nextFloat() >= (speed * 2.0).coerceIn(0.15f.toDouble(), 1.0)) return

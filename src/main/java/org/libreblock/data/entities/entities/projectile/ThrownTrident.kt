@@ -13,12 +13,14 @@
 package org.libreblock.data.entities.entities.projectile
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.EntityEffects.mutedSound
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.entities.monster.Enderman
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
@@ -69,6 +71,7 @@ class ThrownTrident(session: PlaySession, entityType: EntityType, data: EntityDa
 
     override fun onHitEntity(entity: Entity) {
         dealtDamage = true
+        if (entity !is Enderman) mutedSound()
     }
 
     override fun rendersAt(distance2: Double, viewScale: Double) = true

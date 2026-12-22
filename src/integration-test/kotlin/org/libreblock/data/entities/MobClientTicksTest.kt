@@ -73,6 +73,7 @@ import org.libreblock.data.entities.entities.projectile.ThrownTrident
 import org.libreblock.data.scoreboard.team.Team
 import org.libreblock.data.registries.blocks.MinecraftBlocks
 import org.libreblock.data.registries.blocks.properties.BlockProperties
+import org.libreblock.data.registries.blocks.properties.Tilts
 import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.entities.DefaultEntityFactories
@@ -1445,4 +1446,123 @@ class MobClientTicksTest {
         assertEquals(dragon.tail[0].position.y, expected, 1.0E-12)
     }
 
+    fun `shulker peek does not push entities on its own vehicle stack`() {
+        val (session, _) = session(1)
+        val shulker = spawn<Shulker>(session, "shulker", Vec3d(0.5, 64.0, 0.5))
+        val passenger = spawn<LivingEntity>(session, "pig", Vec3d(0.5, 65.0, 0.5))
+        val other = spawn<LivingEntity>(session, "pig", Vec3d(0.5, 65.0, 0.5))
+        passenger.attachment.vehicle = shulker
+        passenger.physics.forceTeleport(Vec3d(0.5, 65.0, 0.5))
+        shulker.set("SHULKER_PEEK", 100.toByte())
+        shulker.tick()
+        assertEquals(passenger.physics.position.y, 65.0)
+        assertTrue(other.physics.position.y > 65.0)
+    }
+
+    private class Seeds : Random() {
+        var draws = 0
+
+        override fun nextLong(): Long {
+            draws++
+            return super.nextLong()
+        }
+    }
+
+    private fun PlaySession.seeds() = Seeds().also { world.force("soundSeeds", it) }
+
+    fun `creeper primed sound draws one seed when the swell starts`() {
+        val (session, _) = session()
+        val creeper = spawn<Creeper>(session, "creeper")
+        val seeds = session.seeds()
+        creeper.tick()
+        assertEquals(seeds.draws, 0)
+        creeper.set("CREEPER_IS_IGNITED", true)
+        repeat(3) { creeper.tick() }
+        assertEquals(seeds.draws, 1)
+
+        val silent = spawn<Creeper>(session, "creeper")
+        silent.set("ENTITY_SILENT", true)
+        silent.set("CREEPER_STATE", 1)
+        silent.tick()
+        assertEquals(silent.swell, 1)
+        assertEquals(seeds.draws, 1)
+    }
+
+    fun `trident hit sound draws one seed except on an enderman`() {
+        for ((target, draws) in listOf("pig" to 1, "enderman" to 0)) {
+            val (session, _) = session()
+            spawn<LivingEntity>(session, target, Vec3d(3.0, 0.0, 0.0), 4)
+            val trident = spawn<ThrownTrident>(session, "trident", Vec3d(0.0, 0.3, 0.0))
+            trident.physics.velocity.put(Vec3d(4.0, 0.0, 0.0))
+            val seeds = session.seeds()
+            trident.tick()
+            assertTrue(trident.dealtDamage, target)
+            assertEquals(seeds.draws, draws, target)
+        }
+    }
+
+    fun `arrow hit sound draws one seed after its pitch only when the target is hurt`() {
+        for ((target, draws) in listOf("oak_boat" to 1, "pig" to 0)) {
+            for (silent in listOf(false, true)) {
+                val (session, _) = session()
+                spawn<Entity>(session, target, Vec3d(3.0, 0.0, 0.0), 4)
+                val arrow = spawn<AbstractArrow>(session, "arrow", Vec3d(0.0, 0.3, 0.0))
+                arrow.set("ENTITY_SILENT", silent)
+                arrow.physics.velocity.put(Vec3d(4.0, 0.0, 0.0))
+                val log = mutableListOf<String>()
+                arrow.force("random", object : Random() {
+                    override fun nextFloat() = 0.5f.also { log += "pitch" }
+                })
+                session.world.force("soundSeeds", object : Random() {
+                    override fun nextLong() = 0L.also { log += "seed" }
+                })
+                arrow.tick()
+                assertEquals(arrow.removed, draws == 1, target)
+                assertEquals(log, if (draws == 0) emptyList() else if (silent) listOf("pitch") else listOf("pitch", "seed"), "$target, silent $silent")
+            }
+        }
+    }
+
+    fun `arrow and trident block hit sound draws one seed`() {
+        for (name in listOf("arrow", "trident")) {
+            for (silent in listOf(false, true)) {
+                val (session, _) = session(1)
+                session.world[BlockPosition(10, 64, 5)] = IT.REGISTRIES.block[MinecraftBlocks.TARGET]!!.states.default
+                val arrow = spawn<AbstractArrow>(session, name, Vec3d(10.5, 66.0, 5.5))
+                arrow.set("ENTITY_SILENT", silent)
+                arrow.physics.velocity.put(Vec3d(0.0, -1.5, 0.0))
+                val seeds = session.seeds()
+                arrow.tick()
+                assertTrue(arrow.inGround, name)
+                assertEquals(seeds.draws, if (silent) 0 else 1, "$name, silent $silent")
+                arrow.tick()
+                assertEquals(seeds.draws, if (silent) 0 else 1, "$name, silent $silent")
+            }
+        }
+    }
+
+    fun `projectile tilts a big dripleaf and draws its sound seed`() {
+        val (session, _) = session(1)
+        val position = BlockPosition(10, 64, 5)
+        session.world[position] = IT.REGISTRIES.block[MinecraftBlocks.BIG_DRIPLEAF]!!.states.default
+        val snowball = spawn<Projectile>(session, "snowball", Vec3d(10.5, 66.0, 5.5))
+        snowball.physics.velocity.put(Vec3d(0.0, -1.5, 0.0))
+        val seeds = session.seeds()
+        snowball.tick()
+        assertEquals(session.world[position]!![BlockProperties.DRIPSTONE_TILT], Tilts.FULL)
+        assertEquals(seeds.draws, 1)
+    }
+
+    fun `dash ready sound draws one seed when the cooldown ends`() {
+        for (name in listOf("camel", "camel_husk", "nautilus", "zombie_nautilus")) {
+            val (session, _) = session()
+            val mob = spawn<LivingEntity>(session, name)
+            mob.force("dashCooldown", 2)
+            val seeds = session.seeds()
+            mob.tick()
+            assertEquals(seeds.draws, 0, name)
+            repeat(2) { mob.tick() }
+            assertEquals(seeds.draws, 1, name)
+        }
+    }
 }

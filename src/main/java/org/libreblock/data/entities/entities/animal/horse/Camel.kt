@@ -15,6 +15,7 @@ package org.libreblock.data.entities.entities.animal.horse
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import org.libreblock.data.entities.EntityEffects.mutedSound
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.data.EntityData
@@ -163,7 +164,7 @@ open class Camel(session: PlaySession, entityType: EntityType, data: EntityData,
     override fun tick() {
         super.tick()
         if (dashing && dashCooldown < 50 && (physics.onGround || inLiquid || attachment.vehicle != null)) data[DASHING_DATA] = false
-        if (dashCooldown > 0) dashCooldown--
+        if (dashCooldown > 0 && --dashCooldown == 0) mutedSound()
         if (idleTimeout <= 0) {
             idleTimeout = random.nextInt(40) + 80
             idle.start(age)

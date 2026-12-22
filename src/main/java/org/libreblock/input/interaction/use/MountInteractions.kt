@@ -66,7 +66,7 @@ class MountInteractions(private val use: UseHandler, private val entities: Entit
     /** The pitch draws and seed of a muted sound. */
     private fun pitch(mount: Entity) {
         entities.voice(mount)
-        entities.mutedSound()
+        entities.drawSoundSeed()
     }
 
     /** Statement 18.2. */

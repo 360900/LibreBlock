@@ -13,6 +13,7 @@
 package org.libreblock.data.entities.entities.monster
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.EntityEffects.mutedSound
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
@@ -48,6 +49,7 @@ class Creeper(session: PlaySession, entityType: EntityType, data: EntityData, po
         if (isAlive) {
             oldSwell = swell
             if (isIgnited) data[FUSE_STATE_DATA] = 1
+            if (fuseState > 0 && swell == 0) mutedSound()
             swell = (swell + fuseState).coerceIn(0, MAX_SWELL)
         }
         super.tick()

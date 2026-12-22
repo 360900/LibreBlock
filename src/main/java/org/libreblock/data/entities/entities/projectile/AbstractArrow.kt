@@ -15,6 +15,7 @@ package org.libreblock.data.entities.entities.projectile
 import org.libreblock.data.entities.entities.EntityDistanceGates
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.math.simple.DoubleMath.floor
+import org.libreblock.data.entities.EntityEffects.mutedSound
 import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
@@ -203,6 +204,7 @@ abstract class AbstractArrow(session: PlaySession, entityType: EntityType, data:
             return
         }
         random.nextFloat()
+        mutedSound()
         if (pierce <= 0) discard()
     }
 
@@ -239,6 +241,7 @@ abstract class AbstractArrow(session: PlaySession, entityType: EntityType, data:
         shake = SHAKE
         critical = false
         pierce = 0
+        mutedSound()
     }
 
     companion object {

@@ -88,6 +88,7 @@ object ProjectileMotion {
             MinecraftBlocks.BIG_DRIPLEAF -> {
                 session.world[position] = state.withProperties(BlockProperties.DRIPSTONE_TILT to Tilts.FULL)
                 session.world.random.nextFloat()
+                session.world.soundSeeds.nextLong()
             }
             MinecraftBlocks.TARGET -> session.world[position] = state.withProperties(BlockProperties.REDSTONE_POWER to targetPower(hit.position, hit.axis ?: return))
         }

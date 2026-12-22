@@ -36,6 +36,7 @@ import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.physics.VanillaMath
 import org.libreblock.physics.entities.living.LivingEntityPhysics
+import org.libreblock.physics.parts.EntityPushPhysics.root
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Shulker(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractGolem(session, entityType, data, position, rotation) {
@@ -145,11 +146,11 @@ class Shulker(session: PlaySession, entityType: EntityType, data: EntityData, po
         val (minZ, maxZ) = range(direction.z, old.min.z, old.max.z, box.min.z, box.max.z)
         val area = AABB(minX, minY, minZ, maxX, maxY, maxZ)
         val movement = direction * amount.toDouble()
-        val root = attachment.getRootVehicle()
+        val root = root
         for (entity in session.world.entities) {
             if (entity is Shulker || entity.noPhysics || entity.physics.aabb?.intersects(area) != true) continue
             if (entity is PlayerEntity && entity.gamemode == Gamemodes.SPECTATOR) continue
-            if (root != null && entity.attachment.getRootVehicle() === root) continue
+            if (entity.root === root) continue
             entity.physics.move(movement, true)
         }
     }

@@ -79,6 +79,11 @@ object EntityEffects {
         localSound(id, physics.position, volume, pitch)
     }
 
+    /** A muted ordinary entity sound: unless silent it only draws its seed. */
+    fun Entity.mutedSound() {
+        if (!isSilent) session.world.soundSeeds.nextLong()
+    }
+
     /** Voice pitch draws of an ordinary entity sound, from the entity random. */
     fun Entity.voicePitch(): Float = (random.nextFloat() - random.nextFloat()) * 0.2f + if (this is LivingEntity && isBabyForSize) 1.5f else 1.0f
 
