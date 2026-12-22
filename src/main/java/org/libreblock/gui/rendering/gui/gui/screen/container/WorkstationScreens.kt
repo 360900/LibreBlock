@@ -896,7 +896,7 @@ class LoomScreen(gui: GUIRenderer, container: LoomMenu) : ContainerScreen<LoomMe
                 if (by + 14 <= top + 13 || by >= top + 69) continue
                 val sprite = when {
                     i == container.selected -> "container/loom/pattern_selected"
-                    i == hovered || keyboardFocused(PatternFocus(i)) -> "container/loom/pattern_highlighted"
+                    highlighted(PatternFocus(i), i == hovered) -> "container/loom/pattern_highlighted"
                     else -> "container/loom/pattern"
                 }
                 list.sprite(sprite, bx, by, 14, 14)
@@ -1053,7 +1053,7 @@ class StonecutterScreen(gui: GUIRenderer, container: StonecutterMenu) : Containe
             if (by + 18 <= top + 15 || by >= top + 69) continue
             val sprite = when {
                 i == container.selected -> "container/stonecutter/recipe_selected"
-                    i == hovered || keyboardFocused(RecipeFocus(i)) -> "container/stonecutter/recipe_highlighted"
+                highlighted(RecipeFocus(i), i == hovered) -> "container/stonecutter/recipe_highlighted"
                 else -> "container/stonecutter/recipe"
             }
             clipped.sprite(sprite, bx, by, 16, 18)

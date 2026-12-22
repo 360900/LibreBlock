@@ -21,6 +21,8 @@ import org.libreblock.config.profile.profiles.rendering.textures.TextureFilterin
 import org.libreblock.data.Trade
 import org.libreblock.data.container.Container
 import org.libreblock.data.container.ContainerTestUtil
+import org.libreblock.data.container.menu.ItemRules
+import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.formatting.color.RGBAColor
@@ -30,7 +32,9 @@ import org.libreblock.gui.rendering.gui.gui.screen.container.BeaconScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerSprites
 import org.libreblock.gui.rendering.gui.gui.screen.container.EnchantmentScreen
+import org.libreblock.gui.rendering.gui.gui.screen.container.LoomScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.MerchantScreen
+import org.libreblock.gui.rendering.gui.gui.screen.container.StonecutterScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
@@ -47,11 +51,14 @@ import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.packets.s2c.play.recipes.RecipesS2CP
+import org.libreblock.protocol.protocol.buffers.codec.Codecs
+import org.libreblock.protocol.protocol.buffers.play.ItemSlotDisplay
 import org.testng.Assert.assertEquals
 import org.testng.annotations.Test
 import java.lang.reflect.Proxy
 
-/** The buttons of the beacon, enchanting and merchant screens: click sound and highlight. */
+/** The buttons of the beacon, enchanting, merchant, loom and stonecutter screens: click sound and highlight. */
 @Test(groups = ["container"])
 class WorkstationButtonsTest {
     /** The left edges, relative to the image, of the quads drawn with a highlighted sprite, and the top edges. */
@@ -145,12 +152,13 @@ class WorkstationButtonsTest {
     private fun gui(session: PlaySession) = GuiRenderTestUtil.create(session).apply {
         context::queue.forceSet(Queue(runner = Runnable::run))
         context.profile = session.profiles.rendering
-        val sprites = listOf("widget/button", "container/beacon/button", "container/enchanting_table/enchantment_slot").flatMap { listOf(it, "${it}_highlighted") }
+        val sprites = listOf("widget/button", "container/beacon/button", "container/enchanting_table/enchantment_slot", "container/loom/pattern", "container/stonecutter/recipe").flatMap { listOf(it, "${it}_highlighted") }
         context.textures.atlases = TextureAtlasRegistry.build(TextureTestUtil.Pack(sprites.associate { minecraft("textures/gui/sprites/$it.png") to png(8, 8, 0xFFFF0000.toInt()) }), 0, TextureFiltering.NONE, 2, 16384)
     }
 
     private fun assertHighlight(gui: GUIRenderer, screen: ContainerScreen<*>, layer: String, focus: Any, focused: Pair<Int, Int>, hovered: Pair<Int, Int>) {
         fun highlighted() = highlighted(gui, screen, layer, hovered.first + 5, hovered.second + 5)
+        highlighted()
         gui.widgetInput.setType(InputType.KEYBOARD_TAB)
         screen.tabOrder.focus(focus)
         assertEquals(highlighted(), setOf(focused))
@@ -172,5 +180,17 @@ class WorkstationButtonsTest {
         enchantment.setItem(1, session.stack("lapis_lazuli", 3))
         session.player.experienceCondition = session.player.experienceCondition.copy(level = 30)
         assertHighlight(gui, EnchantmentScreen(gui, enchantment).apply { onOpen() }, "drawBackground", EnchantmentScreen.OptionFocus(0), Pair(60, 14), Pair(60, 33))
+
+        val loom = session.open(LoomMenu(session, ContainerTestUtil.menuType("loom"), null, 4)).apply {
+            setItem(2, ItemStack(session.registries.item[minecraft("flower_banner_pattern")]!!, 1, components = ItemComponents(added = mapOf(ItemRules.PROVIDES_BANNER_PATTERNS to Codecs.IdSet(null, intArrayOf(0, 1, 2))))))
+            setItem(0, session.stack("white_banner"))
+            setItem(1, session.stack("white_dye"))
+        }
+        assertHighlight(gui, LoomScreen(gui, loom).apply { onOpen() }, "drawBackground", LoomScreen.PatternFocus(0), Pair(60, 13), Pair(74, 13))
+
+        val stoneId = session.registries.item.getId(session.registries.item[minecraft("stone")]!!)
+        session.player.items.recipes.stonecutter = List(2) { RecipesS2CP.StonecutterRecipe(Codecs.IdSet(null, intArrayOf(stoneId)), ItemSlotDisplay(stoneId)) }
+        val stonecutter = session.open(StonecutterMenu(session, ContainerTestUtil.menuType("stonecutter"), null, 5)).apply { setItem(0, session.stack("stone")) }
+        assertHighlight(gui, StonecutterScreen(gui, stonecutter).apply { onOpen() }, "drawBackground", StonecutterScreen.RecipeFocus(0), Pair(52, 15), Pair(68, 15))
     }
 }

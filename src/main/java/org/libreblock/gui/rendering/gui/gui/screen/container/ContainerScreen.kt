@@ -925,9 +925,6 @@ abstract class ContainerScreen<C : Container>(
             .minByOrNull { WidgetContainer.fallbackDistance(it.second, rx, ry, direction) }?.first
     }
 
-    /** Whether [id] has keyboard focus. */
-    protected fun keyboardFocused(id: Any) = keyboardInput && tabOrder.focused == id
-
     /** Whether button [id] is highlighted: when hovered with the mouse, when focused with the keyboard. */
     protected fun highlighted(id: Any, hovered: Boolean) = guiRenderer.widgetInput.isHighlighted(hovered, tabOrder.focused == id)
 

@@ -630,6 +630,21 @@ class ContainerInputAndMenuVectorsTest {
         }
     }
 
+    fun `loom clickButton at the layer limit clears the selection and result`() {
+        val s = createSession()
+        val loom = LoomMenu(s, ContainerTestUtil.menuType("loom"), null, 4)
+        loom.setItem(2, s.item("flower_banner_pattern", 1, ItemComponents(added = mapOf(ItemRules.PROVIDES_BANNER_PATTERNS to Codecs.IdSet(null, intArrayOf(0, 1, 2))))))
+        val layers = List(LoomMenu.MAX_LAYERS) { mapOf("pattern" to 0, "color" to 0) }
+        loom.setItem(0, s.item("white_banner", 1, ItemComponents(added = mapOf(LoomMenu.BANNER_PATTERNS to layers))))
+        loom.setItem(1, s.item("white_dye"))
+        assertEquals(loom.selectable.size, 3)
+        assertEquals(loom.layers(), LoomMenu.MAX_LAYERS)
+        loom.clickButton(1)
+        assertEquals(loom.selected, -1)
+        assertNull(loom[3])
+        assertEquals(loom.layers(), LoomMenu.MAX_LAYERS)
+    }
+
     fun `vector 780 client close sends only the close packet and keeps the carried stack`() {
         val s = createSession()
         val anvil = AnvilMenu(s, ContainerTestUtil.menuType("anvil"), null, 3)

@@ -60,15 +60,20 @@ class LoomMenu(session: PlaySession, type: ContainerType, title: ChatComponent?,
             else -> null
         } ?: DyeColors.WHITE
 
-    /** The result is one banner with the selected pattern in the dye's colour as its last layer. */
-    private fun setupResult() {
+    /** The result is one banner with the selected pattern in the dye's colour as its last layer, or nothing at the layer limit; [recompute] clears an unselected result too. */
+    private fun setupResult(recompute: Boolean = true) {
         val banner = slots[0].stack
         val pattern = selectable.getOrNull(selected)
-        if (banner == null || pattern == null) {
+        val layers = (banner?.let { ItemRules.component(session, it, BANNER_PATTERNS) } as? List<*>) ?: emptyList<Any>()
+        if (layers.size >= MAX_LAYERS) {
+            data[0] = -1
             slots[3].stack = null
             return
         }
-        val layers = ItemRules.component(session, banner, BANNER_PATTERNS) as? List<*> ?: emptyList<Any>()
+        if (banner == null || pattern == null) {
+            if (banner == null || recompute) slots[3].stack = null
+            return
+        }
         val layer = mapOf("pattern" to Codecs.IdOr<Any?>(pattern, null), "color" to color.ordinal)
         val components = banner.components
         slots[3].stack = banner.copy(count = 1, components = components.copy(added = components.added + (BANNER_PATTERNS to layers + layer), removed = components.removed - BANNER_PATTERNS))
@@ -122,12 +127,7 @@ class LoomMenu(session: PlaySession, type: ContainerType, title: ChatComponent?,
             index !in old.indices -> -1
             else -> selectable.indexOf(old[index])
         }
-        if (layers(banner) >= MAX_LAYERS) {
-            data[0] = -1
-            slots[3].stack = null
-        } else if (index >= 0 || selected >= 0) {
-            setupResult()
-        }
+        setupResult(recompute = index >= 0 || selected >= 0)
     }
 
     override fun clickButton(button: Int): Boolean {
