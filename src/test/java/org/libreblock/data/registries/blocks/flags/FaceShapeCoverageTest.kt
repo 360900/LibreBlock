@@ -15,6 +15,7 @@ package org.libreblock.data.registries.blocks.flags
 
 import org.junit.jupiter.api.Test
 import org.libreblock.data.registries.blocks.flags.FaceShape.Rect
+import org.libreblock.data.registries.shapes.aabb.AABB
 import kotlin.random.Random
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -55,6 +56,20 @@ class FaceShapeCoverageTest {
             val b = List(random.nextInt(4)) { random.rect() }
             assertEquals(reference(a, b), FaceShape(a).covers(FaceShape(b)), "$a covers $b")
         }
+    }
+
+    @Test
+    fun `face sections ignore boxes outside the slice`() {
+        val outside = mapOf(
+            "down" to AABB(0.0, -0.5, 0.0, 1.0, -0.25, 1.0),
+            "up" to AABB(0.0, 1.25, 0.0, 1.0, 1.5, 1.0),
+            "north" to AABB(0.0, 0.0, -0.5, 1.0, 1.0, -0.25),
+            "south" to AABB(0.0, 0.0, 1.25, 1.0, 1.0, 1.5),
+            "west" to AABB(-0.5, 0.0, 0.0, -0.25, 1.0, 1.0),
+            "east" to AABB(1.25, 0.0, 0.0, 1.5, 1.0, 1.0),
+        )
+        for ((direction, box) in outside) assertTrue(FaceShape.of(box, direction).empty, direction)
+        assertFalse(FaceShape.of(AABB(0.0, 0.0, -0.25, 1.0, 1.0, 0.25), "north").empty)
     }
 
     @Test

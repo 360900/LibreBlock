@@ -24,6 +24,7 @@ import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.blocks.BlockStateTestUtil.state
 import org.libreblock.data.registries.blocks.placement.BlockPlacement
+import org.libreblock.data.registries.blocks.shapes.MovingPiston
 import org.libreblock.data.registries.blocks.shapes.ShapeContext
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.updates.ShapeUpdates
@@ -56,12 +57,13 @@ class BlockSurvivalTest {
         var sky = 15
         var light = 0
         var lid = 0.0
+        var moving: MovingPiston? = null
         override val minY get() = -64
         override val height get() = 384
         override val seaLevel get() = 63
         override fun get(position: BlockPosition) = blocks[position]
         override fun rawLight(position: BlockPosition) = max(sky, light)
-        override fun shapeContext(position: BlockPosition) = ShapeContext(lid = lid)
+        override fun shapeContext(position: BlockPosition) = ShapeContext(lid = lid, movingPiston = moving)
         override fun surface(heightmap: Int, x: Int, z: Int): Int? = null
         override fun biome(position: BlockPosition) = null
         override fun obstructed(box: AABB) = false
@@ -69,15 +71,16 @@ class BlockSurvivalTest {
 
     private fun s(name: String, vararg properties: Pair<String, String>) = registries.state(name, *properties)
 
-    private fun level(vararg blocks: Pair<BlockPosition, BlockState>, tags: TagManager? = vanilla, sky: Int = 15, light: Int = 0, lid: Double = 0.0) = Level(registries, tags).also {
+    private fun level(vararg blocks: Pair<BlockPosition, BlockState>, tags: TagManager? = vanilla, sky: Int = 15, light: Int = 0, lid: Double = 0.0, moving: MovingPiston? = null) = Level(registries, tags).also {
         it.blocks += blocks
         it.sky = sky
         it.light = light
         it.lid = lid
+        it.moving = moving
     }
 
-    private fun check(state: BlockState, expected: Boolean, vararg blocks: Pair<BlockPosition, BlockState>, tags: TagManager? = vanilla, sky: Int = 15, light: Int = 0, lid: Double = 0.0) {
-        assertEquals(BlockSurvival.survives(level(*blocks, tags = tags, sky = sky, light = light, lid = lid), P, state), expected, "$state with ${blocks.toList()}")
+    private fun check(state: BlockState, expected: Boolean, vararg blocks: Pair<BlockPosition, BlockState>, tags: TagManager? = vanilla, sky: Int = 15, light: Int = 0, lid: Double = 0.0, moving: MovingPiston? = null) {
+        assertEquals(BlockSurvival.survives(level(*blocks, tags = tags, sky = sky, light = light, lid = lid, moving = moving), P, state), expected, "$state with ${blocks.toList()}")
     }
 
     private val vanilla: TagManager by lazy {
@@ -155,6 +158,14 @@ class BlockSurvivalTest {
         check(torch, false, B to s("iron_chain", "axis" to "x"))
         check(s("wall_torch", "facing" to "north"), true, S to stone)
         check(s("wall_torch", "facing" to "north"), false, N to stone)
+    }
+
+    fun `face sections ignore boxes outside the cell`() {
+        val piston = MovingPiston(minecraft("sticky_piston"), mapOf("facing" to "north", "extended" to true), "north", false, true, 0.5)
+        val support = S to s("moving_piston")
+        check(s("wall_torch", "facing" to "north"), false, support, moving = piston)
+        check(s("stone_button", "face" to "wall", "facing" to "north"), false, support, moving = piston)
+        check(s("ladder", "facing" to "north"), false, support, moving = piston)
     }
 
     fun `rails, plates and redstone`() {
@@ -443,8 +454,23 @@ class BlockSurvivalTest {
 
     fun `unloaded chunk reads as void air`() {
         val player = modern()
+        val level = BlockSurvival.WorldLevel(player.session.world)
         val far = BlockPosition(4096, 64, 4096)
-        assertEquals(BlockSurvival.survives(BlockSurvival.WorldLevel(player.session.world), far, s("torch")), false)
+        assertEquals(BlockSurvival.survives(level, far, s("torch")), false)
+        player.session.tags = TagManager(mapOf(
+            MinecraftTagTypes.BLOCK to TagList(mapOf(
+                minecraft("soul_fire_base_blocks") to Tag(setOf(registries.block[minecraft("void_air")]!!)),
+            )),
+        ).unsafeCast())
+        assertEquals(BlockSurvival.survives(level, far, s("soul_fire")), true)
+        assertEquals(BlockSurvival.survives(level, BlockPosition(0, 400, 0), s("soul_fire")), true)
+        assertEquals(BlockSurvival.survives(level, P, s("soul_fire")), false)
+        player.session.tags = TagManager(mapOf(
+            MinecraftTagTypes.BLOCK to TagList(mapOf(
+                minecraft("soul_fire_base_blocks") to Tag(setOf(registries.block[minecraft("air")]!!)),
+            )),
+        ).unsafeCast())
+        assertEquals(BlockSurvival.survives(level, P, s("soul_fire")), true)
     }
 
     fun `no tags received`() {

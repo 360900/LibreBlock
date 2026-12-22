@@ -97,7 +97,11 @@ object BlockSurvival {
     open class WorldLevel(val world: World) : Level {
         override val registries get() = world.session.registries
         override val tags: TagManager? get() = world.session.tags
-        override fun get(position: BlockPosition) = world[position]
+        override fun get(position: BlockPosition): BlockState? {
+            if (!world.isValidPosition(position)) return registries.block[minecraft("void_air")]?.states?.default
+            if (world.chunks[position.chunkPosition] == null) return registries.block[minecraft("void_air")]?.states?.default
+            return world[position]
+        }
         override fun rawLight(position: BlockPosition) = world.getLight(position).let { max(it.block, it.sky) }
         override fun shapeContext(position: BlockPosition) = context(blockEntity(position))
         override fun blockEntity(position: BlockPosition) = world.getBlockEntity(position)

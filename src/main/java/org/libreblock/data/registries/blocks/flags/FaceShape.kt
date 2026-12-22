@@ -104,12 +104,12 @@ class FaceShape(private val rectangles: List<Rect>) {
         }
 
         private fun box(box: AABB, direction: String): Rect? = when (direction) {
-            "down" -> if (box.min.y > EPSILON) null else Rect(box.min.x, box.min.z, box.max.x, box.max.z)
-            "up" -> if (box.max.y < 1.0 - EPSILON) null else Rect(box.min.x, box.min.z, box.max.x, box.max.z)
-            "north" -> if (box.min.z > EPSILON) null else Rect(box.min.x, box.min.y, box.max.x, box.max.y)
-            "south" -> if (box.max.z < 1.0 - EPSILON) null else Rect(box.min.x, box.min.y, box.max.x, box.max.y)
-            "west" -> if (box.min.x > EPSILON) null else Rect(box.min.z, box.min.y, box.max.z, box.max.y)
-            else -> if (box.max.x < 1.0 - EPSILON) null else Rect(box.min.z, box.min.y, box.max.z, box.max.y)
+            "down" -> if (box.min.y > EPSILON || box.max.y < EPSILON) null else Rect(box.min.x, box.min.z, box.max.x, box.max.z)
+            "up" -> if (box.max.y < 1.0 - EPSILON || box.min.y > 1.0 - EPSILON) null else Rect(box.min.x, box.min.z, box.max.x, box.max.z)
+            "north" -> if (box.min.z > EPSILON || box.max.z < EPSILON) null else Rect(box.min.x, box.min.y, box.max.x, box.max.y)
+            "south" -> if (box.max.z < 1.0 - EPSILON || box.min.z > 1.0 - EPSILON) null else Rect(box.min.x, box.min.y, box.max.x, box.max.y)
+            "west" -> if (box.min.x > EPSILON || box.max.x < EPSILON) null else Rect(box.min.z, box.min.y, box.max.z, box.max.y)
+            else -> if (box.max.x < 1.0 - EPSILON || box.min.x > 1.0 - EPSILON) null else Rect(box.min.z, box.min.y, box.max.z, box.max.y)
         }
     }
 }
