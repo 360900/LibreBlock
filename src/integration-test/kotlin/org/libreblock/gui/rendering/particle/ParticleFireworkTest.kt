@@ -33,6 +33,7 @@ import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.util.Random
 import kotlin.math.pow
 
 /** Firework starter and spark test vectors of spec `rendering/particles`, rules 98 and 99. */
@@ -112,6 +113,7 @@ class ParticleFireworkTest {
 
     fun `twinkle sound on starter removal`() {
         val (session, _, audio) = setup(Vec3d(30.0, 64.0, 0.0))
+        LevelEventTestUtil.setRandom(session, Random(2))
         val explosion = listOf(FireworkExplosion(Shapes.SMALL_BALL, intArrayOf(0xFF0000), intArrayOf(), false, true))
         val starter = FireworkStarterParticle(session, 0.0, 64.0, 0.0, 0.0, 0.0, 0.0, Scripted(0.0f, 0.0f), explosion, true)
         assertEquals(starter.lifetime, 16)
@@ -126,6 +128,8 @@ class ParticleFireworkTest {
         assertEquals(twinkle.sound, minecraft("entity.firework_rocket.twinkle_far"))
         assertEquals(twinkle.volume, 20.0f)
         assertEquals(twinkle.pitch, 0.975f, 1.0E-6f)
+        val seeds = Random(2)
+        assertEquals(audio.played.map { it.seed }, listOf(seeds.nextLong(), seeds.nextLong()))
     }
 
     fun `trail child has no fade and runs from half its lifetime`() {

@@ -38,7 +38,7 @@ abstract class LivingModelRenderer<E : LivingEntity>(renderer: EntitiesRenderer,
     val state = LivingRenderState()
 
     /** The death fall angle of behavior 12. */
-    open val flip get() = 90.0f
+    open val flip get() = entity.deathFlipAngle
 
     /** Whether submitted models write to the entity outline buffer (a marker armor stand does not). */
     open val writesOutline get() = true

@@ -103,7 +103,8 @@ object ParticleWorld {
     }
 
     fun play(session: PlaySession, sound: ResourceLocation, position: Vec3d, category: SoundCategories, volume: Float, pitch: Float, delay: Boolean = false) {
-        session.world.audio?.playLevel(sound, position, category, volume, pitch, delay = if (delay) distanceDelay(session, position) else 0)
+        val seed = session.world.random.nextLong()
+        session.world.audio?.playLevel(sound, position, category, volume, pitch, delay = if (delay) distanceDelay(session, position) else 0, seed = seed)
     }
 
     /** The local player's eye position while scoping in first person, rule 127. */

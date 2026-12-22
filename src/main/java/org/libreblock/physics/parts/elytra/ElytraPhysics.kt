@@ -20,7 +20,6 @@ import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.Entity
-import org.libreblock.data.entities.entities.projectile.FireworkRocketEntity
 import org.libreblock.data.registries.effects.movement.MovementEffect
 import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.data.registries.item.behavior.PerItemPredictions
@@ -78,14 +77,6 @@ object ElytraPhysics {
         velocity.x += look.x * 0.1 + (look.x * 1.5 - velocity.x) * 0.5
         velocity.y += look.y * 0.1 + (look.y * 1.5 - velocity.y) * 0.5
         velocity.z += look.z * 0.1 + (look.z * 1.5 - velocity.z) * 0.5
-    }
-
-    fun LocalPlayerPhysics.boostByFireworks() {
-        if (!entity.isFlyingWithElytra) return
-        val id = entity.id ?: return
-        for (other in entity.session.world.entities) {
-            if (other is FireworkRocketEntity && other._attachedEntity == id) applyFireworkBoost()
-        }
     }
 
     private fun LivingEntityPhysics<*>.limitFallDistance() {

@@ -51,6 +51,7 @@ class EvokerFangs(session: PlaySession, entityType: EntityType, data: EntityData
 
     /** Evoker fangs client tick (entity/client-entities 49c), with the below-world discard (other/gaps-13 5). */
     override fun tick() {
+        baseTickFire()
         super.tick()
         if (physics.position.y < session.world.dimension.minY - 64) return discard()
         if (!attackStarted) return

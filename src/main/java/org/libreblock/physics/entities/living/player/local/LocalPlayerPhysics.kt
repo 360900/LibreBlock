@@ -51,7 +51,6 @@ import org.libreblock.physics.parts.JumpPhysics.addJumpVelocity
 import org.libreblock.physics.parts.OutOfBlockPusher.tryPushOutOfBlock
 import org.libreblock.physics.parts.climbing.ClimbablePhysics
 import org.libreblock.protocol.packets.c2s.play.entity.EntityActionC2SP
-import org.libreblock.physics.parts.elytra.ElytraPhysics.boostByFireworks
 import org.libreblock.physics.parts.elytra.ElytraPhysics.canGlide
 import org.libreblock.physics.parts.elytra.ElytraPhysics.tickElytra
 import kotlin.math.abs
@@ -112,7 +111,6 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
     override fun tick() {
         if (entity.attachment.vehicle == null) entity.handsBusy = false
         if (movesAsSpectator) entity.setOnGround(false)
-        boostByFireworks()
         super.tick()
         updatePose()
         ticked = true

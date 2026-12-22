@@ -52,6 +52,7 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.physics.entities.living.LivingEntityPhysics
+import org.libreblock.physics.input.MovementInput
 import org.libreblock.protocol.network.session.play.PacketTestUtil.assertNoPacket
 import org.libreblock.protocol.network.session.play.PacketTestUtil.assertPacket
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -1064,7 +1065,7 @@ class InterpolationTrackingTest {
     }
 
     fun `a mob with ai is authoritative through an authoritative mob rider`() {
-        val session = createSession()
+        val session = createSession(1)
         val chicken = spawn<Mob>(session, "chicken", Vec3d(0.0, 64.0, 0.0))
         val horse = spawn<AbstractHorse>(session, "horse", Vec3d(0.0, 64.0, 0.0))
         horse.equipment[EquipmentSlots.SADDLE] = ItemStack(session.registries.item[minecraft("saddle")]!!)
@@ -1074,6 +1075,8 @@ class InterpolationTrackingTest {
         assertTrue(horse.isLocallyAuthoritative)
         assertSame(chicken.controllingPassenger, horse)
         assertTrue(chicken.isLocallyAuthoritative)
+        chicken.physics().travel(MovementInput())
+        assertEquals(chicken.physics.velocity.y, -0.0784, 1.0E-6)
     }
 
     fun `a dying vehicle stays authoritative and resolves its own known movement`() {

@@ -144,7 +144,7 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
 
 
     open fun travel(input: MovementInput) {
-        if (!entity.clientControlled && this !is LocalPlayerPhysics) return
+        if (!simulatesMovement) return
         if (entity.effects[MovementEffect.SlowFalling] != null || entity.effects[MovementEffect.Levitation] != null) {
             fallDistance = 0.0f
         }

@@ -121,10 +121,9 @@ class CreeperRenderer(renderer: EntitiesRenderer, entity: Creeper) : LivingModel
     }
 }
 
-/** Behavior 67: spider and cave spider renderer (flip 180, emissive eyes even while invisible). */
+/** Spider and cave spider renderer (emissive eyes even while invisible). */
 open class SpiderRenderer<E : Spider>(renderer: EntitiesRenderer, entity: E, private val baseModel: Textured, private val eyesModel: Textured) : LivingModelRenderer<E>(renderer, entity) {
     private val pose = ModelPose(baseModel.mesh)
-    override val flip get() = FLIP
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
         pose.reset()
@@ -134,7 +133,6 @@ open class SpiderRenderer<E : Spider>(renderer: EntitiesRenderer, entity: E, pri
     }
 
     companion object {
-        const val FLIP = 180.0f
         val SPIDER_MESH = MonsterMeshes.spider()
         val CAVE_MESH = MonsterMeshes.spider(0.7f)
         val SPIDER_BASE = Textured("spider", SPIDER_MESH, "spider/spider")

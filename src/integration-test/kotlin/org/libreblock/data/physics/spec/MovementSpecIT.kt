@@ -288,17 +288,18 @@ class MovementSpecIT {
         player.velocity(0.0, 0.0, 1.35)
     }
 
-    fun `firework boost is applied at the start of the player's tick`() {
+    fun `an attached firework boosts the gliding player once, in its own tick`() {
         val session = world()
         val player = session.spawn(y = 100.0, velocity = Vec3d(0.0, 0.0, 1.0))
+        player.id = 0
         player.glide()
         val firework = FireworkRocketEntity(session, session.registries.entityType[FireworkRocketEntity]!!, EntityData(session), Vec3d(0.5, 100.0, 0.5), EntityRotation.EMPTY)
         firework.init()
         firework.data[FireworkRocketEntity.ATTACHED_ENTITY_DATA] = player.id
-        session.world.entities.add(1, null, firework)
-        assertEquals(firework._attachedEntity, player.id)
+        session.world.entities.add(1000, null, firework)
         firework.forceTick()
-        player.velocity(0.0, 0.0, 1.0, 0.0)
+        player.velocity(0.0, 0.0, 1.35)
+        assertEquals(firework.physics.velocity.z, player.physics().velocity.z)
         player.tick()
         val boosted = world().spawn(y = 100.0, velocity = Vec3d(0.0, 0.0, 1.35))
         boosted.glide()

@@ -65,8 +65,7 @@ class MonsterVectorsTest {
         assertEquals(0.4f, added("left_hind_leg"), 1e-5f)
         assertEquals(0.4f, added("right_middle_hind_leg"), 1e-5f)
         assertEquals(-0.4f, added("left_middle_hind_leg"), 1e-5f)
-        assertEquals(180.0f, SpiderRenderer.FLIP)
-        assertEquals(180.0f, EntityRenderLogic.deathFall(100.0f, SpiderRenderer.FLIP))
+        assertEquals(180.0f, EntityRenderLogic.deathFall(100.0f, 180.0f))
     }
 
     @Test

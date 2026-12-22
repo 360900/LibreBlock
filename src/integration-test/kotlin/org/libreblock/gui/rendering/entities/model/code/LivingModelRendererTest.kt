@@ -18,6 +18,10 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.animal.Pig
+import org.libreblock.data.entities.entities.monster.CaveSpider
+import org.libreblock.data.entities.entities.monster.Endermite
+import org.libreblock.data.entities.entities.monster.Silverfish
+import org.libreblock.data.entities.entities.monster.Spider
 import org.libreblock.data.entities.entities.projectile.Arrow
 import org.libreblock.data.entities.entities.item.ItemEntity
 import org.libreblock.data.registries.identified.Namespaces.libreblock
@@ -114,6 +118,12 @@ class LivingModelRendererTest {
         pig.entity.hurtTime = 0
         pig.entity.deathTime = 3
         assertEquals(pig.drawn { submitBase(key, mesh, null, MMat4f()) }.overlay, 196608)
+    }
+
+    fun `spiders, silverfish and endermites fall by 180 degrees`() {
+        val renderer = EntityRendererTestUtil.create()
+        val flips = listOf(Pig, Spider, CaveSpider, Silverfish, Endermite).map { (renderer.create(it) as LivingModelRenderer<*>).flip }
+        assertEquals(flips, listOf(90.0f, 180.0f, 180.0f, 180.0f, 180.0f))
     }
 
     fun `body and head yaw are interpolated from the body yaw, not the entity yaw`() {

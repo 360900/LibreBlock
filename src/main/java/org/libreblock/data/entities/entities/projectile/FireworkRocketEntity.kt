@@ -29,6 +29,7 @@ import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.particle.types.FireworkParticles
+import org.libreblock.physics.parts.elytra.ElytraPhysics.applyFireworkBoost
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class FireworkRocketEntity(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Projectile(session, entityType, data, position, rotation) {
@@ -60,11 +61,7 @@ class FireworkRocketEntity(session: PlaySession, entityType: EntityType, data: E
                 resolved = true
             }
             attached?.let {
-                if (it.isFlyingWithElytra) {
-                    val look = it.physics.rotation.front.let { front -> Vec3d(front.x.toDouble(), front.y.toDouble(), front.z.toDouble()) }
-                    val current = it.physics.velocity
-                    current += look * 0.1 + (look * 1.5 - Vec3d(current.x, current.y, current.z)) * 0.5
-                }
+                if (it.isFlyingWithElytra) it.physics.applyFireworkBoost()
                 physics.forceTeleport(it.physics.position)
                 velocity.put(Vec3d(it.physics.velocity.x, it.physics.velocity.y, it.physics.velocity.z))
             }

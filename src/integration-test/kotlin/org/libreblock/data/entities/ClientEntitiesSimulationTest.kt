@@ -505,6 +505,16 @@ class ClientEntitiesSimulationTest {
         assertEquals(audio.played.map { it.category }.toSet(), setOf(SoundCategories.WEATHER))
     }
 
+    fun `base tick clears the burning time`() {
+        val (session, _) = session()
+        for (id in listOf("area_effect_cloud", "lightning_bolt", "evoker_fangs", "ominous_item_spawner")) {
+            val entity = spawn<Entity>(session, id)
+            entity.burningTime = 100
+            entity.tick()
+            assertEquals(entity.burningTime, 0, id)
+        }
+    }
+
     fun `marker armor stand ticks every tick`() {
         val (session, _) = session()
         val stand = spawn<ArmorStand>(session, "armor_stand")

@@ -29,6 +29,7 @@ class OminousItemSpawner(session: PlaySession, entityType: EntityType, data: Ent
     override val acceptsPassengers: Boolean get() = false
     /** Ominous item spawner client tick (entity/client-entities 49d). */
     override fun tick() {
+        baseTickFire()
         super.tick()
         if (session.world.time.age % 5L != 0L) return
         val position = physics.position

@@ -21,6 +21,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class SpawnerMinecart(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractMinecart(session, entityType, data, position, rotation) {
+    // No spawner tick: it only emits particles, counts down and spins while a display mob exists, and the client never gets spawn data for a cart to build one.
     var minSpawnDelay = 200
     var spawnDelay = 20
 

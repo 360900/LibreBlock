@@ -30,6 +30,7 @@ class LightningBolt(session: PlaySession, entityType: EntityType, data: EntityDa
     override fun rendersAt(distance2: Double, viewScale: Double) = visible(distance2, viewScale)
 
     override fun tick() {
+        baseTickFire()
         super.tick()
         val world = session.world
         val set = flashes.tick(isSilent) { thunder, impact ->
