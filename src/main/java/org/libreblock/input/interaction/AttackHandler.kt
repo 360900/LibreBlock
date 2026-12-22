@@ -24,6 +24,7 @@ import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.projectile.Projectile
+import org.libreblock.data.entities.entities.projectile.ProjectileMotion
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.behavior.PerItemPredictions
@@ -162,9 +163,7 @@ class AttackHandler(
         return when {
             entity is PlayerEntity -> entity !== player
             path.endsWith("boat") || path.endsWith("raft") || path.endsWith("minecart") || identifier == SHULKER_BULLET -> true
-            identifier == END_CRYSTAL -> true
-            identifier == CUSHION -> player.gamemode.canBuild
-            identifier in ATTACHED -> true
+            identifier == END_CRYSTAL || identifier in ATTACHED -> ProjectileMotion.hurts(entity, player, ProjectileMotion.source(session, PLAYER_ATTACK, player, player))
             else -> false
         }
     }
@@ -183,7 +182,7 @@ class AttackHandler(
         const val MISS_TIME = 10
         private val SHULKER_BULLET = minecraft("shulker_bullet")
         private val END_CRYSTAL = minecraft("end_crystal")
-        private val CUSHION = minecraft("cushion")
+        private val PLAYER_ATTACK = minecraft("player_attack")
         private val MACE = minecraft("mace")
         private val UNATTACKABLE = setOf("item", "experience_orb", "falling_block", "eye_of_ender", "firework_rocket").map { minecraft(it) }.toSet()
         private val ARROWS = setOf("arrow", "spectral_arrow", "trident").map { minecraft(it) }.toSet()

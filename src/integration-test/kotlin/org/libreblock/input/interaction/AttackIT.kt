@@ -21,10 +21,14 @@ import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.StatusEffectInstance
+import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.ExperienceOrb
 import org.libreblock.data.entities.entities.WindCharge
 import org.libreblock.data.entities.entities.boss.enderdragon.EndCrystal
+import org.libreblock.data.entities.entities.decoration.ItemFrame
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.projectile.Arrow
@@ -33,7 +37,10 @@ import org.libreblock.data.entities.entities.swing.SwingTypes
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.effects.mining.MiningEffect
 import org.libreblock.data.registries.effects.other.OtherEffect
+import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
+import org.libreblock.data.registries.entities.FireImmunity
+import org.libreblock.data.registries.entities.damage.DamageType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.registries.shapes.aabb.AABB
@@ -62,6 +69,7 @@ import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
 import org.libreblock.tags.TagManager
 import org.libreblock.test.testEntryGamemode
+import org.libreblock.util.KUtil.startInit
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
@@ -167,6 +175,47 @@ class AttackIT {
         session.camera.interactions.attack.localAttack(crystal)
         assertEquals(crystal.physics.velocity.y, 0.1)
         assertEquals(crystal.physics.velocity.z, 0.5)
+    }
+
+    private fun fireAttacks(session: PlaySession, vararg extra: String) {
+        val type = DamageType(minecraft("player_attack"), 0.1, "player", "when_caused_by_living_non_player")
+        session.registries.damageType.add(5000, type)
+        val tags = listOf("is_fire", *extra).associate { minecraft(it) to Tag<RegistryItem>(setOf(type)) }
+        session.tags = TagManager(mapOf(minecraft("damage_type") to TagList(tags)))
+    }
+
+    private fun <T : Entity> PlaySession.build(factory: EntityFactory<T>, immunity: FireImmunity): T {
+        val type = registries.entityType[factory]!!.copy(fireImmunity = immunity)
+        return factory.build(this, type, EntityData(this), Vec3d(1.0, 64.0, 2.0), EntityRotation.EMPTY)!!.apply { startInit() }
+    }
+
+    fun `invulnerable end crystal refuses attacks`() {
+        for (bypass in listOf(false, true)) {
+            val player = create(floor = true)
+            val session = player.session
+            val crystal = session.build(EndCrystal, FireImmunity.IMMUNE)
+            if (bypass) fireAttacks(session, "bypasses_invulnerability") else fireAttacks(session)
+            knockback(player)
+            player.physics.velocity.x = 1.0
+            player.attackCounter = 7
+            session.camera.interactions.attack.localAttack(crystal)
+            assertEquals(player.attackCounter, 0)
+            assertEquals(crystal.physics.velocity.y, if (bypass) 0.1 else 0.0)
+            assertEquals(player.physics.velocity.x, if (bypass) 0.6 else 1.0)
+        }
+    }
+
+    fun `refused block attached target resets the attack counter`() {
+        val player = create(floor = true)
+        val session = player.session
+        fun attack(immunity: FireImmunity): Int {
+            player.attackCounter = 7
+            session.camera.interactions.attack.localAttack(session.build(ItemFrame, immunity))
+            return player.attackCounter
+        }
+        fireAttacks(session)
+        assertEquals(attack(FireImmunity.VULNERABLE), 7)
+        assertEquals(attack(FireImmunity.IMMUNE), 0)
     }
 
     fun `non projectile in redirectable tag is not pickable`() {
