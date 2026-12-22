@@ -21,7 +21,6 @@ import javafx.application.Platform
 import javafx.scene.input.Clipboard
 import javafx.scene.input.DataFormat
 import java.io.File
-import java.net.URL
 
 class JavaFXSystemAPI : DesktopAPI() {
     private var clipboard: Clipboard? = null
@@ -30,9 +29,9 @@ class JavaFXSystemAPI : DesktopAPI() {
         Platform.runLater { clipboard = Clipboard.getSystemClipboard() }
     }
 
-    override fun openURL(url: URL) {
+    override fun openURL(url: String) {
         try {
-            JavaFXUtil.HOST_SERVICES.showDocument(url.toString())
+            JavaFXUtil.HOST_SERVICES.showDocument(url)
         } catch (exception: Throwable) {
             exception.printStackTrace()
         }

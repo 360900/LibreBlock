@@ -27,7 +27,6 @@ import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 import org.libreblock.util.KUtil.toResourceLocation
 import org.libreblock.util.json.Jackson
 import org.libreblock.util.nbt.ItemNbt
-import org.libreblock.util.nbt.Snbt
 
 /** Reads a component patch in data form (protocol/item-components) into network values; unsupported types fail. */
 object ComponentDataFormReader {
@@ -84,7 +83,7 @@ object ComponentDataFormReader {
     private fun enumValue(value: Any?, names: List<String>, reader: DefaultComponentReader) = names.indexOf(reader.enumName(DataFormCodec.string(value))).also { require(it >= 0) { "Unknown value $value" } }
 
     fun nbtCompound(value: Any?): Map<String, Any?> {
-        val compound = if (value is String) Snbt.read(value) as? Map<*, *> ?: throw IllegalArgumentException("SNBT is not a compound") else compound(value, "NBT compound")
+        val compound = if (value is String) ItemNbt.snbtCompound(value) else compound(value, "NBT compound")
         val normalized = ItemNbt.normalize(compound) as? Map<*, *> ?: throw IllegalArgumentException("NBT is not a compound")
         return normalized.entries.associateTo(LinkedHashMap()) { it.key.toString() to it.value }
     }
@@ -139,7 +138,7 @@ object ComponentDataFormReader {
         val out = linkedMapOf<String, Any?>()
         map["blocks"]?.let { out["blocks"] = idSet(it, reader, "block") }
         map["state"]?.let { state -> out["state"] = compound(state, "block state predicate").map { (key, child) -> stateProperty(DataFormCodec.string(key), child) } }
-        map["nbt"]?.let { out["nbt"] = nbtCompound(it) }
+        map["nbt"]?.let { out["nbt"] = nbtCompound(if (it is String) ItemNbt.predicateCompound(it) else it) }
         map["components"]?.let { components -> out["components"] = compound(components, "block predicate components").map { (key, child) -> exactComponent(key, child, reader) } }
         map["predicates"]?.let { predicates ->
             val entries = compound(predicates, "block predicate predicates")

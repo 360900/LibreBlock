@@ -89,7 +89,6 @@ import org.testng.annotations.Test
 import java.io.File
 import java.lang.reflect.Proxy
 import java.net.URI
-import java.net.URL
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -330,7 +329,7 @@ class DialogFlowTest {
         val previous = SystemUtil.api
         val clipboard = mutableListOf<String>()
         SystemUtil.api = object : SystemAPI {
-            override fun openURL(url: URL) = Unit
+            override fun openURL(url: String) = Unit
             override fun openFile(file: File) = Unit
             override fun getClipboard(): String? = null
             override fun setClipboard(data: String) { clipboard += data }

@@ -14,11 +14,10 @@
 package org.libreblock.util.system
 
 import java.io.File
-import java.net.URL
 
 interface SystemAPI {
 
-    fun openURL(url: URL)
+    fun openURL(url: String)
     fun openFile(file: File)
 
     // TODO: mime support

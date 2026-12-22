@@ -15,7 +15,6 @@ package org.libreblock.data.text
 
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.enums.BitEnumSet
-import de.bixilon.kutil.url.URLUtil.toURL
 import org.libreblock.data.text.events.click.ClickEvent
 import org.libreblock.data.text.events.click.OpenFileClickEvent
 import org.libreblock.data.text.events.click.OpenURLClickEvent
@@ -77,7 +76,7 @@ object LegacyComponentReader {
             if (protocol.restricted && restricted) {
                 break
             }
-            return if (protocol == URLProtocols.FILE) OpenFileClickEvent(File(link.removePrefix(protocol.prefix))) else OpenURLClickEvent(link.toURL())
+            return if (protocol == URLProtocols.FILE) OpenFileClickEvent(File(link.removePrefix(protocol.prefix))) else OpenURLClickEvent(link)
         }
         return null
     }

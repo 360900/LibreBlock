@@ -14,7 +14,6 @@
 package org.libreblock.data.text
 
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
-import de.bixilon.kutil.url.URLUtil.toURL
 import de.bixilon.kutil.uuid.UUIDUtil.toUUID
 import org.libreblock.data.language.lang.LanguageFile
 import org.libreblock.data.registries.identified.Namespaces
@@ -30,6 +29,7 @@ import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBColor.Companion.rgb
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.opentest4j.AssertionFailedError
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
@@ -84,7 +84,7 @@ internal class ChatComponentTest {
     fun url1() {
         val expected = BaseComponent(
             TextComponent("Test").color(ChatColors.RED),
-            TextComponent("https://bixilon.de").color(ChatColors.GREEN).clickEvent(OpenURLClickEvent("https://bixilon.de".toURL())),
+            TextComponent("https://bixilon.de").color(ChatColors.GREEN).clickEvent(OpenURLClickEvent("https://bixilon.de")),
         )
         val actual = "§cTest§ahttps://bixilon.de".chat()
         assertEquals(expected, actual)
@@ -104,7 +104,7 @@ internal class ChatComponentTest {
     fun url3() {
         val expected = BaseComponent(
             TextComponent("Hi, please take care of: "),
-            TextComponent("https://bixilon.de/technoblade").clickEvent(OpenURLClickEvent("https://bixilon.de/technoblade".toURL())),
+            TextComponent("https://bixilon.de/technoblade").clickEvent(OpenURLClickEvent("https://bixilon.de/technoblade")),
         )
         val actual = ChatComponent.of("Hi, please take care of: https://bixilon.de/technoblade")
         assertEquals(expected, actual)
@@ -229,6 +229,7 @@ internal class ChatComponentTest {
             mapOf("action" to "run_command", "command" to "/say hi"),
             mapOf("action" to "suggest_command", "command" to "/help"),
             mapOf("action" to "open_url", "url" to "https://example.org"),
+            mapOf("action" to "open_url", "url" to "HTTPS://a.test:port/"),
             mapOf("action" to "copy_to_clipboard", "value" to "abc"),
             mapOf("action" to "change_page", "page" to 3),
             mapOf("action" to "custom", "id" to "minecraft:test", "payload" to "p"),
@@ -465,4 +466,12 @@ internal class ChatComponentTest {
     }
 
     private fun assert(message: String, expected: Any?, actual: Any?): Nothing = throw AssertionFailedError("$message: expected=$expected, actual=$actual", expected, actual)
+
+    @Test
+    fun `restricted links need a web scheme`() {
+        for (url in listOf("https", "http", "", "file:/etc/hosts", "ftp://a.test")) {
+            assertThrows<IllegalArgumentException>(url) { OpenURLClickEvent.build(mapOf("url" to url), restricted = true) }
+        }
+        assertEquals("HTTPS://a.test/x", OpenURLClickEvent.build(mapOf("url" to "HTTPS://a.test/x"), restricted = true).url)
+    }
 }

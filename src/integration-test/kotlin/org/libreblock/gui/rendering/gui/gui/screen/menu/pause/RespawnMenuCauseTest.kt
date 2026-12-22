@@ -34,8 +34,6 @@ import org.libreblock.util.system.SystemUtil
 import org.testng.Assert.assertEquals
 import org.testng.annotations.Test
 import java.io.File
-import java.net.URI
-import java.net.URL
 
 /** The death screen's cause of death shows its hover text and runs only open-URL click events. */
 @Test(groups = ["gui"], singleThreaded = true)
@@ -56,8 +54,8 @@ class RespawnMenuCauseTest {
     }
 
     private class Recorder : SystemAPI {
-        val urls = mutableListOf<URL>()
-        override fun openURL(url: URL) { urls += url }
+        val urls = mutableListOf<String>()
+        override fun openURL(url: String) { urls += url }
         override fun openFile(file: File) = Unit
         override fun getClipboard(): String? = null
         override fun setClipboard(data: String) = Unit
@@ -86,7 +84,7 @@ class RespawnMenuCauseTest {
         screen.context.environment = RenderEnvironment(profiles, SessionAssetsManager(AssetsManagerProperties(PackProperties(0))), null)
         profiles.gui.chat.webLinks = true
         profiles.gui.chat.promptLinks = false
-        val url = URI("https://example.org/death").toURL()
+        val url = "https://example.org/death"
         val previous = SystemUtil.api
         val recorder = Recorder()
         try {

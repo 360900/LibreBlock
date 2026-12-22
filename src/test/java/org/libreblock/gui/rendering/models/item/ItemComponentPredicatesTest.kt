@@ -97,6 +97,7 @@ class ItemComponentPredicatesTest {
         assertTrue(matches("minecraft:custom_data", "\"{l:[1]}\"", customData(mapOf("l" to listOf(3, 2, 1)))))
         assertFalse(matches("minecraft:custom_data", "\"{l:[]}\"", customData(mapOf("l" to listOf(1)))))
         assertTrue(matches("minecraft:custom_data", "\"{}\"", customData(null)))
+        assertTrue(matches("minecraft:custom_data", "\"{a:0x10,b:1_000,}\"", customData(mapOf("a" to 16, "b" to 1000))))
         assertTrue(ItemComponentPredicates.partial(listOf(1, 1), listOf(1, 2)))
         assertTrue(ItemComponentPredicates.partial(Float.NaN, Float.NaN))
         assertFalse(ItemComponentPredicates.partial(-0.0, 0.0))

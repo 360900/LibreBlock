@@ -15,8 +15,6 @@ package org.libreblock.data.text.events.click
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.json.JsonObject
-import de.bixilon.kutil.url.URLUtil.checkWeb
-import de.bixilon.kutil.url.URLUtil.toURL
 import org.libreblock.gui.eros.util.JavaFXUtil.hyperlink
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.URLConfirmationDialog
@@ -25,14 +23,13 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.util.system.SystemUtil
 import javafx.scene.text.Text
-import java.net.URL
 
 class OpenURLClickEvent(
-    val url: URL,
+    val url: String,
 ) : ClickEvent {
 
     override fun applyJavaFX(text: Text) {
-        text.hyperlink(url.toString())
+        text.hyperlink(url)
     }
 
     override fun onClick(guiRenderer: GUIRenderer, position: Vec2f, button: MouseButtons, action: MouseActions) {
@@ -47,24 +44,25 @@ class OpenURLClickEvent(
         }
     }
 
-    override fun serialize(json: Boolean) = mapOf("action" to name, "url" to url.toString())
+    override fun serialize(json: Boolean) = mapOf("action" to name, "url" to url)
 
     override fun hashCode(): Int {
-        return url.toString().hashCode()
+        return url.hashCode()
     }
 
     override fun equals(other: Any?): Boolean {
         if (other !is OpenURLClickEvent) return false
-        return other.url.toString() == url.toString()
+        return other.url == url
     }
 
     companion object : ClickEventFactory<OpenURLClickEvent> {
+        private val WEB_SCHEMES = setOf("http", "https")
         override val name: String = "open_url"
 
         override fun build(json: JsonObject, restricted: Boolean): OpenURLClickEvent {
-            val url = (json["url"] ?: json.data).toString().toURL()
+            val url = (json["url"] ?: json.data).toString()
             if (restricted) {
-                url.checkWeb()
+                require(url.substringBefore(':', "").lowercase() in WEB_SCHEMES) { "URL is not a web address: $url" }
             }
             return OpenURLClickEvent(url)
         }

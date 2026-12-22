@@ -43,7 +43,6 @@ import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
-import java.net.URI
 
 /** The pause screen (spec ui/screens statements 21 to 23); without the menu it only shows "Game Paused". Rebuild class: every return and resize builds its buttons anew (spec ui/gaps A4). */
 class PauseMenu(guiRenderer: GUIRenderer, val showMenu: Boolean = true) : SpecScreen(guiRenderer, if (showMenu) Backgrounds.MENU else Backgrounds.NONE) {
@@ -95,7 +94,7 @@ class PauseMenu(guiRenderer: GUIRenderer, val showMenu: Boolean = true) : SpecSc
     /** Spec ui/lan-host statement 5: read when the menu is built. */
     private val multiplayer get() = context.session?.let { SingleplayerSessions.multiplayer(it) } == true
 
-    private fun link(url: String) = URLConfirmationDialog(guiRenderer, URI(url).toURL(), trusted = true).show()
+    private fun link(url: String) = URLConfirmationDialog(guiRenderer, url, trusted = true).show()
 
     /** The server's custom options, server links or single addition dialog (spec ui/dialogs statement 42). */
     private fun customButton(): DialogButtonElement? {

@@ -94,7 +94,6 @@ import org.libreblock.protocol.packets.c2s.play.entity.EntityActionC2SP
 import org.libreblock.util.Initializable
 import org.libreblock.util.delegate.RenderingDelegate.observeRendering
 import org.libreblock.util.system.SystemUtil
-import java.net.URL
 
 /** Chat display and chat screen (spec ui/hud statements 61 to 66, ui/chat). */
 class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayout<Element>, Initializable, LayoutedElement, Skippable, ObserverOwner, NarratableScreen {
@@ -712,13 +711,13 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
     }
 
     /** Statement 35. */
-    private fun confirmLink(url: URL) {
+    private fun confirmLink(url: String) {
         val back = { guiRenderer.gui.pop() }
         val title = translate("chat.link.confirm")
         val warning = translate("chat.link.warning")
-        ChatConfirmScreen(guiRenderer, title, TextComponent(url.toString()), warning, ChatConfirmScreen.LINK_BUTTON_WIDTH, listOf(
+        ChatConfirmScreen(guiRenderer, title, TextComponent(url), warning, ChatConfirmScreen.LINK_BUTTON_WIDTH, listOf(
             translate("gui.yes") to { SystemUtil.api?.openURL(url); back() },
-            translate("chat.copy") to { SystemUtil.api?.setClipboard(url.toString()); back() },
+            translate("chat.copy") to { SystemUtil.api?.setClipboard(url); back() },
             translate("gui.no") to back,
         )).show()
     }

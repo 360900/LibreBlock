@@ -46,7 +46,7 @@ class DisconnectedScreen(
     private val title = add(TextElement(guiRenderer, titleText, background = null, properties = TextRenderProperties(charSpacing = CharSpacing.VERTICAL)))
     private val reason = add(TextElement(guiRenderer, reasonText, background = null, properties = ConfirmScreen.WRAPPED))
     private val reconnect = retry?.let { button(tr("session.kick.reconnect_button"), Disconnected.BUTTON_WIDTH) { it() } }
-    val report = reportLink?.let { button(tr("gui.report_to_server"), Disconnected.BUTTON_WIDTH) { URLConfirmationDialog(guiRenderer, it.toURL()).show() } }
+    val report = reportLink?.let { button(tr("gui.report_to_server"), Disconnected.BUTTON_WIDTH) { URLConfirmationDialog(guiRenderer, it.toString()).show() } }
     val openReports = reports?.let { button(tr("gui.open_report_dir"), Disconnected.BUTTON_WIDTH) { SystemUtil.api?.openFile(it.toFile()) } }
     val signIn = signIn?.let { button(tr("session.kick.sign_in_again_button"), Disconnected.BUTTON_WIDTH) { it() } }
     val back = button(label, Disconnected.BUTTON_WIDTH) { back() }

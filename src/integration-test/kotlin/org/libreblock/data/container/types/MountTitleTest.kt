@@ -42,7 +42,6 @@ import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
-import java.net.URI
 import java.util.UUID
 
 /** The mount screen title test vectors of spec other/gaps-10, Part 5. */
@@ -74,7 +73,7 @@ class MountTitleTest {
         val donkey = Donkey(s, s.type("donkey"), EntityData(s), Vec3d.EMPTY, EntityRotation.EMPTY).named(TextComponent("Bob"))
         assertEquals(MountMenu.title(s, donkey).message, "Bob")
 
-        val click = OpenURLClickEvent(URI("https://example.org").toURL())
+        val click = OpenURLClickEvent("https://example.org")
         val name = TextComponent("Lu", clickEvent = click).apply { bold() }
         val llama = Llama(s, s.type("llama"), EntityData(s), Vec3d.EMPTY, EntityRotation.EMPTY).named(name)
         val title = MountMenu.title(s, llama).texts().single()

@@ -15,7 +15,6 @@ package org.libreblock.gui.eros.util
 
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
-import de.bixilon.kutil.url.URLUtil.toURL
 import org.libreblock.assets.IntegratedAssets
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -88,8 +87,7 @@ object JavaFXUtil {
         }
 
     fun Text.hyperlink(link: String) {
-        val url = link.toURL()
-        this.setOnMouseClicked { DefaultThreadPool += { SystemUtil.api?.openURL(url) } }
+        this.setOnMouseClicked { DefaultThreadPool += { SystemUtil.api?.openURL(link) } }
         this.accessibleRole = AccessibleRole.HYPERLINK
         this.styleClass.setAll("hyperlink")
         this.clickable()

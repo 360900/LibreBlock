@@ -447,6 +447,43 @@ class ItemComponentsSpecTest {
         assertEquals(listOf(1, "a"), Snbt.read("[1,\"a\"]"))
     }
 
+    @Test
+    fun `custom data strings follow the snbt grammar`() {
+        fun wire(text: String) = ItemComponentCodecs["minecraft:custom_data"].read(InByteBuffer(OutByteBuffer().also { ItemNbt.write(it, text) }.toArray()))
+        fun predicate(text: String) = DataFormCodec.partialPredicate("minecraft:custom_data", text, null)
+        val vectors = listOf(
+            "{a:1,}" to mapOf("a" to 1),
+            "{a:[1,2,],}" to mapOf("a" to listOf(1, 2)),
+            "{a:0x10}" to mapOf("a" to 16),
+            "{a:1_000}" to mapOf("a" to 1000),
+            "{a:\"\\u0041\\s\\U00000042\\N{LATIN SMALL LETTER A}\"}" to mapOf("a" to "A Ba"),
+            "{a:nan,b:Infinity}" to mapOf("a" to "nan", "b" to "Infinity"),
+            "{a:-0.0}" to mapOf("a" to 0.0),
+        )
+        for ((text, value) in vectors) {
+            assertEquals(value, wire(text), text)
+            assertEquals(value, ComponentDataFormReader.nbtCompound(text), text)
+            assertEquals(Snbt.write(value), predicate(text), text)
+        }
+        for (text in listOf("{a:3000000000}", "{a:01}", "{a:\"\\q\"}", "{a:1}x", "[1]")) {
+            assertThrows(IllegalArgumentException::class.java, { wire(text) }, text)
+            assertThrows(IllegalArgumentException::class.java, { ComponentDataFormReader.nbtCompound(text) }, text)
+            assertThrows(IllegalArgumentException::class.java, { predicate(text) }, text)
+        }
+        assertThrows(IllegalArgumentException::class.java) { wire("{\"\":\"a\"}") }
+    }
+
+    @Test
+    fun `predicate nbt without a readable text is encoded again unchanged`() {
+        for (value in listOf(mapOf("" to 5), mapOf("a" to Double.NaN, "b" to Float.NEGATIVE_INFINITY))) {
+            val text = DataFormCodec.partialPredicate("minecraft:custom_data", value, null)
+            assertEquals(Snbt.write(value), text)
+            assertEquals(text, DataFormCodec.partialPredicate("minecraft:custom_data", text, null))
+            val blocks = mapOf("minecraft:can_break" to mapOf("nbt" to value))
+            assertEquals(DataFormCodec.patch(blocks), DataFormCodec.patch(DataFormCodec.patch(blocks)))
+        }
+    }
+
     private fun rewrite(id: String, hex: String): ByteArray {
         val codec = ItemComponentCodecs[id]
         return OutByteBuffer().also { codec.write(it, codec.read(InByteBuffer(bytes(hex)))) }.toArray()

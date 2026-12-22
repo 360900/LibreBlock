@@ -13,6 +13,8 @@
 
 package org.libreblock.util.nbt
 
+import org.libreblock.commands.arguments.CommandSyntaxError
+import org.libreblock.commands.arguments.SnbtGrammar
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.util.nbt.tag.NBTTagTypes
@@ -83,11 +85,34 @@ object ItemNbt {
         return value.entries.associate { it.key.toString() to (it.value ?: throw IllegalArgumentException("Null NBT")) }
     }
 
+    /** The compound of SNBT [text], read with the command grammar. */
+    fun snbtCompound(text: String): Map<*, *> {
+        val value = try {
+            SnbtGrammar.parseFull(text)
+        } catch (error: CommandSyntaxError) {
+            throw IllegalArgumentException("Invalid SNBT: ${error.message}", error)
+        }
+        return value as? Map<*, *> ?: throw IllegalArgumentException("SNBT is not a compound")
+    }
+
+    /**
+     * The compound of predicate SNBT [text]. A decoded predicate is kept as the text [Snbt.write] gives and read again to be written or hashed, so
+     * such text reads back exactly, even where the grammar has no form for it (empty keys, not-a-number, infinities).
+     */
+    fun predicateCompound(text: String): Map<*, *> {
+        val written = try {
+            Snbt.read(text) as? Map<*, *>
+        } catch (_: RuntimeException) {
+            null
+        }
+        return written?.takeIf { Snbt.write(it) == text } ?: snbtCompound(text)
+    }
+
     /** Reads a String tag holding compound SNBT, or a compound tag. */
     fun readCompoundOrSnbt(buffer: InByteBuffer): Map<String, Any> {
         val value = read(buffer)
         return when (value) {
-            is String -> normalize(Snbt.read(value)) as? Map<String, Any> ?: throw IllegalArgumentException("SNBT is not a compound")
+            is String -> normalize(snbtCompound(value)) as Map<String, Any>
             is Map<*, *> -> value.entries.associate { it.key.toString() to (it.value ?: throw IllegalArgumentException("Null NBT")) }
             else -> throw IllegalArgumentException("Expected a compound or SNBT string")
         }

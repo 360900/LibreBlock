@@ -32,7 +32,6 @@ import org.libreblock.singleplayer.WorldRecreation
 import org.libreblock.singleplayer.WorldStore
 import org.libreblock.singleplayer.WorldSummary
 import java.io.IOException
-import java.net.URI
 import java.time.LocalDateTime
 import java.util.concurrent.CompletableFuture
 
@@ -355,7 +354,7 @@ class WorldFlows private constructor(
 
     /** The aborted screen; Report Bug opens LibreBlock's issue tracker (Open question 4) and returns here. */
     private fun aborted() = ConfirmScreen(gui, tr("upgradeWorld.aborted.title"), tr("upgradeWorld.aborted.message"), tr("gui.back"), tr("upgradeWorld.aborted.reportBug"), onEscape = { host.back(true) }) { back ->
-        if (back) host.back(true) else URLConfirmationDialog(gui, URI(BUG_TRACKER).toURL(), trusted = true).show()
+        if (back) host.back(true) else URLConfirmationDialog(gui, BUG_TRACKER, trusted = true).show()
     }
 
     private fun ended(screen: StartingWorldScreen, next: LayoutedElement?) {
@@ -380,7 +379,7 @@ class WorldFlows private constructor(
     private fun recovery(summary: WorldSummary, world: SingleplayerWorld, lock: WorldStore.Access) {
         val save = store.saveFolder(world)
         lateinit var screen: RecoveryScreen
-        screen = RecoveryScreen(gui, save, summary.folder, report = { URLConfirmationDialog(gui, URI(BUG_TRACKER).toURL(), trusted = true).show() }, onRestore = { restore(summary, world, lock) }, onBack = { cancel(lock) })
+        screen = RecoveryScreen(gui, save, summary.folder, report = { URLConfirmationDialog(gui, BUG_TRACKER, trusted = true).show() }, onRestore = { restore(summary, world, lock) }, onBack = { cancel(lock) })
         host.show(screen)
     }
 

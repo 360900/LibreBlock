@@ -38,8 +38,6 @@ import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.io.File
-import java.net.URI
-import java.net.URL
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -49,7 +47,7 @@ class ClickEventScreenTest {
 
     private class Recorder : SystemAPI {
         val calls = mutableListOf<String>()
-        override fun openURL(url: URL) { calls += "url $url" }
+        override fun openURL(url: String) { calls += "url $url" }
         override fun openFile(file: File) { calls += "file ${file.path}" }
         override fun getClipboard(): String? = null
         override fun setClipboard(data: String) { calls += "clipboard $data" }
@@ -92,7 +90,7 @@ class ClickEventScreenTest {
 
     fun `open_url follows the web links and prompt on links options`() = run { context, gui, recorder ->
         val chat = gui.environment.profiles.gui.chat
-        val url = URI("https://example.org/x").toURL()
+        val url = "https://a.test:port/x"
         val before = top(gui)
 
         chat.webLinks = false

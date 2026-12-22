@@ -374,7 +374,7 @@ object DataFormCodec {
                     }
                 }
             })
-            "custom_data" -> Snbt.write(ItemNbt.normalize(if (value is String) Snbt.read(value) as? Map<*, *> ?: throw IllegalArgumentException("custom_data SNBT is not a compound") else map(value))!!)
+            "custom_data" -> Snbt.write(ItemNbt.normalize(if (value is String) ItemNbt.predicateCompound(value) else map(value))!!)
             "container", "bundle_contents" -> fields(value, "items" to { raw -> collection(raw) { itemPredicate(it, registries, registryAccess, check, aliases) } })
             "firework_explosion" -> explosion(value, aliases)
             "fireworks" -> fields(value, "explosions" to { collection(it) { explosion(it, aliases) } }, "flight_duration" to ::intRange)

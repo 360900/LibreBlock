@@ -28,7 +28,7 @@ import org.libreblock.protocol.protocol.buffers.codec.ItemComponentCodecs
 import org.libreblock.protocol.protocol.buffers.codec.TextDataForm
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 import org.libreblock.tags.TagManager
-import org.libreblock.util.nbt.Snbt
+import org.libreblock.util.nbt.ItemNbt
 import java.util.*
 
 /** The `minecraft:component` condition's data component predicates (spec other/gaps-8 statements 25 to 29). */
@@ -63,10 +63,10 @@ object ItemComponentPredicates {
     /** `minecraft:custom_data` takes the SNBT text of a compound, or a compound. */
     private fun customData(value: Any?): Map<*, *> = when (value) {
         is String -> try {
-            Snbt.read(value) as? Map<*, *>
+            ItemNbt.snbtCompound(value)
         } catch (error: Exception) {
             throw ItemDefinitionParseException("Invalid custom_data predicate: ${error.message}")
-        } ?: throw ItemDefinitionParseException("custom_data predicate is not a compound: $value")
+        }
 
         is Map<*, *> -> value
         else -> throw ItemDefinitionParseException("Invalid custom_data predicate: $value")

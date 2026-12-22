@@ -26,7 +26,6 @@ import org.libreblock.gui.rendering.gui.gui.EscapeHandler
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.URLConfirmationDialog
 import org.libreblock.util.system.SystemUtil
-import java.net.URI
 
 /** Asks once before the singleplayer server is downloaded; accepting stores the consent and continues, Cancel and Escape run [onCancel]. */
 class ServerDownloadScreen(
@@ -50,12 +49,11 @@ class ServerDownloadScreen(
     }
 
     private fun openEula() {
-        val url = URI(EULA).toURL()
         if (!guiRenderer.environment.profiles.gui.confirmation.openURL) {
-            SystemUtil.api?.openURL(url)
+            SystemUtil.api?.openURL(EULA)
             return
         }
-        URLConfirmationDialog(guiRenderer, url).show()
+        URLConfirmationDialog(guiRenderer, EULA).show()
     }
 
     /** Leaves only once the next screen is shown: the screen below reloads when it becomes current. */

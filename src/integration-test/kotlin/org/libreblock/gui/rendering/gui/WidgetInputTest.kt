@@ -62,7 +62,6 @@ import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.io.File
-import java.net.URL
 
 /** Mouse scaling, cursor requests, edit box shortcuts, limits, blink and drawing, and cycle button steps. */
 @Test(groups = ["font", "gui"])
@@ -210,7 +209,7 @@ class WidgetInputTest {
         val previous = SystemUtil.api
         val clipboard = object : SystemAPI {
             var text = "a\uD800b😀"
-            override fun openURL(url: URL) = Unit
+            override fun openURL(url: String) = Unit
             override fun openFile(file: File) = Unit
             override fun getClipboard() = text
             override fun setClipboard(data: String) {

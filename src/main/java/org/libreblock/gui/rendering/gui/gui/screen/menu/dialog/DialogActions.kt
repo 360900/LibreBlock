@@ -100,7 +100,7 @@ object DialogActions {
 
     private fun openURL(screen: DialogScreen, uri: URI, target: Target) {
         val guiRenderer = screen.guiRenderer
-        val url = uri.toURL()
+        val url = uri.toString()
         val chat = guiRenderer.environment.profiles.gui.chat
         when (ChatLayout.link(chat.webLinks, chat.promptLinks)) {
             ChatLayout.LinkActions.NOTHING -> return

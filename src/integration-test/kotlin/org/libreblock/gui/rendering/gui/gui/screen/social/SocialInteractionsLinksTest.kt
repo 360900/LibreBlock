@@ -48,15 +48,14 @@ import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.io.File
-import java.net.URL
 import java.util.UUID
 
 @Test(groups = ["gui"])
 class SocialInteractionsLinksTest {
 
     private class Recorder : SystemAPI {
-        val urls = mutableListOf<URL>()
-        override fun openURL(url: URL) { urls += url }
+        val urls = mutableListOf<String>()
+        override fun openURL(url: String) { urls += url }
         override fun openFile(file: File) = Unit
         override fun getClipboard(): String? = null
         override fun setClipboard(data: String) = Unit

@@ -25,7 +25,6 @@ import java.awt.Toolkit
 import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
 import java.io.File
-import java.net.URL
 
 open class DesktopAPI : SystemAPI {
 
@@ -41,7 +40,7 @@ open class DesktopAPI : SystemAPI {
         launch(file.absolutePath, file)
     }
 
-    override fun openURL(url: URL) = launch(url.toString(), url)
+    override fun openURL(url: String) = launch(url, url)
 
     private fun launch(target: String, source: Any) {
         try {

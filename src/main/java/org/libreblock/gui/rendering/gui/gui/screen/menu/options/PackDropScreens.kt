@@ -27,7 +27,6 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.util.system.SystemUtil
-import java.net.URI
 
 /** The alert listing dropped files that are no packs (spec ui/pack-selection statements 32 and 33); Back returns, Escape closes every screen without committing. */
 class PackAlertScreen(guiRenderer: GUIRenderer, val title: ChatComponent, message: ChatComponent) : SpecScreen(guiRenderer), EscapeHandler {
@@ -61,7 +60,7 @@ class SymlinkWarningScreen(guiRenderer: GUIRenderer, kind: String = "pack", priv
     val message = add(TextElement(guiRenderer, tr("symlink_warning.message.$kind", HELP), background = null, properties = ConfirmScreen.WRAPPED))
     override val narrationTitle get() = WidgetNarration.join(title.plain, message.chatComponent.plain)
     val buttons = listOf(
-        button(tr("chat.link.open"), PackScreenSpec.WARNING_BUTTON) { SystemUtil.api?.openURL(URI(HELP).toURL()) },
+        button(tr("chat.link.open"), PackScreenSpec.WARNING_BUTTON) { SystemUtil.api?.openURL(HELP) },
         button(tr("gui.copy_link_to_clipboard"), PackScreenSpec.WARNING_BUTTON) { SystemUtil.api?.setClipboard(HELP) },
         button(tr("gui.back"), PackScreenSpec.WARNING_BUTTON) { onBack() },
     )

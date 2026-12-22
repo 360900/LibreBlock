@@ -95,7 +95,6 @@ import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
-import java.net.URI
 import java.net.UnknownHostException
 import java.nio.file.Files
 
@@ -555,11 +554,11 @@ class MultiplayerScreenTest {
     }
 
     fun `dialog warning, command and link confirmations wrap the message at GUI width minus 50`() = withRendering(environment()) { guiRenderer, context ->
-        val url = URI("https://example.org/" + "segment/".repeat(30)).toURL()
+        val url = "https://example.org/" + "segment/".repeat(30)
         URLConfirmationDialog(guiRenderer, url).show()
         render(context)
         val link = top<URLConfirmationDialog>(guiRenderer)!!
-        assertWrapped(guiRenderer, link, url.toString())
+        assertWrapped(guiRenderer, link, url)
         assertEquals(link.buttons.map { it.size.x }, listOf(100.0f, 100.0f, 100.0f))
         link.close()
 
@@ -698,6 +697,21 @@ class MultiplayerScreenTest {
             assertEquals(sent.size, 1, "removed parent not ticked, connecting=$connecting")
             assertEquals(session.deferred.size, 1)
         }
+    }
+
+    /** The URI grammar takes a port the URL class refuses; such links still open their confirmation. */
+    fun `links with a registry based authority open the confirmation`() = withRendering(environment()) { guiRenderer, _ ->
+        val url = "https://a.test:port/"
+        val session = linksSession(url)
+        val links = DialogScreen(guiRenderer, session.dialogs[DialogRegistry.SERVER_LINKS]!!, session)
+        guiRenderer.gui.push(links)
+        links.buttons.first().submit()
+        assertEquals(top<URLConfirmationDialog>(guiRenderer)!!.url, url)
+        top<URLConfirmationDialog>(guiRenderer)!!.close()
+
+        DisconnectedScreen.open(guiRenderer, TextComponent("Lost"), TextComponent("Reason"), "gui.toMenu".i18n(), reportLink = session.serverLinks.single().uri) {}
+        top<DisconnectedScreen>(guiRenderer)!!.report!!.submit()
+        assertEquals(top<URLConfirmationDialog>(guiRenderer)!!.url, url)
     }
 
     fun `server links warning and link options`() = withRendering(environment()) { guiRenderer, context ->

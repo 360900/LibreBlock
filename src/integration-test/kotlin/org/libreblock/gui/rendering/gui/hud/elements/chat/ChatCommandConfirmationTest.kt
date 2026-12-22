@@ -53,7 +53,6 @@ import org.testng.Assert.assertEquals
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.io.File
-import java.net.URL
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -63,7 +62,7 @@ import kotlin.time.TimeSource
 class ChatCommandConfirmationTest {
     private class Recorder : SystemAPI {
         val calls = mutableListOf<String>()
-        override fun openURL(url: URL) { calls += "url $url" }
+        override fun openURL(url: String) { calls += "url $url" }
         override fun openFile(file: File) { calls += "file ${file.path}" }
         override fun getClipboard(): String? = null
         override fun setClipboard(data: String) { calls += "clipboard $data" }

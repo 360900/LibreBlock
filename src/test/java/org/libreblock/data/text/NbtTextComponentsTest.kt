@@ -64,6 +64,14 @@ class NbtTextComponentsTest {
     }
 
     @Test
+    fun `open url takes every web uri`() {
+        val url = "https://a.test:port/"
+        fun open(url: String) = decode(mapOf("text" to "x", "click_event" to mapOf("action" to "open_url", "url" to url)))
+        assertEquals(mapOf("text" to "x", "click_event" to mapOf("action" to "open_url", "url" to url)), open(url).toNbt())
+        for (refused in listOf("ftp://a.test/", "a.test", "https://a.test/a|b")) assertThrows<Exception>(refused) { open(refused) }
+    }
+
+    @Test
     fun `color decode and re-encode`() {
         assertEquals("#123456", TextComponentDecoder.color("#123456"))
         assertEquals("#00000A", TextComponentDecoder.color("#+a"))

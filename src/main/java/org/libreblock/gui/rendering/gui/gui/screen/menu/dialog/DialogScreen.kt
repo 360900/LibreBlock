@@ -63,6 +63,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.net.URI
 
 /** A server-driven dialog: header with title and warning button, scrollable body, footer buttons (spec ui/dialogs statements 25 to 28). */
 class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: PlaySession? = guiRenderer.context.session) : Screen(guiRenderer), EscapeHandler, NarratableScreen {
@@ -222,7 +223,7 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
 
     private fun click(event: ClickEvent) {
         val action = when (event) {
-            is OpenURLClickEvent -> DialogAction.OpenURL(event.url.toURI())
+            is OpenURLClickEvent -> DialogAction.OpenURL(URI(event.url))
             is SendMessageClickEvent -> DialogAction.RunCommand(event.message)
             is SuggestChatClickEvent -> DialogAction.SuggestCommand(event.message)
             is CopyToClipboardClickEvent -> DialogAction.CopyToClipboard(event.text)

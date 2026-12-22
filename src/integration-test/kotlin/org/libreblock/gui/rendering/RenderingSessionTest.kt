@@ -81,7 +81,6 @@ import org.testng.annotations.Test
 import java.io.File
 import java.lang.ref.WeakReference
 import java.lang.reflect.Proxy
-import java.net.URL
 
 @Test(groups = ["rendering_session"], dependsOnGroups = ["rendering", "atlases", "mesher"])
 class RenderingSessionTest {
@@ -495,7 +494,7 @@ class RenderingSessionTest {
         val api = SystemUtil.api
         val clipboard = mutableListOf<String>()
         SystemUtil.api = object : SystemAPI {
-            override fun openURL(url: URL) = Unit
+            override fun openURL(url: String) = Unit
             override fun openFile(file: File) = Unit
             override fun getClipboard(): String? = clipboard.lastOrNull()
             override fun setClipboard(data: String) {
