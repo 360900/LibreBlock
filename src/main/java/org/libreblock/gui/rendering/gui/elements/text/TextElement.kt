@@ -90,6 +90,16 @@ open class TextElement private constructor(
             forceApply()
         }
 
+    /** Maximum lines drawn, clipping further lines and ending the last kept one with `...` in the root style; 0 draws every line. */
+    var maxLines: Int = 0
+        set(value) {
+            if (field == value) {
+                return
+            }
+            field = value
+            forceApply()
+        }
+
     override var size: Vec2f
         get() {
             refreshFonts()
@@ -189,15 +199,17 @@ open class TextElement private constructor(
 
     private fun layout(shape: Shape, maxSize: MVec2f): ChatComponent {
         val text = shape.text
+        val clamp = maxLines > 0
         val wrap = properties.wordWrap && properties.allowNewLine && maxSize.x < Float.MAX_VALUE
-        if (!wrap && !shape.reorder) return text
+        if (!wrap && !shape.reorder && !clamp) return text
         val width = if (wrap) maxSize.x / properties.scale else Float.MAX_VALUE
         if (wrap) maxSize.x = Float.MAX_VALUE
         val rightToLeft = context.font.language()?.rightToLeft ?: false
+        val lines = if (clamp) TextLayout.clampLines(text, width, maxLines, context.font) else TextLayout.split(text, width, context.font).map { it.text }
         val result = BaseComponent()
-        for ((index, line) in TextLayout.split(text, width, context.font).withIndex()) {
+        for ((index, line) in lines.withIndex()) {
             if (index > 0) result += TextComponent("\n").apply { continuation = true }
-            val pieces = line.text.parts.filterIsInstance<TextComponent>()
+            val pieces = TextVisit.styledPieces(line)
             for (piece in if (shape.reorder) TextLayout.visualOrder(pieces, rightToLeft) else pieces) result += piece
         }
         return result
@@ -219,7 +231,7 @@ open class TextElement private constructor(
         if (empty) {
             layout = shape.text
             info = TextRenderInfo(maxSize.unsafe)
-        } else if (!shape.reorder && shape.properties == properties && size.x <= maxSize.x && size.y <= maxSize.y) {
+        } else if (!shape.reorder && shape.properties == properties && maxLines <= 0 && size.x <= maxSize.x && size.y <= maxSize.y) {
             // the unbounded measure fits, so it is the layout: no line breaks and nothing cut off
             layout = shape.text
             info = shape.info

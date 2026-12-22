@@ -234,6 +234,10 @@ object ContainerTooltips {
     /** The empty-bundle description, wrapped to the 96-pixel preview (tooltip rule 5). */
     fun emptyDescription(session: PlaySession, measure: (ChatComponent) -> Int): List<ChatComponent> = wrapText(session.language.tr("item.minecraft.bundle.empty.description").colored(ChatColors.GRAY), 96, measure)
 
+    /** The height of the bundle preview image: 13 plus the grid (or empty description) plus 8. */
+    fun bundlePreviewHeight(preview: BundlePreview, emptyDescription: List<ChatComponent>): Int =
+        (if (preview.empty) emptyDescription.size * 10 else preview.rows * 24) + 13 + 8
+
     /** Title lines and body lines (tooltip rule 9.1): wrapped at 170 pixels with split-lines on, otherwise unwrapped with a one-line title. */
     fun splitTitle(rawLines: List<ChatComponent>, split: Boolean, measure: (ChatComponent) -> Int): Pair<List<ChatComponent>, List<ChatComponent>> {
         if (rawLines.isEmpty()) return Pair(emptyList(), emptyList())
@@ -342,9 +346,7 @@ object ContainerTooltips {
         val selectedName = if (preview != null && !preview.empty && selectedIndex in 0 until preview.shown && session != null) {
             hoverName(session, preview.contents[selectedIndex])
         } else null
-        val previewHeight = if (preview != null) {
-            (if (preview.empty) emptyDesc.size * 10 else preview.rows * 24) + 13 + 8
-        } else 0
+        val previewHeight = if (preview != null) bundlePreviewHeight(preview, emptyDesc) else 0
         if (preview != null) {
             widths += 96
             heights += previewHeight
@@ -382,7 +384,7 @@ object ContainerTooltips {
         }
     }
 
-    private fun drawBundlePreview(
+    fun drawBundlePreview(
         canvas: ContainerSprites.Canvas,
         session: PlaySession,
         preview: BundlePreview,

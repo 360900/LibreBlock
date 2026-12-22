@@ -38,7 +38,7 @@ open class ConfirmScreen(
     private val onEscape: (() -> Unit)? = null,
     private val onAnswer: (Boolean) -> Unit,
 ) : SpecScreen(guiRenderer, background) {
-    val message = TextElement(guiRenderer, message, background = null, properties = WRAPPED)
+    val message = TextElement(guiRenderer, message, background = null, properties = WRAPPED).apply { maxLines = ScreenSpec.Confirm.MAX_LINES }
     val yesButton = button(yes) { onAnswer(true) }
     val noButton = button(no) { onAnswer(false) }
     private var ticks = 0

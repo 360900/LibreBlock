@@ -68,11 +68,11 @@ class DebugOptionsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED
         )
         val framebuffer = guiRenderer.context.window.size
         val maxScale = HudSpec.scale(framebuffer.x, framebuffer.y, forcedUnicode = guiRenderer.environment.profiles.gui.forceUnicodeFont).scale.coerceAtLeast(1)
-        scaleSlider = SliderElement(guiRenderer, "Debug GUI Scale", -1.0, maxScale.toDouble(), hud.debugScale.toDouble()) { value ->
+        scaleSlider = SliderElement(guiRenderer, "Debug GUI Scale", -1.0, maxScale.toDouble(), hud.debugScale.toDouble(), { value -> scaleText(value.roundToInt()) }) { value ->
             hud.debugScale = value.roundToInt()
-            updateScaleLabel()
         }
-        updateScaleLabel()
+        scaleSlider.discreteStep = { value, forward -> (value.roundToInt() + if (forward) 1 else -1).coerceIn(-1, maxScale).toDouble() }
+        scaleSlider.onRelease = { scaleSlider.value = hud.debugScale.toDouble() }
         this += scaleSlider
         this += list
         this += ButtonElement(guiRenderer, "Done") { guiRenderer.gui.pop() }
@@ -88,14 +88,13 @@ class DebugOptionsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED
         guiRenderer.hud?.drawDebugCharts()
     }
 
-    private fun updateScaleLabel() {
-        val label = when (hud.debugScale) {
+    private fun scaleText(scale: Int): String {
+        val label = when (scale) {
             -1 -> "Unchanged"
             0 -> "Auto"
-            else -> hud.debugScale.toString()
+            else -> scale.toString()
         }
-        scaleSlider.textElement.text = "Debug GUI Scale: $label"
-        scaleSlider.textElement.silentApply()
+        return "Debug GUI Scale: $label"
     }
 
     override fun onOpen() {

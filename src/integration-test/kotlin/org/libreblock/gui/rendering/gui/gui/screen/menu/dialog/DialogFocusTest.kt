@@ -33,6 +33,7 @@ import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
@@ -91,6 +92,72 @@ class DialogFocusTest {
             screen.onKey(key, KeyChangeTypes.PRESS)
             assertTrue(renderer.gui.screens.isEmpty())
         }
+    }
+
+    fun `an item focused by keyboard shows its tooltip below the scrolled widget`() {
+        val session = SessionTestUtil.createSession()
+        val renderer = renderer(session)
+        val dialog = DialogCodec.decode(mapOf(
+            "type" to "minecraft:notice", "title" to "t", "pause" to 0.toByte(), "after_action" to "none",
+            "body" to listOf(
+                mapOf("type" to "minecraft:plain_message", "contents" to (1..20).joinToString("\n") { "line $it" }),
+                mapOf("type" to "minecraft:item", "item" to "minecraft:stone"),
+            ),
+        ), session.registries, session.languageView)
+        val screen = DialogScreen(renderer, dialog, session)
+        screen.forceSilentApply()
+        renderer.widgetInput.setType(InputType.KEYBOARD_TAB)
+        repeat(3) { screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS) }
+        val popper = renderer.popper.shown.single { !it.dead }
+        assertEquals(popper.widget, Rect(205, 191, 16, 16))
+        assertEquals(popper.layoutOffset, Vec2f(208.0f, 211.0f))
+        screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
+        assertTrue(renderer.popper.shown.none { !it.dead })
+    }
+
+    fun `an item hovered by mouse shows its tooltip beside the cursor`() {
+        val session = SessionTestUtil.createSession()
+        val renderer = renderer(session)
+        val dialog = DialogCodec.decode(mapOf(
+            "type" to "minecraft:notice", "title" to "t", "pause" to 0.toByte(), "after_action" to "none",
+            "body" to listOf(mapOf("type" to "minecraft:item", "item" to "minecraft:stone")),
+        ), session.registries, session.languageView)
+        val screen = DialogScreen(renderer, dialog, session)
+        screen.forceSilentApply()
+        renderer.widgetInput.setType(InputType.MOUSE)
+        val mouse = Vec2f(213.0f, 71.0f)
+        screen.onMouseMove(mouse, mouse)
+        val popper = renderer.popper.shown.single { !it.dead }
+        assertNull(popper.widget)
+        assertEquals(popper.layoutOffset, Vec2f(mouse.x + 12.0f, mouse.y - 12.0f))
+    }
+
+    fun `hovering a keyboard focused item hides its old tooltip`() {
+        val session = SessionTestUtil.createSession()
+        val renderer = renderer(session)
+        val dialog = DialogCodec.decode(mapOf(
+            "type" to "minecraft:notice", "title" to "t", "pause" to 0.toByte(), "after_action" to "none",
+            "body" to listOf(
+                mapOf("type" to "minecraft:plain_message", "contents" to (1..20).joinToString("\n") { "line $it" }),
+                mapOf("type" to "minecraft:item", "item" to "minecraft:stone"),
+            ),
+        ), session.registries, session.languageView)
+        val screen = DialogScreen(renderer, dialog, session)
+        screen.forceSilentApply()
+        renderer.widgetInput.setType(InputType.KEYBOARD_TAB)
+        repeat(3) { screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS) }
+        val focused = renderer.popper.shown.single { !it.dead }
+        assertEquals(focused.widget, Rect(205, 191, 16, 16))
+
+        renderer.widgetInput.setType(InputType.MOUSE)
+        val mouse = Vec2f(213.0f, 199.0f)
+        screen.onMouseMove(mouse, mouse)
+        assertTrue(focused.dead)
+        val hovered = renderer.popper.shown.single { !it.dead }
+        assertNull(hovered.widget)
+        assertEquals(hovered.layoutOffset, Vec2f(mouse.x + 12.0f, mouse.y - 12.0f))
+        screen.onMouseMove(Vec2f.EMPTY, Vec2f.EMPTY)
+        assertTrue(renderer.popper.shown.none { !it.dead })
     }
 
     fun `email warning tooltip shows below the box focused by keyboard`() {

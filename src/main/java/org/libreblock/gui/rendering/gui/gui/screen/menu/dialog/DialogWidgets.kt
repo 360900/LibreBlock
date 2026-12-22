@@ -170,7 +170,9 @@ class DialogItemElement(guiRenderer: GUIRenderer, private val stack: ItemStack?,
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
         if (tooltip && stack != null) {
             context.session?.let { hint = ContainerTooltips.buildLines(it, stack).drop(1).joinToString("\n") { line -> line.plain }.ifEmpty { null } }
-            popper = ItemInfoPopper(guiRenderer, absolute, stack).apply { show() }
+            popper?.hide()
+            val widget = if (guiRenderer.widgetInput.inputType.isKeyboard) Popper.widget(this, position, absolute) else null
+            popper = ItemInfoPopper(guiRenderer, absolute, stack, widget = widget).apply { show() }
         }
         return true
     }

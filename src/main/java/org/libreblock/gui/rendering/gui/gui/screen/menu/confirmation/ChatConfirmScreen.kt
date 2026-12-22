@@ -42,7 +42,7 @@ open class ChatConfirmScreen(
 ) : Menu(guiRenderer, guiRenderer.scaledSize.x - MESSAGE_MARGIN, BUTTON_GAP, ROW_GAP) {
 
     val buttons = buttons.map { (text, action) -> ButtonElement(guiRenderer, text) { action() } }
-    private val messageElement = TextElement(guiRenderer, message, background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, charSpacing = CharSpacing(0.0f, 1.0f))).apply { fit() }
+    private val messageElement = TextElement(guiRenderer, message, background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, charSpacing = CharSpacing(0.0f, 1.0f))).apply { maxLines = MAX_LINES; fit() }
 
     /** Title and message joined, then the warning when there is one (ui/narration 48, ui/chat 35). */
     override val narrationTitle = WidgetNarration.join(*listOfNotNull(title, message, warning).map { it.plain }.toTypedArray())

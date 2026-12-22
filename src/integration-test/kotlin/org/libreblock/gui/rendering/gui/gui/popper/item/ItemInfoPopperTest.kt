@@ -14,11 +14,17 @@
 package org.libreblock.gui.rendering.gui.gui.popper.item
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.data.container.menu.ItemRules
+import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
+import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -44,12 +50,38 @@ class ItemInfoPopperTest {
         assertFalse(disabled in text(ItemInfoPopper(gui, Vec2f.EMPTY, stack, wrap = false)))
     }
 
-    fun `a 2 pixel gap follows the title line`() {
+    fun `item tooltip lines are ten pixels high with a two pixel gap after the title`() {
         val session = createSession()
         val gui = GuiRenderTestUtil.create(session)
         val stack = ItemStack(session.registries.item[minecraft("stone")]!!)
-        val one = ItemInfoPopper(gui, Vec2f.EMPTY, stack, listOf(TextComponent("a")), wrap = false).size.y
-        val two = ItemInfoPopper(gui, Vec2f.EMPTY, stack, listOf(TextComponent("a"), TextComponent("b")), wrap = false).size.y
-        assertEquals(two, 2 * one + 2.0f)
+        val one = ItemInfoPopper(gui, Vec2f.EMPTY, stack, listOf(TextComponent("f")), wrap = false)
+        assertEquals(one.size.y, 8.0f)
+        val two = ItemInfoPopper(gui, Vec2f.EMPTY, stack, listOf(TextComponent("f"), TextComponent("b")), wrap = false)
+        assertEquals(two.size.y, 20.0f)
+        val recording = RecordingGuiConsumer()
+        two.forceRender(Vec2f.EMPTY, recording, null)
+        assertEquals(recording.chars.map { it.start.y }.distinct().sorted(), listOf(0.0f, 1.0f, 12.0f, 13.0f))
+    }
+
+    private fun bundle(session: org.libreblock.protocol.network.session.play.PlaySession, contents: List<ItemStack>) =
+        ItemStack(session.registries.item[minecraft("bundle")]!!, components = ItemComponents(added = mapOf(ItemRules.BUNDLE_CONTENTS to contents)))
+
+    fun `a bundle tooltip includes its preview image`() {
+        val session = createSession()
+        val gui = GuiRenderTestUtil.create(session)
+        val stone = ItemStack(object : Item(minecraft("bundle_preview_content")) {}, count = 2)
+        val popper = ItemInfoPopper(gui, Vec2f.EMPTY, bundle(session, listOf(stone)), listOf(TextComponent("f")), wrap = false)
+        assertEquals(popper.size, Vec2f(96.0f, 55.0f))
+        val recording = RecordingGuiConsumer()
+        popper.forceRender(Vec2f.EMPTY, recording, null)
+        assertTrue(recording.quads.any { it.start == Vec2f(4.0f, 16.0f) && it.end == Vec2f(20.0f, 32.0f) }, recording.quads.toString())
+    }
+
+    fun `an empty bundle tooltip reserves the description height`() {
+        val session = createSession()
+        val gui = GuiRenderTestUtil.create(session)
+        val popper = ItemInfoPopper(gui, Vec2f.EMPTY, bundle(session, emptyList()), listOf(TextComponent("f")), wrap = false)
+        val description = ContainerTooltips.emptyDescription(session) { HudCanvas.width(gui, it) }
+        assertEquals(popper.size, Vec2f(96.0f, (10 + description.size * 10 + 21).toFloat()))
     }
 }

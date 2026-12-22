@@ -35,6 +35,7 @@ import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.TextVisit
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.narrator.NarrationCollector
@@ -571,12 +572,32 @@ class MultiplayerScreenTest {
     }
 
     fun `a chat confirmation message holds at most fifteen lines`() = withRendering(environment()) { guiRenderer, context ->
-        val message = (1..20).joinToString("\n") { "line $it" }
-        ChatConfirmScreen(guiRenderer, TextComponent("Title"), TextComponent(message), null, ChatConfirmScreen.LINK_BUTTON_WIDTH, listOf(TextComponent("OK") to {})).show()
+        val message = TextComponent((1..20).joinToString("\n") { "line $it" }).color(RGBColor(0xFF0000))
+        ChatConfirmScreen(guiRenderer, TextComponent("Title"), message, null, ChatConfirmScreen.LINK_BUTTON_WIDTH, listOf(TextComponent("OK") to {})).show()
         render(context)
         val confirm = top<ChatConfirmScreen>(guiRenderer)!!
-        val lines = menuElements(confirm).filterIsInstance<TextElement>().single { it.chatComponent.message == message }.info.lines
+        val element = menuElements(confirm).filterIsInstance<TextElement>().single { it.chatComponent.message == message.message }
+        val lines = element.info.lines
         assertEquals(lines.size, 15)
+        assertSame(element.chatComponent, message)
+        val last = lines.last().text
+        assertTrue(last.message.endsWith("..."), last.message)
+        assertEquals(TextVisit.styledPieces(last).last().color?.rgb, 0xFF0000)
+        assertTrue(confirm.narrationTitle.contains("line 20"))
+    }
+
+    fun `a confirmation message holds at most fifteen lines with a styled ellipsis`() = withRendering(environment()) { guiRenderer, context ->
+        val message = TextComponent((1..20).joinToString("\n") { "line $it" }).color(RGBColor(0xFF0000))
+        val screen = ConfirmScreen(guiRenderer, TextComponent("Title"), message, TextComponent("Yes"), TextComponent("No")) { }
+        guiRenderer.gui.push(screen)
+        render(context)
+        val lines = screen.message.info.lines
+        assertEquals(lines.size, 15)
+        assertSame(screen.message.chatComponent, message)
+        val last = lines.last().text
+        assertTrue(last.message.endsWith("..."), last.message)
+        assertEquals(TextVisit.styledPieces(last).last().color?.rgb, 0xFF0000)
+        assertTrue(screen.narrationTitle.contains("line 20"))
     }
 
     fun `a chat confirmation message rewraps when the GUI changes size`() = withRendering(environment()) { guiRenderer, context ->
