@@ -463,7 +463,7 @@ class RenderingSessionTest {
         }
     }
 
-    fun `F3 and U capture the cull frustum and F3, Shift and U clear it`() {
+    fun `F3 and U capture the cull frustum and F3, Shift and U clear it`() = assertTrue(RenderTestUtil.rendering.runOnRenderThread {
         val context = RenderTestUtil.context
         val input = context.input
         val frustum = context.camera.frustum
@@ -481,10 +481,13 @@ class RenderingSessionTest {
             input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
             frustum.clearCapture()
         }
-    }
+    })
 
-    /** Runs [test] with permission 2, full debug info and [target] under the crosshair, recording the clipboard. */
-    private fun inspect(target: Any, test: (TestNetwork, MutableList<String>) -> Unit) {
+    /**
+     * Runs [test] with permission 2, full debug info and [target] under the crosshair, recording the clipboard.
+     * It runs on the render thread, like the key events of the window: every frame looks for the target again, so a frame in between would replace [target].
+     */
+    private fun inspect(target: Any, test: (TestNetwork, MutableList<String>) -> Unit) = assertTrue(RenderTestUtil.rendering.runOnRenderThread {
         val context = RenderTestUtil.context
         val session = context.session!!
         val network = session.connection as TestNetwork
@@ -513,7 +516,7 @@ class RenderingSessionTest {
             session.camera.target::target.forceSet(DataObserver(previous))
             context.environment.profiles.gui.hud.reducedDebugInfo = reduced
         }
-    }
+    })
 
     private fun f3(code: KeyCodes) {
         val input = RenderTestUtil.context.input
