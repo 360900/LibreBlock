@@ -97,6 +97,7 @@ class ItemFrameRenderer<E : ItemFrame>(
         private var itemDiffuse = false
         private var itemTranslucent = true
         private var itemCulled = false
+        private var itemZOffset = false
         private var itemDisplayMatrix: Mat4f = Mat4f.EMPTY
         private var itemEndCubes: List<EndCubePass> = emptyList()
 
@@ -145,6 +146,7 @@ class ItemFrameRenderer<E : ItemFrame>(
                 itemTranslucent = state == null || ItemFeature.translucent(state)
                 itemEndCubes = emptyList()
                 itemCulled = state != null && ItemFeature.culled(state)
+                itemZOffset = ItemFeature.zOffset(state)
                 if (itemStack != null && state != null) {
                     itemDisplayMatrix = Mat4f()
                     if (!state.empty) {
@@ -217,7 +219,7 @@ class ItemFrameRenderer<E : ItemFrame>(
                 val shader = frameRenderer.renderer.features.block.item
                 val itemLight = if (frameRenderer.isGlow) MapGeometry.FULL_BRIGHT_LIGHT else entityLight
                 shader.use()
-                shader.matrix = contentMatrix.unsafe
+                shader.matrix = if (itemZOffset) ItemFeature.layered(context, contentMatrix.unsafe) else contentMatrix.unsafe
                 shader.light = LightLevel((itemLight ushr 4) and 0xF, (itemLight ushr 20) and 0xF).index
                 shader.diffuse = itemDiffuse
                 shader.lights = CardinalLights.of(frameRenderer.entity.session.world.dimension)
@@ -275,6 +277,7 @@ class ItemFrameRenderer<E : ItemFrame>(
             unloadItemMesh()
             frameMeshMapVariant = null
             itemMeshKey = null
+            itemZOffset = false
             itemEndCubes = emptyList()
         }
     }

@@ -30,6 +30,7 @@ import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.light.CardinalLights
 import org.libreblock.gui.rendering.system.base.RenderingCapabilities
+import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.MeshStates
 import kotlin.time.Duration
@@ -64,6 +65,8 @@ open class BlockFeature(
     /** When set, drawn with the moving block pipeline of its state, such as a falling block. */
     var moving = false
 
+    private val culled get() = state?.let(BlockStateForms::culled) == true
+
     private val model get() = state?.let { it.block.model ?: it.model }
     private val translucent get() = !moving || model?.translucent == true
 
@@ -71,7 +74,11 @@ open class BlockFeature(
     override val run get() = if (translucent) 1 else 0
 
     /** The pipeline of the main draw, which the outline pass follows in face culling. */
-    val settings get() = if (moving) BlockEntityRenderLogic.pistonSettings(model) else layer.settings
+    val settings get() = when {
+        moving -> BlockEntityRenderLogic.pistonSettings(model)
+        culled -> layer.settings.copy(faceCulling = true)
+        else -> layer.settings
+    }
 
     private var christmas = false
 
@@ -143,7 +150,7 @@ open class BlockFeature(
         if (state == null) return
         val cube = BlockStateForms.endCube(state) ?: return
         val system = BlockEntityRenderSystem.of(renderer.renderer.context).apply { load() }
-        EndCubeRenderer.draw(system, system.endCube, (matrix * cube).unsafe, state.block.identifier.path == "end_gateway")
+        EndCubeRenderer.draw(system, system.endCube, (matrix * cube).unsafe, state.block.identifier.path == "end_gateway", RenderSettings.DEFAULT.copy(faceCulling = settings.faceCulling))
     }
 
     override fun drawOutline(shader: OutlineBlockShader) {

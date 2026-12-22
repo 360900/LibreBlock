@@ -78,12 +78,14 @@ class BannerLightingTest {
             (pass.javaClass.getDeclaredField("instance").apply { isAccessible = true }.get(pass) as SkeletalInstance).load()
         }
         val settings = ArrayList<RenderSettings>()
+        val cutouts = ArrayList<Float>()
         val system = context.system as DummyRenderSystem
-        system.onDraw = { settings += system.settings }
+        system.onDraw = { settings += system.settings; cutouts += shader.cutout }
         renderer.draw()
         val pattern = DefaultSettings.TRANSLUCENT.copy(depthMask = false)
         assertEquals(settings.map { it.blending }, listOf(false, false, true, true))
-        assertEquals(settings.map { it.faceCulling }, listOf(false, false, true, true))
+        assertEquals(settings.map { it.faceCulling }, listOf(true, true, true, true))
+        assertEquals(cutouts, listOf(0.0f, 0.0f, 0.0f, 0.0f))
         assertEquals(settings.takeLast(2), listOf(pattern, pattern))
         assertEquals(native.booleans["uPerFaceLight"], false)
         assertEquals(shader.perFaceLight, false)
@@ -111,6 +113,6 @@ class BannerLightingTest {
         val system = context.system as DummyRenderSystem
         system.onDraw = { settings += system.settings }
         renderer.draw()
-        assertEquals(settings.map { it.faceCulling }, listOf(false, false, true, true))
+        assertEquals(settings.map { it.faceCulling }, listOf(true, true, true, true))
     }
 }

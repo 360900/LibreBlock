@@ -62,6 +62,18 @@ object BlockStateForms {
     /** Mob skull and head forms use entity cutout with Z offset; player head forms are translucent without it. */
     fun zOffset(state: BlockState) = skull(state) && !state.block.identifier.path.startsWith("player_")
 
+    /** The face culling of the state's special form, or null for states without one. */
+    fun culled(state: BlockState): Boolean? {
+        form(state)?.let { return it.model.culled }
+        val identifier = state.block.identifier
+        if (identifier.namespace != Namespaces.MINECRAFT) return null
+        return when (identifier.path) {
+            "end_portal" -> true
+            "end_gateway" -> false
+            else -> null
+        }
+    }
+
     /** Draws the special model of [state] after its block model, in block space; no-op for states without one. */
     fun render(textures: StaticTextureArray, state: BlockState, consumer: BlockVertexConsumer) {
         val form = form(state) ?: return

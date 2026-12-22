@@ -48,6 +48,7 @@ data class EndCubePass(val effect: EndCubeEffect, val matrix: Mat4f)
 
 /** A code-built special model with its data, drawn in block space without a block entity (item forms and block-state forms). */
 sealed interface SpecialModel {
+    val culled get() = true
 
     /** The models this special model submits, in draw order. */
     fun submissions(): List<Submission>
@@ -69,11 +70,13 @@ sealed interface SpecialModel {
     }
 
     data class Shulker(val sprite: String, val openness: Float = 0.0f) : SpecialModel {
+        override val culled get() = false
         override fun submissions() = listOf(Submission(BlockEntityModels.SHULKER, sprite(sprite), poses = mapOf("lid" to PartPose(rotation = Vec3f(0.0f, Math.toRadians(270.0 * openness).toFloat(), 0.0f), translation = Vec3f(0.0f, -8.0f * openness, 0.0f)))))
     }
 
     /** Mob head of [kind] (or kind player with the default skin); [texture] is a complete texture file override. */
     data class Head(val kind: String, val texture: ResourceLocation? = null, val animation: Float = 0.0f) : SpecialModel {
+        override val culled get() = false
         override fun submissions(): List<Submission> {
             val model = when (kind) {
                 "dragon" -> BlockEntityModels.DRAGON_HEAD
@@ -96,6 +99,7 @@ sealed interface SpecialModel {
 
     /** Humanoid head with a player skin texture file, always translucent. */
     data class PlayerHead(val texture: ResourceLocation, val skin: ShaderTexture? = null) : SpecialModel {
+        override val culled get() = false
         override fun submissions() = listOf(Submission(BlockEntityModels.HUMANOID_HEAD, texture))
 
         override fun emit(textures: StaticTextureArray, matrix: Mat4f, consumer: BlockVertexConsumer, shade: Boolean, glint: Int) {
@@ -156,6 +160,7 @@ sealed interface SpecialModel {
 
     /** Copper golem statue of [pose] with a complete texture file. */
     data class Golem(val pose: String, val texture: ResourceLocation) : SpecialModel {
+        override val culled get() = false
         override fun submissions() = listOf(Submission(BlockEntityModels.copperGolem(pose, "entity/copper_golem/copper_golem"), texture))
     }
 

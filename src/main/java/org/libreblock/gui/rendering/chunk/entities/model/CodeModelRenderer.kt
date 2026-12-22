@@ -59,7 +59,7 @@ abstract class CodeModelRenderer<E : BlockEntity>(
         instance.matrix.clearAssign()
         buildMatrix(instance.matrix)
         instance.updateModel(definition, partPoses())
-        instance.draw(light, tint(), blending(), culled = culled())
+        instance.draw(light, tint(), blending(), culled = culled(), solid = solid())
     }
 
     override fun crumbling(): List<BlockEntityRenderer.Crumbling> {
@@ -79,6 +79,8 @@ abstract class CodeModelRenderer<E : BlockEntity>(
     protected open fun blending() = false
 
     protected open fun culled() = false
+
+    protected open fun solid() = false
 
     /** Per-part overrides keyed by part path, relative to the block origin. */
     protected open fun partPoses(): Map<String, PartPose> = emptyMap()

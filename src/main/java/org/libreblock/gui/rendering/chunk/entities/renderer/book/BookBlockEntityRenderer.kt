@@ -60,7 +60,7 @@ abstract class BookBlockEntityRenderer(
         buildMatrix(matrix)
         instance.matrix.set(matrix.unsafe)
         instance.updateModel(BlockEntityModels.BOOK, BlockEntityRenderLogic.bookPoses(openness, flip1, flip2))
-        instance.draw(light, ChatColors.WHITE.rgb())
+        instance.draw(light, ChatColors.WHITE.rgb(), solid = true)
     }
 
     override fun crumbling(): List<BlockEntityRenderer.Crumbling> {

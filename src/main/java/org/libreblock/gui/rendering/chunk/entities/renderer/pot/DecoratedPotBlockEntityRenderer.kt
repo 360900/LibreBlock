@@ -80,7 +80,7 @@ class DecoratedPotBlockEntityRenderer(
     private fun draw(pass: Pass, matrix: MMat4f) {
         pass.instance.matrix.set(matrix.unsafe)
         pass.instance.updateModel(pass.definition)
-        pass.instance.draw(light, ChatColors.WHITE.rgb(), texture = if (pass.missing) missingTexture() else null)
+        pass.instance.draw(light, ChatColors.WHITE.rgb(), texture = if (pass.missing) missingTexture() else null, solid = true)
     }
 
     private fun pass(name: ResourceLocation, definition: BlockEntityModel): Pass? {

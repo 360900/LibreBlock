@@ -25,6 +25,8 @@ class BellBlockEntityRenderer(
     override val entity: BellBlockEntity,
     context: RenderContext,
 ) : CodeModelRenderer<BellBlockEntity>(entity, context, entity.position, BlockEntityModels.BELL, model(context)) {
+    override fun solid() = true
+
     override fun partPoses(): Map<String, PartPose> = mapOf(
         "body" to PartPose(rotation = BlockEntityRenderLogic.bellRotation(entity.ticks + partial, if (entity.shaking) entity.clickDirection else null)),
     )

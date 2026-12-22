@@ -20,6 +20,7 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
+import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.camera.CameraUtil
 import org.libreblock.gui.rendering.chunk.entities.model.EndCubeEffect
 import org.libreblock.gui.rendering.chunk.entities.model.EndCubePass
@@ -119,7 +120,7 @@ open class ItemFeature(
         val context = display?.let(DisplayContext::fromPosition) ?: DisplayContext.NONE
         val state = stack?.let { models.resolve(it, context, owner(), seed(renderer.entity.id, renderer.entity is LivingEntity, context)) }
         hasLayers = state != null && !state.empty
-        zOffset = state?.layers?.any { it.special?.path == "head" } == true
+        zOffset = ItemFeature.zOffset(state)
         if (!models.loaded) return null // legacy model drawing
         if (state != null && state.identity != identity) {
             identity = state.identity
@@ -187,10 +188,7 @@ open class ItemFeature(
         renderer.renderer.context.system.set(settings(translucent, culled))
         val shader = renderer.renderer.features.block.item
         shader.use()
-        val view = if (zOffset) {
-            val camera = renderer.renderer.context.camera
-            MMat4f(CameraUtil.layering(1.0f, Vec3f(camera.view.view.eyePosition - camera.offset.offset))).apply { this *= matrix.unsafe }.unsafe
-        } else matrix.unsafe
+        val view = if (zOffset) layered(renderer.renderer.context, matrix.unsafe) else matrix.unsafe
         shader.matrix = view
         shader.light = (light ?: renderer.light).index
         shader.diffuse = resolved
@@ -264,8 +262,18 @@ open class ItemFeature(
         /** A mesh with a translucent layer is sorted and blended; special models keep the translucent layer. */
         fun translucent(state: ItemRenderState) = state.layers.any { it.renderType == ItemLayerRenderType.TRANSLUCENT || it.special != null }
 
-        /** The item pipelines cull back faces; special models keep their own render types, drawn without culling. */
-        fun culled(state: ItemRenderState) = state.layers.none { it.special != null }
+        /** The item pipelines cull back faces unless a special model's render type does not. */
+        fun culled(state: ItemRenderState) = state.layers.none { it.specialModel?.culled == false }
+
+        fun zOffset(state: ItemRenderState?) = state?.layers?.any { it.special?.path == "head" } == true
+
+        fun layered(context: RenderContext, matrix: Mat4f): Mat4f {
+            val camera = context.camera
+            return MMat4f(CameraUtil.layering(1.0f, Vec3f(camera.view.view.eyePosition - camera.offset.offset))).apply { this *= matrix }.unsafe
+        }
+
+        /** First-person matrices are already eye-relative, so scaling in view space is the same bias as the camera-centred world form above. */
+        fun layered(matrix: Mat4f): Mat4f = MMat4f(CameraUtil.layering(1.0f, perspective = true)).apply { this *= matrix }.unsafe
 
         private val CULLED_OPAQUE by lazy { EntityLayer.Opaque.settings.copy(faceCulling = true) }
         private val CULLED_TRANSLUCENT by lazy { EntityLayer.TranslucentBlocks.settings.copy(faceCulling = true) }

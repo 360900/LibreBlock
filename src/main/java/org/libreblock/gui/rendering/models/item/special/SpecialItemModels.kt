@@ -26,6 +26,7 @@ import org.libreblock.data.registries.registries.synced.SyncedData
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.chunk.entities.model.EndCubeEffect
 import org.libreblock.gui.rendering.chunk.entities.model.SpecialModel
+import org.libreblock.gui.rendering.models.item.ItemModelEnvironment
 
 /** Builds the item forms of special models from item model data and the stack's components. */
 object SpecialItemModels {
@@ -36,8 +37,11 @@ object SpecialItemModels {
 
     fun create(type: String, data: JsonObject, stack: ItemStack, registries: Registries?): SpecialModel? = create(type, data, stack.components, registries)
 
-    fun arguments(type: ResourceLocation, model: SpecialModel, stack: ItemStack): Any =
-        if (type.path == "player_head") Pair(model, stack.components[PROFILE]) else model
+    fun arguments(type: ResourceLocation, model: SpecialModel, stack: ItemStack, environment: ItemModelEnvironment): Any {
+        if (type.path != "player_head") return model
+        val profile = stack.components[PROFILE]
+        return Triple(model, profile, environment.playerHeadSkin(profile))
+    }
 
     /** The special model of item model data [type] and [data]; null for types outside the block entity models or missing required data. */
     fun create(type: String, data: JsonObject, components: ItemComponents, registries: Registries?): SpecialModel? = when (type) {

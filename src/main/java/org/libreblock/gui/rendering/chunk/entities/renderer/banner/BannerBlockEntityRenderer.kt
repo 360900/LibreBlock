@@ -108,7 +108,7 @@ class BannerBlockEntityRenderer(
     private fun draw(pass: Pass, matrix: MMat4f, poses: Map<String, CodeModelRenderer.PartPose>, tint: RGBColor, pattern: Boolean = false) {
         pass.instance.matrix.set(matrix.unsafe)
         pass.instance.updateModel(pass.definition, poses)
-        pass.instance.draw(light, tint, perFace = false, pattern = pattern) // entity solid and the banner pattern are default lit
+        pass.instance.draw(light, tint, perFace = false, pattern = pattern, solid = !pattern)
     }
 
     private fun pass(name: ResourceLocation, definition: BlockEntityModel): Pass =

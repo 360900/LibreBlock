@@ -216,7 +216,7 @@ sealed interface ItemModelNode {
             val transform = ItemTransform.compose(transform, transformation)
             val baked = baked ?: return ItemModelResolver.missing(state, ctx, transform)
             val model = modelFor(ctx)
-            model?.let { state.identity += SpecialItemModels.arguments(type, it, ctx.stack) }
+            model?.let { state.identity += SpecialItemModels.arguments(type, it, ctx.stack, ctx.environment) }
             val layer = ItemRenderState.Layer(
                 special = type,
                 specialData = data,

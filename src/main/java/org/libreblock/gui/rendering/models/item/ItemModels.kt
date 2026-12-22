@@ -25,6 +25,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.entities.renderer.skull.ProfileSkins
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.models.block.BlockModel
 import org.libreblock.gui.rendering.models.block.element.face.FaceUV
@@ -35,6 +36,8 @@ import org.libreblock.gui.rendering.models.block.element.FaceBaker
 import org.libreblock.gui.rendering.models.raw.light.GUILights
 import org.libreblock.gui.rendering.models.util.CuboidUtil
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
+import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
+import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.util.logging.Log
@@ -220,6 +223,8 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
     override val shiftDown get() = context.input.isKeyDown(ModifierKeys.SHIFT)
 
     override fun definition(id: ResourceLocation) = definitions[id]
+
+    override fun playerHeadSkin(profile: Any?): DynamicTexture? = ProfileSkins.resolve(context, profile)?.takeIf { it.state == DynamicTextureState.LOADED }
 
     /** Whether [stack]'s client model animates when swapped into a hand. */
     fun handAnimationOnSwap(stack: ItemStack?): Boolean = stack?.let { ItemStackComponents.itemModel(it) }?.let { definitions[it]?.handAnimationOnSwap } ?: true

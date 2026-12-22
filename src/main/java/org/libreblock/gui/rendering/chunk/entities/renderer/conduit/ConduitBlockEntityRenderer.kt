@@ -53,7 +53,7 @@ class ConduitBlockEntityRenderer(
     override fun draw() {
         val cameraPosition = origin()
         val partial = BlockEntityRenderSystem.of(context).partial
-        if (!entity.active) return draw(shell, MMat4f().apply { translateAssign(cameraPosition) } * shellMatrix(partial))
+        if (!entity.active) return draw(shell, MMat4f().apply { translateAssign(cameraPosition) } * shellMatrix(partial), solid = true)
         val height = BlockEntityRenderLogic.conduitBob(entity.ticks.toLong(), partial)
         val phase = BlockEntityRenderLogic.conduitPhase(entity.ticks.toLong())
         draw(cage, MMat4f().apply { translateAssign(cameraPosition) } * cageMatrix(partial))
@@ -97,10 +97,10 @@ class ConduitBlockEntityRenderer(
         rotateAxisAssign(Vec3f(0.5f, 1.0f, 0.5f), rotation(partial))
     }
 
-    private fun draw(pass: Pass, matrix: MMat4f) {
+    private fun draw(pass: Pass, matrix: MMat4f, solid: Boolean = false) {
         pass.instance.matrix.set(matrix.unsafe)
         pass.instance.updateModel(pass.definition)
-        pass.instance.draw(light, ChatColors.WHITE.rgb())
+        pass.instance.draw(light, ChatColors.WHITE.rgb(), solid = solid)
     }
 
     private fun pass(name: org.libreblock.data.registries.identified.ResourceLocation, definition: BlockEntityModel): Pass {

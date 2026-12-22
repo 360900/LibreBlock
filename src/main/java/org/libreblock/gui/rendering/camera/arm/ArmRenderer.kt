@@ -296,9 +296,13 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         val left = arm == Arms.LEFT
         val models = context.models.item.models
         var blending = true
+        var culled = false
+        var zOffset = false
         val mesh = if (models.loaded) {
             val state = models.resolve(stack, if (left) DisplayContext.FIRST_PERSON_LEFT_HAND else DisplayContext.FIRST_PERSON_RIGHT_HAND, player, player.id + if (left) 3 else 4)
             blending = ItemFeature.translucent(state)
+            culled = ItemFeature.culled(state)
+            zOffset = ItemFeature.zOffset(state)
             mesh(hand, Pair(state.context, state.identity)) { builder -> ItemStackDrawer.world(context, state, stack, Vec3f.EMPTY, builder, diffuse = true) }
         } else {
             val model = stack.item.getModel(context.requireSession()) ?: return
@@ -312,10 +316,10 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
             mesh(hand, stack) { builder -> model.render(Vec3f.EMPTY, builder.glint(model.glint(stack, context.session?.tags)), stack, context.tints.getItemTint(stack, player)) }
         } ?: return
 
-        context.system.reset(faceCulling = false, depthTest = true, blending = blending, depthMask = true)
+        context.system.reset(faceCulling = culled, depthTest = true, blending = blending, depthMask = true)
         itemShader.use()
         itemShader.projection = projection
-        itemShader.matrix = matrix.unsafe
+        itemShader.matrix = if (zOffset) ItemFeature.layered(matrix.unsafe) else matrix.unsafe
         itemShader.light = light.index
         itemShader.diffuse = models.loaded
         context.session?.world?.dimension?.let { itemShader.lights = CardinalLights.of(it) }
