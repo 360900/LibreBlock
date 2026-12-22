@@ -88,10 +88,7 @@ class SessionTicker(private val session: PlaySession) {
         tasks += skipPaused(level(entities))
         tasks += level(audio)
         tasks += skipPaused(Runnable { TutorialHost.tick(session) })
-        tasks += skipPaused(level(Runnable {
-            session.world.tick()
-            AmbientDisplay.tick(session)
-        }))
+        tasks += skipPaused(level(Runnable { session.world.tick() }))
         tasks += skipPaused(Runnable { session.debugSamples.connectionTick() })
         tasks += skipPaused(Runnable {
             val manager = SingleplayerSessions.manager(session) ?: return@Runnable
@@ -122,7 +119,10 @@ class SessionTicker(private val session: PlaySession) {
         if (DebugOptions.LIGHT_DEBUG_MODE || DebugOptions.INFINITE_TORCHES) {
             tasks += skipPaused(Runnable { session.player.items.inventory.items[44] = ItemStack(session.registries.item["minecraft:torch"]!!, Int.MAX_VALUE) })
         }
-        tasks += skipPaused(level(Runnable { session.world.environment.tick() }))
+        tasks += skipPaused(level(Runnable {
+            session.world.environment.tick()
+            AmbientDisplay.tick(session)
+        }))
     }
 
     /** Runs [block] outside the ticks of a frame, so received packets land before the next frame's ticks. */

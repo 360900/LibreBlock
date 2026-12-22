@@ -21,6 +21,7 @@ import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.block.BlockEntity
+import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.misc.event.world.LevelEventTestUtil
@@ -32,6 +33,9 @@ import org.libreblock.data.world.audio.SoundInstance
 import org.libreblock.data.world.border.WorldBorder
 import org.libreblock.data.world.border.area.BorderArea
 import org.libreblock.data.world.border.area.StaticBorderArea
+import org.libreblock.data.world.environment.AttributeModifier
+import org.libreblock.data.world.environment.DimensionEnvironment
+import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.TutorialHost
@@ -65,6 +69,7 @@ import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.util.Random
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -175,6 +180,30 @@ class SessionTickerTest {
             tutorial.host = null
             tutorial.set(Tutorial.Steps.NONE, false)
             joined.set(wasJoined)
+        }
+    }
+
+    fun `display tick reads the world age and sky darkening of its own tick`() {
+        val session = createSession(1)
+        val world = session.world
+        world.loaded = true
+        world.dimension = DimensionProperties(environment = DimensionEnvironment(attributes = mapOf(EnvironmentAttributes.SKY_LIGHT_LEVEL to AttributeModifier.Override(4.0f))))
+        world.updateTime(41L)
+        val ticker = SessionTicker(session).apply { init() }
+        val seen = mutableSetOf<Pair<Long, Int>>()
+        LevelEventTestUtil.setRandom(session, object : Random() {
+            override fun nextInt(bound: Int): Int {
+                if (bound == 32) seen += world.time.age to world.environment.skyDarkening
+                return 0
+            }
+        })
+        val previous = TickTimer.GAME.paused
+        try {
+            TickTimer.GAME.paused = false
+            tick(ticker)
+            assertEquals(seen, setOf(42L to 11))
+        } finally {
+            TickTimer.GAME.paused = previous
         }
     }
 
