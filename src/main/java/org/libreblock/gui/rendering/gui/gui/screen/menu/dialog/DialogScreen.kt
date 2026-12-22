@@ -42,7 +42,6 @@ import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
 import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
-import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.ElementFocusNode
 import org.libreblock.gui.rendering.gui.gui.EscapeHandler
 import org.libreblock.gui.rendering.gui.gui.navigateFocus
@@ -83,7 +82,7 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
         }
     }
 
-    private val title = TextElement(guiRenderer, dialog.title, background = null, properties = DIALOG_TEXT)
+    private val title = DialogText(guiRenderer, dialog.title, Int.MAX_VALUE / 2, DIALOG_TEXT, null)
     private val warning = DialogWarningButton(guiRenderer, translate("menu.custom_screen_info.tooltip")) { DialogScreens.warn(guiRenderer, session) }
     private val inputs = ArrayList<Pair<String, () -> DialogLogic.InputValue>>()
     private val blocks: List<Block> = body()
@@ -118,7 +117,8 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
     }
 
     init {
-        for (element in listOf(title, warning) + body + footer) element.parent = this
+        // a parent would wrap single line texts at the window width
+        for (element in listOf(warning) + body + footer) if (element !is DialogText) element.parent = this
         forceSilentApply()
     }
 
@@ -498,6 +498,7 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
     override fun onHide() {
         onMouseLeave()
         clearTextFocus()
+        for (element in body) element.onHide()
     }
 
     override fun onClose() {

@@ -227,4 +227,23 @@ class DialogTextLayoutTest {
         fresh.forceSilentApply()
         assertNull(activeText(fresh))
     }
+
+    fun `a message taller than the window keeps its full height and scrolls to its end`() {
+        val session = SessionTestUtil.createSession()
+        val screen = DialogScreen(renderer(session), dialog(session, "body" to listOf((1..80).joinToString("\n") { "p" }, "end").map { mapOf("type" to "minecraft:plain_message", "contents" to it) }), session)
+        val (tall, end) = body(screen).filterIsInstance<DialogMessageElement>()
+        assertEquals(tall.size, Vec2f(200, 9 * 80 + 8))
+        assertEquals((positions(screen)[end] as Vec2f).y, 9 * 80 + 8 + 10.0f)
+        val layout = field(screen, DialogScreen::class.java, "layout") as DialogLogic.Layout
+        assertEquals(layout.maxScroll, 728 + 10 + 17 - layout.view)
+    }
+
+    fun `a title wider than the window stays on one line and moves the warning button`() {
+        val session = SessionTestUtil.createSession()
+        val screen = DialogScreen(renderer(session), dialog(session, "title" to List(30) { "word" }.joinToString(" ")), session)
+        val title = field(screen, DialogScreen::class.java, "title") as TextElement
+        assertEquals(title.size, Vec2f(149 * 4, 9))
+        assertEquals(positions(screen)[title], Vec2f(0, 13))
+        assertEquals(positions(screen)[field(screen, DialogScreen::class.java, "warning")], Vec2f(427 - 40, 5))
+    }
 }

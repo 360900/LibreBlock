@@ -22,15 +22,18 @@ import org.libreblock.data.dialog.DialogCodec
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.GUIManager
 import org.libreblock.gui.rendering.gui.gui.PreeditLayer
+import org.libreblock.gui.rendering.gui.gui.dragged.DraggedManager
 import org.libreblock.gui.rendering.gui.gui.popper.PopperManager
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
 import org.libreblock.gui.rendering.gui.test.ScreenSpriteTestUtil
 import org.libreblock.gui.rendering.gui.widgets.InputType
+import org.libreblock.gui.rendering.gui.widgets.Rect
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
 /** Keyboard focus highlight of dialog widgets. */
@@ -45,6 +48,7 @@ class DialogFocusTest {
         this::gui.forceSet(GUIManager(this))
         this::preedit.forceSet(PreeditLayer(this))
         this::popper.forceSet(PopperManager(this))
+        this::dragged.forceSet(DraggedManager(this))
         this::currentMousePosition.forceSet(DataObserver(Vec2f.EMPTY))
     }
 
@@ -66,5 +70,60 @@ class DialogFocusTest {
         recording.clear()
         screen.forceRender(Vec2f.EMPTY, recording, null)
         assertEquals(ScreenSpriteTestUtil.button(renderer, recording), "normal")
+    }
+
+    fun `waiting screen button is focused and pressed by keyboard once active`() {
+        val session = SessionTestUtil.createSession()
+        val renderer = renderer(session)
+        for (key in listOf(KeyCodes.KEY_ENTER, KeyCodes.KEY_SPACE)) {
+            val screen = WaitingScreen(renderer)
+            renderer.gui.push(screen)
+            renderer.widgetInput.setType(InputType.KEYBOARD_TAB)
+            repeat(100) { screen.tick() }
+            screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
+            screen.onKey(key, KeyChangeTypes.PRESS)
+            assertEquals(renderer.gui.screens, listOf(screen))
+            screen.tick()
+            screen.onKey(key, KeyChangeTypes.PRESS)
+            assertEquals(renderer.gui.screens, listOf(screen), "not focused yet")
+            screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
+            assertTrue(screen.narratables().single().focused)
+            screen.onKey(key, KeyChangeTypes.PRESS)
+            assertTrue(renderer.gui.screens.isEmpty())
+        }
+    }
+
+    fun `email warning tooltip shows below the box focused by keyboard`() {
+        val session = SessionTestUtil.createSession()
+        val renderer = renderer(session)
+        val dialog = DialogCodec.decode(mapOf(
+            "type" to "minecraft:notice", "title" to "t", "inputs" to listOf(mapOf("type" to "minecraft:text", "key" to "k", "label" to "l")),
+        ), session.registries, session.languageView)
+        val screen = DialogScreen(renderer, dialog, session)
+        fun shown() = renderer.popper.shown.filter { !it.dead }
+        fun frame() {
+            screen.forceRender(Vec2f.EMPTY, RecordingGuiConsumer(), null)
+            screen.tick()
+        }
+        renderer.widgetInput.setType(InputType.KEYBOARD_TAB)
+        repeat(2) { screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS) }
+        frame()
+        "a@b.c".forEach { screen.onCharPress(it.code) }
+        // the box is 200 x 20 in a 427 wide window, below its label at the top of the content
+        assertEquals(shown().single().widget, Rect(113, 63 + 13, 200, 20))
+
+        renderer.widgetInput.setType(InputType.MOUSE)
+        frame()
+        assertTrue(shown().isEmpty())
+        renderer.widgetInput.setType(InputType.KEYBOARD_TAB)
+        frame()
+        assertEquals(shown().size, 1)
+        screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
+        assertTrue(shown().isEmpty())
+        screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
+        repeat(2) { screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS) }
+        frame()
+        screen.onHide()
+        assertTrue(shown().isEmpty())
     }
 }

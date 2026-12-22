@@ -67,6 +67,8 @@ class DialogEditBox(
     private var hovered = false
     private var mouse = Vec2f.EMPTY
     private var hover = Vec2f.EMPTY
+    private var origin = Vec2f.EMPTY
+    private var tooltipPlace: Pair<Vec2f, Vec2f>? = null
 
     private val piiWarning = DialogLogic.PiiWarning()
     val pii get() = piiWarning.shown
@@ -76,6 +78,7 @@ class DialogEditBox(
             field = value
             if (!value) input.hideCursor() else input.showCursor()
             input.onFocusChange(value)
+            if (!value) updateTooltip()
             cacheUpToDate = false
         }
 
@@ -121,6 +124,7 @@ class DialogEditBox(
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         drawnSprite = sprite
+        origin = offset
         ScreenCanvas(guiRenderer, offset, consumer, options).sprite(sprite, 0, 0, width, height)
         if (multiline) {
             val clipped = consumer.scissor(offset.x + 1, offset.y + 1, offset.x + width - 1, offset.y + height - 1)
@@ -143,9 +147,23 @@ class DialogEditBox(
 
     private val scroll get() = (scrollbar?.amount ?: 0.0).toFloat()
 
-    /** The input type and edit mode change without an event reaching this box, so a stale sprite is redrawn here. */
+    /** Shows the e-mail warning while hovered, or in a keyboard mode while focused, at the place the box was last drawn. */
+    private fun updateTooltip() {
+        val keyboard = guiRenderer.widgetInput.inputType.isKeyboard
+        val place = when {
+            !pii || !(if (keyboard) focused else hovered) -> null
+            keyboard -> Pair(Vec2f.EMPTY, origin)
+            else -> Pair(hover, mouse)
+        }
+        if (place == tooltipPlace) return
+        tooltipPlace = place
+        if (place == null) tooltip.hide() else tooltip.show(warning, this, place.first, place.second)
+    }
+
+    /** The input type, edit mode and scrolled place change without an event reaching this box, so a stale sprite or tooltip is updated here. */
     override fun tick() {
         if (focused) input.tick()
+        updateTooltip()
         if (drawnSprite != null && drawnSprite != sprite) cacheUpToDate = false
     }
 
@@ -188,22 +206,25 @@ class DialogEditBox(
         guiRenderer.requestCursor(this) { if (multiline) CursorRequestTracker.multiLineEditBoxCursor(hovered, focused, input.value.isEmpty()) else CursorShapes.IBEAM }
         bar.move(position)
         hover = position
-        if (pii) tooltip.show(warning, this, position, absolute)
+        updateTooltip()
         return true
     }
 
     override fun onMouseLeave(): Boolean {
         hovered = false
         cacheUpToDate = false
-        tooltip.hide()
+        updateTooltip()
         bar.leave()
         guiRenderer.releaseCursor(this)
         return true
     }
 
-    override fun onClose() {
+    override fun onHide() {
+        tooltipPlace = null
         tooltip.hide()
     }
+
+    override fun onClose() = onHide()
 
     private inner class Input(value: String) : TextInputElement(guiRenderer, value, maxLength = maxLength, background = null, properties = DIALOG_TEXT, scrolls = !multiline) {
         private var accepted = value
@@ -332,7 +353,7 @@ class DialogEditBox(
             accepted = text
             if (!pii && piiWarning.update(text)) {
                 textElement.properties = textElement.properties.copy(forcedColor = argb(DialogLogic.PII_COLOR))
-                if (hovered) tooltip.show(warning, this@DialogEditBox, hover, mouse)
+                updateTooltip()
             }
             updateCounter()
             super.onChange()

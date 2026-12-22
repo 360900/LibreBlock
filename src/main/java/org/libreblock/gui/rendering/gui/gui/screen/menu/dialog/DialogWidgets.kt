@@ -106,6 +106,11 @@ class DialogMessageElement(guiRenderer: GUIRenderer, private val message: ChatCo
         }
     override val canFocus get() = true
 
+    /** Not limited to the window: the dialog body scrolls. */
+    override var size: Vec2f
+        get() = _size
+        set(value) {}
+
     init {
         _size = Vec2f(width, DialogLogic.messageHeight(this.text.lines))
     }
