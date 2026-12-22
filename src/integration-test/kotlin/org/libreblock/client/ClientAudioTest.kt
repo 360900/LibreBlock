@@ -272,19 +272,23 @@ class ClientAudioTest {
         try {
             client.start(audio = false, assets = false)
             val backend = Backend()
-            audio = AudioPlayer(client.rendering).apply {
+            val player = AudioPlayer(client.rendering).apply {
                 engine.backend = backend
-                load()
-                definitions.add("minecraft", mapOf(ZOMBIE to sound("mob/zombie/say1"))) { true }
             }
-            client.rendering.audioPlayer = audio
+            audio = player
+            client.rendering.audioPlayer = player
             client.enterPlay(session)
             val manager = SingleplayerManager(WorldStore(saves))
             SingleplayerSessions.attach(session, manager)
             val context = client.context
             val gui = context.renderer[GUIRenderer]!!.gui
-            context.rendering.runOnRenderThread { gui.clear() }
-            audio.play(minecraft(ZOMBIE), null as Vec3d?, 1.0f, 1.0f, SoundCategories.HOSTILE, null)
+            context.rendering.runOnRenderThread {
+                gui.clear()
+                // loaded after the attach: its asynchronous reload would drop the test's sound
+                player.load()
+                player.definitions.add("minecraft", mapOf(ZOMBIE to sound("mob/zombie/say1"))) { true }
+            }
+            player.play(minecraft(ZOMBIE), null as Vec3d?, 1.0f, 1.0f, SoundCategories.HOSTILE, null)
             await { minecraft(ZOMBIE) in backend.played }
 
             context.rendering.runOnRenderThread { gui.pause() }
@@ -318,19 +322,23 @@ class ClientAudioTest {
         try {
             client.start(audio = false, assets = false)
             val backend = Backend()
-            audio = AudioPlayer(client.rendering).apply {
+            val player = AudioPlayer(client.rendering).apply {
                 engine.backend = backend
-                load()
-                definitions.add("minecraft", mapOf(ZOMBIE to sound("mob/zombie/say1"))) { true }
             }
-            client.rendering.audioPlayer = audio
+            audio = player
+            client.rendering.audioPlayer = player
             client.enterPlay(session)
             SingleplayerSessions.attach(session, SingleplayerManager(WorldStore(saves)))
             val context = client.context
             val renderer = context.renderer[GUIRenderer]!!
-            context.rendering.runOnRenderThread { renderer.gui.clear() }
+            context.rendering.runOnRenderThread {
+                renderer.gui.clear()
+                // loaded after the attach: its asynchronous reload would drop the test's sound
+                player.load()
+                player.definitions.add("minecraft", mapOf(ZOMBIE to sound("mob/zombie/say1"))) { true }
+            }
             await { !context.paused }
-            audio.play(minecraft(ZOMBIE), null as Vec3d?, 1.0f, 1.0f, SoundCategories.HOSTILE, null)
+            player.play(minecraft(ZOMBIE), null as Vec3d?, 1.0f, 1.0f, SoundCategories.HOSTILE, null)
             await { minecraft(ZOMBIE) in backend.played }
 
             val resumes = backend.resumes.get()
