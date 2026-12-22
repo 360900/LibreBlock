@@ -73,18 +73,6 @@ class WorldLoadingSpecTest {
     }
 
     @Test
-    fun `server progress weights`() {
-        val progress = WorldLoadingSpec.ServerProgress(121)
-        assertEquals(180, progress.total)
-        assertEquals(10.0f / 180.0f, progress.progress(0, 121), 1.0e-6f)
-        assertEquals(70.0f / 180.0f, progress.progress(60, 121), 1.0e-6f)
-        assertEquals(10.0f / 180.0f, progress.progress(5, 0), 1.0e-6f)
-        progress.playerChunks()
-        assertEquals(131.0f / 180.0f, progress.progress(0, 49), 1.0e-6f)
-        assertEquals(1.0f, progress.progress(49, 49), 1.0e-6f)
-    }
-
-    @Test
     fun `loading bar smoothing`() {
         val first = Terrain.smooth(0.0f, 1.0f)
         assertEquals(0.2f, first, 1.0e-6f)

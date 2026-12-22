@@ -14,7 +14,7 @@
 
 package org.libreblock.gui.rendering.title
 
-/** Chunk status map and integrated server progress of the world loading screen (spec ui/title-loading, statements 21 and 22); colors, text and bar live in ScreenSpec.Terrain. */
+/** Chunk status map of the world loading screen (spec ui/title-loading); colors, text and bar live in ScreenSpec.Terrain. */
 object WorldLoadingSpec {
     const val LOADING_RADIUS = 17
     const val DEBUG_RADIUS = 27
@@ -36,30 +36,6 @@ object WorldLoadingSpec {
         companion object {
             fun loading(width: Int, height: Int) = ChunkMap(width / 2, height / 2, 2, 0, LOADING_RADIUS, false)
             fun debug(centerX: Int, centerY: Int) = ChunkMap(centerX, centerY, 3, 2, DEBUG_RADIUS, true)
-        }
-    }
-
-    /** Integrated server load progress weights (statement 22). */
-    class ServerProgress(initialChunks: Int) {
-        val total = PREPARATION + initialChunks + PLAYER_CHUNKS
-        var finalized = PREPARATION
-            private set
-        var segment = initialChunks
-            private set
-
-        fun playerChunks() {
-            finalized += segment
-            segment = PLAYER_CHUNKS
-        }
-
-        fun progress(loaded: Int, stageTotal: Int): Float {
-            val fraction = if (stageTotal == 0) 0.0f else loaded.toFloat() / stageTotal
-            return (finalized + fraction * segment) / total
-        }
-
-        companion object {
-            const val PREPARATION = 10
-            const val PLAYER_CHUNKS = 49
         }
     }
 }

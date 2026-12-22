@@ -692,6 +692,20 @@ class WorldListScreenTest {
         assertEquals(heading(StartingWorldScreen(gui, alpha, store)), text(context, "selectWorld.data_read"))
     }
 
+    fun `the world start screen adds no screen usage when nothing is selected`() = run { context, gui, store ->
+        val alpha = world(store, "Alpha", 100)
+        val screen = StartingWorldScreen(gui, alpha, store)
+        val said = ArrayList<String>()
+        val narrator = Narrator(object : NarratorBackend {
+            override val active = true
+            override fun say(text: String, interrupt: Boolean, volume: Float) { said += text }
+            override fun clear() = Unit
+        }, { NarratorModes.ALL })
+        narrator.translator = { key, data -> ScreenText.tr(context, key, *data).message }
+        ScreenNarrator(narrator).open(screen)
+        assertEquals(said, listOf(screen.heading.chatComponent.message))
+    }
+
     @Suppress("UNCHECKED_CAST")
     private fun setObserved(owner: Any, name: String, value: Any?) {
         val field = owner.javaClass.getDeclaredField("$name\$delegate").apply { isAccessible = true }

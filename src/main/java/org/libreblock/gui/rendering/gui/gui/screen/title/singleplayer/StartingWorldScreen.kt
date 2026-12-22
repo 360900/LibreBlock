@@ -107,6 +107,7 @@ class StartingWorldScreen(
     /** A generic message screen: Escape does nothing. */
     override fun onEscape() = Unit
     override val closesOnEscape get() = false
+    override val narrateNavigation get() = false
 
     override fun tick() {
         super.tick()
