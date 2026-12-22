@@ -50,6 +50,7 @@ import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.effects.movement.MovementEffect
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.items.armor.extra.ElytraItem
+import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.scoreboard.TeamCollisionRules
 import org.libreblock.data.scoreboard.team.Team
@@ -82,6 +83,10 @@ import org.libreblock.protocol.packets.s2c.play.entity.move.PlayerRotationS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.move.PositionRotationS2CP
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
+import org.libreblock.tags.MinecraftTagTypes
+import org.libreblock.tags.Tag
+import org.libreblock.tags.TagList
+import org.libreblock.tags.TagManager
 import org.libreblock.test.IT
 import org.libreblock.test.testEntryGamemode
 import org.libreblock.test.testGamemode
@@ -332,6 +337,16 @@ class MovementSpecIT {
             assertEquals(player.physics().getRestitution(state, true, -0.05), 0.0, "$state")
             assertEquals(player.physics().getRestitution(state, true, -0.09), 0.5, "$state")
         }
+    }
+
+    fun `76 sneaking keeps the ceiling bounce but not the horizontal one`() {
+        val session = world(null)
+        session[0, 66, 0] = IT.BLOCK_1
+        session.world.fill(BlockPosition(-1, 64, 1), BlockPosition(1, 65, 1), IT.BLOCK_1)
+        val player = session.spawn(y = 64.1, z = 0.65, velocity = Vec3d(0.0, 0.5, 0.3), input = PlayerMovementInput(sneak = true))
+        player.attributes.getOrCreate(MinecraftAttributes.BOUNCINESS).base = 0.5
+        player.tick()
+        player.velocity(0.0, ((0.2 * 0.08 - 0.5) * 0.996 * 0.5 - 0.08) * 0.98, 0.0)
     }
 
     fun `22 bed landing`() {
@@ -998,6 +1013,35 @@ class MovementSpecIT {
         assertEquals(world().spawn().physics.eyeY, 65.62000000476837)
         assertTrue(eyeInWater(FLOOR + 0.2))
         assertFalse(eyeInWater(FLOOR + 0.3))
+    }
+
+    fun `39a swimming follows the swimmable fluid tag`() {
+        for ((tagged, fluid, swimmable) in listOf(
+            Triple(null, "water", true),
+            Triple(null, "lava", false),
+            Triple("water", "water", true),
+            Triple("water", "lava", false),
+            Triple("lava", "water", false),
+            Triple("lava", "lava", true),
+        )) {
+            val session = world()
+            if (tagged != null) session.tags = TagManager(mapOf(MinecraftTagTypes.FLUID to TagList(mapOf(minecraft("swimmable") to Tag<RegistryItem>(setOf(session.registries.fluid[minecraft(tagged)]!!))))))
+            session.world.fill(BlockPosition(-4, 64, -4), BlockPosition(4, 70, 4), session.state(fluid))
+            val message = "$fluid with $tagged tagged"
+
+            val sneaking = session.spawn(y = 66.0, input = PlayerMovementInput(forward = true, sneak = true))
+            sneaking.tick(3)
+            sneaking.input = PlayerMovementInput(forward = true, sneak = true, sprint = true)
+            sneaking.tick()
+            assertEquals(sneaking.isSprinting, swimmable, message)
+
+            val player = session.spawn(y = 66.0, input = PlayerMovementInput(forward = true, sprint = true))
+            player.tick(4)
+            assertTrue(player.isSprinting, message)
+            assertEquals(player.isSwimming, swimmable, message)
+            player.pose = Poses.SWIMMING
+            assertEquals(player.physics().isVisuallyCrawling, !swimmable, message)
+        }
     }
 
     private fun shallow(flying: Boolean): LocalPlayerEntity {

@@ -94,7 +94,7 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
     val hasForwardImpulse get() = moveVector.y > 1.0E-5f
     val eyeInWater get() = submersion.eye is WaterFluid
     val inShallowWater get() = inWater && !wasEyeInWater
-    val isVisuallyCrawling get() = (entity.pose == Poses.SWIMMING || entity.pose == Poses.ELYTRA_FLYING && !entity.isFlyingWithElytra) && !inWater
+    val isVisuallyCrawling get() = (entity.pose == Poses.SWIMMING || entity.pose == Poses.ELYTRA_FLYING && !entity.isFlyingWithElytra) && !submersion.inSwimmable
     val isMovingSlowly get() = crouching || isVisuallyCrawling
 
     override val movesAsSpectator: Boolean get() = entity.isLocalSpectator
@@ -129,8 +129,8 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
         }
         val vehicle = entity.attachment.vehicle
         entity.isSwimming = when {
-            entity.isSwimming -> entity.isSprinting && inWater && vehicle == null
-            else -> entity.isSprinting && eyeInWater && vehicle == null && entity.session.registries.fluid.water?.matches(positionInfo.state) == true
+            entity.isSwimming -> entity.isSprinting && submersion.inSwimmable && vehicle == null
+            else -> entity.isSprinting && submersion.eyeInSwimmable && vehicle == null && submersion.isSwimmable(positionInfo.state)
         }
     }
 
@@ -192,7 +192,7 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
         val usingForbids = using != null && !ItemData.useEffects(using.stack).canSprint
         if (previous.sneak || usingForbids && !passenger || keys.backward) sprintTriggerTime = 0
 
-        val eyeSwimmable = eyeInWater
+        val eyeSwimmable = submersion.eyeInSwimmable
         val canStart = !entity.isSprinting && hasForwardImpulse && canSprint(false) && !usingForbids && (!entity.isFlyingWithElytra || eyeSwimmable) && (!isMovingSlowly || eyeSwimmable)
         if (canStart && !wasForward) {
             if (sprintTriggerTime > 0) entity.isSprinting = true else sprintTriggerTime = sprintWindow
@@ -201,7 +201,7 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
 
         if (!entity.isSprinting) return
         val stop = if (entity.isSwimming) {
-            !canSprint(true) || !inWater || !hasForwardImpulse && !onGround && !keys.sneak
+            !canSprint(true) || !submersion.inSwimmable || !hasForwardImpulse && !onGround && !keys.sneak
         } else {
             !canSprint(false) || !hasForwardImpulse || horizontalCollision && !minorHorizontalCollision
         }

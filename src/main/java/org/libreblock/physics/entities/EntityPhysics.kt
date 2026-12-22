@@ -387,6 +387,7 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
         }
     }
 
+    open fun getHorizontalRestitution(): Double = 0.0
     open fun getRestitution(state: BlockState?, landing: Boolean, before: Double): Double = 0.0
 
     private fun isMinorCollision(collision: Vec3d): Boolean {
@@ -414,7 +415,7 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
         updateSupportingBlock(onGround, collision)
 
         if (horizontalCollision) {
-            val restitution = getRestitution(null, false, 0.0)
+            val restitution = getHorizontalRestitution()
             if (collidedX) velocity.x = if (restitution == 0.0) 0.0 else -velocity.x * restitution
             if (collidedZ) velocity.z = if (restitution == 0.0) 0.0 else -velocity.z * restitution
         }

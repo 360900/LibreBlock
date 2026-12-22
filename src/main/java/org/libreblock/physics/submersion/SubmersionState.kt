@@ -30,6 +30,7 @@ import org.libreblock.data.registries.fluid.handler.FluidCollisionHandler
 import org.libreblock.data.registries.fluid.handler.FluidEnterHandler
 import org.libreblock.data.registries.fluid.handler.FluidLeaveHandler
 import org.libreblock.data.registries.identified.Identified
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.iterator.WorldIterator
@@ -69,6 +70,21 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
             val height = if (state == null || fluid == null) 0.0f else fluid.cellHeight(state, world[position + Directions.UP])
             return (position.y + height).toDouble()
         }
+
+    val inSwimmable get() = heights.object2DoubleEntrySet().any { it.doubleValue > 0.0 && isSwimmable(it.key) }
+    val eyeInSwimmable get() = isSwimmable(eye)
+
+    /** Servers of versions without the tag only allow swimming in water. */
+    private fun isSwimmable(fluid: Fluid?): Boolean {
+        if (fluid == null) return false
+        val tag = physics.entity.session.tags[MinecraftTagTypes.FLUID]?.get(SWIMMABLE) ?: return fluid is WaterFluid
+        return fluid in tag
+    }
+
+    fun isSwimmable(state: BlockState?): Boolean {
+        val fluids = physics.entity.session.registries.fluid
+        return isSwimmable(fluids.water?.takeIf { it.matches(state) } ?: fluids.lava?.takeIf { it.matches(state) })
+    }
 
     private fun getFluidUpdate(fluid: Fluid, aabb: AABB, pushable: Boolean): FluidUpdate? {
         val wide = AABB(aabb.min.x - 1, aabb.min.y, aabb.min.z - 1, aabb.max.x + 1, aabb.max.y, aabb.max.z + 1)
@@ -329,6 +345,7 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
     operator fun get(fluid: Identified) = this[fluid.identifier]
 
     companion object {
+        private val SWIMMABLE = minecraft("swimmable")
         private const val FLUID_SPEED = 0.0045000000000000005
 
         fun impulse(velocity: Vec3d, contacts: List<Triple<Vec3d, Int, Double>>): Vec3d {
