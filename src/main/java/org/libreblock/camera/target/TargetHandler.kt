@@ -340,15 +340,20 @@ class TargetHandler(
 
     class AttackRangeResult(val result: GenericTarget)
 
-    /** Statement 19, `null` when the active item has no attack range or the default ray replaces the result. */
-    fun attackRange(entity: Entity, eye: Vec3d, blockRange: Double, interpolated: Vec3d = eye): AttackRangeResult? {
+    /** The stack whose attack range applies, or null while spectating. */
+    fun activeStack(): ItemStack? {
         val player = session.player
-        val stack = when {
+        val using = player.using
+        return when {
             player.gamemode == Gamemodes.SPECTATOR -> null
-            player.using != null -> player.using!!.stack
+            using != null -> using.stack
             else -> player.items.inventory[EquipmentSlots.MAIN_HAND]
         }
-        val range = InteractionComponents.map(stack, InteractionComponents.ATTACK_RANGE) ?: return null
+    }
+
+    /** `null` when the active item has no attack range or the default ray replaces the result. */
+    fun attackRange(entity: Entity, eye: Vec3d, blockRange: Double, interpolated: Vec3d = eye): AttackRangeResult? {
+        val range = InteractionComponents.map(activeStack(), InteractionComponents.ATTACK_RANGE) ?: return null
         val reach = reach(entity, range)
         val margin = (range["hitbox_margin"] as Float).toDouble()
         val view = InteractionMath.view(entity.physics.rotation.pitch, if (entity is LivingEntity) entity.physics.headYaw else entity.physics.rotation.yaw)

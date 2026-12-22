@@ -84,7 +84,7 @@ class AttackHandler(
     }
 
     fun inRange(target: EntityTarget): Boolean {
-        val stack = player.items.inventory[EquipmentSlots.MAIN_HAND]
+        val stack = interactions.camera.target.activeStack() ?: return true
         val range = InteractionComponents.map(stack, InteractionComponents.ATTACK_RANGE) ?: return true
         val (min, max) = interactions.camera.target.reach(player, range)
         val margin = range["hitbox_margin"] as Float

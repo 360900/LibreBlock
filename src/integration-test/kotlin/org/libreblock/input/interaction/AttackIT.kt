@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.camera.target.TargetHandler
 import org.libreblock.camera.target.targets.EntityTarget
 import org.libreblock.data.SoundCategories
+import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
@@ -58,6 +59,7 @@ import org.libreblock.input.interaction.InteractionSpecUtil.modify
 import org.libreblock.input.interaction.InteractionSpecUtil.press
 import org.libreblock.input.interaction.InteractionSpecUtil.spawn
 import org.libreblock.input.interaction.InteractionSpecUtil.stone
+import org.libreblock.physics.ItemUsing
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.tick.Ticks.Companion.ticks
 import org.libreblock.protocol.packets.c2s.play.entity.interact.AttackC2SP
@@ -154,6 +156,32 @@ class AttackIT {
         fun inRange(distance: Double) = player.session.camera.interactions.attack.inRange(EntityTarget(Vec3d(eye.x, eye.y, eye.z + distance), distance, Directions.NORTH, entity))
         assertTrue(inRange(2.29999995))
         assertFalse(inRange(2.30000003))
+    }
+
+    fun `attack range uses the stack in use`() {
+        val player = create()
+        fun stack(max: Float) = ItemStack(
+            item(player.session, "stick"),
+            components = ItemComponents(mapOf(
+                InteractionComponents.ATTACK_RANGE to linkedMapOf(
+                    "min_reach" to 0.0f, "max_reach" to max, "min_creative_reach" to 0.0f,
+                    "max_creative_reach" to 5.0f, "hitbox_margin" to 0.0f, "mob_factor" to 1.0f,
+                ),
+            )),
+        )
+        val entity = player.session.entity(AABB(0.0, 65.0, 2.5, 1.0, 66.0, 3.5))
+        val eye = player.session.camera.target.eye(player)
+        val target = EntityTarget(Vec3d(eye.x, eye.y, eye.z + 3.0), 3.0, Directions.NORTH, entity)
+        val attack = player.session.camera.interactions.attack
+        player.items.inventory[EquipmentSlots.MAIN_HAND] = stack(1.0f)
+        assertFalse(attack.inRange(target))
+        player.using = ItemUsing(Hands.MAIN, stack(4.0f), 72000)
+        assertTrue(attack.inRange(target))
+        player.items.inventory[EquipmentSlots.MAIN_HAND] = stack(4.0f)
+        player.using = ItemUsing(Hands.MAIN, stack(1.0f), 72000)
+        assertFalse(attack.inRange(target))
+        player.testEntryGamemode(Gamemodes.SPECTATOR)
+        assertTrue(attack.inRange(target))
     }
 
     private fun redirectable(session: PlaySession, vararg types: EntityType) {
