@@ -54,7 +54,7 @@ object DNSUtil {
         val literal = normalizeAddress(raw)
         val ascii = AddressBuilder.ascii(raw)
         val original = when {
-            literal != null -> ServerAddress(literal, port, reportedHostname = reportedHost(literal))
+            literal != null -> ServerAddress(literal + raw.substring(raw.substringBefore('%').length), port, reportedHostname = reportedHost(literal))
             ascii.isEmpty() -> ServerAddress("localhost", port)
             else -> ServerAddress(ascii, port, reportedHostname = ascii)
         }
@@ -66,21 +66,25 @@ object DNSUtil {
         return listOf(ServerAddress(record.target.toString(true), record.port))
     }
 
-    /** The normalized IP text of a literal address, or null for a host name. */
-    private fun normalizeAddress(host: String): String? = parseLiteral(host)?.let(::formatIp)
+    /** The normalized IP text of a literal address without its zone, or null for a host name. */
+    private fun normalizeAddress(host: String): String? {
+        val bytes = parseLiteral(host)?.address ?: return null
+        // Java returns an IPv4 address for an IPv4-mapped IPv6 literal
+        return formatIp(if (':' in host && bytes.size == 4) ByteArray(10) + byteArrayOf(-1, -1) + bytes else bytes)
+    }
 
     private fun parseLiteral(host: String): InetAddress? {
         if (host.contains(':')) {
-            if (host.any { it !in "0123456789abcdefABCDEF:." }) return null
-            return catchAll { InetAddress.getByName(host) }?.takeIf { it.address.size == 16 }
+            val ip = host.substringBefore('%')
+            if (':' !in ip || host.length == ip.length + 1 || ip.any { it !in "0123456789abcdefABCDEF:." }) return null
+            return catchAll { InetAddress.getByName(ip) }
         }
         val parts = host.split('.')
         if (parts.size != 4 || parts.any { it.isEmpty() || it.length > 3 || !it.all(Char::isDigit) || it.toInt() > 255 }) return null
         return catchAll { InetAddress.getByName(host) }?.takeIf { it.address.size == 4 }
     }
 
-    private fun formatIp(address: InetAddress): String {
-        val bytes = address.address
+    private fun formatIp(bytes: ByteArray): String {
         if (bytes.size == 4) return bytes.joinToString(".") { (it.toInt() and 0xFF).toString() }
         return (0 until 8).joinToString(":") { index ->
             (((bytes[index * 2].toInt() and 0xFF) shl 8) or (bytes[index * 2 + 1].toInt() and 0xFF)).toString(16)

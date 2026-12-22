@@ -181,6 +181,26 @@ internal class DNSUtilTest {
         assertEquals("example.com", DNSUtil.resolveTransfer("example.com", 25566).single().hostname)
     }
 
+    private fun assertReported(typed: String, hostname: String, text: String, original: String) {
+        val resolved = DNSUtil.resolve(typed).single()
+        assertEquals(hostname, resolved.hostname)
+        val address = InetAddress.getByName(text)
+        val reported = address.hostName.takeIf { it != address.hostAddress } ?: text
+        assertEquals(reported, resolved.reportedHostname)
+        assertEquals(HandshakeAddress("$reported?_o=$original%3A25566", 25566, 2), AddressBuilder.typed(typed, resolved.reportedHostname, resolved.port))
+    }
+
+    @Test
+    fun `an IPv6 literal with a zone connects with it and reports eight groups`() {
+        assertReported("[FE80::db8:1%eth0]:25566", "fe80:0:0:0:0:0:db8:1%eth0", "fe80:0:0:0:0:0:db8:1", "FE80%3A%3Adb8%3A1%25eth0")
+        for (host in listOf("::1%", "%a:b", "1.2.3.4%a:b")) assertEquals(host, DNSUtil.resolveTransfer(host, 25566).single().hostname)
+    }
+
+    @Test
+    fun `an IPv4-mapped IPv6 literal reports eight groups`() {
+        assertReported("[::ffff:192.0.2.1]:25566", "0:0:0:0:0:ffff:c000:201", "0:0:0:0:0:ffff:c000:201", "%3A%3Affff%3A192.0.2.1")
+    }
+
     @Test
     fun `transfer host is not split or decoded`() {
         assertEquals("example.com?x=1", DNSUtil.resolveTransfer("example.com?x=1", 25566).single().hostname)
