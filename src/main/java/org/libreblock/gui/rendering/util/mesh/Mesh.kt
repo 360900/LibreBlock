@@ -23,7 +23,7 @@ open class Mesh(
     var buffer = buffer
         protected set
     var state = MeshStates.PREPARING
-        private set
+        protected set
 
     open fun load() {
         assert(state == MeshStates.PREPARING) { "Invalid mesh state: $state" }

@@ -37,6 +37,10 @@ interface BlockVertexConsumer : VertexConsumer {
     fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBAColor, ao: IntArray, emission: Int, glintUV: FloatArray? = null) =
         addQuad(offset, positions, uv, texture, light, tint.rgb(), ao, emission, glintUV)
 
+    /** A quad that also tells item mesh builders whether it belongs to a translucent layer. */
+    fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBAColor, ao: IntArray, emission: Int, glintUV: FloatArray?, translucent: Boolean) =
+        addQuad(offset, positions, uv, texture, light, tint, ao, emission, glintUV)
+
     /** Adds an end cube item pass for its render type; false when this consumer only draws block quads. */
     fun addEndCube(matrix: Mat4f, effect: EndCubeEffect): Boolean = false
 

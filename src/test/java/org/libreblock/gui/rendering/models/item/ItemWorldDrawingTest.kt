@@ -90,6 +90,24 @@ class ItemWorldDrawingTest {
         assertEquals(listOf(6), quads.map { it.emission })
     }
 
+    private fun plane(z: Float): ItemQuad {
+        val positions = face(Directions.SOUTH)
+        val current = (positions[2] + positions[5] + positions[8] + positions[11]) * 0.25f
+        for (index in 2 until 12 step 3) positions[index] += z - current
+        return ItemQuad(positions, FloatArray(8), Directions.SOUTH, texture = Texture)
+    }
+
+    @Test
+    fun `world emits quads in layer order`() {
+        val state = ItemRenderState(DisplayContext.NONE).apply {
+            add(ItemRenderState.Layer(quads = listOf(plane(-1.0f)), renderType = ItemLayerRenderType.TRANSLUCENT))
+            add(ItemRenderState.Layer(quads = listOf(plane(-3.0f)), renderType = ItemLayerRenderType.TRANSLUCENT))
+        }
+        val capture = Capture()
+        ItemStackDrawer.world(blank(RenderContext::class.java) as RenderContext, state, ItemTestUtil.stack("a"), Vec3f(0.0f, 0.0f, 2.0f), capture)
+        assertEquals(listOf(-1.5f, -3.5f), capture.quads.map { (it.positions[2] + it.positions[5] + it.positions[8] + it.positions[11]) / 4.0f })
+    }
+
     @Test
     fun `world quads force grass tints opaque and preserve packed dye and firework defaults`() {
         val context = blank(RenderContext::class.java) as RenderContext

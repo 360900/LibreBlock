@@ -151,7 +151,7 @@ abstract class MeshBlockEntityRenderer<E : BlockEntity>(
         shader.light = light.index
         shader.diffuse = item.diffuse
         context.session?.world?.dimension?.let { shader.lights = CardinalLights.of(it) }
-        item.mesh.draw()
+        ItemStackDrawer.drawMesh(item.mesh, context, matrix)
         EndCubeRenderer.drawItems(context, matrix, item.endCubes)
     }
 

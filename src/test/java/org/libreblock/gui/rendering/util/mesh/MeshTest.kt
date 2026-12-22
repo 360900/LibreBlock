@@ -65,6 +65,8 @@ class MeshTest {
 
         override fun draw(first: Int, count: Int) = Unit
 
+        override fun updateIndices(indices: IntArray) = Unit
+
         override fun drop() {
             drops++
             state = GpuBufferStates.UNLOADED

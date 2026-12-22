@@ -319,7 +319,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         itemShader.light = light.index
         itemShader.diffuse = models.loaded
         context.session?.world?.dimension?.let { itemShader.lights = CardinalLights.of(it) }
-        mesh.draw()
+        ItemStackDrawer.drawMesh(mesh, matrix.unsafe)
         val cubes = endCubes[hand.ordinal]?.takeIf { it.isNotEmpty() } ?: return
         EndCubeRenderer.drawItems(context, matrix.unsafe, cubes, projection)
     }

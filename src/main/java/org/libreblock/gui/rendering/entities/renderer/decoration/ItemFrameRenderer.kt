@@ -221,7 +221,7 @@ class ItemFrameRenderer<E : ItemFrame>(
                 shader.light = LightLevel((itemLight ushr 4) and 0xF, (itemLight ushr 20) and 0xF).index
                 shader.diffuse = itemDiffuse
                 shader.lights = CardinalLights.of(frameRenderer.entity.session.world.dimension)
-                iMesh.draw()
+                ItemStackDrawer.drawMesh(iMesh, context, contentMatrix.unsafe)
                 EndCubeRenderer.drawItems(context, contentMatrix.unsafe, itemEndCubes)
             }
         }

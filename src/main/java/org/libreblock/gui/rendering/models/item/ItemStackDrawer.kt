@@ -41,6 +41,7 @@ import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.models.block.state.baked.Shades.Companion.shade
 import org.libreblock.gui.rendering.tint.TintUtil
 import org.libreblock.gui.rendering.util.DepthOrder
+import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.gui.rendering.util.mesh.uv.array.UnpackedUVArray
@@ -119,7 +120,7 @@ object ItemStackDrawer {
     fun gui(context: RenderContext, state: ItemRenderState, stack: ItemStack, offset: Vec2f, size: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val lights = ItemLighting.lights(state.guiLight)
         val quads = ArrayList<Quad>()
-        collect(context, state, stack, false) { positions, uv, texture, tint, _, glint, own, _, glintUV ->
+        collect(context, state, stack, false) { positions, uv, texture, tint, _, glint, own, _, glintUV, _ ->
             val normal = normal(positions, own)
             // The GUI projection looks toward decreasing Z; the baked item pipelines cull back faces.
             if (!own && normal.z <= 0.0f) return@collect
@@ -248,12 +249,40 @@ object ItemStackDrawer {
                 }.unsafe
                 consumer.addEndCube(transformed, model.effect)
             },
-        ) { positions, uv, texture, tint, direction, glint, own, emission, glintUV ->
+        ) { positions, uv, texture, tint, direction, glint, own, emission, glintUV, renderType ->
             val color = RGBColor(tint)
             val order = if (own && diffuse) REVERSED else IN_ORDER
             val shaded = direction?.takeIf { shade && !diffuse }?.let { TintUtil.calculateTint(color, it.shade) } ?: color
-            consumer.glint(glint).addQuad(offset, FloatArray(12) { positions[order[it / 3] * 3 + it % 3] }, PackedUVArray(FloatArray(4) { uv.raw[order[it]] }), texture, 0xFF, shaded.with(alpha = tint ushr 24), AmbientOcclusionUtil.EMPTY, emission, glintUV)
+            val orderedPositions = FloatArray(12) { positions[order[it / 3] * 3 + it % 3] }
+            val orderedUV = PackedUVArray(FloatArray(4) { uv.raw[order[it]] })
+            val quadTint = shaded.with(alpha = tint ushr 24)
+            consumer.glint(glint).addQuad(offset, orderedPositions, orderedUV, texture, 0xFF, quadTint, AmbientOcclusionUtil.EMPTY, emission, glintUV, renderType == ItemLayerRenderType.TRANSLUCENT)
         }
+    }
+
+    /** Draws [mesh], ordering translucent quads for [view] when it is a sorted item mesh; [view] maps item space into camera space. */
+    fun drawMesh(mesh: Mesh, view: Mat4f) {
+        if (mesh is SortedItemMesh) mesh.draw(view) else mesh.draw()
+    }
+
+    /** Draws a world [mesh] at [matrix], sorting from the camera eye rather than the camera's coarse world offset. */
+    fun drawMesh(mesh: Mesh, context: RenderContext, matrix: Mat4f) {
+        if (mesh is SortedItemMesh) mesh.draw(cameraRelative(context, matrix)) else mesh.draw()
+    }
+
+    /** [matrix] translated by the camera eye relative to the camera's world offset. */
+    fun cameraRelative(context: RenderContext, matrix: Mat4f): Mat4f {
+        val camera = context.camera
+        val eye = camera.view.view.eyePosition - camera.offset.offset
+        val x = eye.x.toFloat()
+        val y = eye.y.toFloat()
+        val z = eye.z.toFloat()
+        if (x == 0.0f && y == 0.0f && z == 0.0f) return matrix
+        return MMat4f(matrix).apply {
+            this[0, 3] -= x
+            this[1, 3] -= y
+            this[2, 3] -= z
+        }.unsafe
     }
 
     /** Whether a special item is a patterned shield with foil and so needs the separate final glint pass. */
@@ -273,7 +302,7 @@ object ItemStackDrawer {
         stack: ItemStack,
         shade: Boolean,
         endCube: ((SpecialModel.EndCube, Mat4f) -> Boolean)? = null,
-        emit: (FloatArray, PackedUVArray, ShaderTexture, Int, Directions?, Int, Boolean, Int, FloatArray?) -> Unit,
+        emit: (FloatArray, PackedUVArray, ShaderTexture, Int, Directions?, Int, Boolean, Int, FloatArray?, ItemLayerRenderType) -> Unit,
     ) {
         for (layer in state.layers) {
             val matrix = layer.transform(state.context)
@@ -281,7 +310,7 @@ object ItemStackDrawer {
             for (quad in layer.quads) {
                 val texture = quad.texture ?: continue
                 val specialUV = if (glint and Foil.SPECIAL != 0) specialUV(quad.positions, quad.direction, state.context) else null
-                emit(transform(matrix, quad.positions), UnpackedUVArray(quad.uv).pack(), texture, layer.tint(quad.tintIndex), quad.direction, glint, false, quad.lightEmission, specialUV)
+                emit(transform(matrix, quad.positions), UnpackedUVArray(quad.uv).pack(), texture, layer.tint(quad.tintIndex), quad.direction, glint, false, quad.lightEmission, specialUV, layer.renderType)
             }
             val type = layer.special ?: continue
             val model = special(context, type, layer.specialData ?: continue, stack, layer.specialModel) ?: continue
@@ -289,7 +318,7 @@ object ItemStackDrawer {
             val collector = Collector { positions, uv, texture, tint ->
                 val mode = (texture as? GlintTexture)?.mode ?: 0
                 val base = (texture as? GlintTexture)?.texture ?: texture
-                emit(positions.copyOf(), PackedUVArray(uv.raw.copyOf()), base, tint.rgb or (0xFF shl 24), null, mode, true, 0, null)
+                emit(positions.copyOf(), PackedUVArray(uv.raw.copyOf()), base, tint.rgb or (0xFF shl 24), null, mode, true, 0, null, layer.renderType)
             }
             model.emit(context.textures.static, matrix, collector, shade, glint)
         }

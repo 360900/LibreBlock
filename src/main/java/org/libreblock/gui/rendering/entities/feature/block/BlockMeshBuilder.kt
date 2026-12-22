@@ -25,6 +25,7 @@ import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.glint.GlintTexture
 import org.libreblock.gui.rendering.glint.ItemGlint
 import org.libreblock.gui.rendering.models.block.element.FaceVertexData
+import org.libreblock.gui.rendering.models.item.SortedItemMesh
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.DepthFunctions
 import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
@@ -41,6 +42,14 @@ import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 class BlockMeshBuilder(context: RenderContext, private val emission: Boolean = false, private val splitOverlay: Boolean = true) : QuadMeshBuilder(context, BlockMeshStruct), BlockVertexConsumer {
     private var overlay: BlockMeshBuilder? = null
     val endCubes: MutableList<EndCubePass> = ArrayList()
+
+    /** The number of quads added to this mesh. */
+    val quads: Int
+        get() = (_data?.size ?: 0) / (4 * BlockMeshStruct.floats)
+
+    private var sortCentres: FloatArray? = null
+    private var sortTranslucent: BooleanArray? = null
+    private var sortCount = 0
 
     /** While set, the added quads are in their own counter-clockwise winding and the shader shades them by their normal in the level. */
     var diffuse = false
@@ -66,13 +75,20 @@ class BlockMeshBuilder(context: RenderContext, private val emission: Boolean = f
     override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray, emission: Int, glintUV: FloatArray?) =
         addQuad(offset, positions, uv, texture, light, tint.rgba(), ao, emission, glintUV)
 
-    override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBAColor, ao: IntArray, emission: Int, glintUV: FloatArray?) {
+    override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBAColor, ao: IntArray, emission: Int, glintUV: FloatArray?) =
+        addQuadInternal(offset, positions, uv, texture, light, tint, ao, emission, glintUV, null)
+
+    override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBAColor, ao: IntArray, emission: Int, glintUV: FloatArray?, translucent: Boolean) =
+        addQuadInternal(offset, positions, uv, texture, light, tint, ao, emission, glintUV, translucent)
+
+    private fun addQuadInternal(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBAColor, ao: IntArray, emission: Int, glintUV: FloatArray?, translucent: Boolean?) {
         val glint = texture as? GlintTexture
         if (splitOverlay && glint != null && glint.mode and ItemGlint.OVERLAY != 0) {
             (overlay ?: BlockMeshBuilder(context, this.emission, splitOverlay = false).also { overlay = it })
                 .addQuad(offset, positions, uv, texture, light, tint, ao, emission, glintUV)
             return
         }
+        if (translucent != null) recordCentre(offset, positions, translucent)
         ensureSize(1)
         val color = when {
             this.emission -> emissive(tint.rgb(), emission)
@@ -93,9 +109,41 @@ class BlockMeshBuilder(context: RenderContext, private val emission: Boolean = f
         addIndexQuad(!diffuse, diffuse)
     }
 
+    private fun recordCentre(offset: Vec3f, positions: FaceVertexData, translucent: Boolean) {
+        val index = sortCount
+        var centres = sortCentres
+        if (centres == null) {
+            centres = FloatArray(INITIAL_SORT_QUADS * 3)
+            sortCentres = centres
+            sortTranslucent = BooleanArray(INITIAL_SORT_QUADS)
+        } else if ((index + 1) * 3 > centres.size) {
+            val size = maxOf(centres.size * 2, (index + 1) * 3)
+            centres = centres.copyOf(size)
+            sortCentres = centres
+            sortTranslucent = sortTranslucent!!.copyOf(size / 3)
+        }
+        centres[index * 3] = (positions[0] + positions[3] + positions[6] + positions[9]) * 0.25f + offset.x
+        centres[index * 3 + 1] = (positions[1] + positions[4] + positions[7] + positions[10]) * 0.25f + offset.y
+        centres[index * 3 + 2] = (positions[2] + positions[5] + positions[8] + positions[11]) * 0.25f + offset.z
+        sortTranslucent!![index] = translucent
+        sortCount = index + 1
+    }
+
     override fun bake(): Mesh {
-        val overlay = overlay ?: return super.bake()
-        return GlintOverlayMesh(super.bake(), overlay.bake(), context)
+        val count = quads
+        val centres = sortCentres
+        if (centres != null) check(sortCount == count) { "Item quad sort data ($sortCount) does not match the $count quads of the mesh" }
+        val flags = sortTranslucent
+        val sorted = centres != null && (0 until count).any { flags!![it] }
+        val centred = if (sorted) centres.copyOf(count * 3) else null
+        val translucent = if (sorted) flags!!.copyOf(count) else null
+        val indices = if (sorted) _index?.let { index -> IntArray(index.size) { index[it] } } else null
+        val base = super.bake()
+        val overlay = overlay
+        val mesh = if (overlay != null) GlintOverlayMesh(base, overlay.bake(), context) else base
+        if (!sorted) return mesh
+        check(indices != null) { "Item mesh has translucent quads but no indices" }
+        return SortedItemMesh(mesh, indices, centred!!, translucent!!)
     }
 
     override fun drop(free: Boolean) {
@@ -115,6 +163,7 @@ class BlockMeshBuilder(context: RenderContext, private val emission: Boolean = f
     }
 
     companion object {
+        private const val INITIAL_SORT_QUADS = 16
         const val DIFFUSE = 1 shl 28
 
         /** [tint] with [emission] in bits 24 to 27, as the held item shader reads it. */

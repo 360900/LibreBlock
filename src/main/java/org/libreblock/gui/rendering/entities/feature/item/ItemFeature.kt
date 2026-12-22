@@ -187,14 +187,15 @@ open class ItemFeature(
         renderer.renderer.context.system.set(settings(translucent, culled))
         val shader = renderer.renderer.features.block.item
         shader.use()
-        shader.matrix = if (zOffset) {
+        val view = if (zOffset) {
             val camera = renderer.renderer.context.camera
             MMat4f(CameraUtil.layering(1.0f, Vec3f(camera.view.view.eyePosition - camera.offset.offset))).apply { this *= matrix.unsafe }.unsafe
         } else matrix.unsafe
+        shader.matrix = view
         shader.light = (light ?: renderer.light).index
         shader.diffuse = resolved
         shader.lights = CardinalLights.of(renderer.entity.session.world.dimension)
-        super.draw(mesh)
+        ItemStackDrawer.drawMesh(mesh, renderer.renderer.context, view)
         EndCubeRenderer.drawItems(renderer.renderer.context, matrix.unsafe, endCubes)
     }
 

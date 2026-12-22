@@ -61,14 +61,15 @@ class TotemOverlay(private val context: RenderContext) : Overlay {
         val live = TickTimer.GAME.entity(false)
         val size = Vec2f(context.window.size)
         val transform = totem.transform(TotemActivation.worldPartialTick(world.ticks.frozen, world.ticks.steps, false, live, live), size.x, size.y) ?: return
+        val matrix = TotemActivation.matrix(transform)
 
         context.framebuffer.post.drawHand {
             context.system.reset(faceCulling = false, depthTest = true, blending = true, depthMask = true)
             shader.use()
             shader.projection = context.camera.matrix.perspective(context.camera.matrix.handFov, size)
-            shader.matrix = TotemActivation.matrix(transform)
+            shader.matrix = matrix
             shader.tint = context.light.map.buffer[LightLevel.MAX.index]
-            mesh.draw()
+            ItemStackDrawer.drawMesh(mesh, matrix)
             EndCubeRenderer.drawItems(context, shader.matrix, endCubes, shader.projection)
         }
     }

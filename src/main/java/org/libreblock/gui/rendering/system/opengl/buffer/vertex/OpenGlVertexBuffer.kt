@@ -95,6 +95,14 @@ class OpenGlVertexBuffer(
         vao.unbind()
     }
 
+    override fun updateIndices(indices: IntArray) {
+        check(state == GpuBufferStates.INITIALIZED) { "Vertex buffer is not uploaded: $state" }
+        val index = index ?: error("Vertex buffer has no index buffer")
+        vao.bind()
+        index.update(indices)
+        vao.unbind()
+    }
+
     /** Frees whatever exists, also after a failed upload. */
     override fun drop() {
         if (state != GpuBufferStates.UNLOADED) release()

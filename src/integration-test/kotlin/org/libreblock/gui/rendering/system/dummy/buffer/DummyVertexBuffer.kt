@@ -19,14 +19,20 @@ import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
 import java.nio.FloatBuffer
+import java.nio.IntBuffer
 
 class DummyVertexBuffer(
     private val system: DummyRenderSystem,
     override val struct: MeshStruct,
     data: FloatBuffer? = null,
+    index: IntBuffer? = null,
 ) : VertexBuffer {
     /** A copy of the vertex data the buffer was created with. */
     val data = data?.let { FloatArray(it.remaining()).also { array -> it.duplicate().get(array) } } ?: FloatArray(0)
+
+    /** A copy of the index buffer the buffer was created with or last updated to. */
+    var indices = index?.let { IntArray(it.remaining()).also { array -> it.duplicate().get(array) } } ?: IntArray(0)
+        private set
 
     override val state: GpuBufferStates = GpuBufferStates.PREPARING
 
@@ -44,6 +50,10 @@ class DummyVertexBuffer(
 
     override fun draw(first: Int, count: Int) {
         system.onDraw?.invoke(this)
+    }
+
+    override fun updateIndices(indices: IntArray) {
+        this.indices = indices.copyOf()
     }
 
     override fun drop() = Unit

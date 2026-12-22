@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.system.opengl.buffer.vertex
 
 import org.libreblock.config.DebugOptions.EMPTY_BUFFERS
+import org.libreblock.gui.rendering.system.base.buffer.GpuBufferStates
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem.Companion.gl
 import org.libreblock.gui.rendering.system.opengl.buffer.OpenGlGpuBuffer
@@ -36,6 +37,13 @@ class OpenGlIndexBuffer(
     override fun initialUpload() {
         gl { nglBufferData(glType, data, if (EMPTY_BUFFERS) 0 else data.limit(), GL_STATIC_DRAW) }
         unsafeDrop()
+    }
+
+    fun update(indices: IntArray) {
+        check(state == GpuBufferStates.INITIALIZED) { "Index buffer is not uploaded: $state" }
+        unsafeBind()
+        system.bufferSubData(glType, 0, IntBuffer.wrap(indices))
+        unsafeUnbind()
     }
 
     override fun unsafeDrop() {
