@@ -1257,6 +1257,25 @@ class VehiclesSpecIT {
         assertFalse(player.canInteract())
     }
 
+    fun `only the steering passenger lowers the hands`() {
+        val session = world()
+        val player = session.spawn(0.0, 64.0, 0.0)
+        val boat = session.spawnEntity("oak_boat", Vec3d(0.0, 64.0, 0.0), id = 95) as Boat
+        val driver = session.spawnRemotePlayer()
+        driver.attachment.vehicle = boat
+        player.attachment.vehicle = boat
+        player.input = PlayerMovementInput(forward = true)
+        player.hands.height[1] = 1.0f
+        repeat(3) { player.tickRiding() }
+        assertFalse(player.handsBusy)
+        assertEquals(player.hands.height[1], 1.0f)
+
+        driver.attachment.vehicle = null
+        repeat(3) { player.tickRiding() }
+        assertTrue(player.handsBusy)
+        assertTrue(player.hands.height[1] < 0.3f)
+    }
+
     private fun LivingEntity.travel() {
         (physics() as LivingEntityPhysics<*>).travel(MovementInput())
     }

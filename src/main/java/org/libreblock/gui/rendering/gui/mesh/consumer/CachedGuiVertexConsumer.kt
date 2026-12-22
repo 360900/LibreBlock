@@ -36,7 +36,7 @@ interface CachedGuiVertexConsumer : GuiVertexConsumer {
         val color = options.finalTint(tint)
         val mode = options?.glint ?: 0
         if (glintUV != null && mode and ItemGlint.SPECIAL != 0) {
-            val base = texture.glint(mode and ItemGlint.SPECIAL.inv())
+            val base = texture.glint(mode)
             for (vertex in 0 until 4) {
                 addVertex(positions[vertex * Vec2f.LENGTH + 0] / halfSize.x - 1.0f, 1.0f - positions[vertex * Vec2f.LENGTH + 1] / halfSize.y, uv[vertex].u, uv[vertex].v, base, color)
             }

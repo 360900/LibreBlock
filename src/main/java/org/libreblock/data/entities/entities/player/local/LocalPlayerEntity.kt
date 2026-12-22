@@ -35,7 +35,6 @@ import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.properties.PlayerProperties
 import org.libreblock.data.entities.entities.player.compass.CompassPosition
-import org.libreblock.data.entities.entities.vehicle.boat.Boat
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.effects.attributes.integrated.IntegratedAttributeModifiers
 import org.libreblock.data.registries.effects.vision.VisionEffect
@@ -204,10 +203,8 @@ class LocalPlayerEntity(
 
     private fun tickHands() {
         if (session.camera.entity === this) hands.tickSway(physics.rotation.pitch, physics.rotation.yaw)
-        val vehicle = attachment.vehicle
-        val busy = vehicle is Boat && (input.forward || input.backward || input.left || input.right)
         val models = Rendering.current?.models?.item?.models
-        hands.tick(items.inventory[Hands.MAIN], items.inventory[Hands.OFF], busy, attributes[MinecraftAttributes.ATTACK_SPEED].toFloat()) { models?.handAnimationOnSwap(it) ?: true }
+        hands.tick(items.inventory[Hands.MAIN], items.inventory[Hands.OFF], handsBusy, attributes[MinecraftAttributes.ATTACK_SPEED].toFloat()) { models?.handAnimationOnSwap(it) ?: true }
     }
 
     private fun tickDistortion() {

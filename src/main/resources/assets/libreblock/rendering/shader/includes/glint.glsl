@@ -92,8 +92,9 @@ vec2 glint_uv() {
     return (matrix * vec4(uv, 0.0f, 1.0f)).xy;
 }
 
+// a special overlay is the second quad of an inline glint and blends with the same alpha as the first
 void glint_alpha() {
-    if (finGlint == 0u || (finGlint & GLINT_OVERLAY) != 0u) return;
+    if (finGlint == 0u || (finGlint & (GLINT_SPECIAL | GLINT_OVERLAY)) == GLINT_OVERLAY) return;
     foutColor.a = max(foutColor.a, uGlintStrength);
 }
 

@@ -154,7 +154,7 @@ class ClippedGuiVertexConsumerTest {
         }
         val base = vertices.filter { (it.texture and ItemGlint.OVERLAY) == 0 }
         assertEquals(4, base.size)
-        assertTrue(base.all { it.tint == white.rgba })
+        assertTrue(base.all { it.tint == white.rgba && (it.texture and ItemGlint.SPECIAL) != 0 })
     }
 
     @Test

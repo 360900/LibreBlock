@@ -46,6 +46,14 @@ class GlintShaderRulesTest {
     }
 
     @Test
+    fun `both gui quads of special glint raise the alpha and only the second adds the glint`() {
+        assertTrue("(finGlint & (GLINT_SPECIAL | GLINT_OVERLAY)) == GLINT_OVERLAY" in body("glint_alpha"))
+        val gui = shader("gui/gui.fsh")
+        assertTrue("if ((finGlint & GLINT_SPECIAL) == 0u) glint_apply();" in gui)
+        assertTrue(gui.indexOf("glint_alpha();") < gui.indexOf("glint_apply();"))
+    }
+
+    @Test
     fun `separate glint pass uses its own pipeline`() {
         val block = shader("entities/features/block/block.fsh")
         assertTrue("GLINT_OVERLAY" in block && "glint_pass()" in block)
