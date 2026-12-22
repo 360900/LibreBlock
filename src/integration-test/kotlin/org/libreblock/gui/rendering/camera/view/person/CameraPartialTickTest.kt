@@ -17,6 +17,7 @@ import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.registries.entities.DefaultEntityFactories
@@ -24,13 +25,16 @@ import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.camera.CameraTicker
 import org.libreblock.gui.rendering.camera.shaking.CameraShaking
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.protocol.network.session.play.tick.TickTimerTestUtil.withResidual
+import org.libreblock.test.testEntryGamemode
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotEquals
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.UUID
@@ -109,6 +113,38 @@ class CameraPartialTickTest {
                 val atOne = MMat4f().apply { CameraShaking.bob(this, 0.5f, 0.25f, 0.1f, 0.05f, 1.0f) }.unsafe
                 assertTrue(differs(expected, atOne))
             }
+        }
+    }
+
+    fun `placement of a camera entity on the frame the tick rate freezes it`() {
+        val session = createSession()
+        val context = EntityRendererTestUtil.createContext(session)
+        val zombie = zombie(session)
+        session.player.testEntryGamemode(Gamemodes.SPECTATOR)
+        session.camera.entity = zombie
+        assertSame(session.camera.entity, zombie)
+        val view = FirstPersonView(context.camera)
+        fun frame(): Pair<Vec3d, EntityRotation> {
+            zombie.renderInfo.draw()
+            return view.place(false)
+        }
+        zombie.age = 1
+        zombie.physics.resetOld()
+        zombie.forceTeleport(Vec3d(1.0, 64.0, 0.0))
+        zombie.physics.forceSetRotation(EntityRotation(0.0f, 40.0f))
+        zombie.renderInfo.sync()
+        TickTimer.GAME.withResidual(0.25f) {
+            val (position, rotation) = frame()
+            assertEquals(position.x, 0.25, 1.0E-5)
+            assertEquals(rotation.pitch, 10.0f, 1.0E-4f)
+
+            session.world.ticks.state(20.0f, true)
+            session.world.ticks.tick()
+            assertFalse(TickTimer.GAME.frozen)
+            val (frozenPosition, frozenRotation) = frame()
+            assertEquals(zombie.renderInfo.position.x, 0.25, 1.0E-5)
+            assertEquals(frozenPosition.x, 1.0)
+            assertEquals(frozenRotation.pitch, 40.0f)
         }
     }
 

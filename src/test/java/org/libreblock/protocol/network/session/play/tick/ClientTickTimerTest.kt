@@ -235,10 +235,11 @@ class ClientTickTimerTest {
     }
 
     @Test
-    fun `the client ticks while the local player is dead`() {
+    fun `the client ticks while the terrain loads and while the local player is dead`() {
         assertTrue(PlaySessionStates.PLAYING.ticking)
         assertTrue(PlaySessionStates.DEAD.ticking)
-        assertFalse(PlaySessionStates.SPAWNING.ticking)
+        assertTrue(PlaySessionStates.SPAWNING.ticking)
+        assertFalse(PlaySessionStates.JOINING.ticking)
         assertFalse(PlaySessionStates.DISCONNECTED.ticking)
     }
 }

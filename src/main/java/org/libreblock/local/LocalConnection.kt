@@ -82,8 +82,6 @@ class LocalConnection(
 
         session.player.abilities = Abilities(flying = true, allowFly = true, infiniteMaterials = true)
 
-        session.state = PlaySessionStates.SPAWNING
-
         val additional = session.player.additional
 
         session.tabList.uuid[session.player.uuid] = additional
@@ -99,6 +97,8 @@ class LocalConnection(
         Log.log(LogMessageType.NETWORK, LogLevels.INFO) { "Loaded local world!" }
 
         session.player.physics.forceTeleport(Vec3d(0.5, 20.0, 0.5)) // TODO: teleport on ground (after world is loaded)
+
+        session.state = PlaySessionStates.SPAWNING // ticks from here on
 
 
         session.events.listen<ChatMessageSendEvent> { sendMessage(BaseComponent(session.player.name, "> ", it.message.replace('&', '§'))) }

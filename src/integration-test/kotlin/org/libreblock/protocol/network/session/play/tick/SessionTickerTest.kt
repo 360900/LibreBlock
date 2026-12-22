@@ -53,9 +53,11 @@ import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.setDeferred
+import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.load.WorldLoadReasons
 import org.libreblock.protocol.network.session.play.util.SessionUtil
 import org.libreblock.protocol.packets.c2s.common.PongC2SP
+import org.libreblock.protocol.packets.c2s.play.ClientTickEndC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.HotbarSlotC2SP
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.read
 import org.libreblock.protocol.packets.s2c.play.ReconfigureS2CP
@@ -102,14 +104,17 @@ class SessionTickerTest {
         }
     }
 
-    fun `client ticks are driven as soon as the session starts ticking`() {
+    fun `client ticks are driven from the terrain loading screen on`() {
         val session = createSession()
-        session.state = PlaySessionStates.SPAWNING
+        session.state = PlaySessionStates.JOINING
         val ticker = SessionTicker(session)
         ticker.init()
         try {
-            session.state = PlaySessionStates.PLAYING
-            assertTrue(ticker.driving)
+            assertFalse(ticker.driving)
+            for (state in listOf(PlaySessionStates.SPAWNING, PlaySessionStates.PLAYING, PlaySessionStates.SPAWNING)) {
+                session.state = state
+                assertTrue(ticker.driving)
+            }
         } finally {
             session.state = PlaySessionStates.DISCONNECTED
         }
@@ -377,6 +382,31 @@ class SessionTickerTest {
             session.load.stop()
             TickTimer.GAME.paused = previous
             interactions.screen = { false }
+        }
+    }
+
+    fun `loading screen ticks the level but not the local player`() {
+        val player = create(floor = true)
+        val session = player.session
+        session.world.loaded = true
+        session.world.updateTime(41L)
+        player.physics().sendMovement()
+        session.packets()
+        val ticker = SessionTicker(session).apply { init() }
+        val previous = TickTimer.GAME.paused
+        try {
+            session.load.start(WorldLoadReasons.OTHER)
+            TickTimer.GAME.paused = false
+            player.forceTeleport(player.physics.position + Vec3d(0.0, 3.0, 0.0))
+            val position = player.physics.position
+            tick(ticker)
+            assertEquals(session.world.time.age, 42L)
+            assertEquals(player.physics.position, position)
+            val network = session.connection as TestNetwork
+            assertEquals(generateSequence { network.take() }.map { it::class }.toList(), listOf(ClientTickEndC2SP::class))
+        } finally {
+            session.load.stop()
+            TickTimer.GAME.paused = previous
         }
     }
 

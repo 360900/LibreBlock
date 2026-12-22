@@ -53,8 +53,8 @@ enum class PlaySessionStates : Translatable {
         val PlaySessionStates.disconnected
             get() = this == DISCONNECTED || this == KICKED || this == ERROR
 
-        /** The client ticks the level while playing and while the local player is dead (other/client-lifecycle-telemetry, rule 11). */
+        /** The client ticks the level while the terrain loads, while playing and while the local player is dead. */
         val PlaySessionStates.ticking
-            get() = this == PLAYING || this == DEAD
+            get() = this == SPAWNING || this == PLAYING || this == DEAD
     }
 }

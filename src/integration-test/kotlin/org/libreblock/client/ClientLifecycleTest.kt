@@ -70,6 +70,7 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.GuiMeshCache
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.models.item.ItemRender
+import org.libreblock.gui.rendering.renderer.renderer.Renderer
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.RenderSystem
 import org.libreblock.gui.rendering.system.base.buffer.frame.Framebuffer
@@ -178,6 +179,34 @@ class ClientLifecycleTest {
                 assertTrue(context.window === window)
                 assertTrue(client.loop === loop)
             }
+        } finally {
+            client.stop()
+        }
+    }
+
+    fun `the light texture is updated before the frame is drawn`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            client.enterPlay(createPlaySession())
+            val light = context.environment.profiles.rendering.light
+            val drawn = CompletableFuture<Float>()
+            context.rendering.runOnRenderThread {
+                context.renderer.register(object : Renderer {
+                    override val context get() = client.context
+                    override val framebuffer = null
+                    override fun prePrepareDraw() {
+                        drawn.complete(context.light.map.buffer.color(0, 0)[0])
+                    }
+                })
+                context.light.map.buffer[0, 0] = Vec3f(0.0f)
+                light.fullbright = !light.fullbright
+                light.fullbright = true
+            }
+            assertEquals(drawn.get(30, SECONDS), 1.0f)
         } finally {
             client.stop()
         }

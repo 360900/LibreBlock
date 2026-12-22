@@ -45,6 +45,7 @@ class EntityRenderInfo(private val entity: Entity) : Tickable {
     private var rotation1 = entity.physics.rotation
     var rotation: EntityRotation = rotation1
         private set
+    val currentRotation: EntityRotation get() = rotation1
 
     init {
         interpolateAABB(true)

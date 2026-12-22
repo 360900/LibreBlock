@@ -209,6 +209,12 @@ class RenderLoop(
                 context.rendering.audioPlayer?.draw(context.camera)
             }
         }
+        context.profiler("light") {
+            if (context.session != null) {
+                context.light.updateAsync() // TODO: do async
+                context.light.update()
+            }
+        }
         context.profiler("glint") { context.glint.draw() }
 
         context.profiler("readbacks") { context.screenshotTaker.poll() }
@@ -221,13 +227,6 @@ class RenderLoop(
 
         context.renderStats.endDraw()
 
-
-        context.profiler("light") {
-            if (context.session != null) {
-                context.light.updateAsync() // TODO: do async
-                context.light.update()
-            }
-        }
 
         context.profiler("end") { context.window.end() }
         val renderNanos = System.nanoTime() - renderStart

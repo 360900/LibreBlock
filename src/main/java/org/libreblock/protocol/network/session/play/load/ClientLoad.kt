@@ -65,8 +65,8 @@ class ClientLoad(private val session: PlaySession) {
         val now = millis()
         tracker.tick(now, escape())
         if (!tracker.ready(now)) return
-        stop()
         session.connection.send(PlayerLoadedC2SP())
+        stop()
         if (session.state == PlaySessionStates.SPAWNING) session.state = PlaySessionStates.PLAYING
     }
 

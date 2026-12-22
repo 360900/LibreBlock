@@ -37,13 +37,16 @@ interface PersonView : CameraView {
     fun place(detached: Boolean): Pair<Vec3d, EntityRotation> {
         val entity = camera.context.requireSession().camera.entity
         val ticker = camera.ticker
-        val partial = CameraPlacement.partial(entity.isFrozen, ticker.partial)
+        val frozen = entity.isFrozen
+        val partial = CameraPlacement.partial(frozen, ticker.partial)
+        val info = entity.renderInfo
         val eye = ticker.eye(partial).toDouble()
-        val position = minecart(entity, eye) ?: entity.renderInfo.position.plus(y = eye)
+        val position = minecart(entity, eye, partial) ?: (if (frozen) info.currentPosition else info.position).plus(y = eye)
+        val interpolated = if (frozen) info.currentRotation else info.rotation
         val rotation = when (entity) {
             is LocalPlayerEntity -> CameraPlacement.rotation(partial, entity.physics.oldRotation, entity.physics.rotation)
-            is LivingEntity -> EntityRotation(CameraPlacement.headYaw(partial, entity.oldHeadYaw, entity.physics.headYaw), entity.renderInfo.rotation.pitch)
-            else -> entity.renderInfo.rotation
+            is LivingEntity -> EntityRotation(CameraPlacement.headYaw(partial, entity.oldHeadYaw, entity.physics.headYaw), interpolated.pitch)
+            else -> interpolated
         }
         if (detached || entity !is LivingEntity || !entity.isSleeping) return Pair(position, rotation)
         val yaw = entity.bedFacing?.let { BED_YAW[it] }
@@ -51,12 +54,12 @@ interface PersonView : CameraView {
     }
 
     /** Rule 10: riding a minecart of the new movement that has a pending interpolation step. */
-    private fun minecart(entity: Entity, eye: Double): Vec3d? {
+    private fun minecart(entity: Entity, eye: Double, partial: Float): Vec3d? {
         val cart = entity.attachment.vehicle as? AbstractMinecart ?: return null
         if (!cart.experimental || cart.track.isEmpty()) return null
         val position = cart.physics.position
         val attachment = EntityAttachments.rotate(entity.vehicleAttachment(cart), entity.physics.rotation.yaw)
-        return CameraPlacement.minecart(cart.trackLerp(entity.renderInfo.partial()).position, position + cart.passengerAttachment(entity), position, attachment, eye)
+        return CameraPlacement.minecart(cart.trackLerp(partial).position, position + cart.passengerAttachment(entity), position, attachment, eye)
     }
 
     override fun onInput(input: PlayerMovementInput, actions: MovementInputActions, delta: Duration) {
