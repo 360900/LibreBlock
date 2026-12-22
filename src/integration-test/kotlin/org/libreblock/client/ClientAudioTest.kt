@@ -156,12 +156,11 @@ class ClientAudioTest {
             client.start(audio = false, assets = false)
             val option = client.profiles.audio::musicToast
             option.set(MusicToasts.PAUSE_AND_TOAST)
-            audio = AudioPlayer(client.rendering).apply {
+            val player = AudioPlayer(client.rendering).apply {
                 engine.backend = Backend()
-                load()
-                definitions.add("minecraft", mapOf(MENU to sound("music/menu/menu1"))) { true }
             }
-            client.rendering.audioPlayer = audio
+            audio = player
+            client.rendering.audioPlayer = player
             client.enterPlay(createPlaySession())
             val gui = client.context.renderer[GUIRenderer]!!
             await { gui.hud?.get(ToastsElement)?.layout != null }
@@ -170,8 +169,13 @@ class ClientAudioTest {
                 val start = client.context.renderStats.totalFrames
                 await { client.context.renderStats.totalFrames >= start + count }
             }
-            audio.music.delay = 2
-            await { audio.music.instance != null && panel.active && panel.step > 0 }
+            // loaded after the attach: its asynchronous reload would drop the test's sound
+            client.context.rendering.runOnRenderThread {
+                player.load()
+                player.definitions.add("minecraft", mapOf(MENU to sound("music/menu/menu1"))) { true }
+                player.music.delay = 2
+            }
+            await { player.music.instance != null && panel.active && panel.step > 0 }
 
             option.set(MusicToasts.PAUSE)
             frames()
