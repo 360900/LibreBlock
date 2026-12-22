@@ -46,7 +46,6 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.util.*
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -74,10 +73,11 @@ class AudioPlayer(
         private set
     @Volatile
     private var loaded: AssetsManager? = null
-    private val reloading = AtomicBoolean(false)
 
-    /** The last reload from [refresh] if it threw; written before [reloading] ends. */
-    @Volatile
+    /** Whether a reload from [refresh] is queued or runs; guarded by [engine]. */
+    private var reloading = false
+
+    /** The last reload from [refresh] if it threw; guarded by [engine], set in the same step that ends [reloading]. */
     private var failure: Failure? = null
 
     /** Sounds and stops of the level that wait until the definitions fit the assets and the device is open; guarded by [engine]. */
@@ -172,25 +172,38 @@ class AudioPlayer(
         stopAll()
     }
 
-    /** Rebuilds the definitions once the assets changed (client assets loaded, a session's assets attached or released); the same assets wait longer after every failure. */
+    /**
+     * Rebuilds the definitions once the assets changed (client assets loaded, a session's assets attached or released); the same assets wait longer after every failure.
+     * Several threads call this: whether a reload is due and its start are one step, otherwise a thread that looked just before a reload failed would start the next one at once.
+     */
     private fun refresh() {
-        val assets = this.assets
-        if (!initialized || assets === loaded || failed(assets)) return
-        synchronized(engine) { holding = true }
-        if (!reloading.compareAndSet(false, true)) return
+        if (!initialized || assets === loaded) return
+        synchronized(engine) {
+            val assets = this.assets
+            if (assets === loaded || failed(assets)) return
+            holding = true
+            if (reloading) return
+            reloading = true
+        }
         DefaultThreadPool += {
+            // they may have changed since the reload was queued; a failure counts for those that were tried
+            var tried: AssetsManager = assets
+            var failure: Failure? = null
             try {
-                reload()
-                failure = null
+                reload { tried = it }
             } catch (error: Throwable) {
-                val delay = failure?.takeIf { it.assets === assets }?.let { minOf(it.delay * 2, MAX_RETRY) } ?: RETRY
-                failure = Failure(assets, delay)
+                failure = Failure(tried, retryDelay(tried))
                 Log.log(LogMessageType.AUDIO, LogLevels.WARN) { "Can not reload the audio: $error" }
             } finally {
-                reloading.set(false)
+                synchronized(engine) {
+                    this.failure = failure
+                    reloading = false
+                }
             }
         }
     }
+
+    private fun retryDelay(assets: AssetsManager) = synchronized(engine) { failure?.takeIf { it.assets === assets }?.let { minOf(it.delay * 2, MAX_RETRY) } ?: RETRY }
 
     /** Whether reloading for [assets] failed and is not due again. */
     private fun failed(assets: AssetsManager) = failure?.let { it.assets === assets && !it.retry.hasPassedNow() } == true
@@ -203,7 +216,7 @@ class AudioPlayer(
 
     /** Plays what was held once the reload ended; after a failed one with whatever definitions and device there are. */
     private fun release(): Unit = synchronized(engine) {
-        if (reloading.get() || engine.backend.restarting) return
+        if (reloading || engine.backend.restarting) return
         val assets = this.assets
         if (assets !== loaded && !failed(assets)) return
         holding = false
@@ -211,10 +224,14 @@ class AudioPlayer(
     }
 
     /** Resource reload: rebuilds the definitions and restarts the engine (sound/engine 1.1, 1.6 and 12.5). */
-    override fun reload() {
+    override fun reload() = reload {}
+
+    /** [trying] gets the assets before they are loaded. */
+    private fun reload(trying: (AssetsManager) -> Unit) {
         if (!initialized || !running) return
         synchronized(engine) {
             val assets = this.assets
+            trying(assets)
             engine.restart { definitions.load(assets) }
             loaded = assets
         }

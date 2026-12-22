@@ -53,6 +53,7 @@ import org.testng.annotations.Test
 import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.FutureTask
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -225,7 +226,7 @@ class ClientAudioTest {
             val pending = PendingAudio()
             session.world.audio = pending
             pending.play(minecraft(ZOMBIE), null as Vec3d?, 1.0f, 1.0f, SoundCategories.HOSTILE, null)
-            client.enterPlay(session)
+            val join = join(client, session)
             await { player.tick(); minecraft(ZOMBIE) in backend.live }
             val failed = TimeSource.Monotonic.markNow()
 
@@ -244,6 +245,50 @@ class ClientAudioTest {
                 Thread.sleep(10)
             }
             assertEquals(backend.restarts.get(), 2)
+            join.get()
+        } finally {
+            client.rendering.audioPlayer = null
+            client.stop()
+            audio?.exit()
+        }
+    }
+
+    /** Threads that found a reload due while it was failing do not start another one before the delay is over. */
+    fun `a failing reload is not repeated by the threads that waited for it`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        var audio: AudioPlayer? = null
+        try {
+            client.start(audio = false, assets = false)
+            val backend = Backend()
+            val player = AudioPlayer(client.rendering).apply {
+                engine.backend = backend
+                load()
+            }
+            audio = player
+            val waiting = CopyOnWriteArrayList<Thread>()
+            backend.opening = {
+                if (backend.restarts.get() == 1) {
+                    val threads = List(8) { Thread { player.tick() }.apply { isDaemon = true; start() } }
+                    try {
+                        await { threads.all { it.state == Thread.State.BLOCKED } }
+                    } finally {
+                        waiting += threads
+                    }
+                }
+                error("device does not open")
+            }
+            client.rendering.audioPlayer = player
+            val join = join(client, createPlaySession())
+            await { waiting.size == 8 && waiting.none { it.isAlive } }
+            val failed = TimeSource.Monotonic.markNow()
+            while (failed.elapsedNow() < 1.seconds) {
+                player.tick()
+                Thread.sleep(10)
+            }
+            assertEquals(backend.restarts.get(), 1)
+            join.get()
         } finally {
             client.rendering.audioPlayer = null
             client.stop()
@@ -485,6 +530,9 @@ class ClientAudioTest {
             Thread.sleep(20)
         }
     }
+
+    /** Joins on another thread: that can take longer than the retry delay of a failed reload, so what is timed from the failure can not wait for it. */
+    private fun join(client: Client, session: PlaySession) = FutureTask { client.enterPlay(session) }.also { Thread(it, "Join").apply { isDaemon = true }.start() }
 
     private fun createPlaySession(): PlaySession {
         val session = createSession()
