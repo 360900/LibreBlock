@@ -37,117 +37,7 @@ object NbtComponents {
         }
     }
 
-    /** The codec shape of protocol/item-components `Text components` 1 to 7: forms, content selection, field types and style values. */
-    fun requireDecodable(tag: Any?, dialogValidator: ((Any?) -> Unit)? = null) {
-        when (tag) {
-            is String -> Unit
-            is List<*> -> {
-                require(tag.isNotEmpty()) { "List must have contents" }
-                tag.forEach { requireDecodable(it, dialogValidator) }
-            }
-
-            is Map<*, *> -> requireComponent(tag, dialogValidator)
-            else -> throw IllegalArgumentException("Not a text component: $tag")
-        }
-    }
-
-    private fun requireComponent(map: Map<*, *>, dialogValidator: ((Any?) -> Unit)?) {
-        val declared = map["type"]
-        if (declared != null && (declared !is String || declared !in TextComponentDecoder.CONTENTS)) throw IllegalArgumentException("Unknown content type: $declared")
-        val type = TextComponentDecoder.contentType(map) ?: throw IllegalArgumentException(if (declared != null) "Unknown content type: $declared" else "No matching codec found")
-        if (declared != null) {
-            requireContent(type, map, dialogValidator)
-        } else {
-            var current = type
-            var error: Exception? = null
-            while (true) {
-                try {
-                    requireContent(current, map, dialogValidator)
-                    break
-                } catch (exception: Exception) {
-                    if (current == "nbt" && "source" in map || current == "object" && "object" in map) throw exception
-                    error = exception
-                    current = nextContentType(map, current) ?: throw IllegalArgumentException("No matching codec found", error)
-                }
-            }
-        }
-        map["extra"]?.let {
-            require(it is List<*> && it.isNotEmpty()) { "Invalid extra: $it" }
-            it.forEach { requireDecodable(it, dialogValidator) }
-        }
-        requireStyle(map, dialogValidator = dialogValidator)
-    }
-
-    private fun requireContent(type: String, map: Map<*, *>, dialogValidator: ((Any?) -> Unit)?) {
-        when (type) {
-            "text" -> string(map, "text")
-            "translatable" -> translatable(map, dialogValidator)
-            "keybind" -> string(map, "keybind")
-            "score" -> score(map)
-            "selector" -> selector(map, dialogValidator)
-            "nbt" -> nbt(map)
-            "object" -> objectContent(map, dialogValidator)
-        }
-    }
-
-    private fun nextContentType(map: Map<*, *>, after: String): String? {
-        val contents = TextComponentDecoder.CONTENTS
-        for (index in contents.indexOf(after) + 1 until contents.size) {
-            val candidate = contents[index]
-            if (present(candidate, map)) return candidate
-        }
-        return null
-    }
-
-    private fun present(type: String, map: Map<*, *>): Boolean = when (type) {
-        "text" -> "text" in map
-        "translatable" -> "translate" in map
-        "object" -> "object" in map || "sprite" in map || "player" in map
-        else -> type in map
-    }
-
-    private fun string(map: Map<*, *>, key: String): String = map[key] as? String ?: throw IllegalArgumentException("Not a string: $key")
-
-    private fun translatable(map: Map<*, *>, dialogValidator: ((Any?) -> Unit)?) {
-        string(map, "translate")
-        val with = map["with"] ?: return
-        require(with is List<*>) { "Not a list: with" }
-        for (argument in with) if (argument !is Number) requireDecodable(argument, dialogValidator)
-    }
-
-    private fun score(map: Map<*, *>) {
-        val score = map["score"] as? Map<*, *> ?: throw IllegalArgumentException("Not a map: score")
-        string(score, "name")
-        string(score, "objective")
-    }
-
-    private fun selector(map: Map<*, *>, dialogValidator: ((Any?) -> Unit)?) {
-        string(map, "selector")
-        map["separator"]?.let { requireDecodable(it, dialogValidator) }
-    }
-
-    private fun nbt(map: Map<*, *>) {
-        string(map, "nbt")
-        require(!(map["interpret"].isTrue() && map["plain"].isTrue())) { "interpret and plain cannot both be true" }
-        when (val source = map["source"]) {
-            null -> string(map, listOf("entity", "block", "storage").firstOrNull { it in map } ?: throw IllegalArgumentException("No nbt source"))
-            "entity", "block", "storage" -> string(map, source as String)
-            else -> throw IllegalArgumentException("Unknown nbt source: $source")
-        }
-    }
-
-    private fun Any?.isTrue() = this is Number && toDouble() != 0.0
-
-    private fun objectContent(map: Map<*, *>, dialogValidator: ((Any?) -> Unit)?) {
-        when (map["object"] ?: if ("sprite" in map) "atlas" else "player") {
-            "atlas" -> string(map, "sprite")
-            "player" -> require("player" in map) { "No key player" }
-            else -> throw IllegalArgumentException("Unknown object type: ${map["object"]}")
-        }
-        map["fallback"]?.let { requireDecodable(it, dialogValidator) }
-    }
-
-    fun requireStyle(map: Map<*, *>, reference: ((String, String) -> Unit)? = null, registries: Registries? = null, registryAccess: Boolean = true, dialogValidator: ((Any?) -> Unit)? = null) {
+    fun requireStyle(map: Map<*, *>, reference: ((String, String) -> Unit)? = null, registries: Registries? = null, registryAccess: Boolean = true) {
         map["color"]?.let { color ->
             require(color is String && (color in NAMED_COLORS || color.startsWith("#") && hexColor(color.substring(1)) != null)) { "Invalid color name: $color" }
         }
@@ -160,11 +50,11 @@ object NbtComponents {
             require(font is String) { "Not a string: font" }
             identifier(font)
         }
-        map["click_event"]?.let { requireClickEvent(it, registries, reference, registryAccess, dialogValidator) }
+        map["click_event"]?.let { requireClickEvent(it, registries, reference, registryAccess) }
         map["hover_event"]?.let { requireHoverEvent(it, registries, reference, registryAccess) }
     }
 
-    private fun requireClickEvent(value: Any?, registries: Registries?, reference: ((String, String) -> Unit)?, registryAccess: Boolean, dialogValidator: ((Any?) -> Unit)? = null) {
+    private fun requireClickEvent(value: Any?, registries: Registries?, reference: ((String, String) -> Unit)?, registryAccess: Boolean) {
         val event = value as? Map<*, *> ?: throw IllegalArgumentException("Invalid click event")
         val action = event["action"] as? String ?: throw IllegalArgumentException("Invalid click event")
         when (action) {
@@ -187,7 +77,6 @@ object NbtComponents {
                 val dialog = event["dialog"] ?: throw IllegalArgumentException("Missing dialog")
                 if (dialog is String) checkReference("dialog", dialog, registries, reference, registryAccess) { _, _ -> true }
                 else require(dialog is Map<*, *>) { "Invalid dialog" }
-                dialogValidator?.invoke(dialog)
             }
 
             else -> throw IllegalArgumentException("Unknown click action $action")

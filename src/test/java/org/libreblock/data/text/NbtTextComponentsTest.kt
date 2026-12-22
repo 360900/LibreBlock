@@ -247,6 +247,25 @@ class NbtTextComponentsTest {
     @Test
     fun `selector emits its pattern`() {
         assertEquals("@p!", decode(mapOf("selector" to "@p", "separator" to "/", "extra" to listOf("!"))).message)
+        assertEquals("@n", decode(mapOf("selector" to "@n")).message)
+    }
+
+    @Test
+    fun `selector components use the command selector parser`() {
+        val allOptions = "@e[name=!a,distance=1..2,level=1,x=1,y=2,z=3,dx=1,dy=2,dz=3," +
+            "x_rotation=0..90,y_rotation=0,limit=5,sort=nearest,gamemode=!creative,team=red," +
+            "type=#minecraft:boss,tag=!boss,nbt={a:1},scores={a=1}," +
+            "advancements={minecraft:story/root=true},predicate=minecraft:foo]"
+        for (selector in listOf(
+            "@a", "@e", "@n", "@p", "@r", "@s",
+            "@e[tag=boss]", "@e[type=!pig,type=!zombie]", "@e[type=pig]", allOptions,
+        )) {
+            assertEquals(selector, decode(mapOf("selector" to selector)).message, selector)
+        }
+        assertEquals("", decode(mapOf("nbt" to "a.b", "storage" to "t:s", "entity" to "@e[tag=boss]")).message)
+        for (selector in listOf("@e[", "@e[type=not_a_real_entity]", "@e[tag=boss", "@p extra")) {
+            assertFalse(TextSyntax.isSelector(selector), selector)
+        }
     }
 
     @Test
@@ -277,11 +296,11 @@ class NbtTextComponentsTest {
 
     @Test
     fun `codec validation falls through failed content candidates`() {
-        NbtComponents.requireDecodable(mapOf("selector" to "@p", "separator" to 1, "nbt" to "a.b", "storage" to "t:s"))
-        NbtComponents.requireDecodable(mapOf("text" to 1, "translate" to "x"))
-        NbtComponents.requireDecodable(mapOf("nbt" to "a.b", "storage" to "t:s", "interpret" to 1.toByte(), "plain" to 1.toByte(), "object" to "atlas", "sprite" to "minecraft:block/stone"))
-        assertThrows<IllegalArgumentException> { NbtComponents.requireDecodable(mapOf("type" to "selector", "selector" to "@p", "separator" to 1, "nbt" to "a.b", "storage" to "t:s")) }
-        assertThrows<IllegalArgumentException> { NbtComponents.requireDecodable(mapOf("selector" to 1, "nbt" to "a.b", "source" to "bad", "object" to "atlas", "sprite" to "minecraft:block/stone")) }
+        TextComponentDecoder.decode(mapOf("selector" to "@p", "separator" to 1, "nbt" to "a.b", "storage" to "t:s"))
+        TextComponentDecoder.decode(mapOf("text" to 1, "translate" to "x"))
+        TextComponentDecoder.decode(mapOf("nbt" to "a.b", "storage" to "t:s", "interpret" to 1.toByte(), "plain" to 1.toByte(), "object" to "atlas", "sprite" to "minecraft:block/stone"))
+        assertThrows<IllegalArgumentException> { TextComponentDecoder.decode(mapOf("type" to "selector", "selector" to "@p", "separator" to 1, "nbt" to "a.b", "storage" to "t:s")) }
+        assertThrows<IllegalArgumentException> { TextComponentDecoder.decode(mapOf("selector" to 1, "nbt" to "a.b", "source" to "bad", "object" to "atlas", "sprite" to "minecraft:block/stone")) }
     }
 
     @Test

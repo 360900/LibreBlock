@@ -569,8 +569,7 @@ object SnbtGrammar {
                     val arg = parseValue(state) ?: return@optional null
                     args += arg
                     reader.skipWhitespace()
-                    if (reader.peekOrNull() == ',') {
-                        reader.skip()
+                    if (state.terminalChar(',') != null) {
                         reader.skipWhitespace()
                         if (reader.peekOrNull() == ')') break
                     } else {
@@ -673,8 +672,7 @@ object SnbtGrammar {
                 }
                 map[key] = value
                 reader.skipWhitespace()
-                if (reader.peekOrNull() == ',') {
-                    reader.skip()
+                if (state.terminalChar(',') != null) {
                     reader.skipWhitespace()
                     if (reader.peekOrNull() == '}') break
                 } else {
@@ -741,8 +739,7 @@ object SnbtGrammar {
                 }
                 list += elem
                 reader.skipWhitespace()
-                if (reader.peekOrNull() == ',') {
-                    reader.skip()
+                if (state.terminalChar(',') != null) {
                     reader.skipWhitespace()
                     if (reader.peekOrNull() == ']') break
                 } else {
@@ -788,8 +785,7 @@ object SnbtGrammar {
                 }
                 elements += number
                 reader.skipWhitespace()
-                if (reader.peekOrNull() == ',') {
-                    reader.skip()
+                if (state.terminalChar(',') != null) {
                     reader.skipWhitespace()
                     if (reader.peekOrNull() == ']') break
                 } else {

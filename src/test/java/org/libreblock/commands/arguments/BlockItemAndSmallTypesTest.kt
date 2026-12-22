@@ -290,10 +290,17 @@ class BlockItemAndSmallTypesTest {
         assertEquals(ItemPredicateTarget.Tag(minecraft("swords")), pred.target)
         assertEquals(2, pred.conditions.size)
         ItemPredicateArgumentType.parse(BrigadierReader("*[damage~{damage:{min:1}},enchantments~[{levels:2}]]"), c)
-        for (text in listOf("*[damage~1]", "*[enchantments~{}]", "*[damage~{damage:\"x\"}]")) {
+        ItemPredicateArgumentType.parse(BrigadierReader("*[count~5,count~{min:1,max:5}]"), c)
+        for (text in listOf("*[damage~1]", "*[enchantments~{}]", "*[damage~{damage:\"x\"}]", "*[count~\"foo\"]", "*[count~{min:5,max:1}]")) {
             val malformedPredicate = assertThrows<CommandSyntaxError> { ItemPredicateArgumentType.parse(BrigadierReader(text), c) }
             assertEquals("arguments.item.predicate.malformed", malformedPredicate.key, text)
         }
+        val malformedCount = assertThrows<CommandSyntaxError> { ItemPredicateArgumentType.parse(BrigadierReader("*[count~\"foo\"]"), c) }
+        assertEquals(minecraft("count").toString(), malformedCount.args[0])
+        assertEquals(2, malformedCount.args.size)
+        val unknownItem = assertThrows<CommandSyntaxError> { ItemPredicateArgumentType.parse(BrigadierReader("foo"), c) }
+        assertEquals("argument.item.id.invalid", unknownItem.key)
+        assertEquals(listOf("minecraft:foo"), unknownItem.args)
         // trailing comma not allowed
         assertThrows<CommandSyntaxError> {
             ItemPredicateArgumentType.parse(BrigadierReader("*[count=1,]"), c)
@@ -310,6 +317,10 @@ class BlockItemAndSmallTypesTest {
         assertTrue("minecraft:custom_name" in predicateSuggestions("*[cust"))
         assertTrue("minecraft:stone" in predicateSuggestions("sto"))
         assertEquals(listOf("minecraft:swords"), predicateSuggestions("#sw"))
+        assertEquals(listOf("=", "~", "|", ",", "]"), predicateSuggestions("stone[damage"))
+        val unknownOperator = assertThrows<CommandSyntaxError> { ItemPredicateArgumentType.parse(BrigadierReader("stone[damage"), c) }
+        assertEquals("argument.literal.incorrect", unknownOperator.key)
+        assertEquals(listOf("="), unknownOperator.args)
 
         val pUnknown = assertThrows<CommandSyntaxError> { ParticleArgumentType.parse(BrigadierReader("nope"), c) }
         assertEquals("particle.notFound", pUnknown.key)

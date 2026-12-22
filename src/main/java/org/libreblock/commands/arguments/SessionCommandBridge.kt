@@ -22,6 +22,7 @@ import org.libreblock.data.registries.blocks.registry.codec.BlockStateDataCodec
 import org.libreblock.data.registries.blocks.state.manager.PropertyStateManager
 import org.libreblock.data.registries.blocks.types.entity.BlockWithEntity
 import org.libreblock.data.registries.identified.Identified
+import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.registry.AbstractRegistry
@@ -39,14 +40,14 @@ class SessionRegistryView(
 ) : CommandRegistryView {
 
     private fun lookupRegistry(registry: ResourceLocation): AbstractRegistry<*>? {
+        if (registry == DIMENSION) return null
         session.registries[registry]?.let { return it }
         return when (registry) {
             CommandRegistryView.DATA_COMPONENT_TYPE_REGISTRY -> session.registries.dataComponentType
             minecraft("attribute") -> session.registries.attribute
             minecraft("menu") -> session.registries.containerType
             minecraft("game_event") -> session.registries.gameEvent
-            CommandRegistryView.DATA_COMPONENT_PREDICATE_TYPE_REGISTRY -> BuiltinRegistries.find(registry.path)?.registry
-            else -> null
+            else -> if (registry.namespace == Namespaces.MINECRAFT) BuiltinRegistries.find(registry.path)?.registry else null
         }
     }
 
@@ -131,6 +132,7 @@ class SessionRegistryView(
 
     private companion object {
         val GAME_RULE = minecraft("game_rule")
+        val DIMENSION = minecraft("dimension")
     }
 }
 

@@ -193,8 +193,9 @@ object SuggestionMatcher {
     }
 
     /** Rule 26: Chat message completions (online players + custom completions, deduplicated). */
-    fun suggestChatMessage(inputUpToCursor: String, context: CommandParseContext): SuggestionResult.Local {
-        if (inputUpToCursor.isBlank()) return SuggestionResult.EMPTY
+    fun suggestChatMessage(text: String, context: CommandParseContext, cursor: Int): SuggestionResult.Local {
+        if (text.isBlank()) return SuggestionResult.EMPTY
+        val inputUpToCursor = text.substring(0, minOf(cursor, text.length))
         val wordStart = lastWordStart(inputUpToCursor)
         val collector = SuggestionCollector(inputUpToCursor, wordStart)
         val candidates = LinkedHashSet<String>()
@@ -628,7 +629,7 @@ class CommandBoxController(
             }
             restrictionLines = usageLines
             val upToCursor = text.substring(0, minOf(cursor, text.length))
-            val chatSuggestions = SuggestionMatcher.suggestChatMessage(upToCursor, context)
+            val chatSuggestions = SuggestionMatcher.suggestChatMessage(text, context, cursor)
             suggestions = SuggestionMatcher.sortForChatBox(upToCursor, chatSuggestions.items)
             return
         }

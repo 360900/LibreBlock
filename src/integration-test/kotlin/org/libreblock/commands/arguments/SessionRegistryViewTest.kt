@@ -21,6 +21,7 @@ import org.libreblock.assets.multi.PriorityAssetsManager
 import org.libreblock.assets.pack.PackStackAssetsManager
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.container.creative.CreativeTestUtil
+import org.libreblock.data.registries.dimension.Dimension
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.audio.AbstractAudioPlayer
@@ -28,6 +29,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
 import org.testng.Assert.expectThrows
 import org.testng.annotations.Test
@@ -60,6 +62,24 @@ class SessionRegistryViewTest {
         assertTrue(minecraft("enchantments") in context.registries.dataComponentPredicateTypes())
         val predicate = ItemPredicateArgumentType.parse(BrigadierReader("*[minecraft:enchantments~[{enchantments:\"sharpness\"}]]"), context)
         assertEquals((predicate.conditions.single().single().test as ItemPredicateTest.SubPredicate).id, minecraft("enchantments"))
+    }
+
+    fun `dimension is a placeholder while built-in registries are looked up`() {
+        val session = createSession()
+        session.registries.dimension.add(0, Dimension(minecraft("overworld"), session.world.dimension))
+        val context = SessionCommandContexts.create(session)
+        val dimension = minecraft("dimension")
+        assertFalse(context.registries.hasLookupRegistry(dimension))
+        assertTrue(context.registries.hasElementInParseGetters(dimension, minecraft("custom_dimension")))
+        assertEquals(ResourceArgumentType(dimension).listSuggestions(context, SuggestionCollector("", 0)), SuggestionResult.AskServer)
+        for ((registry, id) in listOf(
+            minecraft("map_decoration_type") to minecraft("banner_red"),
+            minecraft("consume_effect_type") to minecraft("apply_effects"),
+        )) {
+            assertTrue(context.registries.hasLookupRegistry(registry), registry.toString())
+            assertTrue(context.registries.hasElementInParseGetters(registry, id), "$registry $id")
+            assertFalse(context.registries.hasElementInParseGetters(registry, minecraft("not_an_id")), registry.toString())
+        }
     }
 
     fun `sound and post effect suggestions use the client's loaded definitions`() {

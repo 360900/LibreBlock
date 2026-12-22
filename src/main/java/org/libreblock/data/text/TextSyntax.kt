@@ -13,16 +13,27 @@
 package org.libreblock.data.text
 
 import org.libreblock.commands.arguments.BrigadierReader
+import org.libreblock.commands.arguments.CommandParseContext
+import org.libreblock.commands.arguments.CommandRegistryView
 import org.libreblock.commands.arguments.CommandSyntaxError
 import org.libreblock.commands.arguments.CoordinateReader
+import org.libreblock.commands.arguments.EntitySelectorParser
 import org.libreblock.commands.arguments.NbtPathParser
-import org.libreblock.commands.parser.minecraft.target.TargetParser
-import org.libreblock.commands.util.CommandReader
+import org.libreblock.data.builtin.EntityTypeTable
+import org.libreblock.data.registries.identified.ResourceLocation
 import java.util.*
 
 /** Command syntax checks run while decoding selector, score and nbt text components; each requires the whole string to be consumed. */
 object TextSyntax {
     private val IDENTIFIER = Regex("(?:([a-z0-9_.-]*):)?([a-z0-9_./-]*)")
+
+    private val SELECTOR_CONTEXT = CommandParseContext.restricted(
+        registries = object : CommandRegistryView {
+            override fun hasLookupRegistry(registry: ResourceLocation) = registry == CommandRegistryView.ENTITY_TYPE_REGISTRY
+            override fun elementIds(registry: ResourceLocation) =
+                if (registry == CommandRegistryView.ENTITY_TYPE_REGISTRY) EntityTypeTable.entries else emptyList()
+        },
+    )
 
     fun isIdentifier(text: String): Boolean {
         val match = IDENTIFIER.matchEntire(text) ?: return false
@@ -31,13 +42,13 @@ object TextSyntax {
 
     fun isSelector(text: String): Boolean {
         if (text.startsWith("@")) {
-            val reader = CommandReader(text)
+            val reader = BrigadierReader(text)
             try {
-                TargetParser().parse(reader)
-            } catch (error: Exception) {
+                EntitySelectorParser(reader, allowSelectors = true, context = SELECTOR_CONTEXT).parse()
+            } catch (_: Exception) {
                 return false
             }
-            return reader.pointer == text.length
+            return reader.cursor == text.length
         }
         val end = readString(text, 0) ?: return false
         if (end != text.length) return false

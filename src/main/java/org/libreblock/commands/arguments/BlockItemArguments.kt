@@ -528,8 +528,12 @@ object ItemComponentSnbtValidator {
 
     /** The error text of [value] read as the partial predicate data form of predicate type [id], null when it reads. */
     fun validatePredicate(id: ResourceLocation, value: Any): String? = try {
-        if (!IntegratedAssets.DEFAULT.loaded) ensureAssets()
-        DataFormCodec.partialPredicate(id.toString(), value, null, aliases = true)
+        if (id == COUNT) {
+            DataFormCodec.itemPredicate(mapOf("count" to value), null, aliases = true)
+        } else {
+            if (!IntegratedAssets.DEFAULT.loaded) ensureAssets()
+            DataFormCodec.partialPredicate(id.toString(), value, null, aliases = true)
+        }
         null
     } catch (error: Exception) {
         error.message ?: error.javaClass.simpleName
@@ -584,7 +588,7 @@ object ItemPredicateArgumentType : CommandArgumentType<ParsedItemPredicate> {
     override fun listSuggestions(context: CommandParseContext, builder: SuggestionCollector): SuggestionResult {
         val reader = BrigadierReader(builder.input, builder.start)
         val state = GrammarState(reader)
-        parseInternal(state, context)
+        if (parseInternal(state, context) != null && state.furthestErrorPos <= reader.cursor) return SuggestionResult.EMPTY
         return state.collectSuggestions(builder)
     }
 
@@ -606,8 +610,19 @@ object ItemPredicateArgumentType : CommandArgumentType<ParsedItemPredicate> {
         val reader = state.reader
         return state.choice(
             {
-                state.terminalChar('*') ?: return@choice null
-                ItemPredicateTarget.AnyItem
+                val idStart = reader.cursor
+                val id = try {
+                    IdentifierReader.readNonEmpty(reader)
+                } catch (e: CommandSyntaxError) {
+                    state.recordError(idStart, e, { context.registries.elementIds(CommandRegistryView.ITEM_REGISTRY) }) { listOf("#", "*") }
+                    return@choice null
+                }
+                if (!context.registries.hasElementInParseGetters(CommandRegistryView.ITEM_REGISTRY, id)) {
+                    state.recordError(idStart, "argument.item.id.invalid", id.toString(), identifiers = { context.registries.elementIds(CommandRegistryView.ITEM_REGISTRY) }) { listOf("#", "*") }
+                    reader.cursor = idStart
+                    return@choice null
+                }
+                ItemPredicateTarget.Element(id)
             },
             {
                 state.terminalChar('#') ?: return@choice null
@@ -627,19 +642,8 @@ object ItemPredicateArgumentType : CommandArgumentType<ParsedItemPredicate> {
                 ItemPredicateTarget.Tag(id)
             },
             {
-                val idStart = reader.cursor
-                val id = try {
-                    IdentifierReader.readNonEmpty(reader)
-                } catch (e: CommandSyntaxError) {
-                    state.recordError(idStart, e, { context.registries.elementIds(CommandRegistryView.ITEM_REGISTRY) }) { listOf("#", "*") }
-                    return@choice null
-                }
-                if (!context.registries.hasElementInParseGetters(CommandRegistryView.ITEM_REGISTRY, id)) {
-                    state.recordError(idStart, "argument.item.id.invalid", id.toString(), identifiers = { context.registries.elementIds(CommandRegistryView.ITEM_REGISTRY) }) { listOf("#", "*") }
-                    reader.cursor = idStart
-                    return@choice null
-                }
-                ItemPredicateTarget.Element(id)
+                state.terminalChar('*') ?: return@choice null
+                ItemPredicateTarget.AnyItem
             },
         )
     }
@@ -663,8 +667,7 @@ object ItemPredicateArgumentType : CommandArgumentType<ParsedItemPredicate> {
                 }
                 conditions += alts
                 reader.skipWhitespace()
-                if (reader.peekOrNull() == ',') {
-                    reader.skip()
+                if (state.terminalChar(',') != null) {
                     continue
                 }
                 break
@@ -681,8 +684,7 @@ object ItemPredicateArgumentType : CommandArgumentType<ParsedItemPredicate> {
             val alt = parseAlternative(state, context) ?: return null
             alts += alt
             reader.skipWhitespace()
-            if (reader.peekOrNull() == '|') {
-                reader.skip()
+            if (state.terminalChar('|') != null) {
                 continue
             }
             break
@@ -716,71 +718,62 @@ object ItemPredicateArgumentType : CommandArgumentType<ParsedItemPredicate> {
         }
 
         reader.skipWhitespace()
-        val op = reader.peekOrNull()
-        return when (op) {
-            '=' -> {
-                reader.skip()
+        val next = reader.peekOrNull()
+        val isCount = id == COUNT_ID
+        val hasPredReg = context.registries.hasLookupRegistry(CommandRegistryView.DATA_COMPONENT_PREDICATE_TYPE_REGISTRY)
+        val isPred = hasPredReg && id in context.registries.dataComponentPredicateTypes()
+        val hasCompReg = context.registries.hasLookupRegistry(CommandRegistryView.DATA_COMPONENT_TYPE_REGISTRY)
+        val isAnyComp = !hasCompReg || id in context.registries.allComponentTypes()
+        val validComponent = isValidComponentForExactOrPresence(id, context)
+        val known = if (next == '~') isCount || isPred || isAnyComp else validComponent
+        if (!known) {
+            val key = if (next == '~') "arguments.item.predicate.unknown" else "arguments.item.component.unknown"
+            state.recordError(nameStart, key, id.toString(), identifiers = { testNames(context) })
+            return null
+        }
+        return state.choice(
+            {
+                state.terminalChar('=') ?: return@choice null
                 state.cut()
-                if (!isValidComponentForExactOrPresence(id, context)) {
-                    state.recordError(nameStart, "arguments.item.component.unknown", id.toString())
-                    return null
-                }
                 val valStart = reader.cursor
                 val value = try {
                     SnbtGrammar.parseValue(reader)
                 } catch (e: CommandSyntaxError) {
                     state.recordError(e.position.takeIf { it >= 0 } ?: valStart, e)
-                    return null
+                    return@choice null
                 }
                 val err = ComponentReferences.component(context.registries, id, value) ?: ItemComponentSnbtValidator.validate(id, value)
                 if (err != null) {
                     state.recordError(valStart, "arguments.item.component.malformed", id.toString(), err)
-                    return null
+                    return@choice null
                 }
                 ItemPredicateTest.ComponentMatch(id, value)
-            }
-
-            '~' -> {
-                reader.skip()
+            },
+            {
+                state.terminalChar('~') ?: return@choice null
                 state.cut()
-                val isCount = id == COUNT_ID
-                val hasPredReg = context.registries.hasLookupRegistry(CommandRegistryView.DATA_COMPONENT_PREDICATE_TYPE_REGISTRY)
-                val isPred = hasPredReg && id in context.registries.dataComponentPredicateTypes()
-                val hasCompReg = context.registries.hasLookupRegistry(CommandRegistryView.DATA_COMPONENT_TYPE_REGISTRY)
-                val isAnyComp = !hasCompReg || id in context.registries.allComponentTypes()
-                if (!isCount && !isPred && !isAnyComp) {
-                    state.recordError(nameStart, "arguments.item.predicate.unknown", id.toString())
-                    return null
-                }
                 val valStart = reader.cursor
                 val value = try {
                     SnbtGrammar.parseValue(reader)
                 } catch (e: CommandSyntaxError) {
                     state.recordError(e.position.takeIf { it >= 0 } ?: valStart, e)
-                    return null
+                    return@choice null
                 }
                 if (!isCount && !isPred) {
                     if (value !is Map<*, *> || value.isNotEmpty()) {
                         state.recordError(valStart, "arguments.item.predicate.malformed", id.toString(), "Expected empty compound")
-                        return null
+                        return@choice null
                     }
                 }
-                val err = (if (isPred) ItemComponentSnbtValidator.validatePredicate(id, value) else null) ?: ComponentReferences.predicate(context.registries, id, value)
+                val err = (if (isCount || isPred) ItemComponentSnbtValidator.validatePredicate(id, value) else null) ?: ComponentReferences.predicate(context.registries, id, value)
                 err?.let {
                     state.recordError(valStart, "arguments.item.predicate.malformed", id.toString(), it)
-                    return null
+                    return@choice null
                 }
                 ItemPredicateTest.SubPredicate(id, value)
-            }
-
-            else -> {
-                if (!isValidComponentForExactOrPresence(id, context)) {
-                    state.recordError(nameStart, "arguments.item.component.unknown", id.toString(), identifiers = { testNames(context) })
-                    return null
-                }
-                ItemPredicateTest.Presence(id)
-            }
-        }
+            },
+            { ItemPredicateTest.Presence(id) },
+        )
     }
 
     private fun isValidComponentForExactOrPresence(id: ResourceLocation, context: CommandParseContext): Boolean {

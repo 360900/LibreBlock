@@ -208,7 +208,7 @@ class CommandTreeAndChatTest {
             onlinePlayerNames = { listOf("Alice", "Bob") },
             customChatCompletions = { custom.snapshot() },
         )
-        val chatSugs = SuggestionMatcher.suggestChatMessage("hello al", ctx)
+        val chatSugs = SuggestionMatcher.suggestChatMessage("hello al", ctx, "hello al".length)
         assertEquals(listOf("Alice"), chatSugs.items.map { it.text })
         assertEquals(6, chatSugs.start)
         custom.set(listOf("only"))
@@ -242,6 +242,24 @@ class CommandTreeAndChatTest {
         assertEquals(0x80000000.toInt(), CommandBoxSettings.COMMAND_BLOCK.usageBackground)
         assertEquals(300 - 27 - 24, CommandBoxSettings.CHAT_SCREEN.usageLineY(2, 300))
         assertEquals(72 + 24, CommandBoxSettings.COMMAND_BLOCK.usageLineY(2, 300))
+    }
+
+    @Test
+    fun `chat completions follow the cursor while the message is not blank`() {
+        val dispatcher = CommandDispatcher(CommandNode26.Root())
+        val ctx = CommandParseContext.normal(
+            playerPermissionLevel = { 0 },
+            onlinePlayerNames = { listOf("Alice", "Bob") },
+        )
+        val ctrl = CommandBoxController(CommandBoxSettings.CHAT_SCREEN, { dispatcher }, { ctx })
+        ctrl.update("hello", 0)
+        assertEquals(listOf("Alice", "Bob"), ctrl.suggestions.map { it.text })
+        assertTrue(ctrl.suggestions.all { it.start == 0 && it.end == 0 })
+        ctrl.update("hello al", 8)
+        assertEquals(listOf("Alice"), ctrl.suggestions.map { it.text })
+        assertEquals(6, ctrl.suggestions.single().start)
+        ctrl.update("   ", 1)
+        assertTrue(ctrl.suggestions.isEmpty())
     }
 
     @Test

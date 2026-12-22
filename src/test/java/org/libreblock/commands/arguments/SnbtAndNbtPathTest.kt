@@ -18,6 +18,7 @@ import org.junit.jupiter.api.assertThrows
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 class SnbtAndNbtPathTest {
 
@@ -101,6 +102,10 @@ class SnbtAndNbtPathTest {
         }
         assertEquals(listOf("false", "true", "bool", "uuid"), suggest(""))
         assertEquals(listOf("}"), suggest("{"))
+        assertEquals(listOf(",", "}"), suggest("{text:\"hi\""))
+        assertEquals(listOf(",", "]"), suggest("[\"a\""))
+        assertEquals(listOf(",", "]"), suggest("[B;1b"))
+        assertTrue(suggest("bool(1").containsAll(listOf(",", ")")))
         assertEquals(listOf("false", "true", "bool", "uuid"), suggest("{a:"))
         assertEquals(listOf("false", "true", "bool", "uuid", "]"), suggest("[").takeLast(5))
         assertEquals(emptyList(), suggest("1"))
@@ -239,12 +244,40 @@ class SnbtAndNbtPathTest {
     @Test
     fun `component and style values decode with the text component codec`() {
         val c = CommandParseContext.restricted()
-        for (text in listOf("{foo:1}", "[]", "1", "{text:1}", "{text:'a',color:'nope'}", "{text:'a',extra:[]}", "{translate:'x',with:[{}]}", "{nbt:'a',interpret:true,plain:true,entity:'@s'}", "{nbt:'a'}", "{text:'a',bold:'yes'}")) {
+        val invalidComponents = listOf(
+            "{foo:1}",
+            "[]",
+            "1",
+            "{text:1}",
+            "{text:'a',color:'nope'}",
+            "{text:'a',extra:[]}",
+            "{translate:'x',with:[{}]}",
+            "{nbt:'a',interpret:true,plain:true,entity:'@s'}",
+            "{nbt:'a'}",
+            "{text:'a',bold:'yes'}",
+            "{selector:'@p extra'}",
+            "{nbt:'a..b',storage:'x:y'}",
+            "{nbt:'a.b',source:'entity',entity:'@p extra'}",
+        )
+        for (text in invalidComponents) {
             val error = assertThrows<CommandSyntaxError>(text) { ComponentArgumentType.parse(BrigadierReader(text), c) }
             assertEquals("argument.component.invalid", error.key, text)
             assertEquals(0, error.position, text)
         }
-        for (text in listOf("'a'", "['a',{text:'b'}]", "{translate:'x',with:[1,true,'s',{keybind:'k'}]}", "{score:{name:'@s',objective:'o'}}", "{nbt:'a',storage:'x:y'}", "{sprite:'item/apple'}", "{text:'a',color:'#+FF0000',bold:1b}", "{type:'text',text:'a',translate:5}")) {
+        val validComponents = listOf(
+            "'a'",
+            "['a',{text:'b'}]",
+            "{translate:'x',with:[1,true,'s',{keybind:'k'}]}",
+            "{score:{name:'@s',objective:'o'}}",
+            "{nbt:'a',storage:'x:y'}",
+            "{sprite:'item/apple'}",
+            "{text:'a',color:'#+FF0000',bold:1b}",
+            "{type:'text',text:'a',translate:5}",
+            "{selector:'@e[tag=boss]'}",
+            "{nbt:'a.b',entity:'@n',storage:'x:y'}",
+            "{nbt:'a.b',entity:'@p extra',storage:'x:y'}",
+        )
+        for (text in validComponents) {
             ComponentArgumentType.parse(BrigadierReader(text), c)
         }
         assertEquals("argument.style.invalid", assertThrows<CommandSyntaxError> { StyleArgumentType.parse(BrigadierReader("{color:'#-1'}"), c) }.key)

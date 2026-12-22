@@ -19,6 +19,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.NbtComponents
+import org.libreblock.data.text.TextComponentDecoder
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import java.util.UUID
 import java.util.regex.Pattern
@@ -530,8 +531,7 @@ object ComponentArgumentType : CommandArgumentType<Any> {
         val start = reader.cursor
         val value = SnbtGrammar.parseValue(reader)
         try {
-            NbtComponents.requireDecodable(value)
-            NbtComponents.validate(value, null, registryAccess = true)
+            TextComponentDecoder.decode(value)
         } catch (e: Exception) {
             CommandSyntaxError.resetAndThrow(reader, start, "argument.component.invalid", e.message ?: value.toString())
         }
