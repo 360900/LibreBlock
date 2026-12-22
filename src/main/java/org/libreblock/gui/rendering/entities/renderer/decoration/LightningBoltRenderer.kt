@@ -19,6 +19,7 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.factory.RegisteredEntityModelFactory
 import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
+import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.renderer.decoration.SpriteEntityLogic.Lightning
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
@@ -44,6 +45,7 @@ class LightningBoltRenderer(renderer: EntitiesRenderer, entity: LightningBolt) :
         private var seed: Long? = null
         private var offset: BlockPosition? = null
         override val layer get() = EntityLayer.Translucent
+        override val priority get() = BillboardTextFeature.GEOMETRY_PRIORITY
 
         override fun update(delta: Duration) {
             super.update(delta)

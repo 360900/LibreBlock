@@ -41,7 +41,7 @@ object GuiPortrait {
     val LIGHT_0 = normalize(0.2f, -1.0f, 1.0f)
     val LIGHT_1 = normalize(-0.2f, -1.0f, 0.0f)
 
-    private class Projected(val positions: FloatArray, val depth: Float, val quad: EntityPortrait.Quad, val diffuse: Float, val z: FloatArray? = null, val uv: PackedUVArray = quad.uv, val glintUV: FloatArray? = quad.glintUV)
+    private class Projected(val positions: FloatArray, val z: FloatArray, val quad: EntityPortrait.Quad, val diffuse: Float, val uv: PackedUVArray = quad.uv, val glintUV: FloatArray? = quad.glintUV)
 
     /**
      * inventory/containers follow rule: a model point p goes to centre + (s, s, −s) × (Rz(180°) × Rx([tilt] degrees) × p + (0, [t], 0)),
@@ -102,29 +102,27 @@ object GuiPortrait {
 
     /**
      * Draws [quads] under [matrix] at [offset], clipped to the rectangle ([x0], [y0]) to ([x1], [y1]) in GUI pixels; see-through text last, in order.
-     * [depthTested] quads are back-face culled, split and ordered so that every pixel shows the nearest face, as a culled and depth-tested target would; otherwise they are sorted by average depth.
+     * The other quads are split and ordered so that every pixel shows the nearest face, as a depth-tested target would, with [cull] without the faces turned away from the viewer.
      */
-    fun draw(quads: List<EntityPortrait.Quad>, matrix: Mat4f, x0: Int, y0: Int, x1: Int, y1: Int, offset: Vec2f, scale: Float, consumer: GuiVertexConsumer, options: GUIVertexOptions?, depthTested: Boolean = false) {
-        var projected = ArrayList<Projected>(quads.size)
+    fun draw(quads: List<EntityPortrait.Quad>, matrix: Mat4f, x0: Int, y0: Int, x1: Int, y1: Int, offset: Vec2f, scale: Float, consumer: GuiVertexConsumer, options: GUIVertexOptions?, cull: Boolean = false) {
+        val tested = ArrayList<Projected>(quads.size)
         val seeThrough = ArrayList<Projected>()
         for (quad in quads) {
-            val normal = if (quad.text != null) null else normal(matrix, quad, cull = depthTested) ?: continue
+            val normal = if (quad.text != null) null else normal(matrix, quad, cull) ?: continue
             val positions = FloatArray(8)
-            val z = if (depthTested) FloatArray(4) else null
-            var depth = 0.0f
+            val z = FloatArray(4)
             for (vertex in 0 until 4) {
                 val point = CodeModelEmitter.transform(matrix, quad.positions[vertex * 3], quad.positions[vertex * 3 + 1], quad.positions[vertex * 3 + 2])
                 positions[vertex * 2] = offset.x + point.x * scale
                 positions[vertex * 2 + 1] = offset.y + point.y * scale
-                z?.set(vertex, point.z)
-                depth += point.z / 4.0f
+                z[vertex] = point.z
             }
-            val entry = Projected(positions, depth, quad, normal?.let { diffuse(it) } ?: 1.0f, z)
-            if (quad.text?.seeThrough == true) seeThrough += entry else projected += entry
+            val entry = Projected(positions, z, quad, normal?.let { diffuse(it) } ?: 1.0f)
+            if (quad.text?.seeThrough == true) seeThrough += entry else tested += entry
         }
-        if (depthTested) projected = depthOrdered(projected) else projected.sortBy { it.depth }
-        projected += seeThrough
         val bounds = floatArrayOf(offset.x + x0 * scale, offset.y + y0 * scale, offset.x + x1 * scale, offset.y + y1 * scale)
+        val projected = depthOrdered(tested, bounds[0], bounds[1])
+        projected += seeThrough
         for (entry in projected) {
             if (entry.quad.text != null) {
                 ItemStackDrawer.clip(entry.positions, entry.uv, bounds) { positions, uv -> consumer.addQuad(positions, uv, entry.quad.texture, tint(entry.quad.color), options) }
@@ -143,15 +141,15 @@ object GuiPortrait {
         }
     }
 
-    /** Back to front through a BSP tree of the faces, each face split on the planes before it, so overlapping and crossing faces draw as a depth test shows them. */
-    private fun depthOrdered(entries: List<Projected>): ArrayList<Projected> {
+    /** Back to front through a BSP tree of the faces, each face split on the planes before it, so overlapping and crossing faces draw as a depth test shows them; taken from ([x], [y]), which keeps the planes precise far from the screen origin. */
+    private fun depthOrdered(entries: List<Projected>, x: Float, y: Float): ArrayList<Projected> {
         val pieces = DepthOrder.sort(entries.map { entry ->
             val glint = entry.glintUV
             DepthOrder.Piece(List(4) { vertex ->
                 floatArrayOf(
-                    entry.positions[vertex * 2],
-                    entry.positions[vertex * 2 + 1],
-                    entry.z!![vertex],
+                    entry.positions[vertex * 2] - x,
+                    entry.positions[vertex * 2 + 1] - y,
+                    entry.z[vertex],
                     entry.uv[vertex].u,
                     entry.uv[vertex].v,
                     glint?.get(vertex * 2) ?: 0.0f,
@@ -167,11 +165,10 @@ object GuiPortrait {
                 }
                 val points = piece.points
                 add(Projected(
-                    FloatArray(8) { points[it / 2][it % 2] },
-                    0.0f,
+                    FloatArray(8) { points[it / 2][it % 2] + if (it % 2 == 0) x else y },
+                    FloatArray(4) { points[it][2] },
                     piece.source.quad,
                     piece.source.diffuse,
-                    FloatArray(4) { points[it][2] },
                     PackedUVArray(FloatArray(4) { PackedUV.pack(points[it][3], points[it][4]) }),
                     if (piece.source.glintUV == null) null else FloatArray(8) { points[it / 2][5 + it % 2] },
                 ))

@@ -35,7 +35,7 @@ interface EntityLayer : RenderLayer {
     /** Translucent models of the order buckets below 0: before the shadows and every other translucent entity drawable of bucket 0, in ascending bucket. */
     object TranslucentBelow : EntityLayer {
         override val settings = TranslucentLayer.settings.copy(faceCulling = false)
-        override val priority: Int get() = TranslucentLayer.priority - 8
+        override val priority: Int get() = TranslucentLayer.priority - 9
         override val transparency get() = LayerTransparency.TRANSLUCENT
         override val sort get() = EntitySortOrders.FURTHEST_FIRST
     }
@@ -43,7 +43,7 @@ interface EntityLayer : RenderLayer {
     /** rendering/entity-light-shadows B11 and B12: after all opaque entities, before translucent entities and terrain; no depth write, back faces culled. */
     object Shadow : EntityLayer {
         override val settings = TranslucentLayer.settings.copy(depthMask = false)
-        override val priority: Int get() = TranslucentLayer.priority - 7
+        override val priority: Int get() = TranslucentLayer.priority - 8
         override val transparency get() = LayerTransparency.TRANSLUCENT
         override val sort get() = EntitySortOrders.SUBMISSION
     }

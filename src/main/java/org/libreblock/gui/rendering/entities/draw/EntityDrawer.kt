@@ -23,6 +23,7 @@ import org.libreblock.gui.rendering.entities.feature.FeatureDrawable
 import org.libreblock.gui.rendering.entities.feature.OutlinedFeature
 import org.libreblock.gui.rendering.entities.feature.OutlinedMeshFeature
 import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
+import org.libreblock.gui.rendering.entities.feature.text.WorldText
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.post.EntityOutline
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
@@ -38,7 +39,7 @@ class EntityDrawer(
 
     fun registerLayers() {
         for (layer in EntityLayer.LAYERS) {
-            renderer.layers.register(layer, null, { layers[layer]?.draw() })
+            renderer.layers.register(layer, null, { layers[layer]?.draw(layer) })
         }
     }
 
@@ -63,7 +64,26 @@ class EntityDrawer(
         return if ((drawable as? EntityRenderFeature)?.renderer?.pickup == true) EntityLayer.Pickup else this
     }
 
-    private fun ArrayList<FeatureDrawable>.draw() = forEach { it.draw() }
+    private fun ArrayList<FeatureDrawable>.draw(layer: EntityLayer) {
+        if (layer === EntityLayer.SeeThrough) return forEach { it.draw() }
+        var index = 0
+        while (index < size) {
+            val first = this[index]
+            if (first !is WorldText) {
+                first.draw()
+                index++
+                continue
+            }
+            val texts = ArrayList<WorldText>()
+            while (index < size) {
+                val text = this[index] as? WorldText ?: break
+                if (text.compareTo(first) != 0) break
+                texts += text
+                index++
+            }
+            for ((text, page) in WorldText.merge(texts)) text.draw(page)
+        }
+    }
 
     fun prepare() {
         var size = 0

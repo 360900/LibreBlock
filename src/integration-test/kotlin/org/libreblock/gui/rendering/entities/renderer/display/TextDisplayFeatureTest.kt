@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.entities.renderer.display
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import org.libreblock.data.entities.entities.display.TextDisplayEntity
 import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
 import org.libreblock.gui.rendering.font.manager.FontManager
@@ -24,6 +25,7 @@ import org.libreblock.gui.rendering.font.types.dummy.DummyFontType
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureRenderData
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.system.base.layer.LayerTransparency
+import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertSame
@@ -94,6 +96,16 @@ class TextDisplayFeatureTest {
         assertNotNull(renderer.state)
         assertTrue(renderer.text.enabled)
         assertTrue(renderer.showsName)
+    }
+
+    fun `depth-tested text ignores its distance`() {
+        for (alpha in listOf(0xFF, 0x7F)) {
+            val text = feature(0, 0, alpha)
+            text.renderer.distance2 = 25.0
+            assertEquals(text.distance2, 0.0)
+        }
+        assertEquals(feature(0, 0, 0xFF).priority, BillboardTextFeature.PRIORITY)
+        assertEquals(feature(0, 0, 0x7F).priority, BillboardTextFeature.TEXT_PRIORITY)
     }
 
     fun `see-through text stays in the see-through layer`() {

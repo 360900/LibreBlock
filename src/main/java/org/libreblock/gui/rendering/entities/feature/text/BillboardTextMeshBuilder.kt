@@ -19,12 +19,15 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
+import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadMeshBuilder
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
 
 /** Text quads in text pixels multiplied by [scale]. */
 class BillboardTextMeshBuilder(context: RenderContext, val scale: Float = SCALE) : QuadMeshBuilder(context, BillboardTextMeshStruct), CharVertexConsumer {
+    private val runs = ArrayList<WorldTextMesh.Run>()
+    private val indicesPerQuad = if (remap) 2 * PrimitiveTypes.TRIANGLE.vertices else PrimitiveTypes.QUAD.vertices
 
     inline fun addVertex(x: Float, y: Float, u: Float, v: Float, texture: ShaderTexture, tint: RGBAColor) = data.add(
         x * scale, y * scale,
@@ -42,6 +45,7 @@ class BillboardTextMeshBuilder(context: RenderContext, val scale: Float = SCALE)
         addVertex(end.x + topShift, start.y, uvEnd.x, uvStart.y, texture, tint)
 
         addIndexQuad(false, true)
+        addRun(texture)
     }
 
     inline fun addVertex(x: Float, y: Float, tint: RGBAColor) = data.add(
@@ -58,7 +62,20 @@ class BillboardTextMeshBuilder(context: RenderContext, val scale: Float = SCALE)
         addVertex(end.x, start.y, tint)
 
         addIndexQuad(false, true)
+        addRun(context.textures.whiteTexture.texture)
     }
+
+    private fun addRun(texture: ShaderTexture) {
+        val page = texture.shaderId
+        val last = runs.lastOrNull()
+        if (last?.page == page) {
+            runs[runs.lastIndex] = last.copy(count = last.count + indicesPerQuad)
+        } else {
+            runs += WorldTextMesh.Run(page, if (last == null) 0 else last.first + last.count, indicesPerQuad)
+        }
+    }
+
+    override fun bake() = WorldTextMesh(createVertexBuffer(), runs)
 
 
     data class BillboardTextMeshStruct(

@@ -177,6 +177,35 @@ class GuiPortraitTest {
         assertEquals(glint, (calls[1][4] as GUIVertexOptions).glint)
     }
 
+    /** The colours of the quads covering ([x], [y]), in draw order. */
+    private fun covering(quads: List<EntityPortrait.Quad>, x: Float, y: Float, offset: Vec2f = Vec2f.EMPTY): List<Int> {
+        val calls = ArrayList<Pair<FloatArray, RGBAColor>>()
+        val consumer = Proxy.newProxyInstance(GuiVertexConsumer::class.java.classLoader, arrayOf(GuiVertexConsumer::class.java)) { _, method, args ->
+            if (method.name.startsWith("addQuad") && args?.size == 6) calls += (args[0] as FloatArray).copyOf() to RGBAColor(args[3] as Int)
+            null
+        } as GuiVertexConsumer
+        GuiPortrait.draw(quads, MMat4f().unsafe, 0, 0, 10, 10, offset, 1.0f, consumer, null)
+        return calls.filter { (positions, _) ->
+            val sides = List(4) { vertex ->
+                val next = (vertex + 1) % 4
+                val ax = positions[vertex * 2]; val ay = positions[vertex * 2 + 1]
+                (positions[next * 2] - ax) * (offset.y + y - ay) - (positions[next * 2 + 1] - ay) * (offset.x + x - ax)
+            }
+            sides.all { it >= 0.0f } || sides.all { it <= 0.0f }
+        }.map { it.second.argb and 0xFFFFFF }
+    }
+
+    @Test
+    fun `every portrait pixel shows the nearest face, not the nearest average`() {
+        val sloped = EntityPortrait.Quad(floatArrayOf(0.0f, 0.0f, -8.0f, 10.0f, 0.0f, 12.0f, 10.0f, 10.0f, 12.0f, 0.0f, 10.0f, -8.0f), PackedUVArray(), IDENTIFIED, 0xFF0000FF.toInt(), text = EntityPortrait.Text.DEPTH_TESTED)
+        val flat = EntityPortrait.Quad(floatArrayOf(0.0f, 0.0f, 0.0f, 10.0f, 0.0f, 0.0f, 10.0f, 10.0f, 0.0f, 0.0f, 10.0f, 0.0f), PackedUVArray(), IDENTIFIED, 0xFF00FF00.toInt(), text = EntityPortrait.Text.DEPTH_TESTED)
+        val tag = EntityPortrait.Quad(floatArrayOf(0.0f, 0.0f, -20.0f, 10.0f, 0.0f, -20.0f, 10.0f, 10.0f, -20.0f, 0.0f, 10.0f, -20.0f), PackedUVArray(), IDENTIFIED, 0xFFFF0000.toInt(), text = EntityPortrait.Text.SEE_THROUGH)
+        for (quads in listOf(listOf(sloped, flat, tag), listOf(tag, flat, sloped))) for (offset in listOf(Vec2f.EMPTY, Vec2f(1900.0f, 1000.0f))) {
+            assertEquals(listOf(0x0000FF, 0x00FF00, 0xFF0000), covering(quads, 1.0f, 4.7f, offset))
+            assertEquals(listOf(0x00FF00, 0x0000FF, 0xFF0000), covering(quads, 9.0f, 4.7f, offset))
+        }
+    }
+
     @Test
     fun `split glinted quads interpolate their glint uv`() {
         val calls = ArrayList<Pair<FloatArray, FloatArray>>()
@@ -195,7 +224,7 @@ class GuiPortraitTest {
             PackedUVArray(), IDENTIFIED, -1,
             glintUV = floatArrayOf(0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f),
         )
-        GuiPortrait.draw(listOf(root, crossing), MMat4f().unsafe, 0, 0, 10, 10, Vec2f.EMPTY, 1.0f, consumer, null, depthTested = true)
+        GuiPortrait.draw(listOf(root, crossing), MMat4f().unsafe, 0, 0, 10, 10, Vec2f.EMPTY, 1.0f, consumer, null, cull = true)
         assertTrue(calls.size > 1)
         assertTrue(calls.any { (positions, _) -> (0 until 4).any { kotlin.math.abs(positions[it * 2 + 1] - 2.0f) < 1.0e-4f } })
         for ((positions, glintUV) in calls) {

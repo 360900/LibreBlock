@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.entities.feature.beam
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
+import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.renderer.decoration.LightningBoltRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
@@ -28,6 +29,7 @@ import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
 /** Untextured coloured triangles with the lightning blend, back faces culled, faded by fog (rendering/shaders-core rule 35, dragon rays). */
 class RaysFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer) {
     override val layer get() = EntityLayer.Translucent
+    override val priority get() = BillboardTextFeature.GEOMETRY_PRIORITY
 
     /** A vertex in camera-relative world space with its ARGB [color]. */
     class Vertex(val position: Vec3f, val color: Int)

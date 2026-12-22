@@ -77,6 +77,7 @@ import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypeMap
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
 import org.libreblock.gui.rendering.chunk.fade.ChunkFade
 import org.libreblock.gui.rendering.chunk.sections.SectionMeshManager
+import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.entities.visibility.VisibilityManager
 import org.libreblock.gui.rendering.chunk.sorting.TranslucentSorting
 import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
@@ -1022,6 +1023,7 @@ class ChunkRendererTest {
             element.renderer()
         }
         assertEquals(drawn, listOf("model", "glow", "block"))
+        assertTrue(elements.first().layer.priority in EntityLayer.Shadow.priority + 1 until EntityLayer.Translucent.priority)
         renderer.postPrepareDraw()
         assertTrue(elements.all { it.skipped() })
     }

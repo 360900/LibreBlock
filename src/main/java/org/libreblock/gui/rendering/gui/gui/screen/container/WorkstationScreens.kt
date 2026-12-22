@@ -665,7 +665,7 @@ class EnchantmentScreen(gui: GUIRenderer, container: EnchantmentMenu) : Containe
         fun drawBookQuads(quads: List<EntityPortrait.Quad>, open: Float, left: Int, top: Int, offset: Vec2f, scale: Float, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
             val x0 = left + BOOK_X
             val y0 = top + BOOK_Y
-            GuiPortrait.draw(quads, bookMatrix(open, x0, y0), x0, y0, x0 + BOOK_WIDTH, y0 + BOOK_HEIGHT, offset, scale, consumer, options, depthTested = true)
+            GuiPortrait.draw(quads, bookMatrix(open, x0, y0), x0, y0, x0 + BOOK_WIDTH, y0 + BOOK_HEIGHT, offset, scale, consumer, options, cull = true)
         }
 
         /** The off-screen target of the book in pixels at GUI scale [scale] (gaps-10 statement 7). */

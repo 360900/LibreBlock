@@ -141,8 +141,9 @@ class EnchantmentBookTest {
         assertTrue(faces.size >= 2 && faces[0].second - faces[1].second > 0.02f, "$faces")
         assertEquals(faces[0].first, drawn(quads, 0.25f).top(66, 11))
 
-        val sorted = Recorder().also { GuiPortrait.draw(quads, bookMatrix(0.25f, BOOK_X, BOOK_Y), BOOK_X, BOOK_Y, BOOK_X + 38, BOOK_Y + 31, Vec2f(0.0f, 0.0f), SCALE.toFloat(), it, null) }
-        assertNotEquals(faces[0].first, sorted.top(66, 11))
+        val matrix = bookMatrix(0.25f, BOOK_X, BOOK_Y)
+        val averages = faces.associate { (index, _) -> index to (0 until 4).map { CodeModelEmitter.transform(matrix, quads[index].positions[it * 3], quads[index].positions[it * 3 + 1], quads[index].positions[it * 3 + 2]).z }.average() }
+        assertNotEquals(faces[0].first, averages.maxByOrNull { it.value }!!.key)
     }
 
     @Test

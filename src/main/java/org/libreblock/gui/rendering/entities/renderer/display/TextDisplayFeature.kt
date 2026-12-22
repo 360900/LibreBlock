@@ -27,6 +27,8 @@ import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
 import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
 import org.libreblock.gui.rendering.entities.feature.text.BillboardTextMeshBuilder
 import org.libreblock.gui.rendering.entities.feature.text.NameTagLogic
+import org.libreblock.gui.rendering.entities.feature.text.WorldText
+import org.libreblock.gui.rendering.entities.feature.text.WorldTextMesh
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.font.manager.FontManager
@@ -45,11 +47,10 @@ import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.DepthFunctions
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
-import org.libreblock.gui.rendering.util.mesh.Mesh
 import kotlin.time.Duration
 
 /** Behavior 89: the background and the lines of a text display in text pixels, drawn at [transform] after the block offset. */
-class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer) {
+class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<WorldTextMesh>(renderer), WorldText {
     private var key: Key? = null
     private var matrix = MMat4f()
     var width = 0.0f
@@ -67,18 +68,21 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(rend
 
     private val solid get() = key?.let { DisplayRenderLogic.solidText(it.alpha, it.background) } == true
 
-    /** other/gaps-14 statements 8.3 and 11: see-through text joins every other see-through world text, farthest first; other text follows the name tags, opaque text on a transparent background with the solid ones. */
+    /** See-through text joins every other see-through world text, farthest first; translucent text follows the name tags, opaque text on a transparent background keeps submission order with the solid ones. */
     override val layer get() = if (seeThrough) EntityLayer.SeeThrough else if (solid) EntityLayer.OpaqueText else EntityLayer.Translucent
-    override val priority get() = if (seeThrough) EntityLayer.SeeThrough.KEY else BillboardTextFeature.PRIORITY + 1
-    override val sort get() = if (seeThrough) EntityLayer.SeeThrough.KEY else super.sort
+    override val priority get() = if (seeThrough) EntityLayer.SeeThrough.KEY else if (solid) BillboardTextFeature.PRIORITY else BillboardTextFeature.TEXT_PRIORITY
+    override val sort get() = priority
     override val distance2: Double
         get() {
-            val transform = transform?.takeIf { seeThrough } ?: return super.distance2
+            val transform = transform?.takeIf { seeThrough } ?: return 0.0
             val camera = renderer.renderer.context.camera
             val eye = camera.view.view.eyePosition
             val offset = camera.offset.offset
             return NameTagLogic.origin2(transform.unsafe, 0.0f, 0.0f, 0.0f, Vec3f((eye.x - offset.x).toFloat(), (eye.y - offset.y).toFloat(), (eye.z - offset.z).toFloat()))
         }
+
+    override val pages get() = mesh?.pages ?: emptyList()
+    override val polygonOffset get() = true
 
     fun set(text: ChatComponent?, lineWidth: Int, flags: Int, background: Int, alpha: Int) {
         val key = Key(text ?: EmptyComponent, lineWidth, flags, background, alpha)
@@ -118,8 +122,20 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(rend
         this.mesh = mesh.bake()
     }
 
-    override fun draw(mesh: Mesh) {
+    override fun draw(page: Int) {
+        val mesh = mesh ?: return
         if (transform == null) return
+        bind()
+        mesh.draw(page)
+    }
+
+    override fun draw(mesh: WorldTextMesh) {
+        if (transform == null) return
+        bind()
+        super.draw(mesh)
+    }
+
+    private fun bind() {
         val seeThrough = seeThrough
         val context = renderer.renderer.context
         if (layer === EntityLayer.OpaqueText) context.renderer[SkyRenderer]?.prepareSolidText()
@@ -129,7 +145,6 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(rend
         shader.matrix = matrix.unsafe
         shader.tint = if (seeThrough) ChatColors.WHITE.rgb() else renderer.lightColor
         shader.fogged = if (seeThrough) 0 else 1
-        super.draw(mesh)
     }
 
     private data class Key(val text: ChatComponent, val lineWidth: Int, val flags: Int, val background: Int, val alpha: Int) {

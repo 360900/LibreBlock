@@ -40,7 +40,6 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 import org.libreblock.gui.rendering.sky.SkyRenderer
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
-import org.libreblock.gui.rendering.util.mesh.Mesh
 
 /**
  * An entity name tag or score line (other/gaps-14): the see-through look draws an opaque, lit [solid] pass with the solid entity features and a faded,
@@ -184,7 +183,7 @@ open class BillboardTextFeature(
     override fun unload() = forEachPass { it.unload() }
 
     /** One pass of the text: [opaque] is pass 1 of the see-through look (statement 6), otherwise pass 2 (statement 7) or the discrete pass (statement 8). */
-    inner class Pass(val opaque: Boolean, private val index: Int) : MeshedFeature<Mesh>(renderer) {
+    inner class Pass(val opaque: Boolean, private val index: Int) : MeshedFeature<WorldTextMesh>(renderer), WorldText {
         private var built = -1
         private var key = 0L
         private var empty = false
@@ -202,6 +201,9 @@ open class BillboardTextFeature(
         /** Statements 11 and 12: the see-through pass is sorted by the origin distance, the depth-tested phases keep submission order. */
         override val distance2 get() = if (seeThrough) copies[index].origin2 else 0.0
 
+        override val pages get() = mesh?.pages ?: emptyList()
+        override val polygonOffset get() = false
+
         fun prepare(text: ChatComponent, alpha: Int, background: Int) {
             val key = (alpha.toLong() shl 32) or (background.toLong() and 0xFFFFFFFFL)
             if ((mesh != null || empty) && !unload && built == revision && key == this.key) return
@@ -210,7 +212,7 @@ open class BillboardTextFeature(
             mesh = build(text, alpha, background)
         }
 
-        private fun build(text: ChatComponent, alpha: Int, background: Int): Mesh? {
+        private fun build(text: ChatComponent, alpha: Int, background: Int): WorldTextMesh? {
             val context = renderer.renderer.context
             val mesh = BillboardTextMeshBuilder(context, 1.0f)
             mesh.ensureSize(ChatComponentRenderer.calculatePrimitiveCount(text) + 1)
@@ -223,7 +225,18 @@ open class BillboardTextFeature(
             return mesh.bake()
         }
 
-        override fun draw(mesh: Mesh) {
+        override fun draw(page: Int) {
+            val mesh = mesh ?: return
+            bind()
+            mesh.draw(page)
+        }
+
+        override fun draw(mesh: WorldTextMesh) {
+            bind()
+            super.draw(mesh)
+        }
+
+        private fun bind() {
             val seeThrough = seeThrough
             val context = renderer.renderer.context
             if (opaque) context.renderer[SkyRenderer]?.prepareSolidText()
@@ -233,7 +246,6 @@ open class BillboardTextFeature(
             shader.tint = if (seeThrough) ChatColors.WHITE.rgb() else renderer.renderer.context.light.map.buffer[light(opaque).index]
             shader.fogged = if (seeThrough) 0 else 1
             shader.matrix = matrices[index].unsafe
-            super.draw(mesh)
         }
     }
 
@@ -271,5 +283,9 @@ open class BillboardTextFeature(
         const val DEFAULT_OFFSET = 0.0f
         const val RENDER_DISTANCE = 64.0
         const val PRIORITY = 10000
+
+        /** The translucent groups after the name tags: the other world text, then untextured geometry. */
+        const val TEXT_PRIORITY = PRIORITY + 1
+        const val GEOMETRY_PRIORITY = PRIORITY + 2
     }
 }

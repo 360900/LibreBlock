@@ -463,9 +463,9 @@ class WorldRendererPipelineTest {
         text.update(Duration.ZERO)
         text.prepare()
 
-        // rendering/shaders-core 8.5: opaque world text draws after solid geometry and before the sky blit; the name tag comes before the display in the same layer.
+        // Opaque world text draws after solid geometry and before the sky blit; the name tag and the display keep submission order in the same layer.
         assertEquals(name.solid.layer, text.layer)
-        assertTrue(name.solid.priority < text.priority)
+        assertEquals(name.solid.compareTo(text), 0)
         val blit = scene.sky.layers.elements.maxByOrNull { it.layer.priority }!!.layer
         assertTrue(name.solid.layer.priority > 1400)
         assertTrue(name.solid.layer.priority < blit.priority)

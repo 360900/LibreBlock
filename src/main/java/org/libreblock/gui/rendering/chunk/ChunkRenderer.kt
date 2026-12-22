@@ -139,7 +139,7 @@ class ChunkRenderer(
         registerMeshLayer(TranslucentLayer, translucentShader, ChunkMeshTypes.TRANSLUCENT)
         registerMeshLayer(TextLayer, textShader, ChunkMeshTypes.TEXT)
         layers.register(BlockEntitiesLayer, shader, this::drawBlockEntities, skip = { meshes.entities.isEmpty() && global.isEmpty })
-        registerTranslucent(TranslucentLayer.priority - 5, BlockEntityRenderSystem::models)
+        registerTranslucent(TranslucentLayer.priority - 7, BlockEntityRenderSystem::models)
         registerTranslucent(TranslucentLayer.priority - 5, BlockEntityRenderSystem::glows)
         registerTranslucent(TranslucentLayer.priority - 3, BlockEntityRenderSystem::movingBlocks)
     }
@@ -361,7 +361,7 @@ class ChunkRenderer(
         override val priority: Int get() = 500
     }
 
-    /** Translucent block entity draws: models and beam glows after the translucent entity models, moving blocks after the shape outlines. */
+    /** Translucent block entity draws: models after the entity shadows and before the name tags, beam glows after the translucent entity models, moving blocks after the shape outlines. */
     private class TranslucentBlockEntitiesLayer(override val priority: Int) : RenderLayer {
         override val settings = DefaultSettings.TRANSLUCENT
         override val transparency get() = LayerTransparency.TRANSLUCENT

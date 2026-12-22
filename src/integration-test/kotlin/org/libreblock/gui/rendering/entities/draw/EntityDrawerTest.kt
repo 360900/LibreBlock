@@ -31,14 +31,17 @@ import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.entities.feature.EntityRenderFeature
 import org.libreblock.gui.rendering.entities.feature.FeatureDrawable
 import org.libreblock.gui.rendering.entities.feature.OutlinedFeature
+import org.libreblock.gui.rendering.entities.feature.beam.RaysFeature
 import org.libreblock.gui.rendering.entities.feature.block.BlockFeature
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.entities.feature.block.OutlineBlockShader
 import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
 import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
+import org.libreblock.gui.rendering.entities.feature.text.WorldText
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
+import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
 import org.libreblock.gui.rendering.system.base.RenderingCapabilities
@@ -345,6 +348,59 @@ class EntityDrawerTest {
         assertEquals(draws, listOf(frameMesh.buffer, itemMesh.buffer, itemMesh.buffer))
         assertEquals(shader.matrix._0.array.toList(), contentMatrix.array.toList())
         system.onDraw = null
+    }
+
+    private class Text(val name: String, override val pages: List<Int>, val drawn: MutableList<String>, override val layer: EntityLayer, renderer: EntityRenderer<*>, override val priority: Int = BillboardTextFeature.PRIORITY, override val polygonOffset: Boolean = false) : EntityRenderFeature(renderer), WorldText {
+        override val sort get() = priority
+        override val distance2 get() = 0.0
+        override fun collect(drawer: EntityDrawer) = Unit
+        override fun draw() = run { drawn += name }
+        override fun draw(page: Int) = run { drawn += "$name$page" }
+    }
+
+    private fun EntityDrawer.drawn(layer: EntityLayer, texts: (MutableList<String>) -> List<Text>): List<String> {
+        val drawn = ArrayList<String>()
+        for (text in texts(drawn)) this += text
+        renderer::layers.forceSet(LayerSettings())
+        registerLayers()
+        prepare()
+        renderer.layers.elements.last { it.layer === layer }.renderer()
+        return drawn
+    }
+
+    fun `depth-tested texts draw by glyph page at its first use, in submission order`() {
+        for (layer in listOf(EntityLayer.Translucent, EntityLayer.OpaqueText)) {
+            val drawer = create()
+            val b = drawer.feature(layer, distance = 5.0, collect = false)
+            val a = drawer.feature(layer, distance = 1.0, collect = false)
+            val drawn = drawer.drawn(layer) { listOf(Text("A", listOf(1, 3, 2), it, layer, a), Text("B", listOf(1, 2), it, layer, b), Text("C", listOf(1), it, layer, a, polygonOffset = true)) }
+            assertEquals(drawn, listOf("B1", "A1", "B2", "A2", "A3", "C1"))
+        }
+    }
+
+    fun `translucent texts merge only within the name tags and within the other texts`() {
+        val drawer = create()
+        val owner = drawer.feature(EntityLayer.Translucent, collect = false)
+        val drawn = drawer.drawn(EntityLayer.Translucent) { listOf(Text("text", listOf(1), it, EntityLayer.Translucent, owner, BillboardTextFeature.TEXT_PRIORITY), Text("tag", listOf(1, 2), it, EntityLayer.Translucent, owner)) }
+        assertEquals(drawn, listOf("tag1", "tag2", "text1"))
+    }
+
+    fun `see-through texts are not merged`() {
+        val drawer = create()
+        val owner = drawer.feature(EntityLayer.SeeThrough, collect = false)
+        val drawn = drawer.drawn(EntityLayer.SeeThrough) { listOf(Text("A", listOf(1, 2), it, EntityLayer.SeeThrough, owner), Text("B", listOf(1), it, EntityLayer.SeeThrough, owner)) }
+        assertEquals(drawn, listOf("A", "B"))
+    }
+
+    fun `untextured geometry of a bucket draws after its texts and before the next bucket`() {
+        val drawer = create()
+        val rays = RaysFeature(drawer.feature(EntityLayer.Translucent, collect = false)).also { drawer += it }
+        val collar = drawer.feature(EntityLayer.Translucent, order = 1)
+        val text = drawer.feature(EntityLayer.Translucent, priority = BillboardTextFeature.TEXT_PRIORITY)
+        val tag = drawer.feature(EntityLayer.Translucent, priority = BillboardTextFeature.PRIORITY)
+        val model = drawer.feature(EntityLayer.Translucent)
+        drawer.prepare()
+        assertEquals(drawer[EntityLayer.Translucent], listOf(model.drawable, tag.drawable, text.drawable, rays, collar.drawable))
     }
 
     // TODO: test if type is respected
