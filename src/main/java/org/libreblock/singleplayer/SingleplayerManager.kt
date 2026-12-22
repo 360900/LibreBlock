@@ -65,6 +65,7 @@ import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Duration.Companion.nanoseconds
@@ -80,6 +81,8 @@ class SingleplayerManager(
     private val javaVersion: Int = Runtime.version().feature(),
     private val gameVersion: String = VersionLoader.VANILLA,
     private val entityScaling: () -> Double = { GameOptionsManager.options.entityDistanceScaling.value },
+    private val lowDiskNotice: () -> Unit = HostNotices::lowDiskSpace,
+    private val usableSpace: (Path) -> Long? = WorldFiles::usableSpace,
 ) : WorldHost {
     var state by observed(SingleplayerState.IDLE)
         private set
@@ -115,7 +118,19 @@ class SingleplayerManager(
     private var watchdog: Thread? = null
     private var hook: Thread? = null
     private var startedAt = 0L
-    private var viewDistance = 0
+
+    /** The option values the running server has. */
+    private val followed = ConcurrentHashMap<Setting, Int>()
+
+    /** The pause state last handed to the running server. */
+    @Volatile
+    private var held = false
+
+    /** Guards [froze] and the console lines that change it. */
+    private val freezing = Any()
+
+    /** The running server's world was frozen because the game is paused. */
+    private var froze = false
     private var usedPorts = mutableSetOf<Int>()
     private var installed: InstalledRuntime? = null
 
@@ -285,6 +300,7 @@ class SingleplayerManager(
 
         ignoreAll { unpublish() }
         stopping = true
+        releasePause()
         watchdog?.interrupt()
         set(SingleplayerState.STOPPING, "Stopping the world")
         val server = server
@@ -309,10 +325,76 @@ class SingleplayerManager(
 
     /** Called after each unpaused tick: the server's view distance follows the render distance option, at least 2. */
     fun followViewDistance(option: Int) {
-        val distance = maxOf(2, option)
-        if (distance == viewDistance || server == null) return
-        viewDistance = distance
-        api(Setting.VIEW_DISTANCE.setter) { it.set(Setting.VIEW_DISTANCE, distance) }
+        follow(Setting.VIEW_DISTANCE, maxOf(2, option))
+    }
+
+    /** Like [followViewDistance], for the simulation distance option. */
+    fun followSimulationDistance(option: Int) = follow(Setting.SIMULATION_DISTANCE, option)
+
+    /** Like [followViewDistance], for the entity distance option. */
+    fun followEntityDistance() = follow(Setting.ENTITY_BROADCAST_RANGE, entityRange())
+
+    private fun follow(setting: Setting, value: Int) {
+        if (server == null || followed.put(setting, value) == value) return
+        api(setting.setter) { it.set(setting, value) }
+    }
+
+    private fun entityRange() = ServerConfig.entityRange(runCatching(entityScaling).getOrDefault(1.0))
+
+    /**
+     * Called at each client tick. The server cannot pause while a player is online, so its world is frozen while the game is [paused];
+     * a world a command froze ([frozen]) stays as it is. Without an attached session (leaving, or restarting to publish) nothing is frozen.
+     */
+    fun followPause(paused: Boolean, frozen: Boolean) {
+        val target = server ?: return
+        if (paused == held || (paused && frozen) || attached == null) return
+        held = paused
+        tasks.execute {
+            synchronized(freezing) {
+                if (attached == null || stopping || server !== target) return@synchronized
+                if (paused) freeze() else if (thaw()) unmark()
+            }
+        }
+    }
+
+    /** The mark is written first: a client that dies while paused leaves it for the next start. */
+    private fun freeze() {
+        if (froze) return
+        try {
+            directory?.let { Files.writeString(it.resolve(PAUSED), "") }
+        } catch (error: IOException) {
+            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Singleplayer: could not mark the world as paused: ${error.message}" }
+        }
+        ignoreAll {
+            console(FREEZE)
+            froze = true
+        }
+    }
+
+    /** Whether a world frozen for the pause was released. */
+    private fun thaw(): Boolean {
+        if (!froze) return false
+        froze = false
+        return ignoreAll { console(UNFREEZE); true } == true
+    }
+
+    private fun unmark() {
+        directory?.let { ignoreAll { Files.deleteIfExists(it.resolve(PAUSED)) } }
+    }
+
+    /**
+     * The server is about to stop, so the pause ends for it. The mark stays, because the server may stop before it runs the line:
+     * the next start releases the world again.
+     */
+    private fun releasePause() = synchronized(freezing) {
+        held = false
+        thaw()
+    }
+
+    /** Releases a world an earlier run froze for the pause; one a player froze has no mark and stays frozen. */
+    private fun releaseMarked() = synchronized(freezing) {
+        if (directory?.let { Files.exists(it.resolve(PAUSED)) } != true) return@synchronized
+        if (ignoreAll { console(UNFREEZE); true } == true) unmark()
     }
 
     override fun setDifficulty(difficulty: Difficulties) = difficulty(difficulty.name.lowercase())
@@ -486,7 +568,10 @@ class SingleplayerManager(
     private fun notification(notification: ManagementMessage.Notification) {
         when (Notification[notification.name]) {
             Notification.SERVER_SAVING -> saving = true
-            Notification.SERVER_SAVED -> saving = false
+            Notification.SERVER_SAVED -> {
+                saving = false
+                checkDisk()
+            }
             else -> Unit
         }
         if (Notification[notification.name] != Notification.PLAYERS_JOINED) return
@@ -496,6 +581,12 @@ class SingleplayerManager(
             ignoreAll { guests(player.id) }
             if (published && world?.hardcore != true) ignoreAll { enforce(player.id) }
         }
+    }
+
+    /** The host's low disk check, which its own notice reaches only operators with. */
+    private fun checkDisk() {
+        val save = directory?.resolve(ServerConfig.WORLD) ?: return
+        if (WorldFiles.lowDiskSpace(usableSpace(save))) lowDiskNotice()
     }
 
     /** Every player except the host player is kicked with "Server closed"; the call returns once the host has answered. */
@@ -547,6 +638,7 @@ class SingleplayerManager(
     fun rebind(port: Int?): Rebind {
         val installed = installed ?: throw IllegalStateException("The world is not running")
         attached = null
+        releasePause()
         unpublish()
         // The host player's permission as the server holds it is the one the restarted server gets, also for later starts.
         operators()?.let { operators ->
@@ -639,8 +731,9 @@ class SingleplayerManager(
         attached = null
     }
 
-    /** Queues a chunk failure notice to the client's main thread as a system toast. */
+    /** Checks the disk space and queues a chunk failure notice to the client's main thread as a system toast. */
     private fun hostNotice(notice: ChunkFailure) {
+        checkDisk()
         val client = Client.active ?: return
         val context = client.context
         context.queue += {
@@ -798,7 +891,7 @@ class SingleplayerManager(
             host = LanHost.bindAddress(lan),
             onlineMode = online,
             playerId = playerId,
-            entityRange = ServerConfig.entityRange(runCatching(entityScaling).getOrDefault(1.0)),
+            entityRange = entityRange(),
             difficulty = if (existing) level?.difficulty else world.difficulty.lowercase(),
             allowCommands = world.allowCommands,
             creation = if (existing) null else creation(world),
@@ -808,12 +901,20 @@ class SingleplayerManager(
             forceUpgrade = optimize != null,
             eraseCache = optimize?.eraseCache == true,
             safeMode = safeMode,
+            syncWrites = GameOptionsManager.options.syncChunkWrites.value,
+            nativeTransport = GameOptionsManager.options.useNativeTransport.value,
         )
 
         set(SingleplayerState.STARTING_SERVER, "Starting the server")
         val server = runtime.server(directory, config, installed)
         this.server = server
-        viewDistance = config.viewDistance
+        followed[Setting.VIEW_DISTANCE] = config.viewDistance
+        followed[Setting.SIMULATION_DISTANCE] = config.simulationDistance
+        followed[Setting.ENTITY_BROADCAST_RANGE] = config.entityRange
+        synchronized(freezing) {
+            held = false
+            froze = false
+        }
         saving = false
         server.listen(::notification)
         server.notices(::hostNotice)
@@ -822,6 +923,7 @@ class SingleplayerManager(
         startedAt = System.nanoTime()
         startServer(server, COMPONENT) { set(SingleplayerState.WAITING_SERVER, it) }
         recordProcesses()
+        releaseMarked()
         applyCreation(world)
         created = !existing
 
@@ -1049,6 +1151,11 @@ class SingleplayerManager(
     companion object {
         const val HOST = ServerConfig.HOST
         const val COMPONENT = "server"
+
+        /** Marks, in the world's folder, that the pause froze the world. */
+        const val PAUSED = "paused"
+        private const val FREEZE = "tick freeze"
+        private const val UNFREEZE = "tick unfreeze"
         private const val WATCHDOG_MILLIS = 100L
         private const val GAME_MASTER = 2
         private const val OPERATOR = 4

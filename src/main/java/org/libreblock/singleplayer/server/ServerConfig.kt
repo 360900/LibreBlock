@@ -37,6 +37,8 @@ data class ServerConfig(
     val onlineMode: Boolean = false,
     val playerId: UUID? = null,
     val entityRange: Int = 100,
+    val syncWrites: Boolean = false,
+    val nativeTransport: Boolean = true,
 ) {
     /** Creation keys, read by the server only when the folder holds no world (statement 69; spec ui/world-create statements 80 and 81). */
     data class Creation(
@@ -79,6 +81,9 @@ data class ServerConfig(
         "simulation-distance" to simulationDistance.toString(),
         "motd" to motd,
         "entity-broadcast-range-percentage" to entityRange.coerceIn(10, 1000).toString(),
+        "sync-chunk-writes" to syncWrites.toString(),
+        "use-native-transport" to nativeTransport.toString(),
+        "broadcast-console-to-ops" to "false",
     ).apply {
         gameMode?.let { put("gamemode", it) }
         difficulty?.let { put("difficulty", if (creation?.levelType == DEBUG.toString()) "normal" else it) }

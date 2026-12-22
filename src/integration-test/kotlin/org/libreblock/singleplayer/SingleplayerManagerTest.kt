@@ -20,10 +20,12 @@ import org.libreblock.assets.AssetsLoader
 import org.libreblock.client.Client
 import org.libreblock.client.ClientStates
 import org.libreblock.client.crash.ClientCrashes
+import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.menu.OutOfMemoryScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.world.HostOptionsSpec
 import org.libreblock.gui.rendering.gui.gui.screen.menu.world.HostedWorld
@@ -39,6 +41,8 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.disconnected
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.network.session.play.tick.SessionTicker
+import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.protocol.network.session.play.util.SessionUtil
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.abilities.Gamemodes
@@ -90,6 +94,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.GZIPOutputStream
 import kotlin.concurrent.thread
 import kotlin.time.Duration
@@ -308,6 +313,199 @@ class SingleplayerManagerTest {
             manager.followViewDistance(1)
             val log = runtime.server!!.logTail.filter { it.contains("Management minecraft:serversettings/view_distance/set") }
             assertEquals(listOf("""{"distance":12}""", """{"distance":2}"""), log.map { it.substringAfter("view_distance/set ") })
+        } finally {
+            manager.stop()
+        }
+    }
+
+    fun `client ticks hand the pause and the distance options to the host`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Follow"))
+        val runtime = TestRuntime { fake("--management") }
+        var scaling = 1.0
+        val manager = SingleplayerManager(store, runtime, accepted = { true }, javaVersion = 25, gameVersion = "26.4", entityScaling = { scaling })
+        val session = createSession()
+        session.world.loaded = true
+        val ticker = SessionTicker(session).apply { init() }
+        val tick = SessionTicker::class.java.getDeclaredMethod("tick").apply { isAccessible = true }
+        val previous = TickTimer.GAME.paused
+        val log = { prefix: String -> runtime.server!!.logTail.filter { it.contains(prefix) }.map { it.substringAfter(prefix) } }
+        fun run(paused: Boolean) {
+            TickTimer.GAME.paused = paused
+            repeat(2) { tick.invoke(ticker) }
+        }
+        try {
+            manager.start(world, "Player")
+            manager.attach(session)
+            SingleplayerSessions.attach(session, manager)
+            session.profiles.block.simulationDistance = 14
+            run(paused = false)
+            scaling = 1.5
+            run(paused = false)
+            assertEquals(listOf("""{"distance":14}"""), log("simulation_distance/set "))
+            assertEquals(listOf("""{"percentage_points":150}"""), log("entity_broadcast_range/set "))
+
+            run(paused = true)
+            session.world.ticks.state(20.0f, true)
+            run(paused = true)
+            run(paused = false)
+            assertTrue(await { log("Console: tick ").size == 2 })
+            // frozen by a command: a pause neither freezes nor releases it
+            run(paused = true)
+            run(paused = false)
+            session.world.ticks.state(20.0f, false)
+            run(paused = true)
+            assertTrue(await { log("Console: tick ").size == 3 })
+            assertEquals(listOf("freeze", "unfreeze", "freeze"), log("Console: tick "))
+        } finally {
+            TickTimer.GAME.paused = previous
+            SingleplayerSessions.detach(session)
+            manager.stop()
+        }
+    }
+
+    fun `the storage and network options reach the server's properties`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Options"))
+        val runtime = TestRuntime { fake("--management") }
+        val manager = manager(store, runtime)
+        val options = GameOptionsManager.options
+        val previous = options.syncChunkWrites.value to options.useNativeTransport.value
+        try {
+            options.syncChunkWrites.set(true)
+            options.useNativeTransport.set(false)
+            manager.start(world, "Player")
+            val properties = ServerFiles.read(store.directory(world))
+            assertEquals("true", properties["sync-chunk-writes"])
+            assertEquals("false", properties["use-native-transport"])
+        } finally {
+            manager.stop()
+            options.syncChunkWrites.set(previous.first)
+            options.useNativeTransport.set(previous.second)
+        }
+    }
+
+    fun `saves and chunk failures check the disk space, also during the final save`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Notices"))
+        val runtime = TestRuntime { fake("--management", "--slow-save", "--stop-failure") }
+        val notices = AtomicInteger()
+        val checks = AtomicInteger()
+        var usable = WorldFiles.LOW_DISK
+        val manager = SingleplayerManager(store, runtime, accepted = { true }, javaVersion = 25, gameVersion = "26.4", lowDiskNotice = { notices.incrementAndGet() }, usableSpace = { checks.incrementAndGet(); usable })
+        val failure = "emit [19:16:48] [IO-Worker-1/ERROR]: Failed to save chunk 0,12"
+        try {
+            manager.start(world, "Player")
+            runtime.server!!.console(failure)
+            assertTrue(await { checks.get() == 1 })
+            assertEquals(notices.get(), 0)
+            usable--
+            runtime.server!!.console(failure)
+            assertTrue(await { notices.get() == 1 })
+            manager.save()
+            assertTrue(await { notices.get() == 2 })
+        } finally {
+            manager.stop()
+        }
+        assertTrue(await { notices.get() >= 3 })
+    }
+
+    /** The tick commands each started server got. */
+    private class TickCommands {
+        val servers = CopyOnWriteArrayList<CopyOnWriteArrayList<String>>()
+
+        fun wrap(handle: ServerHandle): ServerHandle {
+            val lines = CopyOnWriteArrayList<String>().also { servers += it }
+            return object : ServerHandle by handle {
+                override fun console(line: String) {
+                    if (line.startsWith("tick ")) lines += line
+                    handle.console(line)
+                }
+            }
+        }
+    }
+
+    /** Pauses the running world and waits until the server was told to freeze it. */
+    private fun pause(manager: SingleplayerManager, commands: TickCommands) {
+        manager.attach(createSession())
+        manager.followPause(paused = true, frozen = false)
+        assertTrue(await { commands.servers.last() == listOf("tick freeze") })
+    }
+
+    fun `publishing while paused releases the world before the restart and on the published server`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Paused publish"))
+        val commands = TickCommands()
+        val runtime = TestRuntime(wrap = commands::wrap) { fake("--management") }
+        val manager = manager(store, runtime)
+        try {
+            manager.start(world, "Player")
+            pause(manager, commands)
+            manager.detach()
+            assertTrue(manager.rebind(LanHost.freePort()).published)
+            assertEquals(commands.servers, listOf(listOf("tick freeze", "tick unfreeze"), listOf("tick unfreeze")))
+
+            // the old session still ticks paused until the client joins again
+            manager.followPause(paused = true, frozen = false)
+            Thread.sleep(200)
+            assertEquals(commands.servers.last(), listOf("tick unfreeze"))
+            assertFalse(Files.exists(store.directory(world).resolve(SingleplayerManager.PAUSED)))
+        } finally {
+            manager.stop()
+        }
+    }
+
+    fun `leaving while paused releases the world, also at the next start`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Paused leave"))
+        val commands = TickCommands()
+        val runtime = TestRuntime(wrap = commands::wrap) { fake("--management") }
+        val manager = manager(store, runtime)
+        try {
+            manager.start(world, "Player")
+            pause(manager, commands)
+            manager.detach()
+            manager.stop()
+            assertEquals(commands.servers.last(), listOf("tick freeze", "tick unfreeze"))
+
+            manager.start(world, "Player")
+            assertEquals(commands.servers.last(), listOf("tick unfreeze"))
+            manager.stop()
+            manager.start(world, "Player")
+            assertEquals(commands.servers.last(), emptyList<String>())
+        } finally {
+            manager.stop()
+        }
+    }
+
+    fun `a pause cut off by a crash is released at the next start, a player's freeze is not`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Paused crash"))
+        val commands = TickCommands()
+        val runtime = TestRuntime(wrap = commands::wrap) { fake("--management") }
+        val manager = manager(store, runtime)
+        val mark = store.directory(world).resolve(SingleplayerManager.PAUSED)
+        fun kill() {
+            ProcessHandle.of(runtime.server!!.pid).orElseThrow().destroyForcibly()
+            assertTrue(await { manager.state == SingleplayerState.CRASHED })
+        }
+        try {
+            manager.start(world, "Player")
+            pause(manager, commands)
+            assertTrue(Files.exists(mark))
+            kill()
+
+            manager.start(world, "Player")
+            assertEquals(commands.servers.last(), listOf("tick unfreeze"))
+            assertFalse(Files.exists(mark))
+
+            // frozen by a command: pausing takes no hold of it, so nothing is released later
+            manager.attach(createSession())
+            manager.followPause(paused = true, frozen = true)
+            kill()
+            assertFalse(Files.exists(mark))
+            manager.start(world, "Player")
+            assertEquals(commands.servers.last(), emptyList<String>())
         } finally {
             manager.stop()
         }
@@ -1104,6 +1302,45 @@ class SingleplayerManagerTest {
             assertTrue(Files.readAllBytes(level).contentEquals(saved))
             assertEquals(reports(), before)
         } finally {
+            SingleplayerSessions.detach(session)
+            manager.stop()
+            client.stop()
+        }
+    }
+
+    fun `running out of memory waits until the host has finished before the out-of-memory screen`() {
+        val store = store(); val world = store.create(SingleplayerWorld(name = "Memory"))
+        val runtime = TestRuntime(wrap = { handle ->
+            object : ServerHandle by handle {
+                override fun stop(graceful: Duration, terminate: Duration, force: Duration) {
+                    Thread.sleep(1500)
+                    handle.stop(graceful, terminate, force)
+                }
+            }
+        }) { fake("--management") }
+        val manager = manager(store, runtime)
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val client = Client(createProfiles())
+        val session = createPlaySession()
+        try {
+            manager.start(world, "Player")
+            client.start(audio = false, assets = false)
+            val gui = client.context.renderer[GUIRenderer]!!
+            SingleplayerSessions.attach(session, manager)
+            client.connect({ session }, starter = {})
+            session.state = PlaySessionStates.PLAYING
+            assertTrue(await(30.seconds) { client.state == ClientStates.PLAYING })
+            ClientCrashes.enabled = true
+            session.error = OutOfMemoryError("playing")
+            session.state = PlaySessionStates.ERROR
+            assertTrue(await(30.seconds) { (gui.gui.elementOrderSnapshot().firstOrNull() as? LayoutedGUIElement<*>)?.layout is OutOfMemoryScreen })
+            assertEquals(manager.state, SingleplayerState.STOPPED)
+            assertFalse(runtime.server!!.isAlive)
+        } finally {
+            ClientCrashes.enabled = false
+            ClientCrashes.clear()
             SingleplayerSessions.detach(session)
             manager.stop()
             client.stop()

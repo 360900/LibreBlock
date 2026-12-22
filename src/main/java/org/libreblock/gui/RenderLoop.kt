@@ -392,7 +392,7 @@ class RenderLoop(
         val session = client?.session ?: context.session
         val manager = session?.let { SingleplayerSessions.manager(it) }
         emergency(
-            halt = { manager?.let { Thread({ it.stop() }, "singleplayer-save-quit").apply { isDaemon = true; start() } } },
+            halt = { catchAll { manager?.stop() } },
             disconnect = {
                 client?.leavePlay(title = false) ?: session?.terminate()
                 if (context.session != null) catchAll { context.rendering.detachSession() }

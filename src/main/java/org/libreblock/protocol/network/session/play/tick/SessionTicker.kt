@@ -93,7 +93,13 @@ class SessionTicker(private val session: PlaySession) {
             AmbientDisplay.tick(session)
         }))
         tasks += skipPaused(Runnable { session.debugSamples.connectionTick() })
-        tasks += skipPaused(Runnable { SingleplayerSessions.manager(session)?.followViewDistance(session.profiles.block.viewDistance) })
+        tasks += skipPaused(Runnable {
+            val manager = SingleplayerSessions.manager(session) ?: return@Runnable
+            manager.followViewDistance(session.profiles.block.viewDistance)
+            manager.followSimulationDistance(session.profiles.block.simulationDistance)
+            manager.followEntityDistance()
+        })
+        tasks += Runnable { SingleplayerSessions.manager(session)?.followPause(timer.paused, session.world.ticks.frozen) }
         tasks += Runnable {
             session.debugSubscriber.tick()
             if (!timer.paused && (session.connection as? NetworkConnection)?.state != ProtocolStates.CONFIGURATION) session.deferred.tick() // the reconfiguration screen ticks it then
