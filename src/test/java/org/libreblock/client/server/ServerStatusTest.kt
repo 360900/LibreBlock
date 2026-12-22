@@ -42,11 +42,11 @@ class ServerStatusTest {
 
     @Test
     fun `player sample tooltip`() {
-        val sample = listOf(ServerPinger.ANONYMOUS_ID to "Anonymous Player", "11111111-1111-1111-1111-111111111111" to "Alex")
+        val sample = listOf(ServerPinger.ANONYMOUS_ID to "Anonymous Player", "11111111-1111-1111-1111-111111111111" to "Mia")
         val lines = ServerPinger.playerList(5, sample)
         assertEquals(3, lines.size)
         assertEquals(ServerPinger.translate("multiplayer.status.anonymous_player").message, lines[0].message)
-        assertEquals("Alex", lines[1].message)
+        assertEquals("Mia", lines[1].message)
         assertEquals(ServerPinger.translate("multiplayer.status.and_more", 3).message, lines[2].message)
     }
 
@@ -61,6 +61,17 @@ class ServerStatusTest {
         assertEquals(5, status.usedSlots)
         assertEquals(20, status.slots)
         assertEquals(listOf(ServerPinger.ANONYMOUS_ID to "Anonymous Player"), status.sample)
+    }
+
+    @Test
+    fun `an invalid sample id empties the sample`() {
+        fun sample(id: String) = ServerStatus(mapOf("players" to mapOf("max" to 20, "online" to 5, "sample" to listOf(mapOf("id" to "11111111-1111-1111-1111-111111111111", "name" to "Mia"), mapOf("id" to id, "name" to "Kai")))))
+        assertEquals(2, sample("22222222-2222-2222-2222-222222222222").sample.size)
+        for (id in listOf("", "Kai", "22222222222222222222222222222222")) {
+            val status = sample(id)
+            assertEquals(emptyList<Pair<String, String>>(), status.sample)
+            assertEquals(5, status.usedSlots)
+        }
     }
 
     @Test
@@ -127,20 +138,24 @@ class ServerStatusTest {
 
     @Test
     fun `motd sanitizing`() {
-        var deep: Any = "x"
-        repeat(20) { deep = mapOf("text" to "", "extra" to listOf(deep)) }
-        var node: Any? = ServerStatus.sanitize(deep)
+        fun deep(levels: Int, leaf: Any = "x") = (0 until levels).fold(leaf) { child, _ -> mapOf("text" to "", "extra" to listOf(child)) }
+        var node: Any? = ServerStatus.sanitize(deep(20))
         var maps = 0
         while (node is Map<*, *>) {
             maps++
             node = (node["extra"] as? List<*>)?.get(0) ?: node["extra"]
         }
         assertEquals("...", node)
-        assertEquals(9, maps)
+        assertEquals(17, maps)
 
-        assertEquals("[Steve head]", ServerStatus.sanitize(mapOf("object" to "player", "player" to mapOf("name" to "Steve"))))
+        assertEquals(listOf("a", deep(15)), ServerStatus.sanitize(listOf("a", deep(15))))
+        assertEquals(listOf("a", deep(16, "...")), ServerStatus.sanitize(listOf("a", deep(16))))
+        val wide = mapOf("text" to "", "extra" to List(65535) { "a" })
+        assertEquals(wide, ServerStatus.sanitize(wide))
+
+        assertEquals("[Tom head]", ServerStatus.sanitize(mapOf("object" to "player", "player" to mapOf("name" to "Tom"))))
         assertEquals("[unknown player head]", ServerStatus.sanitize(mapOf("object" to "player", "player" to mapOf("id" to listOf(1, 2, 3, 4)))))
-        assertEquals("fb", ServerStatus.sanitize(mapOf("object" to "player", "player" to "Alex", "fallback" to "fb")))
+        assertEquals("fb", ServerStatus.sanitize(mapOf("object" to "player", "player" to "Mia", "fallback" to "fb")))
     }
 
     @Test

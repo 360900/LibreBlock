@@ -13,7 +13,6 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer
 
-import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
@@ -39,7 +38,7 @@ class MultiplayerWarningScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, 2 *
 
     init {
         this += TextElement(guiRenderer, TextComponent(tr("multiplayerWarning.header").message).bold(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
-        this += MessageAreaElement(guiRenderer, message()).apply { prefMaxSize = Vec2f(guiRenderer.scaledSize.x - 100.0f - 2 * PADDING, -1.0f) }
+        this += MessageAreaElement(guiRenderer, message())
         this += check
         add(ButtonElement(guiRenderer, tr("gui.proceed")) { proceed() }, ButtonElement(guiRenderer, tr("gui.back")) { guiRenderer.gui.pop() })
     }
@@ -59,7 +58,6 @@ class MultiplayerWarningScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, 2 *
     }
 
     companion object {
-        private const val PADDING = 12.0f
         val CHECK_COLOR = RGBColor(0xE0E0E0)
 
         /** Opens the server list, behind the safety warning unless it was skipped. */

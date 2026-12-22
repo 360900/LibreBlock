@@ -17,6 +17,7 @@ import org.libreblock.data.language.ClientLanguage
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponentDecoder
 import java.util.Base64
+import java.util.UUID
 
 /** A `minecraft:status_response` (spec ui/multiplayer-realms section 4.4); every field is leniently optional. */
 class ServerStatus(
@@ -56,7 +57,7 @@ class ServerStatus(
             val players = data["players"] as? Map<*, *> ?: return@runCatching
             val max = (players["max"] as Number).toInt()
             val online = (players["online"] as Number).toInt()
-            sample = runCatching { (players["sample"] as? List<*>)?.map { val entry = it as Map<*, *>; Pair(entry["id"] as String, entry["name"] as String) } }.getOrNull() ?: emptyList()
+            sample = runCatching { (players["sample"] as? List<*>)?.map { val entry = it as Map<*, *>; Pair(UUID.fromString(entry["id"] as String).toString(), entry["name"] as String) } }.getOrNull() ?: emptyList()
             slots = max
             usedSlots = online
         }
@@ -85,14 +86,15 @@ class ServerStatus(
             var budget = MAX_COMPONENTS
             fun visit(node: Any?, depth: Int): Any? {
                 if (node == null) return null
+                if (node is List<*>) return node.mapIndexed { index, entry -> visit(entry, if (index == 0) depth else depth + 1) } // the later entries are siblings of the first
                 if (depth > MAX_DEPTH || budget <= 0) return "..."
                 budget--
                 return when (node) {
-                    is List<*> -> node.map { visit(it, depth + 1) }
                     is Map<*, *> -> {
                         if (node["object"] == "player" || (node["object"] == null && "player" in node && "text" !in node && "translate" !in node)) return node["fallback"]?.let { visit(it, depth + 1) } ?: playerHead(node["player"])
                         val out = LinkedHashMap<Any?, Any?>(node)
-                        for (key in arrayOf("extra", "with", "fallback")) node[key]?.let { out[key] = visit(it, depth + 1) }
+                        for (key in arrayOf("extra", "with")) (node[key] as? List<*>)?.let { list -> out[key] = list.map { visit(it, depth + 1) } }
+                        node["fallback"]?.let { out["fallback"] = visit(it, depth + 1) }
                         out
                     }
 

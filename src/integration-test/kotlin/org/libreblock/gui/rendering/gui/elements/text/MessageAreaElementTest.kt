@@ -19,6 +19,8 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
+import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.gui.GUIManager
@@ -46,7 +48,7 @@ class MessageAreaElementTest {
     private fun renderer(): GUIRenderer {
         val session = createSession()
         val renderer = GuiRenderTestUtil.create(session)
-        ScreenSpriteTestUtil.load(session, renderer, FIELD, HIGHLIGHTED)
+        ScreenSpriteTestUtil.load(session, renderer, FIELD, HIGHLIGHTED, TRACK, HANDLE)
         renderer::gui.forceSet(GUIManager(renderer))
         return renderer
     }
@@ -80,9 +82,14 @@ class MessageAreaElementTest {
             layer.onKey(KeyCodes.MOUSE_BUTTON_LEFT, KeyChangeTypes.RELEASE)
         }
 
-        fun wheel() {
+        fun wheel(amount: Float = -1.0f) {
             renderer.widgetInput.onMouseWheel()
-            layer.onScroll(Vec2f(0.0f, -1.0f))
+            layer.onScroll(Vec2f(0.0f, amount))
+        }
+
+        fun button(type: KeyChangeTypes) {
+            renderer.widgetInput.onMouseButton()
+            layer.onKey(KeyCodes.MOUSE_BUTTON_LEFT, type)
         }
     }
 
@@ -223,10 +230,10 @@ class MessageAreaElementTest {
         assertHoverFollowsPointer(CodeOfConductScreen(renderer, renderer.context.requireSession(), "Be kind")) { it.wheel() }
     }
 
-    /** The box is the text's size plus 4 on every side, and the text is drawn 4 pixels right of and below the box's corner. */
+    /** The box is the text's size, 9 pixels a line, plus 4 on every side, and the text is drawn 4 pixels right of and below the box's corner. */
     fun `box pads the text by 4`() {
         val renderer = renderer()
-        val text = TextElement(renderer, TextComponent("Be kind"), background = null)
+        val text = TextElement(renderer, TextComponent("Be kind"), background = null, properties = TextRenderProperties(charSpacing = CharSpacing(top = 0.0f, bottom = 1.0f)))
         val area = MessageAreaElement(renderer, TextComponent("Be kind"))
         val corner = Vec2f(30.0f, 20.0f)
 
@@ -244,7 +251,84 @@ class MessageAreaElementTest {
         assertEquals(recording.chars.map { it.start to it.end }, plain.chars.map { it.start + Vec2f(4.0f, 4.0f) to it.end + Vec2f(4.0f, 4.0f) })
     }
 
+    /** Top of the first drawn line and the handle's rectangle relative to the box. */
+    private fun scrolled(screen: Menu, message: MessageAreaElement): Pair<Float, Pair<Vec2f, Vec2f>> {
+        val recording = RecordingGuiConsumer()
+        message.forceRender(Vec2f.EMPTY, recording, null)
+        val handle = ScreenSpriteTestUtil.drawn(screen.guiRenderer, recording, HANDLE).map { it.second }
+        val box = ScreenSpriteTestUtil.drawn(screen.guiRenderer, recording, FIELD, HIGHLIGHTED).map { it.second }
+        assertEquals(box.maxOf { it.end.x }, handle.minOf { it.start.x })
+        assertTrue(recording.chars.all { it.start.y >= 1.0f && it.end.y <= box.maxOf { quad -> quad.end.y } - 1.0f })
+        return recording.chars.minOf { it.start.y } to Pair(Vec2f(handle.minOf { it.start.x }, handle.minOf { it.start.y }), Vec2f(handle.maxOf { it.end.x }, handle.maxOf { it.end.y }))
+    }
+
+    private fun lines(count: Int) = (1..count).joinToString("\n") { "Rule" }
+
+    fun `a long code of conduct scrolls and leaves the buttons on the screen`() {
+        val renderer = renderer()
+        val screen = CodeOfConductScreen(renderer, renderer.context.requireSession(), lines(50))
+        screen.forceSilentApply()
+        val message = screen.narratables().first().element as MessageAreaElement
+        val height = 240.0f - 100.0f - 24.0f
+        assertEquals(message.size.y, height)
+        for (element in listOf(message, screen.check, screen.acknowledge, screen.disconnect)) {
+            val at = screen.position(element)!!
+            assertTrue(at.y >= 0.0f && at.y + element.size.y <= 240.0f, "$at ${element.size}")
+        }
+
+        val input = Input(screen)
+        val box = screen.position(message)!!
+        // content 50 * 9 + 8, so 342 pixels to scroll and 84 for the handle
+        fun handleTop() = scrolled(screen, message).second.first.y
+        val (top, handle) = scrolled(screen, message)
+        assertEquals(handle.first.y, 0.0f)
+        assertEquals(handle.second.y, 32.0f)
+
+        input.move(box + Vec2f(5.0f, 5.0f))
+        input.wheel()
+        assertEquals(handleTop(), 2.0f)
+        input.wheel(1.0f)
+        assertEquals(scrolled(screen, message).first, top)
+
+        input.key(KeyCodes.KEY_TAB)
+        input.key(KeyCodes.KEY_DOWN)
+        assertEquals(handleTop(), 2.0f)
+        assertTrue(screen.narratables().first().focused)
+        input.key(KeyCodes.KEY_UP)
+        assertEquals(handleTop(), 0.0f)
+
+        input.wheel()
+        input.move(box + handle.first + Vec2f(2.0f, 10.0f))
+        input.button(KeyChangeTypes.PRESS)
+        input.move(box + handle.first + Vec2f(40.0f, 239.0f - box.y))
+        input.button(KeyChangeTypes.RELEASE)
+        assertEquals(handleTop(), height - 32.0f)
+        assertEquals(scrolled(screen, message).second.second.y, height)
+        input.move(box + handle.first + Vec2f(2.0f, 10.0f))
+        assertEquals(handleTop(), height - 32.0f)
+
+        assertTrue(screen.narratables().first().focused)
+        input.key(KeyCodes.KEY_DOWN)
+        assertTrue(screen.narratables()[1].focused)
+    }
+
+    fun `the message area follows the screen size`() {
+        val renderer = renderer()
+        val screen = CodeOfConductScreen(renderer, renderer.context.requireSession(), lines(20) + "\n" + "word ".repeat(200))
+        val message = screen.narratables().first().element as MessageAreaElement
+        renderer::scaledSize.forceSet(DataObserver(Vec2f(1000.0f, 1000.0f)))
+        screen.forceSilentApply()
+        val tall = message.size
+        assertTrue(tall.x > 427.0f && tall.x <= 876.0f && tall.y < 876.0f, "$tall")
+        renderer::scaledSize.forceSet(DataObserver(Vec2f(427.0f, 240.0f)))
+        screen.forceSilentApply()
+        assertTrue(message.size.x <= 303.0f + 6.0f, "${message.size}")
+        assertEquals(message.size.y, 116.0f)
+    }
+
     private companion object {
+        const val TRACK = "widget/scroller_background"
+        const val HANDLE = "widget/scroller"
         const val FIELD = "widget/text_field"
         const val HIGHLIGHTED = "widget/text_field_highlighted"
     }
