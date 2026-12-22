@@ -21,6 +21,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class CamelHusk(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Camel(session, entityType, data, position, rotation) {
+    override val isBaby: Boolean get() = false
 
     companion object : EntityFactory<CamelHusk> {
         override val identifier = minecraft("camel_husk")

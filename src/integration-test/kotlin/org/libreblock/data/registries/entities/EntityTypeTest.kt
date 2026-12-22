@@ -23,6 +23,7 @@ import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.entities.AgeableMob
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.animal.Armadillo
@@ -589,6 +590,15 @@ class EntityTypeTest {
         for (entity in listOf(slime, build("magma_cube"), phantom, puffer, build("salmon"), build("shulker"), stand, sniffer)) {
             entity.data[6] = Poses.SLEEPING
             assertSize(entity, 0.2f, 0.2f, 0.2f)
+        }
+    }
+
+    fun `never babies`() {
+        for (name in listOf("camel_husk", "frog", "parrot", "zombie_nautilus")) {
+            val mob = build(name, AgeableMob::class.java)
+            mob.data[AgeableMob.BABY] = true
+            assertFalse(mob.isBaby, name)
+            assertSize(mob, type(name).width, type(name).height, type(name).eyeHeight)
         }
     }
 

@@ -39,6 +39,7 @@ class AreaEffectCloud(session: PlaySession, entityType: EntityType, data: Entity
     /** Area effect cloud client tick (entity/client-entities 49a). */
     override fun tick() {
         super.tick()
+        baseTickFire()
         val waiting = isWaiting
         if (waiting && random.nextBoolean()) return
         val particle = particle ?: return

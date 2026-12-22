@@ -24,8 +24,6 @@ import org.libreblock.protocol.network.session.play.PlaySession
 class ShulkerBullet(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Projectile(session, entityType, data, position, rotation) {
     override val hasGravity: Boolean get() = false
 
-    override fun setVelocityFromPacket(velocity: Vec3d) = physics.velocity.put(velocity)
-
     /** Shulker bullet client tick (entity/client-entities 44). */
     override fun tick() {
         baseTickFire()

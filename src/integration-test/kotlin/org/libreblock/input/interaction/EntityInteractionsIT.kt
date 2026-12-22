@@ -993,8 +993,8 @@ class EntityInteractionsIT {
             frog.baby()
             val seeds = setup.seeds()
             setup.hold("slime_ball")
-            assertEquals(setup.interact(frog), Results.SUCCESS)
-            assertEquals(seeds.values.size, 1)
+            assertEquals(setup.interact(frog), Results.SUCCESS_NO_SWING)
+            assertEquals(seeds.values.size, 0)
         }
         run {
             val setup = setup()

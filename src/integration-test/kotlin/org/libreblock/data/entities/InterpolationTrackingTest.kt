@@ -14,6 +14,7 @@
 package org.libreblock.data.entities
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.chat.ChatTextPositions
 import org.libreblock.data.chat.type.DefaultMessageTypes
 import org.libreblock.data.container.equipment.EquipmentSlots
@@ -46,6 +47,7 @@ import org.libreblock.data.registries.chat.TypeProperties
 import org.libreblock.data.registries.entities.DefaultEntityFactories
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
@@ -73,6 +75,8 @@ import org.libreblock.protocol.protocol.buffers.play.EntityMoveStep
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.test.IT
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 import org.testng.Assert.*
 import org.testng.annotations.Test
 import java.util.*
@@ -661,6 +665,19 @@ class InterpolationTrackingTest {
         }).handle(this)
     }
 
+    fun `a snapped teleport seats an indirectly riding local player`() {
+        val session = createSession()
+        val player = session.player
+        val cart = spawn<Entity>(session, "minecart", Vec3d(10.0, 64.0, 0.0), id = 1)
+        val zombie = spawn<Entity>(session, "zombie", Vec3d(10.0, 64.0, 0.0), id = 2)
+        assertTrue(zombie.attachment.mount(cart))
+        assertTrue(player.attachment.mount(zombie))
+        session.snapTeleport(1, Vec3d(200.0, 64.0, 0.0), 0.0f, 0.0f)
+        player.assertPosition(200.0, 63.5875, 0.0, 1.0E-9)
+        assertEquals(player.physics.oldPosition, player.physics.position)
+        zombie.assertPosition(10.0, 64.0, 0.0)
+    }
+
     fun `a snapped teleport ignores a non-finite rotation`() {
         val session = createSession()
         val zombie = spawn<Entity>(session, "zombie", Vec3d(0.0, 64.0, 0.0), EntityRotation(30.0f, 10.0f), id = 3)
@@ -954,6 +971,28 @@ class InterpolationTrackingTest {
         assertNull(session.world.entities[3])
     }
 
+    fun `fishing bobber without a player owner logs an error`() {
+        val session = createSession()
+        val packet = session.spawnPacket("fishing_bobber", 3, data = 2)
+        val type = LogMessageType.NETWORK_IN
+        val colors = type.colorMap
+        val thread = Thread.currentThread()
+        val logged = mutableListOf<LogLevels>()
+        type::colorMap.forceSet(object : Map<LogLevels, RGBAColor> by colors {
+            override fun get(key: LogLevels): RGBAColor? {
+                if (Thread.currentThread() === thread) logged += key
+                return colors[key]
+            }
+        })
+        try {
+            packet.handle(session)
+        } finally {
+            type::colorMap.forceSet(colors)
+        }
+        assertEquals(logged, listOf(LogLevels.ERROR))
+        assertNull(session.world.entities[3])
+    }
+
     fun `item frame spawn turns to its facing`() {
         val session = createSession()
         for ((data, yaw, pitch) in listOf(Triple(0, 0.0f, 90.0f), Triple(1, 0.0f, -90.0f), Triple(2, 180.0f, 0.0f), Triple(3, 0.0f, 0.0f), Triple(4, 90.0f, 0.0f), Triple(-5, 270.0f, 0.0f))) {
@@ -1175,6 +1214,16 @@ class InterpolationTrackingTest {
         assertNull(session.world.entities[2])
     }
 
+    fun `same id replaces the local player`() {
+        val session = createSession()
+        val player = session.player
+        session.world.entities.add(1, player.uuid, player)
+        val replacement = spawn<Entity>(session, "zombie", id = 1)
+        assertTrue(player.removed)
+        assertFalse(player in session.world.entities)
+        assertSame(session.world.entities[1], replacement)
+    }
+
     fun `tracked uuid keeps the newcomer out of the lookups`() {
         val session = createSession()
         val uuid = UUID.randomUUID()
@@ -1239,6 +1288,11 @@ class InterpolationTrackingTest {
         boat.setVelocity(Vec3d(Double.NaN, 0.0, 0.0))
         boat.setVelocity(Vec3d(0.0, Double.POSITIVE_INFINITY, 0.0))
         assertEquals(boat.physics.velocity.unsafe, Vec3d(1.0, 2.0, 3.0))
+
+        val bullet = spawn<Entity>(session, "shulker_bullet")
+        bullet.setVelocityFromPacket(Vec3d(1.0, 2.0, 3.0))
+        bullet.setVelocityFromPacket(Vec3d(Double.NaN, 0.0, 0.0))
+        assertEquals(bullet.physics.velocity.unsafe, Vec3d(1.0, 2.0, 3.0))
     }
 
     private companion object {

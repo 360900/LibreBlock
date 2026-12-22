@@ -64,7 +64,7 @@ class WorldEntities : Iterable<Entity> {
 
     /** entity/interpolation-tracking 2 and 3: the same id replaces, a tracked uuid keeps the newcomer out of the lookups. */
     fun add(entityId: Int?, entityUUID: UUID?, entity: Entity) {
-        this[entityId]?.let { if (it !== entity && it !is LocalPlayerEntity) remove(it) }
+        this[entityId]?.let { if (it !== entity) remove(it) }
         lock.locked {
             entity.removed = false
             entity._id = entityId

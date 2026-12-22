@@ -31,6 +31,8 @@ import kotlin.math.min
 class Frog(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation) {
     override fun walkTarget(distance: Float) = if (pose == Poses.LONG_JUMPING) 0.0f else min(distance * 25.0f, 1.0f)
 
+    override val isBaby: Boolean get() = false
+
     override val maxHeadTurn: Float get() = 5.0f
 
     @get:SynchronizedEntityData

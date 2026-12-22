@@ -238,6 +238,14 @@ class ClientEntitiesSimulationTest {
         assertEquals(AreaEffectCloud.particleCount(3.0f), 29)
     }
 
+    fun `area effect cloud base tick clears the burning time`() {
+        val (session, _) = session()
+        val cloud = spawn<AreaEffectCloud>(session, "area_effect_cloud")
+        cloud.burningTime = 100
+        cloud.tick()
+        assertEquals(cloud.burningTime, 0)
+    }
+
     fun `vector 32 hook stays hooked`() {
         val (session, _) = session()
         val target = spawn<Entity>(session, "zombie", entityId = 5)

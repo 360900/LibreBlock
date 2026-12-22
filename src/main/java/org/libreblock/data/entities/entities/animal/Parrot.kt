@@ -32,6 +32,8 @@ import org.libreblock.protocol.network.session.play.PlaySession
 class Parrot(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : ShoulderRidingAnimal(session, entityType, data, position, rotation) {
     override fun leashOffset(partial: Float): Vec3d = leashOffset(0.5f * eyeHeight, 0.4f * dimensions.x)
 
+    override val isBaby: Boolean get() = false
+
     override val walkOmnidirectional: Boolean get() = true
 
     var jukeboxPosition: BlockPosition? = null

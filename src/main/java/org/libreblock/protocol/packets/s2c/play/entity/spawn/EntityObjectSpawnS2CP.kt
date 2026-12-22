@@ -56,7 +56,10 @@ class EntityObjectSpawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         entity.setObjectData(data)
         entity.spawnVelocity(velocity)
         entity.onSpawn(headYaw)
-        if (!entity.canSpawn()) return
+        if (!entity.canSpawn()) {
+            Log.log(LogMessageType.NETWORK_IN, LogLevels.ERROR) { "Discarding $entity $entityId ($entityUUID): invalid owner $data" }
+            return
+        }
         entities.add(entityId, entityUUID, entity)
         if (entity is RemotePlayerEntity) session.social.seen[entityUUID] = entity.additional.name
         val audio = session.world.audio ?: return
