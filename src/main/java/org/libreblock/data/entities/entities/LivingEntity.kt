@@ -165,7 +165,7 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
     }
 
     @get:SynchronizedEntityData
-    open val pose: Poses? by data(POSE_DATA, Poses.STANDING)
+    open var pose: Poses? by data(POSE_DATA, Poses.STANDING)
 
     @get:SynchronizedEntityData
     open val usingHand: Hands?

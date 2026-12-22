@@ -32,7 +32,12 @@ import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.accounts.types.test.TestAccount
 import org.libreblock.data.entities.EntityRenderInfo
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.block.BlockEntity
+import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.data.EntityDataDelegate
+import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
@@ -148,6 +153,9 @@ class ChunkRendererTest {
         session::tabList.forceSet(TabList())
 
         player::session.forceSet(session)
+        val data = EntityData(session)
+        player::data.forceSet(data)
+        LivingEntity::class.java.getFieldOrNull("pose\$delegate")!!.field[player] = EntityDataDelegate(Poses.STANDING, Entity.POSE_DATA, data)
         player::type.forceSet(IT.REGISTRIES.entityType[PlayerEntity]!!)
         player::attributes.forceSet(EntityAttributes())
         player::additional.forceSet(PlayerAdditional("Dummy"))

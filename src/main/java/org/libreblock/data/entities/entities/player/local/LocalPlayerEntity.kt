@@ -134,8 +134,6 @@ class LocalPlayerEntity(
     var rotateWithMinecart = false
     override val canRaycast get() = false
 
-    override var pose: Poses? = Poses.STANDING
-
     /** entity/mob-tick-gaps 2. */
     override fun canSprintParticle() = super.canSprintParticle() && !abilities.flying
 
@@ -237,6 +235,7 @@ class LocalPlayerEntity(
         }
         val stored = healthCondition.hp
         healthCondition = HealthCondition(hp = clamped, hunger = hunger, saturation = saturation)
+        if (clamped <= 0.0f && !dead && !removed) die()
         if (!healthReceived) {
             healthReceived = true
             return
@@ -320,6 +319,7 @@ class LocalPlayerEntity(
         dead = false
         removed = false
         lastHurt = 0.0f
+        pose = Poses.STANDING
     }
 
     override val mainArm: Arms

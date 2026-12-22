@@ -16,6 +16,7 @@ package org.libreblock.data.physics.spec
 import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.primitive.d
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.creative.CreativeTestUtil
@@ -71,6 +72,7 @@ import org.libreblock.physics.submersion.SubmersionState
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.tick.Ticks.Companion.ticks
+import org.libreblock.protocol.network.session.play.util.SessionUtil
 import org.libreblock.protocol.packets.c2s.play.entity.EntityActionC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.PositionC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.PositionRotationC2SP
@@ -1411,5 +1413,48 @@ class MovementSpecIT {
         } finally {
             controls.autoJump = false
         }
+    }
+
+    fun `102 dying pose uses the fixed box and removes the player at death time 20`() {
+        val player = world().spawn()
+        player.attributes.getOrCreate(MinecraftAttributes.SCALE).base = 2.0
+        player.applySetHealth(0.0f, 20, 0.0f)
+        assertEquals(player.pose, Poses.DYING)
+        assertEquals(player.dimensions.x, 0.2f)
+        assertEquals(player.dimensions.y, 0.2f)
+        player.tick(19)
+        assertEquals(player.deathTime, 19)
+        assertFalse(player.removed)
+        player.tick()
+        assertEquals(player.deathTime, 20)
+        assertTrue(player.removed)
+    }
+
+    fun `102 dying pose is forced while dead without a health packet`() {
+        val player = world().spawn()
+        player.attributes.getOrCreate(MinecraftAttributes.SCALE).base = 2.0
+        player.healthCondition = player.healthCondition.copy(hp = 0.0f)
+        player.tick()
+        assertEquals(player.pose, Poses.DYING)
+        assertEquals(player.dimensions.x, 0.2f)
+        assertEquals(player.dimensions.y, 0.2f)
+    }
+
+    fun `102 spawn preparation clears the dying pose`() {
+        val session = world()
+        val player = session.spawn()
+        player.attributes.getOrCreate(MinecraftAttributes.SCALE).base = 2.0
+        val width = player.dimensions.x
+        val height = player.dimensions.y
+        player.applySetHealth(0.0f, 20, 0.0f)
+        assertEquals(player.pose, Poses.DYING)
+        assertEquals(player.dimensions.x, 0.2f)
+        assertEquals(player.dimensions.y, 0.2f)
+        session::util.forceSet(SessionUtil(session))
+        session.util.prepareSpawn()
+        assertEquals(player.pose, Poses.STANDING)
+        assertFalse(player.dead)
+        assertEquals(player.dimensions.x, width)
+        assertEquals(player.dimensions.y, height)
     }
 }
