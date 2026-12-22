@@ -120,7 +120,20 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
     init {
         // a parent would wrap single line texts at the window width
         for (element in listOf(warning) + body + footer) if (element !is DialogText) element.parent = this
+        for (element in body + footer) if (element !is DialogText) keepSize(element)
         forceSilentApply()
+    }
+
+    /** The dialog's sizes hold in a smaller window too, where the body scrolls; labels stay on one line, scrolling in their widget. */
+    private fun keepSize(element: Element) {
+        element.keepsSize = true
+        val label = when (element) {
+            is AbstractButtonElement -> element.textElement
+            is SliderElement -> element.textElement
+            else -> return
+        }
+        label.keepsSize = true
+        label.forceSilentApply()
     }
 
     private fun translate(key: String, vararg args: Any?) = DialogScreens.translate(guiRenderer, key, *args)
@@ -473,8 +486,16 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
 
     override fun onOpen() {
         super.onOpen()
-        if (!opened && guiRenderer.widgetInput.inputType.isKeyboard) navigate(FocusNavigationEvent.Tab(true))
+        if (guiRenderer.widgetInput.inputType.isKeyboard) {
+            if (!opened) navigate(FocusNavigationEvent.Tab(true)) else focused?.takeIf { it !is DialogFocus }?.let { it.onMouseEnter(Vec2f.EMPTY, position(it)) }
+        }
         opened = true
+    }
+
+    /** Ends the hover of the pointed widget and the one keyboard focus gives, with their tooltips. */
+    private fun leave() {
+        onMouseLeave()
+        focused?.takeIf { it !is DialogFocus }?.onMouseLeave()
     }
 
     override fun onCharPress(char: Int): Boolean {
@@ -497,13 +518,13 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
     }
 
     override fun onHide() {
-        onMouseLeave()
+        leave()
         clearTextFocus()
         for (element in body) element.onHide()
     }
 
     override fun onClose() {
-        onMouseLeave()
+        leave()
         for (element in listOf(warning) + body + footer) element.onClose()
     }
 

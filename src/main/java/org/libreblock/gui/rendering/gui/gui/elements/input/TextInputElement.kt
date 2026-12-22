@@ -65,7 +65,8 @@ open class TextInputElement(
     /** The insert bar, 1 by 11 from a pixel above the text top. */
     protected val cursor = ColorElement(guiRenderer, size = Vec2f(minOf(1.0f, properties.scale), 11.0f * properties.scale))
     protected val textElement = MarkTextElement(guiRenderer, "", background = null, parent = this, properties = properties.copy(wordWrap = false))
-    private val viewElement = TextElement(guiRenderer, "", background = null, properties = properties.copy(wordWrap = false))
+    /** The visible slice of a scrolling box; already cut to the box's width, which may be past the window's. */
+    private val viewElement = TextElement(guiRenderer, "", background = null, properties = properties.copy(wordWrap = false)).apply { keepsSize = true }
     private val glyphs = GlyphWidths { guiRenderer.context.font.glyph(textElement.properties.font ?: guiRenderer.context.font.default, it).advance }
     private var view: FieldView? = null
     private var viewWidth = -1
@@ -471,7 +472,14 @@ open class TextInputElement(
         return text.offsetByCodePoints(0, low)
     }
 
-    private fun textWidth(text: String) = if (text.isEmpty()) 0.0f else TextElement(guiRenderer, TextComponent(text), background = null, properties = textElement.properties.copy(wordWrap = false)).info.lines.firstOrNull()?.width ?: 0.0f
+    /** The width of [text] on one line, also past the window. */
+    protected fun textWidth(text: String): Float {
+        if (text.isEmpty()) return 0.0f
+        val element = TextElement(guiRenderer, TextComponent(text), background = null, properties = textElement.properties.copy(wordWrap = false))
+        element.keepsSize = true
+        element.forceSilentApply()
+        return element.info.lines.firstOrNull()?.width ?: 0.0f
+    }
 
     /** A double click selects from the previous to the next word boundary around [index], the cursor at the end (ui/widgets statement 56). */
     protected open fun selectWord(index: Int) {

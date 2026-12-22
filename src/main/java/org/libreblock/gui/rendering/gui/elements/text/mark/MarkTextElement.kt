@@ -83,7 +83,14 @@ class MarkTextElement(
         }
     }
 
-    private fun width(text: String) = if (text.isEmpty()) 0.0f else TextElement(guiRenderer, text, background = null, parent = _parent, properties = properties.copy(wordWrap = false)).info.lines.firstOrNull()?.width ?: 0.0f
+    /** The width of [text] on one line, also past the window. */
+    private fun width(text: String): Float {
+        if (text.isEmpty()) return 0.0f
+        val element = TextElement(guiRenderer, text, background = null, parent = _parent, properties = properties.copy(wordWrap = false))
+        element.keepsSize = true
+        element.forceSilentApply()
+        return element.info.lines.firstOrNull()?.width ?: 0.0f
+    }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
         val controlDown = guiRenderer.isKeyDown(ModifierKeys.shortcut()) && !guiRenderer.isKeyDown(ModifierKeys.SHIFT) && !guiRenderer.isKeyDown(ModifierKeys.ALT)

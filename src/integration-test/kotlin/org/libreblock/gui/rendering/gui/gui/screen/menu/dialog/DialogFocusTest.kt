@@ -126,4 +126,25 @@ class DialogFocusTest {
         screen.onHide()
         assertTrue(shown().isEmpty())
     }
+
+    fun `warning tooltip hides below the screen opened by keyboard and returns with it`() {
+        val session = SessionTestUtil.createSession()
+        val renderer = renderer(session)
+        val screen = DialogScreen(renderer, dialog(session), session)
+        fun shown() = renderer.popper.shown.filter { !it.dead }
+        renderer.gui.push(screen)
+        renderer.widgetInput.setType(InputType.KEYBOARD_TAB)
+        screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
+        assertEquals(shown().size, 1)
+
+        screen.onKey(KeyCodes.KEY_ENTER, KeyChangeTypes.PRESS)
+        val confirm = renderer.gui.screens.first() as DialogConfirmScreen
+        assertTrue(confirm.warning)
+        assertTrue(shown().isEmpty())
+
+        renderer.widgetInput.setType(InputType.KEYBOARD_TAB)
+        confirm.onEscape()
+        assertEquals(renderer.gui.screens, listOf(screen))
+        assertEquals(shown().size, 1)
+    }
 }

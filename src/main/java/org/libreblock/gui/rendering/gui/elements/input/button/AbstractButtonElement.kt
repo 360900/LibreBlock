@@ -157,6 +157,7 @@ abstract class AbstractButtonElement(
 
         val size = size
         val background = AtlasImageElement(guiRenderer, texture)
+        background.keepsSize = true
         background.size = size
 
         background.render(offset, consumer, options)

@@ -38,6 +38,9 @@ import org.libreblock.gui.rendering.gui.widgets.Composition
 abstract class Element(val guiRenderer: GUIRenderer, estimate: Int = 32) : InputElement, DragTarget, ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
     var ignoreDisplaySize = false
+
+    /** Keeps the size set to it, also past the window and its parent: for content that a parent scrolls or cuts off. */
+    var keepsSize = false
     val context = guiRenderer.context
     open val activeWhenHidden = false
     open var canPop: Boolean = true
@@ -98,6 +101,7 @@ abstract class Element(val guiRenderer: GUIRenderer, estimate: Int = 32) : Input
         }
 
     protected open fun applyMaxSize(max: MVec2f) {
+        if (keepsSize) return
         if (parent == null && !ignoreDisplaySize) {
             if (max.x < 0) max.x = guiRenderer.scaledSize.x
             if (max.y < 0) max.y = guiRenderer.scaledSize.y

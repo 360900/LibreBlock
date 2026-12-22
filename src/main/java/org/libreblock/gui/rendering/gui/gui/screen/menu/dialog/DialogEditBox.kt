@@ -233,7 +233,11 @@ class DialogEditBox(
         init {
             ignoreDisplaySize = true
             prefMaxSize = Vec2f(inner.toFloat(), if (multiline) 1.0E9f else DialogLogic.LINE_HEIGHT.toFloat())
-            if (multiline) textElement.properties = textElement.properties.copy(wordWrap = true)
+            if (multiline) {
+                // the text keeps all its lines and the box's wrap width, also past the window
+                textElement.prefMaxSize = Vec2f(inner.toFloat(), 1.0E9f)
+                textElement.properties = textElement.properties.copy(wordWrap = true)
+            }
             parent = this@DialogEditBox
         }
 
@@ -266,8 +270,6 @@ class DialogEditBox(
             return result
         }
 
-        private fun lineWidth(text: String) = if (text.isEmpty()) 0.0f else TextElement(guiRenderer, TextComponent(text), background = null, properties = textElement.properties.copy(wordWrap = false)).size.x
-
         private fun lineOf(lines: List<IntRange>, pointer: Int) = lines.indices.firstOrNull { pointer in lines[it] } ?: (lines.size - 1).coerceAtLeast(0)
 
         private fun selectionBounds() = if (!textElement.marked) Pair(_pointer, _pointer) else Pair(minOf(textElement.markStartPosition, textElement.markEndPosition), maxOf(textElement.markStartPosition, textElement.markEndPosition))
@@ -280,7 +282,7 @@ class DialogEditBox(
                 val lines = ranges()
                 val line = lineOf(lines, pointer)
                 val range = lines[line]
-                cursorOffset = Vec2f(lineWidth(text.substring(range.first, pointer.coerceIn(range.first, range.last))), line * textElement.properties.lineHeight)
+                cursorOffset = Vec2f(textWidth(text.substring(range.first, pointer.coerceIn(range.first, range.last))), line * textElement.properties.lineHeight)
             }
         }
 

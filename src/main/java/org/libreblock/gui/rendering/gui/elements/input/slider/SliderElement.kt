@@ -140,6 +140,7 @@ class SliderElement(
         val atlas = atlas
 
         val track = AtlasImageElement(guiRenderer, atlas?.get(if (model.trackSprite(active, input) == SliderModel.TRACK) "track" else "track_highlighted") ?: guiRenderer.context.textures.whiteTexture)
+        track.keepsSize = true
         track.size = size
         track.render(offset, consumer, options)
 

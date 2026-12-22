@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.menu.dialog
 
+import de.bixilon.kmath.vec.vec2.f.UnsafeVec2f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
@@ -31,8 +32,13 @@ import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.font.types.FontType
 import org.libreblock.gui.rendering.font.types.dummy.DummyCodePointRenderer
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.Element
+import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.elements.text.mark.MarkTextElement
 import org.libreblock.gui.rendering.gui.gui.GUIManager
+import org.libreblock.gui.rendering.gui.gui.PreeditLayer
+import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
 import org.libreblock.gui.rendering.gui.gui.popper.PopperManager
 import org.libreblock.gui.rendering.gui.gui.screen.spec.WorldListSpec
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.BackupConfirmScreen
@@ -41,6 +47,7 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
+import org.libreblock.gui.rendering.gui.widgets.ScrollArea
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil
@@ -66,6 +73,7 @@ class DialogTextLayoutTest {
         val renderer = GuiRenderTestUtil.create(session)
         renderer.context.font = FontManager(font)
         renderer::gui.forceSet(GUIManager(renderer))
+        renderer::preedit.forceSet(PreeditLayer(renderer))
         renderer::popper.forceSet(PopperManager(renderer))
         renderer::currentMousePosition.forceSet(DataObserver(Vec2f.EMPTY))
         return renderer
@@ -236,6 +244,150 @@ class DialogTextLayoutTest {
         assertEquals((positions(screen)[end] as Vec2f).y, 9 * 80 + 8 + 10.0f)
         val layout = field(screen, DialogScreen::class.java, "layout") as DialogLogic.Layout
         assertEquals(layout.maxScroll, 728 + 10 + 17 - layout.view)
+    }
+
+    private fun DialogScreen.drawn(): List<Pair<Vec2f, Vec2f>> = RecordingGuiConsumer().also { forceRender(Vec2f.EMPTY, it, null) }.quads.map { it.start to it.end }
+
+    private fun assertScrollsPast(screen: DialogScreen, element: Element, size: Vec2f) {
+        assertEquals(element.size, size)
+        val end = body(screen).last() as Element
+        assertEquals((positions(screen)[end] as Vec2f).y, size.y + 10.0f)
+        val layout = field(screen, DialogScreen::class.java, "layout") as DialogLogic.Layout
+        assertEquals(layout.maxScroll, size.y.toInt() + 10 + end.size.y.toInt() - layout.view)
+        repeat(100) { screen.onScroll(Vec2f(213, 100), Vec2f(0.0f, -1.0f)) }
+        assertEquals(field(screen, DialogScreen::class.java, "scroll"), layout.maxScroll.toDouble())
+    }
+
+    fun `a text input taller than the window keeps its full size and scrolls to its end`() {
+        val session = SessionTestUtil.createSession()
+        val screen = DialogScreen(renderer(session), dialog(session, "inputs" to listOf(
+            mapOf("type" to "minecraft:text", "key" to "a", "label" to "a", "label_visible" to 0.toByte(), "width" to 600, "multiline" to mapOf("height" to 512)),
+            mapOf("type" to "minecraft:boolean", "key" to "b", "label" to "b"),
+        )), session)
+        val box = body(screen).filterIsInstance<DialogEditBox>().single()
+        assertScrollsPast(screen, box, Vec2f(600, 512))
+        assertEquals((positions(screen)[box] as Vec2f).x, ((427 - 620) / 2 + 10).toFloat())
+    }
+
+    fun `a text input larger than the window wraps at its own width and keeps all lines and the caret`() {
+        val session = SessionTestUtil.createSession()
+        // 60 lines of 9 px, the wide one 560 px: past the window's 427 but inside the box's 592
+        val lines = List(60) { if (it == 1) "w".repeat(140) else "line" }
+        val initial = lines.joinToString("\n")
+        val screen = DialogScreen(renderer(session), dialog(session, "inputs" to listOf(
+            mapOf("type" to "minecraft:text", "key" to "a", "label" to "a", "label_visible" to 0.toByte(), "width" to 600, "max_length" to 1000, "initial" to initial, "multiline" to mapOf("height" to 512)),
+        )), session)
+        val box = body(screen).filterIsInstance<DialogEditBox>().single()
+        val input = field(box, DialogEditBox::class.java, "input") as TextInputElement
+        val text = field(input, TextInputElement::class.java, "textElement") as TextElement
+        fun scroll() = (field(box, DialogEditBox::class.java, "scrollbar") as ScrollArea).amount
+        fun caret() = (field(input, TextInputElement::class.java, "cursorOffset") as UnsafeVec2f).let { Vec2f(it.x, it.y) }
+        fun rows() = text.info.lines.map { it.text.message }
+
+        assertEquals(rows(), lines)
+        assertEquals(text.info.lines[1].width, 560.0f)
+        assertEquals(caret(), Vec2f(16, 59 * 9))
+        // content 60 * 9 + 8 in a height of 512
+        assertEquals(scroll(), 36.0)
+        val drawn = RecordingGuiConsumer().also { box.forceRender(Vec2f.EMPTY, it, null) }.chars
+        assertTrue(drawn.maxOf { it.end.y } > 4 + 59 * 9 - 36, drawn.toString())
+
+        // typing lays the text out again, now below the screen
+        input.insert("s")
+        assertEquals(rows(), lines.dropLast(1) + "lines")
+        assertEquals(caret(), Vec2f(20, 59 * 9))
+
+        // a click past the window's height and one past its width land on the pointed character
+        box.onMouseAction(Vec2f(4 + 8, 4 + 50 * 9 + 4 - 36), MouseButtons.LEFT, MouseActions.PRESS, 1)
+        assertEquals(input._pointer, lines.take(50).sumOf { it.length + 1 } + 2)
+        assertEquals(caret(), Vec2f(8, 50 * 9))
+        box.onScroll(Vec2f.EMPTY, Vec2f(0.0f, 100.0f))
+        assertEquals(scroll(), 0.0)
+        box.onMouseAction(Vec2f(4 + 480, 4 + 9 + 4), MouseButtons.LEFT, MouseActions.PRESS, 1)
+        assertEquals(input._pointer, 5 + 120)
+        assertEquals(caret(), Vec2f(480, 9))
+
+        // the selection of the wide line reaches its end
+        text as MarkTextElement
+        text.mark(5, 5 + 140)
+        val marked = RecordingGuiConsumer().also { text.forceRender(Vec2f.EMPTY, it, null) }.quads
+        assertEquals(marked.maxOf { it.end.x }, 560.0f)
+    }
+
+    private fun singleLine(initial: String): DialogEditBox {
+        val session = SessionTestUtil.createSession()
+        val screen = DialogScreen(renderer(session), dialog(session, "inputs" to listOf(
+            mapOf("type" to "minecraft:text", "key" to "a", "label" to "a", "label_visible" to 0.toByte(), "width" to 600, "max_length" to 1000, "initial" to initial),
+        )), session)
+        return body(screen).filterIsInstance<DialogEditBox>().single()
+    }
+
+    private fun input(box: DialogEditBox) = field(box, DialogEditBox::class.java, "input") as TextInputElement
+
+    private fun draw(box: DialogEditBox) = RecordingGuiConsumer().also { box.forceRender(Vec2f.EMPTY, it, null) }
+
+    /** The drawn glyphs of one line without their shadows, which are drawn lower. */
+    private fun RecordingGuiConsumer.glyphs() = chars.minOf { it.start.y }.let { top -> chars.filter { it.start.y == top } }
+
+    fun `a single line text input wider than the window draws its text and caret past the window`() {
+        // 560 px of text: past the window's 427 but inside the box's 592
+        val box = singleLine("w".repeat(140))
+        val input = input(box)
+        assertEquals(box.size, Vec2f(600, 20))
+        val inset = origin(box.guiRenderer).x
+        val text = draw(box).glyphs()
+        assertEquals(text.map { it.start.x - inset }, List(140) { 4.0f + it * 4 })
+
+        // the caret after the text, a pixel right of it
+        input.clock = { 0L }
+        box.focused = true
+        val appended = draw(box).glyphs()
+        assertEquals(appended.size, 141)
+        assertEquals(appended.last().start.x - inset, 4.0f + 560 + 1)
+
+        // a click past the window's width puts the bar before the pointed character
+        box.onMouseAction(Vec2f(4 + 480, 10), MouseButtons.LEFT, MouseActions.PRESS, 1)
+        assertEquals(input._pointer, 120)
+        val drawn = draw(box)
+        assertEquals(drawn.glyphs().size, 140)
+        assertTrue(drawn.quads.any { it.start == Vec2f(4 + 480, 5) && it.end == Vec2f(4 + 480 + 1, 5 + 11) }, drawn.quads.toString())
+    }
+
+    fun `a single line text input wider than the window scrolls at its own width`() {
+        val box = singleLine("w".repeat(200))
+        val inset = origin(box.guiRenderer).x
+        assertEquals(input(box).viewStart, 200 - 148)
+        assertEquals(draw(box).glyphs().map { it.start.x - inset }, List(148) { 4.0f + it * 4 })
+    }
+
+    fun `an item body taller than the window keeps its full size and scrolls to its end`() {
+        val session = SessionTestUtil.createSession()
+        val screen = DialogScreen(renderer(session), dialog(session, "body" to listOf(
+            mapOf("type" to "minecraft:item", "item" to "minecraft:stone", "width" to 256, "height" to 256),
+            mapOf("type" to "minecraft:plain_message", "contents" to "end"),
+        )), session)
+        assertScrollsPast(screen, body(screen).filterIsInstance<DialogItemElement>().single(), Vec2f(256, 256))
+    }
+
+    fun `buttons and sliders wider than the window are drawn whole with their label on one line`() {
+        val session = SessionTestUtil.createSession()
+        val renderer = renderer(session)
+        val label = List(30) { "word" }.joinToString(" ")
+        val screen = DialogScreen(renderer, dialog(session, "action" to mapOf("label" to label, "width" to 1024), "inputs" to listOf(
+            mapOf("type" to "minecraft:single_option", "key" to "a", "label" to "a", "label_visible" to 0.toByte(), "width" to 1000, "options" to listOf(label)),
+            mapOf("type" to "minecraft:number_range", "key" to "b", "label" to label, "width" to 900, "start" to 0.0f, "end" to 1.0f),
+        )), session)
+        val option = body(screen).filterIsInstance<DialogCycleButton>().single()
+        val slider = body(screen).filterIsInstance<SliderElement>().single()
+        val button = screen.buttons.single()
+        assertEquals(listOf(option.size, slider.size, button.size), listOf(Vec2f(1000, 20), Vec2f(900, 20), Vec2f(1024, 20)))
+        assertEquals(listOf(option.textElement, button.textElement).map { it.size.x }, listOf(149 * 4.0f, 149 * 4.0f))
+        assertEquals(listOf(option.textElement, slider.textElement, button.textElement).map { it.info.lines.size }, listOf(1, 1, 1))
+        // body and footer are centred, reaching past both window edges
+        assertEquals((positions(screen)[option] as Vec2f).x, ((427 - 1020) / 2 + 10).toFloat())
+        assertEquals((positions(screen)[button] as Vec2f).x, ((427 - 1024) / 2).toFloat())
+        val widths = screen.drawn().map { (start, end) -> end.x - start.x }
+        for (width in listOf(1000.0f, 900.0f, 1024.0f)) assertTrue(width in widths, widths.toString())
     }
 
     fun `a title wider than the window stays on one line and moves the warning button`() {
