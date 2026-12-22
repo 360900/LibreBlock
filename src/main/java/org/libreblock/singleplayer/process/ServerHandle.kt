@@ -19,6 +19,8 @@ import java.nio.file.Path
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
+data class ChunkFailure(val load: Boolean, val x: Int, val z: Int)
+
 interface ServerHandle : AutoCloseable {
     val port: Int
     val pid: Long
@@ -30,6 +32,7 @@ interface ServerHandle : AutoCloseable {
     val management: ServerManagement? get() = null
 
     fun listen(listener: (ManagementMessage.Notification) -> Unit) = Unit
+    fun notices(listener: (ChunkFailure) -> Unit) = Unit
     fun upgrades(listener: (WorldUpgrade) -> Unit) = Unit
     fun start(progress: (String) -> Unit = {})
     fun console(line: String)

@@ -21,6 +21,7 @@ import org.libreblock.singleplayer.management.ManagementClient
 import org.libreblock.singleplayer.management.ManagementMessage
 import org.libreblock.singleplayer.management.ManagementSchema.Notification
 import org.libreblock.singleplayer.management.ServerManagement
+import org.libreblock.singleplayer.process.ChunkFailure
 import org.libreblock.singleplayer.process.ProcessState
 import org.libreblock.singleplayer.process.ServerHandle
 import org.libreblock.singleplayer.process.ServerProcess
@@ -64,6 +65,9 @@ class FabricServer(
 
     @Volatile
     private var listener: (ManagementMessage.Notification) -> Unit = {}
+
+    @Volatile
+    private var noticeListener: (ChunkFailure) -> Unit = {}
 
     @Volatile
     override var management: ServerManagement? = null
@@ -137,12 +141,17 @@ class FabricServer(
 
     private fun line(line: String) {
         if (!started) upgrade { WorldUpgrade.line(line, it) }
+        failure(line)?.let(noticeListener)
         if (listening != null) return
         listening(line, ServerConfig.HOST)?.let { listening = it }
     }
 
     override fun listen(listener: (ManagementMessage.Notification) -> Unit) {
         this.listener = listener
+    }
+
+    override fun notices(listener: (ChunkFailure) -> Unit) {
+        noticeListener = listener
     }
 
     override fun upgrades(listener: (WorldUpgrade) -> Unit) {
@@ -204,7 +213,16 @@ class FabricServer(
         const val VERSIONS = "versions"
         const val LISTENING = "Json-RPC Management connection listening on "
 
+        private val CHUNK_FAILURE = Regex("^\\[[^\\]]+\\] \\[[^\\]]+/ERROR\\]: Failed to (load|save) chunk (-?\\d+),(-?\\d+)\\s*$")
+
         private const val STATUS_POLL_NANOS = 250_000_000L
+
+        private fun failure(line: String): ChunkFailure? {
+            val match = CHUNK_FAILURE.find(line) ?: return null
+            val x = match.groupValues[2].toIntOrNull() ?: return null
+            val z = match.groupValues[3].toIntOrNull() ?: return null
+            return ChunkFailure(match.groupValues[1] == "load", x, z)
+        }
 
         fun java(): Path = Path.of(System.getProperty("java.home"), "bin", if (PlatformInfo.OS == OSTypes.WINDOWS) "java.exe" else "java")
 

@@ -23,16 +23,31 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.world.HostOptionsSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.TipButton
 import org.libreblock.singleplayer.SingleplayerManager
+import org.libreblock.singleplayer.SingleplayerProfileManager
 import org.libreblock.singleplayer.SingleplayerSessions
+import org.libreblock.singleplayer.SingleplayerWorld
 import org.libreblock.singleplayer.WorldHost
+import org.libreblock.singleplayer.WorldStore
+import org.libreblock.singleplayer.process.FakeServer
+import org.libreblock.singleplayer.process.ServerHandle
+import org.libreblock.singleplayer.runtime.InstalledRuntime
+import org.libreblock.singleplayer.runtime.RuntimeAsset
+import org.libreblock.singleplayer.runtime.RuntimeManifest
+import org.libreblock.singleplayer.runtime.SingleplayerRuntime
+import org.libreblock.singleplayer.server.FabricServer
+import org.libreblock.singleplayer.server.ServerConfig
 import org.libreblock.test.ITUtil.allocate
 import org.libreblock.test.testGamemode
+import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import org.libreblock.assets.AssetsLoader
 import org.libreblock.client.ClientTestUtil.asActive
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.data.text.TextVisit
+import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.entities.event.EntityEventHandler
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -779,6 +794,73 @@ class WorldOptionsScreensTest {
         frames()
         await { toasts.shown + toasts.waiting == 1 }
         assertEquals(systemToasts(toasts).single().title.message, t("chunk.toast.lowDiskSpace"))
+    }
+
+    /** Host notices for chunk load and save failures are system toasts with red titles. */
+    fun `host chunk failures show red system toasts and replace each other`() = run {
+        val previousPath = ProfileOptions.path
+        val previousSaving = ProfileOptions.saving
+        val configRoot = Files.createTempDirectory("libreblock-host-notices-config")
+        val dataRoot = Files.createTempDirectory("libreblock-host-notices-data")
+        ProfileOptions.path = configRoot
+        ProfileOptions.saving = false
+        val store = WorldStore(dataRoot, SingleplayerProfileManager()).also { it.load() }
+        val world = store.create(SingleplayerWorld(name = "Host notices"))
+        lateinit var server: ServerHandle
+        val runtime = object : SingleplayerRuntime {
+            override fun resolve(gameVersion: String) = RuntimeManifest(
+                gameVersion = gameVersion,
+                java = 25,
+                server = RuntimeAsset("server.jar", "https://example.org/server.jar"),
+                fabric = RuntimeManifest.Fabric("0.20.1", "net.fabricmc.loader.impl.launch.knot.KnotServer"),
+            )
+
+            override fun install(manifest: RuntimeManifest, progress: (String) -> Unit): InstalledRuntime {
+                val directory = Files.createDirectories(dataRoot.resolve("runtime"))
+                return InstalledRuntime(manifest, Files.writeString(directory.resolve("server.jar"), "server"), Files.createDirectories(directory.resolve("unpacked")), emptyList(), emptyList())
+            }
+
+            override fun server(directory: java.nio.file.Path, config: ServerConfig, runtime: InstalledRuntime): ServerHandle {
+                val command = listOf(FabricServer.java().toString(), "-cp", System.getProperty("java.class.path"), FakeServer::class.java.name, "--management", "--level", "--stop-failure")
+                return FabricServer(directory, config, runtime, command = command, readyTimeout = 30.seconds).also { server = it }
+            }
+        }
+        val manager = SingleplayerManager(store, runtime, accepted = { true }, javaVersion = 25, gameVersion = "26.4")
+        try {
+            manager.start(world, "Player")
+            val toasts = gui.hud!![ToastsElement]!!.layout
+            val lowDisk = LowDiskSpaceWarningS2CP(PlayInByteBuffer(ByteArray(0), session))
+            lowDisk.handle(session)
+            lowDisk.handle(session)
+            await { systemToasts(toasts).singleOrNull()?.title?.message == t("chunk.toast.lowDiskSpace") }
+
+            server.console("emit [19:13:07] [Server thread/ERROR]: Failed to load chunk 3,-7")
+            val loadTitle = t("chunk.toast.loadFailure", "[3, -7]")
+            await { systemToasts(toasts).any { it.title.message == loadTitle } }
+            val loaded = systemToasts(toasts).single { it.title.message == loadTitle }
+            assertEquals(loaded.message!!.message, t("chunk.toast.checkLog"))
+            assertTrue(TextVisit.styledPieces(loaded.title).all { it.color == ChatColors.RED })
+
+            server.console("emit [19:16:48] [IO-Worker-1/ERROR]: Failed to save chunk 0,12")
+            val saveTitle = t("chunk.toast.saveFailure", "[0, 12]")
+            await { systemToasts(toasts).any { it.title.message == saveTitle } }
+            val current = systemToasts(toasts)
+            assertEquals(current.size, 2)
+            assertEquals(current.map { it.title.message }.toSet(), setOf(t("chunk.toast.lowDiskSpace"), saveTitle))
+
+            manager.stop()
+            val finalTitle = t("chunk.toast.saveFailure", "[9, -4]")
+            await { systemToasts(toasts).any { it.title.message == finalTitle } }
+            val final = systemToasts(toasts).single { it.title.message == finalTitle }
+            assertEquals(final.message!!.message, t("chunk.toast.checkLog"))
+            assertEquals(systemToasts(toasts).map { it.title.message }.toSet(), setOf(t("chunk.toast.lowDiskSpace"), finalTitle))
+        } finally {
+            manager.stop()
+            ProfileOptions.path = previousPath
+            ProfileOptions.saving = previousSaving
+            configRoot.toFile().deleteRecursively()
+            dataRoot.toFile().deleteRecursively()
+        }
     }
 
     fun `publishing to LAN starts one key preparation`() = run {

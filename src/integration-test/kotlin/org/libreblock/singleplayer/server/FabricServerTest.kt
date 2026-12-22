@@ -14,6 +14,7 @@
 package org.libreblock.singleplayer.server
 
 import org.libreblock.singleplayer.PortAllocator
+import org.libreblock.singleplayer.process.ChunkFailure
 import org.libreblock.singleplayer.process.FakeServer
 import org.libreblock.singleplayer.process.ProcessState
 import org.libreblock.singleplayer.process.ServerStartException
@@ -32,6 +33,8 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -86,6 +89,34 @@ class FabricServerTest {
             return error
         }
         throw AssertionError("Expected the server to fail to start")
+    }
+
+    private fun await(timeout: Duration = 10.seconds, condition: () -> Boolean) {
+        val deadline = System.nanoTime() + timeout.inWholeNanoseconds
+        while (System.nanoTime() < deadline) {
+            if (condition()) return
+            Thread.sleep(20)
+        }
+        assertTrue(condition(), "Timed out")
+    }
+
+    fun `host notices only follow server error log lines`() {
+        val server = server()
+        val notices = CopyOnWriteArrayList<ChunkFailure>()
+        server.notices { notices += it }
+        try {
+            server.start()
+            server.console("emit [19:13:08] [Server thread/INFO]: <Guest> x]: Failed to load chunk 1,2")
+            server.console("emit [19:13:07] [Server thread/ERROR]: Failed to load chunk 3,-7")
+            await { notices.any { it == ChunkFailure(true, 3, -7) } }
+            assertEquals(notices.toList(), listOf(ChunkFailure(true, 3, -7)))
+            server.console("emit [19:16:48] [IO-Worker-1/ERROR]: Failed to save chunk 0,12")
+            await { notices.any { it == ChunkFailure(false, 0, 12) } }
+            assertEquals(notices.toList(), listOf(ChunkFailure(true, 3, -7), ChunkFailure(false, 0, 12)))
+        } finally {
+            server.stop()
+            server.close()
+        }
     }
 
     fun `prepares the world folder, waits for the ready line and stops on stdin`() {

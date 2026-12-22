@@ -169,9 +169,9 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         load()
-        super.forceRender(offset, consumer, options)
         val canvas = ScreenCanvas(guiRenderer, offset, consumer, options)
         canvas.tile(ScreenSprites.TAB_HEADER_BACKGROUND, 16, 16, 0, 0, width, 24)
+        canvas.tile(ScreenSprites.IN_WORLD_MENU_BACKGROUND, 32, 32, 0, 24, width, height)
         canvas.tile(ScreenSprites.HEADER_SEPARATOR, 32, 2, 0, 22, barX, 24)
         canvas.tile(ScreenSprites.HEADER_SEPARATOR, 32, 2, barX + 3 * tabWidth, 22, width, 24)
         canvas.tile(ScreenSprites.FOOTER_SEPARATOR, 32, 2, 0, height - 33, width, height - 31)

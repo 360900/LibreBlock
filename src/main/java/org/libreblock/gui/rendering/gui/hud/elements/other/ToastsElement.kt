@@ -312,7 +312,7 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         }
     }
 
-    enum class Kinds { NARRATOR, OTHER_PLAYERS, PACK_DOWNLOAD, PACK_LOAD_FAILURE, LOW_DISK_SPACE }
+    enum class Kinds { NARRATOR, OTHER_PLAYERS, PACK_DOWNLOAD, PACK_LOAD_FAILURE, LOW_DISK_SPACE, CHUNK_FAILURE }
 
     inner class SystemToast(override val kind: Any?, title: ChatComponent, message: ChatComponent?, private val long: Boolean = false, private val duration: (() -> Long)? = null) : Toast() {
         var dismissed = false

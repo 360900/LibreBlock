@@ -37,6 +37,7 @@ import kotlin.system.exitProcess
  * `--upgrade=ok` or `--upgrade=fail` upgrades the world first, `--datapack-failure` ends the start like data packs that failed to load.
  * `--hold` keeps accepted connections open, reading what the client sends, instead of closing them at once.
  * `--initialize` marks level data written before the start as set up, before any `--crash`, and sets its difficulty to peaceful, like a server that changed the world.
+ * `--stop-failure` logs a chunk save failure before exiting on stop, like a failed final save.
  * The management API keeps operators (from `ops.json`, written back after each change), forced game mode (`--forced` or `server.properties`)
  * and the default game mode; `--force=unsupported|reject|stall|malformed`, `--operators=stall|malformed`, `--default-level=N|error` and
  * `--game-mode=error` make those calls misbehave. `Native:` lines log the players the server itself puts in a game mode.
@@ -116,6 +117,10 @@ object FakeServer {
 
         while (true) {
             val line = readlnOrNull() ?: break
+            if (line.startsWith("emit ")) {
+                println(line.removePrefix("emit "))
+                continue
+            }
             if (line.trim() != "stop") {
                 println("Console: $line")
                 consoleLine(line)
@@ -125,6 +130,7 @@ object FakeServer {
                 println("Ignoring stop")
                 continue
             }
+            if ("--stop-failure" in options) println("[00:00:03] [Server thread/ERROR]: Failed to save chunk 9,-4")
             println("[00:00:03] [Server thread/INFO]: Stopping the server")
             exitProcess(0)
         }
@@ -286,6 +292,7 @@ object FakeServer {
                     "minecraft:server/stop" -> {
                         answer("true")
                         for (event in listOf("stopping", "saving", "saved")) FakeManagement.send(output, """{"jsonrpc":"2.0","method":"minecraft:notification/server/$event"}""")
+                        if ("--stop-failure" in options) println("[00:00:03] [Server thread/ERROR]: Failed to save chunk 9,-4")
                         println("[00:00:03] [Server thread/INFO]: Stopping the server")
                         exitProcess(0)
                     }

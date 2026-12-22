@@ -17,11 +17,16 @@ import com.fasterxml.jackson.databind.JsonNode
 import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
+import org.libreblock.client.Client
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.accounts.Account
 import org.libreblock.data.accounts.AccountCapabilities
 import org.libreblock.data.entities.entities.player.properties.ResolvableProfile
+import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.world.difficulty.Difficulties
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
+import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
 import org.libreblock.gui.rendering.profiling.ProfilingSources
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
@@ -41,6 +46,7 @@ import org.libreblock.singleplayer.management.ManagementSchema.Notification
 import org.libreblock.singleplayer.management.ManagementSchema.Setting
 import org.libreblock.singleplayer.management.ServerManagement
 import org.libreblock.singleplayer.management.TypedGameRule
+import org.libreblock.singleplayer.process.ChunkFailure
 import org.libreblock.singleplayer.process.ServerHandle
 import org.libreblock.singleplayer.process.ServerStartException
 import org.libreblock.singleplayer.process.WorldUpgrade
@@ -633,6 +639,19 @@ class SingleplayerManager(
         attached = null
     }
 
+    /** Queues a chunk failure notice to the client's main thread as a system toast. */
+    private fun hostNotice(notice: ChunkFailure) {
+        val client = Client.active ?: return
+        val context = client.context
+        context.queue += {
+            context.renderer[GUIRenderer]?.let { renderer ->
+                val key = if (notice.load) "chunk.toast.loadFailure" else "chunk.toast.saveFailure"
+                val title = ScreenText.tr(context, key, "[${notice.x}, ${notice.z}]").setFallbackColor(ChatColors.RED)
+                renderer.systemToast(title, ScreenText.tr(context, "chunk.toast.checkLog"), ToastsElement.Kinds.CHUNK_FAILURE)
+            }
+        }
+    }
+
     fun attach(session: PlaySession) {
         attached = session
         session::state.observe(this) {
@@ -797,6 +816,7 @@ class SingleplayerManager(
         viewDistance = config.viewDistance
         saving = false
         server.listen(::notification)
+        server.notices(::hostNotice)
         server.upgrades { upgrade = it }
         set(SingleplayerState.WAITING_SERVER, "Waiting for the server")
         startedAt = System.nanoTime()

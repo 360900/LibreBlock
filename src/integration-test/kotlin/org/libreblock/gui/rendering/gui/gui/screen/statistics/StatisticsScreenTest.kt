@@ -209,6 +209,28 @@ class StatisticsScreenTest {
         assertEquals(drawn.count { it.start.x <= 5.0f && it.end.x > 5.0f && it.start.y <= 500.0f && it.end.y > 500.0f }, 1)
     }
 
+    /** The header fills the top 24 px and the menu background starts below it. */
+    fun `menu background starts below the tab header`() {
+        val session = SessionTestUtil.createSession()
+        val renderer = GuiRenderTestUtil.create(session, Vec2f(width.toFloat(), 1080.0f))
+        session.assets += MemoryAssetsManager().apply {
+            push(minecraft("${ScreenSprites.IN_WORLD_MENU_BACKGROUND}.png"), TextureTestUtil.png(32, 32, 0))
+            push(minecraft("${ScreenSprites.TAB_HEADER_BACKGROUND}.png"), TextureTestUtil.png(16, 16, 0))
+        }
+        ScreenSpriteTestUtil.load(session, renderer)
+        val recording = RecordingGuiConsumer()
+        StatisticsScreen(renderer).forceRender(Vec2f.EMPTY, recording, null)
+        val menu = ScreenSpriteTestUtil.drawn(renderer, recording, ScreenSprites.IN_WORLD_MENU_BACKGROUND).map { it.second }
+        assertTrue(menu.isNotEmpty())
+        assertTrue(menu.all { it.start.y >= 24.0f }, "menu top: ${menu.minOfOrNull { it.start.y }}, count: ${menu.size}")
+        assertEquals(menu.minOf { it.start.y }, 24.0f)
+        val header = ScreenSpriteTestUtil.drawn(renderer, recording, ScreenSprites.TAB_HEADER_BACKGROUND).map { it.second }
+        assertTrue(header.isNotEmpty())
+        assertTrue(header.all { it.start.y >= 0.0f && it.end.y <= 24.0f }, "header: ${header.minOfOrNull { it.start.y }}..${header.maxOfOrNull { it.end.y }}")
+        assertEquals(header.minOf { it.start.y }, 0.0f)
+        assertEquals(header.maxOf { it.end.y }, 24.0f)
+    }
+
     /** The statistics arriving replace the loading tabs and focus the tab bar. */
     fun `loaded statistics focus the tab bar`() {
         val (_, screen) = create()

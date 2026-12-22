@@ -51,6 +51,7 @@ import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.protocol.packets.c2s.play.advancement.tab.AdvancementCloseTabC2SP
+import kotlin.math.ceil
 
 /** A rebuild can replace the display of an existing id (ui/advancements-stats 2f, 9, 22). */
 internal class AdvancementWidgetViews<T>(private val create: (AdvancementWidget) -> T) {
@@ -131,9 +132,9 @@ class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstra
         val title = wrap(display.title, AdvancementHover.TITLE_WRAP)
         val groups = widget.node.advancement.requirements.size
         val progress = AdvancementHover.progressWidth(groups) { HudCanvas.width(guiRenderer, translate("advancements.progress", groups, groups)) }
-        val preferred = AdvancementHover.preferredWidth(AdvancementHover.titleWidth(title.map { it.width.toInt() }), progress)
+        val preferred = AdvancementHover.preferredWidth(AdvancementHover.titleWidth(title.map { ceil(it.width).toInt() }), progress)
         val description = AdvancementHover.splitDescription(preferred, { wrap(display.description, it) }, { it.width })
-        return WidgetView(ScreenCanvas.item(guiRenderer, display.icon), title, description, AdvancementHover.boxWidth(preferred, description.map { it.width.toInt() }))
+        return WidgetView(ScreenCanvas.item(guiRenderer, display.icon), title, description, AdvancementHover.boxWidth(preferred, description.map { ceil(it.width).toInt() }))
     }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
