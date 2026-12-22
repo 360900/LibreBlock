@@ -103,7 +103,7 @@ class BlockPredictionTable(private val world: World) {
             if (entry.unknown) throw NullPointerException("Unknown block state at $position")
             val current = world[position]
             if (current == entry.state) continue
-            world.setBlock(position, entry.state, playerCaused = false, updateNeighbors = false)
+            if (!world.setBlock(position, entry.state, playerCaused = false, updateNeighbors = false)) continue
             if (!allowSnap) continue
 
             val session = world.session ?: continue
