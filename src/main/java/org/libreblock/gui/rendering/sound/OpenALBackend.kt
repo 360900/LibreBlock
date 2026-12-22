@@ -45,6 +45,7 @@ import org.lwjgl.system.MemoryUtil
 import java.nio.ByteBuffer
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /** OpenAL 1.1 / OpenAL Soft voices; every OpenAL call runs on the audio thread through [queue] (sound/engine 4.4, 7, 9 and 12.5). */
 class OpenALBackend(
@@ -67,6 +68,8 @@ class OpenALBackend(
     /** The device list and system default when no device opened; a change to either is worth another try. */
     @Volatile
     private var missing: Pair<List<String>, String?>? = null
+    override val restarting get() = !running && missing == null
+    private val reopened = AtomicReference<(() -> Unit)?>()
     private val voices: MutableList<Voice> = mutableListOf()
     private val static = AtomicInteger()
     private val streaming = AtomicInteger()
@@ -175,12 +178,16 @@ class OpenALBackend(
     override fun restart(reopened: () -> Unit) {
         running = false
         missing = null
-        queue += {
-            close()
-            open()
-            preload(preload)
-            reopened()
-        }
+        this.reopened.set(reopened)
+        queue += ::reopen
+    }
+
+    private fun reopen() {
+        val reopened = this.reopened.getAndSet(null) ?: return
+        close()
+        open()
+        preload(preload)
+        reopened()
     }
 
     override fun acquire(stream: Boolean): SoundVoice? {
@@ -219,6 +226,7 @@ class OpenALBackend(
             for (voice in voices) voice.release(false)
             voices.clear()
         }
+        if (reopened.get() != null) queue += ::reopen
     }
 
     override fun listener(position: Vec3d, forward: Vec3f, up: Vec3f) {

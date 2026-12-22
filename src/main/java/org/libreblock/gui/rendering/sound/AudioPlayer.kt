@@ -71,6 +71,10 @@ class AudioPlayer(
     private var loaded: AssetsManager? = null
     private val reloading = AtomicBoolean(false)
 
+    /** Sounds and stops of the level that wait until the definitions fit the assets and the device is open; guarded by [engine]. */
+    private val held = ArrayDeque<() -> Unit>()
+    private var holding = false
+
     @Volatile
     private var running = true
     @Volatile
@@ -144,22 +148,26 @@ class AudioPlayer(
     fun attach(session: PlaySession) {
         session.world.music = music
         val pending = session.world.audio as? PendingAudio
-        if (initialized) session.world.audio = this else if (pending != null) session.world.audio = null
-        if (session.world.loaded) engine.stopAll()
+        if (session.world.loaded) stopAll()
         refresh()
-        if (initialized) pending?.attach(this)
+        if (initialized) {
+            pending?.attach(this)
+            session.world.audio = this
+        } else if (pending != null) session.world.audio = null
     }
 
     /** [session] leaves: clearing the level stops everything (sound/engine 12.3). */
     fun detach(session: PlaySession) {
         if (session.world.audio === this) session.world.audio = null
         music.toast = menuToast
-        engine.stopAll()
+        stopAll()
     }
 
     /** Rebuilds the definitions once the assets changed (client assets loaded, a session's assets attached or released). */
     private fun refresh() {
-        if (!initialized || assets === loaded || !reloading.compareAndSet(false, true)) return
+        if (!initialized || assets === loaded) return
+        synchronized(engine) { holding = true }
+        if (!reloading.compareAndSet(false, true)) return
         DefaultThreadPool += {
             try {
                 reload()
@@ -167,6 +175,18 @@ class AudioPlayer(
                 reloading.set(false)
             }
         }
+    }
+
+    private fun hold(action: () -> Unit): Unit = synchronized(engine) {
+        if (!holding && held.isEmpty() && !engine.backend.restarting) return action()
+        if (held.size >= PendingAudio.LIMIT) held.removeFirst()
+        held.addLast(action)
+    }
+
+    private fun release(): Unit = synchronized(engine) {
+        if (reloading.get() || assets !== loaded || engine.backend.restarting) return
+        holding = false
+        while (held.isNotEmpty()) held.removeFirst()()
     }
 
     /** Resource reload: rebuilds the definitions and restarts the engine (sound/engine 1.1, 1.6 and 12.5). */
@@ -180,7 +200,11 @@ class AudioPlayer(
         backend.preload(definitions.preload())
     }
 
-    override fun tick(paused: Boolean) = engine.tick(paused)
+    override fun tick(paused: Boolean) {
+        refresh()
+        release()
+        engine.tick(paused)
+    }
 
     /** A client tick without a ticking session: the music player, then the engine (sound/engine 5.1). */
     fun clientTick(paused: Boolean = false) {
@@ -196,9 +220,7 @@ class AudioPlayer(
 
     fun resume() = engine.resume()
 
-    override fun play(sound: SoundInstance) {
-        engine.play(sound)
-    }
+    override fun play(sound: SoundInstance) = hold { engine.play(sound) }
 
     override fun start(sound: SoundInstance) = when (engine.play(sound)) {
         SoundEngine.StartResult.NOT_STARTED -> SoundStartResult.NOT_STARTED
@@ -208,25 +230,25 @@ class AudioPlayer(
 
     override fun setCategoryGain(category: SoundCategories, gain: Float) = engine.setCategoryGain(category, gain)
 
-    override fun playDelayed(sound: SoundInstance, delay: Int) = engine.playDelayed(sound, delay)
+    override fun playDelayed(sound: SoundInstance, delay: Int) = hold { engine.playDelayed(sound, delay) }
 
-    override fun queueTicking(sound: TickableSoundInstance) = engine.queueTicking(sound)
+    override fun queueTicking(sound: TickableSoundInstance) = hold { engine.queueTicking(sound) }
 
     override fun isActive(sound: SoundInstance) = engine.isActive(sound)
 
     override fun variant(sound: SoundInstance) = engine.variant(sound)
 
-    override fun stop(sound: SoundInstance) = engine.stop(sound)
+    override fun stop(sound: SoundInstance) = hold { engine.stop(sound) }
 
     override fun play(sound: ResourceLocation, position: Vec3d?, volume: Float, pitch: Float, category: SoundCategories, seed: Long?) {
         val random = seed?.let { Random(it) } ?: Random()
-        engine.play(if (position == null) SoundInstance(sound, category, random, volume, pitch, attenuation = SoundAttenuation.NONE, relative = true) else SoundInstance.positioned(sound, category, volume, pitch, random, position))
+        play(if (position == null) SoundInstance(sound, category, random, volume, pitch, attenuation = SoundAttenuation.NONE, relative = true) else SoundInstance.positioned(sound, category, volume, pitch, random, position))
     }
 
     override fun playLevel(sound: ResourceLocation, position: Vec3d?, category: SoundCategories, volume: Float, pitch: Float, attenuation: SoundAttenuation, delay: Int, seed: Long?) {
         val random = seed?.let { Random(it) } ?: Random()
         val instance = if (position == null || attenuation == SoundAttenuation.NONE) SoundInstance(sound, category, random, volume, pitch, attenuation = SoundAttenuation.NONE, relative = true) else SoundInstance.positioned(sound, category, volume, pitch, random, position)
-        if (delay > 0) engine.playDelayed(instance, delay) else engine.play(instance)
+        if (delay > 0) playDelayed(instance, delay) else play(instance)
     }
 
     override fun play2D(sound: ResourceLocation, volume: Float, pitch: Float) {
@@ -234,11 +256,14 @@ class AudioPlayer(
         engine.play(SoundInstance.ui(sound, volume, pitch))
     }
 
-    override fun stop(sound: ResourceLocation) = engine.stop(sound, null)
+    override fun stop(sound: ResourceLocation) = stop(sound, null)
 
-    override fun stop(sound: ResourceLocation?, category: SoundCategories?) = engine.stop(sound, category)
+    override fun stop(sound: ResourceLocation?, category: SoundCategories?) = if (sound == null && category == null) stopAll() else hold { engine.stop(sound, category) }
 
-    override fun stopAll() = engine.stopAll()
+    override fun stopAll() = synchronized(engine) {
+        held.clear()
+        engine.stopAll()
+    }
 
     fun startLoop() {
         while (running) queue.workBlocking(500.milliseconds)

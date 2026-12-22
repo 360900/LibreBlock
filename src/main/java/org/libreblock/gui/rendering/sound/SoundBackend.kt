@@ -21,6 +21,9 @@ import org.libreblock.gui.rendering.sound.sounds.ResolvedSound
 interface SoundBackend {
     val running: Boolean
 
+    /** Whether the device is being reopened. */
+    val restarting: Boolean get() = false
+
     /** Takes a voice from the streaming or static pool, null if the pool is full (sound/engine 7.2). */
     fun acquire(stream: Boolean): SoundVoice?
 

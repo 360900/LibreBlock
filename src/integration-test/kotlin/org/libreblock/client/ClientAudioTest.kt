@@ -25,6 +25,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.world.audio.MusicToasts
+import org.libreblock.data.world.audio.PendingAudio
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.TerrainScreen
@@ -61,7 +62,14 @@ import kotlin.time.TimeSource
 class ClientAudioTest {
 
     class Backend : SoundBackend {
-        override val running = true
+        override val running get() = !restarting
+        val live: MutableList<ResourceLocation> = CopyOnWriteArrayList()
+
+        /** Whether a restart lasts until [restarting] is reset. */
+        var slow = false
+
+        @Volatile
+        override var restarting = false
         val played: MutableList<ResourceLocation> = CopyOnWriteArrayList()
         var releases = 0
         val pauses = AtomicInteger()
@@ -71,6 +79,12 @@ class ClientAudioTest {
         override fun service() = Unit
         override fun releaseAll() {
             releases++
+            live.clear()
+        }
+
+        override fun restart(reopened: () -> Unit) {
+            restarting = slow
+            reopened()
         }
 
         override fun listener(position: Vec3d, forward: Vec3f, up: Vec3f) = Unit
@@ -86,6 +100,7 @@ class ClientAudioTest {
             override fun relative(relative: Boolean) = Unit
             override fun play(sound: ResolvedSound, looping: Boolean) {
                 played += sound.event
+                live += sound.event
             }
 
             override fun stop() = Unit
@@ -139,6 +154,39 @@ class ClientAudioTest {
             client.leavePlay()
             assertNull(session.world.audio)
             assertTrue(backend.releases > releases)
+        } finally {
+            client.rendering.audioPlayer = null
+            client.stop()
+            audio?.exit()
+        }
+    }
+
+    /** Joining rebuilds the definitions and reopens the device; the sounds of the new level wait for both. */
+    fun `sounds of the new level survive the join's reload`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        var audio: AudioPlayer? = null
+        try {
+            client.start(audio = false, assets = false)
+            val backend = Backend().apply { slow = true }
+            audio = AudioPlayer(client.rendering).apply {
+                engine.backend = backend
+                load()
+            }
+            client.rendering.audioPlayer = audio
+            val session = createPlaySession()
+            val pending = PendingAudio()
+            session.world.audio = pending
+            pending.play(minecraft(ZOMBIE), null as Vec3d?, 1.0f, 1.0f, SoundCategories.HOSTILE, null)
+            client.enterPlay(session)
+            await { backend.restarting }
+            session.world.audio!!.play(minecraft(COW), null as Vec3d?, 1.0f, 1.0f, SoundCategories.NEUTRAL, null)
+            // the test's assets have no sounds
+            audio.definitions.add("minecraft", mapOf(ZOMBIE to sound("mob/zombie/say1"), COW to sound("mob/cow/say1"))) { true }
+            backend.restarting = false
+            await { audio.tick(); backend.live.containsAll(listOf(minecraft(ZOMBIE), minecraft(COW))) }
+            assertEquals(backend.live.filter { it == minecraft(ZOMBIE) || it == minecraft(COW) }, listOf(minecraft(ZOMBIE), minecraft(COW)))
         } finally {
             client.rendering.audioPlayer = null
             client.stop()
@@ -394,6 +442,7 @@ class ClientAudioTest {
     private companion object {
         const val MENU = "music.menu"
         const val CLICK = "ui.button.click"
+        const val COW = "entity.cow.ambient"
         const val ZOMBIE = "entity.zombie.ambient"
     }
 }

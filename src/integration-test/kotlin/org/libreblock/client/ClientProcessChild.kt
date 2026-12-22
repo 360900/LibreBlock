@@ -124,6 +124,8 @@ object ClientProcessChild {
         var reopened = false
         backend.restart { reopened = true }
         println("changed while reopening: ${backend.deviceChanged()}")
+        // stopping everything meanwhile keeps the reopening
+        backend.releaseAll()
         queue.work()
         println("reopened: $reopened, running: ${backend.running}")
         Thread.sleep(POLL)

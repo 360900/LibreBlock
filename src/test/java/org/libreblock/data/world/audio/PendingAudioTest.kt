@@ -36,6 +36,9 @@ class PendingAudioTest {
         override fun stop(sound: ResourceLocation) {
             played += "stop ${sound.path}"
         }
+        override fun stop(sound: ResourceLocation?, category: SoundCategories?) {
+            played += "stop ${sound?.path} $category"
+        }
     }
 
     @Test
@@ -49,6 +52,22 @@ class PendingAudioTest {
         pending.attach(player)
         assertEquals(listOf("a", "level b 4", "stop a"), player.played)
         assertEquals(0, pending.size)
+    }
+
+    @Test
+    fun `stops by category before attaching reach the player`() {
+        val pending = PendingAudio()
+        pending.play(minecraft("a"), null as Vec3d?)
+        pending.stop(minecraft("a"), SoundCategories.HOSTILE)
+        pending.stop(null, SoundCategories.MASTER)
+        val player = Recorder()
+        pending.attach(player)
+        assertEquals(listOf("a", "stop a HOSTILE", "stop null MASTER"), player.played)
+
+        val stopped = PendingAudio()
+        stopped.play(minecraft("a"), null as Vec3d?)
+        stopped.stop(null, null)
+        assertEquals(0, stopped.size)
     }
 
     @Test

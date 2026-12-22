@@ -49,6 +49,8 @@ class PendingAudio(private val limit: Int = LIMIT) : AbstractAudioPlayer {
 
     override fun stop(sound: ResourceLocation) = queue { it.stop(sound) }
 
+    override fun stop(sound: ResourceLocation?, category: SoundCategories?) = if (sound == null && category == null) stopAll() else queue { it.stop(sound, category) }
+
     override fun stopAll() {
         synchronized(actions) {
             if (target == null) return actions.clear()

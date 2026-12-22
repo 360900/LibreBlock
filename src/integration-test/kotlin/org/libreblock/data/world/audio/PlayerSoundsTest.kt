@@ -161,6 +161,19 @@ class PlayerSoundsTest {
         assertTrue(audio.played.isEmpty())
     }
 
+    fun `a removed player stops its own sounds`() {
+        val (session, _, _) = session()
+        val player = session.player
+        LocalPlayerPhysics::class.java.getDeclaredField("wasEyeInWater").apply { isAccessible = true }.setBoolean(player.physics(), true)
+        player.isFlyingWithElytra = true
+        val sounds = listOf(UnderwaterLoopSound(player, player.sounds), UnderwaterAdditionSound(minecraft("ambient.underwater.loop.additions"), player, player.sounds), ElytraSound(player, player.sounds))
+        for (sound in sounds) sound.tick()
+        assertTrue(sounds.none { it.stopped })
+        player.discard()
+        for (sound in sounds) sound.tick()
+        assertTrue(sounds.all { it.stopped })
+    }
+
     fun `elytra starts again after gliding ended locally`() {
         val (session, _, audio) = session()
         val player = session.player

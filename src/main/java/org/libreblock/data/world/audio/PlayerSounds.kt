@@ -32,9 +32,10 @@ import kotlin.math.sqrt
 
 /** Sound state of one local player object: underwater, riding, elytra and the ambient handlers (sound/engine 6.5, 6.9 to 6.12 and section 8). */
 class PlayerSounds(val player: LocalPlayerEntity) {
-    /** Set when the player object is replaced, which stops its underwater sounds and elytra. */
+    /** Set when the player object is replaced or removed, which stops its underwater sounds and elytra. */
     @Volatile
     var removed = false
+        get() = field || player.removed
 
     var ridingCounter = 0
         private set
