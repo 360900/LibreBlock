@@ -51,6 +51,7 @@ import org.libreblock.protocol.network.session.play.SessionTestUtil.setDeferred
 import org.libreblock.protocol.network.session.play.load.WorldLoadReasons
 import org.libreblock.protocol.network.session.play.util.SessionUtil
 import org.libreblock.protocol.packets.c2s.common.PongC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.player.HotbarSlotC2SP
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.read
 import org.libreblock.protocol.packets.s2c.play.ReconfigureS2CP
 import org.libreblock.protocol.protocol.ProtocolStates
@@ -288,13 +289,15 @@ class SessionTickerTest {
         assertTrue(!host.survival)
     }
 
-    fun `loading screen skips interactions`() {
+    fun `loading screen still ticks interactions`() {
         val player = create(floor = true)
         val session = player.session
         val interactions = session.camera.interactions
         session.world[BlockPosition(0, 65, 2)] = stone(session)
         interactions.use.start()
         interactions.press(Keys.DROP)
+        interactions.missTime = 0
+        interactions.screen = { true }
         player.items.hotbar = 1
         session.packets()
         val ticker = SessionTicker(session).apply { init() }
@@ -303,12 +306,14 @@ class SessionTickerTest {
             session.load.start(WorldLoadReasons.OTHER)
             TickTimer.GAME.paused = false
             tick(ticker)
-            assertEquals(interactions.use.delay, 4)
-            assertNull(session.camera.target.target)
-            assertTrue(session.packets().isEmpty())
+            assertEquals(interactions.use.delay, 3)
+            assertEquals(interactions.missTime, 10000)
+            assertEquals((session.camera.target.target as? BlockTarget)?.blockPosition, BlockPosition(0, 65, 2))
+            assertEquals(session.packets().map { it::class }, listOf(HotbarSlotC2SP::class))
         } finally {
             session.load.stop()
             TickTimer.GAME.paused = previous
+            interactions.screen = { false }
         }
     }
 
