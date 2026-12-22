@@ -571,6 +571,30 @@ class MultiplayerScreenTest {
         assertEquals(confirm.buttons.map { it.size.x }, listOf(150.0f, 150.0f))
     }
 
+    fun `a chat confirmation message holds at most fifteen lines`() = withRendering(environment()) { guiRenderer, context ->
+        val message = (1..20).joinToString("\n") { "line $it" }
+        ChatConfirmScreen(guiRenderer, TextComponent("Title"), TextComponent(message), null, ChatConfirmScreen.LINK_BUTTON_WIDTH, listOf(TextComponent("OK") to {})).show()
+        render(context)
+        val confirm = top<ChatConfirmScreen>(guiRenderer)!!
+        val lines = menuElements(confirm).filterIsInstance<TextElement>().single { it.chatComponent.message == message }.info.lines
+        assertEquals(lines.size, 15)
+    }
+
+    fun `a chat confirmation message rewraps when the GUI changes size`() = withRendering(environment()) { guiRenderer, context ->
+        val message = "word ".repeat(60).trim()
+        ChatConfirmScreen(guiRenderer, TextComponent("Title"), TextComponent(message), null, ChatConfirmScreen.LINK_BUTTON_WIDTH, listOf(TextComponent("OK") to {})).show()
+        render(context)
+        val confirm = top<ChatConfirmScreen>(guiRenderer)!!
+        fun lines() = menuElements(confirm).filterIsInstance<TextElement>().single { it.chatComponent.message == message }.info.lines
+        val before = lines().size
+        assertTrue(before > 1)
+        context.window.size = Vec2i(1280, 1080)
+        render(context)
+        val after = lines()
+        assertTrue(after.size > before, "$before lines before, ${after.size} after")
+        for (line in after) assertTrue(line.width <= guiRenderer.scaledSize.x - 50, "line width ${line.width}")
+    }
+
     private fun text(key: String, vararg data: Any?) = IntegratedLanguage.LANGUAGE.forceTranslate(libreblock(key), *data).message
 
     fun `reconfiguring enables disconnect after 600 ticks`() = withRendering(environment()) { guiRenderer, _ ->

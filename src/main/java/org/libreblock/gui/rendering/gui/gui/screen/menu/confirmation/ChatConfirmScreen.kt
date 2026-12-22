@@ -18,6 +18,7 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.narrator.WidgetNarration
+import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
@@ -41,16 +42,26 @@ open class ChatConfirmScreen(
 ) : Menu(guiRenderer, guiRenderer.scaledSize.x - MESSAGE_MARGIN, BUTTON_GAP, ROW_GAP) {
 
     val buttons = buttons.map { (text, action) -> ButtonElement(guiRenderer, text) { action() } }
+    private val messageElement = TextElement(guiRenderer, message, background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, charSpacing = CharSpacing(0.0f, 1.0f))).apply { fit() }
 
     /** Title and message joined, then the warning when there is one (ui/narration 48, ui/chat 35). */
     override val narrationTitle = WidgetNarration.join(*listOfNotNull(title, message, warning).map { it.plain }.toTypedArray())
 
     init {
         add(TextElement(guiRenderer, title, background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER)))
-        add(TextElement(guiRenderer, message, background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER)).apply { prefMaxSize = Vec2f(guiRenderer.scaledSize.x - MESSAGE_MARGIN, MAX_LINES * 9.0f) })
+        add(messageElement)
         if (warning != null) add(TextElement(guiRenderer, warning, background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, fallbackColor = WARNING_COLOR)))
         add(SpacerElement(guiRenderer, Vec2f(0.0f, BUTTON_SPACING - ROW_GAP)))
         add(ButtonRow(guiRenderer, this.buttons, buttonWidth))
+    }
+
+    private fun TextElement.fit() {
+        prefMaxSize = Vec2f(guiRenderer.scaledSize.x - MESSAGE_MARGIN, MAX_LINES * 9.0f)
+    }
+
+    override fun onGuiResize() {
+        messageElement.fit()
+        super.onGuiResize()
     }
 
     fun show() = guiRenderer.gui.push(this)

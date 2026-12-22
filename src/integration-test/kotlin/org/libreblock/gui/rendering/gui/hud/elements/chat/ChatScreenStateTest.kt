@@ -1,0 +1,128 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.gui.hud.elements.chat
+
+import de.bixilon.kutil.observer.DataObserver
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.LibreBlockSIT
+import org.libreblock.assets.AssetsLoader
+import org.libreblock.client.Client
+import org.libreblock.commands.arguments.CustomChatCompletions
+import org.libreblock.config.key.KeyCodes
+import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
+import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.ChatConfirmScreen
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.properties.LibreBlockPropertiesLoader
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
+import org.testng.Assert.assertTrue
+import org.testng.annotations.Test
+
+/** Chat behind another screen, scroll resets and waking from the in-bed chat. */
+@Test(groups = ["rendering"])
+class ChatScreenStateTest {
+    private lateinit var context: RenderContext
+    private lateinit var gui: GUIRenderer
+
+    private fun run(test: () -> Unit) {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val client = Client(createProfiles())
+        var session: PlaySession? = null
+        try {
+            client.start(audio = false, assets = false)
+            context = client.context
+            gui = context.renderer[GUIRenderer]!!
+            val play = createSession().also { session = it }
+            play::customChatCompletions.forceSet(CustomChatCompletions())
+            play::assets.forceSet(AssetsLoader.create(play.profiles.resources, play.version))
+            play.assets.load()
+            play::error.forceSet(DataObserver(null))
+            client.enterPlay(play)
+            test()
+        } finally {
+            client.stop()
+            session?.assets?.unload()
+        }
+    }
+
+    private fun fire(action: () -> Unit) = context.rendering.runOnRenderThread(action)
+
+    private fun openChat() = (gui.gui.elementOrder.single() as LayoutedGUIElement<*>).layout as ChatElement
+
+    @Suppress("UNCHECKED_CAST")
+    private fun log(chat: ChatElement) = ChatElement::class.java.getDeclaredField("log").apply { isAccessible = true }.get(chat) as ChatLog<ChatComponent, *>
+
+    private fun confirm() = ChatConfirmScreen(gui, TextComponent("Title"), TextComponent("Message"), null, ChatConfirmScreen.LINK_BUTTON_WIDTH, listOf(TextComponent("OK") to {}))
+
+    private fun fill(chat: ChatElement, count: Int = 40) {
+        val log = log(chat)
+        repeat(count) { log.add(TextComponent("line $it"), ChatLog.Source.CLIENT_SYSTEM, null, 0L) }
+    }
+
+    fun `a screen opened from chat leaves the chat background layer behind it`() = run {
+        fire {
+            ChatElement.open(gui, "")
+            val chat = openChat()
+            assertTrue(chat.skip)
+            confirm().show()
+            assertFalse(chat.skip)
+            gui.gui.pop()
+            assertTrue(chat.skip)
+        }
+    }
+
+    fun `another screen replacing the chat resets its scroll`() = run {
+        fire {
+            ChatElement.open(gui, "")
+            val chat = openChat()
+            fill(chat)
+            chat.onKey(KeyCodes.KEY_PAGE_UP, KeyChangeTypes.PRESS)
+            val log = log(chat)
+            assertTrue(log.scroll > 0)
+            confirm().show()
+            assertEquals(log.scroll, 0)
+        }
+    }
+
+    fun `waking from the in-bed chat resets its scroll and keeps the typed text`() = run {
+        fire {
+            ChatElement.open(gui, "")
+            val chat = openChat()
+            fill(chat)
+            chat.onKey(KeyCodes.KEY_PAGE_UP, KeyChangeTypes.PRESS)
+            val log = log(chat)
+            assertTrue(log.scroll > 0)
+            chat.onCharPress('h'.code)
+            val bed = ChatElement::class.java.getDeclaredField("bed").apply { isAccessible = true }
+            bed.setBoolean(chat, true)
+            chat.tick()
+            assertEquals(log.scroll, 0)
+            assertFalse(bed.getBoolean(chat))
+            val input = ChatElement::class.java.getDeclaredField("input").apply { isAccessible = true }.get(chat) as TextInputElement
+            assertEquals(input.value, "h")
+            chat.onClose()
+        }
+    }
+}

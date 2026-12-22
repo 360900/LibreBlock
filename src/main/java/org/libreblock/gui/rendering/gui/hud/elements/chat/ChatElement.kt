@@ -515,6 +515,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         restricted = restrictedPrompt()
         if (covered) {
             covered = false
+            active = true
             return
         }
         escape = false
@@ -532,6 +533,8 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
 
     override fun onHide() {
         covered = true
+        active = false
+        log.resetScroll()
         updateTooltip(null)
         updateCursor(null)
     }
@@ -784,6 +787,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         } else if (!sleeping && bed && active) {
             bed = false
             canPop = true
+            log.resetScroll()
             if (input.value.isEmpty() || restored) guiRenderer.gui.pop()
         }
     }
@@ -837,7 +841,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
          */
         fun suggest(guiRenderer: GUIRenderer, command: String) {
             val chat = guiRenderer.gui[ChatElement].layout
-            if (chat.active) return open(guiRenderer, "/$command")
+            if (chat.active || chat.covered) return open(guiRenderer, "/$command")
             chat.open(true)
             chat.insert(command)
         }
