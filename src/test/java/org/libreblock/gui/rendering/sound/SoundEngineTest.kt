@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.sound
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -543,6 +544,17 @@ class SoundEngineTest {
         engine.play(positioned(minecraft("half")))
         assertEquals(voices + 2, backend.voices.size)
         assertEquals(listOf("subtitles.loud"), captions.captions.map { it.text.message })
+    }
+
+    @Test
+    fun `a reload that can not rebuild the definitions stops nothing`() {
+        val loud = positioned(minecraft("loud"))
+        engine.play(loud)
+        val releases = backend.releases
+        assertThrows<IllegalStateException> { engine.restart { error("broken assets") } }
+        assertEquals(0, backend.restarts)
+        assertEquals(releases, backend.releases)
+        assertTrue(engine.isActive(loud))
     }
 
     @Test

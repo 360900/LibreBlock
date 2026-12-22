@@ -47,7 +47,11 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.util.*
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 
 /** The client's sound engine and music player, running from client start; a session borrows them while attached (sound/engine 5.1 and 12.3, sound/music-jukebox rule 1). */
@@ -68,8 +72,13 @@ class AudioPlayer(
     val music: MusicManager = MusicManager({ this }, ::situational, ::targetVolume, frequency = profile.musicFrequency)
     var initialized = false
         private set
+    @Volatile
     private var loaded: AssetsManager? = null
     private val reloading = AtomicBoolean(false)
+
+    /** The last reload from [refresh] if it threw; written before [reloading] ends. */
+    @Volatile
+    private var failure: Failure? = null
 
     /** Sounds and stops of the level that wait until the definitions fit the assets and the device is open; guarded by [engine]. */
     private val held = ArrayDeque<() -> Unit>()
@@ -163,19 +172,28 @@ class AudioPlayer(
         stopAll()
     }
 
-    /** Rebuilds the definitions once the assets changed (client assets loaded, a session's assets attached or released). */
+    /** Rebuilds the definitions once the assets changed (client assets loaded, a session's assets attached or released); the same assets wait longer after every failure. */
     private fun refresh() {
-        if (!initialized || assets === loaded) return
+        val assets = this.assets
+        if (!initialized || assets === loaded || failed(assets)) return
         synchronized(engine) { holding = true }
         if (!reloading.compareAndSet(false, true)) return
         DefaultThreadPool += {
             try {
                 reload()
+                failure = null
+            } catch (error: Throwable) {
+                val delay = failure?.takeIf { it.assets === assets }?.let { minOf(it.delay * 2, MAX_RETRY) } ?: RETRY
+                failure = Failure(assets, delay)
+                Log.log(LogMessageType.AUDIO, LogLevels.WARN) { "Can not reload the audio: $error" }
             } finally {
                 reloading.set(false)
             }
         }
     }
+
+    /** Whether reloading for [assets] failed and is not due again. */
+    private fun failed(assets: AssetsManager) = failure?.let { it.assets === assets && !it.retry.hasPassedNow() } == true
 
     private fun hold(action: () -> Unit): Unit = synchronized(engine) {
         if (!holding && held.isEmpty() && !engine.backend.restarting) return action()
@@ -183,8 +201,11 @@ class AudioPlayer(
         held.addLast(action)
     }
 
+    /** Plays what was held once the reload ended; after a failed one with whatever definitions and device there are. */
     private fun release(): Unit = synchronized(engine) {
-        if (reloading.get() || assets !== loaded || engine.backend.restarting) return
+        if (reloading.get() || engine.backend.restarting) return
+        val assets = this.assets
+        if (assets !== loaded && !failed(assets)) return
         holding = false
         while (held.isNotEmpty()) held.removeFirst()()
     }
@@ -192,9 +213,9 @@ class AudioPlayer(
     /** Resource reload: rebuilds the definitions and restarts the engine (sound/engine 1.1, 1.6 and 12.5). */
     override fun reload() {
         if (!initialized || !running) return
-        engine.restart {
+        synchronized(engine) {
             val assets = this.assets
-            definitions.load(assets)
+            engine.restart { definitions.load(assets) }
             loaded = assets
         }
         backend.preload(definitions.preload())
@@ -274,5 +295,14 @@ class AudioPlayer(
         queue.clear()
         backend.shutdown()
         Log.log(LogMessageType.AUDIO, LogLevels.INFO) { "Unloaded OpenAL!" }
+    }
+
+    private class Failure(val assets: AssetsManager, val delay: Duration) {
+        val retry = TimeSource.Monotonic.markNow() + delay
+    }
+
+    private companion object {
+        val RETRY = 5.seconds
+        val MAX_RETRY = 5.minutes
     }
 }

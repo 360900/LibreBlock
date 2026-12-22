@@ -82,7 +82,14 @@ class ClientAudioTest {
             live.clear()
         }
 
+        /** Runs when the device opens again, may throw. */
+        @Volatile
+        var opening: () -> Unit = {}
+        val restarts = AtomicInteger()
+
         override fun restart(reopened: () -> Unit) {
+            restarts.incrementAndGet()
+            opening()
             restarting = slow
             reopened()
         }
@@ -187,6 +194,56 @@ class ClientAudioTest {
             backend.restarting = false
             await { audio.tick(); backend.live.containsAll(listOf(minecraft(ZOMBIE), minecraft(COW))) }
             assertEquals(backend.live.filter { it == minecraft(ZOMBIE) || it == minecraft(COW) }, listOf(minecraft(ZOMBIE), minecraft(COW)))
+        } finally {
+            client.rendering.audioPlayer = null
+            client.stop()
+            audio?.exit()
+        }
+    }
+
+    /** A device that fails to open keeps no sound waiting and is not tried again on every tick. */
+    fun `a failing reload releases the held sounds and is retried later`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        var audio: AudioPlayer? = null
+        try {
+            client.start(audio = false, assets = false)
+            val backend = Backend()
+            val player = AudioPlayer(client.rendering).apply {
+                engine.backend = backend
+                load()
+            }
+            audio = player
+            backend.opening = {
+                // the test's assets have no sounds
+                player.definitions.add("minecraft", mapOf(ZOMBIE to sound("mob/zombie/say1"), COW to sound("mob/cow/say1"))) { true }
+                error("device does not open")
+            }
+            client.rendering.audioPlayer = player
+            val session = createPlaySession()
+            val pending = PendingAudio()
+            session.world.audio = pending
+            pending.play(minecraft(ZOMBIE), null as Vec3d?, 1.0f, 1.0f, SoundCategories.HOSTILE, null)
+            client.enterPlay(session)
+            await { player.tick(); minecraft(ZOMBIE) in backend.live }
+            val failed = TimeSource.Monotonic.markNow()
+
+            player.play(minecraft(COW), null as Vec3d?, 1.0f, 1.0f, SoundCategories.NEUTRAL, null)
+            assertTrue(minecraft(COW) in backend.live)
+            while (failed.elapsedNow() < 2.seconds) {
+                player.tick()
+                Thread.sleep(10)
+            }
+            assertEquals(backend.restarts.get(), 1)
+
+            backend.opening = {}
+            await { player.tick(); backend.restarts.get() == 2 }
+            repeat(50) {
+                player.tick()
+                Thread.sleep(10)
+            }
+            assertEquals(backend.restarts.get(), 2)
         } finally {
             client.rendering.audioPlayer = null
             client.stop()

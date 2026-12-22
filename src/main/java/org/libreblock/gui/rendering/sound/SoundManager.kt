@@ -35,7 +35,19 @@ class SoundManager {
 
     fun subtitle(sound: ResourceLocation) = sounds[sound]?.subtitle
 
+    /** Rebuilds the definitions from [assets]; the previous ones stay if that throws. */
     fun load(assets: AssetsManager) {
+        val previous = sounds.toMap()
+        try {
+            rebuild(assets)
+        } catch (error: Throwable) {
+            sounds.clear()
+            sounds += previous
+            throw error
+        }
+    }
+
+    private fun rebuild(assets: AssetsManager) {
         sounds.clear()
         val namespaces = TreeSet(assets.namespaces).apply { add(Namespaces.DEFAULT) }
         for (namespace in namespaces) {

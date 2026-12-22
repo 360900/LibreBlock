@@ -13,8 +13,10 @@
 
 package org.libreblock.gui.rendering.sound
 
+import de.bixilon.kutil.latch.AbstractLatch
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.libreblock.assets.AssetsManager
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.sound.sounds.ResolvedSound
@@ -200,5 +202,21 @@ class SoundManagerTest {
         assertThrows<IllegalStateException> { cycle.preload() }
         val self = manager(mapOf("a" to event(mapOf("name" to "a", "type" to "event"))))
         assertThrows<IllegalStateException> { self.preload() }
+    }
+
+    @Test
+    fun `assets that can not be read keep the previous definitions`() {
+        val manager = manager(mapOf("e" to event("a")))
+        val broken = object : AssetsManager {
+            override val loaded = true
+            override val namespaces = setOf("minecraft")
+            override fun get(path: ResourceLocation) = error("broken assets")
+            override fun getOrNull(path: ResourceLocation) = error("broken assets")
+            override fun getAssetsManager(path: ResourceLocation): AssetsManager? = null
+            override fun load(latch: AbstractLatch?) = Unit
+            override fun unload() = Unit
+        }
+        assertThrows<IllegalStateException> { manager.load(broken) }
+        assertEquals(listOf("a"), paths(manager))
     }
 }

@@ -104,9 +104,16 @@ object ClientProcessChild {
         @Volatile
         var present = false
 
+        /** Whether opening throws. */
+        @Volatile
+        var broken = false
+
         override fun list() = if (present) super.list() else emptyList()
         override fun default() = if (present) super.default() else null
-        override fun open(name: String?) = if (present) super.open(name) else 0L
+        override fun open(name: String?): Long {
+            if (broken) throw IllegalStateException("broken device")
+            return if (present) super.open(name) else 0L
+        }
     }
 
     /** No device at startup, then one arrives: the engine notices on its next poll and reopens. */
@@ -130,6 +137,19 @@ object ClientProcessChild {
         println("reopened: $reopened, running: ${backend.running}")
         Thread.sleep(POLL)
         println("changed after reopening: ${backend.deviceChanged()}")
+
+        devices.broken = true
+        reopened = false
+        backend.restart { reopened = true }
+        println("broken device restarting: ${backend.restarting}")
+        queue.work()
+        println("broken device ended: $reopened, running: ${backend.running}, restarting: ${backend.restarting}")
+        Thread.sleep(POLL)
+        println("changed with a broken device: ${backend.deviceChanged()}")
+        devices.broken = false
+        backend.restart()
+        queue.work()
+        println("running once repaired: ${backend.running}")
         backend.shutdown()
     }
 

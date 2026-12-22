@@ -184,9 +184,15 @@ class OpenALBackend(
 
     private fun reopen() {
         val reopened = this.reopened.getAndSet(null) ?: return
-        close()
-        open()
-        preload(preload)
+        try {
+            close()
+            open()
+            preload(preload)
+        } catch (error: Throwable) {
+            // the same as no device at all: a change of the devices is worth another try
+            if (!running) missing = system.list() to system.default()
+            Log.log(LogMessageType.AUDIO, LogLevels.WARN) { "Can not reopen the OpenAL device: $error" }
+        }
         reopened()
     }
 

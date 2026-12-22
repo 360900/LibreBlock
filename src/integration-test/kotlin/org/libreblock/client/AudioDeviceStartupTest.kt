@@ -48,6 +48,10 @@ class AudioDeviceStartupTest {
             "changed while reopening: false",
             "reopened: true, running: true",
             "changed after reopening: false",
+            "broken device restarting: true",
+            "broken device ended: true, running: false, restarting: false",
+            "changed with a broken device: false",
+            "running once repaired: true",
         )) assertTrue(line in output, output)
     }
 }
