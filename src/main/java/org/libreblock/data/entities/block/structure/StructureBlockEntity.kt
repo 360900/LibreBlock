@@ -87,7 +87,7 @@ class StructureBlockEntity(session: PlaySession, position: BlockPosition, state:
 
     private fun readMode(nbt: JsonObject): StructureBlockModes {
         val raw = nbt["mode"] as? String ?: return StructureBlockModes.DATA
-        return StructureBlockModes.VALUES.firstOrNull { it.name == raw } ?: StructureBlockModes.DATA
+        return BlockProperties.STRUCTURE_BLOCK_MODE.domain.firstOrNull { it.name == raw } ?: StructureBlockModes.DATA
     }
 
     private fun modeOf(state: BlockState): StructureBlockModes = state.getOrNull(BlockProperties.STRUCTURE_BLOCK_MODE) as? StructureBlockModes ?: StructureBlockModes.DATA

@@ -785,8 +785,8 @@ class BlockEntitySpecTest {
         world[at] = BlockState(playing.block, properties, playing.flags)
         val jukebox = world.getBlockEntityOrNull(at) as JukeboxBlockEntity
         jukebox.load(mapOf("RecordItem" to disc("minecraft:cat", 5.0f)))
-        world[at + 1] = state("barrel")
-        (world.getBlockEntityOrNull(at + 1) as ContainerBlockEntity).load(mapOf("Items" to listOf(disc("minecraft:blocks", 5.0f))))
+        world[at.plusY()] = state("barrel")
+        (world.getBlockEntityOrNull(at.plusY()) as ContainerBlockEntity).load(mapOf("Items" to listOf(disc("minecraft:blocks", 5.0f))))
         armed = true
         world.chunks.tick()
         other.finish()
@@ -1594,6 +1594,43 @@ class BlockEntitySpecTest {
         assertNull(entity.box())
     }
 
+    fun `structure modes of other blocks load as data`() {
+        val session = session()
+        val position = BlockPosition(3, 64, 3)
+        session.block(position, state("structure_block"))
+        val entity = session.world.getBlockEntity(position) as StructureBlockEntity
+        for (mode in listOf("COMPARE", "SUBTRACT")) {
+            entity.load(mapOf("mode" to mode, "sizeX" to 3, "sizeY" to 2, "sizeZ" to 3))
+            assertEquals(entity.mode, StructureBlockModes.DATA, mode)
+            assertNull(entity.box(), mode)
+            assertEquals(session.world[position]!!.getOrNull(BlockProperties.STRUCTURE_BLOCK_MODE), StructureBlockModes.DATA, mode)
+        }
+    }
+
+    fun `command block text that does not decode is absent`() {
+        val entity = CommandBlockEntity(session(), BlockPosition(3, 64, 3), state("command_block"))
+        entity.load(mapOf("CustomName" to "name", "LastOutput" to "output"))
+        assertEquals(entity.customName?.message, "name")
+        assertEquals(entity.lastOutput?.message, "output")
+        entity.load(mapOf("CustomName" to emptyMap<String, Any>(), "LastOutput" to 5, "powered" to 1, "auto" to 1))
+        assertNull(entity.customName)
+        assertNull(entity.lastOutput)
+        assertTrue(entity.powered)
+        assertTrue(entity.auto)
+    }
+
+    fun `beacon effects with an invalid id are none`() {
+        val entity = BeaconBlockEntity(session(), BlockPosition(1, 64, 1), state("beacon"))
+        entity.load(mapOf("primary_effect" to "Minecraft:speed", "secondary_effect" to "minecraft:regeneration", "CustomName" to "name", "lock" to "key"))
+        assertNull(entity.primaryEffect)
+        assertEquals(entity.secondaryEffect, minecraft("regeneration"))
+        assertEquals(entity.customName?.message, "name")
+        assertEquals(entity.lock, "key")
+        entity.load(mapOf("primary_effect" to "minecraft:Speed", "secondary_effect" to "minecraft:poison"))
+        assertNull(entity.primaryEffect)
+        assertNull(entity.secondaryEffect)
+    }
+
     fun `21 structure box`() {
         val session = session()
         val entity = StructureBlockEntity(session, BlockPosition(3, 64, 3), state("structure_block"))
@@ -1893,6 +1930,17 @@ class BlockEntitySpecTest {
         assertEquals(entity.front.filtered.map { it.message }, listOf("A", "A", "A", "A"))
         entity.load(mapOf("front_text" to side))
         assertEquals(entity.front.filtered.map { it.message }, listOf("B", "B", "B", "B"))
+    }
+
+    fun `sign glow reads any numeric tag as a byte`() {
+        val entity = SignBlockEntity(session(), BlockPosition(3, 64, 3), state("oak_sign"))
+        for ((value, glowing) in listOf(1.toByte() to true, 2.toByte() to true, (-1).toByte() to true, 0.toByte() to false, 256 to false, 3L to true, 0.5 to false, -0.5f to true, "true" to false, listOf(1) to false)) {
+            entity.load(mapOf("front_text" to mapOf("has_glowing_text" to value), "back_text" to mapOf("color" to "red")))
+            assertEquals(entity.front.glowing, glowing, "$value")
+            assertEquals(entity.back.dye, DyeColors.RED, "$value")
+        }
+        entity.load(mapOf("GlowingText" to 2.toByte()))
+        assertTrue(entity.front.glowing)
     }
 
     fun `46 comparator reaction`() {
@@ -2295,7 +2343,7 @@ class BlockEntitySpecTest {
     fun `audit jukebox events and condition`() {
         val session = session()
         val position = BlockPosition(3, 64, 3)
-        val above = position + 1
+        val above = position.plusY()
         session.block(position, state("jukebox").withProperties(BlockProperties.JUKEBOX_HAS_RECORD to true))
         val jukebox = session.world.getBlockEntity(position) as JukeboxBlockEntity
         session.registries.jukeboxSong.add(7, JukeboxSong(minecraft("cat"), minecraft("music_disc.cat"), ChatComponent.of("cat"), 5.0f, 1))
@@ -2321,7 +2369,7 @@ class BlockEntitySpecTest {
     fun `an inline song in the playlist keeps its duration and plays no sound`() {
         val session = session()
         val position = BlockPosition(3, 64, 3)
-        val above = position + 1
+        val above = position.plusY()
         session.block(position, state("jukebox").withProperties(BlockProperties.JUKEBOX_HAS_RECORD to true))
         session.block(above, state("barrel"))
         session.bind(MinecraftTagTypes.BLOCK, "jukebox_containers", state("barrel").block)
@@ -2624,6 +2672,16 @@ class BlockEntitySpecTest {
         assertEquals(entity.hitDirection, Directions.WEST)
     }
 
+    fun `brushable hit direction floors and saturates a fraction`() {
+        val entity = BrushableBlockEntity(session(), BlockPosition.EMPTY, state("suspicious_sand"))
+        for ((value, direction) in listOf(-0.5 to Directions.UP, 2.9f to Directions.NORTH, 1000.0 to Directions.UP, -1000.0f to Directions.NORTH, Double.NaN to Directions.DOWN)) {
+            entity.load(mapOf("hit_direction" to value))
+            assertEquals(entity.hitDirection, direction, "$value")
+        }
+        entity.load(mapOf("hit_direction" to "1"))
+        assertNull(entity.hitDirection)
+    }
+
     private fun eruptingSulfur(session: PlaySession, position: BlockPosition): PotentSulfurBlockEntity {
         val prop = NamedProperty("potent_sulfur_state", listOf("dry", "wet", "dormant", "erupting", "continuous"))
         val entity = PotentSulfurBlockEntity(session, position, testState("potent_sulfur", prop to "erupting"))
@@ -2719,7 +2777,7 @@ class BlockEntitySpecTest {
     fun `63 67 a finished song advances the playlist in the same step`() {
         val session = session()
         val position = BlockPosition(3, 64, 3)
-        val above = position + 1
+        val above = position.plusY()
         session.block(position, state("jukebox").withProperties(BlockProperties.JUKEBOX_HAS_RECORD to true))
         session.block(above, state("barrel"))
         session.bind(MinecraftTagTypes.BLOCK, "jukebox_containers", state("barrel").block)
@@ -2728,7 +2786,9 @@ class BlockEntitySpecTest {
         val jukebox = session.world.getBlockEntity(position) as JukeboxBlockEntity
         jukebox.load(mapOf("RecordItem" to disc("minecraft:cat", 5.0f), "ticks_since_song_started" to 119L))
         val comparator = position + Directions.NORTH
+        val upper = above + Directions.SOUTH
         session.block(comparator, state("comparator"))
+        session.block(upper, state("comparator"))
         jukebox.tick()
         assertEquals(jukebox.song?.id, minecraft("cat"))
         jukebox.tick()
@@ -2737,13 +2797,14 @@ class BlockEntitySpecTest {
         assertEquals(jukebox.playlistPosition, 0)
         assertNotNull(barrel.items[0])
         assertNull(session.world[comparator])
+        assertNull(session.world[upper])
     }
 
     fun `the playlist condition refuses any double chest-type block above`() {
         for ((block, type) in listOf("trapped_chest" to ChestTypes.LEFT, "chest" to ChestTypes.RIGHT, "trapped_chest" to ChestTypes.SINGLE)) {
             val session = session()
             val position = BlockPosition(3, 64, 3)
-            val above = position + 1
+            val above = position.plusY()
             session.block(position, state("jukebox").withProperties(BlockProperties.JUKEBOX_HAS_RECORD to true))
             session.block(above, state(block).withProperties(BlockProperties.CHEST_TYPE to type))
             session.bind(MinecraftTagTypes.BLOCK, "jukebox_containers", state(block).block)

@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.chunk.entities.model
 
+import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.blocks.properties.ChestTypes
@@ -46,6 +47,13 @@ class BlockEntityRenderLogicTest {
         assertClose(2.5f, label.x)
         assertClose(5.2f, label.y)
         assertClose(-2.5f, label.z)
+    }
+
+    fun `test instance error marker grows by the single precision margin`() {
+        val margin = 0.0199999995529651641845703125
+        val box = StructureBoxRenderer.errorBox(intArrayOf(10, 64, -3))
+        assertEquals(box.min, Vec3d(10 - margin, 64 - margin, -3 - margin))
+        assertEquals(box.max, Vec3d(11 + margin, 65 + margin, -2 + margin))
     }
 
     fun `chest sprites follow material and type`() {
@@ -138,6 +146,12 @@ class BlockEntityRenderLogicTest {
         assertClose(-0.3f, BlockEntityRenderLogic.beaconVOffset(1.5f, 3.0f) - 1.0f)
         assertClose(7.2f, BlockEntityRenderLogic.beaconSolidTop(3.0f, 1.0f, 0.2f, 1.5f))
         assertClose(2.7f, BlockEntityRenderLogic.beaconGlowTop(3.0f, 1.0f, 1.5f))
+    }
+
+    fun `beacon time stays positive before game time 0`() {
+        assertEquals(BlockEntityRenderLogic.beaconTime(81L, 0.5f), 1.5f)
+        assertEquals(BlockEntityRenderLogic.beaconTime(-1L, 0.5f), 39.5f)
+        assertEquals(BlockEntityRenderLogic.beaconTime(-40L, 0.0f), 0.0f)
     }
 
     fun `beacon rings`() {

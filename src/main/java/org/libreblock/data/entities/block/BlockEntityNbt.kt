@@ -55,6 +55,12 @@ object BlockEntityNbt {
         return value.toShort()
     }
 
+    fun JsonObject.byte(key: String, default: Byte): Byte {
+        val value = this[key] as? Number ?: return default
+        if (value is Float || value is Double) return value.floorIn(Byte.MIN_VALUE.toDouble(), Byte.MAX_VALUE.toDouble()).toInt().toByte()
+        return value.toByte()
+    }
+
     fun JsonObject.float(key: String, default: Float): Float = (this[key] as? Number)?.toFloat() ?: default
 
     fun JsonObject.double(key: String, default: Double): Double = (this[key] as? Number)?.toDouble() ?: default

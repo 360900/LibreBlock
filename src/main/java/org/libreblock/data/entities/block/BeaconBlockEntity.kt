@@ -20,6 +20,7 @@ import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.types.properties.DyedBlock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.identified.ResourceLocationUtil
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.NbtComponents
 import org.libreblock.data.text.formatting.color.RGBAColor
@@ -65,7 +66,7 @@ class BeaconBlockEntity(session: PlaySession, position: BlockPosition, state: Bl
     }
 
     private fun effect(value: Any?): ResourceLocation? {
-        val id = (value as? String)?.let { ResourceLocation.of(it) } ?: return null
+        val id = (value as? String)?.let { runCatching { ResourceLocationUtil.identifier(it) }.getOrNull() } ?: return null
         return id.takeIf { it in EFFECTS }
     }
 

@@ -113,7 +113,7 @@ class JukeboxBlockEntity(session: PlaySession, position: BlockPosition, state: B
     }
 
     private fun containerAbove(): ContainerBlockEntity? {
-        val above = position + 1
+        val above = position.plusY()
         val state = session.world[above] ?: return null
         if (!state.isIn(session.tags, JUKEBOX_CONTAINERS)) return null
         if (state.getOrNull(BlockProperties.CHEST_TYPE).let { it != null && it != ChestTypes.SINGLE }) return null
@@ -143,7 +143,7 @@ class JukeboxBlockEntity(session: PlaySession, position: BlockPosition, state: B
             container.items[slot] = item
             item = stack
             session.world[position] = state.withProperties(BlockProperties.JUKEBOX_HAS_RECORD to true)
-            BlockEntityNeighbours.changed(session.world, position + 1)
+            BlockEntityNeighbours.changed(session.world, position.plusY())
             startSong(songFor(stack))
             return
         }

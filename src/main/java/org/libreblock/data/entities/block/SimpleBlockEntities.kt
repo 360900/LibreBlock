@@ -19,6 +19,7 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.predicates.AdventurePredicates
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.BlockEntityNbt.boolean
+import org.libreblock.data.entities.block.BlockEntityNbt.byte
 import org.libreblock.data.entities.block.BlockEntityNbt.int
 import org.libreblock.data.entities.block.BlockEntityNbt.itemStack
 import org.libreblock.data.entities.block.BlockEntityNbt.itemTemplate
@@ -49,7 +50,7 @@ class BrushableBlockEntity(session: PlaySession, position: BlockPosition, state:
     var lootTableSeed = 0L
 
     override fun read(nbt: JsonObject) {
-        hitDirection = (nbt["hit_direction"] as? Number)?.let { Directions[abs(it.toInt().toByte() % 6)] }
+        hitDirection = if (nbt["hit_direction"] is Number) Directions[abs(nbt.byte("hit_direction", 0) % 6)] else null
         val table = nbt.stringOrNull("LootTable")?.let { AdventurePredicates.normalizeIdentifier(it) }
         lootTable = table
         lootTableSeed = nbt.long("LootTableSeed", 0)

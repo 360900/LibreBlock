@@ -368,7 +368,7 @@ object BlockEntityRenderLogic {
 
     // beacons
 
-    fun beaconTime(gameTime: Long, partial: Float) = (gameTime % 40).toFloat() + partial
+    fun beaconTime(gameTime: Long, partial: Float) = Math.floorMod(gameTime, 40).toFloat() + partial
 
     fun beaconRadiusScale(cameraDistance: Float, scoping: Boolean) = if (scoping) 1.0f else maxOf(1.0f, cameraDistance / 96.0f)
 

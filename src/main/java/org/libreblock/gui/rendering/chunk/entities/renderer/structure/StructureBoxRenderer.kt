@@ -12,7 +12,6 @@
  */
 package org.libreblock.gui.rendering.chunk.entities.renderer.structure
 
-import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.block.structure.StructureBlockEntity
@@ -146,10 +145,7 @@ class StructureBoxRenderer(entity: BlockEntity, context: RenderContext) : MeshBl
         val offset = context.camera.offset.offset
         val mesh = mesh("errors", Pair(entity.errors.map { it.position.toList() }, offset)) {
             val builder = LineMeshBuilder(context)
-            for (error in entity.errors) {
-                val min = Vec3d(error.position[0] - 0.02, error.position[1] - 0.02, error.position[2] - 0.02)
-                builder.drawLazyAABB(AABB(min, Vec3d(min.x + 1.04, min.y + 1.04, min.z + 1.04)), ERROR_COLOR)
-            }
+            for (error in entity.errors) builder.drawLazyAABB(errorBox(error.position), ERROR_COLOR)
             builder.bake()
         } ?: return
         val gizmos = context.renderer[BlockEntityGizmoRenderer] ?: return
@@ -170,9 +166,15 @@ class StructureBoxRenderer(entity: BlockEntity, context: RenderContext) : MeshBl
 
     companion object {
         private val ERROR_COLOR = RGBAColor(1.0f, 0.0f, 0.0f, 0.375f)
+        private val ERROR_MARGIN = 0.02f.toDouble()
 
         /** The bounding box gate: game master blocks, or spectator by the local game mode rather than the player-list entry. */
         fun gameMaster(player: LocalPlayerEntity) = BlockEntityRenderLogic.structureBoxVisible(player.isLocalSpectator, player.abilities.infiniteMaterials, player.permissionLevel)
+
+        fun errorBox(position: IntArray): AABB {
+            val (x, y, z) = position
+            return AABB(x - ERROR_MARGIN, y - ERROR_MARGIN, z - ERROR_MARGIN, x + 1 + ERROR_MARGIN, y + 1 + ERROR_MARGIN, z + 1 + ERROR_MARGIN)
+        }
 
         /** The camera relative center of an error marker's text: the block's lower corner plus 0.5, 1.2, 0.5. */
         fun labelPosition(position: IntArray, offset: BlockPosition) = Vec3f((position[0] - offset.x) + 0.5f, (position[1] - offset.y) + 1.2f, (position[2] - offset.z) + 0.5f)

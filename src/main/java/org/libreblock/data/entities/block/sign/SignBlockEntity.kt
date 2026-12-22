@@ -16,7 +16,6 @@ package org.libreblock.data.entities.block.sign
 import de.bixilon.kutil.json.JsonObject
 import de.bixilon.kutil.json.JsonUtil.asJsonList
 import de.bixilon.kutil.json.JsonUtil.toJsonObject
-import de.bixilon.kutil.primitive.BooleanUtil.toBoolean
 import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.block.BlockEntityFactory
@@ -54,7 +53,7 @@ class SignBlockEntity(session: PlaySession, position: BlockPosition, state: Bloc
     private fun updateLegacy(nbt: JsonObject) {
         this.front.update(null, session, allowOpFeatures)
         this.back.update(null, session, allowOpFeatures)
-        this.front.update(nbt["Color"], nbt["GlowingText"])
+        this.front.update(nbt["Color"], nbt.boolean("GlowingText", false))
         for (i in 1..LINES) {
             val line = nbt["Text$i"]?.toString() ?: continue
             front.text[i - 1] = ChatComponent.of(line, translator = session.languageView)
@@ -102,10 +101,10 @@ class SignBlockEntity(session: PlaySession, position: BlockPosition, state: Bloc
                 filtered[index] = EmptyComponent
             }
             if (data == null) {
-                update(null, null)
+                update(null, false)
                 return
             }
-            update(data["color"], data["has_glowing_text"])
+            update(data["color"], data.boolean("has_glowing_text", false))
             data["messages"]?.asJsonList()?.let {
                 for ((index, line) in it.withIndex()) {
                     if (index >= LINES) break
@@ -122,10 +121,10 @@ class SignBlockEntity(session: PlaySession, position: BlockPosition, state: Bloc
             }
         }
 
-        fun update(color: Any?, glowing: Any?) {
+        fun update(color: Any?, glowing: Boolean) {
             this.color = color?.toString()?.lowercase()?.let { ChatColors.NAME_MAP[it] }
             this.dye = color?.toString()?.lowercase()?.let { DyeColors.NAME_MAP[it] } ?: DyeColors.BLACK
-            this.glowing = glowing?.toBoolean() ?: false
+            this.glowing = glowing
         }
     }
 

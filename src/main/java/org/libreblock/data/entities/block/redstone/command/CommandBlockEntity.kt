@@ -57,9 +57,9 @@ class CommandBlockEntity(session: PlaySession, position: BlockPosition, state: B
         val wasAuto = auto
         command = nbt.string("Command", "")
         successCount = nbt.int("SuccessCount", 0)
-        customName = nbt["CustomName"]?.let { NbtComponents.of(it, session.languageView, session.registries) }
+        customName = text(nbt["CustomName"])
         trackOutput = nbt.boolean("TrackOutput", true)
-        lastOutput = if (trackOutput) nbt["LastOutput"]?.let { NbtComponents.of(it, session.languageView, session.registries) } else null
+        lastOutput = if (trackOutput) text(nbt["LastOutput"]) else null
         updateLastExecution = nbt.boolean("UpdateLastExecution", true)
         val execution = nbt.long("LastExecution", -1)
         lastExecution = if (updateLastExecution && execution != -1L) execution else -1L
@@ -75,6 +75,8 @@ class CommandBlockEntity(session: PlaySession, position: BlockPosition, state: B
             }
         }
     }
+
+    private fun text(value: Any?): ChatComponent? = value?.let { runCatching { NbtComponents.of(it, session.languageView, session.registries) }.getOrNull() }
 
     companion object : BlockEntityFactory<CommandBlockEntity> {
         override val identifier = minecraft("command_block")
