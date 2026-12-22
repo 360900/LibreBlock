@@ -26,6 +26,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.local.generator.ChunkGenerator
+import org.libreblock.local.generator.flat.FlatGenerator
 import org.libreblock.local.storage.WorldStorage
 import org.libreblock.modding.event.events.TabListEntryChangeEvent
 import org.libreblock.modding.event.events.chat.ChatMessageEvent
@@ -71,6 +72,7 @@ class LocalConnection(
 
 
         session.world.dimension = DimensionProperties()
+        session.world.flat = chunks.generator is FlatGenerator
         session.player.localGamemode = Gamemodes.CREATIVE
         session.player.additional.gamemode = Gamemodes.CREATIVE
 
