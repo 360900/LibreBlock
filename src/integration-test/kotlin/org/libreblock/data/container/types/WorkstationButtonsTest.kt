@@ -42,12 +42,15 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.gui.widgets.InputType
+import org.libreblock.gui.rendering.system.base.texture.loader.file.FileTextureLoader
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.textures.TextureTestUtil
 import org.libreblock.gui.rendering.textures.TextureTestUtil.png
+import org.libreblock.gui.rendering.textures.TextureTestUtil.upload
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
@@ -55,15 +58,17 @@ import org.libreblock.protocol.packets.s2c.play.recipes.RecipesS2CP
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.play.ItemSlotDisplay
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNull
 import org.testng.annotations.Test
 import java.lang.reflect.Proxy
 
-/** The buttons of the beacon, enchanting, merchant, loom and stonecutter screens: click sound and highlight. */
+/** The buttons of the beacon, enchanting, merchant, loom and stonecutter screens: click sound and highlight, and the texture of the enchanting book. */
 @Test(groups = ["container"])
 class WorkstationButtonsTest {
     /** The left edges, relative to the image, of the quads drawn with a highlighted sprite, and the top edges. */
     private class Sink : GuiVertexConsumer {
         val highlighted = linkedSetOf<Pair<Int, Int>>()
+        val shapes = linkedSetOf<ShaderTexture>()
 
         private fun add(x: Float, y: Float, texture: ShaderTexture) {
             if ((texture as? Texture)?.sprite?.id?.path?.endsWith("_highlighted") == true) highlighted += Pair(x.toInt(), y.toInt())
@@ -71,7 +76,9 @@ class WorkstationButtonsTest {
 
         override fun ensureSize(primitives: Int) = Unit
         override fun addQuad(startX: Float, startY: Float, endX: Float, endY: Float, texture: ShaderTexture, uvStartX: Float, uvStartY: Float, uvEndX: Float, uvEndY: Float, tint: RGBAColor, options: GUIVertexOptions?) = add(startX, startY, texture)
-        override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?, glintUV: FloatArray?) = Unit
+        override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?, glintUV: FloatArray?) {
+            shapes += texture
+        }
         override fun addQuad(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, tint: RGBAColor, options: GUIVertexOptions?) = add(start.x, start.y, texture)
         override fun addQuad(start: Vec2f, end: Vec2f, tint: RGBAColor, options: GUIVertexOptions?) = Unit
         override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) = Unit
@@ -141,12 +148,15 @@ class WorkstationButtonsTest {
     }
 
     /** The image-relative origins of the buttons [screen] highlights with the mouse at ([x], [y]). */
-    private fun highlighted(gui: GUIRenderer, screen: ContainerScreen<*>, layer: String, x: Int, y: Int): Set<Pair<Int, Int>> {
+    private fun highlighted(gui: GUIRenderer, screen: ContainerScreen<*>, layer: String, x: Int, y: Int) =
+        draw(gui, screen, layer, x, y).highlighted.mapTo(linkedSetOf()) { Pair(it.first - screen.left, it.second - screen.top) }
+
+    private fun draw(gui: GUIRenderer, screen: ContainerScreen<*>, layer: String, x: Int, y: Int): Sink {
         val method = screen.javaClass.getDeclaredMethod(layer, ContainerSprites.Canvas::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType).apply { isAccessible = true }
         fun draw() = Sink().also { method.invoke(screen, ContainerSprites.Canvas(HudCanvas(gui, Vec2f.EMPTY, it, null)), screen.left + x, screen.top + y) }
         draw()
         gui.context.queue.work()
-        return draw().highlighted.mapTo(linkedSetOf()) { Pair(it.first - screen.left, it.second - screen.top) }
+        return draw()
     }
 
     private fun gui(session: PlaySession) = GuiRenderTestUtil.create(session).apply {
@@ -154,6 +164,18 @@ class WorkstationButtonsTest {
         context.profile = session.profiles.rendering
         val sprites = listOf("widget/button", "container/beacon/button", "container/enchanting_table/enchantment_slot", "container/loom/pattern", "container/stonecutter/recipe").flatMap { listOf(it, "${it}_highlighted") }
         context.textures.atlases = TextureAtlasRegistry.build(TextureTestUtil.Pack(sprites.associate { minecraft("textures/gui/sprites/$it.png") to png(8, 8, 0xFFFF0000.toInt()) }), 0, TextureFiltering.NONE, 2, 16384)
+    }
+
+    fun `the enchanting book uses the plain texture, not the blocks atlas sprite`() {
+        val session = createSession()
+        val gui = gui(session)
+        val file = minecraft("textures/entity/enchantment/enchanting_table_book.png")
+        gui.context.upload()
+        gui.context.textures.static.sprite(TextureAtlasType.BLOCKS, minecraft("entity/enchantment/enchanting_table_book"), file = file)
+        val screen = EnchantmentScreen(gui, session.open(EnchantmentMenu(session, ContainerTestUtil.menuType("enchantment"), null, 9))).apply { onOpen() }
+        val texture = draw(gui, screen, "drawBackground", 0, 0).shapes.single() as Texture
+        assertNull(texture.sprite)
+        assertEquals((texture.loader as FileTextureLoader).file, file)
     }
 
     private fun assertHighlight(gui: GUIRenderer, screen: ContainerScreen<*>, layer: String, focus: Any, focused: Pair<Int, Int>, hovered: Pair<Int, Int>) {

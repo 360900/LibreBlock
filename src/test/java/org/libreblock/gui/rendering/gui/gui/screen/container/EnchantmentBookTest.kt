@@ -112,7 +112,7 @@ class EnchantmentBookTest {
     }
 
     /** The book of the screen at [open] and [flip], every quad tagged with its index. */
-    private fun book(open: Float, flip: Float) = EnchantmentScreen.bookQuads(open, flip) { Face(-1) }.mapIndexed { index, quad -> EntityPortrait.Quad(quad.positions, quad.uv, Face(index), quad.color) }
+    private fun book(open: Float, flip: Float) = EnchantmentScreen.bookQuads(open, flip, Face(-1)).mapIndexed { index, quad -> EntityPortrait.Quad(quad.positions, quad.uv, Face(index), quad.color) }
 
     /** The face drawn last over target pixel ([px], [py]) of the book at GUI scale [SCALE], image at (0, 0). */
     private fun Recorder.top(px: Int, py: Int): Int? {

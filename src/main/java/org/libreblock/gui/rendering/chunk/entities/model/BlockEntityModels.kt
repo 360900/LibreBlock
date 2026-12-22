@@ -183,6 +183,9 @@ object BlockEntityModels {
     val POT_RIGHT = potSide("entity/decorated_pot/decorated_pot_side", Vec3f(15.0f, 16.0f, 15.0f), Vec3f(0.0f, kotlin.math.PI.toFloat() / 2, kotlin.math.PI.toFloat()))
 
     private val BOOK_RESOLUTION = Vec2i(64, 32)
+
+    /** The plain image the enchanting screen draws its book with, apart from the blocks atlas sprite of the placed books. */
+    val BOOK_TEXTURE = minecraft("textures/entity/enchantment/enchanting_table_book.png")
     val BOOK = BlockEntityModel(
         mapOf(
             "left_lid" to ModelPart(

@@ -121,6 +121,7 @@ object BlockEntityModelRegistry {
         }
 
         skeletal.register(book(), SkeletalModelBuilder.build(BlockEntityModels.BOOK))
+        loader.context.textures.static.standalone(BlockEntityModels.BOOK_TEXTURE)
         skeletal.register(conduitShell(), SkeletalModelBuilder.build(BlockEntityModels.CONDUIT_SHELL))
         skeletal.register(conduitCage(), SkeletalModelBuilder.build(BlockEntityModels.CONDUIT_CAGE))
         skeletal.register(conduitWind(false), SkeletalModelBuilder.build(BlockEntityModels.CONDUIT_WIND))

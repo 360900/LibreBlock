@@ -184,6 +184,34 @@ class MerchantMenuTest {
         assertEquals(MerchantScreen.buttonPlan(menu.offers[0], 0, 0, false).filterIsInstance<Draw.Sprite>()[1].path, "container/villager/trade_arrow")
     }
 
+    private fun replacedOffer(mode: Int): Pair<MerchantMenu, Trade> {
+        val menu = menu()
+        val old = menu.offer(2, "bread", xp = 3)
+        menu.update(listOf(old), 1, 10, true, false)
+        menu.setItem(0, menu.stack("emerald", 5))
+        val new = menu.offer(4, "apple", xp = 7)
+        menu.update(listOf(new), 1, 10, true, false)
+        assertSame(menu.active, old)
+        menu.send(2, 0, mode)
+        assertEquals(old.uses, 1)
+        assertEquals(new.uses, 0)
+        assertEquals(menu[0]!!.count, 3)
+        assertEquals(menu.experience, 13)
+        assertNull(menu[2])
+        return Pair(menu, new)
+    }
+
+    fun `a take after a merchant offers packet trades the replaced offer`() {
+        val (menu, new) = replacedOffer(Container.PICKUP)
+        assertEquals(menu.floating!!.item.identifier, minecraft("bread"))
+        menu.setItem(0, menu.stack("emerald", 4))
+        assertSame(menu.active, new)
+    }
+
+    fun `a quick move after a merchant offers packet trades the replaced offer`() {
+        assertEquals(replacedOffer(Container.QUICK_MOVE).first.count("bread"), 1)
+    }
+
     /** Project decision for statement 12 and the spec's open question: a click that is not sent also undoes the use count and the villager xp. */
     fun `a take that fails to hash is undone with its use and xp`() {
         val menu = menu()

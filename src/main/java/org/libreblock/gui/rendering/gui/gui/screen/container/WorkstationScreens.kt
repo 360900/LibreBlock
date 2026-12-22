@@ -62,7 +62,6 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.GlyphWidths
 import org.libreblock.gui.rendering.map.GuiMapDrawer
 import org.libreblock.gui.rendering.models.item.special.SpecialItemModels
-import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
@@ -526,6 +525,7 @@ class EnchantmentScreen(gui: GUIRenderer, container: EnchantmentMenu) : Containe
     private var flipTarget = 0.0f
     private var flipVelocity = 0.0f
     private var lastSlot0: ItemStack? = null
+    private val bookTexture = context.textures.static.standalone(BlockEntityModels.BOOK_TEXTURE)
 
     override fun rebuildTabOrder() {
         tabOrder.clear()
@@ -564,8 +564,7 @@ class EnchantmentScreen(gui: GUIRenderer, container: EnchantmentMenu) : Containe
         val p = bookPartial(session.world.runsNormally, session.world.environment.partial)
         val open = previousOpen + p * (bookOpen - previousOpen)
         val flip = previousFlip + p * (bookFlip - previousFlip)
-        val textures = context.textures.static
-        val quads = bookQuads(open, flip) { file -> textures[file]?.takeIf { it.state == TextureStates.LOADED } }
+        val quads = bookQuads(open, flip, bookTexture.takeIf { it.uploaded } ?: return)
         val hud = canvas.hud
         drawBookQuads(quads, open, left, top, hud.offset, hud.scale, hud.consumer, hud.options)
     }
@@ -651,13 +650,12 @@ class EnchantmentScreen(gui: GUIRenderer, container: EnchantmentMenu) : Containe
             rotateX(180.0f)
         }.unsafe
 
-        /** The book model's quads at open amount [open] and flip [flip], each with its texture from [texture], none without one. */
-        fun bookQuads(open: Float, flip: Float, texture: (ResourceLocation) -> ShaderTexture?): List<EntityPortrait.Quad> {
+        /** The book model's quads at open amount [open] and flip [flip], textured with [texture]. */
+        fun bookQuads(open: Float, flip: Float, texture: ShaderTexture): List<EntityPortrait.Quad> {
             val poses = BlockEntityRenderLogic.bookPoses(bookOpenness(open), pageFlip(flip, 0.25f), pageFlip(flip, 0.75f))
-            return CodeModelEmitter.quads(BlockEntityModels.BOOK, MMat4f().unsafe, poses).mapNotNull { quad ->
-                val shader = texture(quad.texture) ?: return@mapNotNull null
-                val uv = PackedUVArray().apply { for (vertex in 0 until 4) this[vertex] = shader.transformUV(quad.uvs[vertex * 2], quad.uvs[vertex * 2 + 1]) }
-                EntityPortrait.Quad(quad.positions, uv, shader, -1)
+            return CodeModelEmitter.quads(BlockEntityModels.BOOK, MMat4f().unsafe, poses).map { quad ->
+                val uv = PackedUVArray().apply { for (vertex in 0 until 4) this[vertex] = texture.transformUV(quad.uvs[vertex * 2], quad.uvs[vertex * 2 + 1]) }
+                EntityPortrait.Quad(quad.positions, uv, texture, -1)
             }
         }
 

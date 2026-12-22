@@ -179,6 +179,9 @@ class MerchantMenu(session: PlaySession, type: ContainerType, title: ChatCompone
     var futureXp = 0
         private set
 
+    /** The offer the last result set or removed came from, which a take trades even after a packet replaced the offers. */
+    private var taken: Trade? = null
+
     init {
         add(Payment(0, 136))
         add(Payment(1, 162))
@@ -186,6 +189,7 @@ class MerchantMenu(session: PlaySession, type: ContainerType, title: ChatCompone
             override var stack: ItemStack?
                 get() = super.stack
                 set(value) {
+                    taken = this@MerchantMenu.active
                     super.stack = value
                     derive()
                 }
@@ -247,7 +251,7 @@ class MerchantMenu(session: PlaySession, type: ContainerType, title: ChatCompone
 
     /** Statement 14, steps 2 and 3, after the whole result was removed and derived again. */
     private fun trade() {
-        val offer = active ?: return
+        val offer = taken ?: return
         val (first, second) = when {
             satisfies(offer, items[0], items[1]) -> 0 to 1
             satisfies(offer, items[1], items[0]) -> 1 to 0
