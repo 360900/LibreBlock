@@ -26,17 +26,17 @@ import org.libreblock.gui.rendering.system.base.shader.NativeShader
 import org.libreblock.gui.rendering.system.base.texture.TextureManager
 
 /** End portal and end gateway surfaces: unlit, sampled in screen space from the sky and portal textures. */
-class EndPortalShader(native: NativeShader) : Shader(native), TextureShader, ViewProjectionShader, FogShader, CameraPositionShader {
+class EndPortalShader(native: NativeShader) : Shader(native), TextureShader, ViewProjectionShader, FogShader, CameraPositionShader, EndLayerShader {
     override var textures: TextureManager by textureManager()
     override var viewProjectionMatrix: Mat4f by viewProjectionMatrix()
     override var cameraPosition: Vec3f by cameraPosition()
     override var fog: FogManager by fog()
     var matrix: Mat4f by uniform("uMatrix", Mat4f())
-    var sky by uniform("uSkyTexture", 0, NativeShader::setUInt)
-    var skyUVEnd by uniform("uSkyUVEnd", Vec2f(1.0f, 1.0f))
-    var portal by uniform("uPortalTexture", 0, NativeShader::setUInt)
-    var portalUVEnd by uniform("uPortalUVEnd", Vec2f(1.0f, 1.0f))
-    var time by uniform("uTime", 0.0f)
+    override var sky by uniform("uSkyTexture", 0, NativeShader::setUInt)
+    override var skyUVEnd by uniform("uSkyUVEnd", Vec2f(1.0f, 1.0f))
+    override var portal by uniform("uPortalTexture", 0, NativeShader::setUInt)
+    override var portalUVEnd by uniform("uPortalUVEnd", Vec2f(1.0f, 1.0f))
+    override var time by uniform("uTime", 0.0f)
     var layers by uniform("uLayers", EndCubeRenderer.PORTAL_LAYERS, NativeShader::setInt)
     var colors by uniform("uColors", EndCubeRenderer.COLORS) { native, name, value -> value.forEachIndexed { index, color -> native["$name[$index]"] = color } }
 }

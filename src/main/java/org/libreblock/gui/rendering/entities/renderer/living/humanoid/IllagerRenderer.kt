@@ -139,7 +139,7 @@ class IllagerRenderer<E : AbstractIllager>(renderer: EntitiesRenderer, entity: E
 
     override fun cullingBox(partial: Float): AABB? = culling(super.cullingBox(partial))
 
-    override val usesCullingBox get() = entity is Illusioner
+    override val usesCullingBox get() = entity is Illusioner || super.usesCullingBox
 
     /** other/gaps-14 Edge case 7: a name tag for each copy of an invisible illusioner. */
     override val copyOffsets get() = copies ?: super.copyOffsets

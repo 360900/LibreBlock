@@ -14,24 +14,33 @@
 package org.libreblock.gui.rendering.entities
 
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import java.util.concurrent.CompletableFuture
 import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.animal.Axolotl
 import org.libreblock.data.entities.entities.animal.HappyGhast
 import org.libreblock.data.entities.entities.animal.Sniffer
 import org.libreblock.data.entities.entities.animal.Pig
 import org.libreblock.data.entities.entities.animal.Wolf
 import org.libreblock.data.entities.entities.animal.horse.Horse
+import org.libreblock.data.entities.entities.animation.BinaryAnimator
 import org.libreblock.data.entities.entities.boss.wither.WitherBoss
 import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
 import org.libreblock.data.entities.entities.display.BlockDisplayEntity
 import org.libreblock.data.entities.entities.Breeze
 import org.libreblock.data.entities.entities.monster.Creeper
 import org.libreblock.data.entities.entities.monster.Enderman
+import org.libreblock.data.entities.entities.monster.SulfurCube
 import org.libreblock.data.entities.entities.monster.Warden
+import org.libreblock.data.entities.entities.monster.raid.Evoker
 import org.libreblock.data.entities.entities.monster.raid.Illusioner
+import org.libreblock.data.entities.entities.monster.raid.Pillager
+import org.libreblock.data.entities.entities.monster.raid.Vindicator
+import org.libreblock.data.entities.entities.player.properties.textures.metadata.SkinModel
 import org.libreblock.data.entities.entities.projectile.ThrownTrident
 import org.libreblock.data.entities.entities.vehicle.ChestMinecart
 import org.libreblock.data.entities.entities.vehicle.Minecart
@@ -40,6 +49,9 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModelRegistry
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
+import org.libreblock.gui.rendering.chunk.entities.renderer.skull.ProfileSkins
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.setInvisible
 import org.libreblock.gui.rendering.entities.draw.EntityDrawer
@@ -57,11 +69,21 @@ import org.libreblock.gui.rendering.entities.renderer.living.monster.BreezeRende
 import org.libreblock.gui.rendering.entities.renderer.living.monster.CreeperRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
+import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
+import org.libreblock.gui.rendering.system.base.texture.skin.ExpiringCache
+import org.libreblock.gui.rendering.system.base.texture.skin.PlayerSkin
+import org.libreblock.gui.rendering.system.dummy.texture.DummyDynamicTexture
+import org.libreblock.gui.rendering.textures.TextureTestUtil.png
+import org.libreblock.gui.rendering.textures.TextureTestUtil.prepare
+import org.libreblock.gui.rendering.textures.TextureTestUtil.upload
+import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.protocol.network.session.play.tick.TickTimerTestUtil.withResidual
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotEquals
+import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import kotlin.time.Duration
@@ -178,6 +200,54 @@ class AuditGapsTest {
         assertEquals(draws.count { it.name == skullName }, 4)
         val base = renderer.entity.defaultAABB!! + renderer.entity.physics.position
         assertEquals(renderer.cullingBox(0.0f), AABB(base.min.x - 3.0, base.min.y, base.min.z - 3.0, base.max.x + 3.0, base.max.y, base.max.z + 3.0))
+    }
+    fun `every illager with a dragon head is culled by its grown box`() {
+        val renderer = EntityRendererTestUtil.create()
+        val uses = EntityRenderer::class.java.getDeclaredMethod("getUsesCullingBox").apply { isAccessible = true }
+        for (factory in listOf(Pillager, Vindicator, Evoker, Illusioner)) {
+            val illager = renderer.create(factory).unsafeCast<EntityRenderer<Entity>>()
+            assertEquals(uses.invoke(illager), factory === Illusioner)
+            illager.entity.unsafeCast<LivingEntity>().equipment[EquipmentSlots.HEAD] = illager.entity.stack("dragon_head")
+            assertTrue(uses.invoke(illager) as Boolean, factory.identifier.toString())
+        }
+    }
+    fun `sulfur cube wears the profile skin of a player head cutout`() {
+        val renderer = EntityRendererTestUtil.create()
+        val profile = mapOf("name" to "sulfur-cube-worn-head-test-profile")
+        val default = minecraft(BlockEntityModelRegistry.playerHeadTexture(BlockEntityRenderLogic.profileSkinIndex(profile))).texture()
+        renderer.context.prepare(mapOf(), mapOf(default to png(64, 64, -1)))
+        renderer.context.textures.static.create(default)
+        renderer.context.upload()
+        val skin = DummyDynamicTexture(profile)
+        @Suppress("UNCHECKED_CAST")
+        val cache = ProfileSkins::class.java.getDeclaredField("cache").apply { isAccessible = true }.get(ProfileSkins) as ExpiringCache<Any, CompletableFuture<PlayerSkin?>?>
+        cache.getOrPut(profile) { CompletableFuture.completedFuture(PlayerSkin(skin, null, null, SkinModel.WIDE, false)) }
+        val cube = renderer.create(SulfurCube).unsafeCast<LivingModelRenderer<SulfurCube>>()
+        val stack = ItemStack(cube.entity.stack("player_head").item, components = ItemComponents(mapOf(minecraft("profile") to profile)))
+        cube.entity.equipment[EquipmentSlots.BODY] = stack
+        val name = WornHead.name(WornHead.skull(stack)!!)
+        fun head(): ModelDrawFeature.Draw {
+            cube.frame()
+            return cube.opaque.draws.single { it.name == name }
+        }
+        assertNull(head().texture)
+        skin.state = DynamicTextureState.LOADED
+        assertSame(head().texture!!.texture, skin)
+    }
+    fun `adult axolotl blends its pose by the animators`() {
+        val axolotl = EntityRendererTestUtil.create().create(Axolotl).unsafeCast<LivingModelRenderer<Axolotl>>()
+        fun leg(): Float {
+            axolotl.frame()
+            return axolotl.draws().single().poses.entries.single { it.key.endsWith("left_hind_leg") }.value.rotation!!.x
+        }
+        val rest = leg()
+        repeat(5) { axolotl.entity.playingDeadAnimator.tick(true) }
+        val half = leg()
+        repeat(6) { axolotl.entity.playingDeadAnimator.tick(true) }
+        val dead = leg()
+        assertEquals(rest, 0.0f)
+        assertEquals(half, 1.4137167f * BinaryAnimator.inOutSine(0.45f), 1.0E-6f)
+        assertEquals(dead, 1.4137167f, 1.0E-6f)
     }
     fun `renderer culling box growths`() {
         val renderer = EntityRendererTestUtil.create()

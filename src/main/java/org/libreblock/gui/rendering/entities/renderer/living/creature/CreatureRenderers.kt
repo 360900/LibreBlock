@@ -36,15 +36,12 @@ import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.rad
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
-import org.libreblock.gui.rendering.entities.renderer.living.creature.CreatureAnimation.AxolotlMode
 import org.libreblock.gui.rendering.entities.renderer.living.creature.CreatureAnimation.ParrotPose
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HeldItems
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.AgedSkin
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.PoseCache
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.VariantSkins
 import kotlin.math.sin
-
-private const val MOVING = 1.0E-5f
 
 /** Behaviors 75, 98 and 109: bat renderer with the state-driven flying and resting tables. */
 class BatRenderer(renderer: EntitiesRenderer, entity: Bat) : LivingModelRenderer<Bat>(renderer, entity) {
@@ -269,18 +266,8 @@ class AxolotlRenderer(renderer: EntitiesRenderer, entity: Axolotl) : LivingModel
         if (state.baby) {
             CreatureAnimation.babyAxolotl(pose, states, state.age, state.walkPosition, state.walkSpeed)
         } else {
-            val inWater = entity.physics.inWater
-            val onGround = entity.physics.onGround
-            val moving = state.walkSpeed > MOVING
-            val dead = entity.isPlayingDead
-            val mode = when {
-                dead -> AxolotlMode.PLAY_DEAD
-                inWater && moving -> AxolotlMode.SWIM
-                inWater -> AxolotlMode.HOVER
-                onGround && moving -> AxolotlMode.CRAWL
-                else -> AxolotlMode.LAY_STILL
-            }
-            CreatureAnimation.axolotl(pose, mode, state.headPitch, state.age)
+            val partial = state.partial
+            CreatureAnimation.axolotl(pose, entity.playingDeadAnimator.factor(partial), entity.inWaterAnimator.factor(partial), entity.onGroundAnimator.factor(partial), entity.movingAnimator.factor(partial), state.headYaw, state.headPitch, state.age)
         }
         submitBase(model.name, model.mesh, pose, base)
     }

@@ -15,7 +15,7 @@ package org.libreblock.gui.rendering.system.base.texture.shader
 
 /**
  * Layout of a shader texture id, mirrored in texture.glsl and animation.glsl:
- * texture array (bits 27 to 31), item cutout (bit 23), layer (bits 12 to 22), single mip level (bit 11), own edge wrapping (bit 10), GUI blend mode (bits 7 and 8), sampler flags (bits 5 and 6), glint mode (bits 0 to 4).
+ * texture array (bits 27 to 31), GUI end cube effect (bits 24 and 25), item cutout (bit 23), layer (bits 12 to 22), single mip level (bit 11), own edge wrapping (bit 10), GUI blend mode (bits 7 and 8), sampler flags (bits 5 and 6), glint mode (bits 0 to 4).
  */
 object ShaderTextureIds {
     const val ARRAY_SHIFT = 27
@@ -47,6 +47,10 @@ object ShaderTextureIds {
 
     /** A GUI quad that takes its colour from the tint and only its alpha from the texture */
     const val FLAT = 1 shl 9
+
+    /** A GUI quad drawn with the end portal or end gateway layers instead of its texture */
+    const val END_PORTAL = 1 shl 24
+    const val END_GATEWAY = 1 shl 25
 
     fun of(array: Int, layer: Int, flags: Int = 0): Int {
         require(array in 0 until MAX_ARRAYS) { "Texture array $array out of range" }

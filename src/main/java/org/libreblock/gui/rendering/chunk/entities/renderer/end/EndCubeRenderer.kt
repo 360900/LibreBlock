@@ -33,9 +33,9 @@ import org.libreblock.gui.rendering.chunk.entities.model.EndCubeEffect
 import org.libreblock.gui.rendering.chunk.entities.model.EndCubePass
 import org.libreblock.gui.rendering.chunk.entities.renderer.MeshBlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.beam.BeamDrawer
+import org.libreblock.gui.rendering.chunk.entities.shader.EndLayerShader
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
-import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.util.mesh.Mesh
@@ -106,20 +106,26 @@ class EndCubeRenderer(entity: BlockEntity, context: RenderContext) : MeshBlockEn
             return Vec2f(0.5f * x + 0.25f, 0.5f * y + 0.25f)
         }
 
-        /** Draws [mesh] with the end portal render type (two textures, no model light) under [matrix]. */
-        fun draw(system: BlockEntityRenderSystem, mesh: Mesh, matrix: Mat4f, gateway: Boolean, settings: RenderSettings = RenderSettings.DEFAULT) {
-            val context = system.context
-            val sky = context.textures.static[SKY]?.takeIf { it.state == TextureStates.LOADED } ?: return
-            val portal = context.textures.static[PORTAL]?.takeIf { it.state == TextureStates.LOADED } ?: return
-            context.system.set(settings)
-            val shader = system.portal
-            shader.use()
-            shader.matrix = matrix
+        /** Sets the textures and time of [shader]'s layers; false while a texture is not uploaded. */
+        fun setup(context: RenderContext, shader: EndLayerShader): Boolean {
+            val sky = context.textures.static[SKY]?.takeIf { it.uploaded } ?: return false
+            val portal = context.textures.static[PORTAL]?.takeIf { it.uploaded } ?: return false
             shader.sky = sky.shaderId
             shader.skyUVEnd = sky.renderData.transformUV(Vec2f(1.0f, 1.0f))
             shader.portal = portal.shaderId
             shader.portalUVEnd = portal.renderData.transformUV(Vec2f(1.0f, 1.0f))
             shader.time = context.session?.world?.let { WorldTime.shaderTime(it.time.age, it.environment.partial) } ?: 0.0f
+            return true
+        }
+
+        /** Draws [mesh] with the end portal render type (two textures, no model light) under [matrix]. */
+        fun draw(system: BlockEntityRenderSystem, mesh: Mesh, matrix: Mat4f, gateway: Boolean, settings: RenderSettings = RenderSettings.DEFAULT) {
+            val context = system.context
+            val shader = system.portal
+            if (!setup(context, shader)) return
+            context.system.set(settings)
+            shader.use()
+            shader.matrix = matrix
             shader.layers = if (gateway) GATEWAY_LAYERS else PORTAL_LAYERS
             mesh.draw()
         }

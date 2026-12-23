@@ -282,41 +282,27 @@ object CreatureAnimation {
         BABY_AXOLOTL_PLAY_DEAD.apply(pose, states.playDead, age)
     }
 
-    enum class AxolotlMode { PLAY_DEAD, SWIM, HOVER, CRAWL, LAY_STILL }
-
     /**
-     * Behavior 120, adult: the spec only summarizes the blends, so each mode is applied at full weight with the stated values.
+     * The adult axolotl: each motion is blended in by its factor. Swimming and hovering move only the body, as the specs give no values for the other parts.
      * Right legs mirror the left (yaw and roll negated).
      */
-    fun axolotl(pose: ModelPose, mode: AxolotlMode, headPitch: Float, age: Float) {
+    fun axolotl(pose: ModelPose, playingDead: Float, inWater: Float, onGround: Float, moving: Float, headYaw: Float, headPitch: Float, age: Float) {
+        val swim = min(moving, inWater)
+        val hover = min(1.0f - moving, inWater)
+        val crawl = min(moving, onGround)
         val body = pose["body"]
+        body.yaw = rad(headYaw)
+        body.pitch += (rad(headPitch) + 0.13f * sin(0.33f * age)) * swim + (-0.15f + 0.075f * cos(0.075f * age)) * hover - 0.15f * playingDead
+        body.y += -0.45f * cos(0.33f * age) * swim - 0.15f * sin(0.075f * age) * hover
+        body.roll += 0.35f * playingDead
+
         val leftHind = pose["left_hind_leg"]
+        leftHind.pitch += 1.0995574f * crawl + 1.4137167f * playingDead
+        leftHind.yaw += PI_F / 2.0f * crawl + 1.0995574f * playingDead
+        leftHind.roll += QUARTER_PI * playingDead
         val leftFront = pose["left_front_leg"]
-        when (mode) {
-            AxolotlMode.PLAY_DEAD -> {
-                leftHind.pitch += 1.4137167f; leftHind.yaw += 1.0995574f; leftHind.roll += QUARTER_PI
-                leftFront.pitch += QUARTER_PI; leftFront.yaw += 2.042035f
-                body.pitch += -0.15f
-                body.roll += 0.35f
-            }
-
-            AxolotlMode.SWIM -> {
-                body.pitch = rad(headPitch) + 0.13f * sin(0.33f * age)
-                body.y += -0.45f * cos(0.33f * age)
-            }
-
-            AxolotlMode.HOVER -> {
-                body.pitch = -0.15f + 0.075f * cos(0.075f * age)
-                body.y += 0.15f * sin(0.075f * age)
-            }
-
-            AxolotlMode.CRAWL -> {
-                leftHind.pitch = 1.0995574f; leftHind.yaw = PI_F / 2.0f
-                leftFront.pitch = 0.9424779f; leftFront.yaw = 1.5f
-            }
-
-            AxolotlMode.LAY_STILL -> Unit
-        }
+        leftFront.pitch += 0.9424779f * crawl + QUARTER_PI * playingDead
+        leftFront.yaw += 1.5f * crawl + 2.042035f * playingDead
         mirror(pose["right_hind_leg"], leftHind)
         mirror(pose["right_front_leg"], leftFront)
     }

@@ -120,7 +120,12 @@ object ItemStackDrawer {
     fun gui(context: RenderContext, state: ItemRenderState, stack: ItemStack, offset: Vec2f, size: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val lights = ItemLighting.lights(state.guiLight)
         val quads = ArrayList<Quad>()
-        collect(context, state, stack, false) { positions, uv, texture, tint, _, glint, own, _, glintUV, _ ->
+        collect(context, state, stack, false, endCube = { model, matrix ->
+            model.emit(context.textures.static, matrix, Collector { positions, uv, texture, _ ->
+                quads += Quad(positions.copyOf(), PackedUVArray(uv.raw.copyOf()), GuiBlend.EndCube(texture, model.effect), -1, 0, null, false, true)
+            })
+            true
+        }) { positions, uv, texture, tint, _, glint, own, _, glintUV, _ ->
             val normal = normal(positions, own)
             // The GUI projection looks toward decreasing Z; the baked item pipelines cull back faces.
             if (!own && normal.z <= 0.0f) return@collect

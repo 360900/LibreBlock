@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
@@ -29,6 +30,7 @@ import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
+import org.libreblock.gui.rendering.gui.GUIShader
 import org.libreblock.gui.rendering.gui.mesh.DummyGuiVertexConsumer
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
@@ -38,6 +40,7 @@ import org.libreblock.gui.rendering.models.item.ItemRenderState
 import org.libreblock.gui.rendering.models.item.ItemStackDrawer
 import org.libreblock.gui.rendering.system.base.RenderingCapabilities
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
@@ -143,7 +146,9 @@ class EndCubeItemRenderTest {
                 val consumer = object : GuiVertexConsumer by DummyGuiVertexConsumer() {
                     override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?, glintUV: FloatArray?) {
                         quads++
-                        assertEquals(texture.shaderId, portal.shaderId)
+                        assertEquals(texture.shaderId, portal.shaderId or if (effect.gateway) ShaderTextureIds.END_GATEWAY else ShaderTextureIds.END_PORTAL)
+                        assertEquals(ShaderTextureIds.handle(texture.shaderId), ShaderTextureIds.handle(portal.shaderId))
+                        assertEquals(tint, ChatColors.WHITE)
                         for (vertex in 0 until 4) {
                             assertTrue(positions[vertex * 2] in 0.0f..16.0f)
                             assertTrue(positions[vertex * 2 + 1] in 0.0f..16.0f)
@@ -156,6 +161,27 @@ class EndCubeItemRenderTest {
         } finally {
             BlockEntityRenderSystem.unload(context)
         }
+    }
+
+    fun `gui shader holds the end cube textures`() {
+        val context = renderContext()
+        val shader = context.system.shader.create(libreblock("gui")) { GUIShader(it) }.apply { load() }
+        assertTrue(EndCubeRenderer.setup(context, shader))
+        val native = shader.native as DummyNativeShader
+        assertEquals(native.uints["uSkyTexture"], context.textures.static[EndCubeRenderer.SKY]!!.shaderId)
+        assertEquals(native.uints["uPortalTexture"], context.textures.static[EndCubeRenderer.PORTAL]!!.shaderId)
+    }
+
+    fun `end cube textures wait for their upload`() {
+        val context = EntityRendererTestUtil.createContext()
+        context.prepare(mapOf(), mapOf(EndCubeRenderer.SKY to png(16, 16, red), EndCubeRenderer.PORTAL to png(16, 16, blue)))
+        EndCubeRenderer.register(context)
+        context.textures.static.load(null)
+        context::thread.forceSet(Thread.currentThread())
+        val shader = context.system.shader.create(libreblock("gui")) { GUIShader(it) }.apply { load() }
+        assertFalse(EndCubeRenderer.setup(context, shader))
+        context.textures.static.upload(null)
+        assertTrue(EndCubeRenderer.setup(context, shader))
     }
 
     private class OutlineCapture : BlockVertexConsumer {

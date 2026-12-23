@@ -15,33 +15,14 @@
 
 out lowp vec4 foutColor;
 
-uniform uint uSkyTexture;
-uniform vec2 uSkyUVEnd;
-uniform uint uPortalTexture;
-uniform vec2 uPortalUVEnd;
-uniform float uTime;
 uniform int uLayers;
-uniform vec3 uColors[16];
 
 in vec4 finScreen;
 
-#include "libreblock:texture"
+#include "libreblock:end_portal"
 #include "libreblock:fog"
 
-vec4 sampleTexture(uint texture, vec2 uvEnd, vec2 uv) {
-    return getTexture(texture >> 27u, vec3(fract(uv) * uvEnd, texture_layer(texture)), 0u);
-}
-
 void main() {
-    vec2 screen = finScreen.xy / finScreen.w;
-    vec3 color = sampleTexture(uSkyTexture, uSkyUVEnd, screen).rgb * uColors[0];
-    for (int layer = 1; layer <= uLayers; layer++) {
-        float angle = radians(float((layer * layer * 4321 + layer * 9) * 2 % 360));
-        float scale = (4.5f - float(layer) / 4.0f) * 2.0f;
-        vec2 uv = scale * vec2(screen.x * cos(angle) - screen.y * sin(angle), screen.x * sin(angle) + screen.y * cos(angle));
-        uv += vec2(17.0f / float(layer), (2.0f + float(layer) / 1.5f) * (uTime * 1.5f));
-        color += sampleTexture(uPortalTexture, uPortalUVEnd, 0.5f * uv + 0.25f).rgb * uColors[layer - 1];
-    }
-    foutColor = vec4(color, 1.0f);
+    foutColor = vec4(end_portal(finScreen.xy / finScreen.w, uLayers), 1.0f);
     fog_set();
 }

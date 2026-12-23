@@ -25,6 +25,7 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.tutorial.Tutorial
 import org.libreblock.data.world.environment.MusicTrack
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
 import org.libreblock.gui.rendering.events.input.FileDropEvent
 import org.libreblock.gui.rendering.events.input.PreeditInputEvent
 import org.libreblock.gui.rendering.framebuffer.IntegratedFramebuffer
@@ -251,6 +252,7 @@ class GUIRenderer(
         shader.use()
         // glyph pages added to a new array since the last frame
         shader.fontArrays = context.textures.font.units
+        EndCubeRenderer.setup(context, shader)
     }
 
     override fun onMouseMove(position: Vec2f): Boolean {

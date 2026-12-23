@@ -335,9 +335,37 @@ class CreatureTest {
         assertEquals(1, hind.children["right_hind_leg_plane"]!!.cubes.size)
 
         val pose = ModelPose(adult)
-        CreatureAnimation.axolotl(pose, CreatureAnimation.AxolotlMode.PLAY_DEAD, 0.0f, 0.0f)
+        CreatureAnimation.axolotl(pose, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f)
         assertEquals(1.4137167f, pose["right_hind_leg"].pitch, 1e-6f)
         assertEquals(-1.0995574f, pose["right_hind_leg"].yaw, 1e-6f)
+        assertEquals(-0.15f, pose["body"].pitch, 1e-6f)
         assertEquals(0.35f, pose["body"].roll, 1e-6f)
+    }
+
+    @Test
+    fun axolotlBlends() {
+        fun pose(playingDead: Float = 0.0f, inWater: Float = 0.0f, onGround: Float = 0.0f, moving: Float = 0.0f, headYaw: Float = 0.0f, headPitch: Float = 0.0f, age: Float = 0.0f) =
+            ModelPose(CreatureMeshes.axolotl()).also { CreatureAnimation.axolotl(it, playingDead, inWater, onGround, moving, headYaw, headPitch, age) }
+
+        val swim = pose(inWater = 1.0f, moving = 1.0f)["body"]
+        assertEquals(19.05f, swim.y, 1e-5f)
+        assertEquals(0.0f, swim.pitch, 1e-6f)
+        val hover = pose(inWater = 1.0f)["body"]
+        assertEquals(19.5f, hover.y, 1e-5f)
+        assertEquals(-0.075f, hover.pitch, 1e-6f)
+        val up = pose(inWater = 1.0f, age = pi / 0.15f)["body"]
+        assertEquals(19.35f, up.y, 1e-5f)
+        assertEquals(-0.15f, up.pitch, 1e-5f)
+
+        val mixed = pose(inWater = 0.75f, moving = 0.5f, headPitch = 30.0f)["body"]
+        assertEquals(30.0f * deg * 0.5f - 0.075f * 0.5f, mixed.pitch, 1e-6f)
+        assertEquals(19.5f - 0.45f * 0.5f, mixed.y, 1e-5f)
+
+        val crawl = pose(onGround = 1.0f, moving = 0.5f, headYaw = 1.0f)
+        assertEquals(1.0995574f * 0.5f, crawl["left_hind_leg"].pitch, 1e-6f)
+        assertEquals(-1.5f * 0.5f, crawl["right_front_leg"].yaw, 1e-6f)
+        assertEquals(0.0f, crawl["body"].pitch, 1e-6f)
+        assertEquals(deg, crawl["body"].yaw, 1e-6f)
+        assertEquals(1.4137167f * 0.25f, pose(playingDead = 0.25f)["left_hind_leg"].pitch, 1e-6f)
     }
 }

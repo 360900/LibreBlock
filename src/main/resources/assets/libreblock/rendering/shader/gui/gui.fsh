@@ -19,6 +19,8 @@
 out lowp vec4 foutColor;
 
 flat in uint finFlat;
+flat in uint finEndCube;
+in vec2 finScreen;
 
 uniform uint uFontArrays;
 
@@ -27,8 +29,13 @@ uniform uint uFontArrays;
 #include "libreblock:alpha"
 #include "libreblock:animation"
 #include "libreblock:glint"
+#include "libreblock:end_portal"
 
 void main() {
+    if (finEndCube != 0u) {
+        foutColor = vec4(end_portal(finScreen, finEndCube == 2u ? 16 : 15), 1.0f) * finTintColor;
+        return;
+    }
     applyDefaults();
     applyTint();
     applyTexel();

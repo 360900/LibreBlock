@@ -287,7 +287,7 @@ class SulfurCubeRenderer(renderer: EntitiesRenderer, entity: SulfurCube) : Livin
             WornHead.headTransform(this, pose, WornHead.SULFUR_CUBE, false, "cube")
             WornHead.skullTransform(this, WornHead.SULFUR_CUBE.k)
         }
-        submit(WornHead.name(skull), definition, skullPose, matrix, ChatColors.WHITE.rgb(), translucent = false)
+        submit(WornHead.name(skull), definition, skullPose, matrix, ChatColors.WHITE.rgb(), translucent = false, texture = WornHead.profileSkin(renderer.context, skull))
     }
 
     companion object {

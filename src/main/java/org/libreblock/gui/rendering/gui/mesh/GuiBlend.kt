@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.gui.mesh
 
+import org.libreblock.gui.rendering.chunk.entities.model.EndCubeEffect
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.RenderSystem
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
@@ -47,6 +48,11 @@ enum class GuiBlend(
     /** [texture] as an item layer, whose texels with alpha below 0.1 are discarded. */
     class Cutout(val texture: ShaderTexture) : ShaderTexture by texture {
         override val shaderId get() = texture.shaderId or ShaderTextureIds.CUTOUT
+    }
+
+    /** [texture] replaced by the end portal or end gateway layers, whose textures the GUI shader holds. */
+    class EndCube(val texture: ShaderTexture, val effect: EndCubeEffect) : ShaderTexture by texture {
+        override val shaderId get() = texture.shaderId or if (effect.gateway) ShaderTextureIds.END_GATEWAY else ShaderTextureIds.END_PORTAL
     }
 
     private class Texture(val texture: ShaderTexture, val blend: GuiBlend) : ShaderTexture by texture {

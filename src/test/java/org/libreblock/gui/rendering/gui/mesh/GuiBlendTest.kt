@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.entities.model.EndCubeEffect
 import org.libreblock.gui.rendering.glint.GlintTexture.Companion.glint
 import org.libreblock.gui.rendering.gui.elements.primitive.SelectionHighlight
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
@@ -167,5 +168,20 @@ class GuiBlendTest {
         val texel = source("animation.glsl").substringAfter("void applyTexel() {").substringBefore("\n}\n")
         val discard = texel.indexOf("if ((finTextureArray & TEXTURE_CUTOUT) != 0u && texel.a < 0.1f) discard;")
         assertTrue(discard in 0 until texel.indexOf("foutColor *= texel;"), texel)
+    }
+
+    @Test
+    fun `end cube effects keep the texture and reach the gui shader`() {
+        val id = ShaderTextureIds.of(ShaderTextureIds.MAX_ARRAYS - 1, ShaderTextureIds.MAX_LAYERS - 1, ShaderTextureIds.HANDLE_MASK)
+        fun source(name: String) = GuiBlendTest::class.java.getResourceAsStream("/assets/libreblock/rendering/shader/gui/$name")!!.use { it.readAllBytes().decodeToString() }
+        assertTrue("finEndCube = (texture >> 24u) & 3u;" in source("gui.vsh"))
+        assertTrue("finEndCube == 2u ? 16 : 15" in source("gui.fsh"))
+        for ((effect, value) in listOf(EndCubeEffect.PORTAL to 1, EndCubeEffect.GATEWAY to 2)) {
+            val cube = GuiBlend.EndCube(Plain(id), effect).shaderId
+            assertEquals(value, (cube ushr 24) and 3)
+            assertEquals(ShaderTextureIds.handle(id), ShaderTextureIds.handle(cube))
+            assertEquals(ShaderTextureIds.layer(id), ShaderTextureIds.layer(cube))
+            assertTrue(Float.fromBits(cube).isFinite())
+        }
     }
 }

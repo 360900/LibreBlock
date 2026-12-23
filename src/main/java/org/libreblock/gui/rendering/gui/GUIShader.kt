@@ -13,6 +13,9 @@
 
 package org.libreblock.gui.rendering.gui
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
+import org.libreblock.gui.rendering.chunk.entities.shader.EndLayerShader
 import org.libreblock.gui.rendering.glint.GlintShader
 import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.shader.types.TextureShader
@@ -21,8 +24,14 @@ import org.libreblock.gui.rendering.system.base.texture.TextureManager
 
 class GUIShader(
     native: NativeShader,
-) : Shader(native), TextureShader, GlintShader {
+) : Shader(native), TextureShader, GlintShader, EndLayerShader {
     override var textures: TextureManager by textureManager()
     /** The texture units of the glyph pages, as a mask of their bits */
     var fontArrays by uniform("uFontArrays", 0, NativeShader::setUInt)
+    override var sky by uniform("uSkyTexture", 0, NativeShader::setUInt)
+    override var skyUVEnd by uniform("uSkyUVEnd", Vec2f(1.0f, 1.0f))
+    override var portal by uniform("uPortalTexture", 0, NativeShader::setUInt)
+    override var portalUVEnd by uniform("uPortalUVEnd", Vec2f(1.0f, 1.0f))
+    override var time by uniform("uTime", 0.0f)
+    var colors by uniform("uColors", EndCubeRenderer.COLORS) { native, name, value -> value.forEachIndexed { index, color -> native["$name[$index]"] = color } }
 }

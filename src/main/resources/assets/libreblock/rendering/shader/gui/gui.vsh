@@ -22,6 +22,9 @@ layout (location = 3) in float vinTintColor;
 
 // flat colour bit of the texture id (see ShaderTextureIds): the quad takes its colour from the tint and only its alpha from the texture
 flat out uint finFlat;
+// end cube effect of the texture id (see ShaderTextureIds): 1 end portal, 2 end gateway
+flat out uint finEndCube;
+out vec2 finScreen;
 
 
 #include "libreblock:vsh"
@@ -43,5 +46,7 @@ void main() {
 
     setTexture(vinUV, vinTexture);
     finFlat = texture & 512u;
+    finEndCube = (texture >> 24u) & 3u;
+    finScreen = 0.5f * vinPosition + 0.5f;
     glint_set(texture, vinUV, specialUV);
 }
