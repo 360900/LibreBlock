@@ -65,7 +65,7 @@ class LeashFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer) 
         private set
     var placements: List<List<Pair<Vec3f, Vec3f>>> = emptyList()
         private set
-    override fun collect(drawer: EntityDrawer) {
+    override fun compute() {
         ropes = emptyList()
         lights = emptyList()
         placements = emptyList()
@@ -99,6 +99,9 @@ class LeashFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer) 
             }
         }
         mesh = if (builder._data == null) null else builder.bake()
+    }
+
+    override fun collect(drawer: EntityDrawer) {
         if (mesh != null) super.collect(drawer)
     }
 

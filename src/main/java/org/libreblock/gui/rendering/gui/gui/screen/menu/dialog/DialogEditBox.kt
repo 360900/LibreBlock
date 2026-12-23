@@ -12,6 +12,7 @@
  */
 package org.libreblock.gui.rendering.gui.gui.screen.menu.dialog
 
+import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreenSpec
 import org.libreblock.gui.rendering.gui.widgets.Composition
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
@@ -315,6 +316,22 @@ class DialogEditBox(
             }, guiRenderer.isKeyDown(ModifierKeys.SHIFT))
             forceApply()
             return true
+        }
+
+        /** Multi-line boxes move by UTF-16 unit and by whitespace-separated word. */
+        override fun word(right: Boolean, word: Boolean): Int {
+            if (!multiline) return super.word(right, word)
+            if (!word) return if (right) _pointer + 1 else _pointer - 1
+            val from = minOf(_pointer, value.length - 1)
+            return if (right) EditScreenSpec.wordBoundaryRight(value, from) else EditScreenSpec.wordBoundaryLeft(value, from)
+        }
+
+        override fun selectWord(index: Int) {
+            if (!multiline) return super.selectWord(index)
+            val start = value.substring(0, index).indexOfLast(Character::isWhitespace) + 1
+            val end = (start until value.length).firstOrNull { Character.isWhitespace(value[it]) } ?: value.length
+            moveTo(start, false)
+            moveTo(end, true)
         }
 
         private fun lineTarget(delta: Int) = indexAt(cursorOffset + Vec2f(MultiLineEditModel.LINE_BIAS.toFloat(), delta * textElement.properties.lineHeight))

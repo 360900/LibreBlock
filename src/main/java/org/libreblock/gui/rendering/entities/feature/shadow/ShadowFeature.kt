@@ -35,7 +35,7 @@ class ShadowFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
     override val layer get() = EntityLayer.Shadow
 
     /** Computed after the renderer's own update, so render offsets of this frame apply (B10, B12). */
-    override fun collect(drawer: EntityDrawer) {
+    override fun compute() {
         if (!GameOptionsManager.options.entityShadows.value || renderer.isInvisible) {
             mesh = null
             return
@@ -91,7 +91,10 @@ class ShadowFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
             this.mesh = mesh.bake()
             this.vertices = vertices
         }
-        super.collect(drawer)
+    }
+
+    override fun collect(drawer: EntityDrawer) {
+        if (mesh != null) super.collect(drawer)
     }
 
     /** The vertices of [mesh]; a frame computing the same ones keeps it instead of uploading a copy */

@@ -140,7 +140,6 @@ class EntityShadowWorldTest {
         renderer.collect(drawer)
         drawer.prepare()
         assertEquals(drawer.size, 1)
-        assertTrue(renderer.leash.ropes.isEmpty())
 
         drawer.clear()
         session[1, 64, 1] = session.state("barrier")
@@ -161,6 +160,23 @@ class EntityShadowWorldTest {
         assertEquals(renderer.shadowRadius, 0.5f)
     }
 
+    fun `the update computes shadow and ropes before the collection`() {
+        val session = createSession(2, light = true)
+        session[0, 63, 0] = session.state("stone")
+        val entities = EntityRendererTestUtil.create(session)
+        (entities.context.camera.view.view as FirstPersonView).eyePosition = Vec3d(0.5, 64.0, 4.5)
+        val renderer = entities.create(Pig)
+        renderer.entity.forceTeleport(Vec3d(0.5, 64.0, 0.5))
+        renderer.entity.renderInfo.reset()
+        renderer.entity.attachment.attached = entities.create(Pig).entity
+        renderer.updateVisibility(EntityVisibilityLevels.VISIBLE)
+        renderer.update(kotlin.time.TimeSource.Monotonic.markNow())
+        assertEquals(renderer.leash.ropes.size, 1)
+        session[0, 63, 0] = null
+        val drawer = EntityDrawer(entities).also { renderer.shadow.collect(it) }.apply { prepare() }
+        assertEquals(drawer.size, 1)
+    }
+
     fun `spawner mob shadow uses the display entity's own position for extraction`() {
         val session = createSession(2, light = true)
         session[0, 63, 0] = session.state("stone")
@@ -176,11 +192,13 @@ class EntityShadowWorldTest {
         }
         val drawer = EntityDrawer(entities)
         view.eyePosition = Vec3d(0.5, 64.0, 4.5)
+        renderer.shadow.compute()
         renderer.shadow.collect(drawer)
         drawer.prepare()
         assertEquals(drawer.size, 1)
         drawer.clear()
         view.eyePosition = anchor
+        renderer.shadow.compute()
         renderer.shadow.collect(drawer)
         drawer.prepare()
         assertEquals(drawer.size, 0)

@@ -165,11 +165,14 @@ open class BillboardTextFeature(
         drawer += copies[copy].faded
     }
 
+    override fun compute() {
+        below?.takeIf { it.isVisible() }?.prepare()
+        prepare()
+    }
+
     /** Per copy, the score line then the name. */
     override fun collect(drawer: EntityDrawer) {
         val below = below?.takeIf { it.isVisible() }
-        below?.prepare()
-        prepare()
         for (i in 0 until maxOf(below?.matrices?.size ?: 0, matrices.size)) {
             below?.submit(drawer, i)
             submit(drawer, i)

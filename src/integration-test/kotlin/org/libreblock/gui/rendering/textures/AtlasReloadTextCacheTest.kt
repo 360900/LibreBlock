@@ -181,6 +181,7 @@ class AtlasReloadTextCacheTest {
         system.onDraw = { drawn += it as DummyVertexBuffer }
         fun frame(): DummyVertexBuffer {
             drawn.clear()
+            feature.compute()
             feature.collect(EntityDrawer(entities))
             feature.faded.prepare()
             feature.faded.draw()
@@ -188,6 +189,7 @@ class AtlasReloadTextCacheTest {
         }
         try {
             feature.updateVisibility(EntityVisibilityLevels.VISIBLE)
+            feature.compute()
             feature.collect(EntityDrawer(entities))
             context.queue.work()
             val first = frame()

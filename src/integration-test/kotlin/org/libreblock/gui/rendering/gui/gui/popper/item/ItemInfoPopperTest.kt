@@ -21,6 +21,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerSprites
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
@@ -35,9 +36,8 @@ import org.testng.annotations.Test
 @Test(groups = ["gui"])
 class ItemInfoPopperTest {
 
-    private fun text(popper: ItemInfoPopper): String = listOf("titleElement", "bodyElement").joinToString("\n") { name ->
-        (ItemInfoPopper::class.java.getDeclaredField(name).apply { isAccessible = true }.get(popper) as TextElement).chatComponent.message
-    }
+    private fun text(popper: ItemInfoPopper): String = (ItemInfoPopper::class.java.getDeclaredField("rows").apply { isAccessible = true }.get(popper) as List<*>)
+        .joinToString("\n") { ((it as Pair<*, *>).first as TextElement).chatComponent.message }
 
     fun `a feature-disabled item shows the disabled line`() {
         val session = createSession()
@@ -61,6 +61,23 @@ class ItemInfoPopperTest {
         val recording = RecordingGuiConsumer()
         two.forceRender(Vec2f.EMPTY, recording, null)
         assertEquals(recording.chars.map { it.start.y }.distinct().sorted(), listOf(0.0f, 1.0f, 12.0f, 13.0f))
+    }
+
+    fun `a line feed is a glyph of an unwrapped line and ends a wrapped one`() {
+        val session = createSession()
+        val gui = GuiRenderTestUtil.create(session)
+        gui.context.font = GuiRenderTestUtil.font()
+        val lines = listOf(TextComponent("a\nb"), TextComponent("c"))
+        fun drawn(wrap: Boolean, size: Vec2f): List<Vec2f> {
+            val popper = ItemInfoPopper(gui, Vec2f.EMPTY, ItemStack(session.registries.item[minecraft("stone")]!!), lines, wrap = wrap)
+            assertEquals(popper.size, size)
+            return RecordingGuiConsumer().also { popper.forceRender(Vec2f.EMPTY, it, null) }.chars.map { it.start }
+        }
+        assertEquals(drawn(false, Vec2f(15.0f, 20.0f)), listOf(Vec2f(0.0f, 0.0f), Vec2f(5.0f, 0.0f), Vec2f(10.0f, 0.0f), Vec2f(0.0f, 12.0f)))
+        assertEquals(drawn(true, Vec2f(5.0f, 30.0f)), listOf(Vec2f(0.0f, 0.0f), Vec2f(0.0f, 10.0f), Vec2f(0.0f, 22.0f)))
+        val container = RecordingGuiConsumer()
+        ContainerTooltips.drawLines(ContainerSprites.Canvas(HudCanvas(gui, Vec2f.EMPTY, container, null)), lines, 0, 20)
+        assertEquals(container.chars.map { it.start.x }, listOf(12.0f, 17.0f, 22.0f, 12.0f))
     }
 
     private fun bundle(session: org.libreblock.protocol.network.session.play.PlaySession, contents: List<ItemStack>) =

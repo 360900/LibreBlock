@@ -18,7 +18,6 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.input.camera.MovementInputActions
 import org.libreblock.input.camera.PlayerMovementInput
 import kotlin.time.Duration
 
@@ -38,7 +37,7 @@ interface CameraView {
     val front: Vec3f
 
 
-    fun onInput(input: PlayerMovementInput, actions: MovementInputActions, delta: Duration) = Unit
+    fun onInput(input: PlayerMovementInput, delta: Duration) = Unit
     fun onMouse(delta: Vec2f) = Unit
     fun onScroll(scroll: Double) = Unit
 

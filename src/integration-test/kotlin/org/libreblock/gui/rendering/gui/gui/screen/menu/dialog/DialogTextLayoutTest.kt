@@ -50,18 +50,22 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
 import org.libreblock.gui.rendering.gui.widgets.ScrollArea
+import org.libreblock.gui.rendering.input.key.manager.InputManager
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.libreblock.protocol.packets.c2s.play.chat.CustomClickActionC2SP
+import org.libreblock.util.system.SystemAPI
+import org.libreblock.util.system.SystemUtil
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.io.File
 
 /** Dialog checkbox labels and dialog geometry: placement, root style of the ellipsis, reflow after a font change, text hover under a still pointer. */
 @Test(groups = ["gui"])
@@ -448,5 +452,94 @@ class DialogTextLayoutTest {
         assertEquals(title.size, Vec2f(149 * 4, 9))
         assertEquals(positions(screen)[title], Vec2f(0, 13))
         assertEquals(positions(screen)[field(screen, DialogScreen::class.java, "warning")], Vec2f(427 - 40, 5))
+    }
+
+    /** A focused multi-line box with 60 units of text width and glyphs 6 wide. */
+    private fun multiLine(value: String, limit: Int = 100) = DialogEditBox(renderer(font = FixedFont(6.0f)), 68, 100, limit, value, true, null, TextComponent(""), TextComponent("")) { TextComponent("") }.apply { focused = true }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun DialogEditBox.holding(vararg held: KeyCodes, action: () -> Unit): Int {
+        val pressed = field(input(this).guiRenderer.context.input, InputManager::class.java, "pressed") as MutableSet<KeyCodes>
+        pressed += held
+        action()
+        pressed -= held.toSet()
+        return input(this)._pointer
+    }
+
+    private fun DialogEditBox.press(key: KeyCodes, vararg held: KeyCodes) = holding(*held) { onKey(key, KeyChangeTypes.PRESS) }
+
+    private fun DialogEditBox.click(x: Float, vararg held: KeyCodes) = holding(*held) { onMouseAction(Vec2f(x, 5.0f), MouseButtons.LEFT, MouseActions.PRESS, 1) }
+
+    private fun selected(box: DialogEditBox) = (field(input(box), TextInputElement::class.java, "textElement") as MarkTextElement).markedText
+
+    fun `multi-line keys move by wrapped line and keep the pixel column`() {
+        val box = multiLine("hello world again")
+        val keys = listOf(KeyCodes.KEY_UP to 11, KeyCodes.KEY_UP to 5, KeyCodes.KEY_DOWN to 11, KeyCodes.KEY_HOME to 6, KeyCodes.KEY_END to 11, KeyCodes.KEY_PAGE_DOWN to 17, KeyCodes.KEY_PAGE_UP to 0)
+        for ((key, cursor) in keys) assertEquals(box.press(key), cursor, "$key")
+    }
+
+    fun `multi-line boxes edit by unit and by whitespace separated word`() {
+        val box = multiLine("hello world again")
+        assertEquals(box.press(KeyCodes.KEY_BACKSPACE, KeyCodes.KEY_LEFT_CONTROL), 12)
+        assertEquals(box.value, "hello world ")
+        val lines = multiLine("foo\nbar")
+        assertEquals(lines.press(KeyCodes.KEY_LEFT, KeyCodes.KEY_LEFT_CONTROL), 4)
+        lines.onMouseAction(Vec2f(5.0f, 14.0f), MouseButtons.LEFT, MouseActions.PRESS, 2)
+        lines.onCharPress('x'.code)
+        assertEquals(lines.value, "foo\nx")
+        assertEquals(multiLine("a\uD83D\uDE00").press(KeyCodes.KEY_LEFT), 2)
+    }
+
+    fun `control with down keeps the cursor and with home jumps to the start`() {
+        val box = multiLine("hello world again")
+        assertEquals(box.press(KeyCodes.KEY_UP), 11)
+        assertEquals(box.press(KeyCodes.KEY_DOWN, KeyCodes.KEY_LEFT_CONTROL), 11)
+        assertEquals(box.press(KeyCodes.KEY_HOME, KeyCodes.KEY_LEFT_CONTROL), 0)
+    }
+
+    fun `typing over a selection at the character limit only removes it`() {
+        val box = multiLine("abcdefghij", limit = 10)
+        assertEquals(box.click(4.0f + 12), 2)
+        assertEquals(box.click(4.0f + 24, KeyCodes.KEY_LEFT_SHIFT), 4)
+        assertEquals(selected(box), "cd")
+        box.onCharPress('X'.code)
+        assertEquals(box.value, "abefghij")
+        assertEquals(input(box)._pointer, 2)
+        box.onCharPress('X'.code)
+        assertEquals(box.value, "abXefghij")
+    }
+
+    fun `multi-line boxes select all, copy, paste filtered text and delete a selected line feed`() {
+        val previous = SystemUtil.api
+        var clipboard = ""
+        SystemUtil.api = object : SystemAPI {
+            override fun openURL(url: String) = Unit
+            override fun openFile(file: File) = Unit
+            override fun getClipboard() = clipboard
+            override fun setClipboard(data: String) {
+                clipboard = data
+            }
+        }
+        try {
+            val box = multiLine("ab\nc")
+            assertEquals(box.press(KeyCodes.KEY_LEFT), 3)
+            assertEquals(box.press(KeyCodes.KEY_A, KeyCodes.KEY_LEFT_CONTROL), 4)
+            assertEquals(selected(box), "ab\nc")
+            box.press(KeyCodes.KEY_C, KeyCodes.KEY_LEFT_CONTROL)
+            assertEquals(clipboard, "ab\nc")
+            assertEquals(box.value, "ab\nc")
+
+            clipboard = "x\ny\u00A7\u0007"
+            assertEquals(box.press(KeyCodes.KEY_V, KeyCodes.KEY_LEFT_CONTROL), 3)
+            assertEquals(box.value, "x\ny")
+
+            assertEquals(box.press(KeyCodes.KEY_LEFT), 2)
+            assertEquals(box.press(KeyCodes.KEY_LEFT, KeyCodes.KEY_LEFT_SHIFT), 1)
+            assertEquals(selected(box), "\n")
+            assertEquals(box.press(KeyCodes.KEY_DELETE), 1)
+            assertEquals(box.value, "xy")
+        } finally {
+            SystemUtil.api = previous
+        }
     }
 }

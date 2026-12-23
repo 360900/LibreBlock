@@ -42,6 +42,8 @@ class EntityScoreFeature(renderer: EntityRenderer<*>) : BillboardTextFeature(ren
         renderer.name.offset = if (this.text != null) NAME_OFFSET else DEFAULT_OFFSET
     }
 
+    override fun compute() = Unit
+
     /** Submitted by the name, right before it (other/gaps-14 statement 10). */
     override fun collect(drawer: EntityDrawer) = Unit
 

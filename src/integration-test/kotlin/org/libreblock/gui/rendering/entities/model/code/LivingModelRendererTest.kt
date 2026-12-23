@@ -257,6 +257,7 @@ class LivingModelRendererTest {
         assertTrue(source.isInvisible)
         assertFalse(item.isInvisible)
         val drawer = EntityDrawer(renderer)
+        copy.shadow.compute()
         copy.shadow.collect(drawer)
         drawer.prepare()
         assertEquals(drawer.size, 0)
@@ -277,6 +278,7 @@ class LivingModelRendererTest {
             val copy = PickupAnimations(renderer).sync(listOf(pickup), 0.0f).single()
             assertEquals(copy.isInvisible, invisibleAtPickup)
             val drawer = EntityDrawer(renderer)
+            copy.shadow.compute()
             copy.shadow.collect(drawer)
             drawer.prepare()
             assertEquals(drawer.size, if (invisibleAtPickup) 0 else 1)
@@ -303,6 +305,7 @@ class LivingModelRendererTest {
         val item = ItemEntity(session, session.registries.entityType[minecraft("item")]!!, EntityData(session), Vec3d(0.5, 64.0, 0.5), EntityRotation.EMPTY).apply { init() }
         val entityRenderer = ItemEntityRenderer(renderer, item).apply { positionOverride = Vec3d(0.5, 64.3, 0.5) }
         val drawer = org.libreblock.gui.rendering.entities.draw.EntityDrawer(renderer)
+        entityRenderer.shadow.compute()
         entityRenderer.shadow.collect(drawer)
         drawer.prepare()
         val mesh = org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature::class.java.getDeclaredField("mesh").apply { isAccessible = true }.get(entityRenderer.shadow) as org.libreblock.gui.rendering.util.mesh.Mesh

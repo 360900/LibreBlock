@@ -455,6 +455,7 @@ class WorldRendererPipelineTest {
         val zombie = entities.create(Zombie)
         val name = zombie.name
         name.text = TextComponent("A")
+        name.compute()
         name.collect(EntityDrawer(entities))
         name.solid.prepare()
         val text = entities.create(TextDisplayEntity).unsafeCast<TextDisplayRenderer>().text

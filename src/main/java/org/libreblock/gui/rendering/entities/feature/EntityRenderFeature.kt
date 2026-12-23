@@ -35,6 +35,9 @@ abstract class EntityRenderFeature(val renderer: EntityRenderer<*>) {
     open fun update(delta: Duration) = Unit
     open fun unload() = Unit
 
+    /** Computes what [collect] submits, on a worker after the renderer's own update, so render offsets of this frame apply. */
+    open fun compute() = Unit
+
     open fun isVisible() = this.visibility >= EntityVisibilityLevels.VISIBLE && enabled
 
 

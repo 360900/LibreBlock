@@ -25,7 +25,6 @@ import org.libreblock.data.entities.entities.vehicle.AbstractMinecart
 import org.libreblock.data.entities.entities.vehicle.boat.Boat
 import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.camera.view.CameraView
-import org.libreblock.input.camera.MovementInputActions
 import org.libreblock.input.camera.PlayerMovementInput
 import org.libreblock.input.controls.MouseTurn
 import kotlin.time.Duration
@@ -62,16 +61,10 @@ interface PersonView : CameraView {
         return CameraPlacement.minecart(cart.trackLerp(partial).position, position + cart.passengerAttachment(entity), position, attachment, eye)
     }
 
-    override fun onInput(input: PlayerMovementInput, actions: MovementInputActions, delta: Duration) {
+    override fun onInput(input: PlayerMovementInput, delta: Duration) {
         val player = camera.context.requireSession().player
 
         player.input = input
-
-        val inputActions = player.inputActions
-        player.inputActions = MovementInputActions(
-            toggleFly = inputActions.toggleFly || actions.toggleFly,
-            startElytraFly = inputActions.startElytraFly || actions.startElytraFly,
-        )
     }
 
     fun handleMouse(delta: Vec2f): EntityRotation? {

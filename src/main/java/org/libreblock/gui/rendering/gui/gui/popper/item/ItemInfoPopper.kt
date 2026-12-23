@@ -19,7 +19,6 @@ import org.libreblock.data.container.menu.ItemRules
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.item.behavior.ItemTooltipGenerator
-import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.world.difficulty.Difficulties
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
@@ -49,15 +48,13 @@ class ItemInfoPopper(
     val wrap: Boolean = true,
     widget: Rect? = null,
 ) : MouseTrackedPopper(guiRenderer, position, widget = widget) {
-    private val titleElement = TextElement(guiRenderer, "", background = null, parent = this, properties = LINES)
-    private val bodyElement = TextElement(guiRenderer, "", background = null, parent = this, properties = LINES)
+    private var rows: List<Pair<TextElement, Int>> = emptyList()
     private val previewItems = HashMap<ItemStack, RawItemElement>()
     private var tooltip: TooltipLayout? = null
     private var preview: ContainerTooltips.BundlePreview? = null
     private var emptyDescription: List<ChatComponent> = emptyList()
     private var session: PlaySession? = null
     private var previewY = 0
-    private var bodyY = 0
     override val tooltipSprites get() = context.sessionOrPreparing?.let { ContainerTooltips.styleSprites(it, stack) } ?: Popper.DEFAULT_SPRITES
 
     init {
@@ -67,8 +64,7 @@ class ItemInfoPopper(
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         super.forceRender(offset, consumer, options)
-        titleElement.render(offset, consumer, options)
-        if (bodyElement.size.y > 0.0f) bodyElement.render(offset + Vec2f(0.0f, bodyY.toFloat()), consumer, options)
+        for ((line, y) in rows) line.render(offset + Vec2f(0.0f, y.toFloat()), consumer, options)
         val preview = preview ?: return
         val session = session ?: return
         val canvas = ContainerSprites.Canvas(HudCanvas(guiRenderer, offset, consumer, options))
@@ -105,25 +101,11 @@ class ItemInfoPopper(
         val tooltip = TooltipLayout(titleLines.map(measure) + bodyLines.map(measure), titleLines.size, preview?.let { TooltipComponent(96, previewHeight) })
         this.tooltip = tooltip
         previewY = if (preview == null) 0 else tooltip.offsets[if (titleLines.isEmpty()) 0 else titleLines.size]
-        bodyY = if (bodyLines.isEmpty()) 0 else tooltip.offsets[titleLines.size + if (preview != null) 1 else 0]
-        titleElement.prefMaxSize = UNBOUNDED
-        titleElement._chatComponent = join(titleLines)
-        titleElement.forceSilentApply()
-        bodyElement.prefMaxSize = UNBOUNDED
-        bodyElement._chatComponent = join(bodyLines)
-        bodyElement.forceSilentApply()
+        rows = (titleLines + bodyLines).mapIndexed { index, line ->
+            Pair(HudCanvas.line(guiRenderer, line, LINES), tooltip.offsets[if (preview != null && index >= titleLines.size) index + 1 else index])
+        }
         recalculateSize()
         super.forceSilentApply()
-    }
-
-    private fun join(lines: List<ChatComponent>): ChatComponent {
-        if (lines.size <= 1) return lines.firstOrNull() ?: BaseComponent()
-        val result = BaseComponent()
-        for ((index, line) in lines.withIndex()) {
-            if (index > 0) result += "\n"
-            result += line
-        }
-        return result
     }
 
     override fun onChildChange(child: Element) {
@@ -137,6 +119,5 @@ class ItemInfoPopper(
 
     private companion object {
         val LINES = TextRenderProperties(charSpacing = CharSpacing(top = 0.0f, bottom = TooltipLayout.LINE_HEIGHT - FontProperties.CHAR_BASE_HEIGHT.toFloat()))
-        val UNBOUNDED = Vec2f(Float.MAX_VALUE, Float.MAX_VALUE)
     }
 }

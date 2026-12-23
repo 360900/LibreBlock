@@ -216,6 +216,7 @@ class EntityTeamNamesTest {
 
         fun submit(entity: EntityRenderer<*>): EntityDrawer {
             entity.updateVisibility(EntityVisibilityLevels.VISIBLE)
+            entity.name.compute()
             return EntityDrawer(render).also { entity.name.collect(it) }
         }
 
@@ -1055,6 +1056,13 @@ class EntityTeamNamesTest {
         val tags = layers[EntityLayer.Translucent]!!.filterIsInstance<BillboardTextFeature.Pass>()
         assertEquals(tags.size, 8)
         assertEquals(tags.map { owner.get(it) }, List(4) { listOf(renderer.score, renderer.name) }.flatten())
+    }
+
+    fun `the update prepares both lines before the collection`() = with(Scene()) {
+        val pig = world("pig", "Pip").also { score(it) }
+        pig.updateVisibility(EntityVisibilityLevels.VISIBLE)
+        pig.update(markNow())
+        assertEquals(listOf(pig.name, pig.score).map { it.matrices.size }, listOf(1, 1))
     }
 
     fun `at zero attachment score stays at half a block and name is raised one step`() = with(Scene()) {

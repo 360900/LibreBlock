@@ -50,7 +50,6 @@ import org.libreblock.data.registries.statistics.StatisticsCounter
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.factory.EntityModelFactory
 import org.libreblock.gui.rendering.entities.renderer.living.player.LocalPlayerRenderer
-import org.libreblock.input.camera.MovementInputActions
 import org.libreblock.input.camera.PlayerMovementInput
 import org.libreblock.physics.ItemUsing
 import org.libreblock.physics.entities.living.player.local.LocalPlayerPhysics
@@ -124,7 +123,6 @@ class LocalPlayerEntity(
     var sounds = PlayerSounds(this)
 
     var input = PlayerMovementInput()
-    var inputActions = MovementInputActions()
     var handsBusy = false
 
     override val clientControlled get() = true

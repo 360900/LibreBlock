@@ -46,6 +46,7 @@ import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.properties.LibreBlockPropertiesLoader
+import org.libreblock.util.MonotonicClock
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
@@ -168,6 +169,31 @@ class ControlsScreensTest {
         fire(context) { binds.set("key.jump", "key.keyboard.space") }
     }
 
+    fun `a mouse bound global key acts while a binding waits and a held global key is captured`() = run { context, gui ->
+        fire(context) { gui.gui.push(KeyBindsScreen(gui)) }
+        awaitFrames(context, 2)
+        val binds = screen<KeyBindsScreen>(gui)!!
+        val jump = binds.rows.filterIsInstance<KeyBindsScreen.Row.Key>().first { it.entry.id == "key.jump" }
+        val fullscreen = GameOptionsManager.options.fullscreen.value
+        try {
+            fire(context) { binds.set("key.fullscreen", "key.mouse.4") }
+            click(context, gui, binds, jump.change)
+            context.input.lastKeybindSelectionMs = MonotonicClock.millis + 10_000L
+            key(context, KeyCodes.MOUSE_BUTTON_4)
+            assertEquals(GameOptionsManager.options.fullscreen.value, !fullscreen)
+            assertSame(binds.selected, jump)
+            fire(context) { context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F2, KeyChangeTypes.REPEAT)) }
+            assertNull(binds.selected)
+            assertEquals(binds.key("key.jump"), "key.keyboard.f2")
+        } finally {
+            fire(context) {
+                binds.set("key.fullscreen", "key.keyboard.f11")
+                binds.set("key.jump", "key.keyboard.space")
+            }
+            GameOptionsManager.options.fullscreen.set(fullscreen)
+        }
+    }
+
     fun `an unbound binding is named unbound and a keyboard layout change refreshes the key names`() = run { context, gui ->
         val window = context.window as DummyWindow
         fire(context) { gui.gui.push(KeyBindsScreen(gui)) }
@@ -202,6 +228,12 @@ class ControlsScreensTest {
         fire(context) { context.events.fire(KeyInputEvent(context, KeyCodes.KEY_K, KeyChangeTypes.RELEASE)) }
         assertFalse(down)
         fire(context) { binds.set("key.jump", "key.keyboard.space") }
+    }
+
+    fun `flying and gliding have no binding besides the jump key`() = DialogFlowHarness.withPlay { context, _, _ ->
+        val bindings = context.input.bindings
+        val names = (bindings.javaClass.getDeclaredField("bindings").apply { isAccessible = true }.get(bindings) as Map<*, *>).keys
+        assertEquals(listOf("move_jump", "move_change_fly", "move_start_elytra_fly").filter { libreblock(it) in names }, listOf("move_jump"))
     }
 
     fun `the zoom key is listed, rebound and reset like the other keys`() = DialogFlowHarness.withPlay { context, gui, _ ->

@@ -25,7 +25,6 @@ import org.libreblock.gui.rendering.RenderingOptions
 import org.libreblock.gui.rendering.camera.MatrixHandler
 import org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.simple.SpyglassOverlay
 import org.libreblock.gui.rendering.system.window.CursorModes
-import org.libreblock.input.camera.MovementInputActions
 import org.libreblock.input.camera.PlayerMovementInput
 import org.libreblock.input.controls.MouseTurn
 import kotlin.time.Duration
@@ -35,8 +34,6 @@ class CameraInput(
     val matrixHandler: MatrixHandler,
 ) {
     private val controlsProfile = context.environment.profiles.controls
-
-    private var changeFly = false
 
     private val turn = MouseTurn()
     private var dx = 0.0
@@ -71,12 +68,6 @@ class CameraInput(
             SNEAK_KEYBINDING to KeyBinding(
                 KeyActions.CHANGE to setOf(KeyCodes.KEY_LEFT_SHIFT),
             ),
-            CHANGE_FLY_KEYBINDING to KeyBinding(
-                KeyActions.DOUBLE_PRESS to setOf(KeyCodes.KEY_SPACE),
-            ),
-            START_ELYTRA_FLY_KEYBINDING to KeyBinding(
-                KeyActions.PRESS to setOf(KeyCodes.KEY_SPACE),
-            ),
         )
 
 
@@ -106,15 +97,7 @@ class CameraInput(
             flyUp = FLY_UP_KEYBINDING in context.input.bindings,
         )
 
-        val changeFly = CHANGE_FLY_KEYBINDING in context.input.bindings
-        val startElytraFly = START_ELYTRA_FLY_KEYBINDING in context.input.bindings
-        val inputActions = MovementInputActions(
-            toggleFly = changeFly != this.changeFly,
-            startElytraFly = startElytraFly,
-        )
-        this.changeFly = changeFly
-
-        context.camera.view.view.onInput(input, inputActions, delta)
+        context.camera.view.view.onInput(input, delta)
     }
 
     fun move(delta: Vec2f) {
@@ -154,9 +137,6 @@ class CameraInput(
         private val SNEAK_KEYBINDING = libreblock("move_sneak")
         private val JUMP_KEYBINDING = libreblock("move_jump")
 
-        private val START_ELYTRA_FLY_KEYBINDING = libreblock("move_start_elytra_fly")
-
-        private val CHANGE_FLY_KEYBINDING = libreblock("move_change_fly")
         private val FLY_UP_KEYBINDING = libreblock("move_fly_up")
         private val FLY_DOWN_KEYBINDING = libreblock("move_fly_down")
 

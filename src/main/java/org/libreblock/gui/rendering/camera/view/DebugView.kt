@@ -21,7 +21,6 @@ import de.bixilon.kutil.math.simple.DoubleMath.clamp
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.camera.Camera
-import org.libreblock.input.camera.MovementInputActions
 import org.libreblock.input.camera.PlayerMovementInput
 import kotlin.time.Duration
 import kotlin.time.DurationUnit
@@ -37,7 +36,7 @@ class DebugView(private val camera: Camera) : CameraView {
     override var front = Vec3f.EMPTY
 
 
-    override fun onInput(input: PlayerMovementInput, actions: MovementInputActions, delta: Duration) {
+    override fun onInput(input: PlayerMovementInput, delta: Duration) {
         camera.context.requireSession().player.input = PlayerMovementInput()
         var speedMultiplier = 10
         if (input.sprint) {

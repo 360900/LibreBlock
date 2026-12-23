@@ -536,7 +536,7 @@ open class TextInputElement(
     }
 
     /** The index one code point or, with [word], one word (ui/widgets statement 51) to the left or [right] of the cursor. */
-    private fun word(right: Boolean, word: Boolean): Int {
+    protected open fun word(right: Boolean, word: Boolean): Int {
         val text = _value.toString()
         return when {
             word && right -> EditText.nextWord(text, _pointer)

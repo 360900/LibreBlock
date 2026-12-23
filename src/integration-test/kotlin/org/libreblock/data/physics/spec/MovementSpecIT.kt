@@ -21,6 +21,7 @@ import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.creative.CreativeTestUtil
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.StatusEffectInstance
@@ -45,7 +46,10 @@ import org.libreblock.data.physics.spec.MovementSpecUtil.tick
 import org.libreblock.data.physics.spec.MovementSpecUtil.velocity
 import org.libreblock.data.physics.spec.MovementSpecUtil.world
 import org.libreblock.data.registries.blocks.handler.entity.EntityCollisionHandler
+import org.libreblock.data.registries.blocks.properties.BedParts
 import org.libreblock.data.registries.blocks.properties.BlockProperties
+import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.updates.ShapeUpdates
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.effects.movement.MovementEffect
@@ -62,7 +66,6 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
-import org.libreblock.input.camera.MovementInputActions
 import org.libreblock.input.camera.PlayerMovementInput
 import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.physics.input.MovementInput
@@ -83,6 +86,8 @@ import org.libreblock.protocol.packets.c2s.play.entity.move.PositionC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.PositionRotationC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.RotationC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.vehicle.VehicleInputC2SP
+import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil
+import org.libreblock.protocol.packets.s2c.play.entity.EntityAnimationS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.move.PlayerRotationS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.move.PositionRotationS2CP
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -334,12 +339,12 @@ class MovementSpecIT {
         }
 
         player.equipment[EquipmentSlots.MAIN_HAND] = stack
-        offset(0.0f, -0.492404, 0.086824)
+        offset(0.0f, -0.4924076, 0.0868031)
         player.equipment[EquipmentSlots.OFF_HAND] = stack
         player.equipment[EquipmentSlots.MAIN_HAND] = null
-        offset(0.0f, 0.492404, 0.086824)
+        offset(0.0f, 0.4924076, 0.0868031)
         player.equipment[EquipmentSlots.MAIN_HAND] = stack
-        offset(90.0f, -0.086824, -0.492404)
+        offset(90.0f, -0.0868031, -0.4924076)
 
         assertFalse(firework.rendersAt(0.0, 1.0))
         player.isFlyingWithElytra = false
@@ -1243,7 +1248,7 @@ class MovementSpecIT {
         player.testGamemode(Gamemodes.SPECTATOR)
         session.camera.entity = session.boat(Vec3d(8.5, FLOOR, 8.5))
         val keys = PlayerMovementInput(forward = true, sprint = true)
-        FirstPersonView(context.camera).onInput(keys, MovementInputActions(), Duration.ZERO)
+        FirstPersonView(context.camera).onInput(keys, Duration.ZERO)
         session.packets()
         player.tick(1)
         assertTrue(player.isSprinting)
@@ -1253,15 +1258,87 @@ class MovementSpecIT {
 
     private val bed = LivingEntity::class.java.getDeclaredField("BED_POSITION_DATA").apply { isAccessible = true }.get(null) as EntityDataField
 
-    fun `101 entering sleep zeroes the velocity once`() {
-        val player = world().spawn(velocity = Vec3d(0.3, 0.0, 0.3))
-        player.data[bed] = BlockPosition(0, 64, 0)
+    private fun PlaySession.bed(name: String): BlockState {
+        val foot = vanilla(name).withProperties(BlockProperties.FACING to Directions.NORTH, BlockProperties.BED_PART to BedParts.FOOT, BlockProperties.BED_OCCUPIED to true)
+        world.neighborShapeUpdater = ShapeUpdates.UPDATER
+        this[0, 64, 0] = foot
+        this[0, 64, -1] = foot.withProperties(BlockProperties.BED_PART to BedParts.HEAD)
+        return foot
+    }
+
+    private fun PlaySession.wake(player: LocalPlayerEntity) {
+        world.entities.add(7, null, player)
+        PlayPacketTestUtil.read(this, "07 00", ::EntityAnimationS2CP).handle(this)
+    }
+
+    fun `a sleeping position places the player above the bed without touching its velocity`() {
+        val session = world()
+        session.bed("red_bed")
+        val player = session.spawn(velocity = Vec3d(0.3, 0.1, 0.2))
+        player.data[bed] = BlockPosition(0, 64, -1)
+        player.position(0.5, 64.6875, -0.5)
+        player.velocity(0.3, 0.1, 0.2)
+        session.bed("straw_bed")
+        player.data[bed] = BlockPosition(0, 64, -1)
+        player.position(0.5, 64.375, -0.5)
+    }
+
+    fun `a sleeper drops onto a coloured bed and bounces`() {
+        val session = world()
+        session.bed("red_bed")
+        val player = session.spawn(y = 70.0)
+        player.data[bed] = BlockPosition(0, 64, -1)
         player.tick()
-        assertEquals(player.physics().velocity.x, 0.0)
-        assertEquals(player.physics().velocity.z, 0.0)
-        player.physics().velocity.x = 0.3
+        player.position(0.5, 64.6875, -0.5)
+        player.velocity(0.0, -0.0784, 0.0)
         player.tick()
-        assertTrue(player.physics().velocity.x > 0.0)
+        player.position(0.5, 64.6091, -0.5)
+        player.velocity(0.0, -0.155232, 0.0)
+        player.tick()
+        player.position(0.5, 64.5625, -0.5)
+        player.velocity(0.0, 0.052556, 0.0)
+        assertTrue(player.isSleeping)
+    }
+
+    fun `a sleeping position without a whole bed does not place the player and ends on the first tick`() {
+        val session = world()
+        session.bed("straw_bed")
+        session[0, 64, 0] = null
+        val player = session.spawn(z = 5.5)
+        player.data[bed] = BlockPosition(0, 64, -1)
+        player.position(0.5, FLOOR, 5.5)
+        player.tick()
+        assertFalse(player.isSleeping)
+        assertEquals(player.pose, Poses.STANDING)
+    }
+
+    fun `waking on a straw bed removes the head and frees the foot`() {
+        val session = world()
+        val foot = session.bed("straw_bed")
+        val player = session.spawn(velocity = Vec3d(0.0, 0.1, 0.0))
+        player.data[bed] = BlockPosition(0, 64, -1)
+        session.wake(player)
+        assertNull(session.world[BlockPosition(0, 64, -1)])
+        assertEquals(session.world[BlockPosition(0, 64, 0)], foot.withProperties(BlockProperties.BED_OCCUPIED to false))
+    }
+
+    fun `waking on a coloured bed keeps it and leaves the place to the server`() {
+        val session = world()
+        val foot = session.bed("red_bed").withProperties(BlockProperties.BED_OCCUPIED to false)
+        val player = session.spawn(velocity = Vec3d(0.0, 0.1, 0.0), yaw = 30.0f, pitch = 20.0f)
+        player.data[bed] = BlockPosition(0, 64, -1)
+        player.pose = Poses.SLEEPING
+        player.refreshDimensions()
+        val position = player.physics.position
+        session.wake(player)
+        assertEquals(session.world[BlockPosition(0, 64, 0)], foot)
+        assertEquals(session.world[BlockPosition(0, 64, -1)], foot.withProperties(BlockProperties.BED_PART to BedParts.HEAD))
+        assertEquals(player.physics.position, position)
+        player.velocity(0.0, 0.1, 0.0)
+        assertEquals(player.physics.rotation, EntityRotation(30.0f, 20.0f))
+        assertEquals(player.pose, Poses.STANDING)
+        assertEquals(player.physics.aabb!!.let { it.max.y - it.min.y }, 1.8, 1.0E-6)
+        assertFalse(player.isSleeping)
     }
 
     fun `109 sideways input`() {
@@ -1537,32 +1614,44 @@ class MovementSpecIT {
         assertEquals(player.physics().swimHeight, 0.0)
     }
 
-    fun `126 a jump held through a cooldown continues the counter from below 0`() {
+    fun `126 the charge counter stands still during the cooldown and climbs from below zero`() {
         val session = world()
         var cooldown = 0
+        val strengths = mutableListOf<Int>()
         val camel = object : Camel(session, session.registries.entityType[minecraft("camel")]!!, EntityData(session), Vec3d(0.5, FLOOR, 0.5), EntityRotation.EMPTY) {
-            override val primaryPassenger get() = attachment.firstPassenger as? LivingEntity
+            override val isSaddled get() = true
             override val canJump get() = true
             override val jumpCooldown get() = cooldown
-            override fun onPlayerJump(strength: Int) = Unit
+            override fun onPlayerJump(strength: Int) {
+                strengths += strength
+            }
         }.apply { init() }
-        val player = session.spawn(input = PlayerMovementInput(jump = true))
+        val player = session.spawn()
         player.attachment.vehicle = camel
-        for (tick in 0 until 3) player.tickRiding()
-        assertEquals(player.physics().jumpRidingScale, 0.2f, 1.0E-6f)
-        player.input = PlayerMovementInput()
-        player.tickRiding()
-        cooldown = 5
-        player.input = PlayerMovementInput(jump = true)
-        for (tick in 0 until 12) {
-            player.tickRiding()
-            assertEquals(player.physics().jumpRidingScale, 0.0f)
-        }
-        cooldown = 0
-        for (scale in floatArrayOf(-0.8f, -0.6f, -0.4f, -0.2f, 0.0f, 0.1f, 0.2f)) {
+        fun ride(jump: Boolean, scale: Float) {
+            player.input = PlayerMovementInput(jump = jump)
             player.tickRiding()
             assertEquals(player.physics().jumpRidingScale, scale, 1.0E-6f)
         }
+        fun cooldown() {
+            cooldown = 5
+            for (tick in 0 until 12) ride(true, 0.0f)
+            cooldown = 0
+        }
+
+        for (scale in floatArrayOf(0.0f, 0.1f, 0.2f)) ride(true, scale)
+        ride(false, 0.2f)
+        cooldown()
+        for (scale in floatArrayOf(-0.8f, -0.6f, -0.4f, -0.2f, 0.0f, 0.1f, 0.2f)) ride(true, scale)
+        ride(false, 0.2f)
+        cooldown()
+        ride(true, -0.8f)
+        ride(false, -0.8f)
+        for (tick in 0 until 9) ride(false, -0.8f)
+        ride(false, 0.0f)
+
+        assertEquals(strengths, listOf(20, 20, -80))
+        assertEquals(session.packets().filterIsInstance<EntityActionC2SP>().filter { it.action == EntityActionC2SP.EntityActions.START_JUMPING_WITH_HORSE }.map { it.parameter }, strengths)
     }
 
     fun `133 the auto jump option is read only while the camera is the player`() {

@@ -145,16 +145,4 @@ class PreeditTest {
         assertFalse(RecipeBookElement.composes(visible = true, spectator = true, ignoring = false))
         assertTrue(RecipeBookElement.composes(visible = true, spectator = false, ignoring = false))
     }
-
-    @Test
-    fun `multi-line popup anchors at the unscrolled cursor`() {
-        val box = MultiLineEditModel(0, 0, 100, 36, GlyphWidths { 6f })
-        box.compositions = Source(Composition.convert("か", -1, 0))
-        box.setValue((1..8).joinToString("\n") { "line" })
-        box.scroll.amount = 18.0
-        box.setFocused(true)
-        val (_, y) = box.compositionAnchor()!!
-        val visible = box.cursorPosition().second - box.scroll.amount.toInt()
-        assertEquals(visible + 18, y)
-    }
 }

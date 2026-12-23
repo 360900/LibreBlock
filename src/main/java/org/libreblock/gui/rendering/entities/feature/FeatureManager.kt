@@ -20,11 +20,12 @@ import kotlin.time.Duration
 
 class FeatureManager(val renderer: EntityRenderer<*>) : Iterable<EntityRenderFeature> {
     private val features: ArrayList<EntityRenderFeature> = ArrayList(10)
-
+    private var visibility: EntityVisibilityLevels? = null
 
     operator fun plusAssign(feature: EntityRenderFeature) = register(feature)
     fun register(feature: EntityRenderFeature) {
         this.features += feature
+        visibility?.let(feature::updateVisibility) // registered while the entity is already drawn
     }
 
     operator fun minusAssign(feature: EntityRenderFeature) = remove(feature)
@@ -39,6 +40,8 @@ class FeatureManager(val renderer: EntityRenderer<*>) : Iterable<EntityRenderFea
         }
     }
 
+    fun compute() = features.forEach { if (it.isVisible()) it.compute() }
+
     fun unload() {
         features.forEach { it.unload() }
         features.clear()
@@ -50,7 +53,11 @@ class FeatureManager(val renderer: EntityRenderer<*>) : Iterable<EntityRenderFea
 
     @Deprecated("What, why and how?")
     fun invalidate() = features.forEach { it.invalidate() }
-    fun updateVisibility(level: EntityVisibilityLevels) = features.forEach { it.updateVisibility(level) }
+    fun updateVisibility(level: EntityVisibilityLevels) {
+        visibility = level
+        features.forEach { it.updateVisibility(level) }
+    }
+
     fun collect(drawer: EntityDrawer) {
         for (feature in features) {
             if (!feature.isVisible()) continue

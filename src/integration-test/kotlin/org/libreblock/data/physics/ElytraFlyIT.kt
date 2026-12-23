@@ -33,7 +33,6 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.items.armor.extra.ElytraItem
 import org.libreblock.data.world.WorldTestUtil.fill
 import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.input.camera.MovementInputActions
 import org.libreblock.input.camera.PlayerMovementInput
 import org.libreblock.physics.parts.elytra.ElytraPhysics
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
@@ -53,7 +52,6 @@ class ElytraFlyIT {
 
     private fun LocalPlayerEntity.startElytra() {
         input = PlayerMovementInput(jump = true)
-        inputActions = MovementInputActions(startElytraFly = true)
     }
 
     fun startFly() {

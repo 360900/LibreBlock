@@ -364,14 +364,14 @@ object ContainerTooltips {
 
         var cy = y
         for (line in titleLines) {
-            hud.text(line, x, cy)
+            hud.text(line, x, cy, wrap = false)
             cy += 10
         }
         cy = imageY(y, titleLines.size, heights.size)
         val previewY = cy
         if (preview != null) cy += previewHeight
         for (line in bodyLines) {
-            hud.text(line, x, cy)
+            hud.text(line, x, cy, wrap = false)
             cy += 10
         }
 

@@ -154,6 +154,7 @@ abstract class EntityRenderer<E : Entity>(
         val delta = if (this.update == TimeUtil.NULL) Duration.ZERO else (time - update)
         update(time, delta)
         name.extract()
+        if (portrait == null) features.compute()
         this.update = time
     }
 
