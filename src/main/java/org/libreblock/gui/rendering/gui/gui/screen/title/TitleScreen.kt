@@ -14,7 +14,6 @@
 package org.libreblock.gui.rendering.gui.gui.screen.title
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
-import de.bixilon.kutil.shutdown.ShutdownManager
 import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.AssetsProgress
 import org.libreblock.assets.IntegratedAssets
@@ -88,7 +87,7 @@ class TitleScreen(
     val language = add(IconButtonElement(guiRenderer, "icon/language", Title.SMALL_ICON, Title.SMALL_ICON, tooltip = tr("options.language.tooltip")) { guiRenderer.gui.push(LanguageSettingsMenu(guiRenderer)) }.apply { narrationTitle = { it.tr("options.language.narration") } })
     val accessibility = add(IconButtonElement(guiRenderer, "icon/accessibility", Title.SMALL_ICON, Title.SMALL_ICON, tooltip = tr("options.accessibility.tooltip")) { guiRenderer.gui.push(AccessibilityMenu(guiRenderer)) }.apply { narrationTitle = { it.tr("accessibility.onboarding.accessibility.button.narration") } })
     val options = add(TitleButtonElement(guiRenderer, tr("menu.options")) { guiRenderer.gui.push(OptionsMenu(guiRenderer)) }.apply { size = Vec2f(98, 20) })
-    val quit = add(TitleButtonElement(guiRenderer, tr("menu.quit")) { ShutdownManager.shutdown() }.apply { size = Vec2f(98, 20) })
+    val quit = add(TitleButtonElement(guiRenderer, tr("menu.quit")) { context.window.close() }.apply { size = Vec2f(98, 20) })
     val buttons = listOf(singleplayer, multiplayer, modsPacks, options, quit)
     private val icons: List<Element> = listOf(friends, language, accessibility)
     val copyright = add(Copyright())

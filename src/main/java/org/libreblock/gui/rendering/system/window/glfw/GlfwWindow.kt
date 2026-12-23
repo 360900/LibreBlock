@@ -72,6 +72,8 @@ import org.lwjgl.glfw.GLFWImage
 import org.lwjgl.glfw.GLFWVidMode
 import org.lwjgl.system.Configuration
 import org.lwjgl.system.MemoryUtil
+import javax.swing.JOptionPane
+import kotlin.math.roundToInt
 
 
 class GlfwWindow(
@@ -135,7 +137,7 @@ class GlfwWindow(
     private var windowedSize = DEFAULT_WINDOW_SIZE
     private var hasWindowedPos = false
     private var fullscreenValue = false
-    private var borderless = false
+    private var windowsBorderless = false
     private var trackedMonitor = 0L
     private var trackedMode: WindowStartup.VideoMode? = null
 
@@ -178,13 +180,9 @@ class GlfwWindow(
             if (fullscreenValue == value) {
                 return
             }
-            val monitor = currentMonitor()
-            val mode = if (monitor != MemoryUtil.NULL) glfwGetVideoMode(monitor) else null
-            if (mode == null) {
-                GameOptionsManager.options.fullscreen.set(fullscreenValue)
-                return
-            }
             if (value) {
+                val monitor = currentMonitor()
+                val mode = desktopMode(monitor)
                 val x = IntArray(1)
                 val y = IntArray(1)
                 glfwGetWindowPos(window, x, y)
@@ -193,36 +191,88 @@ class GlfwWindow(
                 windowedSize = WindowStartup.clampSize(_size.x, _size.y)
                 val exclusive = GameOptionsManager.options.exclusiveFullscreen.value
                 fullscreenValue = true
-                borderless = !exclusive
-                if (exclusive) {
-                    val desktop = mode.toVideoMode()
-                    val chosen = WindowStartup.chooseVideoMode(videoModes(monitor), GameOptionsManager.options.fullscreenResolution.mode(), desktop)
-                    glfwSetWindowMonitor(window, monitor, 0, 0, chosen.width, chosen.height, chosen.refreshRate)
-                } else if (PlatformInfo.OS == OSTypes.WINDOWS) {
-                    glfwSetWindowAttrib(window, GLFW_DECORATED, GLFW_FALSE)
-                    val mx = IntArray(1)
-                    val my = IntArray(1)
-                    glfwGetMonitorPos(monitor, mx, my)
-                    glfwSetWindowPos(window, mx[0], my[0])
-                    glfwSetWindowSize(window, WindowStartup.borderlessWidth(mode.width(), windows = true, dxgi = false), mode.height())
-                } else {
-                    glfwSetWindowMonitor(window, monitor, 0, 0, mode.width(), mode.height(), mode.refreshRate())
-                }
+                val attached = exclusive && mode != null &&
+                    attachMonitor(monitor, WindowStartup.chooseVideoMode(videoModes(monitor), GameOptionsManager.options.fullscreenResolution.mode(), mode))
+                fullscreenValue = attached || WindowStartup.enterBorderless(
+                    windows = PlatformInfo.OS == OSTypes.WINDOWS,
+                    useMonitorBounds = { mode != null && enterWindowsBorderless(monitor, mode) },
+                    useDesktop = {
+                        if (mode != null && attachMonitor(monitor, mode)) true
+                        else {
+                            val primary = glfwGetPrimaryMonitor()
+                            desktopMode(primary)?.let { attachMonitor(primary, it) } ?: false
+                        }
+                    },
+                )
             } else {
+                val padded = windowsBorderless
                 fullscreenValue = false
-                borderless = false
-                glfwSetWindowAttrib(window, GLFW_DECORATED, GLFW_TRUE)
+                windowsBorderless = false
                 val restoreSize = WindowStartup.clampSize(windowedSize.x, windowedSize.y)
-                val restoreX = if (hasWindowedPos) windowedPos.x else (mode.width() - restoreSize.x) / 2
-                val restoreY = if (hasWindowedPos) windowedPos.y else (mode.height() - restoreSize.y) / 2
-                glfwSetWindowMonitor(window, 0, restoreX, restoreY, restoreSize.x, restoreSize.y, GLFW_DONT_CARE)
+                val restorePos = if (hasWindowedPos) windowedPos else desktopMode(currentMonitor())?.let {
+                    Vec2i((it.width - restoreSize.x) / 2, (it.height - restoreSize.y) / 2)
+                } ?: windowedPos
+                val restored = glfwSucceeded {
+                    glfwSetWindowAttrib(window, GLFW_DECORATED, GLFW_TRUE)
+                    glfwSetWindowMonitor(window, 0, restorePos.x, restorePos.y, restoreSize.x, restoreSize.y, GLFW_DONT_CARE)
+                }
+                if (!restored) {
+                    windowsBorderless = padded && glfwGetWindowAttrib(window, GLFW_DECORATED) == GLFW_FALSE
+                    fullscreenValue = windowsBorderless || glfwGetWindowMonitor(window) != MemoryUtil.NULL
+                }
             }
+            fireSizeEvents()
+            if (fullscreenValue != value) GameOptionsManager.options.fullscreen.set(fullscreenValue)
         }
+
+    private fun desktopMode(monitor: Long) = if (monitor == MemoryUtil.NULL) null else glfwGetVideoMode(monitor)?.toVideoMode()
+
+    private fun attachMonitor(monitor: Long, mode: WindowStartup.VideoMode): Boolean = glfwSucceeded {
+        glfwSetWindowMonitor(window, monitor, 0, 0, mode.width, mode.height, mode.refreshRate)
+    } && glfwGetWindowMonitor(window) == monitor
+
+    private fun enterWindowsBorderless(monitor: Long, mode: WindowStartup.VideoMode): Boolean {
+        val x = IntArray(1)
+        val y = IntArray(1)
+        if (!glfwSucceeded { glfwGetMonitorPos(monitor, x, y) }) return false
+        windowsBorderless = true
+        val applied = glfwSucceeded {
+            glfwSetWindowAttrib(window, GLFW_DECORATED, GLFW_FALSE)
+            glfwSetWindowPos(window, x[0], y[0])
+            glfwSetWindowSize(window, WindowStartup.borderlessWidth(mode.width, windows = true, dxgi = false), mode.height)
+        }
+        if (applied) return true
+        windowsBorderless = false
+        glfwSetWindowAttrib(window, GLFW_DECORATED, GLFW_TRUE)
+        return false
+    }
+
+    private inline fun glfwSucceeded(action: () -> Unit): Boolean {
+        glfwGetError(null)
+        action()
+        return glfwGetError(null) == GLFW_NO_ERROR
+    }
 
     override fun refreshFullscreen() {
         if (!fullscreen) return
         fullscreen = false
         fullscreen = true
+    }
+
+    override fun resizeFramebuffer(size: Vec2i) {
+        fireSizeEvents()
+        val width = (size.x * _size.x.toDouble() / framebufferSize.x).roundToInt()
+        val height = (size.y * _size.y.toDouble() / framebufferSize.y).roundToInt()
+        glfwSetWindowSize(window, width, height)
+        fireSizeEvents()
+    }
+
+    override fun showError(message: String) {
+        runCatching {
+            JOptionPane.showMessageDialog(null, message, RunConfiguration.APPLICATION_NAME, JOptionPane.ERROR_MESSAGE)
+        }.onFailure { error ->
+            Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "$message Could not show the error dialog: $error" }
+        }
     }
 
     private fun videoModes(monitor: Long) = glfwGetVideoModes(monitor)?.map { it.toVideoMode() } ?: emptyList()
@@ -368,13 +418,13 @@ class GlfwWindow(
             trackedMode = mode
             fireSizeEvents()
         }
-        val actual = glfwGetWindowMonitor(window) != MemoryUtil.NULL || (borderless && PlatformInfo.OS == OSTypes.WINDOWS)
+        val actual = glfwGetWindowMonitor(window) != MemoryUtil.NULL || windowsBorderless
         if (actual == fullscreenValue) return
         val actualExclusive = actual && glfwGetWindowMonitor(window) != MemoryUtil.NULL
         val options = GameOptionsManager.options
         val next = WindowStartup.reconcileFullscreen(fullscreenValue, options.exclusiveFullscreen.value, actual, actualExclusive) ?: return
         fullscreenValue = next.fullscreen
-        borderless = next.fullscreen && !next.exclusive
+        if (!actual) windowsBorderless = false
         options.exclusiveFullscreen.set(next.exclusive)
         options.fullscreen.set(next.fullscreen)
         GameOptionsManager.save()
@@ -555,7 +605,8 @@ class GlfwWindow(
 
     private fun onFramebufferResize(window: Long, width: Int, height: Int) {
         if (window != this.window || width <= 0 || height <= 0) return
-        framebufferSize = Vec2i(width, height)
+        val reportedWidth = WindowStartup.reportedFramebufferWidth(width, windowsBorderless)
+        framebufferSize = Vec2i(reportedWidth.coerceAtLeast(1), height)
     }
 
     private fun onResize(window: Long, width: Int, height: Int) {
@@ -567,7 +618,7 @@ class GlfwWindow(
             windowedSize = WindowStartup.clampSize(width, height)
         }
 
-        val reportedWidth = WindowStartup.reportedFramebufferWidth(width, PlatformInfo.OS == OSTypes.WINDOWS && borderless)
+        val reportedWidth = WindowStartup.reportedFramebufferWidth(width, windowsBorderless)
         val nextSize = unscalePosition(Vec2i(reportedWidth, height))
         if (nextSize.x <= 0 || nextSize.y <= 0) return  // windows returns size (0,0) if minimized
         if (this.size == nextSize) return

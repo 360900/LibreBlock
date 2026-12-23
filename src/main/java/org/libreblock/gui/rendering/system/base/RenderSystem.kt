@@ -162,6 +162,10 @@ interface RenderSystem {
         }
     }
 
+    fun readColorAsync(source: Framebuffer): Readback
+
+    /** Copies the color attachment to [target], or presents it to the window if null. */
+    fun blitColor(source: Framebuffer, target: Framebuffer?)
 
     fun createVertexBuffer(struct: MeshStruct, data: FloatBuffer, primitive: PrimitiveTypes, index: IntBuffer? = null, reused: Boolean = false): VertexBuffer
 

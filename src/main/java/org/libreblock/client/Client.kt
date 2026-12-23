@@ -20,7 +20,6 @@ import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
-import de.bixilon.kutil.shutdown.ShutdownManager
 import io.netty.handler.timeout.ReadTimeoutException
 import org.libreblock.assets.AssetsProgress
 import org.libreblock.client.account.AccountRefresh
@@ -47,6 +46,7 @@ import org.libreblock.gui.rendering.JoinTimings
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.Rendering
+import org.libreblock.gui.rendering.events.WindowCloseEvent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.OutOfMemoryScreen
@@ -77,6 +77,7 @@ import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.singleplayer.SingleplayerManager
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.singleplayer.SingleplayerState
+import org.libreblock.util.Cleanup
 import org.libreblock.util.DNSUtil
 import org.libreblock.util.MonotonicClock
 import org.libreblock.util.logging.Log
@@ -91,6 +92,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 class Client(
@@ -124,6 +126,8 @@ class Client(
     /** Attaches, detaches and disconnects in order, off the render thread and the shared pool. Its idle thread must not keep the client. */
     private val tasks = sessionTasks(tasksThread)
     private var packs: ClientPacks? = null
+    private val shutdownPrepared = CountDownLatch(1)
+    private val shutdownFinished = AtomicBoolean()
 
     /** Holds the selected account observer apart from the session observers, until [stop]. */
     private val accountObserver = object : ObserverOwner {
@@ -153,23 +157,28 @@ class Client(
         state = ClientStates.BOOTING
         AccountAccess.of(profiles.account.selected)
         // The session join at login never refreshes the token, so the selected account's token is kept fresh in the background.
-        profiles.account::selected.observe(accountObserver, instant = true) { if (state != ClientStates.QUITTING) accountRefresh.watch(it) }
+        profiles.account::selected.observe(accountObserver, instant = true) {
+            synchronized(lock) { if (state != ClientStates.QUITTING) accountRefresh.watch(it) }
+        }
         GameOptionsManager.boot(profiles) { session?.settingsManager?.sendClientSettings() }
         context.bootProgress = boot
         rendering.start(SimpleLatch(1), audio = audio)
         loop = rendering.awaitStarted()
         val narrator = context.narrator
         if (!NarratorWarning.confirm(narrator.mode, narrator.backend.active)) {
-            ShutdownManager.shutdown()
+            stop()
             return
         }
-        state = ClientStates.TITLE
-        packs = ClientPacks(this).also { it.install() }
 
         val progress = if (assets) AssetsProgress() else null
-        startup = progress
-        startupFinished = false
-        context.assetsProgress = progress
+        synchronized(lock) {
+            if (state == ClientStates.QUITTING) return
+            packs = ClientPacks(this).also { it.install() }
+            startup = progress
+            startupFinished = false
+            context.assetsProgress = progress
+            state = ClientStates.TITLE
+        }
         openTitle()
         if ((boot?.count ?: 0) > 0 || progress != null) startupOverlay(boot, progress)
 
@@ -271,7 +280,8 @@ class Client(
 
     /** Reads the notifications for the host region from the client's resources. */
     fun reloadNotifications() {
-        notifications.reload(PeriodicNotifications.list(PeriodicNotifications.load(environment.assets)))
+        val list = PeriodicNotifications.list(PeriodicNotifications.load(environment.assets))
+        synchronized(lock) { if (state != ClientStates.QUITTING) notifications.reload(list) }
     }
 
     private fun applyPendingEnvironment() {
@@ -502,7 +512,7 @@ class Client(
         }
         // Screen callbacks can leave the session, so they run before the lock.
         val action = synchronized(lock) {
-            if (conn.session !== session) return false
+            if (state == ClientStates.QUITTING || conn.session !== session) return false
             state = ClientStates.PLAYING
             conn.timings?.ready = true
             onPlay?.takeIf { it.first === session }?.second?.also { onPlay = null }
@@ -856,24 +866,53 @@ class Client(
     private val waits get() = Thread.currentThread().let { it !== context.thread && it !== tasksThread.get() }
 
     fun stop() {
-        // Fences pack callbacks before anything here can block.
-        packs?.uninstall()
-        packs = null
-        val conn = synchronized(lock) {
-            state = ClientStates.QUITTING
-            startup = null
-            current
+        if (Thread.currentThread() === context.thread) {
+            if (context.state.active) context.events.fire(WindowCloseEvent(context, window = context.window))
+            return
         }
-        conn?.session?.let { ignoreAll { it.releaseAssets() } }
-        conn?.let(::release)
-        current = null
-        accountObserver.heldObservers.clear()
-        accountRefresh.stop()
-        notifications.stop()
-        rendering.stop()
+        val cleanup = Cleanup()
+        prepareShutdown(cleanup)
+        cleanup.step { rendering.stop() }
+        finishShutdown(cleanup)
+        cleanup.finish()
+    }
+
+    internal fun prepareShutdown(cleanup: Cleanup) {
+        val first = synchronized(lock) {
+            if (state == ClientStates.QUITTING) false else {
+                state = ClientStates.QUITTING
+                startup = null
+                true
+            }
+        }
+        if (!first) {
+            cleanup.step { shutdownPrepared.await() }
+            return
+        }
+        try {
+            cleanup.step { packs?.uninstall() }
+            packs = null
+            val conn = current
+            cleanup.step { conn?.session?.releaseAssets() }
+            cleanup.step { conn?.let(::release) }
+            current = null
+            if (Thread.currentThread() === context.thread) {
+                cleanup.step { context.session?.takeUnless { it.closed }?.terminate() }
+                cleanup.step { gui()?.gui?.clear() }
+            }
+            cleanup.step { accountObserver.heldObservers.clear() }
+            cleanup.step { accountRefresh.stop() }
+            cleanup.step { notifications.stop() }
+        } finally {
+            shutdownPrepared.countDown()
+        }
+    }
+
+    internal fun finishShutdown(cleanup: Cleanup) {
+        if (!shutdownFinished.compareAndSet(false, true)) return
         MonotonicClock.freeze()
-        environment.assets.unload()
-        pendingEnvironment?.takeIf { it !== environment }?.assets?.unload()
+        cleanup.step { environment.assets.unload() }
+        cleanup.step { pendingEnvironment?.takeIf { it !== environment }?.assets?.unload() }
         pendingEnvironment = null
         if (instance === this) instance = null
     }
@@ -924,6 +963,7 @@ class Client(
                 instance ?: Client(profiles).also {
                     it.start(audio, boot = boot)
                     instance = it
+                    if (it.state == ClientStates.QUITTING) instance = null
                 }
             }
         }

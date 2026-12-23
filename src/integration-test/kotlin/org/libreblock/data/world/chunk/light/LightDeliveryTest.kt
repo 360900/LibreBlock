@@ -73,7 +73,7 @@ class LightDeliveryTest {
             session.registries.biome.add(0, TestBiomes.TEST1)
             world.create()
             context.system.init()
-            context.framebuffer.gui.init()
+            context.framebuffer.init()
             context.framebuffer.world.framebuffer = DummyFramebuffer()
             context.session = session
             context.camera = Camera(context)

@@ -70,6 +70,12 @@ interface Window : ObserverOwner {
     /** Applies changed exclusive fullscreen and fullscreen resolution options while fullscreen. */
     fun refreshFullscreen() = Unit
 
+    fun resizeFramebuffer(size: Vec2i) {
+        this.size = size
+    }
+
+    fun showError(message: String)
+
     var swapInterval: Int
 
     var cursorMode: CursorModes

@@ -44,8 +44,4 @@ class GUIFramebuffer(
     }
 
     override fun create() = context.system.createFramebuffer(this.size, this.scale, texture = TextureModes.NEAREST)
-
-    override fun draw() {
-        super.draw()
-    }
 }

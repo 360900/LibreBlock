@@ -15,7 +15,6 @@
 package org.libreblock.gui.rendering.gui.gui.screen.menu
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
-import de.bixilon.kutil.shutdown.ShutdownManager
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.narrator.NarratableWidget
@@ -39,7 +38,7 @@ import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 class OutOfMemoryScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
     private val panel = add(Panel(guiRenderer, tr(MESSAGE).plain))
     private val toTitle = button(tr("gui.toTitle")) { guiRenderer.gui.open(TitleScreen) }
-    private val quit = button(tr("menu.quit")) { ShutdownManager.shutdown() }
+    private val quit = button(tr("menu.quit")) { context.window.close() }
 
     override val narrationTitle get() = tr("outOfMemory.title").plain
 

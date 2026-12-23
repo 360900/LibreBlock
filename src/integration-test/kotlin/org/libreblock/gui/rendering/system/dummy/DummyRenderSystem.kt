@@ -119,6 +119,12 @@ class DummyRenderSystem(
 
     override fun readPixels(start: Vec2i, size: Vec2i): TextureBuffer = org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer(size)
 
+    override fun readColorAsync(source: Framebuffer) = readPixelsAsync(Vec2i.EMPTY, source.size)
+
+    override fun blitColor(source: Framebuffer, target: Framebuffer?) {
+        framebuffer = target
+    }
+
     var onDraw: ((VertexBuffer) -> Unit)? = null
 
     override fun createVertexBuffer(struct: MeshStruct, data: FloatBuffer, primitive: PrimitiveTypes, index: IntBuffer?, reused: Boolean): VertexBuffer {

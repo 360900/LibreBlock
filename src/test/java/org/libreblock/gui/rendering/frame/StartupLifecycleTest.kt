@@ -20,6 +20,7 @@ import org.libreblock.gui.rendering.system.window.Window
 import org.libreblock.util.MonotonicClock
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class StartupLifecycleTest {
 
@@ -56,6 +57,19 @@ class StartupLifecycleTest {
         assertEquals(WindowStartup.FullscreenOptions(true, true), WindowStartup.reconcileFullscreen(false, false, true, true))
         assertEquals(WindowStartup.FullscreenOptions(false, true), WindowStartup.reconcileFullscreen(true, true, false, false))
         assertNull(WindowStartup.reconcileFullscreen(true, true, true, false))
+    }
+
+    @Test
+    fun `windows borderless falls back to the backend when monitor bounds are unavailable`() {
+        val requests = mutableListOf<String>()
+        assertTrue(WindowStartup.enterBorderless(
+            windows = true,
+            useMonitorBounds = { requests += "bounds"; false },
+            useDesktop = { requests += "desktop"; true },
+        ))
+        assertEquals(listOf("bounds", "desktop"), requests)
+        assertTrue(WindowStartup.enterBorderless(false, { error("queried bounds") }, { true }))
+        assertTrue(WindowStartup.enterBorderless(true, { true }, { error("requested desktop") }))
     }
 
     @Test

@@ -21,6 +21,10 @@ import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
+import org.libreblock.client.notifications.PeriodicNotifications
+import org.libreblock.client.resourcepack.PackService
+import org.libreblock.client.server.ServerData
+import org.libreblock.client.server.ServerList
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.options.GameOptions
 import org.libreblock.config.options.GameOptionsManager
@@ -53,6 +57,7 @@ import org.libreblock.gui.rendering.RenderingStates
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.portrait.EntityPortrait
+import org.libreblock.gui.rendering.events.WindowCloseEvent
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.font.renderer.component.DummyComponentConsumer
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -60,6 +65,7 @@ import org.libreblock.gui.rendering.gui.elements.items.RawItemElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.popper.Popper
 import org.libreblock.gui.rendering.gui.gui.popper.item.ItemInfoPopper
+import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.SmithingScreen
@@ -81,6 +87,7 @@ import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
 import org.libreblock.gui.rendering.system.dummy.texture.DummyStaticTextureArray
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.gui.rendering.system.window.Window
 import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.gui.rendering.util.ScreenshotTaker
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
@@ -117,6 +124,89 @@ import kotlin.time.TimeSource
 
 @Test(groups = ["rendering"])
 class ClientLifecycleTest {
+
+    fun `closing the window disconnects before closing the screen and releases client assets`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            client.notifications.reload(listOf(PeriodicNotifications.Notification(1, 1, "test", "test")))
+            assertTrue(client.notifications.running)
+            val context = client.context
+            val session = createPlaySession()
+            client.enterPlay(session)
+            val closed = mutableListOf<PlaySessionStates>()
+            context.rendering.runOnRenderThread {
+                val gui = context.renderer[GUIRenderer]!!
+                gui.gui.push(object : Screen(gui) {
+                    override fun onClose() {
+                        closed += session.state
+                    }
+                })
+                context.events.fire(WindowCloseEvent(context, window = context.window))
+            }
+            context.thread.join(5000)
+            assertFalse(context.thread.isAlive)
+            assertEquals(closed, listOf(PlaySessionStates.DISCONNECTED))
+            assertEquals(client.state, ClientStates.QUITTING)
+            assertNull(client.session)
+            assertFalse(session.assets.loaded)
+            assertFalse(client.environment.assets.loaded)
+            assertFalse(client.notifications.running)
+            assertTrue(PackService.ui === PackService.NOOP_UI)
+        } finally {
+            client.stop()
+        }
+    }
+
+    fun `an undersized startup target returns to windowed mode at its pixel size`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        val context = client.context
+        val window = context.window as DummyWindow
+        window.fullscreenPixels = Vec2i(1200, 900)
+        context::system.forceSet(object : RenderSystem by context.system {
+            override val maxTextureSize = 1024
+        })
+        window.fullscreen = true
+        try {
+            client.start(audio = false, assets = false)
+            assertFalse(window.fullscreen)
+            assertEquals(window.size, Vec2i(1024, 900))
+            assertTrue(window.lastError?.contains("1200×900") == true)
+        } finally {
+            client.stop()
+        }
+    }
+
+    fun `a headless display error dialog does not abort startup`() {
+        val home = Files.createTempDirectory("libreblock-headless-display-error")
+        try {
+            val (code, output) = ClientProcessChild.run("headless-display-error", home, mapOf("java.awt.headless" to "true"))
+            assertEquals(code, 0, output)
+            assertTrue(output.lineSequence().any { "Could not show the error dialog" in it && "HeadlessException" in it }, output)
+        } finally {
+            home.toFile().deleteRecursively()
+        }
+    }
+
+    fun `shutdown still saves options and server preferences and prints the log`() {
+        val home = Files.createTempDirectory("libreblock-shutdown")
+        try {
+            val (code, output) = ClientProcessChild.run("shutdown", home)
+            assertEquals(code, 0, output)
+            val options = GameOptions(home.resolve(GameOptionsManager.FILE))
+            assertTrue(options.load())
+            assertEquals(options.maxFps.value, 60)
+            val servers = ServerList(home).apply { load() }
+            assertEquals(servers.visible.single().resourcePackPolicy, ServerData.ResourcePackPolicy.DISABLED)
+            assertTrue(ClientProcessChild.SHUTDOWN_LOG in output, output)
+        } finally {
+            home.toFile().deleteRecursively()
+        }
+    }
 
     fun `attach detach and attach again`() {
         LibreBlockSIT.setup()
@@ -624,7 +714,7 @@ class ClientLifecycleTest {
         }
     }
 
-    fun `screenshot waits for the gpu fence before converting and saving`() {
+    fun `screenshot reads the full main target and waits for the gpu fence before saving`() {
         LibreBlockSIT.setup()
         LibreBlockPropertiesLoader.load()
         val home = RunConfiguration.home
@@ -634,14 +724,16 @@ class ClientLifecycleTest {
         try {
             client.start(audio = false, assets = false)
             val context = client.context
-            val size = Vec2i(2, 2)
+            val size = Vec2i(4, 4)
             var fenceReady = false
             var takes = 0
             val base = context.system
             val system = object : RenderSystem by base {
                 override fun readPixels(start: Vec2i, size: Vec2i) = error("synchronous read")
-                override fun readPixelsAsync(start: Vec2i, size: Vec2i): RenderSystem.Readback {
-                    assertEquals(size, Vec2i(2, 2))
+                override fun readPixelsAsync(start: Vec2i, size: Vec2i) = error("screenshot read the bound framebuffer")
+                override fun readColorAsync(source: Framebuffer): RenderSystem.Readback {
+                    assertTrue(source === context.framebuffer.main)
+                    assertEquals(source.size, size)
                     return object : RenderSystem.Readback {
                         override val ready get() = fenceReady
                         override fun take() = RGBA8Buffer(size).also { takes++ }
@@ -650,7 +742,13 @@ class ClientLifecycleTest {
             }
             context.rendering.runOnRenderThread {
                 context::system.forceSet(system)
-                context.window.size = size
+                val window = context.window
+                context::window.forceSet(object : Window by window {
+                    override val framebufferSize = size
+                })
+                window.size = Vec2i(2, 2)
+                context.framebuffer.update()
+                context.framebuffer.gui.bind()
                 context.screenshotTaker.takeScreenshot()
             }
             assertTrue(Files.list(dir).use { it.count() } == 0L)
@@ -689,7 +787,7 @@ class ClientLifecycleTest {
             }
             val base = context.system
             val system = object : RenderSystem by base {
-                override fun readPixelsAsync(start: Vec2i, size: Vec2i) = readback
+                override fun readColorAsync(source: Framebuffer) = readback
             }
             context.rendering.runOnRenderThread {
                 context::system.forceSet(system)
@@ -828,6 +926,7 @@ class ClientLifecycleTest {
             context.rendering.runOnRenderThread {
                 RenderContext::class.java.getDeclaredField("_narrator").apply { isAccessible = true }.set(context, Narrator(backend, { NarratorModes.SYSTEM }))
                 context.window.size = Vec2i(3, 3)
+                context.framebuffer.update()
                 context.screenshotTaker.takeScreenshot(2)
             }
             awaitFrames(context, 2)

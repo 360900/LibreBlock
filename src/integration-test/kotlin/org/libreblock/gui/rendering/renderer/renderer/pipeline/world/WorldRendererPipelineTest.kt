@@ -1264,6 +1264,7 @@ class WorldRendererPipelineTest {
     private fun frames(context: RenderContext) {
         val framebuffer = context.framebuffer
         FramebufferManager::class.java.getFieldOrNull("context")!!.set(framebuffer, context)
+        FramebufferManager::class.java.getFieldOrNull("main")!!.set(framebuffer, DummyFramebuffer())
         FramebufferManager::class.java.getFieldOrNull("gui")!!.set(framebuffer, GUIFramebuffer(context).apply { this.framebuffer = DummyFramebuffer(); mesh.load() })
     }
 

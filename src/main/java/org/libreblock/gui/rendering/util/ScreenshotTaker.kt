@@ -99,11 +99,12 @@ class ScreenshotTaker(
 
     fun takeScreenshot(downscale: Int = 1) {
         try {
-            val size = context.window.size
+            val source = context.framebuffer.main
+            val size = source.size
             require(downscale >= 1) { "Downscale factor must be >= 1: $downscale" }
             require(size.x > 0 && size.y > 0) { "Screenshot dimensions must be positive: ${size.x}x${size.y}" }
             require(size.x % downscale == 0 && size.y % downscale == 0) { "Dimensions ${size.x}x${size.y} are not divisible by downscale factor $downscale" }
-            val readback = context.system.readPixelsAsync(Vec2i.EMPTY, size)
+            val readback = context.system.readColorAsync(source)
             pending += Pending(readback, { completeScreenshot(it, downscale) }, ::fail)
         } catch (exception: Exception) {
             fail(exception)

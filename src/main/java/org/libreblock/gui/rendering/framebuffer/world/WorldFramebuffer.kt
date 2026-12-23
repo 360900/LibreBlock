@@ -94,11 +94,6 @@ class WorldFramebuffer(
         finished = false
     }
 
-    override fun draw() {
-        finish()
-        super.draw()
-    }
-
     override fun composite() = present(framebuffer, shader)
 
     /** The world already includes its background. Its alpha is an input to effects, not coverage over the window. */

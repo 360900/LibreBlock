@@ -13,7 +13,9 @@
 
 package org.libreblock.gui.rendering.framebuffer
 
+import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.framebuffer.gui.GUIFramebuffer
 import org.libreblock.gui.rendering.framebuffer.world.WorldFramebuffer
@@ -31,6 +33,8 @@ class FramebufferManager(
     val world = WorldFramebuffer(context)
     val gui = GUIFramebuffer(context)
     val post = PostEffectManager(context)
+    lateinit var main: Framebuffer
+        private set
 
     private var worldInitialized = false
     private var worldPostInitialized = false
@@ -42,6 +46,15 @@ class FramebufferManager(
 
 
     fun init() {
+        val window = context.window
+        main = createMain(mainSize())
+        val pixels = window.framebufferSize
+        if (main.size != pixels) {
+            window.fullscreen = false
+            GameOptionsManager.options.fullscreen.set(window.fullscreen)
+            window.resizeFramebuffer(main.size)
+            window.showError("The display framebuffer is ${pixels.x}×${pixels.y}, but LibreBlock can render at ${main.size.x}×${main.size.y}.")
+        }
         if (context.session != null) initWorld()
         gui.init()
         post.init()
@@ -50,6 +63,18 @@ class FramebufferManager(
             world.size = it
             gui.size = it
         }
+    }
+
+    private fun mainSize(): Vec2i {
+        val size = context.window.framebufferSize
+        val limit = context.system.maxTextureSize
+        return Vec2i(size.x.coerceIn(1, limit), size.y.coerceIn(1, limit))
+    }
+
+    private fun createMain(size: Vec2i) = context.system.createFramebuffer(size, 1.0f, texture = TextureModes.NEAREST).apply { init() }
+
+    fun unloadMain() {
+        if (this::main.isInitialized) main.delete()
     }
 
     fun initWorld() {
@@ -66,7 +91,7 @@ class FramebufferManager(
         worldPostInitialized = false
     }
 
-    fun count(): Int = if (worldInitialized) 2 else 1
+    fun count(): Int = if (worldInitialized) 3 else 2
 
     fun postInit() {
         postInitWorld()
@@ -83,12 +108,22 @@ class FramebufferManager(
     fun clear() {
         // The world pass clears to this frame's fog colour once the camera has updated.
         gui.clear()
+        context.system.framebuffer = main
+        context.system.clear(IntegratedBufferTypes.COLOR_BUFFER, IntegratedBufferTypes.DEPTH_BUFFER)
     }
 
     fun update() {
+        val size = mainSize()
+        if (main.size != size) {
+            val previous = main
+            main = createMain(size)
+            previous.delete()
+        }
         if (context.session != null && worldInitialized) world.update()
         gui.update()
     }
+
+    fun present() = context.system.blitColor(main, null)
 
 
     /**
@@ -112,7 +147,7 @@ class FramebufferManager(
             this.world.composite()
             drawOverWorld()
         } else {
-            post.copyScreen(menu)
+            context.system.blitColor(main, menu)
         }
         gui.composite()
         post.blur(menu)
@@ -121,12 +156,11 @@ class FramebufferManager(
     }
 
     override fun draw() {
-        context.system.framebuffer = null
-        context.system.polygonMode = PolygonModes.FILL
-
         val menu = this.menu?.takeIf { blurred }
         val level = context.session != null && worldInitialized
-        if (level && menu == null) world.draw()
+        if (level && menu == null) world.finish()
+        context.system.framebuffer = main
+        context.system.polygonMode = PolygonModes.FILL
         when {
             menu != null && level -> world.present(menu)
 
@@ -137,11 +171,14 @@ class FramebufferManager(
                 gui.mesh.draw()
             }
 
-            level -> drawOverWorld()
+            level -> {
+                world.composite()
+                drawOverWorld()
+            }
 
             else -> post.clear()
         }
-        gui.draw()
+        gui.composite()
         blurred = false
         overWorld = null
         world.endFrame()

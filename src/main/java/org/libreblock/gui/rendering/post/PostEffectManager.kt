@@ -173,18 +173,6 @@ class PostEffectManager(private val context: RenderContext) {
     private fun composite(backend: OpenGlPostBackend) = composite ?: backend.compile(PostEffects.COMPOSITE).also { composite = it }
 
     /**
-     * Copies the title background from the default framebuffer into [framebuffer].
-     */
-    fun copyScreen(framebuffer: Framebuffer) {
-        val backend = gl ?: return
-        try {
-            backend.copyScreen(backend.main(framebuffer), context.window.size)
-        } finally {
-            backend.restore()
-        }
-    }
-
-    /**
      * Screen effects drawn into the world framebuffer keep its alpha.
      */
     fun screenEffects(draw: () -> Unit) {

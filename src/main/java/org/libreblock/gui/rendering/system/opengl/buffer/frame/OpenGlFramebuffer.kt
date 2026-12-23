@@ -42,7 +42,8 @@ class OpenGlFramebuffer(
     override var state: FramebufferState = FramebufferState.PREPARING
         private set
 
-    private var id = -1
+    internal var id = -1
+        private set
     private var colorFbo = -1
     private var colorFboTexture = -1
 

@@ -681,13 +681,16 @@ class GUIManager(
             }
         }
         orderLock.acquire()
-        for (element in elementOrder) {
-            if (element === preserved) continue
-            if (element !is GUIMeshElement<*> || element.state != ElementStates.CLOSED) element.onClose()
-            unloadTransient(element)
+        try {
+            for (element in elementOrder) {
+                if (element === preserved) continue
+                if (element !is GUIMeshElement<*> || element.state != ElementStates.CLOSED) element.onClose()
+                unloadTransient(element)
+            }
+            transient.clear()
+        } finally {
+            orderLock.release()
         }
-        transient.clear()
-        orderLock.release()
         orderLock.lock()
         elementOrder.clear()
         orderLock.unlock()

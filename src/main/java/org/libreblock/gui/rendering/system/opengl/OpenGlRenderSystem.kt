@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.RenderingOptions
 import org.libreblock.gui.rendering.system.base.*
 import org.libreblock.gui.rendering.system.base.buffer.frame.Framebuffer
+import org.libreblock.gui.rendering.system.base.buffer.frame.FramebufferState
 import org.libreblock.gui.rendering.system.base.buffer.frame.attachment.depth.DepthModes
 import org.libreblock.gui.rendering.system.base.buffer.frame.attachment.stencil.StencilModes
 import org.libreblock.gui.rendering.system.base.buffer.frame.attachment.texture.TextureModes
@@ -131,7 +132,7 @@ class OpenGlRenderSystem(
             }
             if (value == null) {
                 gl { glBindFramebuffer(GL_FRAMEBUFFER, 0) }
-                viewport = context.window.size
+                viewport = context.window.framebufferSize
             } else {
                 check(value is OpenGlFramebuffer) { "Can not use non OpenGL framebuffer!" }
                 value.bind()
@@ -330,7 +331,35 @@ class OpenGlRenderSystem(
         return buffer
     }
 
-    override fun readPixelsAsync(start: Vec2i, size: Vec2i): RenderSystem.Readback {
+    override fun readPixelsAsync(start: Vec2i, size: Vec2i) = readback(size) {
+        glReadPixels(start.x, start.y, size.x, size.y, GL_RGBA, GL_UNSIGNED_BYTE, 0L)
+    }
+
+    override fun readColorAsync(source: Framebuffer): RenderSystem.Readback {
+        check(source.state == FramebufferState.COMPLETE) { "Framebuffer is incomplete: ${source.state}" }
+        val texture = checkNotNull((source as OpenGlFramebuffer).texture) { "Framebuffer has no color texture" }
+        check(!texture.array) { "Expected a 2D color texture" }
+        activeTexture(framebufferTextureIndex)
+        texture.bind()
+        return readback(texture.size) { glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, 0L) }
+    }
+
+    override fun blitColor(source: Framebuffer, target: Framebuffer?) {
+        framebuffer = target
+        val read = source as OpenGlFramebuffer
+        val dest = target as OpenGlFramebuffer?
+        val size = dest?.size ?: context.window.framebufferSize
+        gl {
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, read.id)
+            try {
+                glBlitFramebuffer(0, 0, read.size.x, read.size.y, 0, 0, size.x, size.y, GL_COLOR_BUFFER_BIT, GL_NEAREST)
+            } finally {
+                glBindFramebuffer(GL_READ_FRAMEBUFFER, dest?.id ?: 0)
+            }
+        }
+    }
+
+    private inline fun readback(size: Vec2i, copy: () -> Unit): RenderSystem.Readback {
         val bytes = size.x.toLong() * size.y * 4L
         val buffer = gl { glGenBuffers() }
         var sync = 0L
@@ -339,7 +368,7 @@ class OpenGlRenderSystem(
                 glBindBuffer(org.lwjgl.opengl.GL21.GL_PIXEL_PACK_BUFFER, buffer)
                 try {
                     glBufferData(org.lwjgl.opengl.GL21.GL_PIXEL_PACK_BUFFER, bytes, org.lwjgl.opengl.GL15.GL_STREAM_READ)
-                    glReadPixels(start.x, start.y, size.x, size.y, GL_RGBA, GL_UNSIGNED_BYTE, 0L)
+                    copy()
                 } finally {
                     glBindBuffer(org.lwjgl.opengl.GL21.GL_PIXEL_PACK_BUFFER, 0)
                 }

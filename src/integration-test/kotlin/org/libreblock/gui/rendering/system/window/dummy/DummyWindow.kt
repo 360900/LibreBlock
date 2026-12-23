@@ -51,7 +51,9 @@ class DummyWindow(private val context: RenderContext? = null) : Window {
     /** Framebuffer pixels per window unit, for text-input coordinates on scaled displays. */
     var pixelDensity: Vec2f = Vec2f(1.0f, 1.0f)
 
-    override val framebufferSize: Vec2i get() = Vec2i((size.x * pixelDensity.x).toInt(), (size.y * pixelDensity.y).toInt())
+    var fullscreenPixels: Vec2i? = null
+    override val framebufferSize: Vec2i
+        get() = fullscreenPixels?.takeIf { fullscreen } ?: Vec2i((size.x * pixelDensity.x).toInt(), (size.y * pixelDensity.y).toInt())
     override var iconified: Boolean by observed(false)
     override var focused: Boolean by observed(true)
 
@@ -60,6 +62,15 @@ class DummyWindow(private val context: RenderContext? = null) : Window {
     override fun close() = Unit
 
     override fun forceClose() = Unit
+
+    var lastError: String? = null
+        private set
+    var onShowError: (String) -> Unit = {}
+
+    override fun showError(message: String) {
+        lastError = message
+        onShowError(message)
+    }
 
     override fun begin() {
     }

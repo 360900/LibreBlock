@@ -39,7 +39,7 @@ class RendererPipeline(private val renderer: RendererManager) : Drawable {
     private fun RenderSystem.set(renderer: Renderer) {
         val framebuffer = renderer.framebuffer
         if (framebuffer == null) {
-            this.framebuffer = null
+            this.framebuffer = renderer.context.framebuffer.main
             this.polygonMode = PolygonModes.DEFAULT
         } else {
             framebuffer.bind()

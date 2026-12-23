@@ -19,6 +19,7 @@ import de.bixilon.kutil.latch.ParentLatch
 import de.bixilon.kutil.latch.SimpleLatch
 import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.client.Client
+import org.libreblock.client.ClientStates
 import org.libreblock.client.ShutdownWatchdog
 import org.libreblock.config.options.OptionKeys
 import org.libreblock.data.text.KeybindContents
@@ -156,28 +157,34 @@ class Rendering(
             context.session?.error = exception
         } finally {
             close(loop != null, ClientCrashes::shutdown) {
+                val closingClient = client?.takeIf { context.state == RenderingStates.QUITTING || it.state == ClientStates.QUITTING }
                 step { tasks.stop() }
-                Log.log(LogMessageType.RENDERING) { "Destroying render window..." }
                 context.state = RenderingStates.STOPPED
+                closingClient?.prepareShutdown(this)
+                val session = context.session
+                step { if (session?.closed == false) session.terminate() }
+                step { stopAudio() }
+                Log.log(LogMessageType.RENDERING) { "Destroying render window..." }
                 step { context.window.forceClose() }
                 step { loop?.destroyGpuQueries() }
-                step { context.screenshotTaker.cancel() }
                 step { context.unload() }
+                step { context.screenshotTaker.cancel() }
+                step { context.framebuffer.unloadMain() }
                 step { (context.font as FontManager?)?.close() }
                 step { context.system.destroy() }
                 step { context.window.destroy() }
                 Log.log(LogMessageType.RENDERING) { "Render window destroyed!" }
 
-                // The loop can stop with a session still attached, after it stopped accepting detach tasks.
-                val session = context.session
-                step { session?.terminate() }
+                step { session?.events?.removeParent(context.events) }
+                context.session = null
                 step { session?.onDetached() }
+                closingClient?.finishShutdown(this)
 
                 loop = null
                 contexts.remove()
                 current = null
-                step { ShutdownWatchdog.closed() }
             }
+            ShutdownWatchdog.closed()
         }
     }
 
@@ -187,9 +194,8 @@ class Rendering(
     }
 
     fun stop() {
-        context.state = RenderingStates.QUITTING
-        stopAudio()
-        val thread = renderThread ?: return
+        if (context.state.active) context.state = RenderingStates.STOPPED
+        val thread = renderThread ?: return stopAudio()
         if (thread === Thread.currentThread()) return
         thread.join()
     }
@@ -345,6 +351,7 @@ class Rendering(
     private fun gl(action: () -> Unit) = check(runOnRenderThread(action)) { "The render loop is not running" }
 
     fun detachSession(expected: PlaySession? = null) {
+        if (tasks.isStopped) return
         val current = context.session
         // the fonts of the menus are built here, the render thread only uploads them
         val fonts = if (current != null && (expected == null || current === expected)) context.prepareFonts(environment.assets) else null

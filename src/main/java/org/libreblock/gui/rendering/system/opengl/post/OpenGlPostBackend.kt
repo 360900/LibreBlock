@@ -20,13 +20,12 @@ import org.libreblock.gui.rendering.post.*
 import org.libreblock.gui.rendering.system.base.DepthFunctions
 import org.libreblock.gui.rendering.system.base.PolygonModes
 import org.libreblock.gui.rendering.system.base.buffer.frame.Framebuffer
-import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem.Companion.gl
 import org.libreblock.gui.rendering.system.opengl.buffer.frame.OpenGlFramebuffer
 import org.libreblock.gui.rendering.system.opengl.buffer.frame.attachment.depth.OpenGlDepthAttachment
 import org.libreblock.gui.rendering.system.opengl.buffer.frame.attachment.texture.OpenGlTextureAttachment
-import org.libreblock.gui.rendering.textures.TextureUtil.readTexture
+import org.libreblock.gui.rendering.textures.atlas.TextureAssetAccess
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -112,13 +111,6 @@ class OpenGlPostBackend(private val system: OpenGlRenderSystem) : PostBackend {
         gl { glColorMask(true, true, true, write) }
     }
 
-    fun copyScreen(target: PostRenderTarget, size: Vec2i) {
-        bind(target)
-        gl { glBindFramebuffer(GL_READ_FRAMEBUFFER, 0) }
-        gl { glBlitFramebuffer(0, 0, size.x, size.y, 0, 0, target.size.x, target.size.y, GL_COLOR_BUFFER_BIT, GL_NEAREST) }
-        gl { glBindFramebuffer(GL_FRAMEBUFFER, 0) }
-    }
-
     override fun clear(target: PostRenderTarget, color: FloatArray) {
         target as GlTarget
         target.bindOutput()
@@ -137,7 +129,7 @@ class OpenGlPostBackend(private val system: OpenGlRenderSystem) : PostBackend {
 
     override fun loadTexture(location: ResourceLocation): PostSampled {
         init()
-        val buffer = assets[location].readTexture(RGBA8Buffer)
+        val buffer = TextureAssetAccess.standalone(assets, location)
         val data = BufferUtils.createByteBuffer(buffer.data.limit())
         data.put(buffer.data.duplicate().apply { rewind() }).flip()
         val texture = texture(buffer.size, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, data)
@@ -334,7 +326,7 @@ class OpenGlPostBackend(private val system: OpenGlRenderSystem) : PostBackend {
             framebuffer.bind()
         } else {
             gl { glBindFramebuffer(GL_FRAMEBUFFER, 0) }
-            system.viewport = system.context.window.size
+            system.viewport = system.context.window.framebufferSize
         }
         for (unit in 0 until units) gl { glBindSampler(unit, 0) }
         system.activeTexture(system.framebufferTextureIndex)

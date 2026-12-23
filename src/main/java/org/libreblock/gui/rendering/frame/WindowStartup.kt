@@ -31,6 +31,9 @@ object WindowStartup {
     fun reportedFramebufferWidth(windowWidth: Int, windowsBorderless: Boolean, dxgi: Boolean = false) =
         if (windowsBorderless && !dxgi) windowWidth - WINDOWS_BORDERLESS_PADDING else windowWidth
 
+    inline fun enterBorderless(windows: Boolean, useMonitorBounds: () -> Boolean, useDesktop: () -> Boolean) =
+        (windows && useMonitorBounds()) || useDesktop()
+
     fun reconcileFullscreen(fullscreen: Boolean, exclusive: Boolean, actualFullscreen: Boolean, actualExclusive: Boolean): FullscreenOptions? {
         if (fullscreen == actualFullscreen) return null
         return FullscreenOptions(actualFullscreen, if (actualFullscreen) actualExclusive else exclusive)

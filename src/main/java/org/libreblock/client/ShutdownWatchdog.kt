@@ -48,7 +48,10 @@ object ShutdownWatchdog {
      * When it has not exited [TIMEOUT_MS] after this call, a crash report is written and the process halts with [EXIT_CODE];
      * that watchdog starts before the pool waits, so they never delay the halt.
      */
-    fun closed(exit: () -> Unit = { ShutdownManager.shutdown() }): Thread? {
+    fun closed(exit: () -> Unit = {
+        DefaultIOPool.shutdownNow()
+        ShutdownManager.shutdown()
+    }): Thread? {
         if (!enabled) return null
         val watchdog = start("Shutdown watchdog") {
             val report = report()

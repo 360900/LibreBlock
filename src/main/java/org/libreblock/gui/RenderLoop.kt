@@ -45,7 +45,6 @@ import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.input.key.DefaultKeyBindings
 import org.libreblock.gui.rendering.profiling.SlowFrames
-import org.libreblock.gui.rendering.system.base.IntegratedBufferTypes
 import org.libreblock.gui.rendering.system.base.query.QueryStates
 import org.libreblock.gui.rendering.system.base.query.QueryTypes
 import org.libreblock.gui.rendering.system.base.query.RenderQuery
@@ -101,8 +100,10 @@ class RenderLoop(
 
     init {
         context.events.listen<WindowCloseEvent> {
-            context.state = RenderingStates.QUITTING
-            ShutdownWatchdog.closeRequested()
+            if (context.state.active) {
+                context.state = RenderingStates.QUITTING
+                ShutdownWatchdog.closeRequested()
+            }
         }
     }
 
@@ -143,6 +144,7 @@ class RenderLoop(
         while (context.state == RenderingStates.PAUSED) {
             sleep(20.milliseconds)
             EventPolling.poll(context.window)
+            if (!context.state.active) return
             if (!recovering) context.queue.work(context.queue.size)
             if (!recovering) tickGame(MonotonicClock.millis)
             if (!recovering) context.runAfterFrame()
@@ -162,6 +164,7 @@ class RenderLoop(
         context.renderStats.startFrame()
 
         context.profiler("window poll events") { EventPolling.poll(context.window) }
+        if (!context.state.active) return
         val nowMs = MonotonicClock.millis
         context.realtime.advanceReal(nowMs)
         val reloaded = context.reloadDone
@@ -195,8 +198,6 @@ class RenderLoop(
         context.profiler("framebuffer update") {
             context.framebuffer.update()
             context.framebuffer.clear()
-            context.system.framebuffer = null
-            context.system.clear(IntegratedBufferTypes.COLOR_BUFFER, IntegratedBufferTypes.DEPTH_BUFFER)
         }
         context.profiler("shaders") { context.system.shader.prepare(context.session == null) }
 
@@ -228,7 +229,10 @@ class RenderLoop(
         context.renderStats.endDraw()
 
 
-        context.profiler("end") { context.window.end() }
+        context.profiler("end") {
+            context.framebuffer.present()
+            context.window.end()
+        }
         val renderNanos = System.nanoTime() - renderStart
         val ranGpuQuery = gpuQueryActive != null
         gpuQueryActive?.let {
@@ -375,9 +379,8 @@ class RenderLoop(
             context.window.begin()
             context.framebuffer.update()
             context.framebuffer.clear()
-            context.system.framebuffer = null
-            context.system.clear(IntegratedBufferTypes.COLOR_BUFFER, IntegratedBufferTypes.DEPTH_BUFFER)
             context.renderer.draw()
+            context.framebuffer.present()
             context.window.end()
         } catch (error: Exception) {
             Log.log(LogMessageType.RENDERING, LogLevels.WARN) { error }

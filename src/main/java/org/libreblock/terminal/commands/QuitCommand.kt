@@ -14,8 +14,13 @@
 package org.libreblock.terminal.commands
 
 import de.bixilon.kutil.shutdown.ShutdownManager
+import org.libreblock.client.Client
 import org.libreblock.commands.nodes.LiteralNode
 
 object QuitCommand : Command {
-    override var node = LiteralNode("quit", setOf("exit"), executor = { ShutdownManager.shutdown() })
+    override var node = LiteralNode("quit", setOf("exit"), executor = {
+        val rendering = Client.active?.rendering
+        if (rendering == null) ShutdownManager.shutdown()
+        else rendering.runOnRenderThread { rendering.context.window.close() }
+    })
 }

@@ -21,11 +21,16 @@ import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import de.bixilon.kutil.concurrent.queue.Queue
 import de.bixilon.kutil.concurrent.worker.tree.TaskTreeBuilder
 import de.bixilon.kutil.concurrent.worker.tree.TreeWorker
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.shutdown.ShutdownManager
 import org.libreblock.LibreBlock
 import org.libreblock.LibreBlockSIT
 import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.client.crash.CrashReport
+import org.libreblock.client.server.ServerData
+import org.libreblock.client.server.ServerList
+import org.libreblock.config.options.GameOptions
+import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.config.profile.manager.ProfileManagers
@@ -40,10 +45,12 @@ import org.libreblock.gui.rendering.gui.widgets.WidgetSound
 import org.libreblock.gui.rendering.sound.AudioPlayer
 import org.libreblock.gui.rendering.sound.OpenALBackend
 import org.libreblock.gui.rendering.sound.SoundBackend
+import org.libreblock.gui.rendering.system.base.RenderSystem
 import org.libreblock.gui.rendering.system.window.Window
 import org.libreblock.gui.rendering.system.window.WindowCreationException
 import org.libreblock.gui.rendering.system.window.WindowFactory
 import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
+import org.libreblock.gui.rendering.system.window.glfw.GlfwWindow
 import org.libreblock.main.BootTasks
 import org.libreblock.main.LibreBlockBoot
 import org.libreblock.properties.LibreBlockPropertiesLoader
@@ -51,15 +58,20 @@ import org.libreblock.protocol.versions.VersionLoader
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.terminal.cli.CLI
 import org.libreblock.terminal.commands.ConnectCommand
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogMessageType
+import org.libreblock.util.logging.LogOptions
 import java.io.File
 import java.io.PrintStream
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
+import kotlin.system.exitProcess
 import kotlin.time.Duration.Companion.seconds
 
 /** A client in a process of its own, for what changes the whole process: the native libraries it loads and the crash sequence, which ends it. */
 object ClientProcessChild {
     const val WINDOW_FAILURE = "Failed to create the GLFW window"
+    const val SHUTDOWN_LOG = "Saving final settings during shutdown"
 
     /** Starts the child in [mode] with [properties] and returns its exit code and output; OpenAL plays to its silent null device. */
     fun run(mode: String, home: Path, properties: Map<String, String> = emptyMap()): Pair<Int, String> {
@@ -92,6 +104,11 @@ object ClientProcessChild {
         RunConfiguration.home = Path.of(args[1])
         when (args[0]) {
             "window" -> failWindowAtStartup()
+            "headless-display-error" -> runCatching(::headlessDisplayError).getOrElse {
+                it.printStackTrace()
+                exitProcess(1)
+            }
+            "shutdown" -> shutdown()
             "versions" -> failVersionLoad()
             "terminal-window" -> return connectWithoutWindow()
             "device-arrives" -> deviceArrives()
@@ -100,6 +117,48 @@ object ClientProcessChild {
             else -> error("Unknown child mode: ${args[0]}")
         }
         Runtime.getRuntime().halt(0)
+    }
+
+    private fun headlessDisplayError() {
+        val client = Client(createProfiles())
+        val context = client.context
+        val window = (context.window as DummyWindow).apply {
+            fullscreenPixels = Vec2i(1200, 900)
+            fullscreen = true
+            onShowError = GlfwWindow(context)::showError
+        }
+        context::system.forceSet(object : RenderSystem by context.system {
+            override val maxTextureSize = 1024
+        })
+        try {
+            client.start(audio = false, assets = false)
+            check(client.state == ClientStates.TITLE)
+            check(!window.fullscreen)
+            check(window.size == Vec2i(1024, 900))
+        } finally {
+            client.stop()
+        }
+    }
+
+    private fun shutdown() {
+        val home = RunConfiguration.home
+        val options = GameOptions(home.resolve(GameOptionsManager.FILE))
+        val server = ServerData("Test server", "localhost")
+        ServerList(home).apply {
+            add(server, hidden = false)
+            save()
+        }
+        ShutdownManager.addHook {
+            options.maxFps.set(60)
+            options.save()
+            server.resourcePackPolicy = ServerData.ResourcePackPolicy.DISABLED
+            ServerList.saveSingle(server, home).get(5, TimeUnit.SECONDS)
+        }
+        LogOptions.async = true
+        Log.log(LogMessageType.GENERAL) { SHUTDOWN_LOG }
+        ShutdownWatchdog.enabled = true
+        ShutdownWatchdog.closed()
+        error("Shutdown returned instead of exiting")
     }
 
     private fun failWindowAtStartup() {

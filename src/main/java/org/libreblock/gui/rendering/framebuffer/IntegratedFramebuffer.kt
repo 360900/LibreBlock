@@ -15,14 +15,13 @@ package org.libreblock.gui.rendering.framebuffer
 
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.renderer.drawable.Drawable
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.IntegratedBufferTypes
 import org.libreblock.gui.rendering.system.base.PolygonModes
 import org.libreblock.gui.rendering.system.base.buffer.frame.Framebuffer
 import org.libreblock.gui.rendering.util.mesh.Mesh
 
-interface IntegratedFramebuffer : Drawable {
+interface IntegratedFramebuffer {
     val context: RenderContext
     val shader: FramebufferShader
     var framebuffer: Framebuffer
@@ -61,11 +60,6 @@ interface IntegratedFramebuffer : Drawable {
     fun bind(mode: PolygonModes = polygonMode) {
         context.system.framebuffer = framebuffer
         context.system.polygonMode = mode
-    }
-
-    override fun draw() {
-        context.system.framebuffer = null
-        composite()
     }
 
     fun composite() {

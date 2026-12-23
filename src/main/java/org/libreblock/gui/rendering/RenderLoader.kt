@@ -294,16 +294,16 @@ object RenderLoader {
         renderer.postInit(latch)
         framebuffer.postInit()
 
-        window::focused.observeRendering(this) { state = if (it) RenderingStates.RUNNING else RenderingStates.BACKGROUND }
+        window::focused.observeRendering(this) { if (state.active) state = if (it) RenderingStates.RUNNING else RenderingStates.BACKGROUND }
 
-        window::iconified.observeRendering(this) { state = if (it) RenderingStates.PAUSED else RenderingStates.RUNNING }
+        window::iconified.observeRendering(this) { if (state.active) state = if (it) RenderingStates.PAUSED else RenderingStates.RUNNING }
 
 
         input.init()
         DefaultKeyBindings.register(this)
         DebugKeyBindings.register(this)
         debugShortcuts = DebugShortcuts(this).also { it.register() }
-        window::size.observeRendering(this, true) { system.viewport = it }
+        window::size.observeRendering(this, true) { system.viewport = window.framebufferSize }
 
         latch.dec() // initial count from rendering
         latch.await()
