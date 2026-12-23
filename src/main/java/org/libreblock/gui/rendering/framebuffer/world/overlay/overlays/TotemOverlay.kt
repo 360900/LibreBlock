@@ -22,6 +22,7 @@ import org.libreblock.gui.rendering.camera.arm.HeldItemShader
 import org.libreblock.gui.rendering.chunk.entities.model.EndCubePass
 import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
+import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
 import org.libreblock.gui.rendering.framebuffer.world.overlay.Overlay
 import org.libreblock.gui.rendering.framebuffer.world.overlay.OverlayFactory
 import org.libreblock.gui.rendering.gui.hud.TotemActivation
@@ -63,7 +64,7 @@ class TotemOverlay(private val context: RenderContext) : Overlay {
         val matrix = TotemActivation.matrix(transform)
 
         context.framebuffer.post.drawHand {
-            context.system.reset(faceCulling = false, depthTest = true, blending = true, depthMask = true)
+            context.system.set(ItemFeature.settings(translucent = true, culled = false))
             shader.use()
             shader.projection = context.camera.matrix.perspective(context.camera.matrix.handFov, size)
             shader.matrix = matrix

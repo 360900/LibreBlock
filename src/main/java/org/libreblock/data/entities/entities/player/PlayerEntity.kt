@@ -167,13 +167,6 @@ abstract class PlayerEntity(
 
     protected fun tickCloak() = cloak.tick(physics.position)
 
-    fun stopSleepingWithoutWakeUpdate() {
-        data[BED_POSITION_DATA] = null
-        if (pose == Poses.SLEEPING) {
-            data[POSE_DATA] = Poses.STANDING
-        }
-    }
-
     override fun createInterpolator(): EntityInterpolator = SteppedInterpolator(this, PLAYER_STEPS, PLAYER_WEIGHT)
 
     open var reducedDebugInfo = false

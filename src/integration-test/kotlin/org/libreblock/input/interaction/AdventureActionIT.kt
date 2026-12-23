@@ -458,6 +458,22 @@ class AdventureActionIT {
         assertEquals(denied.items.inventory[EquipmentSlots.MAIN_HAND]?.count, 2)
     }
 
+    fun `the Fixed tag of a frame item does not replace its support`() {
+        for (block in listOf("short_grass", "stone")) {
+            val player = modern()
+            val session = player.session
+            val position = BlockPosition(2, 64, 3)
+            session.world[position] = state(session, block)
+            player.give(stack(session, "item_frame", 2, mapOf(minecraft("entity_data") to mapOf("entity_type" to session.registries.entityType.getId(session.registries.entityType[minecraft("item_frame")]!!), "data" to mapOf("Fixed" to 1.toByte())))))
+            player.aim(position, Directions.NORTH)
+            session.packets()
+            session.camera.interactions.use.start()
+            assertEquals(player.swing.active != null, block == "stone")
+            assertEquals(player.items.inventory[EquipmentSlots.MAIN_HAND]?.count, if (block == "stone") 1 else 2)
+            assertTrue(session.world.entities.none { it.type.identifier.path == "item_frame" })
+        }
+    }
+
     fun `item frame prerequisite failure and offhand use`() {
         val height = modern()
         val hs = height.session

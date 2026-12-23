@@ -60,7 +60,7 @@ class AdvancementTab(val index: Int, val root: AdvancementNode) {
         return widget
     }
 
-    /** Attaches every widget to its nearest displayed ancestor, which can come later in the tree order. */
+    /** Attaches every widget to its nearest displayed ancestor, which can come later in the tree order; one whose ancestor has no widget in this tab stays detached. */
     fun link() {
         for (widget in widgets.values) {
             var ancestor = widget.node.parent

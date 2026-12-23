@@ -15,6 +15,7 @@
 package org.libreblock.gui.rendering.gui.hud.elements.other.debug
 
 import org.libreblock.data.entities.event.EntityEvents
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.read
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.readError
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.readVector
@@ -102,5 +103,14 @@ class DebugOverlayPacketsTest {
         val tx = session.debugSubscriber.registerTagQuery { received = it }
         read(session, String.format("%02X 0A 00", tx), ::NbtResponseS2CP).handle(session)
         assertEquals(received, emptyMap<String, Any>())
+    }
+
+    fun `only the newest tag query is answered`() {
+        val session = createSession()
+        val received = mutableListOf<String>()
+        assertEquals(session.debugSubscriber.registerTagQuery { received += "a" }, 0)
+        assertEquals(session.debugSubscriber.registerTagQuery { received += "b" }, 1)
+        for (id in listOf(0, 2, 1, 1)) session.debugSubscriber.completeTagQuery(id, null)
+        assertEquals(received, listOf("b"))
     }
 }

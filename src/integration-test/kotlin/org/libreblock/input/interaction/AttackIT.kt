@@ -246,6 +246,25 @@ class AttackIT {
         assertEquals(attack(FireImmunity.IMMUNE), 0)
     }
 
+    fun `an attacked frame keeps its item and itself`() {
+        for (gamemode in listOf(Gamemodes.SURVIVAL, Gamemodes.CREATIVE)) {
+            val player = create(floor = true)
+            player.testEntryGamemode(gamemode)
+            val session = player.session
+            val frame = session.spawn(ItemFrame, Vec3d(1.0, 64.0, 2.0), 20)
+            val stack = ItemStack(item(session, "stone"))
+            val index = generateSequence(session.registries) { it.parent }.flatMap { it.entityDataIndexMap.entries }.first { "ITEM_FRAME_ITEM" in it.key.names }.value
+            frame.data.set(index, stack)
+            fireAttacks(session)
+            knockback(player)
+            player.attackCounter = 7
+            session.camera.interactions.attack.attack(frame)
+            assertEquals(frame.item, stack)
+            assertEquals(session.world.entities[20], frame)
+            assertEquals(frame.physics.velocity.y, 0.0)
+        }
+    }
+
     fun `non projectile in redirectable tag is not pickable`() {
         val session = create().session
         val orb = session.spawn(ExperienceOrb, Vec3d(1.0, 64.0, 2.0), 20)

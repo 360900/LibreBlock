@@ -784,7 +784,7 @@ class RenderingSessionTest {
             assertEquals(query.entityId, id)
             session.debugSubscriber.completeTagQuery(query.transactionId, mapOf("UUID" to intArrayOf(1, 2, 3, 4), "Pos" to listOf(1.0, 2.0, 3.0), "Air" to 300.toShort(), "Health" to 20.0f))
             val position = entity.physics.position
-            assertEquals(clipboard.single(), DebugFormat.summonCommand(entity.type.identifier.toString(), position.x, position.y, position.z) + " {Air:300s,Health:20.0f}")
+            assertEquals(clipboard.single(), DebugFormat.summonCommand(entity.type.identifier.toString(), position.x, position.y, position.z) + " {Air: 300s, Health: 20.0f}")
         }
     }
 

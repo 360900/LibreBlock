@@ -27,9 +27,9 @@ class DebugSubscriber {
     private val entities: MutableMap<Pair<Int, Int>, Value> = mutableMapOf()
     private val events: MutableList<Event> = mutableListOf()
     private val highlights = GameTestHighlights()
-    private val tagQueries: MutableMap<Int, (Any?) -> Unit> = mutableMapOf()
+    private var tagQuery: ((Any?) -> Unit)? = null
     private val subscriptions: MutableSet<Int> = sortedSetOf()
-    private var nextTransactionId = 0
+    private var transactionId = -1
     var tick = 0L
         private set
 
@@ -91,16 +91,17 @@ class DebugSubscriber {
 
     fun highlights(now: Long = GameTestHighlights.now()) = highlights.extract(now)
 
+    /** Only the newest query is pending: it replaces an unanswered one. */
     @Synchronized
     fun registerTagQuery(callback: (Any?) -> Unit): Int {
-        val id = ++nextTransactionId
-        tagQueries[id] = callback
-        return id
+        tagQuery = callback
+        return ++transactionId
     }
 
     @Synchronized
     fun completeTagQuery(transactionId: Int, nbt: Any?) {
-        tagQueries.remove(transactionId)?.invoke(nbt)
+        if (transactionId != this.transactionId) return
+        tagQuery.also { tagQuery = null }?.invoke(nbt)
     }
 
     @Synchronized
@@ -110,7 +111,7 @@ class DebugSubscriber {
         entities.clear()
         events.clear()
         highlights.clear()
-        tagQueries.clear()
+        tagQuery = null
     }
 
     @Synchronized

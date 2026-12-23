@@ -53,6 +53,8 @@ import org.libreblock.gui.rendering.entities.feature.block.BlockFeature
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.entities.feature.block.MovingBlockFeature
 import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
+import org.libreblock.gui.rendering.glint.GlintTexture
+import org.libreblock.gui.rendering.glint.ItemGlint
 import org.libreblock.gui.rendering.models.block.element.FaceVertexData
 import org.libreblock.gui.rendering.models.block.state.baked.BakedFace
 import org.libreblock.gui.rendering.models.block.state.baked.BakedModel
@@ -68,6 +70,7 @@ import org.libreblock.gui.rendering.skeletal.model.elements.SkeletalFace
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.system.base.texture.shader.TextureSurface
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTexture
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureLoader
@@ -360,13 +363,43 @@ class BlockEntityModelVectorTest {
             val consumer = object : BlockVertexConsumer {
                 override fun ensureSize(primitives: Int) = Unit
                 override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray) {
-                    drawn += texture to tint.rgb
+                    drawn += (texture as TextureSurface.Texture).texture to tint.rgb
                 }
             }
             model.emit(textures, MMat4f().unsafe, consumer, shade = false)
             val quads = if (folder == "banner") 6 else 12
             assertEquals(drawn.takeLast(quads * 3), listOf(base to (-393218 and 0xFFFFFF), missing to (-5231066 and 0xFFFFFF), cross to (-12827478 and 0xFFFFFF)).flatMap { pass -> List(quads) { pass } })
         }
+    }
+
+    fun `banner and shield bodies ignore alpha and patterns blend without cutout`() {
+        val layers = listOf("minecraft:creeper" to DyeColors.RED, "minecraft:cross" to DyeColors.BLUE, "minecraft:border" to DyeColors.LIME)
+        fun surfaces(model: SpecialModel) = model.submissions().map { it.surface }
+        assertEquals(surfaces(SpecialModel.Banner(false, DyeColors.WHITE, layers)), List(2) { TextureSurface.OPAQUE } + List(4) { TextureSurface.BLENDED })
+        assertEquals(surfaces(SpecialModel.Shield(null)), listOf(TextureSurface.OPAQUE))
+        assertEquals(surfaces(SpecialModel.Shield(DyeColors.WHITE, layers)), listOf(TextureSurface.OPAQUE) + List(4) { TextureSurface.BLENDED })
+    }
+
+    fun `an enchanted shield draws its body, base colour, patterns and glint in order`() {
+        val context = EntityRendererTestUtil.createContext()
+        val textures = context.textures.static
+        fun file(name: String) = textures.create(sprite("entity/shield/$name")).apply { this::loader.forceSet(DummyTextureLoader); renderData = DummyTextureRenderData; state = TextureStates.LOADED }
+        fun pattern(name: String) = minecraft("entity/shield/$name").let { textures.sprite(TextureAtlasType.SHIELD_PATTERNS, it, file = sprite(it.toString())) }.apply { load(context); renderData = DummyTextureRenderData }
+        val body = file("shield_base")
+        val patterns = listOf("base", "creeper", "cross", "border").map { pattern(it) }
+        val drawn = ArrayList<ShaderTexture>()
+        val consumer = object : BlockVertexConsumer {
+            override fun ensureSize(primitives: Int) = Unit
+            override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray) {
+                drawn += texture
+            }
+        }
+        val glint = ItemGlint.STANDARD or ItemGlint.ENTITY or ItemGlint.OVERLAY
+        SpecialModel.Shield(DyeColors.WHITE, listOf("creeper", "cross", "border").map { "minecraft:$it" to DyeColors.RED }).emit(textures, MMat4f().unsafe, consumer, glint = glint)
+        val passes = drawn.chunked(12)
+        assertEquals(passes.size, 6)
+        for ((index, texture) in (listOf(body) + patterns).withIndex()) assertTrue(passes[index].all { (it as TextureSurface.Texture).texture == texture }, "order $index")
+        assertTrue(passes[5].all { it is GlintTexture && it.mode == glint && it.texture == body })
     }
 
     fun `bell body vertices`() {
@@ -799,7 +832,7 @@ class BlockEntityModelVectorTest {
 
     fun `block state model seed 42`() {
         assertEquals(42, BlockStateForms.MODEL_SEED)
-        assertEquals(130, BlockStateForms.modelRandom(state("stone"), null).nextInt(1000))
+        assertEquals(130, BlockStateForms.modelRandom().nextInt(1000))
     }
 
     fun `skull crumbling texture, overlay and z offset`() {

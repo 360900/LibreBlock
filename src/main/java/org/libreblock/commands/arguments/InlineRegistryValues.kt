@@ -525,8 +525,7 @@ class InlineRegistryValues(private val registries: CommandRegistryView) {
             "predicate" -> inlinePredicate(plain)
             "item_modifier" -> inlineModifier(plain)
             "loot_table" -> table(plain)
-            // The fields of an inline feature are not specified.
-            "worldgen/configured_feature" -> map(plain).also { type(it) }
+            "worldgen/configured_feature" -> plain.also { InlineFeatures(registries).check(it) }
             else -> plain
         }
     }

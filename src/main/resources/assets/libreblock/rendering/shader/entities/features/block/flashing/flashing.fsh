@@ -37,9 +37,9 @@ void main() {
         return;
     }
     applyTint();
-    vec4 texel = getTexture(finTextureArray, vec3(finTextureUV, finTextureLayer));
+    vec4 texel = texture_surface(finTextureArray, getTexture(finTextureArray, vec3(finTextureUV, finTextureLayer)));
     discard_if_0(texel.a);
-    if (texel.a < uAlphaCutout) discard;
+    if (texel.a < uAlphaCutout && (finTextureArray & TEXTURE_UNCUT) == 0u) discard;
     foutColor *= texel;
     if (finDiffuse != 0u) foutColor.rgb *= diffuse();
     foutColor.rgb = mix(foutColor.rgb, finFlashColor.rgb, uFlashProgress);

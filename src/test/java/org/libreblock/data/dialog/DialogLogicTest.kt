@@ -186,6 +186,22 @@ class DialogLogicTest {
     }
 
     @Test
+    fun `a wide last row widens each column to its share`() {
+        fun check(widths: List<Int>, columns: Int, width: Int, vararg x: Int) {
+            val grid = DialogLogic.grid(widths, columns)
+            assertEquals(width, grid.width, "$widths")
+            assertEquals(x.toList(), grid.positions.map { it.first }, "$widths")
+        }
+        check(listOf(100, 100, 300), 2, 300, 24, 175, 0)
+        check(listOf(200, 50, 300), 2, 351, 0, 251, 25)
+        check(listOf(100, 100, 100, 200, 200), 3, 402, 16, 150, 285, 0, 202)
+        check(listOf(150), 100, 198, 24)
+        check(listOf(150), 2, 150, 0)
+        check(listOf(150, 100), 3, 252, 0, 152)
+        check(listOf(150), 1_000_000_000, 1_999_999_998, 999_999_924)
+    }
+
+    @Test
     fun `layout with a short body`() {
         val layout = DialogLogic.layout(240, DialogLogic.FOOTER_HEIGHT, 100)
         assertEquals(DialogLogic.Layout(174, 100, 63, 0), layout)

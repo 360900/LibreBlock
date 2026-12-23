@@ -527,7 +527,44 @@ class DebugOverlayTest {
         val nbt = mapOf("Count" to 1.toByte(), "Age" to 2.toShort(), "Time" to 3L, "Speed" to 1.5f, "Weight" to 2.5, "Level" to 7, "Name" to "x", "Items" to listOf(mapOf("Slot" to 0.toByte())), "Colors" to intArrayOf(1, 2), "Flag" to true, "None" to null)
         assertEquals("{Age:2s,Colors:[I;1,2],Count:1b,Flag:1b,Items:[{Slot:0b}],Level:7,Name:\"x\",Speed:1.5f,Time:3L,Weight:2.5d}", DebugFormat.tagText(nbt))
         assertEquals("/setblock 1 2 3 minecraft:chest[facing=north]{Lock:\"k\"}", DebugFormat.setblockCommand(1, 2, 3, "minecraft:chest", mapOf("facing" to "north"), DebugFormat.tagText(mapOf("Lock" to "k"))))
-        assertEquals("/summon minecraft:pig 1.00 2.00 3.00 {Air:300s}", DebugFormat.summonCommand("minecraft:pig", 1.0, 2.0, 3.0, DebugFormat.tagText(DebugFormat.stripEntityNbt(mapOf("UUID" to intArrayOf(1, 2, 3, 4), "Pos" to listOf(1.0, 2.0, 3.0), "Air" to 300.toShort())))))
+        assertEquals("/summon minecraft:pig 1.00 2.00 3.00 {Air: 300s}", DebugFormat.summonCommand("minecraft:pig", 1.0, 2.0, 3.0, DebugFormat.entityTagText(DebugFormat.stripEntityNbt(mapOf("UUID" to intArrayOf(1, 2, 3, 4), "Pos" to listOf(1.0, 2.0, 3.0), "Air" to 300.toShort())))))
+    }
+
+    @Test
+    fun `F3 and I entity text rounds to two decimals`() {
+        assertEquals("/summon minecraft:pig 1.50 64.00 -2.25", DebugFormat.summonCommand("minecraft:pig", 1.5, 64.0, -2.25))
+        assertEquals("/summon minecraft:pig 0.13 -0.13 -0.00", DebugFormat.summonCommand("minecraft:pig", 0.125, -0.125, -0.001))
+    }
+
+    @Test
+    fun `F3 and I entity tag text`() {
+        fun text(value: Any) = DebugFormat.entityTagText(mapOf("v" to value)).removePrefix("{v: ").removeSuffix("}")
+        assertEquals("'say \"hi\"'", text("say \"hi\""))
+        assertEquals("\"it's \\\"x\\\"\"", text("it's \"x\""))
+        assertEquals("\"\\\\\\n\\x1B\"", text("\\\n\u001B"))
+        assertEquals("{a: 1b, b: [1.0f, 2.0f]}", DebugFormat.entityTagText(linkedMapOf("a" to 1.toByte(), "b" to listOf(1.0f, 2.0f))))
+        assertEquals("{b: [B; 1b, -2b], 1a: 5, a: 1b, True: \"x\"}", DebugFormat.entityTagText(linkedMapOf("b" to byteArrayOf(1, -2), "1a" to 5, "a" to 1.toByte(), "True" to "x")))
+        assertEquals("{\"minecraft:foo\": 1s, \"\": 2L}", DebugFormat.entityTagText(linkedMapOf("minecraft:foo" to 1.toShort(), "" to 2L)))
+        assertEquals("[I;]", text(intArrayOf()))
+        assertEquals("[]", text(emptyList<Any>()))
+        assertEquals("{}", DebugFormat.entityTagText(emptyMap<String, Any>()))
+        assertEquals((0 until 128).joinToString(",", "[L;", "]") { " ${it}L" }, text(LongArray(128) { it.toLong() }))
+        assertEquals((0 until 128).joinToString("", "[L;", "<...>]") { " ${it}L," }, text(LongArray(129) { it.toLong() }))
+    }
+
+    @Test
+    fun `F3 and I entity tag text is cut at depth 64`() {
+        fun nested(depth: Int, inner: Any): Any = (0 until depth).fold(inner) { value, _ -> listOf(value) }
+        fun text(value: Any) = DebugFormat.entityTagText(mapOf("v" to value))
+        assertEquals("{v: ${"[".repeat(63)}[]${"]".repeat(63)}}", text(nested(63, emptyList<Any>())))
+        assertEquals("{v: ${"[".repeat(63)}[<...>]${"]".repeat(63)}}", text(nested(63, listOf(1))))
+        assertEquals("{v: ${"[".repeat(63)}{<...>}${"]".repeat(63)}}", text(nested(63, mapOf("a" to 1))))
+    }
+
+    @Test
+    fun `F3 and I block text sorts and quotes its keys`() {
+        val tag = DebugFormat.tagText(linkedMapOf("b" to byteArrayOf(1, -2), "1a" to 5, "a" to 1.toByte(), "True" to "x"))
+        assertEquals("/setblock 1 64 -2 minecraft:chest{\"1a\":5,\"True\":\"x\",a:1b,b:[B;1B,-2B]}", DebugFormat.setblockCommand(1, 64, -2, "minecraft:chest", nbt = tag))
     }
 
     @Test

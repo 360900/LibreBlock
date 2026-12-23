@@ -54,6 +54,7 @@ import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.system.base.texture.shader.TextureSurface
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.base.texture.texture.VisibleTexels
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
@@ -284,13 +285,17 @@ class EntityPortrait(private val entities: EntitiesRenderer, val entity: Entity)
         private const val WHITE = -1
 
         /** Whether a face with [uv] in [texture] shows only fully transparent texels: it draws nothing, but would cut the faces around it. */
-        fun blank(texture: ShaderTexture, uv: PackedUVArray) = texels(texture, uv) { u0, v0, u1, v1 -> blank(u0, v0, u1, v1) }
+        fun blank(texture: ShaderTexture, uv: PackedUVArray) = !texture.solid && texels(texture, uv) { u0, v0, u1, v1 -> blank(u0, v0, u1, v1) }
 
         /** Whether nothing shows through [quad]. */
-        fun opaque(quad: Quad) = quad.color ushr 24 == 0xFF && texels(quad.texture, quad.uv) { u0, v0, u1, v1 -> opaque(u0, v0, u1, v1) }
+        fun opaque(quad: Quad) = quad.color ushr 24 == 0xFF && (quad.texture.solid || texels(quad.texture, quad.uv) { u0, v0, u1, v1 -> opaque(u0, v0, u1, v1) })
 
-        /** The [check] of the part of [texture] spanned by [uv], false where its texels are not known. */
-        private inline fun texels(texture: ShaderTexture, uv: PackedUVArray, check: VisibleTexels.(Float, Float, Float, Float) -> Boolean): Boolean {
+        /** Drawn without its alpha. */
+        private val ShaderTexture.solid get() = this is TextureSurface.Texture && surface == TextureSurface.OPAQUE
+
+        /** The [check] of the part of [drawn] spanned by [uv], false where its texels are not known. */
+        private inline fun texels(drawn: ShaderTexture, uv: PackedUVArray, check: VisibleTexels.(Float, Float, Float, Float) -> Boolean): Boolean {
+            val texture = (drawn as? TextureSurface.Texture)?.texture ?: drawn
             val visible: VisibleTexels?
             val sampler: TextureSampler
             when (texture) {

@@ -33,10 +33,10 @@ import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.particle.types.FireworkParticles
+import org.libreblock.physics.VanillaMath
+import org.libreblock.physics.VanillaMath.yawRad
 import org.libreblock.physics.parts.elytra.ElytraPhysics.applyFireworkBoost
 import org.libreblock.protocol.network.session.play.PlaySession
-import kotlin.math.cos
-import kotlin.math.sin
 
 class FireworkRocketEntity(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Projectile(session, entityType, data, position, rotation) {
     /** Event 17: the explosion of rendering/particles rule 99 (entity/combat-visuals 33). */
@@ -99,9 +99,9 @@ class FireworkRocketEntity(session: PlaySession, entityType: EntityType, data: E
         val equipment = player.equipment
         val offHand = equipment[EquipmentSlots.OFF_HAND]?.item?.identifier == identifier && equipment[EquipmentSlots.MAIN_HAND]?.item?.identifier != identifier
         val arm = if (offHand) player.mainArm.opposite else player.mainArm
-        val angle = if (arm == Arms.RIGHT) 80.0 else -80.0
-        val yaw = Math.toRadians(player.physics.rotation.yaw.toDouble() + angle)
-        return Vec3d(-0.5 * sin(yaw), 0.0, 0.5 * cos(yaw))
+        val angle = if (arm == Arms.RIGHT) 80.0f else -80.0f
+        val yaw = (player.physics.rotation.yaw + angle).yawRad
+        return Vec3d(-0.5 * VanillaMath.sin(yaw), 0.0, 0.5 * VanillaMath.cos(yaw))
     }
 
     @get:SynchronizedEntityData

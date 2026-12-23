@@ -137,7 +137,7 @@ abstract class MeshBlockEntityRenderer<E : BlockEntity>(
 
     /** Draws [item] with the item shader: blended only when it has translucent layers or patterns, its light raised by each quad's emission and, for resolved models, shaded by the level lights. */
     protected fun drawItem(item: ItemMesh, matrix: Mat4f, light: LightLevel) {
-        context.system.reset(faceCulling = item.culled, blending = item.blended)
+        context.system.set(ItemFeature.settings(item.blended, item.culled))
         val shader = system.item
         shader.use()
         shader.matrix = if (item.zOffset) ItemFeature.layered(context, matrix) else matrix

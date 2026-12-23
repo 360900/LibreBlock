@@ -458,7 +458,7 @@ open class InlineOrReferenceArgumentType(
         }
         val decodeError = validateInline(value, context)
         if (decodeError != null) {
-            CommandSyntaxError.resetAndThrow(reader, start, "argument.resource_or_id.failed_to_parse", decodeError)
+            throw CommandSyntaxError.at(reader, "argument.resource_or_id.failed_to_parse", decodeError)
         }
         return ParsedInlineOrRef.Inline(value)
     }

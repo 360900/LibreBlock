@@ -15,8 +15,8 @@
 package org.libreblock.gui.rendering.gui.gui.screen
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
-import org.libreblock.data.container.ItemStackUtil
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.container.stack.StackValidation
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -120,8 +120,7 @@ class ScreenCanvas(
         /** A 16 by 16 item without decorations from an item stack template; null when the template is invalid. */
         fun item(gui: GUIRenderer, template: ItemStackTemplate?): RawItemElement? {
             val session = gui.context.session ?: return null
-            val item = session.registries.item.getOrNull(template?.item ?: return null) ?: return null
-            return item(gui, ItemStackUtil.of(item, 1, session, template.components))
+            return item(gui, StackValidation.build(template ?: return null, session))
         }
 
         /** Splits text into lines of at most [width] (rendering/text statement 42), each with its float width. */

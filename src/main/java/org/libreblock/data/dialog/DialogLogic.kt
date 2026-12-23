@@ -164,19 +164,25 @@ object DialogLogic {
 
     data class Grid(val width: Int, val height: Int, val positions: List<Pair<Int, Int>>, val rows: List<List<Int>>)
 
-    /** Packs buttons of the given widths into [columns] columns; the remainder is a centred row spanning all columns. */
+    /** Packs buttons of the given widths into [columns] columns; the remainder is a centred row spanning all columns, which widens each to its share. */
     fun grid(widths: List<Int>, columns: Int): Grid {
         val count = widths.size
         val full = count / columns * columns
-        val columnWidths = IntArray(minOf(columns, maxOf(full, 0)))
+        val columnWidths = IntArray(if (full == 0) 0 else columns)
         for (index in 0 until full) {
             val column = index % columns
             columnWidths[column] = maxOf(columnWidths[column], widths[index])
         }
-        val columnsWidth = if (columnWidths.isEmpty()) 0 else columnWidths.sum() + GRID_SPACING * (columnWidths.size - 1)
         val rest = (full until count).toList()
         val restWidth = if (rest.isEmpty()) 0 else rest.sumOf { widths[it] } + GRID_SPACING * (rest.size - 1)
-        val width = maxOf(columnsWidth, restWidth)
+        val spread = if (rest.isEmpty()) 0 else maxOf(0L, restWidth - GRID_SPACING * (columns - 1L)).toInt()
+        val remainder = (spread % columns).toLong()
+        for (column in columnWidths.indices) {
+            val share = spread / columns + ((column + 1) * remainder / columns - column * remainder / columns).toInt()
+            columnWidths[column] = maxOf(columnWidths[column], share)
+        }
+        val columnsWidth = if (full == 0) spread.toLong() else columnWidths.sumOf { it.toLong() }
+        val width = if (count == 0) 0 else (columnsWidth + GRID_SPACING * (columns - 1L)).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         val rows = ArrayList<List<Int>>()
         val positions = ArrayList<Pair<Int, Int>>(count)
         for (index in 0 until full) {

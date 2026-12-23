@@ -43,7 +43,7 @@ class EntityAnimationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val entity = session.world.entities[entityId] ?: return
         val animation = animation ?: return
         when (animation) {
-            EntityAnimations.LEAVE_BED -> (entity as? PlayerEntity ?: throw PacketHandleException(ClassCastException("Animate action 0 requires a player entity, got ${entity.type.identifier}"))).stopSleepingWithoutWakeUpdate()
+            EntityAnimations.LEAVE_BED -> (entity as? PlayerEntity ?: throw PacketHandleException(ClassCastException("Animate action 0 requires a player entity, got ${entity.type.identifier}"))).stopSleeping()
             EntityAnimations.CRITICAL_HIT -> session.world.particle?.add(TrackingEmitter(session, entity, CRIT))
             EntityAnimations.ENCHANTED_HIT -> session.world.particle?.add(TrackingEmitter(session, entity, ENCHANTED_HIT))
             else -> Unit

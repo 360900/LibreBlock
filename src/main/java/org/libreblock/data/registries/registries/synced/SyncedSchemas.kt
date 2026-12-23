@@ -624,17 +624,21 @@ object SyncedSchemas {
                 val slowScale = map.float("slow_scale")
                 require(slowScale > 0.0f && slowScale.isFinite()) { "Non-positive slow noise scale" }
                 out["slow_scale"] = slowScale
-                val variety = when (val variety = map["variety"] ?: throw IllegalArgumentException("Missing variety")) {
-                    is Number -> listOf(variety.toInt(), variety.toInt())
-                    is List<*> -> variety.also { require(it.size == 2) { "Variety needs two bounds" } }.map { (it as? Number)?.toInt() ?: throw IllegalArgumentException("Invalid variety $it") }
-                    is Map<*, *> -> listOf((variety["min_inclusive"] as? Number)?.toInt() ?: throw IllegalArgumentException("Invalid variety"), (variety["max_inclusive"] as? Number)?.toInt() ?: throw IllegalArgumentException("Invalid variety"))
-                    else -> throw IllegalArgumentException("Missing variety")
-                }
-                require(variety[0] in 1..64 && variety[1] in variety[0]..64) { "Variety out of range" }
+                variety(map["variety"])
                 out["variety"] = map["variety"]
                 out
             }
         }
+    }
+
+    internal fun variety(value: Any?) {
+        val variety = when (value) {
+            is Number -> listOf(value.toInt(), value.toInt())
+            is List<*> -> value.also { require(it.size == 2) { "Variety needs two bounds" } }.map { (it as? Number)?.toInt() ?: throw IllegalArgumentException("Invalid variety $it") }
+            is Map<*, *> -> listOf((value["min_inclusive"] as? Number)?.toInt() ?: throw IllegalArgumentException("Invalid variety"), (value["max_inclusive"] as? Number)?.toInt() ?: throw IllegalArgumentException("Invalid variety"))
+            else -> throw IllegalArgumentException("Missing variety")
+        }
+        require(variety[0] in 1..64 && variety[1] in variety[0]..64) { "Variety out of range" }
     }
 
     private fun blockState(state: Any?, references: SyncedReferences, compact: Boolean = true): Any {
@@ -665,7 +669,7 @@ object SyncedSchemas {
         else -> throw IllegalArgumentException("Invalid holder set $value")
     }
 
-    private fun noise(noise: Any?): Map<String, Any?> {
+    internal fun noise(noise: Any?): Map<String, Any?> {
         val map = noise.compound()
         val baseAmplitude = map.double("base_amplitude", 1.0)
         require(baseAmplitude in MIN_SCALE.toDouble()..1000000.0) { "Base amplitude out of range" }

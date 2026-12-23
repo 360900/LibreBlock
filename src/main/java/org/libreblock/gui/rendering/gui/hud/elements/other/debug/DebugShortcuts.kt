@@ -319,19 +319,20 @@ class DebugShortcuts(
             is EntityTarget -> {
                 val entity = target.entity
                 val id = entity.type.identifier.toString()
-                val pos = entity.physics.position
+                fun copy(nbt: Map<String, Any?>?) {
+                    val pos = entity.physics.position
+                    SystemUtil.api?.setClipboard(DebugFormat.summonCommand(id, pos.x, pos.y, pos.z, nbt?.let { DebugFormat.entityTagText(DebugFormat.stripEntityNbt(it)) }))
+                }
                 val entityId = entity.id
                 if (hasPermission && !shift && entityId != null) {
                     val tx = session.debugSubscriber.registerTagQuery { nbt ->
                         @Suppress("UNCHECKED_CAST")
-                        val stripped = (nbt as? Map<String, Any?>)?.let { DebugFormat.stripEntityNbt(it) }
-                        val tag = stripped?.takeIf { it.isNotEmpty() }?.let { DebugFormat.tagText(it) }
-                        SystemUtil.api?.setClipboard(DebugFormat.summonCommand(id, pos.x, pos.y, pos.z, tag))
+                        copy(nbt as? Map<String, Any?>)
                         with(DebugKeyBindings) { session.debugFeedback("debug.inspect.server.entity") }
                     }
                     session.connection.send(EntityNbtC2SP(tx, entityId))
                 } else {
-                    SystemUtil.api?.setClipboard(DebugFormat.summonCommand(id, pos.x, pos.y, pos.z))
+                    copy(if (hasPermission) DebugFormat.clientEntityNbt(entity) else null)
                     feedback("debug.inspect.client.entity")
                 }
             }

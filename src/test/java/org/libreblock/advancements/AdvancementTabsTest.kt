@@ -25,6 +25,7 @@ import org.libreblock.protocol.packets.c2s.play.advancement.tab.AdvancementOpenT
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotSame
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -102,6 +103,145 @@ class AdvancementTabsTest {
         assertEquals(listOf(b), tab.rootWidget.children)
         assertEquals(listOf(c), b.children)
         assertSame(b, c.parent)
+    }
+
+    private fun tabs() = AdvancementTab.build(advancements.tree, emptyList()).associateBy { it.root.id.path }
+    private fun AdvancementTab.widget(path: String) = widgets[id(path)]
+    private fun remove(vararg ids: String) = advancements.update(false, emptyList(), ids.mapTo(LinkedHashSet()) { id(it) }, emptyMap(), true)
+
+    private fun AdvancementTab.drawn(): List<String> {
+        fun collect(widget: AdvancementWidget): List<String> = listOf(widget.node.id.path) + widget.children.flatMap { collect(it) }
+        return collect(rootWidget)
+    }
+
+    private fun family() = update(entry("r"), entry("q"), entry("p", "r", x = 1.0f), entry("c", "p", x = 2.0f, y = 1.0f), entry("d", "c", x = 9.0f, y = 1.0f))
+
+    @Test
+    fun `a parent added again under the same root takes its old children at their own places`() {
+        family()
+        val old = advancements.tree[id("p")]!!
+        update(entry("p", "r", x = 1.0f, y = 2.0f))
+        val p = advancements.tree[id("p")]!!
+        assertNotSame(old, p)
+        assertTrue(p.children.isEmpty())
+        assertSame(old, advancements.tree[id("c")]!!.parent)
+        assertEquals(1.0f to 0.0f, old.x to old.y)
+        val tab = tabs().getValue("r")
+        val c = tab.widget("c")!!
+        assertSame(p, c.parent!!.node)
+        assertEquals(56 to 27, c.x to c.y)
+        assertEquals(listOf("r", "p", "c", "d"), tab.drawn())
+    }
+
+    @Test
+    fun `a child of a parent sent again under another root is hovered but not drawn`() {
+        family()
+        update(entry("p", "q", x = 1.0f))
+        val r = tabs().getValue("r")
+        assertEquals(listOf("r", "c", "d"), r.widgets.keys.map { it.path })
+        assertEquals(listOf("r"), r.drawn())
+        val c = r.widget("c")!!
+        assertNull(c.parent)
+        assertEquals(listOf(r.widget("d")), c.children)
+        assertEquals(9 * 28 + 28, r.maxX)
+        assertEquals(27 + 27, r.maxY)
+        r.tick(r.sx + c.x + 5, r.sy + c.y + 5) { null }
+        assertSame(c, r.hovered)
+        assertEquals(listOf("q", "p"), tabs().getValue("q").drawn())
+        update(entry("c", "p", x = 2.0f, y = 1.0f))
+        val q = tabs().getValue("q")
+        assertEquals(listOf("q", "p", "c"), q.drawn())
+        assertSame(q.widget("p"), q.widget("c")!!.parent)
+    }
+
+    @Test
+    fun `a parent that loses its display detaches its old children`() {
+        family()
+        update(entry("p", "r", display = false))
+        val r = tabs().getValue("r")
+        assertNull(r.widget("p"))
+        assertNull(r.widget("c")!!.parent)
+        assertEquals(listOf("r"), r.drawn())
+    }
+
+    @Test
+    fun `a parent that gains a display keeps its old children on their ancestor`() {
+        update(entry("r"), entry("p", "r", display = false), entry("c", "p", x = 2.0f))
+        update(entry("p", "r", x = 1.0f))
+        var r = tabs().getValue("r")
+        assertSame(r.rootWidget, r.widget("c")!!.parent)
+        assertEquals(listOf("r", "p", "c"), r.drawn())
+
+        update(entry("r", display = false), entry("p", "r"), entry("c", "p", x = 2.0f), reset = true)
+        update(entry("r"))
+        r = tabs().getValue("r")
+        assertSame(r.widget("p"), r.widget("c")!!.parent)
+        assertNull(r.widget("p")!!.parent)
+        assertEquals(listOf("r"), r.drawn())
+    }
+
+    @Test
+    fun `children of a former root have no widget`() {
+        for (change in listOf(entry("p", "r"), entry("p", display = false), entry("p", background = false))) {
+            update(entry("r"), entry("p"), entry("c", "p"), reset = true)
+            update(change)
+            assertTrue(id("c") in advancements.tree.nodes)
+            assertTrue(tabs().values.none { id("c") in it.widgets })
+        }
+    }
+
+    @Test
+    fun `a child that becomes a root leaves its children in the old tab`() {
+        family()
+        update(entry("p"))
+        val tabs = tabs()
+        assertEquals(setOf("r", "q", "p"), tabs.keys)
+        assertEquals(listOf("p"), tabs.getValue("p").drawn())
+        assertNull(tabs.getValue("r").widget("c")!!.parent)
+        assertEquals(listOf("r"), tabs.getValue("r").drawn())
+    }
+
+    @Test
+    fun `removing a parent added again keeps its old children`() {
+        family()
+        update(entry("p", "r"), entry("e", "p"))
+        remove("p")
+        assertEquals(listOf("r", "q", "c", "d"), advancements.tree.nodes.keys.map { it.path })
+        remove("r")
+        assertEquals(listOf("q"), advancements.tree.nodes.keys.map { it.path })
+    }
+
+    @Test
+    fun `removing the old parent removes the old children and the new node but not its children`() {
+        family()
+        update(entry("p", "q"))
+        update(entry("n", "p"))
+        remove("r")
+        assertEquals(listOf("q", "n"), advancements.tree.nodes.keys.map { it.path })
+        val q = tabs().getValue("q")
+        assertNull(q.widget("n")!!.parent)
+        assertEquals(listOf("q"), q.drawn())
+    }
+
+    @Test
+    fun `an advancement in the tree can become its own child`() {
+        family()
+        val old = advancements.tree[id("p")]!!
+        update(entry("p", "p"))
+        val p = advancements.tree[id("p")]!!
+        assertSame(old, p.parent)
+        assertEquals(listOf(p), old.children.filter { it.id == p.id })
+        update(entry("s", "s"))
+        assertNull(advancements.tree[id("s")])
+    }
+
+    @Test
+    fun `the node inserted last wins and earlier children keep the old one`() {
+        update(entry("r"), entry("p", "q", x = 4.0f), entry("p", "r", x = 1.0f), entry("c", "p"), entry("q"))
+        val p = advancements.tree[id("p")]!!
+        assertEquals("q", p.parent!!.id.path)
+        assertTrue(p.children.isEmpty())
+        assertEquals("r", advancements.tree[id("c")]!!.parent!!.parent!!.id.path)
     }
 
     private fun scrollable(): AdvancementTabs {

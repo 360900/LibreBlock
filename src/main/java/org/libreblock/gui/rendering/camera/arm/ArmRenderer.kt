@@ -316,7 +316,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
             mesh(hand, stack) { builder -> model.render(Vec3f.EMPTY, builder.glint(model.glint(stack, context.session?.tags)), stack, context.tints.getItemTint(stack, player)) }
         } ?: return
 
-        context.system.reset(faceCulling = culled, depthTest = true, blending = blending, depthMask = true)
+        context.system.set(ItemFeature.settings(blending, culled))
         itemShader.use()
         itemShader.projection = projection
         itemShader.matrix = if (zOffset) ItemFeature.layered(matrix.unsafe) else matrix.unsafe

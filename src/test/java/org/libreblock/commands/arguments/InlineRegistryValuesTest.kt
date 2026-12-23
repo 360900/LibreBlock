@@ -50,7 +50,7 @@ class InlineRegistryValuesTest {
         for (text in texts) {
             val error = assertThrows<CommandSyntaxError>(text) { type(registry).parse(BrigadierReader(text), context) }
             assertEquals("argument.resource_or_id.failed_to_parse", error.key, text)
-            assertEquals(0, error.position, text)
+            assertEquals(text.length, error.position, text)
         }
     }
 

@@ -16,8 +16,10 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.dialog.DialogLogic
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.EmptyComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.events.click.ClickEvent
 import org.libreblock.data.text.formatting.color.ChatColors
@@ -39,6 +41,7 @@ import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.popper.Popper
 import org.libreblock.gui.rendering.gui.gui.popper.item.ItemInfoPopper
 import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
@@ -170,11 +173,13 @@ class DialogItemElement(guiRenderer: GUIRenderer, private val stack: ItemStack?,
     }
 
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
+        val stack = stack ?: if (tooltip) context.session?.registries?.item?.get(AIR)?.let { ItemStack(it) } else null
         if (tooltip && stack != null) {
-            context.session?.let { hint = ContainerTooltips.buildLines(it, stack).drop(1).joinToString("\n") { line -> line.plain }.ifEmpty { null } }
+            val empty = this.stack == null
+            if (!empty) context.session?.let { hint = ContainerTooltips.buildLines(it, stack).drop(1).joinToString("\n") { line -> line.plain }.ifEmpty { null } }
             popper?.hide()
             val widget = if (guiRenderer.widgetInput.inputType.isKeyboard) Popper.widget(this, position, absolute) else null
-            popper = ItemInfoPopper(guiRenderer, absolute, stack, widget = widget).apply { show() }
+            popper = ItemInfoPopper(guiRenderer, absolute, stack, if (empty) emptyLines(ContainerGUIManager.advancedTooltips) else null, widget = widget).apply { show() }
         }
         return true
     }
@@ -187,6 +192,13 @@ class DialogItemElement(guiRenderer: GUIRenderer, private val stack: ItemStack?,
 
     override fun onClose() {
         onMouseLeave()
+    }
+
+    companion object {
+        private val AIR = minecraft("air")
+
+        /** The tooltip of the empty stack: an empty name and, with advanced tooltips, its id. */
+        fun emptyLines(advanced: Boolean): List<ChatComponent> = if (advanced) listOf(EmptyComponent, TextComponent(AIR.toString()).color(ChatColors.DARK_GRAY)) else listOf(EmptyComponent)
     }
 }
 

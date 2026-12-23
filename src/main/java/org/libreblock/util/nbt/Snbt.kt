@@ -86,7 +86,7 @@ object Snbt {
         if (bare) out.append(key) else writeString(out, key)
     }
 
-    private fun writeString(out: StringBuilder, text: String) {
+    internal fun writeString(out: StringBuilder, text: String) {
         val double = text.indexOf('"')
         val single = text.indexOf('\'')
         val delimiter = if (double >= 0 && (single < 0 || double < single)) '\'' else '"'

@@ -15,11 +15,11 @@
 package org.libreblock.gui.rendering.gui.hud.elements.other
 
 import org.libreblock.config.options.GameOptionsManager
+import org.libreblock.data.container.stack.StackValidation
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.tutorial.Tutorial
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.advancements.AdvancementFrames
-import org.libreblock.data.container.ItemStackUtil
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.identified.Namespaces.libreblock
@@ -186,10 +186,7 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         queue += toast
     }
 
-    private fun icon(session: PlaySession, template: ItemStackTemplate): ItemStack? {
-        val item = session.registries.item.getOrNull(template.item) ?: return null
-        return ItemStackUtil.of(item, 1, session, template.components)
-    }
+    private fun icon(session: PlaySession, template: ItemStackTemplate): ItemStack? = StackValidation.build(template, session)
 
     /** A new recipe toast pair, appended to the recipe toast that is queued or on screen, sliding out included, else queued as a new toast in the shared slots. */
     fun recipe(station: ItemStack?, result: ItemStack?) {

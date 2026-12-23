@@ -17,7 +17,7 @@
 #define FIXED_MIPMAP_LEVEL 0
 #endif
 
-// texture handle: array (bits 0 to 4), sampler flags (bits 5 and 6), own edge wrapping (bit 10), single mip level (bit 11) and item cutout (bit 23) of a shader texture id (animation.glsl), see ShaderTextureIds
+// texture handle: array (bits 0 to 4), sampler flags (bits 5 and 6), own edge wrapping (bit 10), single mip level (bit 11), item cutout (bit 23) and uncut surface (bit 26) of a shader texture id (animation.glsl), see ShaderTextureIds
 #define TEXTURE_ARRAY_MASK 31u
 #define TEXTURE_LINEAR 32u
 #define TEXTURE_CLAMP 64u
@@ -25,6 +25,8 @@
 #define TEXTURE_WRAP 1024u
 #define TEXTURE_SINGLE_LEVEL 2048u
 #define TEXTURE_CUTOUT 8388608u
+#define TEXTURE_UNCUT 67108864u
+#define TEXTURE_OPAQUE (TEXTURE_CUTOUT | TEXTURE_UNCUT)
 
 #ifndef DECLARED_TEXTURES
 #define DECLARED_TEXTURES
@@ -179,6 +181,11 @@ lowp vec4 texture_terrain(uint handle, vec3 uv, vec2 du, vec2 dv) {
     return mix(nearest, rgss * 0.25f, blend);
 }
 #endif
+
+// the texel as its surface shows it: an opaque one ignores the alpha (TextureSurface)
+lowp vec4 texture_surface(uint handle, vec4 texel) {
+    return (handle & TEXTURE_OPAQUE) == TEXTURE_OPAQUE ? vec4(texel.rgb, 1.0f) : texel;
+}
 
 void applyDefaults() {
     foutColor = vec4(1.0f);

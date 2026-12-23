@@ -40,13 +40,13 @@ void main() {
         return;
     }
     applyTint();
-    vec4 texel = getTexture(finTextureArray, vec3(finTextureUV, finTextureLayer));
+    vec4 texel = texture_surface(finTextureArray, getTexture(finTextureArray, vec3(finTextureUV, finTextureLayer)));
     #ifdef ALPHA_CUTOUT
-    if (texel.a < ALPHA_CUTOUT) discard;
+    if (texel.a < ALPHA_CUTOUT && (finTextureArray & TEXTURE_UNCUT) == 0u) discard;
     #else
     discard_if_0(texel.a);
     #endif
-    if (texel.a < uAlphaCutout) discard;
+    if (texel.a < uAlphaCutout && (finTextureArray & TEXTURE_UNCUT) == 0u) discard;
     foutColor *= texel;
     #ifdef ITEM_DIFFUSE
     if (uDiffuse) foutColor.rgb *= diffuse();

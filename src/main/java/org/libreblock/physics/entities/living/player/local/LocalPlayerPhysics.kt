@@ -62,7 +62,6 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
     override val heldObservers = ObserverOwner.holder()
     val sender = MovementPacketSender(this)
     private var ticked = false
-    private var wasSleeping = false
 
     override val fluidPushable: Boolean get() = !entity.abilities.flying
     override val canJumpOrSwim: Boolean get() = !entity.abilities.flying
@@ -114,8 +113,6 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
     override fun tick() {
         if (entity.attachment.vehicle == null) entity.handsBusy = false
         if (movesAsSpectator) entity.setOnGround(false)
-        if (entity.isSleeping && !wasSleeping) velocity.clear()
-        wasSleeping = entity.isSleeping
         super.tick()
         updatePose()
         ticked = true

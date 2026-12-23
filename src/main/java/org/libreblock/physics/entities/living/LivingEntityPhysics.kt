@@ -84,7 +84,6 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
 
     /** The base tick runs inside the entity's own base tick, so it is not run here. */
     override fun tick() {
-        entity.bedPosition?.let { updateSleepPosition(it) }
         tickMovement()
     }
 
@@ -247,10 +246,6 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
         }
         entity.updateWalkAnimation()
         push()
-    }
-
-    private fun updateSleepPosition(position: BlockPosition) {
-        forceTeleport(Vec3d(position.x + 0.5, position.y + 0.6875, position.z + 0.5))
     }
 
     override fun tickRiding() {

@@ -27,6 +27,7 @@ import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.base.texture.loader.TextureLoader
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
+import org.libreblock.gui.rendering.system.base.texture.shader.TextureSurface
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.base.texture.texture.TextureRenderData
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
@@ -168,6 +169,22 @@ class GuiBlendTest {
         val texel = source("animation.glsl").substringAfter("void applyTexel() {").substringBefore("\n}\n")
         val discard = texel.indexOf("if ((finTextureArray & TEXTURE_CUTOUT) != 0u && texel.a < 0.1f) discard;")
         assertTrue(discard in 0 until texel.indexOf("foutColor *= texel;"), texel)
+    }
+
+    @Test
+    fun `surfaces reach the shaders`() {
+        val id = ShaderTextureIds.of(ShaderTextureIds.MAX_ARRAYS - 1, ShaderTextureIds.MAX_LAYERS - 1, ShaderTextureIds.CLAMP)
+        fun source(path: String) = GuiBlendTest::class.java.getResourceAsStream("/assets/libreblock/rendering/shader/$path")!!.use { it.readAllBytes().decodeToString() }
+        assertTrue("#define TEXTURE_UNCUT ${ShaderTextureIds.UNCUT}u" in source("includes/texture.glsl"))
+        assertTrue("(animation & ${ShaderTextureIds.UNCUT}u)" in source("includes/animation.glsl"))
+        for (path in listOf("includes/animation.glsl", "entities/features/block/block.fsh", "entities/features/block/flashing/flashing.fsh")) assertTrue("texel = texture_surface(finTextureArray, getTexture(" in source(path), path)
+        assertEquals(id, TextureSurface.DEFAULT.texture(Plain(id)).shaderId)
+        for ((surface, flags) in listOf(TextureSurface.BLENDED to ShaderTextureIds.UNCUT, TextureSurface.OPAQUE to (ShaderTextureIds.UNCUT or ShaderTextureIds.CUTOUT))) {
+            val drawn = surface.texture(Plain(id)).glint(31).shaderId
+            assertEquals(id or flags or 31, drawn)
+            assertEquals(ShaderTextureIds.layer(id), ShaderTextureIds.layer(drawn))
+            assertTrue(Float.fromBits(drawn).isFinite())
+        }
     }
 
     @Test

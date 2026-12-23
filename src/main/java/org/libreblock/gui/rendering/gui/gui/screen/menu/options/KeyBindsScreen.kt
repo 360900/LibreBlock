@@ -50,8 +50,6 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.widgets.Rect
 import org.libreblock.gui.rendering.gui.widgets.ScrollArea
-import org.libreblock.gui.rendering.input.key.DefaultKeyBindings
-import org.libreblock.gui.rendering.input.key.GlobalHotkeyGuard
 import org.libreblock.gui.rendering.input.key.KeyDisplayNames
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.input.controls.KeyBindTable
@@ -69,7 +67,6 @@ class KeyBindsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), Escape
     private val resetAll = button(tr("controls.resetAll")) { for (row in keys) set(row.entry.id, row.entry.default) }
     val done = button(tr("gui.done")) { guiRenderer.gui.pop() }
     private var scroll = 0.0
-    private var lastCapture = 0L
     private var keymap = context.window.keymap
 
     /** The binding waiting for a key, if any. */
@@ -185,10 +182,7 @@ class KeyBindsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), Escape
 
     private fun capture(key: String, keyboard: Boolean = true) {
         val row = selected ?: return
-        if (keyboard) {
-            lastCapture = MonotonicClock.millis
-            context.input.lastKeybindSelectionMs = lastCapture
-        }
+        if (keyboard) context.input.lastKeybindSelectionMs = MonotonicClock.millis
         set(row.entry.id, key)
         selected = null
     }
@@ -216,19 +210,12 @@ class KeyBindsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), Escape
 
     private fun yellow(text: String) = TextComponent(text, color = ChatColors.YELLOW)
 
-    /** A global key (statement 56) pressed while waiting is handled globally and not captured, except while F3 is held or within 20 ms of a keyboard capture. */
-    private fun global(code: KeyCodes, mouse: Boolean): Boolean {
-        val name = InputKey.of(code).name
-        if (DefaultKeyBindings.GLOBAL.none { key(it) == name }) return false
-        if (context.input.isDebugModifierDown()) return false
-        return mouse || MonotonicClock.millis - lastCapture >= GlobalHotkeyGuard.KEYBIND_GRACE_MS
-    }
-
+    /** A press a global key handled never gets here, so every key that does is captured. */
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
         if (selected == null) return super.onKey(key, type)
         if (type == KeyChangeTypes.RELEASE || key == KeyCodes.KEY_ESCAPE) return true
         val input = InputKey.of(key)
-        if (input.isUnbound || global(key, false)) return true
+        if (input.isUnbound) return true
         capture(input.name)
         return true
     }
@@ -236,7 +223,7 @@ class KeyBindsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), Escape
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
         if (selected == null || action != MouseActions.PRESS) return super.onMouseAction(position, button, action, count)
         val code = MOUSE_KEYS[button] ?: return true
-        if (!global(code, true)) capture(InputKey.of(code).name, keyboard = false)
+        capture(InputKey.of(code).name, keyboard = false)
         return true
     }
 

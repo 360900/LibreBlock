@@ -18,6 +18,10 @@ import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.os.OSTypes
 import org.libreblock.config.profile.profiles.rendering.textures.TextureFiltering
 import org.libreblock.data.entities.block.BlockEntity
+import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.Mob
+import org.libreblock.data.entities.entities.decoration.ItemFrame
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.environment.AttributeKind
 import org.libreblock.data.world.environment.AttributeModifier
@@ -37,6 +41,9 @@ import kotlin.math.roundToInt
 /** Text of the debug entries of spec ui/debug-overlay, Behavior 4 and Constants and formulas. */
 object DebugFormat {
     private const val MIB = 1048576L
+    private const val TAG_ARRAY_LIMIT = 128
+    private const val TAG_DEPTH_LIMIT = 64
+    private val BARE_TAG_KEY = Regex("[A-Za-z0-9._+-]+")
     private val DIRECTIONS = arrayOf("south" to "Towards positive Z", "west" to "Towards negative X", "north" to "Towards negative Z", "east" to "Towards positive X")
 
     fun format(format: String, vararg values: Any?) = String.format(Locale.ROOT, format, *values)
@@ -240,6 +247,62 @@ object DebugFormat {
 
     /** The tag text F3+I appends: SNBT keeping the NBT types (1b, 2s, 3L, 1.5f); a flag becomes a byte and an absent value is left out. */
     fun tagText(nbt: Map<*, *>): String = Snbt.write(snbtValue(nbt))
+
+    /** The tag text F3+I appends to an entity: spaced, in the map's own order, long arrays and deep values cut. */
+    fun entityTagText(nbt: Map<*, *>): String = StringBuilder().also { entityTag(it, snbtValue(nbt)!!, 0) }.toString()
+
+    private fun entityTag(out: StringBuilder, value: Any, depth: Int) {
+        fun <T> array(type: Char, values: List<T>, suffix: String) {
+            out.append('[').append(type).append(';')
+            values.take(TAG_ARRAY_LIMIT).forEachIndexed { index, element ->
+                out.append(' ').append(element).append(suffix)
+                if (index < values.lastIndex) out.append(',')
+            }
+            if (values.size > TAG_ARRAY_LIMIT) out.append("<...>")
+            out.append(']')
+        }
+
+        fun <T> container(open: Char, close: Char, values: Collection<T>, write: (T) -> Unit) {
+            out.append(open)
+            if (depth >= TAG_DEPTH_LIMIT && values.isNotEmpty()) {
+                out.append("<...>")
+            } else values.forEachIndexed { index, element ->
+                if (index > 0) out.append(", ")
+                write(element)
+            }
+            out.append(close)
+        }
+        when (value) {
+            is Map<*, *> -> container('{', '}', value.entries) { (key, child) ->
+                val name = key.toString()
+                if (BARE_TAG_KEY.matches(name)) out.append(name) else Snbt.writeString(out, name)
+                out.append(": ")
+                entityTag(out, child!!, depth + 1)
+            }
+            is Collection<*> -> container('[', ']', value) { entityTag(out, it!!, depth + 1) }
+            is ByteArray -> array('B', value.asList(), "b")
+            is IntArray -> array('I', value.asList(), "")
+            is LongArray -> array('L', value.asList(), "L")
+            is Byte -> out.append(value).append('b')
+            is Short -> out.append(value).append('s')
+            is Long -> out.append(value).append('L')
+            is Float -> out.append(value).append('f')
+            is Double -> out.append(value).append('d')
+            is Number -> out.append(value)
+            else -> Snbt.writeString(out, value.toString())
+        }
+    }
+
+    /** The client's own copy of an entity: the keys whose values it knows. */
+    fun clientEntityNbt(entity: Entity): Map<String, Any?> = linkedMapOf<String, Any?>().apply {
+        entity.customName?.let { this["CustomName"] = it.toNbt() }
+        if (entity.data.getBoolean(Entity.CUSTOM_NAME_VISIBLE_DATA, false)) this["CustomNameVisible"] = true
+        if (entity.isSilent) this["Silent"] = true
+        if (!entity.hasGravity) this["NoGravity"] = true
+        if (entity is LivingEntity) this["Health"] = entity.health.toFloat()
+        if (entity is Mob && !entity.hasAi) this["NoAI"] = true
+        if (entity is ItemFrame) this["Fixed"] = false
+    }
 
     private fun snbtValue(value: Any?): Any? = when (value) {
         null -> null

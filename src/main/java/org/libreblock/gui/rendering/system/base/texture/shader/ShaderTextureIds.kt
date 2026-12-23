@@ -15,7 +15,7 @@ package org.libreblock.gui.rendering.system.base.texture.shader
 
 /**
  * Layout of a shader texture id, mirrored in texture.glsl and animation.glsl:
- * texture array (bits 27 to 31), GUI end cube effect (bits 24 and 25), item cutout (bit 23), layer (bits 12 to 22), single mip level (bit 11), own edge wrapping (bit 10), GUI blend mode (bits 7 and 8), sampler flags (bits 5 and 6), glint mode (bits 0 to 4).
+ * texture array (bits 27 to 31), uncut surface (bit 26), GUI end cube effect (bits 24 and 25), item cutout (bit 23), layer (bits 12 to 22), single mip level (bit 11), own edge wrapping (bit 10), GUI blend mode (bits 7 and 8), sampler flags (bits 5 and 6), glint mode (bits 0 to 4).
  */
 object ShaderTextureIds {
     const val ARRAY_SHIFT = 27
@@ -40,6 +40,9 @@ object ShaderTextureIds {
 
     /** An item layer: the shaders discard its texels with alpha below 0.1, as the world item shader does */
     const val CUTOUT = 1 shl 23
+
+    /** A surface without alpha cutout ([TextureSurface]); together with [CUTOUT] its alpha is ignored. Not part of [HANDLE_MASK], as the exponent of an id holding all bits would be that of NaN */
+    const val UNCUT = 1 shl 26
     const val HANDLE_MASK = SAMPLER_MASK or WRAP or SINGLE_LEVEL or CUTOUT
 
     const val BLEND_SHIFT = 7

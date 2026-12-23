@@ -75,8 +75,9 @@ class AdvancementTree {
         }
     }
 
+    /** A replaced node stays linked to its parent and children, which leave the tree with that parent. */
     private fun insert(node: AdvancementNode) {
-        nodes.put(node.id, node)?.let { it.parent?.children?.remove(it) }
+        nodes[node.id] = node
         node.parent?.children?.add(node)
     }
 }

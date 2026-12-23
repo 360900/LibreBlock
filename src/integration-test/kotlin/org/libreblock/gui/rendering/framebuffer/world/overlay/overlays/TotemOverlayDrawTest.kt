@@ -27,6 +27,7 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.camera.arm.HeldItemShader
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
+import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
 import org.libreblock.gui.rendering.framebuffer.FramebufferManager
 import org.libreblock.gui.rendering.framebuffer.world.WorldFramebuffer
 import org.libreblock.gui.rendering.gui.hud.TotemActivation
@@ -113,6 +114,7 @@ class TotemOverlayDrawTest {
             assertEquals(List(4) { buffer.data[it * stride + 5].toRawBits() and 0xFFFFFF }, List(4) { 0xFFFFFF })
             assertTrue(shader.diffuse)
             assertEquals(shader.lights, CardinalLights.ITEMS)
+            assertEquals(context.system.settings, ItemFeature.settings(translucent = true, culled = false))
             assertTrue("ITEM_DIFFUSE" in shader.native.defines)
             assertEquals(shader.native.defines["ALPHA_CUTOUT"], "0.1f")
         }

@@ -71,6 +71,7 @@ import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalModel
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalTransform
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
+import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
 import org.libreblock.gui.rendering.system.base.texture.skin.ExpiringCache
@@ -277,6 +278,16 @@ class SpecialItemRenderingTest {
         assertMatrix(head.first, firstPersonLayered(playerHead.first))
         assertTrue(armDraw(entities, stack("bell"), matrix).second.faceCulling)
         assertFalse(head.second.faceCulling)
+    }
+
+    fun `blended items cover what is below them by their alpha`() {
+        val entities = create()
+        val stack = stack("player_head")
+        for ((_, settings) in listOf(armDraw(entities, stack, MMat4f()), meshDraw(entities, stack, MMat4f()))) {
+            assertTrue(settings.blending)
+            assertEquals(settings.sourceRGB, BlendingFunctions.SOURCE_ALPHA)
+            assertEquals(settings.destinationRGB, BlendingFunctions.ONE_MINUS_SOURCE_ALPHA)
+        }
     }
 
     private fun Any.field(name: String): Any? {

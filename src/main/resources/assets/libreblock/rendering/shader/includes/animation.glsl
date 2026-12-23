@@ -56,7 +56,7 @@ void applyTexel() {
     #ifdef TERRAIN_SAMPLING
 vec4 texel = texture_terrain(finTextureArray, vec3(finTextureUV, finTextureLayer), dFdx(finTextureUV), dFdy(finTextureUV));
     #else
-vec4 texel = getTexture(finTextureArray, vec3(finTextureUV, finTextureLayer));
+vec4 texel = texture_surface(finTextureArray, getTexture(finTextureArray, vec3(finTextureUV, finTextureLayer)));
     #endif
     #ifdef ALPHA_CUTOUT
     if (texel.a < ALPHA_CUTOUT) discard;
@@ -78,7 +78,7 @@ foutColor *= texel;
 
 // texture handle and layer of a shader texture id, see texture.glsl
 uint animation_extractArray(uint animation) {
-    return (animation >> 27u) | (animation & 8391776u);
+    return (animation >> 27u) | (animation & 8391776u) | (animation & 67108864u);
 }
 uint animation_extractLayer(uint animation) {
     return (animation >> 12u) & 0x7FFu;

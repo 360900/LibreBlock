@@ -12,10 +12,10 @@
  */
 package org.libreblock.gui.rendering.gui.gui.screen.menu.dialog
 
+import org.libreblock.data.container.stack.StackValidation
 import org.libreblock.gui.rendering.gui.widgets.Composition
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
-import org.libreblock.data.container.ItemStackUtil
 import org.libreblock.data.container.creative.ComponentDataFormReader
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
@@ -167,7 +167,7 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
             val patch = (raw as? Map<*, *>)?.mapKeys { it.key.toString() } as? Map<String, Any> ?: throw IllegalArgumentException("Invalid item components")
             ComponentDataFormReader.patch(patch, session.registries)
         } ?: ItemComponents.EMPTY
-        return ItemStackUtil.of(item, body.count, session, components)
+        return StackValidation.build(item, body.count, components, session)
     }
 
     private fun item(body: DialogBody.Item): Block {

@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.models.block.element.ModelElement.Companion.
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.array.StaticTextureArray
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.system.base.texture.shader.TextureSurface
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import kotlin.math.sqrt
@@ -69,17 +70,17 @@ object CodeModelEmitter {
         }
     }
 
-    fun emit(textures: StaticTextureArray, model: BlockEntityModel, matrix: Mat4f, consumer: BlockVertexConsumer, tint: RGBColor = WHITE, poses: PoseMap = emptyMap(), texture: ResourceLocation? = null, shade: Boolean = true) {
+    fun emit(textures: StaticTextureArray, model: BlockEntityModel, matrix: Mat4f, consumer: BlockVertexConsumer, tint: RGBColor = WHITE, poses: PoseMap = emptyMap(), texture: ResourceLocation? = null, shade: Boolean = true, surface: TextureSurface = TextureSurface.DEFAULT) {
         for (quad in quads(model, matrix, poses, texture)) {
             val shaderTexture = textures[quad.texture] ?: continue
             if (shaderTexture.state != TextureStates.LOADED) continue
-            emit(quad, shaderTexture, consumer, tint, shade)
+            emit(quad, surface.texture(shaderTexture), consumer, tint, shade)
         }
     }
 
     /** Emits every quad of [model] sampling [texture], a texture outside the static atlas such as a loaded skin. */
-    fun emit(model: BlockEntityModel, matrix: Mat4f, consumer: BlockVertexConsumer, texture: ShaderTexture, tint: RGBColor = WHITE, poses: PoseMap = emptyMap(), shade: Boolean = true) {
-        for (quad in quads(model, matrix, poses)) emit(quad, texture, consumer, tint, shade)
+    fun emit(model: BlockEntityModel, matrix: Mat4f, consumer: BlockVertexConsumer, texture: ShaderTexture, tint: RGBColor = WHITE, poses: PoseMap = emptyMap(), shade: Boolean = true, surface: TextureSurface = TextureSurface.DEFAULT) {
+        for (quad in quads(model, matrix, poses)) emit(quad, surface.texture(texture), consumer, tint, shade)
     }
 
     private fun emit(quad: EmittedQuad, shaderTexture: ShaderTexture, consumer: BlockVertexConsumer, tint: RGBColor, shade: Boolean) {

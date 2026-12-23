@@ -217,10 +217,10 @@ class BlockItemAndSmallTypesTest {
         val c = ctx()
         val badDialog = assertThrows<CommandSyntaxError> { InlineOrReferenceArgumentType(minecraft("dialog")).parse(BrigadierReader("{type:\"bogus\"}"), c) }
         assertEquals("argument.resource_or_id.failed_to_parse", badDialog.key)
-        assertEquals(0, badDialog.position)
+        assertEquals(14, badDialog.position)
         val notMap = assertThrows<CommandSyntaxError> { InlineOrReferenceArgumentType(minecraft("dialog")).parse(BrigadierReader("[]"), c) }
         assertEquals("argument.resource_or_id.failed_to_parse", notMap.key)
-        assertEquals(0, notMap.position)
+        assertEquals(2, notMap.position)
         assertIs<ParsedInlineOrRef.Inline>(InlineOrReferenceArgumentType(minecraft("dialog")).parse(BrigadierReader("{type:\"minecraft:notice\",title:\"x\"}"), c))
     }
 
