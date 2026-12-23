@@ -51,6 +51,12 @@ data class EndCubePass(val effect: EndCubeEffect, val matrix: Mat4f)
 sealed interface SpecialModel {
     val culled get() = true
 
+    /** Whether the render type is translucent, so the model draws with the translucent blocks and items. */
+    val translucent get() = false
+
+    /** Whether the model draws with blending: translucent ones, and the banner and shield patterns, which still draw with the solid models. */
+    val blended get() = translucent
+
     /** The models this special model submits, in draw order. */
     fun submissions(): List<Submission>
 
@@ -109,6 +115,7 @@ sealed interface SpecialModel {
     /** Humanoid head with a player skin texture file, always translucent. */
     data class PlayerHead(val texture: ResourceLocation, val skin: ShaderTexture? = null) : SpecialModel {
         override val culled get() = false
+        override val translucent get() = true
         override fun submissions() = listOf(Submission(BlockEntityModels.HUMANOID_HEAD, texture))
 
         override fun emit(textures: StaticTextureArray, matrix: Mat4f, consumer: BlockVertexConsumer, shade: Boolean, glint: Int) {
@@ -119,6 +126,8 @@ sealed interface SpecialModel {
 
     /** Banner body and flag, then the base layer at order 1 and up to 16 pattern layers. */
     data class Banner(val wall: Boolean, val color: DyeColors, val layers: List<Pair<String, DyeColors>> = emptyList()) : SpecialModel {
+        override val blended get() = true
+
         override fun submissions(): List<Submission> {
             val flag = if (wall) BlockEntityModels.BANNER_FLAG_WALL else BlockEntityModels.BANNER_FLAG_STANDING
             val poses = mapOf("flag" to PartPose(rotation = Vec3f(BlockEntityRenderLogic.bannerFlagXRotation(0.0f), 0.0f, 0.0f)))
@@ -175,8 +184,10 @@ sealed interface SpecialModel {
 
     /** Shield: the untinted body, then for a base color or patterns the base layer at order 1 and the pattern layers. */
     data class Shield(val base: DyeColors?, val layers: List<Pair<String, DyeColors>> = emptyList()) : SpecialModel {
+        private val patterned get() = base != null || layers.isNotEmpty()
+        override val blended get() = patterned
+
         override fun submissions(): List<Submission> {
-            val patterned = base != null || layers.isNotEmpty()
             val submissions = mutableListOf(Submission(BlockEntityModels.SHIELD, sprite(if (patterned) "entity/shield/shield_base" else "entity/shield/shield_base_nopattern")))
             if (!patterned) return submissions
             submissions += Submission(BlockEntityModels.SHIELD, sprite("entity/shield/base"), tint(base ?: DyeColors.WHITE), atlas = TextureAtlasType.SHIELD_PATTERNS)

@@ -118,7 +118,8 @@ class EntityDrawer(
         val scoreboard = renderer.session.scoreboard
         val localSpectator = renderer.session.player.gamemode == Gamemodes.SPECTATOR
         val outlinesKeyHeld = renderer.context.input.bindings.isDown(BindingsManager.SPECTATOR_OUTLINES)
-        for (features in this.layers.values) {
+        for (layer in EntityLayer.LAYERS) { // in draw order, the map has none
+            val features = this.layers[layer] ?: continue
             for (feature in features) {
                 if (feature !is F) continue
                 val owner = owner(feature)

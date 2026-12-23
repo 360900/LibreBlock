@@ -397,7 +397,7 @@ class WorldRendererPipelineTest {
             override val transparency get() = LayerTransparency.TRANSLUCENT
         }
         record(OpaqueLayer, "solid")
-        record(single(TransientBlockRenderer(context)), "transient")
+        for (element in TransientBlockRenderer(context).apply { registerLayers() }.layers.elements) record(element.layer, if (element.layer.transparency == LayerTransparency.TRANSLUCENT) "transient" else "solid transient")
         record(translucentDestroyLayer(context), "overlay")
         record(EntityLayer.Shadow, "shadow")
         record(EntityLayer.Translucent, "model")
@@ -431,9 +431,9 @@ class WorldRendererPipelineTest {
             return draws.toList()
         }
         // rendering/shaders-core 8.5, 8.8–8.9, rendering/block-breaking-outline 26, ui/debug-overlay 8.2: ON_TOP layers draw after translucency and the see-through pass.
-        val classic = listOf("solid", "shadow", "model", "outline", "gizmos", "blocks", "overlay", "transient", "terrain", "particles", "cloud mesh", "rain", "border", "see-through", "top lines", "top text")
-        val stage = listOf("terrain", "shadow", "model", "outline", "gizmos", "blocks", "overlay", "particles", "border", "rain", "cloud blit")
-        val improved = listOf("clear clouds", "cloud mesh", "finish clouds", "solid", "transient", "bounds") + stage +
+        val classic = listOf("solid", "solid transient", "shadow", "model", "outline", "gizmos", "blocks", "overlay", "transient", "terrain", "particles", "cloud mesh", "rain", "border", "see-through", "top lines", "top text")
+        val stage = listOf("terrain", "shadow", "model", "outline", "gizmos", "blocks", "overlay", "transient", "particles", "border", "rain", "cloud blit")
+        val improved = listOf("clear clouds", "cloud mesh", "finish clouds", "solid", "solid transient", "bounds") + stage +
             listOf("cull", "transmittance") + stage + "accumulate" + stage + listOf("composite", "see-through", "top lines", "top text")
         assertEquals(frame(false), classic)
         // The breaking overlay of translucent blocks draws after translucent blocks and items and before translucent terrain.
@@ -1147,7 +1147,7 @@ class WorldRendererPipelineTest {
             assertEquals(highlights.layers.elements.map { it.layer.priority }.first(), GizmoMesh.PRIORITY)
             layers.register(EntityLayer.Shadow, null, { scene.events += "shadow" })
             layers.register(EntityLayer.Translucent, null, { scene.events += "model" })
-            val transient = TransientBlockRenderer(scene.context).apply { registerLayers() }.layers.elements.single().layer
+            val transient = TransientBlockRenderer(scene.context).apply { registerLayers() }.layers.elements.last().layer
             layers.register(transient, null, { scene.events += "transient" })
             layers.register(EntityLayer.TranslucentBlocks, null, { scene.events += "glass" })
         }) { ChunkBorderRenderer(it.session!!, it) }

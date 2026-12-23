@@ -82,7 +82,7 @@ class ItemFrameRenderer<E : ItemFrame>(
     private class ItemFrameFeature(
         private val frameRenderer: ItemFrameRenderer<*>,
     ) : DrawableEntityRenderFeature(frameRenderer), OutlinedMeshFeature {
-        /** The frame and its item draw in the layer of the item's render type: opaque for a cutout item, else translucent (maps, legacy models and no item). */
+        /** The frame and its item draw in the layer of the item's render type: opaque for a cutout or solid item, else translucent (maps, legacy models and no item). */
         override val layer get() = if (itemTranslucent) EntityLayer.TranslucentBlocks else EntityLayer.Opaque
 
         private var frameMesh: Mesh? = null
@@ -93,6 +93,7 @@ class ItemFrameRenderer<E : ItemFrame>(
         private var itemOutlineKey: Any? = null
         private var itemDiffuse = false
         private var itemTranslucent = true
+        private var itemBlended = true
         private var itemCulled = false
         private var itemZOffset = false
         private var itemDisplayMatrix: Mat4f = Mat4f.EMPTY
@@ -141,6 +142,7 @@ class ItemFrameRenderer<E : ItemFrame>(
                 val itemStack = activeItem
                 itemDiffuse = state != null
                 itemTranslucent = state == null || ItemFeature.translucent(state)
+                itemBlended = state == null || ItemFeature.blended(state)
                 itemEndCubes = emptyList()
                 itemCulled = state != null && ItemFeature.culled(state)
                 itemZOffset = ItemFeature.zOffset(state)
@@ -212,7 +214,7 @@ class ItemFrameRenderer<E : ItemFrame>(
             val iMesh = itemMesh
             if (iMesh != null && activeItem != null) {
                 if (iMesh.state == MeshStates.PREPARING) iMesh.load()
-                context.system.set(ItemFeature.settings(itemTranslucent, itemCulled))
+                context.system.set(ItemFeature.settings(itemBlended, itemCulled))
                 val shader = frameRenderer.renderer.features.block.item
                 val itemLight = if (frameRenderer.isGlow) MapGeometry.FULL_BRIGHT_LIGHT else entityLight
                 shader.use()
@@ -236,7 +238,7 @@ class ItemFrameRenderer<E : ItemFrame>(
             activeItem ?: return
             val mesh = itemMesh?.takeIf { it.state == MeshStates.LOADED } ?: return
             shader.matrix = contentMatrix.unsafe
-            context.system[RenderingCapabilities.FACE_CULLING] = ItemFeature.settings(itemTranslucent, itemCulled).faceCulling
+            context.system[RenderingCapabilities.FACE_CULLING] = ItemFeature.settings(itemBlended, itemCulled).faceCulling
             mesh.draw()
             if (itemEndCubes.isEmpty()) return
             if (itemOutlineKey !== itemEndCubes || itemOutlineMesh == null) {

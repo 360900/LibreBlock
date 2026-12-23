@@ -300,7 +300,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         var zOffset = false
         val mesh = if (models.loaded) {
             val state = models.resolve(stack, if (left) DisplayContext.FIRST_PERSON_LEFT_HAND else DisplayContext.FIRST_PERSON_RIGHT_HAND, player, player.id + if (left) 3 else 4)
-            blending = ItemFeature.translucent(state)
+            blending = ItemFeature.blended(state)
             culled = ItemFeature.culled(state)
             zOffset = ItemFeature.zOffset(state)
             mesh(hand, Pair(state.context, state.identity)) { builder -> ItemStackDrawer.world(context, state, stack, Vec3f.EMPTY, builder, diffuse = true) }

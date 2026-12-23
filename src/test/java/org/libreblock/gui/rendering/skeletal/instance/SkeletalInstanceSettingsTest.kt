@@ -71,6 +71,19 @@ class SkeletalInstanceSettingsTest {
     }
 
     @Test
+    fun `eyes and emissive layers test depth without writing it`() {
+        val emissive = SkeletalInstance.settings(true, emissive = true)
+        assertFalse(emissive.faceCulling)
+        assertTrue(SkeletalInstance.EYES.faceCulling)
+        for (settings in listOf(SkeletalInstance.EYES, emissive)) {
+            assertTrue(settings.blending)
+            assertTrue(settings.depthTest)
+            assertFalse(settings.depthMask)
+        }
+        assertTrue(SkeletalInstance.settings(true).depthMask)
+    }
+
+    @Test
     fun `energy swirl adds its colour and its alpha`() {
         val settings = SkeletalInstance.ADDITIVE
         assertTrue(settings.blending)

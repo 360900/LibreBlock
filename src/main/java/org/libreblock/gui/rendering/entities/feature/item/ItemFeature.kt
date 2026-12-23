@@ -93,6 +93,7 @@ open class ItemFeature(
 
     private var resolved = false
     private var translucent = true
+    private var blended = true
     private var endCubes: List<EndCubePass> = emptyList()
     private var outlineMesh: Mesh? = null
     private var outlineKey: List<Any?>? = null
@@ -138,6 +139,7 @@ open class ItemFeature(
         val mesh = BlockMeshBuilder(renderer.renderer.context)
         this.resolved = false
         translucent = true
+        blended = true
         endCubes = emptyList()
         clearOutline()
         culled = false
@@ -164,6 +166,7 @@ open class ItemFeature(
         val mesh = BlockMeshBuilder(context, emission = true)
         resolved = true
         translucent = translucent(state)
+        blended = blended(state)
         culled = culled(state)
         val bounds = state.bounds()
         minY = bounds.minY
@@ -185,7 +188,7 @@ open class ItemFeature(
     }
 
     override fun draw(mesh: Mesh) {
-        renderer.renderer.context.system.set(settings(translucent, culled))
+        renderer.renderer.context.system.set(settings(blended, culled))
         val shader = renderer.renderer.features.block.item
         shader.use()
         val view = if (zOffset) layered(renderer.renderer.context, matrix.unsafe) else matrix.unsafe
@@ -200,7 +203,7 @@ open class ItemFeature(
     override fun drawOutline(shader: OutlineBlockShader) {
         val mesh = mesh?.takeIf { it.state == MeshStates.LOADED } ?: return
         shader.matrix = matrix.unsafe
-        renderer.renderer.context.system[RenderingCapabilities.FACE_CULLING] = settings(translucent, culled).faceCulling
+        renderer.renderer.context.system[RenderingCapabilities.FACE_CULLING] = settings(blended, culled).faceCulling
         mesh.draw()
         if (endCubes.isEmpty()) return
         val context = renderer.renderer.context
@@ -259,8 +262,11 @@ open class ItemFeature(
     }
 
     companion object {
-        /** A mesh with a translucent layer is sorted and blended; special models keep the translucent layer. */
-        fun translucent(state: ItemRenderState) = state.layers.any { it.renderType == ItemLayerRenderType.TRANSLUCENT || it.special != null }
+        /** Whether a layer is translucent, so the item draws after the name tags and texts; other items draw with the solid models. */
+        fun translucent(state: ItemRenderState) = state.layers.any { it.renderType == ItemLayerRenderType.TRANSLUCENT || it.specialModel?.translucent == true }
+
+        /** Whether the item draws with blending: translucent layers, and special models that are translucent or have banner or shield patterns. */
+        fun blended(state: ItemRenderState) = state.layers.any { it.renderType == ItemLayerRenderType.TRANSLUCENT || it.specialModel?.blended == true }
 
         /** The item pipelines cull back faces unless a special model's render type does not. */
         fun culled(state: ItemRenderState) = state.layers.none { it.specialModel?.culled == false }

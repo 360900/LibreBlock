@@ -95,7 +95,7 @@ class SkeletalInstance(
      * draws the rest opaque (rendering/shaders-core rule 27, entity cutout dissolve). A [swirl] draws in the energy swirl render type: additive,
      * without cardinal lighting and with the texture translated by [swirl] in the coordinates of the mesh's layer. A [scroll] is the breeze wind
      * render type: lit and blended as given, without cardinal lighting and with the texture translated by [scroll]. [eyes] and [emissive] are the
-     * emissive render types: eyes additionally has no cardinal light and no overlay and culls back faces. [perFace] lights back faces by the
+     * emissive render types, which write no depth when blended: eyes additionally has no cardinal light and no overlay and culls back faces. [perFace] lights back faces by the
      * reversed normal; default-lit materials such as the banner pattern light them by the normal. A [solid] draw is entity solid:
      * culled, opaque, without alpha cutout and default lit.
      * [pattern] is the banner pattern render type: translucent and culled, without alpha cutout and depth write.
@@ -108,7 +108,7 @@ class SkeletalInstance(
             decal -> context.system.reset(faceCulling = false, blending = blending, depth = DepthFunctions.EQUAL, depthMask = false)
             pattern -> context.system.set(PATTERN)
             solid -> context.system.set(CULLED)
-            else -> context.system.set(settings(blending, culled))
+            else -> context.system.set(settings(blending, culled, emissive))
         }
         val shader = if (swirl != null) context.skeletal.swirlShader else context.skeletal.lightmapShader
         shader.use()
@@ -195,8 +195,11 @@ class SkeletalInstance(
         /** rendering/shaders-core, Blend functions: the entity translucent pipelines blend translucent with culling off. */
         val TRANSLUCENT = DefaultSettings.TRANSLUCENT.copy(faceCulling = false)
 
-        /** The eyes render type: translucent blend, back faces culled. */
-        val EYES = DefaultSettings.TRANSLUCENT.copy(faceCulling = true)
+        /** The eyes render type: translucent blend, back faces culled, no depth write. */
+        val EYES = DefaultSettings.TRANSLUCENT.copy(faceCulling = true, depthMask = false)
+
+        /** The entity translucent emissive render type: translucent blend, both faces, no depth write. */
+        private val EMISSIVE = TRANSLUCENT.copy(depthMask = false)
 
         /** Translucent blend with back faces culled: ghost bodies and other culled translucent draws. */
         val TRANSLUCENT_CULLED = DefaultSettings.TRANSLUCENT.copy(faceCulling = true)
@@ -206,7 +209,8 @@ class SkeletalInstance(
         /** The energy swirl's additive blend adds both color and alpha. */
         val ADDITIVE = RenderSettings(blending = true, sourceRGB = BlendingFunctions.ONE, destinationRGB = BlendingFunctions.ONE, sourceAlpha = BlendingFunctions.ONE, destinationAlpha = BlendingFunctions.ONE, faceCulling = false)
 
-        fun settings(blending: Boolean, culled: Boolean = false) = when {
+        fun settings(blending: Boolean, culled: Boolean = false, emissive: Boolean = false) = when {
+            emissive && blending && !culled -> EMISSIVE
             !culled -> if (blending) TRANSLUCENT else OPAQUE
             blending -> TRANSLUCENT_CULLED
             else -> CULLED

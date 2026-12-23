@@ -14,8 +14,8 @@
 package org.libreblock.gui.rendering.light
 
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.data.registries.dimension.CardinalLight
 import org.libreblock.data.registries.dimension.DimensionProperties
-import org.libreblock.data.registries.dimension.effects.minecraft.NetherEffects
 import org.libreblock.gui.rendering.models.item.ItemLighting
 
 /** Cardinal light directions of the lighting uniform (rendering/shaders-core, rule 21). */
@@ -33,6 +33,6 @@ enum class CardinalLights(val light0: Vec3f, val light1: Vec3f) {
         const val POWER = 0.6f
         const val AMBIENT = 0.4f
 
-        fun of(dimension: DimensionProperties) = if (dimension.effects == NetherEffects) NETHER else LEVEL
+        fun of(dimension: DimensionProperties) = if (dimension.cardinalLight == CardinalLight.NETHER) NETHER else LEVEL
     }
 }

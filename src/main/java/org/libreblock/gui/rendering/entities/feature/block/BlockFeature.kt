@@ -25,6 +25,7 @@ import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.chunk.entities.model.BlockStateForms
 import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
 import org.libreblock.gui.rendering.entities.feature.OutlinedMeshFeature
+import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
 import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
@@ -45,8 +46,12 @@ open class BlockFeature(
         set(value) {
             if (field == value) return
             field = value
+            form = value?.let { BlockStateForms.form(it) }
             unload = true
         }
+
+    /** The special form of [state], looked up when the state changes or its mesh is built and not on every draw. */
+    private var form = state?.let { BlockStateForms.form(it) }
 
     /** When set, the full camera-relative matrix of the block model (spanning 0 to 1 on each axis), replacing the default placement. */
     @Volatile
@@ -65,10 +70,8 @@ open class BlockFeature(
     /** When set, drawn with the moving block pipeline of its state, such as a falling block. */
     var moving = false
 
-    private val culled get() = state?.let(BlockStateForms::culled) == true
-
     private val model get() = state?.let { it.block.model ?: it.model }
-    private val translucent get() = !moving || model?.translucent == true
+    private val translucent get() = model?.translucent == true || !moving && state?.let(BlockStateForms::translucent) == true
 
     override val layer get() = if (translucent) EntityLayer.TranslucentBlocks else EntityLayer.Opaque
     override val run get() = if (translucent) 1 else 0
@@ -76,8 +79,7 @@ open class BlockFeature(
     /** The pipeline of the main draw, which the outline pass follows in face culling. */
     val settings get() = when {
         moving -> BlockEntityRenderLogic.pistonSettings(model)
-        culled -> layer.settings.copy(faceCulling = true)
-        else -> layer.settings
+        else -> ItemFeature.settings(translucent || form?.model?.blended == true, state?.let { BlockStateForms.culled(it, form) } == true)
     }
 
     private var christmas = false
@@ -99,6 +101,7 @@ open class BlockFeature(
         val model = state.block.model ?: state.model
         christmas = DateUtil.christmas
         val form = BlockStateForms.form(state, christmas)
+        this.form = form
         if (model == null && form == null && BlockStateForms.endCube(state) == null) return mesh.drop()
 
         val position = tintPosition
@@ -130,10 +133,7 @@ open class BlockFeature(
     override fun draw(mesh: Mesh) {
         if (outlineOnly) return
         renderer.renderer.context.system.set(settings)
-        val shader = renderer.renderer.features.block.shader
-        shader.cutout = if (moving) BlockEntityRenderLogic.pistonCutout(model) else 0.0f
-        draw(mesh, shader)
-        shader.cutout = 0.0f
+        draw(mesh, renderer.renderer.features.block.shader)
     }
 
     protected open fun draw(mesh: Mesh, shader: BlockShader) {
@@ -148,7 +148,9 @@ open class BlockFeature(
         shader.matrix = matrix.unsafe
         shader.tint = renderer.renderer.context.light.map.buffer[BlockStateForms.light(light ?: renderer.light, state).index]
         renderer.renderer.context.session?.world?.dimension?.let { shader.lights = CardinalLights.of(it) }
+        shader.cutout = if (moving) BlockEntityRenderLogic.pistonCutout(model) else CUTOUT
         super.draw(mesh)
+        shader.cutout = 0.0f
         if (state == null) return
         val cube = BlockStateForms.endCube(state) ?: return
         val system = BlockEntityRenderSystem.of(renderer.renderer.context).apply { load() }
@@ -168,5 +170,8 @@ open class BlockFeature(
 
     companion object {
         val DEFAULT_SCALE = Vec3f(0.99f)
+
+        /** The alpha below which the entity and item pipelines discard. */
+        private const val CUTOUT = 0.1f
     }
 }

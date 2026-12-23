@@ -16,6 +16,9 @@ package org.libreblock.gui.rendering.light
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import org.libreblock.data.registries.dimension.CardinalLight
+import org.libreblock.data.registries.dimension.DimensionProperties
+import org.libreblock.data.registries.dimension.effects.minecraft.NetherEffects
 
 class CardinalLightsTest {
 
@@ -25,6 +28,12 @@ class CardinalLightsTest {
         assertEquals(0.4f, CardinalLights.LEVEL.diffuse(Vec3f(0.0f, -1.0f, 0.0f)), 1.0E-5f)
         assertEquals(0.73955f, CardinalLights.LEVEL.diffuse(Vec3f(0.0f, 0.0f, -1.0f)), 1.0E-5f)
         assertEquals(0.49701f, CardinalLights.LEVEL.diffuse(Vec3f(1.0f, 0.0f, 0.0f)), 1.0E-5f)
+    }
+
+    @Test
+    fun `the dimension's cardinal light picks the preset, not its effects`() {
+        assertEquals(CardinalLights.NETHER, CardinalLights.of(DimensionProperties(cardinalLight = CardinalLight.NETHER)))
+        assertEquals(CardinalLights.LEVEL, CardinalLights.of(DimensionProperties(effects = NetherEffects)))
     }
 
     @Test

@@ -26,6 +26,7 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.animal.Pig
 import org.libreblock.data.entities.entities.decoration.ItemFrame
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.entities.feature.EntityRenderFeature
@@ -157,7 +158,7 @@ class EntityDrawerTest {
         val drawer = create()
         val tag = drawer.feature(EntityLayer.Translucent, priority = BillboardTextFeature.PRIORITY)
         val item = ItemFeature(tag, null, null).also { drawer += it }
-        val block = BlockFeature(tag, null).also { drawer += it }
+        val block = BlockFeature(tag, tag.entity.session.registries.block[minecraft("player_head")]!!.states.default).also { drawer += it }
         val collar = drawer.feature(EntityLayer.Translucent, order = 1)
         drawer.prepare()
         assertEquals(drawer[EntityLayer.Translucent], listOf(tag.drawable, collar.drawable))
@@ -176,7 +177,7 @@ class EntityDrawerTest {
         below.collect(drawer)
         opaque.collect(drawer)
         val item = ItemFeature(model, null, null).also { drawer += it }
-        val block = BlockFeature(model, null).also { drawer += it }
+        val block = BlockFeature(model, model.entity.session.registries.block[minecraft("player_head")]!!.states.default).also { drawer += it }
         drawer.prepare()
         assertEquals(drawer[EntityLayer.Translucent], listOf(world.drawable))
         assertEquals(drawer[EntityLayer.TranslucentBlocks], listOf(worldItem))
@@ -219,12 +220,14 @@ class EntityDrawerTest {
         val drawer = create()
         val renderer = drawer.feature(EntityLayer.Opaque)
         val item = ItemFeature(renderer, null, null)
-        val block = BlockFeature(renderer, null)
+        val block = BlockFeature(renderer, renderer.entity.session.registries.block[minecraft("player_head")]!!.states.default)
+        val opaque = BlockFeature(renderer, null)
         drawer += item
         drawer += block
+        drawer += opaque
         assertEquals(drawer.meshOutlines(), emptyList<Any>())
         renderer.entity.data[Entity.FLAGS_DATA] = 0x40
-        assertEquals(drawer.meshOutlines(), listOf(item to 0xFFFFFFFF.toInt(), block to 0xFFFFFFFF.toInt()))
+        assertEquals(drawer.meshOutlines(), listOf(opaque to 0xFFFFFFFF.toInt(), item to 0xFFFFFFFF.toInt(), block to 0xFFFFFFFF.toInt()))
     }
 
     fun `pickup copies have no outlines`() {

@@ -92,15 +92,24 @@ class TransientBlockRendererTest {
         override fun render(offset: Vec3f, consumer: BlockVertexConsumer, stack: ItemStack, tints: RGBArray?) = throw AssertionError()
     }
 
-    private class Setup(val context: RenderContext, val dummy: DummyRenderSystem, val settings: MutableList<RenderSettings>, val renderer: TransientBlockRenderer) {
+    private class Clock : () -> Long {
+        var now: Long? = null
+        override fun invoke() = now ?: MonotonicClock.millis
+    }
+
+    private class Setup(val context: RenderContext, val dummy: DummyRenderSystem, val settings: MutableList<RenderSettings>, val clock: Clock) {
+        val renderer = TransientBlockRenderer(context, clock)
         var draws = 0
 
         init {
             dummy.onDraw = { draws++ }
+            renderer.registerLayers()
         }
 
+        /** One frame of the classic pass. */
         fun draw() {
-            TransientBlockRenderer::class.java.getDeclaredMethod("draw").apply { isAccessible = true }.invoke(renderer)
+            renderer.prePrepareDraw()
+            for (element in renderer.layers.elements) element.renderer()
         }
 
         fun meshes() = (TransientBlockRenderer::class.java.getDeclaredField("meshes").apply { isAccessible = true }.get(renderer) as Map<*, *>).size
@@ -119,7 +128,7 @@ class TransientBlockRendererTest {
                 dummy.set(settings)
             }
         })
-        return Setup(context, dummy, applied, TransientBlockRenderer(context))
+        return Setup(context, dummy, applied, Clock())
     }
 
     private fun state(name: String, model: Model): BlockState {
@@ -168,6 +177,58 @@ class TransientBlockRendererTest {
 
             assertEquals(setup.settings, listOf(DefaultSettings.TRANSLUCENT))
             assertTrue(DefaultSettings.TRANSLUCENT.blending)
+        } finally {
+            BlockEntityRenderSystem.unload(setup.context)
+        }
+    }
+
+    fun `solid blocks draw with the solid geometry and translucent blocks in the translucent phase`() {
+        val setup = setup()
+        try {
+            val blocks = TransientBlocks.of(setup.context)
+            blocks.add(BlockPosition(1, 2, 3), state("transient_glass", Model(translucent = true)), 0L)
+            blocks.add(BlockPosition(2, 2, 3), state("transient_stone", Model(translucent = false)), 0L)
+            setup.renderer.prepareDrawAsync()
+            val drawn = setup.renderer.layers.elements.associate { element ->
+                setup.settings.clear()
+                element.renderer()
+                element.layer.transparency to setup.settings.toList()
+            }
+            assertEquals(drawn, mapOf(LayerTransparency.OPAQUE to listOf(DefaultSettings.OPAQUE), LayerTransparency.TRANSLUCENT to listOf(DefaultSettings.TRANSLUCENT)))
+            assertEquals(setup.meshes(), 2)
+        } finally {
+            BlockEntityRenderSystem.unload(setup.context)
+        }
+    }
+
+    fun `every stage of a frame draws the same blocks even when they expire or change in between`() {
+        val setup = setup()
+        try {
+            val blocks = TransientBlocks.of(setup.context)
+            val glass = BlockPosition(1, 2, 3)
+            setup.clock.now = 5000L
+            blocks.add(glass, state("transient_glass", Model(translucent = true)), 10L)
+            blocks.add(BlockPosition(2, 2, 3), state("transient_stone", Model(translucent = false)), 10L)
+            setup.renderer.prePrepareDraw()
+            setup.renderer.prepareDrawAsync()
+            val (solid, translucent) = setup.renderer.layers.elements.toList()
+
+            setup.clock.now = 5000L + TransientBlocks.LIFETIME - 1
+            solid.draw(setup.context)
+            assertEquals(setup.draws, 1)
+            // improved transparency draws the translucent layer three times
+            setup.clock.now = 5000L + TransientBlocks.LIFETIME
+            blocks.remove(glass.sectionPosition, 20L)
+            repeat(3) { translucent.draw(setup.context) }
+            assertEquals(setup.draws, 4)
+            assertEquals(setup.meshes(), 2)
+
+            setup.renderer.prePrepareDraw()
+            setup.renderer.prepareDrawAsync()
+            solid.draw(setup.context)
+            repeat(3) { translucent.draw(setup.context) }
+            assertEquals(setup.draws, 4)
+            assertEquals(setup.meshes(), 0)
         } finally {
             BlockEntityRenderSystem.unload(setup.context)
         }
@@ -242,11 +303,12 @@ class TransientBlockRendererTest {
 
     fun `transient blocks draw after breaking overlays and before particles`() {
         val setup = setup()
-        setup.renderer.registerLayers()
-        val transient = setup.renderer.layers.elements.single().layer
+        val (solid, transient) = setup.renderer.layers.elements.map { it.layer }
         val breaking = BlockBreakRenderer(setup.context, BreakAnimation(emptyArray())).apply { registerLayers() }
         val overlay = breaking.layers.elements.single { it.layer.transparency == LayerTransparency.TRANSLUCENT }.layer
 
+        assertTrue(breaking.layers.elements.single { it.layer.transparency == LayerTransparency.OPAQUE }.layer.priority < solid.priority)
+        assertTrue(solid.priority < EntityLayer.OpaqueText.priority)
         assertTrue(EntityLayer.TranslucentBlocks.priority < overlay.priority)
         assertTrue(overlay.priority < transient.priority)
         assertTrue(transient.priority < TranslucentLayer.priority)

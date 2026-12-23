@@ -126,7 +126,7 @@ abstract class MeshBlockEntityRenderer<E : BlockEntity>(
             val builder = BlockMeshBuilder(context, emission = true)
             ItemStackDrawer.world(context, state, stack, Vec3f.EMPTY, builder, diffuse = true)
             val bounds = state.bounds()
-            item = ItemMesh(builder.bake(), Mat4f(), Vec3f(bounds.minX, bounds.minY, bounds.minZ), Vec3f(bounds.maxX, bounds.maxY, bounds.maxZ), diffuse = true, translucent = ItemFeature.translucent(state), culled = ItemFeature.culled(state), zOffset = ItemFeature.zOffset(state), endCubes = builder.endCubes.toList())
+            item = ItemMesh(builder.bake(), Mat4f(), Vec3f(bounds.minX, bounds.minY, bounds.minZ), Vec3f(bounds.maxX, bounds.maxY, bounds.maxZ), diffuse = true, blended = ItemFeature.blended(state), culled = ItemFeature.culled(state), zOffset = ItemFeature.zOffset(state), endCubes = builder.endCubes.toList())
             item.mesh
         } ?: run { items -= slot; return null }
         items[slot] = Pair(key, item!!)
@@ -135,9 +135,9 @@ abstract class MeshBlockEntityRenderer<E : BlockEntity>(
 
     private val items = HashMap<Any, Pair<Any, ItemMesh>>()
 
-    /** Draws [item] with the item shader: blended only with a translucent layer, its light raised by each quad's emission and, for resolved models, shaded by the level lights. */
+    /** Draws [item] with the item shader: blended only when it has translucent layers or patterns, its light raised by each quad's emission and, for resolved models, shaded by the level lights. */
     protected fun drawItem(item: ItemMesh, matrix: Mat4f, light: LightLevel) {
-        context.system.reset(faceCulling = item.culled, blending = item.translucent)
+        context.system.reset(faceCulling = item.culled, blending = item.blended)
         val shader = system.item
         shader.use()
         shader.matrix = if (item.zOffset) ItemFeature.layered(context, matrix) else matrix
@@ -154,7 +154,7 @@ abstract class MeshBlockEntityRenderer<E : BlockEntity>(
     private data class ItemKey(val item: Any, val count: Int, val components: Any, val display: DisplayPositions)
 
     /** An item mesh; [diffuse] meshes leave their shade to the item shader, legacy meshes bake it and stay blended. */
-    class ItemMesh(val mesh: Mesh, val placement: Mat4f, val min: Vec3f, val max: Vec3f, val diffuse: Boolean = false, val translucent: Boolean = true, val endCubes: List<EndCubePass> = emptyList(), val culled: Boolean = false, val zOffset: Boolean = false) {
+    class ItemMesh(val mesh: Mesh, val placement: Mat4f, val min: Vec3f, val max: Vec3f, val diffuse: Boolean = false, val blended: Boolean = true, val endCubes: List<EndCubePass> = emptyList(), val culled: Boolean = false, val zOffset: Boolean = false) {
         constructor(mesh: Mesh, placement: Mat4f, bounds: Pair<Vec3f, Vec3f>) : this(mesh, placement, bounds.first, bounds.second)
     }
 

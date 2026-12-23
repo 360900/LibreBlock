@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.blocks.properties.ChestTypes
 import org.libreblock.data.registries.identified.Namespaces.libreblock
@@ -160,10 +161,22 @@ class ItemWorldDrawingTest {
     }
 
     @Test
-    fun `special models keep their render type and follow their culling`() {
+    fun `special models blend, draw and cull like their render type`() {
         val cutout = ItemRenderState(DisplayContext.GROUND).apply { add(ItemRenderState.Layer(special = ResourceLocation.of("minecraft:shulker_box"), specialModel = SpecialModel.Shulker("entity/shulker/shulker"))) }
         val translucent = ItemRenderState(DisplayContext.GROUND).apply { add(ItemRenderState.Layer(special = ResourceLocation.of("minecraft:chest"), specialModel = SpecialModel.Chest(ChestTypes.SINGLE, "entity/chest/normal"), renderType = ItemLayerRenderType.TRANSLUCENT)) }
-        assertTrue(ItemFeature.translucent(cutout))
+        val head = ItemRenderState(DisplayContext.GROUND).apply { add(ItemRenderState.Layer(special = ResourceLocation.of("minecraft:player_head"), specialModel = SpecialModel.PlayerHead(ResourceLocation.of("minecraft:skin")))) }
+        assertFalse(ItemFeature.translucent(cutout))
+        assertTrue(ItemFeature.translucent(head))
+        for (state in listOf(translucent, head)) assertTrue(ItemFeature.blended(state))
+        fun special(model: SpecialModel) = ItemRenderState(DisplayContext.GROUND).apply { add(ItemRenderState.Layer(special = ResourceLocation.of("minecraft:special"), specialModel = model)) }
+        for (model in listOf(SpecialModel.Chest(ChestTypes.SINGLE, "entity/chest/normal"), SpecialModel.Head("skeleton"), SpecialModel.Head("player"), SpecialModel.Bell, SpecialModel.Conduit, SpecialModel.Pot(), SpecialModel.Trident, SpecialModel.Shield(null))) {
+            assertFalse(ItemFeature.blended(special(model)))
+        }
+        for (model in listOf(SpecialModel.Banner(false, DyeColors.RED), SpecialModel.Shield(DyeColors.RED), SpecialModel.Shield(null, listOf("minecraft:creeper" to DyeColors.RED)))) {
+            assertTrue(ItemFeature.blended(special(model)))
+            assertFalse(ItemFeature.translucent(special(model)))
+        }
+        assertFalse(ItemFeature.blended(cutout))
         assertTrue(ItemFeature.translucent(translucent))
         assertFalse(ItemFeature.culled(cutout))
         assertFalse(ItemFeature.settings(true, ItemFeature.culled(cutout)).faceCulling)
