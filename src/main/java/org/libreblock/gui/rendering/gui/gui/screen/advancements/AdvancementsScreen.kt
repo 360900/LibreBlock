@@ -187,7 +187,7 @@ class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstra
         val sx = tab.sx
         val sy = tab.sy
         background(tab)?.takeIf { it.state == DynamicTextureState.LOADED }?.let { texture ->
-            val size = texture.data?.size
+            val size = texture.data?.buffer?.let { context.textures.dynamic.covered(it) }
             val u = (size?.x ?: 16) / DYNAMIC_RESOLUTION
             val v = (size?.y ?: 16) / DYNAMIC_RESOLUTION
             for ((x, y) in AdvancementTab.tiles(sx, sy)) canvas.hud.texture(texture, x, y, 16, 16, u, v)

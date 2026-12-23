@@ -56,6 +56,12 @@ class OutOfMemoryRecoveryTest {
         assertFalse(ran.get())
     }
 
+    fun `the recovery removes the overlay of a reload that can no longer finish`() = client { client, context, guiRenderer ->
+        client.rendering.runOnRenderThread { guiRenderer.showReload(false, { false }) }
+        recover(context, guiRenderer) { client.connect({ createPlaySession() }, starter = { throw OutOfMemoryError("joining") }) }
+        assertNull(guiRenderer.overlay)
+    }
+
     fun `out of memory while playing recovers to the out-of-memory screen`() = client { client, context, guiRenderer ->
         val playing = createPlaySession()
         client.connect({ playing }, starter = {})

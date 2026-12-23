@@ -43,7 +43,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class DynamicTextureArrayTest {
 
     /** Uploads like the OpenGL array: on the render thread, queued from any other, into storage a bulk [upload] allocates. */
-    private class RecordingArray(context: RenderContext, initialSize: Int = 1) : DynamicTextureArray(context, initialSize, 0, 1) {
+    private class RecordingArray(context: RenderContext, initialSize: Int = 1) : DynamicTextureArray(context, initialSize, 0, 16) {
         val writes = mutableListOf<Pair<Int, Any>>()
         val bulk = mutableListOf<List<Pair<Int, Any>>>()
 
@@ -278,6 +278,26 @@ class DynamicTextureArrayTest {
         assertEquals(clamp.shaderId, ShaderTextureIds.of(array.index, 1, ShaderTextureIds.SINGLE_LEVEL) or ShaderTextureIds.LINEAR or ShaderTextureIds.CLAMP)
         clamp.state = DynamicTextureState.LOADING
         expectThrows(IllegalStateException::class.java) { clamp.shaderId }
+    }
+
+    fun `an image larger than its layer makes all layers grow`() {
+        val context = context()
+        val array = DummyDynamicTextureArray(context, initialSize = 3, resolution = 4)
+        val small = array.pushStandalone("small", loader { TextureLoaderResult(buffer(4, BLUE).apply { setRGBA(3, 3, 255, 0, 0, 255) }) }, async = false)
+        val tile = array.pushStandalone("tile", loader { TextureLoaderResult(buffer(2, BLUE).apply { setRGBA(0, 0, 255, 0, 0, 255) }) }, async = false)
+        val large = array.pushStandalone("large", loader { TextureLoaderResult(buffer(16, BLUE).apply { setRGBA(15, 15, 255, 0, 0, 255) }) }, async = false)
+        assertEquals(large.state, DynamicTextureState.LOADING) // the storage is still too small
+        context.queue.work()
+
+        assertEquals(array.resolution, 16)
+        for (texture in listOf(small, tile, large)) assertEquals(texture.state, DynamicTextureState.LOADED)
+        for (layer in 0 until 3) assertEquals(array.layers[layer]!![0].size, Vec2i(16, 16))
+        assertEquals(array.layers[0]!![0].getRGBA(12, 12).rgb, RED)
+        assertEquals(array.layers[0]!![0].getRGBA(11, 12).rgb, BLUE)
+        assertEquals(listOf(0, 3, 4, 8, 12).map { array.layers[1]!![0].getRGBA(it, 0).rgb }, listOf(RED, RED, BLUE, RED, BLUE))
+        assertEquals(array.layers[2]!![0].getRGBA(15, 15).rgb, RED)
+        assertEquals(array.layers[2]!![0].getRGBA(14, 15).rgb, BLUE)
+        assertEquals(array.covered(large.data!!.buffer), Vec2i(4, 4))
     }
 
     fun `a missing standalone file is logged and drawn as the missing image on first use and on reload`() {

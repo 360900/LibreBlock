@@ -68,6 +68,7 @@ import kotlin.math.ceil
 import java.io.ByteArrayInputStream
 import java.io.FileNotFoundException
 import java.io.InputStream
+import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.abs
 
@@ -221,18 +222,31 @@ class TitleScreenTest {
         val files = mutableMapOf("libreblock:texts/splashes/en_us.txt" to "First splash")
         val assets = SessionAssetsManager(AssetsManagerProperties(PackProperties(0))).apply { this += MemoryAssets(files) }
         renderer.context.environment = RenderEnvironment(createProfiles(), assets, null)
-        val screen = TitleScreen(renderer, "Player", "26.4")
-        screen.forceSilentApply()
-        assertEquals(screen.splash, "First splash")
-        SplashTexts.apply(assets, "en_us", listOf("Second splash"))
-        screen.tick()
-        screen.forceSilentApply()
-        screen.onHide()
-        screen.onOpen()
-        assertEquals(screen.splash, "First splash")
-        screen.onClose()
-        screen.onOpen()
-        assertEquals(screen.splash, "Second splash")
+        val today = TitleScreen.today
+        TitleScreen.today = { LocalDate.of(2026, 7, 5) }
+        try {
+            val screen = TitleScreen(renderer, "Player", "26.4")
+            screen.forceSilentApply()
+            assertEquals(screen.splash, "First splash")
+            SplashTexts.apply(assets, "en_us", listOf("Second splash"))
+            screen.tick()
+            screen.forceSilentApply()
+            screen.onHide()
+            screen.onOpen()
+            assertEquals(screen.splash, "First splash")
+            screen.onClose()
+            screen.onOpen()
+            assertEquals(screen.splash, "Second splash")
+        } finally {
+            TitleScreen.today = today
+        }
+    }
+
+    fun `a resource pack replaces the splashes`() {
+        val own = "libreblock:texts/splashes/en_us.txt" to "Own splash"
+        fun load(vararg files: Pair<String, String>) = TitleScreen.loadSplashes(SessionAssetsManager(AssetsManagerProperties(PackProperties(0))).apply { this += MemoryAssets(mutableMapOf(*files)) }, "en_us")
+        assertEquals(load(own), listOf("Own splash"))
+        assertEquals(load(own, "minecraft:texts/splashes.txt" to "  Pack splash \n\n Second\n"), listOf("Pack splash", "Second"))
     }
 
     fun `title screen layout follows minecraft`() {

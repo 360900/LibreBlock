@@ -133,7 +133,7 @@ object SpriteLoader {
     fun loadAll(pending: Collection<PendingSprite>, assets: AssetsManager, readsGuiMeta: Boolean): List<LoadedSprite> {
         val result = ArrayList<LoadedSprite>(pending.size + 1)
         result += createMissingSprite()
-        pending.toList().parallelStream().map { loadSprite(it, assets, readsGuiMeta) }.toList().filterNotNullTo(result)
+        ParallelLoad.map(pending) { loadSprite(it, assets, readsGuiMeta) }.filterNotNullTo(result)
         return result
     }
 
@@ -141,13 +141,13 @@ object SpriteLoader {
         val res = TextureAssetAccess.getTopWithMeta(assets, pending.file) ?: return null
         val metadata = try {
             TextureMetadataParser.parseForSprite(res.meta, readsGuiMeta)
-        } catch (error: Throwable) {
+        } catch (error: Exception) {
             Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Invalid metadata for ${pending.id}: $error" }
             return null
         }
         val sheet = try {
             TextureAssetAccess.decodePngRgba(res.data)
-        } catch (error: Throwable) {
+        } catch (error: Exception) {
             Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Failed to decode PNG for ${pending.id}: $error" }
             return null
         }
@@ -170,7 +170,7 @@ object SpriteLoader {
             val bytes = TextureAssetAccess.getTopBytes(assets, pending.file) ?: throw IllegalStateException("Missing image ${pending.file}")
             val source = TextureAssetAccess.decodePngRgba(bytes)
             SpriteSourceRunner.copyUnstitched(source, pending.region, pending.divisorX, pending.divisorY)
-        } catch (error: Throwable) {
+        } catch (error: Exception) {
             Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Unstitch failed for ${pending.id}: $error" }
             null
         }
@@ -211,7 +211,7 @@ object SpriteLoader {
                 return null
             }
             LoadedSprite(pending.id, TextureAtlasRegistry.file(pending.id), remapped, remapped.size.x, remapped.size.y, SpriteMetadata.DEFAULT, null)
-        } catch (error: Throwable) {
+        } catch (error: Exception) {
             Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Failed to load paletted sprite ${pending.id}: $error" }
             null
         }

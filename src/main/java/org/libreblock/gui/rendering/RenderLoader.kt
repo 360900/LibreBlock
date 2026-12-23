@@ -29,6 +29,7 @@ import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.atlas.AtlasManager
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugShortcuts
 import org.libreblock.gui.rendering.input.key.DebugKeyBindings
 import org.libreblock.gui.rendering.input.key.DefaultKeyBindings
@@ -120,6 +121,17 @@ object RenderLoader {
         return TextureAtlasRegistry.build(environment.assets, config.mipmaps, config.filtering, config.anisotropy, AtlasStitcher.computeMaxAtlasSide(system.maxTextureSize, system.maxSingleAllocationBytes))
     }
 
+    /** Atlases the selected packs can not build fail like a reload: the packs are dropped by the recovery, which starts once the join released the fence. */
+    private fun RenderContext.joinAtlases(): TextureAtlasRegistry = try {
+        buildAtlases()
+    } catch (error: InterruptedException) {
+        throw error
+    } catch (error: Throwable) {
+        Log.log(LogMessageType.LOADING, LogLevels.WARN) { error }
+        reloadFailed(error)
+        TextureAtlasRegistry.empty(environment.assets)
+    }
+
     fun RenderContext.applyAtlases(atlases: TextureAtlasRegistry) {
         textures.atlases = atlases
     }
@@ -151,11 +163,12 @@ object RenderLoader {
     /**
      * Prepares the rendering of the [preparing][RenderContext.preparing] session, which only draws once [commitPlay] made it the session.
      * Decoding, stitching, model loading and baking run on the calling thread and the workers; what needs the GL context runs in short steps through [gl], on the render thread, which draws a frame between two steps.
+     * Returns the GUI atlas of the session for [commitPlay].
      */
-    fun RenderContext.preparePlay(fonts: String?, timings: JoinTimings?, gl: (() -> Unit) -> Unit) {
+    fun RenderContext.preparePlay(fonts: String?, timings: JoinTimings?, gl: (() -> Unit) -> Unit): AtlasManager? {
         val session = requireSession()
         val latch = SimpleLatch(1)
-        joinStep(timings, "atlases") { textures.atlases = buildAtlases() }
+        joinStep(timings, "atlases") { textures.atlases = joinAtlases() }
         // the arrays keep no more levels than the blocks atlas just built
         gl { joinStep(timings, "texture levels") { textures.static.rebuild(profile.textures.mipmaps, reload = false) } }
         val prepared = joinStep(timings, "font build") { prepareFonts(session.assets, fonts) }
@@ -198,10 +211,12 @@ object RenderLoader {
         for (pending in renderer.pendingPostInit()) steps += "renderers post init" to { renderer.postInit(pending, latch) }
         steps += "framebuffer post init" to { framebuffer.postInitWorld() }
         spread(steps, timings, gl)
+        val atlas = joinStep(timings, "GUI atlas") { renderer[GUIRenderer]?.prepareAtlas(session.assets) }
         joinStep(timings, "wait") {
             latch.dec()
             latch.await()
         }
+        return atlas
     }
 
     /** Runs [steps] through [gl], as many in one frame as fit into [FRAME_BUDGET] */
@@ -219,13 +234,13 @@ object RenderLoader {
     private const val FRAME_BUDGET = 16_000_000L
 
     /** Makes the prepared session the drawn one, on the render thread */
-    fun RenderContext.commitPlay() {
+    fun RenderContext.commitPlay(atlas: AtlasManager? = null) {
         val session = requireSession()
         session.debugSamples.shareFrames(debugSamples)
         this.session = session
         preparing = null
         renderer.commitPlay()
-        renderer[GUIRenderer]?.initPlay()
+        renderer[GUIRenderer]?.initPlay(atlas)
         input.initPlay()
         DebugKeyBindings.registerPlay(this)
         debugShortcuts?.registerPlay()

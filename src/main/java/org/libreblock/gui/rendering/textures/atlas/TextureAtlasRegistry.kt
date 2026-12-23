@@ -44,15 +44,18 @@ class TextureAtlasRegistry(val atlases: Map<TextureAtlasType, BuiltTextureAtlas>
 
         fun file(id: ResourceLocation) = ResourceLocation(id.namespace, "textures/${id.path}.png")
 
+        /** Every id is missing: what a session draws with until the recovery of a failed [build] replaced it. */
+        fun empty(assets: AssetsManager) = TextureAtlasRegistry(TextureAtlasType.ALL.associateWith { BuiltTextureAtlas.buildFromLoaded(it, listOf(SpriteLoader.createMissingSprite()), composite = false) }, assets)
+
         fun build(assets: AssetsManager, requestedMipLevel: Int, filtering: TextureFiltering, anisotropy: Int, maxSide: Int): TextureAtlasRegistry {
             val start = System.nanoTime()
-            val atlases = TextureAtlasType.ALL.parallelStream().map { type ->
+            val atlases = ParallelLoad.map(TextureAtlasType.ALL) { type ->
                 try {
                     type to BuiltTextureAtlas.build(type, assets, requestedMipLevel, filtering, anisotropy, maxSide, type.vanillaSources, composite = false)
                 } catch (error: Throwable) {
                     throw IllegalStateException("Failed to build atlas ${type.atlasId}", error)
                 }
-            }.toList().toMap()
+            }.toMap()
             Log.log(LogMessageType.LOADING, LogLevels.INFO) { "Built ${atlases.size} texture atlases with ${atlases.values.sumOf { it.sprites.size }} sprites in ${(System.nanoTime() - start) / 1_000_000} ms" }
             return TextureAtlasRegistry(atlases, assets)
         }

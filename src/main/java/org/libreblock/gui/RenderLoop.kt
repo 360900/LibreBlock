@@ -407,7 +407,11 @@ class RenderLoop(
             gc = System::gc,
             open = {
                 if (context.font.failed) catchAll { context.reloadFonts() }
-                context.renderer[GUIRenderer]?.gui?.open(OutOfMemoryScreen)
+                context.renderer[GUIRenderer]?.let {
+                    // queued tasks no longer run, so a reload in progress can not end its overlay
+                    catchAll { it.hideReload() }
+                    it.gui.open(OutOfMemoryScreen)
+                }
             },
         )
         Log.log(LogMessageType.RENDERING, LogLevels.FATAL) { error }

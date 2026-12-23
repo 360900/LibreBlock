@@ -22,6 +22,7 @@ import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.chunk.mesher.SolidSectionMesher.Companion.SELF_LIGHT_INDEX
 import org.libreblock.gui.rendering.chunk.mesher.light.TerrainLighting
 import org.libreblock.gui.rendering.light.ao.AmbientOcclusionUtil
+import org.libreblock.gui.rendering.models.block.element.FaceCutter
 import org.libreblock.gui.rendering.models.block.element.FaceVertexData
 import org.libreblock.gui.rendering.models.block.state.baked.cull.side.FaceProperties
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
@@ -45,6 +46,8 @@ class BakedFace(
     val shadeDirection: Directions? = direction,
     val lightEmission: Int = 0,
     val transparency: TextureTransparencies = texture.transparency,
+    /** Set for a part of a larger quad, which is lit as a whole */
+    private val cut: FaceCutter.Cut? = null,
 ) {
     val packedUV = PackedUVArray(BakedFaceArrays.intern(uv.pack().raw))
     private val lightIndex = (cull ?: direction.takeIf { properties != null })?.ordinal ?: SELF_LIGHT_INDEX
@@ -71,12 +74,12 @@ class BakedFace(
     }
 
     fun render(offset: Vec3f, consumer: BlockVertexConsumer, tints: RGBArray?, lighting: TerrainLighting, transparency: TextureTransparencies, light: IntArray, brightness: IntArray) {
-        lighting.light(corners, direction, cull, shadeDirection, lightEmission)
+        lighting.light(cut?.corners ?: corners, direction, cull, shadeDirection, lightEmission)
         val tint = if (tints != null && tintIndex in 0 until tints.size) tints[tintIndex].rgb else 0xFFFFFF
         for (index in 0 until 4) {
             val corner = corner(index)
-            light[index] = lighting.light[corner]
-            brightness[index] = lighting.brightness[corner]
+            light[index] = cut?.interpolate(lighting.light, corner) ?: lighting.light[corner]
+            brightness[index] = cut?.interpolate(lighting.brightness, corner) ?: lighting.brightness[corner]
         }
         consumer.addQuad(offset, positions, packedUV, texture, transparency, light, tint, brightness)
     }

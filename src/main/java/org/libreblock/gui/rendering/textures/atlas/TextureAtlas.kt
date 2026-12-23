@@ -138,9 +138,8 @@ class BuiltTextureAtlas(
                 }
             }
             val chains = IdentityHashMap<LoadedSprite, Array<RGBA8Buffer>>(stitch.placements.size)
-            stitch.placements.map { it.sprite }.parallelStream()
-                .map { it to MipmapGenerator.generate(it.id, it.sheet, mipLevel, it.metadata.texture.mipmapStrategy, it.metadata.texture.alphaCutoffBias) }
-                .toList().forEach { (sprite, chain) -> chains[sprite] = chain }
+            ParallelLoad.map(stitch.placements.map { it.sprite }) { it to MipmapGenerator.generate(it.id, it.sheet, mipLevel, it.metadata.texture.mipmapStrategy, it.metadata.texture.alphaCutoffBias) }
+                .forEach { (sprite, chain) -> chains[sprite] = chain }
 
             for (placed in stitch.placements) {
                 val s = placed.sprite

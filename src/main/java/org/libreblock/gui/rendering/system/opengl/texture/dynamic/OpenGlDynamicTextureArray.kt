@@ -25,9 +25,6 @@ import org.libreblock.gui.rendering.system.opengl.shader.OpenGlNativeShader
 import org.libreblock.gui.rendering.system.opengl.texture.OpenGlTextureUtil
 import org.libreblock.gui.rendering.system.opengl.texture.OpenGlTextureUtil.glFormat
 import org.libreblock.gui.rendering.system.opengl.texture.OpenGlTextureUtil.glType
-import org.libreblock.util.logging.Log
-import org.libreblock.util.logging.LogLevels
-import org.libreblock.util.logging.LogMessageType
 import org.lwjgl.opengl.GL11.*
 import org.lwjgl.opengl.GL12.glTexImage3D
 import org.lwjgl.opengl.GL12.glTexSubImage3D
@@ -41,7 +38,7 @@ class OpenGlDynamicTextureArray(
     resolution: Int,
     mipmaps: Int,
 ) : DynamicTextureArray(system.context, initialSize, mipmaps, resolution) {
-    private val empty = IntArray(resolution * resolution) { 0x00 }
+    private var empty = IntArray(resolution * resolution)
     private var handle = -1
 
     override fun upload(index: Int, texture: DynamicTexture) {
@@ -61,13 +58,9 @@ class OpenGlDynamicTextureArray(
         }
     }
 
-    private fun unsafeUpload(index: Int, texture: DynamicTexture) {
-        val data = texture.data ?: throw IllegalArgumentException("No texture data?")
-        if (data.size.x > resolution || data.size.y > resolution) {
-            Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Dynamic texture is too big: $texture" }
-        }
-
-        for ((level, buffer) in levels(texture).withIndex()) {
+    private fun unsafeUpload(index: Int, texture: DynamicTexture, resolution: Int = this.resolution) {
+        if (empty.size != resolution * resolution) empty = IntArray(resolution * resolution)
+        for ((level, buffer) in levels(texture, resolution).withIndex()) {
             val size = resolution shr level
             if (buffer.size.x != size || buffer.size.y != size) {
                 // clear first
@@ -83,6 +76,7 @@ class OpenGlDynamicTextureArray(
         if (handle >= 0) throw MemoryLeakException("Texture was not unloaded!")
         system.log { "Uploading dynamic textures" }
         val textures = this.textures
+        val resolution = this.resolution
         val handle = OpenGlTextureUtil.createTextureArray(index, mipmaps)
 
         for (level in 0..mipmaps) {
@@ -93,11 +87,11 @@ class OpenGlDynamicTextureArray(
         for ((index, textureReference) in textures.withIndex()) {
             val texture = textureReference?.get() ?: continue
             if (texture.data == null) continue
-            unsafeUpload(index, texture)
+            unsafeUpload(index, texture, resolution)
             written += index to texture
         }
         this.handle = handle
-        uploaded(textures.size, written)
+        uploaded(textures.size, written, resolution)
 
         for (shader in shaders) {
             unsafeUse(shader)

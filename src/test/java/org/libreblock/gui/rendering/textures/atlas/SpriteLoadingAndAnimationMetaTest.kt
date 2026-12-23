@@ -18,10 +18,13 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.libreblock.assets.multi.PriorityAssetsManager
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.gui.gui.screen.GuiNineSliceTestCases
 import org.libreblock.gui.rendering.gui.gui.screen.GuiNineSliceTestCases.meta
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.util.concurrent.atomic.AtomicInteger
 import javax.imageio.ImageIO
 
 class SpriteLoadingAndAnimationMetaTest {
@@ -53,6 +56,28 @@ class SpriteLoadingAndAnimationMetaTest {
         assertNotNull(spriteB)
         assertNotNull(spriteB!!.animation)
         assertEquals(listOf(AnimationFrameEntry(0, 7), AnimationFrameEntry(1, 7)), spriteB.animation!!.entries)
+    }
+
+    /** Running out of memory is no broken image: the load fails as a whole, and nothing loads on behind it. */
+    @Test
+    fun `running out of memory fails the load instead of dropping the sprite`() {
+        val png = encodePng(16, 16) { _, _ -> 0xFFFFFFFF.toInt() }
+        val reads = AtomicInteger()
+        val pack = object : InMemoryPack() {
+            override fun getOrNull(path: ResourceLocation): InputStream? {
+                if (path.path.endsWith(".png")) {
+                    reads.incrementAndGet()
+                    throw OutOfMemoryError("direct buffer memory")
+                }
+                return super.getOrNull(path)
+            }
+        }
+        val pending = (0 until 2000).map { index -> minecraft("textures/block/$index.png").also { pack.put(it, png) } }.map { PendingSprite.Paletted(it, it, it, it) }
+        assertThrows(OutOfMemoryError::class.java) { SpriteLoader.loadAll(pending, pack, false) }
+        val ended = reads.get()
+        assertTrue(ended < pending.size, "$ended")
+        Thread.sleep(50)
+        assertEquals(ended, reads.get())
     }
 
     @Test

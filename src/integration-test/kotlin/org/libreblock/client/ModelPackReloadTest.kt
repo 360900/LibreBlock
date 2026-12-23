@@ -33,6 +33,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.view.WorldView
+import org.libreblock.gui.rendering.entities.renderer.decoration.ItemFrameRenderer
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.ChunkRenderer
 import org.libreblock.gui.rendering.chunk.mesh.TerrainPacking
@@ -335,6 +336,23 @@ class ModelPackReloadTest {
         }
     }
 
+    fun `block models of a pack may lie outside of the block folder`() = run { client, folder, _ ->
+        val assets = folder / "own/assets"
+        Files.createDirectories(assets / "probe/models/wide")
+        Files.createDirectories(assets / "minecraft/blockstates")
+        Files.writeString(folder / "own/pack.mcmeta", """{"pack":{"description":"probe","min_format":104,"max_format":104}}""")
+        Files.writeString(assets / "minecraft/blockstates/grass_block.json", """{"variants":{"":{"model":"probe:wide/top"}}}""")
+        Files.writeString(assets / "probe/models/wide/top.json", """{"parent":"probe:root"}""")
+        Files.writeString(assets / "probe/models/root.json", """{"textures":{"top":"block/top"},"elements":[{"from":[0,0,0],"to":[16,16,16],"faces":{"up":{"texture":"#top","tintindex":3}}}]}""")
+        Files.createDirectories(assets / "minecraft/models/block")
+        Files.writeString(assets / "minecraft/models/block/item_frame.json", """{"parent":"probe:root"}""")
+        PackService.refresh()
+        client.play(base + "file/own") {
+            assertEquals(it.top(), 3)
+            assertEquals(ItemFrameRenderer.getFrameModel(isGlow = false, mapVariant = false)!!.faces.sumOf { side -> side.size }, 1)
+        }
+    }
+
     fun `a reload clears live particles`() = run { client, _, _ ->
         client.play(base) { scene ->
             val particle = object : BillboardParticle(scene.session, 0.0, 0.0, 0.0) {}
@@ -428,6 +446,23 @@ class ModelPackReloadTest {
             PackService.repository.select(changed)
             PackService.reloads.reload()
             scene.assertStack(true)
+        }
+    }
+
+    fun `atlases that can not be built at the join drop the packs and the world opens`() = run { client, folder, toasts ->
+        val bad = folder / "bad_atlas"
+        pack(bad, false)
+        val atlas = bad / "assets/minecraft/atlases/blocks.json"
+        Files.createDirectories(atlas.parent)
+        Files.writeString(atlas, """{"sources":[{"type":"directory","source":"block/","prefix":"block/"}]}""")
+        PackService.refresh()
+        client.play(base + "file/bad_atlas") { scene ->
+            val recovered = CountDownLatch(1)
+            PackService.run { recovered.countDown() }
+            assertTrue(recovered.await(30, TimeUnit.SECONDS))
+            assertSame(scene.context.session, scene.session)
+            assertEquals(PackService.repository.selectedIds, listOf("vanilla"))
+            assertEquals(toasts, listOf("resourcePack.load_fail"))
         }
     }
 

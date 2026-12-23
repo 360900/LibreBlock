@@ -29,7 +29,7 @@ import java.io.FileNotFoundException
 import java.io.InputStream
 import javax.imageio.ImageIO
 
-internal class InMemoryPack(
+internal open class InMemoryPack(
     private val files: MutableMap<ResourceLocation, ByteArray> = linkedMapOf(),
     private val filter: (ResourceLocation) -> Boolean = { false },
 ) : AssetsManager {

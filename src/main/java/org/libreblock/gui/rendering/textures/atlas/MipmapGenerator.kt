@@ -53,7 +53,7 @@ object MipmapGenerator {
         return MipmapStrategy.MEAN
     }
 
-    /** Generates mip chain [0..levels] for [sheet] per rules 44-50. */
+    /** Generates mip chain [0..levels] for [sheet]. Level 0 is [sheet] itself unless its texels change. */
     fun generate(
         spriteId: ResourceLocation,
         sheet: RGBA8Buffer,
@@ -62,14 +62,12 @@ object MipmapGenerator {
         alphaCutoffBias: Float = 0.0f,
     ): Array<RGBA8Buffer> {
         val strategy = resolveStrategy(sheet, requestedStrategy)
-        val level0 = sheet.copy()
         // Rule 45: runs even when L = 0 unless id path starts with "item/"
-        if (!spriteId.path.startsWith("item/")) {
-            when (strategy) {
-                MipmapStrategy.CUTOUT, MipmapStrategy.STRICT_CUTOUT -> solidify(level0)
-                MipmapStrategy.DARK_CUTOUT -> darkFill(level0)
-                MipmapStrategy.MEAN, MipmapStrategy.AUTO -> Unit
-            }
+        val level0 = when {
+            spriteId.path.startsWith("item/") -> sheet
+            strategy == MipmapStrategy.CUTOUT || strategy == MipmapStrategy.STRICT_CUTOUT -> sheet.copy().also(::solidify)
+            strategy == MipmapStrategy.DARK_CUTOUT -> sheet.copy().also(::darkFill)
+            else -> sheet
         }
 
         val chain = ArrayList<RGBA8Buffer>(levels + 1)

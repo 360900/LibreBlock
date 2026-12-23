@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.system.base.texture.dynamic
 
+import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.concurrent.lock.locks.reentrant.ReentrantRWLock
 import de.bixilon.kutil.concurrent.pool.io.DefaultIOPool
 import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
@@ -36,13 +37,22 @@ import org.libreblock.util.logging.LogMessageType
 import java.io.ByteArrayInputStream
 import java.io.FileNotFoundException
 import java.lang.ref.WeakReference
+import kotlin.math.max
+import kotlin.math.min
 
 abstract class DynamicTextureArray(
     val context: RenderContext,
     val initialSize: Int,
     val mipmaps: Int,
-    val resolution: Int,
+    resolution: Int,
 ) : TextureArray {
+    /** Texture coordinates address a sheet of this size, whatever the [resolution] of the layers is. */
+    val base = resolution
+
+    /** The size of every layer, a multiple of [base] that grows with the largest image */
+    @Volatile
+    var resolution = resolution
+        private set
     protected var textures: Array<WeakReference<DynamicTexture>?> = arrayOfNulls(initialSize)
     protected val shaders: MutableSet<TextureShader> = mutableSetOf()
     private val lock = ReentrantRWLock()
@@ -79,8 +89,30 @@ abstract class DynamicTextureArray(
         return null
     }
 
+    /** The part of the [base] sheet that [buffer] covers: its own size, a larger image is scaled to fit. */
+    fun covered(buffer: TextureBuffer): Vec2i {
+        val side = max(buffer.size.x, buffer.size.y)
+        if (side <= base) return buffer.size
+        return Vec2i(max(1, buffer.size.x * base / side), max(1, buffer.size.y * base / side))
+    }
+
     /** The coordinates of a texture span its layer, which a smaller image does not fill alone. */
-    private fun visible(buffer: TextureBuffer) = if (buffer.size.x == resolution && buffer.size.y == resolution) VisibleTexels.of(buffer) else null
+    private fun visible(buffer: TextureBuffer) = covered(buffer).let { if (it.x == base && it.y == base) VisibleTexels.of(buffer) else null }
+
+    private fun flags(sampler: TextureSampler, buffer: TextureBuffer) = covered(buffer).let { sampler.flags(it.x, it.y, base) }
+
+    /** Makes every layer large enough for all texels of [buffer]. */
+    private fun fit(buffer: TextureBuffer) {
+        val side = min(max(buffer.size.x, buffer.size.y), max(base, MAX_RESOLUTION))
+        if (side <= resolution) return
+        lock.lock()
+        var next = resolution
+        while (next < side) next *= 2
+        val grown = next != resolution
+        resolution = next
+        lock.unlock()
+        if (grown) queueUpload()
+    }
 
     private fun DynamicTexture.load(index: Int, creator: () -> TextureBuffer, single: Boolean = false) {
         val buffer = try {
@@ -93,12 +125,13 @@ abstract class DynamicTextureArray(
         }
 
         val data = MipmapTextureData(buffer, if (single) 0 else mipmaps)
+        fit(buffer)
         this.data = data
         this.visible = visible(buffer)
         this.transparency = data.buffer.getTransparency()
         if (single) {
             sampler = TextureSampler.STANDALONE
-            samplerFlags = sampler.flags(buffer.size.x, buffer.size.y, resolution) or ShaderTextureIds.SINGLE_LEVEL
+            samplerFlags = flags(sampler, buffer) or ShaderTextureIds.SINGLE_LEVEL
         }
         upload(index, this)
     }
@@ -115,7 +148,8 @@ abstract class DynamicTextureArray(
             }
             val buffer = result?.buffer ?: MissingTexture.createImage()
             sampler = result?.let { TextureSampler.of(it.texture) } ?: TextureSampler.STANDALONE
-            samplerFlags = sampler.flags(buffer.size.x, buffer.size.y, resolution) or ShaderTextureIds.SINGLE_LEVEL
+            samplerFlags = flags(sampler, buffer) or ShaderTextureIds.SINGLE_LEVEL
+            fit(buffer)
             data = MipmapTextureData(buffer, 0)
             visible = visible(buffer)
             transparency = buffer.getTransparency()
@@ -175,6 +209,7 @@ abstract class DynamicTextureArray(
             it.state = DynamicTextureState.LOADING
         }
         val data = MipmapTextureData(buffer, mipmaps)
+        fit(buffer)
         texture.data = data
         texture.visible = null // may change often
         texture.transparency = data.buffer.getTransparency()
@@ -201,7 +236,7 @@ abstract class DynamicTextureArray(
             texture.state = DynamicTextureState.ERROR
             return
         }
-        if (index !in 0 until allocatedLayers) return
+        if (index !in 0 until allocatedLayers || allocatedResolution != resolution) return
         upload()
         texture.setStateIf(DynamicTextureState.LOADED) { owns(index, texture) }
     }
@@ -218,8 +253,12 @@ abstract class DynamicTextureArray(
     protected var allocatedLayers = -1
         private set
 
-    /** Call once the storage of [layers] layers is uploaded and published: the [written] textures (by layer) are loaded now. */
-    protected fun uploaded(layers: Int, written: List<Pair<Int, DynamicTexture>>) {
+    /** The layer size of the uploaded storage, changed with [allocatedLayers] */
+    private var allocatedResolution = resolution
+
+    /** Call once the storage of [layers] layers of [resolution] is uploaded and published: the [written] textures (by layer) are loaded now. */
+    protected fun uploaded(layers: Int, written: List<Pair<Int, DynamicTexture>>, resolution: Int = this.resolution) {
+        allocatedResolution = resolution
         allocatedLayers = layers
         for ((index, texture) in written) texture.setStateIf(DynamicTextureState.LOADED) { owns(index, texture) }
     }
@@ -230,9 +269,24 @@ abstract class DynamicTextureArray(
     }
 
     /** The images of every level of [texture]'s layer: its mip levels, each filled to the layer as its sampler says. */
-    protected fun levels(texture: DynamicTexture): List<TextureBuffer> {
+    protected fun levels(texture: DynamicTexture, resolution: Int = this.resolution): List<TextureBuffer> {
         val data = texture.data ?: throw IllegalArgumentException("No texture data?")
-        return data.collect().mapIndexed { level, image -> texture.sampler.fill(image, resolution shr level) }
+        val covered = covered(data.buffer)
+        val scale = resolution / base
+        return data.collect().mapIndexed { level, image -> texture.sampler.fill(image.scaled(max(1, covered.x * scale shr level), max(1, covered.y * scale shr level)), resolution shr level) }
+    }
+
+    private fun TextureBuffer.scaled(width: Int, height: Int): TextureBuffer {
+        if (size.x == width && size.y == height) return this
+        val scaled = create(Vec2i(width, height))
+        for (y in 0 until height) {
+            val sourceY = y * size.y / height
+            for (x in 0 until width) {
+                val sourceX = x * size.x / width
+                scaled.setRGBA(x, y, getR(sourceX, sourceY), getG(sourceX, sourceY), getB(sourceX, sourceY), getA(sourceX, sourceY))
+            }
+        }
+        return scaled
     }
 
 
@@ -272,8 +326,15 @@ abstract class DynamicTextureArray(
         }
         this.textures = textures
 
-        context.queue += { context.profiler("dynamic textures") { unload(); upload() } }
+        queueUpload()
         lock.unlock()
+    }
+
+    private fun queueUpload() {
+        context.queue += {
+            // the first upload takes the current size
+            if (allocatedLayers >= 0) context.profiler("dynamic textures") { unload(); upload() }
+        }
     }
 
     private fun cleanup() {
@@ -303,4 +364,8 @@ abstract class DynamicTextureArray(
     protected abstract fun unload()
     protected abstract fun unsafeUse(shader: TextureShader, name: String = ShaderUniforms.TEXTURES)
     protected abstract fun createTexture(identifier: Any, index: Int): DynamicTexture
+
+    companion object {
+        private const val MAX_RESOLUTION = 1024
+    }
 }

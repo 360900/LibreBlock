@@ -200,7 +200,7 @@ class TitleScreen(
     private fun chooseSplash() {
         if (splashChosen) return
         splashChosen = true
-        splash = Title.splash(LocalDate.now(), loadSplashes(), context.environmentOrNull?.profiles?.account?.selected?.username, SPLASH_RANDOM)
+        splash = Title.splash(today(), loadSplashes(), context.environmentOrNull?.profiles?.account?.selected?.username, SPLASH_RANDOM)
         cacheUpToDate = false
     }
 
@@ -417,11 +417,16 @@ class TitleScreen(
         private val TEXT = TextRenderProperties(charSpacing = CharSpacing.VERTICAL)
         private val TITLE = TextRenderProperties(charSpacing = CharSpacing.VERTICAL, scale = Title.LOGO_SCALE.toFloat(), shadow = false)
         private val TITLE_OUTLINE = TITLE.copy(forcedColor = HudCanvas.argb(Title.LOGO_OUTLINE))
+        /** The date that chooses the splash of a holiday, fixed by tests */
+        var today: () -> LocalDate = LocalDate::now
+        private val PACK_SPLASHES = minecraft("texts/splashes.txt")
         private val SPLASH = TextRenderProperties(charSpacing = CharSpacing.VERTICAL, fallbackColor = HudCanvas.argb(Title.SPLASH_COLOR))
 
+        /** The lines of a resource pack, else LibreBlock's own ones. */
         fun loadSplashes(assets: AssetsManager, locale: String = LanguageUtil.FALLBACK_LANGUAGE): List<String> {
             val normalized = locale.lowercase()
-            val stream = assets.getOrNull(libreblock("texts/splashes/$normalized.txt"))
+            val stream = assets.getOrNull(PACK_SPLASHES)
+                ?: assets.getOrNull(libreblock("texts/splashes/$normalized.txt"))
                 ?: assets.getOrNull(libreblock("texts/splashes/${LanguageUtil.FALLBACK_LANGUAGE}.txt"))
                 ?: return emptyList()
             return Title.splashLines(stream.bufferedReader().use { it.readText() })

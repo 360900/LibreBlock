@@ -14,6 +14,7 @@ package org.libreblock.gui.rendering.textures.atlas
 
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Test
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
@@ -40,6 +41,16 @@ class MipmapGenerationTest {
         val sheet = image(2, 2) { _, y -> if (y == 0) 0xFF000000.toInt() else 0xFFFFFFFF.toInt() }
         val level = MipmapGenerator.generate(id, sheet, 1, MipmapStrategy.MEAN)[1]
         assertEquals(0xFFBBBBBB.toInt(), level.argb(0, 0))
+    }
+
+    @Test
+    fun `level 0 is only copied when its texels change`() {
+        val opaque = image(2, 2) { _, _ -> 0xFF204060.toInt() }
+        assertSame(opaque, MipmapGenerator.generate(id, opaque, 1)[0])
+        val cutout = image(2, 1) { x, _ -> if (x == 0) 0xFFFF0000.toInt() else 0x00FFFFFF }
+        assertSame(cutout, MipmapGenerator.generate(minecraft("item/test"), cutout, 0)[0])
+        assertEquals(0x00FF0000, MipmapGenerator.generate(id, cutout, 0)[0].argb(1, 0))
+        assertEquals(0x00FFFFFF, cutout.argb(1, 0))
     }
 
     @Test
