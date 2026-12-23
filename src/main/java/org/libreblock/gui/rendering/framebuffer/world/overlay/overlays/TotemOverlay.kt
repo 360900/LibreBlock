@@ -25,6 +25,7 @@ import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.framebuffer.world.overlay.Overlay
 import org.libreblock.gui.rendering.framebuffer.world.overlay.OverlayFactory
 import org.libreblock.gui.rendering.gui.hud.TotemActivation
+import org.libreblock.gui.rendering.light.CardinalLights
 import org.libreblock.gui.rendering.models.item.DisplayContext
 import org.libreblock.gui.rendering.models.item.ItemOwnerView
 import org.libreblock.gui.rendering.models.item.ItemStackDrawer
@@ -50,17 +51,15 @@ class TotemOverlay(private val context: RenderContext) : Overlay {
         if (mesh == null || state.identity != identity) {
             unload()
             val builder = BlockMeshBuilder(context)
-            ItemStackDrawer.world(context, state, stack, Vec3f.EMPTY, builder)
+            ItemStackDrawer.world(context, state, stack, Vec3f.EMPTY, builder, diffuse = true)
             identity = ArrayList(state.identity)
             endCubes = builder.endCubes.toList()
             if (builder.data.isEmpty && builder.endCubes.isEmpty()) return builder.drop()
             mesh = builder.bake().apply { load() }
         }
         val mesh = mesh ?: return
-        val world = session.world
-        val live = TickTimer.GAME.entity(false)
         val size = Vec2f(context.window.size)
-        val transform = totem.transform(TotemActivation.worldPartialTick(world.ticks.frozen, world.ticks.steps, false, live, live), size.x, size.y) ?: return
+        val transform = totem.transform(TickTimer.GAME.world(), size.x, size.y) ?: return
         val matrix = TotemActivation.matrix(transform)
 
         context.framebuffer.post.drawHand {
@@ -68,6 +67,7 @@ class TotemOverlay(private val context: RenderContext) : Overlay {
             shader.use()
             shader.projection = context.camera.matrix.perspective(context.camera.matrix.handFov, size)
             shader.matrix = matrix
+            shader.lights = CardinalLights.ITEMS
             shader.tint = context.light.map.buffer[LightLevel.MAX.index]
             ItemStackDrawer.drawMesh(mesh, matrix)
             EndCubeRenderer.drawItems(context, shader.matrix, endCubes, shader.projection)

@@ -28,6 +28,8 @@ import org.libreblock.gui.rendering.util.mesh.builder.VertexConsumer
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 
 interface BlockVertexConsumer : VertexConsumer {
+    /** Whether block faces bake the shade of their direction into the tint. */
+    val shaded: Boolean get() = true
 
     fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray)
 

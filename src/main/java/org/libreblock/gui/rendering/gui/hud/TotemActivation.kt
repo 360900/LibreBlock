@@ -90,12 +90,6 @@ class TotemActivation {
         const val FULL_BRIGHT = 15728880
         private const val PI_F = 3.1415927f
 
-        fun worldPartialTick(frozen: Boolean, stepTicks: Int, paused: Boolean, pausedPartial: Float, livePartial: Float): Float = when {
-            frozen && stepTicks <= 0 -> 1.0f
-            paused -> pausedPartial
-            else -> livePartial
-        }
-
         fun smooth(s: Float): Float {
             val s2 = s * s
             val s3 = s2 * s

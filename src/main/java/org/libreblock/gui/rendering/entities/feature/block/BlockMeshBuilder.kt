@@ -54,6 +54,8 @@ class BlockMeshBuilder(context: RenderContext, private val emission: Boolean = f
     /** While set, the added quads are in their own counter-clockwise winding and the shader shades them by their normal in the level. */
     var diffuse = false
 
+    override var shaded = true
+
     override fun addEndCube(matrix: Mat4f, effect: EndCubeEffect): Boolean {
         endCubes += EndCubePass(effect, matrix)
         return true

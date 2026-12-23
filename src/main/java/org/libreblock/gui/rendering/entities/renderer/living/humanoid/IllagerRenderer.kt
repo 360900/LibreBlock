@@ -159,7 +159,7 @@ class IllagerRenderer<E : AbstractIllager>(renderer: EntitiesRenderer, entity: E
         }
 
         is SpellcasterIllager -> when {
-            entity.spell != SpellcasterIllager.Spells.NONE -> IllagerAnimation.Pose.SPELLCASTING
+            entity.casting -> IllagerAnimation.Pose.SPELLCASTING
             entity is Illusioner && entity.isAggressive -> IllagerAnimation.Pose.BOW_AND_ARROW
             entity.isCelebrating -> IllagerAnimation.Pose.CELEBRATING
             else -> IllagerAnimation.Pose.CROSSED
@@ -171,8 +171,8 @@ class IllagerRenderer<E : AbstractIllager>(renderer: EntitiesRenderer, entity: E
     /** Behavior 42 gating: vindicator while aggressive, evoker while casting, illusioner while casting or aggressive, pillager always. */
     private fun drawsHeld() = when (entity) {
         is Vindicator -> entity.isAggressive
-        is Illusioner -> entity.spell != SpellcasterIllager.Spells.NONE || entity.isAggressive
-        is SpellcasterIllager -> entity.spell != SpellcasterIllager.Spells.NONE
+        is Illusioner -> entity.casting || entity.isAggressive
+        is SpellcasterIllager -> entity.casting
         else -> true
     }
 

@@ -39,6 +39,7 @@ import org.libreblock.data.entities.entities.monster.Warden
 import org.libreblock.data.entities.entities.monster.raid.Evoker
 import org.libreblock.data.entities.entities.monster.raid.Illusioner
 import org.libreblock.data.entities.entities.monster.raid.Pillager
+import org.libreblock.data.entities.entities.monster.raid.SpellcasterIllager
 import org.libreblock.data.entities.entities.monster.raid.Vindicator
 import org.libreblock.data.entities.entities.player.properties.textures.metadata.SkinModel
 import org.libreblock.data.entities.entities.projectile.ThrownTrident
@@ -60,6 +61,7 @@ import org.libreblock.gui.rendering.entities.model.code.EntityLight
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.ModelDrawFeature
 import org.libreblock.gui.rendering.entities.model.code.ModelEntityRenderer
+import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.renderer.boss.WitherRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.EndermanRenderer
@@ -249,6 +251,19 @@ class AuditGapsTest {
         assertEquals(half, 1.4137167f * BinaryAnimator.inOutSine(0.45f), 1.0E-6f)
         assertEquals(dead, 1.4137167f, 1.0E-6f)
     }
+
+    fun `an unknown spell id above 5 still casts`() {
+        for (factory in listOf(Evoker, Illusioner)) for ((id, casting) in listOf(6 to true, 5 to true, 0 to false, -1 to false)) {
+            val renderer = EntityRendererTestUtil.create().create(factory)
+            renderer.entity.data[SpellcasterIllager.SPELL_DATA] = id.toByte()
+            renderer.frame()
+            val pose = IllagerRenderer::class.java.getDeclaredField("pose").apply { isAccessible = true }.get(renderer) as ModelPose
+            assertEquals(pose["arms"].visible, !casting, "$id")
+            assertEquals(pose["right_arm"].visible, casting, "$id")
+            assertEquals(IllagerRenderer::class.java.getDeclaredMethod("drawsHeld").apply { isAccessible = true }.invoke(renderer), casting, "$id")
+        }
+    }
+
     fun `renderer culling box growths`() {
         val renderer = EntityRendererTestUtil.create()
         val pig = renderer.create(Pig)

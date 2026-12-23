@@ -36,12 +36,13 @@ abstract class SpellcasterIllager(session: PlaySession, entityType: EntityType, 
     val spell: Spells
         get() = Spells.VALUES.getOrNull(spellId.toInt()) ?: Spells.NONE
 
+    val casting: Boolean get() = spellId > 0
+
     /** Spell particles while casting (entity/combat-visuals 30). */
     override fun tick() {
         super.tick()
-        val raw = spellId.toInt()
-        if (raw <= 0) return
-        val rgb = SPELL_COLORS[raw] ?: DEFAULT_SPELL_COLOR
+        if (!casting) return
+        val rgb = SPELL_COLORS[spellId.toInt()] ?: DEFAULT_SPELL_COLOR
         val data = colorData(EntityEffects.ENTITY_EFFECT, (0xFF shl 24) or ((rgb[0] * 255.0f).toInt() shl 16) or ((rgb[1] * 255.0f).toInt() shl 8) or (rgb[2] * 255.0f).toInt())
         val a = bodyYaw * K_F + SineTable.cos((age * 0.6662f).toDouble()) * 0.25f
         val scale = sizeScale.toDouble()

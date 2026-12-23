@@ -31,6 +31,7 @@ import org.libreblock.gui.rendering.camera.shaking.CameraShaking
 import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.entities.model.human.StuckEntityLayer
 import org.libreblock.gui.rendering.gui.hud.TotemActivation
+import org.libreblock.protocol.network.session.play.tick.TickTimer
 
 /** Test vectors of entity/combat-visuals that need no session. */
 class CombatVisualsUnitTest {
@@ -192,7 +193,7 @@ class CombatVisualsUnitTest {
         assertEquals(transform.light, 15728880)
         assertEquals(transform.overlay, 655360)
 
-        val frozen = TotemActivation.worldPartialTick(frozen = true, stepTicks = 0, paused = false, pausedPartial = 0.25f, livePartial = 0.3f)
+        val frozen = TickTimer().apply { frozen = true }.world()
         assertEquals(frozen, 1.0f)
         assertEquals((40 - 20 + frozen) / 40.0f, 0.525f, 1.0E-6f)
     }

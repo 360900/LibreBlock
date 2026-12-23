@@ -52,10 +52,14 @@ import org.libreblock.gui.rendering.entities.feature.block.BlockFeature
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
 import org.libreblock.gui.rendering.models.block.element.FaceVertexData
+import org.libreblock.gui.rendering.models.block.state.baked.BakedFace
+import org.libreblock.gui.rendering.models.block.state.baked.BakedModel
+import org.libreblock.gui.rendering.models.block.state.baked.Shades.Companion.shade
 import org.libreblock.gui.rendering.models.item.special.ItemDefinitionNode
 import org.libreblock.gui.rendering.models.item.special.SpecialItemModels
 import org.libreblock.gui.rendering.models.loader.ModelLoader
 import org.libreblock.gui.rendering.models.loader.SkeletalLoader
+import org.libreblock.gui.rendering.models.util.CuboidUtil
 import org.libreblock.gui.rendering.skeletal.model.SkeletalModel
 import org.libreblock.gui.rendering.skeletal.model.elements.SkeletalElement
 import org.libreblock.gui.rendering.skeletal.model.elements.SkeletalFace
@@ -63,12 +67,14 @@ import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
+import org.libreblock.gui.rendering.system.dummy.texture.DummyTexture
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureLoader
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureRenderData
 import org.libreblock.gui.rendering.textures.atlas.MissingTexture
 import org.libreblock.gui.rendering.tint.TintManager
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
+import org.libreblock.gui.rendering.util.mesh.uv.array.UnpackedUVArray
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
@@ -212,6 +218,31 @@ class BlockEntityModelVectorTest {
         val data = (mesh.buffer as DummyVertexBuffer).data
         val tints = (5 until data.size step BlockMeshBuilder.BlockMeshStruct.floats).mapTo(HashSet()) { data[it].toRawBits() }
         assertEquals(tints, setOf(BlockMeshBuilder.DIFFUSE or 0xFFFFFF))
+    }
+
+    fun `only moving blocks bake the face shade`() {
+        val renderer = EntityRendererTestUtil.create().create(FallingBlockEntity)
+        renderer.renderer.context.apply { this::tints.forceSet(TintManager(this)) }
+        val faces = Array(Directions.SIZE) {
+            val direction = Directions[it]
+            arrayOf(BakedFace(CuboidUtil.positions(direction, Vec3f.EMPTY, Vec3f(1.0f)), UnpackedUVArray(FloatArray(8)), direction.shade, -1, null, DummyTexture(), direction = direction))
+        }
+        val state = state("stone")
+        val previous = state.block.model
+        state.block.model = BakedModel(faces, arrayOfNulls(Directions.SIZE), null, null)
+        try {
+            for (moving in listOf(false, true)) {
+                val feature = BlockFeature(renderer, state).apply { this.moving = moving }
+                feature.update(Duration.ZERO)
+                val mesh = MeshedFeature::class.java.getDeclaredField("mesh").apply { isAccessible = true }.get(feature) as Mesh
+                val data = (mesh.buffer as DummyVertexBuffer).data
+                val stride = BlockMeshBuilder.BlockMeshStruct.floats
+                val tints = List(Directions.SIZE) { data[it * 4 * stride + 5].toRawBits() }
+                assertEquals(tints, List(Directions.SIZE) { if (moving) Directions[it].shade.color.rgb and 0xFFFFFF else BlockMeshBuilder.DIFFUSE or 0xFFFFFF })
+            }
+        } finally {
+            state.block.model = previous
+        }
     }
 
     fun `chest lid angles item and block`() {

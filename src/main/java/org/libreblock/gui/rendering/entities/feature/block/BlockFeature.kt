@@ -109,6 +109,8 @@ open class BlockFeature(
         }
 
         val random = BlockStateForms.modelRandom(state, seedPosition)
+        mesh.shaded = moving
+        mesh.diffuse = !moving
         model?.render(mesh, state, tint, null, null, random)
         mesh.diffuse = true
         form?.let { it.model.emit(context.textures.static, it.matrix, mesh, shade = false) }

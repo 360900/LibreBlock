@@ -487,7 +487,7 @@ class CombatVisualsTest {
         session.world.ticks.tick()
         totem.tick(paused = false, levelRunsNormally = session.world.runsNormally)
         assertEquals(totem.remainingTicks, 20)
-        assertEquals(TotemActivation.worldPartialTick(session.world.ticks.frozen, session.world.ticks.steps, false, 0.3f, 0.3f), 1.0f)
+        assertFalse(session.world.runsNormally)
 
         session.world.ticks.step(1)
         session.world.ticks.tick()

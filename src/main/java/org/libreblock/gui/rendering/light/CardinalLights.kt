@@ -16,11 +16,15 @@ package org.libreblock.gui.rendering.light
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.dimension.effects.minecraft.NetherEffects
+import org.libreblock.gui.rendering.models.item.ItemLighting
 
 /** Cardinal light directions of the lighting uniform (rendering/shaders-core, rule 21). */
 enum class CardinalLights(val light0: Vec3f, val light1: Vec3f) {
     LEVEL(Vec3f(0.2f, 1.0f, -0.7f).normalize(), Vec3f(-0.2f, 1.0f, 0.7f).normalize()),
     NETHER(Vec3f(0.2f, 1.0f, -0.7f).normalize(), Vec3f(-0.2f, -1.0f, 0.7f).normalize()),
+
+    /** The 3D item entry without the GUI's y flip. */
+    ITEMS(ItemLighting.BLOCK[0].let { Vec3f(it.x, -it.y, it.z) }, ItemLighting.BLOCK[1].let { Vec3f(it.x, -it.y, it.z) }),
     ;
 
     fun diffuse(normal: Vec3f) = minOf(1.0f, (maxOf(0.0f, light0 dot normal) + maxOf(0.0f, light1 dot normal)) * POWER + AMBIENT)

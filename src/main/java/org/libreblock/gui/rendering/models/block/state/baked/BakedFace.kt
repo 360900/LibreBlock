@@ -53,6 +53,7 @@ class BakedFace(
     val corners = BakedFaceArrays.intern(FloatArray(12).apply { for (index in 0 until 4) positions.copyInto(this, index * 3, corner(index) * 3, corner(index) * 3 + 3) })
 
     fun render(offset: Vec3f, consumer: BlockVertexConsumer, tints: RGBArray?, light: ByteArray?, ao: IntArray?) {
+        if (!consumer.shaded) return renderUnshaded(offset, consumer, tints)
         val tint = if (tints != null && tintIndex in 0 until tints.size) TintUtil.calculateTint(tints[tintIndex], shade) else shade.color
         val light = light?.get(lightIndex)?.toInt() ?: LightLevel.MAX_LEVEL
 
