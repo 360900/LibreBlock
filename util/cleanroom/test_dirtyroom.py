@@ -130,6 +130,7 @@ class AgentTest(unittest.TestCase):
         self.assertEqual(code, -9)
         self.assertTrue(dirtyroom.outcome("claude-agent/opus#high", code, diag)[2])
         self.assertTrue(dirtyroom.outcome("claude-agent/opus#high", 1, "SQLiteError: database is locked")[2])
+        self.assertTrue(dirtyroom.outcome("claude-opus-5-6", 1, "Claude Code can't use your Claude subscription, usually because your plan has ended")[2])
 
     def test_run_opencode_parses_json_and_detects_limits(self):
         events = [{"type": "step_start"}, {"type": "text", "part": {"text": "working"}}, {"type": "step_start"},
