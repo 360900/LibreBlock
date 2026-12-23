@@ -104,6 +104,24 @@ class DebugModifierTest {
         assertEquals(hitboxes, 1)
     }
 
+    fun `a chord with Shift needs Shift and takes the key from the chord without it`() {
+        val input = create()
+        var plain = 0
+        var shifted = 0
+        input.bindings.register(BindingsManager.DEBUG_MODIFIER, KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_F3))) {}
+        input.bindings.register(libreblock("debug_profiling"), KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_L))) { plain++ }
+        input.bindings.register(libreblock("debug_smart_culling"), KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3, KeyCodes.KEY_LEFT_SHIFT), KeyActions.PRESS to setOf(KeyCodes.KEY_L))) { shifted++ }
+        input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
+        input.tap(KeyCodes.KEY_L)
+        assertEquals(plain to shifted, 1 to 0)
+        input.simulate(KeyCodes.KEY_RIGHT_SHIFT, KeyChangeTypes.PRESS)
+        input.tap(KeyCodes.KEY_L)
+        assertEquals(plain to shifted, 1 to 1)
+        input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
+        input.tap(KeyCodes.KEY_L)
+        assertEquals(plain to shifted, 1 to 1)
+    }
+
     fun `a split overlay key toggles on press and not on repeat`() {
         val input = create()
         var toggles = 0

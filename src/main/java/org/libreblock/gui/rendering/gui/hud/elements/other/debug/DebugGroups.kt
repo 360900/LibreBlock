@@ -47,7 +47,7 @@ interface DebugCustomRenderer {
     fun render(canvas: HudCanvas, x: Int, y: Int)
 }
 
-class DebugFact(val name: String, val value: ChatComponent)
+class DebugFact(val name: String, val value: ChatComponent, val swatch: Int? = null)
 
 class DebugGroup(val type: DebugGroups) {
     val lines: MutableList<ChatComponent> = mutableListOf()
@@ -78,9 +78,9 @@ class DebugGroupBuilder {
         this[group].lines += line
     }
 
-    fun fact(group: DebugGroups, name: String, value: String) = fact(group, name, TextComponent(value))
-    fun fact(group: DebugGroups, name: String, value: ChatComponent) {
-        this[group].facts += DebugFact(name, value)
+    fun fact(group: DebugGroups, name: String, value: String, swatch: Int? = null) = fact(group, name, TextComponent(value), swatch)
+    fun fact(group: DebugGroups, name: String, value: ChatComponent, swatch: Int? = null) {
+        this[group].facts += DebugFact(name, value, swatch)
     }
 
     fun custom(group: DebugGroups, renderer: DebugCustomRenderer) {

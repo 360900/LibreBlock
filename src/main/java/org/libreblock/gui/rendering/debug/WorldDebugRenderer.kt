@@ -13,8 +13,12 @@
 
 package org.libreblock.gui.rendering.debug
 
+import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
+import de.bixilon.kutil.concurrent.pool.ThreadPool
+import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
 import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.entities.Entity
@@ -25,11 +29,13 @@ import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
 import org.libreblock.data.registries.blocks.types.fluid.FluidHolder
 import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
+import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.fluid.Fluid
 import org.libreblock.data.registries.fluid.FluidStates.fluidContent
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.aabb.AABBList
 import org.libreblock.data.registries.shapes.shape.Shape
@@ -37,11 +43,18 @@ import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.World
 import org.libreblock.data.world.chunk.light.types.LightLevel
+import org.libreblock.data.world.environment.AttributeKind
+import org.libreblock.data.world.environment.EnvColor
+import org.libreblock.data.world.environment.Environment
+import org.libreblock.data.world.environment.EnvironmentAttribute
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
+import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.ChunkRenderer
 import org.libreblock.gui.rendering.chunk.markers.GameTestHighlightRenderer
 import org.libreblock.gui.rendering.chunk.markers.GizmoLogic
+import org.libreblock.gui.rendering.chunk.sections.SectionGraph
 import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugFormat
@@ -53,6 +66,7 @@ import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
 import org.libreblock.gui.rendering.shader.generic.LineShader
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
+import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
 import org.libreblock.gui.rendering.system.base.layer.LayerTransparency
 import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
@@ -60,13 +74,18 @@ import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadConsumer.Companion.iterate
 import org.libreblock.gui.rendering.util.mesh.integrated.LineMeshBuilder
 import org.libreblock.gui.rendering.util.mesh.integrated.ScreenLineMeshBuilder
+import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.tags.MinecraftTagTypes
+import org.libreblock.util.Cleanup
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Executor
 
 /** Built-in F3 world visualizers; Game Test block highlights are drawn by GameTestHighlightRenderer. */
-class WorldDebugRenderer(
+class WorldDebugRenderer @JvmOverloads constructor(
     val session: PlaySession,
     override val context: RenderContext,
+    private val sectionExecutor: Executor = SECTION_EXECUTOR,
 ) : WorldRenderer, AsyncRenderer, MeshSwapper<GizmoMesh> {
     override val layers = LayerSettings()
     override var mesh: GizmoMesh? = null
@@ -77,6 +96,30 @@ class WorldDebugRenderer(
     private var nextLines: Mesh? = null
     private var lastBuild = 0L
     private var lastKey: Any? = null
+    private var sectionViews = SectionViews(false, false, false)
+    private var sectionLevel: Pair<ResourceLocation?, DimensionProperties>? = null
+    private var sectionKey: SectionKey? = null
+    private var sectionTick = Long.MIN_VALUE
+    private var sectionBuild: SectionBuild? = null
+    private var sectionLines: Mesh? = null
+    private var sectionOrigin = BlockPosition.EMPTY
+
+    private data class SectionViews(val paths: Boolean, val visibility: Boolean, val octree: Boolean) {
+        val active get() = paths || visibility || octree
+    }
+
+    private data class SectionKey(
+        val views: SectionViews,
+        val graph: SectionGraph?,
+        val pathVersion: Int?,
+        val visible: List<SectionPosition>?,
+        val octreeCount: Int?,
+    )
+
+    private class SectionBuild(val key: SectionKey, val origin: BlockPosition) {
+        val result = CompletableFuture<Result<Mesh?>>()
+        var obsolete = false
+    }
 
     /** A label at the camera relative [position] of the offset its boxes were built with. */
     private class Label(val position: Vec3f, val text: String, val color: RGBColor)
@@ -95,9 +138,83 @@ class WorldDebugRenderer(
     }
 
     override fun registerLayers() {
-        layers.register(LineLayer, lineShader, this::drawLines, skip = { lines == null })
+        layers.register(LineLayer, lineShader, this::drawLines, skip = { lines == null && sectionLines == null })
         layers.register(DebugLayer, context.shaders.genericColorShader, this::draw, skip = { mesh == null })
         layers.register(LabelLayer, null, this::drawLabels, skip = { labels.isEmpty() })
+    }
+
+    override fun prePrepareDraw() {
+        val debug = context.debug
+        sectionViews = SectionViews(
+            debug.isEnabled(DebugEntries.CHUNK_SECTION_PATHS),
+            debug.isEnabled(DebugEntries.CHUNK_SECTION_VISIBILITY),
+            debug.isEnabled(DebugEntries.CHUNK_SECTION_OCTREE),
+        )
+        val level = if (sectionViews.active) session.world.name to session.world.dimension else null
+        if (level != sectionLevel) clearSectionLines()
+        sectionLevel = level
+    }
+
+    override fun postFrameDraw() {
+        // Terrain extraction and graph updates have both finished. Copy only the data the worker needs.
+        val views = sectionViews
+        if (!views.active || sectionBuild != null) return
+        // Use the client tick so the views can still be changed while the level is paused or frozen.
+        val tick = session.debugSubscriber.tick
+        if (tick == sectionTick && views == sectionKey?.views) return
+        val sections = context.renderer[ChunkRenderer]?.sections ?: return
+        val graph = sections.graph ?: return
+        val key = SectionKey(
+            views,
+            graph = graph.takeIf { views.paths || views.octree },
+            pathVersion = if (views.paths) graph.version else null,
+            visible = sections.visible.takeIf { views.visibility },
+            octreeCount = if (views.octree) graph.tree.count else null,
+        )
+        if (key == sectionKey) return
+        val paths = if (views.paths) SectionDebugGeometry.paths(graph) else emptyList()
+        val boxes = if (views.octree) SectionDebugGeometry.boxes(graph.tree) else emptyList()
+        // The terrain renderer replaces the visible list rather than modifying a published list.
+        val visible = key.visible.orEmpty()
+        val origin = context.camera.offset.offset
+        val build = SectionBuild(key, origin)
+        sectionTick = tick
+        sectionBuild = build
+        val result = build.result
+        sectionExecutor.execute {
+            if (result.isCancelled) return@execute
+            val baked = runCatching { buildSectionLines(paths, visible, boxes, origin) }
+            if (!result.complete(baked)) baked.getOrNull()?.drop()
+        }
+    }
+
+    private fun clearSectionLines() {
+        sectionLines?.dispose()
+        sectionLines = null
+        sectionKey = null
+        sectionBuild?.obsolete = true
+    }
+
+    private fun buildSectionLines(
+        paths: List<SectionDebugGeometry.PathNode>,
+        visible: List<SectionPosition>,
+        boxes: List<SectionDebugGeometry.OctreeBox>,
+        origin: BlockPosition,
+    ): Mesh? {
+        // Three marker lines and at most six entry edges per graph node, twelve lines per box.
+        val quads = paths.size * 9 + (visible.size + boxes.size) * 12
+        if (quads == 0) return null
+        val builder = ScreenLineMeshBuilder(context, if (PrimitiveTypes.QUAD in context.system.primitives) quads else quads * 2)
+        val emit = { from: Vec3f, to: Vec3f, color: Int -> builder.addLine(from, to, 1.0f, argb(color)) }
+        try {
+            if (paths.isNotEmpty()) SectionDebugGeometry.graphLines(paths, origin, emit)
+            SectionDebugGeometry.visibleLines(visible, origin, emit)
+            SectionDebugGeometry.octreeLines(boxes, origin, emit)
+            return builder.bake()
+        } catch (error: Throwable) {
+            Cleanup(error).apply { step { builder.drop() } }.finish()
+            throw error
+        }
     }
 
     override fun prepareDrawAsync() {
@@ -110,7 +227,9 @@ class WorldDebugRenderer(
         val skyLight = debug.isEnabled(VISUALIZE_SKY_LIGHT_SECTIONS)
         val blockLevels = debug.isEnabled(VISUALIZE_BLOCK_LIGHT_LEVELS)
         val skyLevels = debug.isEnabled(VISUALIZE_SKY_LIGHT_LEVELS)
-        if (!water && !heightmap && !collision && !supporting && !solid && !skyLight && !blockLevels && !skyLevels) {
+        val showAttribute = debug.isEnabled(DebugEntries.VISUALIZE_ENVIRONMENT_ATTRIBUTE)
+        val visualizedAttribute = if (showAttribute) debug.selectedEnvironmentAttribute else null
+        if (!water && !heightmap && !collision && !supporting && !solid && !skyLight && !blockLevels && !skyLevels && visualizedAttribute == null) {
             unload = true
             nextMesh = null
             nextLines = null
@@ -120,7 +239,7 @@ class WorldDebugRenderer(
         }
         val offset = context.camera.offset.offset
         // A rebase or another visualizer selection rebuilds at once, so no frame draws boxes or labels of the old ones.
-        val key = listOf(water, heightmap, collision, supporting, solid, skyLight, blockLevels, skyLevels, offset)
+        val key = listOf(water, heightmap, collision, supporting, solid, skyLight, blockLevels, skyLevels, visualizedAttribute, offset)
         val now = System.nanoTime() / 1_000_000
         if (key == lastKey && now - lastBuild < 100L) return
         lastBuild = now
@@ -208,6 +327,8 @@ class WorldDebugRenderer(
             if (blockLevels) labels += lightLabel(pos, 0.25, light.block, offset)
         }
 
+        if (visualizedAttribute != null) attributeVisualizer(builder, lines, offset, visualizedAttribute)
+
         unload = true
         nextMesh = if (fills.data.isEmpty) fills.drop().let { null } else builder.bake()
         nextLines = if (lines.data.isEmpty) lines.drop().let { null } else lines.bake()
@@ -218,7 +339,34 @@ class WorldDebugRenderer(
     private fun lightLabel(position: BlockPosition, y: Double, level: Int, offset: BlockPosition) =
         Label(Vec3f(Vec3d(position.x + 0.5, position.y + y, position.z + 0.5) - offset), level.toString(), lightColor(level))
 
+    /** Spatial volumes of the selected attribute around the camera and outlines where neighbouring values change. */
+    private fun attributeVisualizer(builder: GizmoMesh.Builder<LineMeshBuilder>, lines: ScreenLineMeshBuilder, offset: BlockPosition, attribute: EnvironmentAttribute<*>) {
+        if (!attribute.spatial || !attribute.positional) return
+        val center = context.camera.view.view.eyePosition.blockPosition
+        val input = session.world.environment.input()
+        val cells = HashMap<Pair<Int, Int>, Any>()
+        val starts = intArrayOf(-3, -1, 1)
+        for (dz in starts) for (dx in starts) {
+            val x = center.x + dx
+            val z = center.z + dz
+            val value = Environment.evaluate(attribute, input, Vec3d(x + 1.0, center.y + 0.5, z + 1.0))
+            val color = environmentColor(attribute, value) ?: continue
+            cells[x to z] = value
+            val box = AABB(Vec3d(x.toDouble(), center.y.toDouble(), z.toDouble()), Vec3d(x + 2.0, center.y + 1.0, z + 2.0))
+            builder.add(argb(color)) { drawFilledAABB(box, offset, it) }
+        }
+        for ((cell, value) in cells) {
+            val (x, z) = cell
+            val transition = listOf(x - 2 to z, x + 2 to z, x to z - 2, x to z + 2).any { neighbor -> cells[neighbor]?.let { it != value } == true }
+            if (!transition) continue
+            val from = Vec3f((x - offset.x).toFloat(), (center.y - offset.y).toFloat(), (z - offset.z).toFloat())
+            val to = Vec3f((x + 2 - offset.x).toFloat(), (center.y + 1 - offset.y).toFloat(), (z + 2 - offset.z).toFloat())
+            lines.addBox(from, to, 1.0f, argb(0xFFFFFFFF.toInt()))
+        }
+    }
+
     override fun postPrepareDraw() {
+        uploadSectionLines()
         val cleared = unload
         super<MeshSwapper>.postPrepareDraw()
         if (cleared) {
@@ -229,6 +377,23 @@ class WorldDebugRenderer(
             nextLines = null
         }
         texts.prepare(labels.map { it.text })
+    }
+
+    private fun uploadSectionLines() {
+        val build = sectionBuild ?: return
+        if (!build.result.isDone) return
+        sectionBuild = null
+        val result = build.result.join()
+        if (build.obsolete || build.key.views != sectionViews) {
+            result.getOrNull()?.drop()
+            return
+        }
+        val replacement = result.getOrThrow()?.apply { load() }
+        val previous = sectionLines
+        sectionLines = replacement
+        sectionOrigin = build.origin
+        sectionKey = build.key
+        previous?.dispose()
     }
 
     private fun ScreenLineMeshBuilder.addShape(shape: Shape, offset: BlockPosition, color: RGBAColor) {
@@ -257,6 +422,25 @@ class WorldDebugRenderer(
 
     private fun drawLines() {
         lineShader.useGizmo(context, GizmoLogic.STROKE_WIDTH)
+        sectionLines?.let { mesh ->
+            val offset = context.camera.offset.offset
+            if (sectionOrigin == offset) {
+                mesh.draw()
+            } else {
+                // The retained mesh still uses its own origin after a camera rebase.
+                val delta = Vec3f(sectionOrigin.x - offset.x, sectionOrigin.y - offset.y, sectionOrigin.z - offset.z)
+                val view = lineShader.viewMatrix
+                val camera = lineShader.cameraPosition
+                lineShader.viewMatrix = MMat4f(view).apply { translateAssign(delta) }.unsafe
+                lineShader.cameraPosition = camera - delta
+                try {
+                    mesh.draw()
+                } finally {
+                    lineShader.viewMatrix = view
+                    lineShader.cameraPosition = camera
+                }
+            }
+        }
         lines?.draw()
     }
 
@@ -275,6 +459,13 @@ class WorldDebugRenderer(
 
     override fun unload() {
         super<MeshSwapper>.unload()
+        clearSectionLines()
+        sectionLevel = null
+        sectionBuild?.result?.let { result ->
+            result.thenAccept { it.getOrNull()?.drop() }
+            result.cancel(false)
+        }
+        sectionBuild = null
         lines?.dispose()
         lines = null
         nextLines?.dispose()
@@ -311,6 +502,9 @@ class WorldDebugRenderer(
     }
 
     companion object : RendererBuilder<WorldDebugRenderer> {
+        private val SECTION_EXECUTOR = Executor { task ->
+            DefaultThreadPool += ThreadPoolRunnable(forcePool = true, priority = ThreadPool.Priorities.LOW) { task.run() }
+        }
         private val VISUALIZE_WATER_LEVELS = minecraft("visualize_water_levels")
         private val VISUALIZE_HEIGHTMAP = minecraft("visualize_heightmap")
         private val VISUALIZE_COLLISION_BOXES = minecraft("visualize_collision_boxes")
@@ -392,6 +586,25 @@ class WorldDebugRenderer(
             0 -> 0x6000FF00
             1 -> 0x600000FF
             else -> 0x60333333
+        }
+
+        /** Translucent visualization color of an attribute value: color channels, normalized float hue, or booleans. */
+        fun environmentColor(attribute: EnvironmentAttribute<*>, value: Any): Int? {
+            val alpha = 0x60 shl 24
+            return when (value) {
+                is EnvColor -> alpha or (value.rgb() and 0xFFFFFF)
+                is Float -> {
+                    val kind = attribute.kind as? AttributeKind.FloatKind
+                    val fraction = if (kind != null && kind.min.isFinite() && kind.max.isFinite() && kind.max > kind.min) {
+                        ((value - kind.min) / (kind.max - kind.min)).coerceIn(0.0f, 1.0f)
+                    } else {
+                        ((value % 1.0f) + 1.0f) % 1.0f
+                    }
+                    alpha or (DebugFormat.hsvToArgb((1.0f - fraction) * 0.66f, 0.75f, 1.0f) and 0xFFFFFF)
+                }
+                is Boolean -> if (value) 0x6000FF00 else 0x60FF0000
+                else -> null
+            }
         }
 
         private fun argb(color: Int) = RGBAColor(color ushr 16 and 0xFF, color ushr 8 and 0xFF, color and 0xFF, color ushr 24 and 0xFF)

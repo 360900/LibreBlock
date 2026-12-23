@@ -35,6 +35,18 @@ class EnvironmentInput(
     val weather get() = hasSkyLight && !dimension.hasCeiling && dimensionKey != DimensionEnvironment.END
 }
 
+/** One layer of an attribute evaluation, with its modifier, contributing sources or description and resulting value. */
+data class EnvironmentLayer(
+    val name: String,
+    val modifier: AttributeModifier? = null,
+    val value: Any,
+    val sources: List<Pair<AttributeModifier, Double>>? = null,
+    val detail: String? = null,
+)
+
+/** The evaluated value of an attribute together with the layers that produced it. */
+class EnvironmentTrace<T : Any>(val attribute: EnvironmentAttribute<T>, val layers: List<EnvironmentLayer>, val result: T)
+
 object Environment {
 
     /** One-dimensional Gaussian tap weights for offsets -2 to +3 at fraction [f]. */
@@ -99,32 +111,82 @@ object Environment {
         return blend(attribute, base, sources.entries.map { (map, weight) -> map to weight.toDouble() })
     }
 
-    @Suppress("UNCHECKED_CAST")
     fun <T : Any> evaluate(
         attribute: EnvironmentAttribute<T>,
         input: EnvironmentInput,
         position: Vec3d?,
         spatial: Boolean = true,
         cachedSources: List<Pair<AttributeMap, Double>>? = null,
+    ): T = evaluate(attribute, input, position, spatial, cachedSources, null)
+
+    /** Evaluates [attribute] and records its contributing layers in evaluation order. */
+    fun <T : Any> trace(
+        attribute: EnvironmentAttribute<T>,
+        input: EnvironmentInput,
+        position: Vec3d?,
+        spatial: Boolean = true,
+        cachedSources: List<Pair<AttributeMap, Double>>? = null,
+    ): EnvironmentTrace<T> {
+        val layers = mutableListOf<EnvironmentLayer>()
+        val result = evaluate(attribute, input, position, spatial, cachedSources, layers)
+        return EnvironmentTrace(attribute, layers, result)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T : Any> evaluate(
+        attribute: EnvironmentAttribute<T>,
+        input: EnvironmentInput,
+        position: Vec3d?,
+        spatial: Boolean,
+        cachedSources: List<Pair<AttributeMap, Double>>?,
+        trace: MutableList<EnvironmentLayer>?,
     ): T {
         var value = attribute.default
-        input.dimension.attributes[attribute]?.let { value = it.apply(value) as T }
+        trace?.add(EnvironmentLayer("Default", value = value))
+        input.dimension.attributes[attribute]?.let {
+            value = it.apply(value) as T
+            trace?.add(EnvironmentLayer("Dimension", it, value))
+        }
         val biomes = input.biomes
         if (attribute.positional && position != null && biomes != null && attribute in input.supplied) {
-            value = if (spatial && attribute.spatial) {
-                blend(attribute, value, cachedSources ?: sampleSources(position, biomes))
+            if (spatial && attribute.spatial) {
+                val sources = cachedSources ?: sampleSources(position, biomes)
+                value = blend(attribute, value, sources)
+                if (trace != null) {
+                    val total = sources.sumOf { it.second }
+                    val contributors = sources.mapNotNull { (map, weight) -> map[attribute]?.takeIf { weight > 0.0 }?.let { it to weight / total } }
+                    if (contributors.isNotEmpty()) trace += EnvironmentLayer("Biome", value = value, sources = contributors)
+                }
             } else {
-                val map = biomes(floor(position.x).toInt(), floor(position.y).toInt(), floor(position.z).toInt())
-                (map?.get(attribute)?.apply(value) ?: value) as T
+                val modifier = biomes(floor(position.x).toInt(), floor(position.y).toInt(), floor(position.z).toInt())?.get(attribute)
+                if (modifier != null) {
+                    value = modifier.apply(value) as T
+                    trace?.add(EnvironmentLayer("Biome", modifier, value))
+                }
             }
         }
         for (timeline in input.dimension.timelines) {
             val time = input.clocks?.invoke(timeline.clock) ?: input.clock
-            timeline.modifier(attribute, time)?.let { value = it.apply(value) as T }
+            timeline.modifier(attribute, time)?.let {
+                value = it.apply(value) as T
+                trace?.add(EnvironmentLayer("Timeline (${timeline.identifier})", it, value))
+            }
         }
-        if (input.weather) value = WeatherLayers.weather(attribute, value, input.rain, input.thunder)
-        if (input.flash) value = WeatherLayers.flash(attribute, value)
-        return attribute.kind.clamp(value)
+        if (input.weather) {
+            value = if (trace == null) {
+                WeatherLayers.weather(attribute, value, input.rain, input.thunder)
+            } else {
+                WeatherLayers.weather(attribute, value, input.rain, input.thunder) { name, modifier, result -> trace += EnvironmentLayer("Weather ($name)", modifier, result) }
+            }
+        }
+        if (input.flash) {
+            val before = value
+            value = WeatherLayers.flash(attribute, value)
+            if (trace != null && value != before) trace += EnvironmentLayer("Flash", value = value, detail = "lightning flash")
+        }
+        val clamped = attribute.kind.clamp(value)
+        if (trace != null && clamped != value) trace += EnvironmentLayer("Clamp", value = clamped)
+        return clamped
     }
 
     @Suppress("UNCHECKED_CAST")

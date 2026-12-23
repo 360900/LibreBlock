@@ -54,7 +54,7 @@ class AccessibilityEventsTest {
         session.player.id = 7
         read(session, "00 00 00 07 16", ::EntityEventS2CP).handle(session)
         assertTrue(session.player.reducedDebugInfo)
-        val allowed = DebugEntries.ALL.filter { DebugEntries.allowed(it, session.player.reducedDebugInfo, true) }
+        val allowed = DebugEntries.ALL.filter { DebugEntries.allowed(it, session.player.reducedDebugInfo) }
         assertEquals(allowed.size, 14)
         assertTrue(DebugEntries.PLAYER_SECTION_POSITION in allowed)
         read(session, "00 00 00 07 17", ::EntityEventS2CP).handle(session)

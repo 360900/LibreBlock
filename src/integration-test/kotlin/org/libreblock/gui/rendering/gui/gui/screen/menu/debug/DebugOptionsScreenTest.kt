@@ -101,7 +101,7 @@ class DebugOptionsScreenTest {
 
     fun `the Off and In Overlay buttons set the entry status with the mouse`() = createSession().withGui {
         context::debug.forceSet(DebugEntryOptions())
-        val entry = DebugOptionsScreen.visibleEntries(context.debug.restricted, "").first()
+        val entry = DebugOptionsScreen.visibleEntries("").first()
         context.debug[entry] = DebugEntryStatus.ALWAYS_ON
         val screen = DebugOptionsScreen(this)
         gui.push(screen)
@@ -131,7 +131,7 @@ class DebugOptionsScreenTest {
         context.font = GuiRenderTestUtil.font()
         val screen = DebugOptionsScreen(this)
         gui.push(screen)
-        val entries = DebugOptionsScreen.visibleEntries(context.debug.restricted, "")
+        val entries = DebugOptionsScreen.visibleEntries("")
         val row = list(screen).items[entries.indexOf(DebugEntries.CHUNK_GENERATION_STATS)]
         val left = 4.0f
         val right = row.size.x.toInt() - 174.0f // three buttons, two gaps, and 2 px of label padding

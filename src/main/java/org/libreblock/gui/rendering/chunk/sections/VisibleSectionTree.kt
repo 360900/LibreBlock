@@ -85,9 +85,20 @@ class VisibleSectionTree(
         return index
     }
 
+    /** Visits the bounds of the occupied octree boxes, parents before children. */
+    @Synchronized
+    fun forEachBox(visit: (minX: Int, minY: Int, minZ: Int, length: Int) -> Unit) {
+        if (count > 0) root.forEachBox(visit)
+    }
+
     private inner class Box(val minX: Int, val minY: Int, val minZ: Int, val length: Int) {
         private val boxes = if (length > LEAF) arrayOfNulls<Box>(8) else null
         private val sections = if (length > LEAF) null else arrayOfNulls<SectionPosition>(8)
+
+        fun forEachBox(visit: (Int, Int, Int, Int) -> Unit) {
+            visit(minX, minY, minZ, length)
+            boxes?.forEach { it?.forEachBox(visit) }
+        }
 
         fun add(position: SectionPosition, ox: Int, oy: Int, oz: Int): Boolean {
             val index = childIndex(minX, minY, minZ, length, ox, oy, oz)

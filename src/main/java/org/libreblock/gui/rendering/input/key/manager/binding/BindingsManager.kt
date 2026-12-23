@@ -55,26 +55,27 @@ class BindingsManager(
         profile::bindings.observeMap(this) {
             for ((key, _) in it.removes) {
                 val binding = bindings[key] ?: continue
-                binding.binding = runtimeBinding(key, binding.default)
+                binding.binding = runtimeBinding(key, binding.default, binding.default)
             }
             for ((key, value) in it.adds) { // a replaced entry is reported as removed and added
                 val binding = bindings[key] ?: continue
-                binding.binding = runtimeBinding(key, value)
+                binding.binding = runtimeBinding(key, value, binding.default)
             }
             if (it.removes.any { (key, _) -> key == DEBUG_MODIFIER } || it.adds.any { (key, _) -> key == DEBUG_MODIFIER }) updateDebugModifier()
         }
     }
 
-    /** A runtime copy of a profile binding; changes to debug chords never rewrite the saved controls profile. */
-    private fun runtimeBinding(name: ResourceLocation, binding: KeyBinding): KeyBinding {
+    /** A runtime copy of a profile binding, with the current debug modifier and any modifiers required by the chord. */
+    private fun runtimeBinding(name: ResourceLocation, binding: KeyBinding, default: KeyBinding): KeyBinding {
         val runtime = KeyBinding(binding)
-        applyDebugModifier(name, runtime)
+        if (name !in debugChords) return runtime
+        val extra = default.action[KeyActions.MODIFIER].orEmpty() - KeyCodes.KEY_F3
+        // If Shift itself is the debug modifier, the Shift variants cannot be distinguished from the ordinary chords.
+        val modifier = debugModifier?.takeUnless { debug ->
+            extra.any { it == debug || ModifierKeys.of(it)?.codes?.contains(debug) == true }
+        }
+        runtime.action[KeyActions.MODIFIER] = linkedSetOf(modifier ?: KeyCodes.UNKNOWN).apply { addAll(extra) }
         return runtime
-    }
-
-    private fun applyDebugModifier(name: ResourceLocation, binding: KeyBinding) {
-        if (name !in debugChords) return
-        binding.action[KeyActions.MODIFIER] = linkedSetOf(debugModifier ?: KeyCodes.UNKNOWN)
     }
 
     private fun keyOf(binding: KeyBinding?): KeyCodes? {
@@ -91,23 +92,22 @@ class BindingsManager(
     fun isDebugModifierKey(code: KeyCodes) = debugModifierKey() == code
 
     private fun modifiersDown(name: ResourceLocation, keys: Set<KeyCodes>) =
-        if (name in debugChords) isDebugModifierDown() else input.areModifiersDown(keys)
+        if (name in debugChords) isDebugModifierDown() && input.areModifiersDown(keys - setOfNotNull(debugModifier)) else input.areModifiersDown(keys)
 
     /** The debug chords an open screen holds back; they get the keys it does not take. */
     fun screenChords() = debugChords.filterTo(HashSet()) { bindings[it]?.binding?.ignoreConsumer == false }
 
     private fun updateDebugModifier() {
-        debugModifier = keyOf(profile.bindings[DEBUG_MODIFIER])
+        debugModifier = debugModifierKey()
         for (name in debugChords) {
             val state = bindings[name] ?: continue
-            applyDebugModifier(name, state.binding)
+            state.binding = runtimeBinding(name, profile.bindings[name] ?: state.default, state.default)
         }
     }
 
     private fun trackDebugChord(name: ResourceLocation, default: KeyBinding) {
         if (name == DEBUG_MODIFIER || default.action[KeyActions.MODIFIER]?.contains(KeyCodes.KEY_F3) != true) return
-        debugChords += name
-        bindings[name]?.let { applyDebugModifier(name, it.binding) }
+        if (debugChords.add(name)) bindings[name]?.let { it.binding = runtimeBinding(name, profile.bindings[name] ?: default, default) }
     }
 
     fun isToggle(name: ResourceLocation) = when (name) {
@@ -427,7 +427,7 @@ class BindingsManager(
         val keyBinding = profile.bindings.getOrPut(name) { default }
         if (GameOptionsManager.syncKey(name, keyBinding)) profile.storage?.invalidate()
         if (name == DEBUG_MODIFIER) updateDebugModifier() else trackDebugChord(name, default)
-        val callbackPair = bindings.synchronizedGetOrPut(name) { KeyBindingState(runtimeBinding(name, keyBinding), default, pressed) }
+        val callbackPair = bindings.synchronizedGetOrPut(name) { KeyBindingState(runtimeBinding(name, keyBinding, default), default, pressed) }
         callbackPair.callback += callback
         debugAction?.let { callbackPair.debugAction = it }
 
@@ -440,7 +440,7 @@ class BindingsManager(
         for ((name, binding) in checks) {
             val keyBinding = profile.bindings.getOrPut(name) { binding }.also { if (GameOptionsManager.syncKey(name, it)) profile.storage?.invalidate() }
             if (name == DEBUG_MODIFIER) updateDebugModifier() else trackDebugChord(name, binding)
-            bindings.synchronizedGetOrPut(name) { KeyBindingState(runtimeBinding(name, keyBinding), binding) }
+            bindings.synchronizedGetOrPut(name) { KeyBindingState(runtimeBinding(name, keyBinding, binding), binding) }
         }
     }
 
@@ -508,6 +508,7 @@ class BindingsManager(
         val DEBUG_CHART_FPS = libreblock("debug_chart_fps")
         val DEBUG_CHART_NETWORK = libreblock("debug_chart_network")
         val DEBUG_LIGHTMAP = libreblock("debug_lightmap")
+        val DEBUG_ENVIRONMENT_ATTRIBUTES = libreblock("debug_environment_attributes")
         val DEBUG_OPTIONS = libreblock("debug_options")
         val SPECTATOR_OUTLINES = libreblock("spectator_outlines")
         val REPEAT_RECIPE_OR_TRADE = libreblock("repeat_recipe_or_trade")

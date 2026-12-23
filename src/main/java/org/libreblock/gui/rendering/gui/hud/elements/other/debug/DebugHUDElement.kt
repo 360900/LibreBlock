@@ -33,6 +33,7 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.chunk.manager.ChunkManager
+import org.libreblock.data.world.environment.EnvironmentTrace
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.SectionPosition
@@ -113,7 +114,8 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
         val labelWidths = group.facts.map { canvas.width(TextComponent(it.name)) }
         val widest = labelWidths.maxOrNull() ?: 0
         val title = group.type.title?.let { TextComponent(it) }
-        var width = HudSpec.debugGroupWidth(group.lines.map { canvas.width(it) }, title?.let { canvas.width(it) }, labelWidths, group.facts.map { canvas.width(it.value) })
+        val valueWidths = group.facts.map { canvas.width(it.value) + if (it.swatch != null) SWATCH_WIDTH + SWATCH_GAP else 0 }
+        var width = HudSpec.debugGroupWidth(group.lines.map { canvas.width(it) }, title?.let { canvas.width(it) }, labelWidths, valueWidths)
         for (renderer in group.custom) width = maxOf(width, renderer.width(width))
         val height = group.height
         val x = HudSpec.debugGroupX(side, canvas.width, width)
@@ -126,7 +128,12 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
         canvas.fill(x - 1, y - 1, x + width + 1, top + height + 1, HudSpec.DEBUG_GROUP_BODY)
         for ((index, fact) in group.facts.withIndex()) {
             canvas.text(labels[index], HudSpec.debugFactNameX(x, widest, labelWidths[index]), y, HudSpec.DEBUG_LINE_COLOR, false)
-            canvas.text(fact.value, HudSpec.debugFactValueX(x, widest), y, HudSpec.DEBUG_FACT_VALUE_COLOR, false)
+            val valueX = HudSpec.debugFactValueX(x, widest)
+            canvas.text(fact.value, valueX, y, HudSpec.DEBUG_FACT_VALUE_COLOR, false)
+            fact.swatch?.let {
+                val swatchX = valueX + valueWidths[index] - SWATCH_WIDTH
+                canvas.fill(swatchX, y, swatchX + SWATCH_WIDTH, y + SWATCH_WIDTH, it)
+            }
             y += 9
         }
         if (group.facts.isNotEmpty() && group.lines.isNotEmpty()) y += 2
@@ -155,6 +162,7 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
             localServer = singleplayer,
             lightmap = debug.isEnabled(DebugEntries.LIGHTMAP_TEXTURE),
             keys = HELP_BINDINGS.map { KeyDisplayNames.of(context, context.input.bindings.boundKey(it) ?: KeyCodes.UNKNOWN) },
+            environmentAttributes = !context.reducedDebugInfo,
         )
     }
 
@@ -326,7 +334,8 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
             }
 
             DebugEntries.ENVIRONMENT_ATTRIBUTE -> {
-                builder.fact(DebugGroups.ENVIRONMENT_ATTRIBUTE, "Attribute", DebugFormat.truncateCodePoints("minecraft:visual/sky_color"))
+                if (entity == null) return
+                environmentAttribute(builder, world.environment.trace(debug.selectedEnvironmentAttribute), singleplayer)
             }
         }
     }
@@ -400,9 +409,23 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
     companion object : HUDBuilder<LayoutedGUIElement<DebugHUDElement>> {
         override val identifier = libreblock("debug_hud")
         val MODIFIER = libreblock("debug_modifier")
-        private val HELP_BINDINGS = listOf(BindingsManager.DEBUG_CHART_PROFILER, BindingsManager.DEBUG_CHART_FPS, BindingsManager.DEBUG_CHART_NETWORK, BindingsManager.DEBUG_LIGHTMAP, BindingsManager.DEBUG_OPTIONS)
+        private const val SWATCH_WIDTH = 8
+        private const val SWATCH_GAP = 3
+        private val HELP_BINDINGS = listOf(BindingsManager.DEBUG_CHART_PROFILER, BindingsManager.DEBUG_CHART_FPS, BindingsManager.DEBUG_CHART_NETWORK, BindingsManager.DEBUG_LIGHTMAP, BindingsManager.DEBUG_ENVIRONMENT_ATTRIBUTES, BindingsManager.DEBUG_OPTIONS)
         private const val RAYCAST = 20.0
         private val TIMELINE = minecraft("timeline")
+
+        /** Collects the attribute identifier, evaluation layers, final value and its color swatch. */
+        fun environmentAttribute(builder: DebugGroupBuilder, trace: EnvironmentTrace<*>, singleplayer: Boolean) {
+            val group = DebugGroups.ENVIRONMENT_ATTRIBUTE
+            val attribute = trace.attribute
+            builder.fact(group, "Attribute", DebugFormat.truncateCodePoints(attribute.identifier.toString()))
+            for (layer in trace.layers) {
+                builder.fact(group, DebugFormat.truncateCodePoints(layer.name), DebugFormat.truncateCodePoints(DebugFormat.environmentLayer(attribute, layer)))
+            }
+            builder.fact(group, "Result", DebugFormat.truncateCodePoints(DebugFormat.environmentValue(attribute, trace.result)), DebugFormat.environmentSwatch(attribute, trace.result))
+            if (!singleplayer && !attribute.syncable) builder.line(group, DebugFormat.truncateCodePoints("Warning: not server-synced in multiplayer"))
+        }
 
         fun gameVersion(session: PlaySession) = DebugFormat.gameVersion(RunConfiguration.APPLICATION_NAME, session.version.name, session.clientBrand)
 

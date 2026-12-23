@@ -1079,18 +1079,27 @@ object HudSpec {
         return placed
     }
 
-    /** Help lines of the debug overlay; [keys] name the profiler, fps, network, lightmap and debug options keys. The environment attribute line belongs to development builds only. */
-    fun debugHelpLines(modifier: String?, toggles: ChartToggles, integratedServer: Boolean, localServer: Boolean, lightmap: Boolean, keys: List<String> = DEBUG_HELP_KEYS): List<String> {
+    /** Help lines of the debug overlay; [keys] name the profiler, fps, network, lightmap, environment attributes and debug options keys. */
+    fun debugHelpLines(
+        modifier: String?,
+        toggles: ChartToggles,
+        integratedServer: Boolean,
+        localServer: Boolean,
+        lightmap: Boolean,
+        keys: List<String> = DEBUG_HELP_KEYS,
+        environmentAttributes: Boolean = true,
+    ): List<String> {
         fun key(index: Int) = "[" + (modifier?.let { "$it+" } ?: "") + keys[index] + "]"
         fun item(index: Int, name: String, visible: Boolean) = "${key(index)} $name ${if (visible) "visible" else "hidden"}"
         return buildList {
             add("Debug charts: " + item(0, "Profiler", toggles.profiler) + "; " + item(1, if (integratedServer) "fps + tps" else "fps", toggles.fps) + ";")
             add(item(2, if (localServer) "Ping" else "Bandwidth + Ping", toggles.network) + "; " + item(3, "Lightmap", lightmap))
-            add("To edit: press " + key(4))
+            if (environmentAttributes) add(key(4) + " Environment attributes")
+            add("To edit: press " + key(5))
         }
     }
 
-    val DEBUG_HELP_KEYS = listOf("1", "2", "3", "4", "F6")
+    val DEBUG_HELP_KEYS = listOf("1", "2", "3", "4", "5", "F6")
 
     /** The debug scale of statement 74 and spec ui/debug-overlay Behavior 2, or 0 when the normal GUI size is used. */
     fun debugScale(framebufferWidth: Int, framebufferHeight: Int, option: Int, normal: Int, forcedUnicode: Boolean = false): Int {

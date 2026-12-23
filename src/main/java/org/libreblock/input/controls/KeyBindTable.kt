@@ -37,7 +37,7 @@ object KeyBindTable {
         Category.SPECTATOR to setOf("key.spectatorOutlines", "key.spectatorHotbar"),
         Category.CREATIVE to setOf("key.saveToolbarActivator", "key.loadToolbarActivator"),
     )
-    private val ORDERS = mapOf("key.debug.overlay" to -2, "key.debug.modifier" to -1, "key.debug.profilingChart" to 1, "key.debug.fpsCharts" to 2, "key.debug.networkCharts" to 3, "key.debug.lightmapTexture" to 4)
+    private val ORDERS = mapOf("key.debug.overlay" to -2, "key.debug.modifier" to -1, "key.debug.profilingChart" to 1, "key.debug.fpsCharts" to 2, "key.debug.networkCharts" to 3, "key.debug.lightmapTexture" to 4, "key.debug.environmentAttributeOptions" to 5)
 
     /** In options-file (registration) order. */
     val ENTRIES = GameOptions.KEYS.map { (id, default) -> Entry(id, default, CATEGORIES.entries.find { id in it.value }?.key ?: Category.DEBUG, ORDERS[id] ?: 0) }

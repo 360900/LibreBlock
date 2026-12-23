@@ -113,7 +113,7 @@ class ScreenCandidatesNarrationTest {
         move(point(2, 10.0f))
         assertTrue(entry().hovered)
         val parts = narrate(entry(), NarrationTriggers.MOUSE)
-        val name = DebugOptionsScreen.visibleEntries(context.debug.restricted, "")[2].path
+        val name = DebugOptionsScreen.visibleEntries("")[2].path
         assertTrue(parts.any { it.startsWith("TITLE options.generic_value(debug.entry.currently.") && "($name)" in it && it.endsWith(", Always)") }, parts.toString())
         assertEquals("USAGE narration.cycle_button.usage.hovered(Always)", parts.first { it.startsWith("USAGE ") })
         assertTrue("POSITION narrator.position.object_list(3, 3)" in parts, parts.toString())
@@ -159,7 +159,7 @@ class ScreenCandidatesNarrationTest {
 
     fun `a debug action rebuild keeps the focused debug option and column without scrolling`() = createSession().withGui {
         context::debug.forceSet(DebugEntryOptions())
-        val entries = DebugOptionsScreen.visibleEntries(context.debug.restricted, "")
+        val entries = DebugOptionsScreen.visibleEntries("")
         context.debug[entries[0]] = DebugEntryStatus.NEVER
         val screen = DebugOptionsScreen(this)
         gui.push(screen)
@@ -185,7 +185,7 @@ class ScreenCandidatesNarrationTest {
 
     fun `a debug option value button switches the entry with the mouse`() = createSession().withGui {
         context::debug.forceSet(DebugEntryOptions())
-        val entries = DebugOptionsScreen.visibleEntries(context.debug.restricted, "")
+        val entries = DebugOptionsScreen.visibleEntries("")
         context.debug[entries[0]] = DebugEntryStatus.NEVER
         val screen = DebugOptionsScreen(this)
         gui.push(screen)
@@ -207,7 +207,7 @@ class ScreenCandidatesNarrationTest {
 
     fun `debug option rows focus their value buttons by keyboard and narrate the focused button`() = createSession().withGui {
         context::debug.forceSet(DebugEntryOptions())
-        val entries = DebugOptionsScreen.visibleEntries(context.debug.restricted, "")
+        val entries = DebugOptionsScreen.visibleEntries("")
         context.debug[entries[0]] = DebugEntryStatus.NEVER
         context.debug[entries[1]] = DebugEntryStatus.NEVER
         val screen = DebugOptionsScreen(this)

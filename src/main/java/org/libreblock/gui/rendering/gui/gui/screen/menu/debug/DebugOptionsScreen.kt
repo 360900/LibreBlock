@@ -143,7 +143,7 @@ class DebugOptionsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED
 
     private fun rebuild() {
         val reduced = guiRenderer.context.reducedDebugInfo
-        val entries = visibleEntries(debug.restricted, search.value)
+        val entries = visibleEntries(search.value)
         list.items = entries.map { entry -> EntryRow(entry, reduced) }
     }
 
@@ -273,14 +273,12 @@ class DebugOptionsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED
         val DIMMED_COLOR = RGBColor(0x808080)
         const val REDUCED_TOOLTIP = "Hidden by reduced debug info"
 
-        fun visibleEntries(restricted: Boolean, query: String): List<ResourceLocation> {
+        fun visibleEntries(query: String): List<ResourceLocation> {
             val needle = query.trim().lowercase()
-            return DebugEntries.ALL.filter { entry ->
-                (restricted || entry !in DebugEntries.RESTRICTED) && (needle.isEmpty() || entry.toString().lowercase().contains(needle))
-            }
+            return DebugEntries.ALL.filter { needle.isEmpty() || it.toString().lowercase().contains(needle) }
         }
 
-        fun isDimmed(entry: ResourceLocation, reduced: Boolean): Boolean = reduced && entry !in DebugEntries.REDUCED
+        fun isDimmed(entry: ResourceLocation, reduced: Boolean): Boolean = !DebugEntries.allowed(entry, reduced)
 
         override fun build(guiRenderer: GUIRenderer): LayoutedGUIElement<DebugOptionsScreen> {
             return LayoutedGUIElement(DebugOptionsScreen(guiRenderer))

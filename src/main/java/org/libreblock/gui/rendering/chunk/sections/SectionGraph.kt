@@ -33,6 +33,8 @@ class SectionGraph(
 ) {
     val tree = VisibleSectionTree(center, distance, source.minSection * 16, source.sections)
     val nodes = Nodes(center, distance, source.minSection, source.sections)
+    var version = 0
+        private set
     private val queue = ArrayDeque<Node>()
     private val waiting = HashMap<ChunkPosition, ArrayList<Node>>()
 
@@ -117,11 +119,17 @@ class SectionGraph(
         }
         val existing = nodes[next]
         if (existing != null) {
-            existing.entry = existing.entry or direction.bit
+            val previous = existing.entry
+            val entry = previous or direction.bit
+            if (entry != previous) {
+                existing.entry = entry
+                version++
+            }
             return
         }
         val created = Node(next, direction.bit, node.travel or direction.bit)
         nodes[next] = created
+        version++
         queue += created
     }
 
@@ -180,6 +188,8 @@ class SectionGraph(
         private val height = sections + 2
         private val dense = arrayOfNulls<Node>(width * width * height)
         private val outside = HashMap<SectionPosition, Node>()
+        var size = 0
+            private set
 
         private fun index(position: SectionPosition): Int {
             val x = position.x - center.x + distance + 1
@@ -196,10 +206,20 @@ class SectionGraph(
 
         operator fun set(position: SectionPosition, node: Node) {
             val index = index(position)
-            if (index < 0) outside[position] = node else dense[index] = node
+            if (index < 0) {
+                if (outside.put(position, node) == null) size++
+            } else {
+                if (dense[index] == null) size++
+                dense[index] = node
+            }
         }
 
         operator fun contains(position: SectionPosition) = get(position) != null
+
+        fun forEach(action: (Node) -> Unit) {
+            for (node in dense) if (node != null) action(node)
+            for (node in outside.values) action(node)
+        }
 
         val keys: Set<SectionPosition> get() = HashSet<SectionPosition>(outside.keys).apply { for (node in dense) if (node != null) add(node.position) }
     }

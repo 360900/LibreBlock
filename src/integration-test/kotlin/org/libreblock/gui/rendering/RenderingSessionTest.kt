@@ -33,17 +33,24 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.tutorial.Tutorial
 import org.libreblock.data.world.environment.EnvColor
+import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.RenderLoop
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
+import org.libreblock.gui.rendering.debug.WorldDebugRenderer
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.layout.ScrollListElement
 import org.libreblock.gui.rendering.gui.gui.GUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.EnvironmentAttributeOptionsScreen
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugCrash
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntryStatus
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugFormat
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugShortcuts
 import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.simulate
+import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.gui.rendering.profiling.ProfilingSources
 import org.libreblock.gui.rendering.renderer.renderer.RendererManager
 import org.libreblock.gui.rendering.renderer.renderer.pipeline.world.WorldRendererPipeline
@@ -543,6 +550,150 @@ class RenderingSessionTest {
             input.simulate(KeyCodes.KEY_LEFT_SHIFT, KeyChangeTypes.RELEASE)
             input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
             frustum.clearCapture()
+        }
+    })
+
+    fun `chunk debug chords toggle their render state`() = assertTrue(RenderTestUtil.rendering.runOnRenderThread {
+        val context = RenderTestUtil.context
+        val input = context.input
+        val debug = context.debug
+        val session = context.session!!
+        val rendering = context.environment.profiles.rendering
+        val entries = mapOf(KeyCodes.KEY_E to DebugEntries.CHUNK_SECTION_PATHS, KeyCodes.KEY_O to DebugEntries.CHUNK_SECTION_OCTREE)
+        val visibility = DebugEntries.CHUNK_SECTION_VISIBILITY
+        val debugProfile = debug.json()
+        val oldFog = rendering.fog.enabled
+        val oldCulling = rendering.performance.smartCulling
+        val oldPolygon = context.framebuffer.world.polygonMode
+        val overlay = debug.overlayVisible
+        val bindings = session.profiles.controls.bindings
+        val debugModifier = BindingsManager.DEBUG_MODIFIER
+        val oldModifier = bindings[debugModifier]
+        val narratorMode = session.profiles.gui.chat.narrator
+        val speaker = session.chat.narrator.speaker
+        val spoken = mutableListOf<String>()
+        session.profiles.gui.chat.narrator = NarratorModes.SYSTEM
+        session.chat.narrator.speaker = ChatNarrator.Speaker { text, _, _ -> spoken += text }
+        fun chord(code: KeyCodes, shift: KeyCodes? = null, modifier: KeyCodes = KeyCodes.KEY_F3) {
+            shift?.let { input.simulate(it, KeyChangeTypes.PRESS) }
+            input.simulate(modifier, KeyChangeTypes.PRESS)
+            input.simulate(code, KeyChangeTypes.PRESS)
+            input.simulate(code, KeyChangeTypes.RELEASE)
+            input.simulate(modifier, KeyChangeTypes.RELEASE)
+            shift?.let { input.simulate(it, KeyChangeTypes.RELEASE) }
+            assertEquals(debug.overlayVisible, overlay)
+        }
+        try {
+            chord(KeyCodes.KEY_F)
+            assertEquals(rendering.fog.enabled, !oldFog)
+            chord(KeyCodes.KEY_F)
+            assertEquals(rendering.fog.enabled, oldFog)
+
+            assertNull(context.debugShortcuts?.capture)
+            chord(KeyCodes.KEY_L)
+            assertNotNull(context.debugShortcuts?.capture)
+            assertEquals(rendering.performance.smartCulling, oldCulling)
+            context.debugShortcuts?.cancelProfiling()
+
+            chord(KeyCodes.KEY_L, KeyCodes.KEY_LEFT_SHIFT)
+            assertEquals(rendering.performance.smartCulling, !oldCulling)
+            assertNull(context.debugShortcuts?.capture)
+            chord(KeyCodes.KEY_L, KeyCodes.KEY_RIGHT_SHIFT)
+            assertEquals(rendering.performance.smartCulling, oldCulling)
+            assertNull(context.debugShortcuts?.capture)
+
+            debug[visibility] = DebugEntryStatus.NEVER
+            spoken.clear()
+            chord(KeyCodes.KEY_V)
+            assertEquals(debug[visibility], DebugEntryStatus.NEVER)
+            assertTrue(spoken.any { "protocol ${session.version.protocolId}" in it }, spoken.toString())
+            val afterVersion = spoken.size
+            chord(KeyCodes.KEY_V, KeyCodes.KEY_RIGHT_SHIFT)
+            assertEquals(debug[visibility], if (overlay) DebugEntryStatus.IN_OVERLAY else DebugEntryStatus.ALWAYS_ON)
+            assertEquals(spoken.size, afterVersion)
+
+            chord(KeyCodes.KEY_W)
+            assertEquals(if (oldPolygon == PolygonModes.LINE) PolygonModes.FILL else PolygonModes.LINE, context.framebuffer.world.polygonMode)
+            chord(KeyCodes.KEY_W)
+            assertEquals(context.framebuffer.world.polygonMode, oldPolygon)
+
+            for ((code, entry) in entries) {
+                debug[entry] = DebugEntryStatus.NEVER
+                chord(code)
+                assertEquals(debug[entry], if (overlay) DebugEntryStatus.IN_OVERLAY else DebugEntryStatus.ALWAYS_ON)
+            }
+
+            bindings[debugModifier] = KeyBinding(KeyActions.CHANGE to emptySet())
+            bindings[debugModifier] = KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_F7))
+            debug[visibility] = DebugEntryStatus.NEVER
+            chord(KeyCodes.KEY_V, KeyCodes.KEY_LEFT_SHIFT, modifier = KeyCodes.KEY_F7)
+            assertEquals(debug[visibility], if (overlay) DebugEntryStatus.IN_OVERLAY else DebugEntryStatus.ALWAYS_ON)
+            assertEquals(spoken.size, afterVersion)
+        } finally {
+            if (oldModifier == null) bindings.remove(debugModifier) else bindings[debugModifier] = oldModifier
+            debug.read(debugProfile)
+            debug.save()
+            rendering.fog.enabled = oldFog
+            rendering.performance.smartCulling = oldCulling
+            context.framebuffer.world.polygonMode = oldPolygon
+            context.debugShortcuts?.cancelProfiling()
+            session.profiles.gui.chat.narrator = narratorMode
+            session.chat.narrator.speaker = speaker
+            debug.overlayVisible = overlay
+        }
+    })
+
+    fun `F3 and 5 selects the environment attribute and returns to the parent screen`() = assertTrue(RenderTestUtil.rendering.runOnRenderThread {
+        val context = RenderTestUtil.context
+        val renderer = context.renderer[GUIRenderer]!!
+        val visualizer = context.renderer[WorldDebugRenderer]!!
+        val gui = renderer.gui
+        val debug = context.debug
+        val hud = context.environment.profiles.gui.hud
+        val reduced = hud.reducedDebugInfo
+        val overlay = debug.overlayVisible
+        val debugProfile = debug.json()
+        val attribute = debug.selectedEnvironmentAttribute
+        val parent = DebugOptionsScreen(renderer)
+        gui.push(parent)
+        try {
+            hud.reducedDebugInfo = true
+            f3(KeyCodes.KEY_5)
+            assertSame(gui.screens.first(), parent)
+            assertEquals(debug.overlayVisible, overlay)
+
+            hud.reducedDebugInfo = false
+            debug.selectedEnvironmentAttribute = EnvironmentAttributes.FOG_COLOR
+            debug[DebugEntries.VISUALIZE_ENVIRONMENT_ATTRIBUTE] = DebugEntryStatus.ALWAYS_ON
+            visualizer.prepareDrawAsync()
+            visualizer.postPrepareDraw()
+            val fogColorMesh = visualizer.mesh
+            assertNotNull(fogColorMesh)
+            f3(KeyCodes.KEY_5)
+            val options = gui.screens.first() as EnvironmentAttributeOptionsScreen
+            assertSame(gui.screens[1], parent)
+            assertEquals(debug.overlayVisible, overlay)
+            val list = options.narratables().mapNotNull { it.element as? ScrollListElement }.single()
+            options.focus(list)
+            context.input.simulate(KeyCodes.KEY_DOWN, KeyChangeTypes.PRESS)
+            context.input.simulate(KeyCodes.KEY_DOWN, KeyChangeTypes.RELEASE)
+            assertSame(debug.selectedEnvironmentAttribute, EnvironmentAttributes.FOG_START)
+            visualizer.prepareDrawAsync()
+            visualizer.postPrepareDraw()
+            assertNotNull(visualizer.mesh)
+            assertNotSame(visualizer.mesh, fogColorMesh)
+
+            f3(KeyCodes.KEY_5)
+            assertSame(gui.screens.first(), parent)
+            assertEquals(debug.overlayVisible, overlay)
+        } finally {
+            if (gui.screens.firstOrNull() is EnvironmentAttributeOptionsScreen) gui.pop()
+            if (gui.screens.firstOrNull() === parent) gui.pop()
+            hud.reducedDebugInfo = reduced
+            debug.overlayVisible = overlay
+            debug.read(debugProfile)
+            debug.save()
+            debug.selectedEnvironmentAttribute = attribute
         }
     })
 

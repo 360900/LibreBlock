@@ -31,6 +31,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.EnvironmentAttributeOptionsScreen
 import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
 import org.libreblock.gui.rendering.gui.hud.elements.bossbar.BossbarLayout
 import org.libreblock.gui.rendering.gui.hud.elements.captions.SoundCaptionsElement
@@ -157,7 +158,9 @@ class HUDManager(
 
         val hidden = guiRenderer.hudHidden
         val inGame = (top as? Screen)?.isInGameInterface == true
-        val stages = stages(sorted.map { it.key }, hidden, top != null, top is DebugOptionsScreen, levelLoading, inGame, context.gameLoaded)
+        val debugOptions = top is DebugOptionsScreen
+        val previewScreen = debugOptions || top is EnvironmentAttributeOptionsScreen
+        val stages = stages(sorted.map { it.key }, hidden, top != null, debugOptions, levelLoading, inGame, context.gameLoaded)
         hudElements.lock.acquire()
         this.values = stages[0].mapNotNull { elements[it] }
         this.saving = stages[1].mapNotNull { elements[it] }
@@ -165,13 +168,14 @@ class HUDManager(
         this.debug = last.filter { it in DEBUG }.mapNotNull { elements[it] }
         this.deferredCaptions = elements[CAPTIONS]?.takeIf { CAPTIONS in last }
         this.backgroundCaptions = stages[3].isNotEmpty()
-        val (text, charts) = previewStages(sorted.map { it.key }, top is DebugOptionsScreen)
+        val (text, charts) = previewStages(sorted.map { it.key }, previewScreen)
         this.preview = (text + charts).mapNotNull { elements[it] }
         this.previewText = text.mapNotNull { elements[it] }
         this.previewCharts = charts.mapNotNull { elements[it] }
         elements[DebugChartsElement.identifier]?.let { element -> element.unsafeCast<LayoutedGUIElement<DebugChartsElement>>().layout.updateProfiler(element in debug || element in preview) }
         hudElements.lock.release()
-        prepareElements(values + saving + debug + listOfNotNull(deferredCaptions) + preview)
+        // A screen can draw the same debug mesh behind the blur and again in the HUD pass.
+        prepareElements(values + saving + debug + listOfNotNull(deferredCaptions) + preview.filterNot { it in debug })
     }
 
     /** Draws deferred sound captions in an in-game screen's background stage. */
@@ -263,7 +267,7 @@ class HUDManager(
         /** Pending hide-HUD presses are applied on a client tick only with no screen and no overlay open, each press flipping the flag. */
         fun toggled(presses: Int, screen: Boolean, overlay: Boolean, current: Boolean) = if (presses % 2 == 0 || screen || overlay) current else !current
 
-        /** The debug overlay the Debug Options screen previews behind its menu blur. */
+        /** The debug overlay the Debug Options and Environment Attribute Options screens preview behind their menu blur. */
         fun preview(ids: List<ResourceLocation>, debugOptions: Boolean): List<ResourceLocation> = if (debugOptions) ids.filter { it in DEBUG } else emptyList()
 
         /** The two preview strata: the text columns blurred with the menu background, then the charts left unblurred. */

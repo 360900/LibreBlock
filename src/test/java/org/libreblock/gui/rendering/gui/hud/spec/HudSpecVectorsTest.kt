@@ -318,13 +318,13 @@ class HudSpecVectorsTest {
         val toggles = HudSpec.ChartToggles()
         toggles.press(HudSpec.Chart.FPS, false)
         assertEquals(
-            listOf("Debug charts: [F3+1] Profiler hidden; [F3+2] fps + tps visible;", "[F3+3] Ping hidden; [F3+4] Lightmap hidden", "To edit: press [F3+F6]"),
+            listOf("Debug charts: [F3+1] Profiler hidden; [F3+2] fps + tps visible;", "[F3+3] Ping hidden; [F3+4] Lightmap hidden", "[F3+5] Environment attributes", "To edit: press [F3+F6]"),
             HudSpec.debugHelpLines("F3", toggles, integratedServer = true, localServer = true, lightmap = false),
         )
         val remote = HudSpec.debugHelpLines("F3", toggles, integratedServer = false, localServer = false, lightmap = false)
         assertTrue(remote[0].contains("[F3+2] fps visible"))
         assertTrue(remote[1].startsWith("[F3+3] Bandwidth + Ping hidden"))
-        assertEquals("To edit: press [F6]", HudSpec.debugHelpLines(null, toggles, false, false, false)[2])
+        assertEquals("To edit: press [F6]", HudSpec.debugHelpLines(null, toggles, false, false, false)[3])
     }
 
     @Test

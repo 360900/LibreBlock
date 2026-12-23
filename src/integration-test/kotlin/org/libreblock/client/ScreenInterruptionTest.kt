@@ -56,6 +56,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.container.CreativeScreen
 import org.libreblock.gui.rendering.gui.gui.screen.edit.LecternScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.ConfirmCommandDialog
 import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.EnvironmentAttributeOptionsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogConfirmScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreens
@@ -76,7 +77,9 @@ import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.TutorialHost
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugChartsElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugCrash
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugHUDElement
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
+import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.properties.LibreBlockPropertiesLoader
@@ -352,26 +355,54 @@ class ScreenInterruptionTest {
         run { it.gui.clear() }
     }
 
-    fun `a release build does not handle f3 with 5`() = play {
+    fun `F3 and 5 toggles environment attribute options without toggling the overlay`() = play {
         val debug = context.debug
         val bindings = context.input.bindings
         await { libreblock("debug_oit") in bindings.names() }
-        assertFalse(libreblock("debug_environment_attributes") in bindings.names())
-        fun chord(code: KeyCodes) = run {
+        assertTrue(libreblock("debug_environment_attributes") in bindings.names())
+        fun chord(code: KeyCodes) = assertTrue(run {
             key(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
             key(code, KeyChangeTypes.PRESS)
             key(code, KeyChangeTypes.RELEASE)
             key(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
-        }
+        })
+        fun assertPreview(expected: Int) = assertTrue(run { renderer ->
+            val hud = renderer.hud!!
+            val debugText = hud[DebugHUDElement]!!
+            val system = context.system as DummyRenderSystem
+            hud.drawAsync()
+            var draws = 0
+            val previous = system.onDraw
+            system.onDraw = { if (it === debugText.mesh?.buffer) draws++ }
+            try {
+                hud.drawDebugPreview()
+                assertEquals(draws, expected, "debug preview behind blur")
+                hud.drawDebug()
+                assertEquals(draws, expected + 1, "the normal HUD pass still draws the overlay")
+            } finally {
+                system.onDraw = previous
+            }
+        })
         assertFalse(debug.overlayVisible)
         chord(KeyCodes.KEY_5)
-        assertTrue(debug.overlayVisible)
+        assertTrue(screens.single() is EnvironmentAttributeOptionsScreen, screens.toString())
+        assertFalse(debug.overlayVisible)
+        chord(KeyCodes.KEY_5)
         assertTrue(screens.isEmpty(), screens.toString())
+        assertFalse(debug.overlayVisible)
+
         chord(KeyCodes.KEY_2)
         assertTrue(debug.overlayVisible)
         chord(KeyCodes.KEY_2)
+        assertPreview(0)
         chord(KeyCodes.KEY_5)
-        assertFalse(debug.overlayVisible)
+        assertTrue(screens.single() is EnvironmentAttributeOptionsScreen, screens.toString())
+        assertTrue(debug.overlayVisible)
+        assertPreview(1)
+        chord(KeyCodes.KEY_5)
+        assertTrue(screens.isEmpty(), screens.toString())
+        assertTrue(debug.overlayVisible)
+        assertPreview(0)
     }
 
     fun `a held digit keeps navigating the visible profiler pie`() = play {

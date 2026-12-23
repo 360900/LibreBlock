@@ -30,6 +30,7 @@ import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.camera.SessionCamera
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.accounts.types.test.TestAccount
+import org.libreblock.data.debug.DebugSubscriber
 import org.libreblock.data.entities.EntityRenderInfo
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.Poses
@@ -69,6 +70,7 @@ import org.libreblock.gui.rendering.RenderTestUtil.setRenderingCurrent
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.RenderingStates
 import org.libreblock.gui.rendering.camera.Camera
+import org.libreblock.gui.rendering.camera.WorldOffset
 import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
@@ -86,8 +88,12 @@ import org.libreblock.gui.rendering.entities.visibility.VisibilityManager
 import org.libreblock.gui.rendering.chunk.sorting.TranslucentSorting
 import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
 import org.libreblock.gui.rendering.chunk.util.ChunkRendererChangeListener
+import org.libreblock.gui.rendering.debug.WorldDebugRenderer
 import org.libreblock.gui.rendering.framebuffer.FramebufferManager
 import org.libreblock.gui.rendering.framebuffer.world.WorldFramebuffer
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntryOptions
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntryStatus
 import org.libreblock.gui.rendering.input.key.manager.InputManager
 import org.libreblock.gui.rendering.light.RenderLight
 import org.libreblock.gui.rendering.models.baked.BakedModelTestUtil
@@ -114,6 +120,7 @@ import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureRenderData
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.gui.rendering.tint.TintManager
+import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.MeshStates
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
 import org.libreblock.modding.event.master.EventMaster
@@ -928,6 +935,94 @@ class ChunkRendererTest {
         }
         val sets = SectionMeshManager::class.java.getDeclaredField("emptySections").apply { isAccessible = true }[renderer.sections] as Set<*>
         assertTrue(sets.size <= 25 * 5 * renderer.world.dimension.sections, "${sets.size} empty sections")
+    }
+
+    fun `section debug lines stay drawn until the worker's replacement is uploaded`() {
+        val renderer = create()
+        val context = renderer.context
+        context::renderer.forceSet(RendererManager::class.java.allocate().also {
+            RendererManager::class.java.getFieldOrNull("renderers")!!.field[it] = linkedMapOf(ChunkRenderer to renderer)
+        })
+        val debug = DebugEntryOptions()
+        context::debug.forceSet(debug)
+        val subscriber = DebugSubscriber()
+        renderer.session::debugSubscriber.forceSet(subscriber)
+        val builds = ArrayDeque<Runnable>()
+        val overlay = WorldDebugRenderer(renderer.session, context) { builds.addLast(it) }
+        val field = WorldDebugRenderer::class.java.getDeclaredField("sectionLines").apply { isAccessible = true }
+        val view = context.camera.view.view as FirstPersonView
+
+        fun mesh() = field.get(overlay) as Mesh?
+
+        fun debugFrame() {
+            overlay.prePrepareDraw()
+            overlay.prepareDrawAsync()
+            overlay.postPrepareDraw()
+            overlay.postFrameDraw()
+        }
+
+        try {
+            renderer.loadAround()
+            assertTrue(renderer.frames { renderer.sections.graph != null })
+            val graph = renderer.sections.graph
+            debug[DebugEntries.CHUNK_SECTION_PATHS] = DebugEntryStatus.ALWAYS_ON
+            debugFrame()
+            assertEquals(builds.size, 1)
+            assertNull(mesh())
+            builds.removeFirst().run()
+            assertNull(mesh(), "the worker must not upload")
+            debugFrame()
+            val original = checkNotNull(mesh())
+            assertEquals(original.state, MeshStates.LOADED)
+
+            view.eyePosition += Vec3d(8.0, 0.0, 0.0)
+            assertTrue(renderer.frames { renderer.sections.graph !== graph })
+            repeat(2) {
+                debugFrame()
+                assertTrue(builds.isEmpty(), "at most one terrain update is scheduled per tick")
+                assertSame(mesh(), original)
+            }
+
+            subscriber.tick()
+            debugFrame()
+            assertEquals(builds.size, 1)
+            assertSame(mesh(), original)
+            val offset = context.camera.offset.offset
+            view.eyePosition += Vec3d(2.0 * WorldOffset.MAX_DISTANCE, 0.0, 0.0)
+            context.camera.offset.draw()
+            assertTrue(context.camera.offset.offset != offset)
+            debugFrame()
+            assertSame(mesh(), original, "a camera rebase must not clear the old mesh")
+            builds.removeFirst().run()
+            assertEquals(original.state, MeshStates.LOADED)
+            debugFrame()
+            val moved = checkNotNull(mesh())
+            assertNotSame(moved, original)
+            assertEquals(original.state, MeshStates.UNLOADED)
+
+            debug[DebugEntries.CHUNK_SECTION_OCTREE] = DebugEntryStatus.ALWAYS_ON
+            debugFrame()
+            assertEquals(builds.size, 1)
+            assertSame(mesh(), moved, "switching views keeps the previous mesh until upload")
+            builds.removeFirst().run()
+            debugFrame()
+            val withOctree = checkNotNull(mesh())
+            assertNotSame(withOctree, moved)
+
+            debug[DebugEntries.CHUNK_SECTION_OCTREE] = DebugEntryStatus.NEVER
+            debugFrame()
+            assertEquals(builds.size, 1)
+            debug.reduced = { true }
+            debugFrame()
+            assertNull(mesh())
+            assertEquals(withOctree.state, MeshStates.UNLOADED)
+            builds.removeFirst().run()
+            debugFrame()
+            assertNull(mesh(), "the pending build must not reappear under reduced debug info")
+        } finally {
+            overlay.unload()
+            renderer.unload()
+        }
     }
 
     fun `a finished build leaves no per section entry behind`() {

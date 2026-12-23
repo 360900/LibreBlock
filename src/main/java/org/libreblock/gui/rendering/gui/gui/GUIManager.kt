@@ -43,6 +43,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreenSprites
 import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreens
 import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.EnvironmentAttributeOptionsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.GameModeSwitcherScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreens
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
@@ -194,6 +195,7 @@ class GUIManager(
         }
         // a screen chord: an F6 the open screen takes (the key binds screen capturing it) does not reach it
         context.input.bindings.register(BindingsManager.DEBUG_OPTIONS, KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_F6))) { if (!context.input.debugCrash.suppressing()) debugOptions() }
+        context.input.bindings.register(BindingsManager.DEBUG_ENVIRONMENT_ATTRIBUTES, KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_5))) { if (!context.input.debugCrash.suppressing()) environmentAttributeOptions() }
         SocialInteractionsScreen.register(guiRenderer)
         NarratorHotkey.register(guiRenderer)
 
@@ -367,6 +369,14 @@ class GUIManager(
         if (!interruptible()) return
         closeAsEscape()
         open(DebugOptionsScreen)
+    }
+
+    /** F3 + 5: toggles the Environment Attribute Options screen over the current screen without closing it. */
+    fun environmentAttributeOptions() {
+        if (context.reducedDebugInfo) return
+        if ((elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout is EnvironmentAttributeOptionsScreen) return pop()
+        if (!interruptible()) return
+        push(EnvironmentAttributeOptionsScreen(guiRenderer))
     }
 
     /** Runs the open screen's Escape close action with every effect it has. */

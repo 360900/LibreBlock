@@ -52,13 +52,20 @@ object WeatherLayers {
     private val FLASH_SKY = EnvColor(0.8f, 0.8f, 1.0f)
 
     @Suppress("UNCHECKED_CAST")
-    fun <T : Any> weather(attribute: EnvironmentAttribute<T>, value: T, rain: Float, thunder: Float): T {
+    fun <T : Any> weather(
+        attribute: EnvironmentAttribute<T>,
+        value: T,
+        rain: Float,
+        thunder: Float,
+        record: ((String, AttributeModifier, Any) -> Unit)? = null,
+    ): T {
         var result = value
         for ((map, weight) in arrayOf(RAIN to rain - thunder, THUNDER to thunder)) {
             if (weight <= 0.0f) continue
             val modifier = map[attribute] ?: continue
             val modified = modifier.apply(result) as T
             result = if (attribute.kind.interpolates) attribute.kind.lerp(weight, result, modified) else modified
+            record?.invoke(if (map === RAIN) "rain" else "thunder", modifier, result)
         }
         return result
     }

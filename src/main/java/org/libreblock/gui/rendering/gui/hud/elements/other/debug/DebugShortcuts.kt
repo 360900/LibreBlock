@@ -50,6 +50,7 @@ import org.libreblock.gui.rendering.input.key.manager.InputManager
 import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.gui.rendering.profiling.ProfilingCapture
 import org.libreblock.gui.rendering.profiling.ProfilingSources
+import org.libreblock.gui.rendering.system.base.PolygonModes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.textures.TextureDump
 import org.libreblock.input.controls.DebugActions
@@ -208,7 +209,7 @@ class DebugShortcuts(
     private var profilingSources: List<ProfilingSources.Source> = emptyList()
     private var profilingInWorld = false
 
-    /** Registers the debug chords. The environment attribute options chord belongs to development builds only, so F3 + 5 is not handled at all. */
+    /** Registers the debug chords available with or without a world. */
     fun register() {
         chord("clear_chunk_cache", KeyCodes.KEY_A) {
             if (context.session != null) context.renderer[ChunkRenderer]?.let {
@@ -274,6 +275,21 @@ class DebugShortcuts(
         chord("debug_capture_frustum", KeyCodes.KEY_U) {
             val frustum = context.camera.frustum
             if (context.input.isKeyDown(ModifierKeys.SHIFT)) frustum.clearCapture() else frustum.capture()
+        }
+        chord("debug_chunk_section_paths", KeyCodes.KEY_E) { context.debug.toggle(DebugEntries.CHUNK_SECTION_PATHS) }
+        chord("debug_fog", KeyCodes.KEY_F) {
+            val fog = context.environment.profiles.rendering.fog
+            fog.enabled = !fog.enabled
+        }
+        chord("debug_smart_culling", KeyCodes.KEY_L, shift = true) {
+            val performance = context.environment.profiles.rendering.performance
+            performance.smartCulling = !performance.smartCulling
+        }
+        chord("debug_chunk_section_octree", KeyCodes.KEY_O) { context.debug.toggle(DebugEntries.CHUNK_SECTION_OCTREE) }
+        chord("debug_chunk_section_visibility", KeyCodes.KEY_V, shift = true) { context.debug.toggle(DebugEntries.CHUNK_SECTION_VISIBILITY) }
+        chord("debug_wireframe", KeyCodes.KEY_W) {
+            val world = context.framebuffer.world
+            world.polygonMode = if (world.polygonMode == PolygonModes.LINE) PolygonModes.FILL else PolygonModes.LINE
         }
     }
 
@@ -451,8 +467,9 @@ class DebugShortcuts(
 
     private fun blocked() = context.reducedDebugInfo
 
-    private fun chord(name: String, key: KeyCodes, ignoreConsumer: Boolean = false, condition: (() -> Boolean)? = null, action: () -> Unit) {
-        context.input.bindings.register(libreblock(name), KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(key), ignoreConsumer = ignoreConsumer), debugAction = condition) {
+    private fun chord(name: String, key: KeyCodes, ignoreConsumer: Boolean = false, condition: (() -> Boolean)? = null, shift: Boolean = false, action: () -> Unit) {
+        val modifiers = if (shift) setOf(KeyCodes.KEY_F3, KeyCodes.KEY_LEFT_SHIFT) else setOf(KeyCodes.KEY_F3)
+        context.input.bindings.register(libreblock(name), KeyBinding(KeyActions.MODIFIER to modifiers, KeyActions.PRESS to setOf(key), ignoreConsumer = ignoreConsumer), debugAction = condition) {
             if (context.input.debugCrash.suppressing()) return@register
             action()
         }

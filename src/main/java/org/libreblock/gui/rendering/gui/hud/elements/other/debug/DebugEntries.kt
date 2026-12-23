@@ -17,6 +17,8 @@ package org.libreblock.gui.rendering.gui.hud.elements.other.debug
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.world.environment.EnvironmentAttribute
+import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.util.KUtil.toResourceLocation
 import org.libreblock.util.json.Jackson
 import org.libreblock.util.logging.Log
@@ -83,13 +85,11 @@ object DebugEntries {
     val STRUCTURES = minecraft("structures")
 
     val REDUCED = setOf(GAME_VERSION, FPS, TPS, MEMORY, DETAILED_MEMORY, SYSTEM_SPECS, CHUNK_RENDER_STATS, CHUNK_SOURCE_STATS, ENTITY_RENDER_STATS, LIGHTMAP_TEXTURE, SOUND_CACHE, GPU_UTILIZATION, SIMPLE_PERFORMANCE_IMPACTORS, PLAYER_SECTION_POSITION)
-    val RESTRICTED = setOf(ENVIRONMENT_ATTRIBUTE, VISUALIZE_ENVIRONMENT_ATTRIBUTE)
-
     val RENDERERS = listOf(
         ENTITY_HITBOXES, CHUNK_BORDERS, CROSSHAIR_3D, CHUNK_SECTION_PATHS, CHUNK_SECTION_OCTREE,
         minecraft("visualize_water_levels"), minecraft("visualize_heightmap"), minecraft("visualize_collision_boxes"), minecraft("visualize_entity_supporting_blocks"),
         minecraft("visualize_block_light_levels"), minecraft("visualize_sky_light_levels"), minecraft("visualize_solid_faces"), minecraft("visualize_chunks_on_server"),
-        minecraft("visualize_sky_light_sections"), CHUNK_SECTION_VISIBILITY, VISUALIZE_ENVIRONMENT_ATTRIBUTE,
+        minecraft("visualize_sky_light_sections"), CHUNK_SECTION_VISIBILITY, VISUALIZE_ENVIRONMENT_ATTRIBUTE, STRUCTURES,
     )
 
     val ALL: List<ResourceLocation> = (listOf(
@@ -104,7 +104,7 @@ object DebugEntries {
         "performance" to mapOf(FPS to DebugEntryStatus.ALWAYS_ON) + listOf(TPS, GPU_UTILIZATION, MEMORY, SIMPLE_PERFORMANCE_IMPACTORS).associateWith { DebugEntryStatus.IN_OVERLAY },
     )
 
-    fun allowed(entry: ResourceLocation, reduced: Boolean, restricted: Boolean) = (!reduced || entry in REDUCED) && (restricted || entry !in RESTRICTED)
+    fun allowed(entry: ResourceLocation, reduced: Boolean) = !reduced || entry in REDUCED
 }
 
 /** Entry statuses, presets and `debug-profile.json` of spec ui/debug-overlay, Behavior 1. */
@@ -114,7 +114,9 @@ class DebugEntryOptions(private val file: File? = null) {
         private set
     var overlayVisible by observed(false)
     var reduced: () -> Boolean = { false }
-    var restricted = false
+    /** Currently selected attribute of the environment attribute HUD entry and world visualizer. */
+    @Volatile
+    var selectedEnvironmentAttribute: EnvironmentAttribute<*> = EnvironmentAttributes.SKY_COLOR
     var version by observed(0)
         private set
 
@@ -129,7 +131,7 @@ class DebugEntryOptions(private val file: File? = null) {
     fun isEnabled(entry: ResourceLocation): Boolean {
         val status = statuses[entry] ?: return false
         if (status != DebugEntryStatus.ALWAYS_ON && (status != DebugEntryStatus.IN_OVERLAY || !overlayVisible)) return false
-        return DebugEntries.allowed(entry, reduced(), restricted)
+        return DebugEntries.allowed(entry, reduced())
     }
 
     fun enabled() = DebugEntries.ALL.filter { isEnabled(it) }

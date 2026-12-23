@@ -30,8 +30,8 @@ class OptionKeysTest {
         assertEquals("key.forward", OptionKeys.id(libreblock("move_forward")))
         assertEquals("key.hotbar.9", OptionKeys.id(libreblock("hotbar_slot_9")))
         assertEquals("key.debug.modifier", OptionKeys.id(libreblock("debug_modifier")))
-        assertNull(OptionKeys.id(libreblock("debug_environment_attributes")))
-        assertTrue(GameOptions.KEYS.none { it.first == "key.debug.environmentAttributeOptions" })
+        assertEquals("key.debug.environmentAttributeOptions", OptionKeys.id(libreblock("debug_environment_attributes")))
+        assertTrue(GameOptions.KEYS.any { it == "key.debug.environmentAttributeOptions" to "key.keyboard.5" })
     }
 
     @Test

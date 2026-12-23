@@ -20,12 +20,22 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.libreblock.config.profile.profiles.rendering.textures.TextureFiltering
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.world.environment.AttributeMap
+import org.libreblock.data.world.environment.AttributeModifier
+import org.libreblock.data.world.environment.DimensionEnvironment
+import org.libreblock.data.world.environment.EnvColor
+import org.libreblock.data.world.environment.Environment
+import org.libreblock.data.world.environment.EnvironmentAttributes
+import org.libreblock.data.world.environment.EnvironmentInput
+import org.libreblock.data.world.environment.EnvironmentLayer
+import org.libreblock.data.world.environment.EnvironmentTrace
 import org.libreblock.data.world.environment.Timeline
 import org.libreblock.data.world.environment.Timelines
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.data.world.time.ClockManager
+import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen
 import org.libreblock.gui.rendering.gui.hud.HUDManager
 import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
@@ -90,11 +100,11 @@ class DebugOverlayTest {
     }
 
     @Test
-    fun `51 entries, 14 allowed under reduced debug info`() {
-        assertEquals(51, DebugEntries.ALL.size)
-        assertEquals(51, DebugEntries.ALL.toSet().size)
+    fun `52 entries, 14 allowed under reduced debug info`() {
+        assertEquals(52, DebugEntries.ALL.size)
+        assertEquals(52, DebugEntries.ALL.toSet().size)
         assertEquals(14, DebugEntries.REDUCED.size)
-        assertEquals(16, DebugEntries.RENDERERS.size)
+        assertEquals(17, DebugEntries.RENDERERS.size)
         assertEquals(DebugEntries.ALL.sortedBy { it.toString() }, DebugEntries.ALL)
     }
 
@@ -169,16 +179,17 @@ class DebugOverlayTest {
     }
 
     @Test
-    fun `reduced debug info keeps only the 14 allowed entries`() {
+    fun `debug entries are reachable by default and reduced debug info keeps only the 14 allowed entries`() {
         val options = DebugEntryOptions()
         for (entry in DebugEntries.ALL) options[entry] = DebugEntryStatus.ALWAYS_ON
-        options.restricted = true
-        assertEquals(51, options.enabled().size)
+        assertEquals(52, options.enabled().size)
+        assertTrue(DebugEntries.STRUCTURES in options.enabled())
+        assertTrue(DebugEntries.ENVIRONMENT_ATTRIBUTE in options.enabled())
+        assertTrue(DebugEntries.VISUALIZE_ENVIRONMENT_ATTRIBUTE in options.enabled())
         options.reduced = { true }
         assertEquals(DebugEntries.REDUCED, options.enabled().toSet())
         options.reduced = { false }
-        options.restricted = false
-        assertEquals(49, options.enabled().size)
+        assertEquals(52, options.enabled().size)
     }
 
     @Test
@@ -441,16 +452,73 @@ class DebugOverlayTest {
     }
 
     @Test
-    fun `debug scale forced unicode and help lines without the development F3 and 5 line`() {
+    fun `debug scale forced unicode and help lines include the environment attribute key`() {
         assertEquals(2, HudSpec.debugScale(1920, 1080, 0, 4, forcedUnicode = true))
         val toggles = HudSpec.ChartToggles()
         val lines = HudSpec.debugHelpLines("F3", toggles, integratedServer = false, localServer = false, lightmap = false)
-        assertEquals(3, lines.size)
-        assertTrue(lines.none { "Environment attributes" in it || "+5]" in it })
-        assertEquals("To edit: press [F3+F6]", lines[2])
+        assertEquals(4, lines.size)
+        assertEquals("[F3+5] Environment attributes", lines[2])
+        assertEquals("To edit: press [F3+F6]", lines[3])
+        assertTrue(HudSpec.debugHelpLines("F3", toggles, integratedServer = false, localServer = false, lightmap = false, environmentAttributes = false).none { "Environment attributes" in it })
         val unbound = HudSpec.debugHelpLines(null, toggles, integratedServer = false, localServer = true, lightmap = true)
-        assertEquals("To edit: press [F6]", unbound[2])
+        assertEquals("[5] Environment attributes", unbound[2])
+        assertEquals("To edit: press [F6]", unbound[3])
         assertTrue(unbound[1].contains("[3] Ping hidden; [4] Lightmap visible"))
+    }
+
+    @Test
+    fun `environment attribute traces layers and formats HUD facts, swatch and multiplayer warning`() {
+        val sky = EnvironmentAttributes.SKY_COLOR
+        val biome: AttributeMap = mapOf(sky to AttributeModifier.Override(EnvColor.rgb(0x78a7ff)))
+        val dimension = DimensionEnvironment(
+            DimensionEnvironment.OVERWORLD,
+            attributes = mapOf(sky to AttributeModifier.Override(EnvColor.rgb(0x336699))),
+            timelines = Timelines.IN_OVERWORLD,
+        )
+        val input = EnvironmentInput(dimension, DimensionEnvironment.OVERWORLD, true, { _, _, _ -> biome }, biome.keys, clock = 6000L, rain = 0.5f, thunder = 0.25f, flash = true)
+        val position = de.bixilon.kmath.vec.vec3.d.Vec3d(0.5, 64.0, 0.5)
+        val trace = Environment.trace(sky, input, position)
+        assertEquals(Environment.evaluate(sky, input, position), trace.result)
+        assertEquals(listOf("Default", "Dimension", "Biome", "Timeline (minecraft:day)", "Weather (rain)", "Weather (thunder)", "Flash"), trace.layers.map { it.name })
+        assertEquals(EnvColor.BLACK, trace.layers[0].value)
+        assertEquals(EnvColor.rgb(0x336699), trace.layers[1].value)
+        assertEquals(EnvColor.rgb(0x78a7ff), trace.layers[2].value)
+        assertEquals(1.0, trace.layers[2].sources!!.single().second, 1e-6)
+        assertEquals(AttributeModifier.Multiply(EnvColor.rgb(0xffffff)), trace.layers[3].modifier)
+        assertEquals(AttributeModifier.BlendToGray(0.6f, 0.75f), trace.layers[4].modifier)
+        assertEquals(AttributeModifier.BlendToGray(0.24f, 0.94f), trace.layers[5].modifier)
+        assertTrue(trace.layers[6].detail!!.contains("flash"))
+        assertTrue(DebugFormat.environmentLayer(sky, trace.layers[1]).startsWith("override #336699 -> #336699"))
+
+        val builder = DebugGroupBuilder()
+        DebugHUDElement.environmentAttribute(builder, trace, singleplayer = false)
+        val group = builder[DebugGroups.ENVIRONMENT_ATTRIBUTE]
+        assertEquals("minecraft:visual/sky_color", group.facts.first().value.message)
+        assertEquals("Result", group.facts.last().name)
+        assertEquals(DebugFormat.environmentColor(trace.result), group.facts.last().value.message)
+        assertEquals(0xFF000000.toInt() or trace.result.rgb(), group.facts.last().swatch)
+        assertTrue(group.lines.isEmpty(), "sky color is server-synced")
+
+        // RGB and ARGB swatches, unsynced multiplayer warning and code point truncation
+        assertEquals(0xFF78A7FF.toInt(), DebugFormat.environmentSwatch(sky, EnvColor.rgb(0x78a7ff)))
+        assertEquals(0x80112233.toInt(), DebugFormat.environmentSwatch(EnvironmentAttributes.CLOUD_COLOR, EnvColor.argb(0x80112233.toInt())))
+        assertNull(DebugFormat.environmentSwatch(EnvironmentAttributes.FOG_START, 12.0f))
+        val unsynced = EnvironmentAttributes.BED_RULE
+        val unsyncedTrace = Environment.trace(unsynced, input, position)
+        val multiplayer = DebugGroupBuilder()
+        DebugHUDElement.environmentAttribute(multiplayer, unsyncedTrace, singleplayer = false)
+        assertTrue(multiplayer[DebugGroups.ENVIRONMENT_ATTRIBUTE].lines.single().message.contains("not server-synced"))
+        val singleplayer = DebugGroupBuilder()
+        DebugHUDElement.environmentAttribute(singleplayer, unsyncedTrace, singleplayer = true)
+        assertTrue(singleplayer[DebugGroups.ENVIRONMENT_ATTRIBUTE].lines.isEmpty())
+
+        val long = "\uD83D\uDE00".repeat(101)
+        val truncated = EnvironmentTrace(unsynced, listOf(EnvironmentLayer("Layer", value = long)), long)
+        val builderLong = DebugGroupBuilder()
+        DebugHUDElement.environmentAttribute(builderLong, truncated, singleplayer = true)
+        val facts = builderLong[DebugGroups.ENVIRONMENT_ATTRIBUTE].facts
+        assertEquals("\uD83D\uDE00".repeat(100) + "...", facts[1].value.message)
+        assertEquals("\uD83D\uDE00".repeat(100) + "...", facts.last().value.message)
     }
 
     @Test
@@ -463,8 +531,8 @@ class DebugOverlayTest {
 
     @Test
     fun `help lines name the bound keys`() {
-        val lines = HudSpec.debugHelpLines("F3", HudSpec.ChartToggles(), integratedServer = false, localServer = false, lightmap = false, keys = listOf("Q", "W", "E", "R", "Y"))
-        assertEquals(listOf("Debug charts: [F3+Q] Profiler hidden; [F3+W] fps hidden;", "[F3+E] Bandwidth + Ping hidden; [F3+R] Lightmap hidden", "To edit: press [F3+Y]"), lines)
+        val lines = HudSpec.debugHelpLines("F3", HudSpec.ChartToggles(), integratedServer = false, localServer = false, lightmap = false, keys = listOf("Q", "W", "E", "R", "T", "Y"))
+        assertEquals(listOf("Debug charts: [F3+Q] Profiler hidden; [F3+W] fps hidden;", "[F3+E] Bandwidth + Ping hidden; [F3+R] Lightmap hidden", "[F3+T] Environment attributes", "To edit: press [F3+Y]"), lines)
     }
 
     @Test
@@ -547,11 +615,13 @@ class DebugOverlayTest {
         assertEquals(org.libreblock.data.abilities.Gamemodes.SURVIVAL, org.libreblock.gui.rendering.gui.gui.screen.menu.debug.GameModeSwitcherScreen.nextMode(org.libreblock.data.abilities.Gamemodes.CREATIVE))
         assertEquals(org.libreblock.data.abilities.Gamemodes.CREATIVE, org.libreblock.gui.rendering.gui.gui.screen.menu.debug.GameModeSwitcherScreen.nextMode(org.libreblock.data.abilities.Gamemodes.SPECTATOR))
 
-        assertEquals(49, org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen.visibleEntries(restricted = false, query = "").size)
-        assertEquals(51, org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen.visibleEntries(restricted = true, query = "").size)
-        assertTrue(org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen.visibleEntries(restricted = false, query = "fps").contains(DebugEntries.FPS))
-        assertFalse(org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen.isDimmed(DebugEntries.FPS, reduced = true))
-        assertTrue(org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen.isDimmed(DebugEntries.PLAYER_POSITION, reduced = true))
+        assertEquals(52, DebugOptionsScreen.visibleEntries("").size)
+        assertEquals(listOf(DebugEntries.STRUCTURES), DebugOptionsScreen.visibleEntries("structures"))
+        assertEquals(listOf(DebugEntries.ENVIRONMENT_ATTRIBUTE, DebugEntries.VISUALIZE_ENVIRONMENT_ATTRIBUTE), DebugOptionsScreen.visibleEntries("environment_attribute"))
+        assertTrue(DebugOptionsScreen.visibleEntries("fps").contains(DebugEntries.FPS))
+        assertTrue(DebugOptionsScreen.isDimmed(DebugEntries.STRUCTURES, reduced = true))
+        assertFalse(DebugOptionsScreen.isDimmed(DebugEntries.FPS, reduced = true))
+        assertTrue(DebugOptionsScreen.isDimmed(DebugEntries.PLAYER_POSITION, reduced = true))
     }
 
     @Test

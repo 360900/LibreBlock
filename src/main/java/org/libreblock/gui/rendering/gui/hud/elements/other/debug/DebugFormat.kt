@@ -19,6 +19,11 @@ import de.bixilon.kutil.os.OSTypes
 import org.libreblock.config.profile.profiles.rendering.textures.TextureFiltering
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.world.environment.AttributeKind
+import org.libreblock.data.world.environment.AttributeModifier
+import org.libreblock.data.world.environment.EnvColor
+import org.libreblock.data.world.environment.EnvironmentAttribute
+import org.libreblock.data.world.environment.EnvironmentLayer
 import org.libreblock.data.world.environment.Timeline
 import org.libreblock.data.world.environment.Timelines
 import org.libreblock.data.world.time.ClockManager
@@ -159,6 +164,56 @@ object DebugFormat {
         if (count <= limit) return text
         val end = text.offsetByCodePoints(0, limit)
         return text.substring(0, end) + "..."
+    }
+
+    fun environmentColor(color: EnvColor, alpha: Boolean = false): String =
+        if (alpha) format("#%08X", color.argb().toLong() and 0xFFFFFFFFL) else format("#%06X", color.rgb() and 0xFFFFFF)
+
+    fun environmentValue(attribute: EnvironmentAttribute<*>, value: Any?): String = when (value) {
+        is EnvColor -> environmentColor(value, (attribute.kind as? AttributeKind.ColorKind)?.alpha == true)
+        is Float -> if (value == value.toLong().toFloat()) value.toLong().toString() else value.toString()
+        null -> "null"
+        else -> value.toString()
+    }
+
+    fun environmentModifier(attribute: EnvironmentAttribute<*>, modifier: AttributeModifier): String {
+        fun arg(value: Any?) = environmentValue(attribute, value)
+        return when (modifier) {
+            is AttributeModifier.Override -> "override ${arg(modifier.value)}"
+            is AttributeModifier.Multiply -> "multiply ${arg(modifier.argument)}"
+            is AttributeModifier.Add -> "add ${arg(modifier.argument)}"
+            is AttributeModifier.Subtract -> "subtract ${arg(modifier.argument)}"
+            is AttributeModifier.Maximum -> "maximum ${modifier.argument}"
+            is AttributeModifier.Minimum -> "minimum ${modifier.argument}"
+            is AttributeModifier.BlendToGray -> "blend_to_gray ${modifier.brightness} / ${modifier.factor}"
+            is AttributeModifier.AlphaBlend -> "alpha_blend ${arg(modifier.source)}"
+            is AttributeModifier.FloatAlphaBlend -> "alpha_blend ${modifier.argument} / ${modifier.alpha}"
+            is AttributeModifier.Or -> "or ${modifier.argument}"
+            is AttributeModifier.And -> "and ${modifier.argument}"
+            is AttributeModifier.Nand -> "nand ${modifier.argument}"
+            is AttributeModifier.Nor -> "nor ${modifier.argument}"
+            is AttributeModifier.Xor -> "xor ${modifier.argument}"
+            is AttributeModifier.Xnor -> "xnor ${modifier.argument}"
+            is AttributeModifier.Append -> "append ${modifier.argument}"
+        }
+    }
+
+    /** Formats a layer's contributing modifiers and result. */
+    fun environmentLayer(attribute: EnvironmentAttribute<*>, layer: EnvironmentLayer): String {
+        val value = environmentValue(attribute, layer.value)
+        val description = when {
+            layer.sources != null -> layer.sources.joinToString(" + ") { (modifier, weight) -> "${environmentModifier(attribute, modifier)} * ${format("%.3f", weight)}" }
+            layer.modifier != null -> environmentModifier(attribute, layer.modifier)
+            else -> layer.detail ?: ""
+        }
+        return if (description.isEmpty()) value else "$description -> $value"
+    }
+
+    /** Inline swatch ARGB for an RGB/ARGB attribute value, null for other kinds. */
+    fun environmentSwatch(attribute: EnvironmentAttribute<*>, value: Any?): Int? {
+        val kind = attribute.kind as? AttributeKind.ColorKind ?: return null
+        val color = value as? EnvColor ?: return null
+        return if (kind.alpha) color.argb() else (0xFF shl 24) or color.rgb()
     }
 
     /** Side length in pixels of the `minecraft:chunk_section_status` grid (Behavior 4.15). */

@@ -92,6 +92,8 @@ class WorldEnvironment(private val world: World) {
 
     fun <T : Any> evaluate(attribute: EnvironmentAttribute<T>, position: Vec3d? = this.position) = Environment.evaluate(attribute, input(), position, spatial = false)
 
+    fun <T : Any> trace(attribute: EnvironmentAttribute<T>) = Environment.trace(attribute, input(), position, cachedSources = sampledSources)
+
     fun <T : Any> evaluateAtBlock(attribute: EnvironmentAttribute<T>, position: BlockPosition) =
         Environment.evaluate(attribute, input(), Vec3d(position.x.toDouble(), position.y.toDouble(), position.z.toDouble()))
 
