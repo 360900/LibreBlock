@@ -128,7 +128,7 @@ class CreateWorldScreen(
     /** Statements 25 to 31. */
     private fun propose() {
         proposal = try {
-            WorldFolder.proposal(store.saves, state.name, tr("selectWorld.newWorld").message)
+            WorldFolder.proposal(store.saves, state.name, tr("selectWorld.newWorld").message, store.worlds.map { it.directoryName })
         } catch (_: IOException) {
             WorldFolder.sanitize(WorldFolder.base(state.name, tr("selectWorld.newWorld").message))
         }

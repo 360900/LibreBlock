@@ -13,12 +13,10 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 
-import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
-import org.libreblock.gui.rendering.gui.gui.screen.menu.buttons.BooleanDelegateButton
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 
@@ -36,8 +34,8 @@ class GUISettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer,
             hudScaleButton.textElement.text = scaleLabel()
         }
         big(hudScaleButton)
-        big(BooleanDelegateButton(guiRenderer, "menu.options.gui.force_unicode_font".i18n(), delegate = guiProfile::forceUnicodeFont))
-        big(BooleanDelegateButton(guiRenderer, "menu.options.gui.japanese_glyph_variants".i18n(), delegate = guiProfile::japaneseGlyphVariants))
+        big(toggle(tr("menu.options.gui.force_unicode_font").message, { guiProfile.forceUnicodeFont }) { guiProfile.forceUnicodeFont = it })
+        big(toggle(tr("menu.options.gui.japanese_glyph_variants").message, { guiProfile.japaneseGlyphVariants }) { guiProfile.japaneseGlyphVariants = it })
 
         val details = with(wawlaProfile) {
             listOf(

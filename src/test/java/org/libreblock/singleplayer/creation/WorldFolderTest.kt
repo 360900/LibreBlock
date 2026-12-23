@@ -87,6 +87,13 @@ class WorldFolderTest {
     }
 
     @Test
+    fun `the folder of a world stays taken while it is missing`() {
+        Files.createDirectories(saves)
+        assertEquals("Gone (1)", WorldFolder.proposal(saves, "Gone", "New World", listOf("gone")))
+        assertEquals("Gone", WorldFolder.proposal(saves, "Gone", "New World", listOf("Other")))
+    }
+
+    @Test
     fun `a saves folder whose parent is missing crashes with the save folder message`() {
         val error = assertFailsWith<java.io.IOException> { WorldFolder.proposal(root.resolve("missing/saves"), "New World", "New World") }
         assertEquals("Could not create save folder", error.message)

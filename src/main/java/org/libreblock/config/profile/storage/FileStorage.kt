@@ -25,7 +25,10 @@ class FileStorage(
 
     var updating = false
     var invalid = false
-    var saved = 0
+
+    /** What the last save wrote: a change event that finds it is the program's own. */
+    @Volatile
+    var written: ByteArray? = null
 
     override val url = path.toURI()
 

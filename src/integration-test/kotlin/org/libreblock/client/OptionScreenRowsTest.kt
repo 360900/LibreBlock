@@ -13,6 +13,8 @@
 
 package org.libreblock.client
 
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.BaseComponent
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import it.unimi.dsi.fastutil.ints.IntSet
@@ -552,6 +554,19 @@ class OptionScreenRowsTest {
             PackService.refresh()
             root.toFile().deleteRecursively()
         }
+    }
+
+    fun `the font options of GUI settings look like the others`() = run { profiles ->
+        val screen = open { GUISettingsMenu(gui) }
+        fun colors(text: ChatComponent): Set<Any?> = if (text is BaseComponent) text.parts.flatMapTo(HashSet()) { colors(it) } else setOf((text as? TextComponent)?.color)
+        val plain = button(screen, on("menu.options.gui.wawla", false))
+        val unicode = button(screen, on("menu.options.gui.force_unicode_font", false))
+        for (button in listOf(unicode, button(screen, on("menu.options.gui.japanese_glyph_variants", profiles.gui.japaneseGlyphVariants)))) {
+            assertEquals(colors(button.textElement.chatComponent), colors(plain.textElement.chatComponent))
+        }
+        press(screen, on("menu.options.gui.force_unicode_font", false))
+        assertTrue(profiles.gui.forceUnicodeFont)
+        assertEquals(label(unicode), on("menu.options.gui.force_unicode_font", true))
     }
 
     fun `video settings from the title open GUI settings but disable world actions`() = run { _ ->

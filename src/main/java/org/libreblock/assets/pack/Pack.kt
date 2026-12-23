@@ -151,6 +151,8 @@ class PackRepository(private val sources: List<PackSourceProvider>) {
 object PackSources {
     const val VANILLA = "vanilla"
     const val PROGRAMMER_ART = "programmer_art"
+    /** The downloaded file's own text names the game. */
+    const val PROGRAMMER_ART_DESCRIPTION = "Textures from before the redesign"
     const val HIGH_CONTRAST = "high_contrast"
     const val FOLDER_PREFIX = "file/"
     const val SERVER_PREFIX = "server/"
@@ -175,14 +177,14 @@ object PackSources {
     }
 
     fun readMetadata(file: Path, type: PackType): PackMetadata? = try {
-        PackResourcesOpener.open(file, null).use { PackMetadata.read(it.root("pack.mcmeta"), file.toString(), type) }
+        PackResourcesOpener.open(file, null).use { PackMetadata.read(it.root("pack.mcmeta"), file.toString(), type) { warning -> PackWarnings.warn(file, warning) } }
     } catch (error: Exception) {
-        Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not read pack $file: $error" }
+        PackWarnings.warn(file, "Can not read pack $file: $error")
         null
     }
 
-    fun filePack(id: String, title: Any, file: Path, source: PackSource, required: Boolean, position: PackPosition, fixed: Boolean, known: KnownPack?, type: PackType = PackType.RESOURCES): Pack? {
-        val metadata = readMetadata(file, type) ?: return null
+    fun filePack(id: String, title: Any, file: Path, source: PackSource, required: Boolean, position: PackPosition, fixed: Boolean, known: KnownPack?, type: PackType = PackType.RESOURCES, description: Any? = null): Pack? {
+        val metadata = readMetadata(file, type)?.let { if (description == null) it else it.described(description) } ?: return null
         return Pack(id, title, source, required, position, fixed, known, metadata) { PackResourcesOpener.open(file, metadata) }
     }
 
@@ -205,7 +207,7 @@ object PackSources {
 
     private fun builtInPack(name: String, path: Path): Pack? {
         val id = name.removeSuffix(".zip")
-        return filePack(id, builtInTitle(id), path, PackSource.BUILT_IN, false, PackPosition.TOP, false, KnownPack("minecraft", id, GAME_VERSION))
+        return filePack(id, builtInTitle(id), path, PackSource.BUILT_IN, false, PackPosition.TOP, false, KnownPack("minecraft", id, GAME_VERSION), description = PROGRAMMER_ART_DESCRIPTION.takeIf { id == PROGRAMMER_ART })
     }
 
     /** Built-in packs: vanilla, the asset store's packs ([store], file name to file), then every pack below the given roots, later ones replacing earlier ones */

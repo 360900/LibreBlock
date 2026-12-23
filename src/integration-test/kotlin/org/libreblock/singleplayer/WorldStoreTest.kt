@@ -113,6 +113,20 @@ class WorldStoreTest {
         assertTrue(store(TestWorldProfileManager()).worlds.isEmpty())
     }
 
+    fun `a world without its folder leaves the list but keeps its entry`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Gone", seed = "42"))
+        store.create(SingleplayerWorld(name = "Here"))
+        val moved = data.resolve("elsewhere")
+        Files.move(store.directory(world), moved)
+        assertEquals(listOf("Here"), store.summaries().map { it.displayName })
+
+        val reloaded = store(TestWorldProfileManager())
+        assertEquals("42", reloaded.get(world.id)?.seed)
+        Files.move(moved, reloaded.directory(world))
+        assertEquals(setOf("Gone", "Here"), reloaded.summaries().map { it.displayName }.toSet())
+    }
+
     fun `level names keep characters above U+0020`() {
         assertEquals(" Castle ", store().create(SingleplayerWorld(name = "  Castle \t", directory = "Castle")).name)
     }

@@ -38,12 +38,14 @@ class AssetsC(profile: ResourcesProfile) {
         }
 
     /** Selected pack ids, bottom to top */
-    val selectedPacks: MutableList<String> by ListDelegate(profile, CopyOnWriteArrayList())
+    var selectedPacks: MutableList<String> by ListDelegate(profile, CopyOnWriteArrayList())
+        private set
 
     var highContrast by BooleanDelegate(profile, false)
 
     /** Selected incompatible pack ids the player accepted */
-    val incompatiblePacks: MutableList<String> by ListDelegate(profile, CopyOnWriteArrayList())
+    var incompatiblePacks: MutableList<String> by ListDelegate(profile, CopyOnWriteArrayList())
+        private set
 
     val packFormat by IntDelegate(profile, -1, arrayOf(-1..-1, 0..LATEST))
 }

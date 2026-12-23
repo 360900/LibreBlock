@@ -82,6 +82,27 @@ class AccountServiceTest {
     }
 
     @Test
+    fun `removing the selected account selects a neighbour`() {
+        val profile = AccountProfile()
+        val (first, second, third) = listOf("First", "Second", "Third").map { AccountService.addOffline(profile, it) }
+        AccountService.select(profile, second)
+
+        AccountService.remove(profile, second)
+        assertEquals(third, profile.selected)
+        AccountService.remove(profile, third)
+        assertEquals(first, profile.selected)
+    }
+
+    @Test
+    fun `removing another account keeps the selection`() {
+        val profile = AccountProfile()
+        val (first, second) = listOf("First", "Second").map { AccountService.addOffline(profile, it) }
+
+        AccountService.remove(profile, first)
+        assertEquals(second, profile.selected)
+    }
+
+    @Test
     fun `check account selects it`() {
         val profile = AccountProfile()
         val account = OfflineAccount("Test", null)

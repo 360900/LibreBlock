@@ -131,7 +131,8 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
         root = path.toFile()
         if (!Files.exists(path)) {
             Files.createDirectories(path)
-            return createDefault()
+            createDefault()
+            return observe()
         }
         // Fails on an unreadable or non-directory path rather than replacing what may be there.
         val files = Files.newDirectoryStream(path).use { it.map(Path::toFile) }
@@ -167,6 +168,10 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
         }
 
         this.selected = this[selected] ?: create(selected)
+        observe()
+    }
+
+    private fun observe() {
         this::selected.observe(this) { ProfileIOManager.saveSelected(this) }
 
         if (ProfileOptions.hotReloading) {
@@ -201,12 +206,13 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
         }
         profile.lock.lock()
         storage.updating = true
-
-        unsafeUpdate(profile, data)
-
-        storage.updating = false
-        // storage.invalid = false
-        profile.lock.unlock()
+        try {
+            unsafeUpdate(profile, data)
+        } finally {
+            storage.updating = false
+            // storage.invalid = false
+            profile.lock.unlock()
+        }
     }
 
     fun unsafeUpdate(profile: P, data: ObjectNode) {
@@ -266,6 +272,10 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
 
     fun save(profile: P) {
         val storage = profile.storage?.nullCast<FileStorage>() ?: throw IllegalArgumentException("Storage unset!")
+        synchronized(storage) { save(profile, storage) }
+    }
+
+    private fun save(profile: P, storage: FileStorage) {
         if (!storage.invalid) return
         val path = storage.path
         path.mkdirParent()
@@ -273,15 +283,16 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
         Log.log(LogMessageType.PROFILES, LogLevels.VERBOSE) { "Saving profile to $path" }
         profile.lock.acquire()
         storage.invalid = false // do it before actually saving it. If the data changes while writing it gets saved another time
-        storage.saved++
 
         val target = path.toPath()
         val temporary = target.resolveSibling("${target.fileName}.tmp")
+        val previous = storage.written
         try {
             val node = Jackson.MAPPER.valueToTree<ObjectNode>(profile) // TODO: cache jacksonType
             node.put(VERSION, latestVersion)
             val string = Jackson.MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(node)
             val bytes = string.encodeNetwork()
+            storage.written = bytes
             FileChannel.open(temporary, StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING).use { channel ->
                 val buffer = ByteBuffer.wrap(bytes)
                 while (buffer.hasRemaining()) channel.write(buffer)
@@ -294,6 +305,7 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
             }
         } catch (error: Throwable) {
             ignoreAll { Files.deleteIfExists(temporary) }
+            storage.written = previous
             storage.invalid = true
             throw error
         } finally {

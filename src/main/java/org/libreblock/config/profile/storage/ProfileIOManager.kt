@@ -26,7 +26,7 @@ import org.libreblock.util.json.Jackson
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
-import java.io.FileInputStream
+import java.nio.file.Files
 import kotlin.time.Duration.Companion.milliseconds
 
 object ProfileIOManager {
@@ -85,16 +85,11 @@ object ProfileIOManager {
 
     private fun reload() {
         reload.work { profile, storage, manager ->
-            profile.lock.acquire()
-            if (storage.saved > 0) {
-                storage.saved--
-                profile.lock.release()
-                return@work
-            }
-            profile.lock.release()
-            Log.log(LogMessageType.PROFILES, LogLevels.INFO) { "Reloading profile $storage" }
-            val content = FileInputStream(storage.path).use { stream ->
-                Jackson.MAPPER.readTree(stream).unsafeCast<ObjectNode>()
+            val content = synchronized(storage) { // not in the middle of a save
+                val bytes = Files.readAllBytes(storage.path.toPath())
+                if (bytes.contentEquals(storage.written)) return@work
+                Log.log(LogMessageType.PROFILES, LogLevels.INFO) { "Reloading profile $storage" }
+                Jackson.MAPPER.readTree(bytes).unsafeCast<ObjectNode>().also { storage.written = null }
             }
             GameOptionsManager.reloaded(profile) { manager.update(profile, content) }
         }

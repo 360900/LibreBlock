@@ -13,6 +13,10 @@
 
 package org.libreblock.config.profile.storage
 
+import kotlin.time.TimeSource
+import kotlin.time.Duration.Companion.seconds
+import de.bixilon.kutil.file.watcher.FileWatcherService
+import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import com.fasterxml.jackson.core.JsonParseException
 import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.config.profile.test.TestProfileManager
@@ -340,5 +344,64 @@ class ProfileStorageRecoveryTest {
         assertEquals(Files.readString(quarantine.resolve("keep")), "keep")
         assertNull(manager["Default"])
         assertTrue(manager.profiles.isEmpty())
+    }
+
+    fun `a change during the first launch is picked up`() {
+        ProfileOptions.hotReloading = true
+        DefaultThreadPool += { runCatching { FileWatcherService.start() } }
+        val manager = TestProfileManager()
+        manager.load()
+        flushProfileIO()
+        val file = testRoot.resolve("Default.json")
+        assertTrue(Files.isRegularFile(file))
+        val start = TimeSource.Monotonic.markNow()
+        while (manager.selected.key != 42 && start.elapsedNow() < 20.seconds) {
+            write(file, """{"version": 2, "key": 42}""")
+            Thread.sleep(200)
+            flushProfileIOReload()
+        }
+        assertEquals(manager.selected.key, 42)
+    }
+
+    fun `own saves are not reloaded and never hide a later change`() {
+        val manager = TestProfileManager()
+        manager.load()
+        val profile = manager.selected
+        val storage = profile.storage as FileStorage
+        profile.key = 5
+        flushProfileIO()
+        profile.key = 6
+        flushProfileIO()
+        ProfileIOManager.reload(storage) // one event for both saves
+        flushProfileIOReload()
+        assertEquals(profile.key, 6)
+        write(testRoot.resolve("Default.json"), """{"version": 2, "key": 42}""")
+        ProfileIOManager.reload(storage)
+        flushProfileIOReload()
+        assertEquals(profile.key, 42)
+    }
+
+    fun `a reload during saves never brings back an older value`() {
+        val manager = TestProfileManager()
+        manager.load()
+        val profile = manager.selected
+        val storage = profile.storage as FileStorage
+        var lost = 0
+        val saves = Thread {
+            for (key in 1..200) {
+                profile.key = key
+                storage.invalid = true
+                manager.save(profile)
+                if (profile.key != key) lost++
+            }
+        }
+        saves.start()
+        while (saves.isAlive) {
+            ProfileIOManager.reload(storage)
+            flushProfileIOReload()
+        }
+        saves.join()
+        assertEquals(lost, 0)
+        assertEquals(profile.key, 200)
     }
 }

@@ -62,6 +62,7 @@ object Jackson {
         .registerModule(InstantSerializer)
         .registerModule(DurationSerializer)
         .setDefaultMergeable(true)
+        .apply { configOverride(List::class.java).setMergeable(false) } // a list in the file replaces the default one
         .apply {
             propertyNamingStrategy = PropertyNamingStrategies.SNAKE_CASE
         }

@@ -95,4 +95,32 @@ class ResourceProfileMigrationTest {
             )
         ))
     }
+
+    fun `m3 drops duplicate urls and keeps the stored order`() {
+        val tree = Jackson.MAPPER.valueToTree<ObjectNode>(mapOf("source" to mapOf("pixlyzer" to listOf("a", "b", "c", "a", "b", "c", "mine", "b"), "libreblock_meta" to listOf("own"))))
+        ResourceProfileMigration.migrate3(tree)
+        val map = Jackson.MAPPER.convertValue<JsonObject>(tree, Jackson.JSON_MAP_TYPE)
+
+        assertEquals(map, mapOf("source" to mapOf("pixlyzer" to listOf("a", "c", "mine", "b"), "libreblock_meta" to listOf("own"))))
+    }
+
+    fun `loading a saved profile does not grow its lists`() {
+        val defaults = ResourcesProfile()
+        defaults.assets.selectedPacks += "file/a.zip"
+        val saved = Jackson.MAPPER.valueToTree<ObjectNode>(defaults)
+        val loaded = ResourcesProfile()
+        repeat(2) { ResourcesProfileManager.unsafeUpdate(loaded, saved.deepCopy()) }
+
+        assertEquals(loaded.source.pixlyzer.toList(), defaults.source.pixlyzer.toList())
+        assertEquals(loaded.source.libreblockMeta.toList(), defaults.source.libreblockMeta.toList())
+        assertEquals(loaded.assets.selectedPacks.toList(), listOf("file/a.zip"))
+    }
+
+    fun `own urls replace the default ones`() {
+        val loaded = ResourcesProfile()
+        ResourcesProfileManager.unsafeUpdate(loaded, Jackson.MAPPER.valueToTree(mapOf("source" to mapOf("pixlyzer" to listOf("mine")))))
+
+        assertEquals(loaded.source.pixlyzer.toList(), listOf("mine"))
+        assertEquals(loaded.source.libreblockMeta.size, 3)
+    }
 }

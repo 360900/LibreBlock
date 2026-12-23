@@ -47,7 +47,10 @@ class PackMetadata(
 
     fun activeOverlays(game: PackFormat = type.game) = overlays.filter { game in it.range }.map { it.directory }
 
+    fun described(description: Any) = PackMetadata(description, range, overlays, features, filter, languages, type)
+
     companion object {
+        private val LOG: (String) -> Unit = { Log.log(LogMessageType.ASSETS, LogLevels.WARN) { it } }
         private val OVERLAY_DIRECTORY = Regex("[a-zA-Z0-9_.-]+")
         private val FEATURES = setOf("minecraft:vanilla", "minecraft:trade_rebalance", "minecraft:redstone_experiments", "minecraft:minecart_improvements")
 
@@ -91,7 +94,7 @@ class PackMetadata(
             return Pair(description, FormatRange.validate(min, max, supported, packFormat, last = type.last))
         }
 
-        fun readOverlays(value: Any?, type: PackType = PackType.RESOURCES): List<OverlayEntry> {
+        fun readOverlays(value: Any?, type: PackType = PackType.RESOURCES, warn: (String) -> Unit = LOG): List<OverlayEntry> {
             val entries = (value.section("overlays")["entries"] as? List<*> ?: throw PackMetadataException("overlays.entries is not a list")).map { it.section("overlay entry") }
             class Raw(val directory: String, val min: PackFormat?, val max: PackFormat?, val formats: IntRange?)
             val raw = entries.map { entry ->
@@ -116,7 +119,7 @@ class PackMetadata(
             val result = mutableListOf<OverlayEntry>()
             for (entry in raw) {
                 if (entry.min == null && entry.max == null && entry.formats == null) {
-                    Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Overlay ${entry.directory} has no format range, skipping" }
+                    warn("Overlay ${entry.directory} has no format range, skipping")
                     continue
                 }
                 if (multiVersion && entry.formats == null) throw PackMetadataException("Overlay ${entry.directory} needs formats")
@@ -157,10 +160,10 @@ class PackMetadata(
             return result
         }
 
-        private inline fun <T> optional(name: String, block: () -> T): T? = try {
+        private inline fun <T> optional(name: String, noinline warn: (String) -> Unit = LOG, block: () -> T): T? = try {
             block()
         } catch (error: Exception) {
-            Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Failed to parse pack.mcmeta section $name: $error" }
+            warn("Failed to parse pack.mcmeta section $name: $error")
             null
         }
 
@@ -176,7 +179,7 @@ class PackMetadata(
         }
 
         /** Returns null when the pack must not be listed */
-        fun read(data: ByteArray?, name: String = "pack", type: PackType = PackType.RESOURCES): PackMetadata? {
+        fun read(data: ByteArray?, name: String = "pack", type: PackType = PackType.RESOURCES, warn: (String) -> Unit = LOG): PackMetadata? {
             if (data == null) return null
             try {
                 val root = parseRoot(data)
@@ -184,16 +187,16 @@ class PackMetadata(
                 val (description, range) = try {
                     readPack(section, type)
                 } catch (error: PackMetadataException) {
-                    Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Invalid pack section of $name: ${error.message}" }
+                    warn("Invalid pack section of $name: ${error.message}")
                     Pair(readDescription(section.section("pack")), FormatRange.UNKNOWN)
                 }
                 val features = if (root.containsKey("features")) readFeatures(root["features"]) else emptySet()
-                val overlays = if (root.containsKey("overlays")) readOverlays(root["overlays"], type) else emptyList()
-                val filter = root["filter"]?.let { optional("filter") { readFilter(it) } }
-                val languages = root["language"]?.let { optional("language") { readLanguages(it) } } ?: emptyMap()
+                val overlays = if (root.containsKey("overlays")) readOverlays(root["overlays"], type, warn) else emptyList()
+                val filter = root["filter"]?.let { optional("filter", warn) { readFilter(it) } }
+                val languages = root["language"]?.let { optional("language", warn) { readLanguages(it) } } ?: emptyMap()
                 return PackMetadata(description, range, overlays, features, filter, languages, type)
             } catch (error: Exception) {
-                Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not read pack.mcmeta of $name: $error" }
+                warn("Can not read pack.mcmeta of $name: $error")
                 return null
             }
         }

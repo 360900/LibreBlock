@@ -74,7 +74,10 @@ class ProfilesScreenTest {
             assertFalse(screen.profileEntries.first().selected)
 
             render(screen)
-            render(ProfileCreateScreen(renderer, manager) {})
+            val create = ProfileCreateScreen(renderer, manager) {}
+            create.onOpen()
+            assertTrue(create.typing)
+            render(create)
         } finally {
             ProfileOptions.path = previousPath
             ProfileOptions.saving = previousSaving

@@ -45,10 +45,11 @@ object AccountService {
     }
 
     fun remove(profile: AccountProfile, account: Account) {
-        if (profile.selected == account) {
-            profile.selected = null
-        }
+        val selected = profile.selected == account
+        val accounts = accounts(profile)
+        val index = accounts.indexOf(account)
         profile.entries -= account.id
+        if (selected) profile.selected = accounts.getOrNull(index + 1) ?: accounts.getOrNull(index - 1)
     }
 
     fun select(profile: AccountProfile, account: Account?) {

@@ -16,6 +16,7 @@ package org.libreblock.config.profile.delegate.types.list
 import de.bixilon.kutil.observer.list.ListObserver
 import org.libreblock.config.profile.delegate.AbstractProfileDelegate
 import org.libreblock.config.profile.profiles.Profile
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.reflect.KProperty
 
 class ListDelegate<V>(
@@ -31,7 +32,7 @@ class ListDelegate<V>(
     override fun set(value: MutableList<V>): MutableList<V> {
         validate(value)
         val previous = this.value.unsafe
-        this.value.unsafe = value
+        this.value.unsafe = if (previous is CopyOnWriteArrayList) CopyOnWriteArrayList(value) else value
         return previous
     }
 

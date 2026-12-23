@@ -37,11 +37,15 @@ object WorldFolder {
 
     fun candidate(text: String, n: Int) = if (n == 0) text else " ($n)".let { text.take(MAX_LENGTH - it.length) + it }
 
-    /** Statement 30: creates and deletes each candidate folder until one did not exist. */
-    fun probe(saves: Path, text: String): String {
+    /** Statement 30: creates and deletes each candidate folder until one did not exist. [taken] folders belong to worlds even while they are missing. */
+    fun probe(saves: Path, text: String, taken: Collection<String> = emptySet()): String {
         var n = 0
         while (true) {
             val candidate = candidate(text, n)
+            if (taken.any { it.equals(candidate, ignoreCase = true) }) {
+                n++
+                continue
+            }
             val folder = saves.resolve(candidate)
             try {
                 Files.createDirectory(folder)
@@ -55,7 +59,7 @@ object WorldFolder {
     }
 
     /** The folder proposal; failures carry the crash messages of 26.4. */
-    fun proposal(saves: Path, name: String, fallback: String): String {
+    fun proposal(saves: Path, name: String, fallback: String, taken: Collection<String> = emptySet()): String {
         if (!Files.isDirectory(saves)) {
             try {
                 Files.createDirectory(saves)
@@ -64,10 +68,10 @@ object WorldFolder {
             }
         }
         return try {
-            probe(saves, sanitize(base(name, fallback)))
+            probe(saves, sanitize(base(name, fallback)), taken)
         } catch (_: Exception) {
             try {
-                probe(saves, FALLBACK)
+                probe(saves, FALLBACK, taken)
             } catch (error: Exception) {
                 throw IOException("Could not create world folder", error)
             }

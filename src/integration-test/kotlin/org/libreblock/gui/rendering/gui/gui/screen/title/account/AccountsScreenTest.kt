@@ -63,6 +63,34 @@ class AccountsScreenTest {
         }
     }
 
+    fun `the account label is reached and opened by keyboard`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val profiles = createProfiles()
+        AccountService.addOffline(profiles.account, "Test")
+        val client = Client(profiles)
+        try {
+            client.start(audio = false, assets = false)
+            val gui = client.context.renderer[GUIRenderer]!!.gui
+            var reached = false
+            runOnRenderThread(client.context) {
+                val title = (gui.elementOrder.single() as LayoutedGUIElement<*>).layout as TitleScreen
+                for (press in 0..title.widgets.size) {
+                    gui.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
+                    if (title.focusedElement === title.accountLabel) break
+                }
+                reached = title.focusedElement === title.accountLabel
+                gui.onKey(KeyCodes.KEY_ENTER, KeyChangeTypes.PRESS)
+            }
+            awaitFrames(client.context, 2)
+
+            assertTrue(reached)
+            assertTrue((gui.elementOrder.first() as LayoutedGUIElement<*>).layout is AccountsScreen)
+        } finally {
+            client.stop()
+        }
+    }
+
     fun `offline account username has focus and enter submits`() {
         LibreBlockSIT.setup()
         LibreBlockPropertiesLoader.load()

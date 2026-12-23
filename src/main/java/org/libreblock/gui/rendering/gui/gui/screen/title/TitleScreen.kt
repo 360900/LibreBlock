@@ -92,12 +92,11 @@ class TitleScreen(
     private val icons: List<Element> = listOf(friends, language, accessibility)
     val copyright = add(Copyright())
 
-    val accountLabel = TextElement(guiRenderer, account, background = null)
+    val accountLabel = add(AccountLabel(account))
     val versionLabel = TextElement(guiRenderer, version(), background = null, properties = TEXT)
     val progressLabel = TextElement(guiRenderer, "", background = null)
     private val wordmark = Wordmark(guiRenderer)
     val titleLabel get() = wordmark.label
-    private var accountHovered = false
 
     var splash: String? = null
         private set
@@ -109,7 +108,6 @@ class TitleScreen(
 
     init {
         canPop = false
-        accountLabel.parent = this
         versionLabel.parent = this
         progressLabel.parent = this
         wordmark.label.parent = this
@@ -195,6 +193,7 @@ class TitleScreen(
         copyright.forceSilentApply()
         val corner = Title.copyright(width, height, copyright.size.x.toInt())
         move(copyright, corner.x, corner.y)
+        move(accountLabel, accountOffset.x.toInt(), accountOffset.y.toInt())
         chooseSplash()
     }
 
@@ -226,10 +225,7 @@ class TitleScreen(
         super.tick()
         if (labels != ScreenText.revision) relabel()
         val name = context.environmentOrNull?.profiles?.account?.selected?.username ?: "menu.no_account".i18n()
-        if (accountLabel.text != name) {
-            accountLabel.text = name
-            cacheUpToDate = false
-        }
+        accountLabel.show(name)
 
         val progress = progress
         val message = when {
@@ -243,49 +239,18 @@ class TitleScreen(
         progressLabel.text = message
     }
 
-    override fun getAt(position: Vec2f): Pair<Element, Vec2f>? {
-        if (inside(position, accountOffset, accountLabel.size)) return Pair(accountLabel, position - accountOffset)
-        return super.getAt(position)
-    }
-
-    override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
-        val result = super.onMouseMove(position, absolute)
-        val hovered = inside(position, accountOffset, accountLabel.size)
-        if (hovered != accountHovered) {
-            accountHovered = hovered
-            guiRenderer.requestCursor(this, if (hovered) CursorShapes.HAND else null)
-        }
-        return result
-    }
-
-    override fun onMouseLeave(): Boolean {
-        accountHovered = false
-        guiRenderer.releaseCursor(this)
-        return super.onMouseLeave()
-    }
-
-    override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
-        if (button == MouseButtons.LEFT && action == MouseActions.PRESS && inside(position, accountOffset, accountLabel.size)) {
-            AccountsScreen.open(guiRenderer)
-            return true
-        }
-        return super.onMouseAction(position, button, action, count)
-    }
-
     /** LibreBlock's own credits label: the game's translations of `title.credits` carry the publisher's copyright line. */
     val credits get() = IntegratedLanguage.LANGUAGE.forceTranslate(minecraft("title.credits"))
 
-    inner class Copyright : Element(guiRenderer), NarratableWidget {
+    /** A text that acts as a button, underlined while hovered or focused. */
+    abstract inner class LinkElement : Element(guiRenderer), NarratableWidget {
         private var hovered = false
         private var focused = false
         override val canFocus get() = true
-
-        init {
-            forceSilentApply()
-        }
+        abstract val chatComponent: ChatComponent
 
         override fun forceSilentApply() {
-            _size = Vec2f(HudCanvas.width(guiRenderer, credits).toFloat(), 10.0f)
+            _size = Vec2f(HudCanvas.width(guiRenderer, chatComponent).toFloat(), 10.0f)
             cacheUpToDate = false
         }
 
@@ -322,26 +287,62 @@ class TitleScreen(
 
         private fun activate() {
             WidgetSound.playClick(guiRenderer)
-            guiRenderer.gui.push(CreditsAndAttributionScreen)
+            open()
         }
 
+        protected abstract fun open()
+
         override fun narrate(output: NarrationOutput, focused: Boolean) =
-            WidgetNarration.button(output, WidgetNarration.buttonTitle(output, credits.plain), true, focused)
+            WidgetNarration.button(output, WidgetNarration.buttonTitle(output, chatComponent.plain), true, focused)
 
         override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
             val canvas = HudCanvas(guiRenderer, offset, consumer, options)
-            canvas.text(if (hovered || focused) credits.underline() else credits, 0.0f, 0.0f)
+            canvas.text(if (hovered || focused) chatComponent.copy().underline() else chatComponent, 0.0f, 0.0f)
         }
     }
 
-    private fun inside(position: Vec2f, offset: Vec2f, size: Vec2f) = position.x >= offset.x && position.y >= offset.y && position.x <= offset.x + size.x && position.y <= offset.y + size.y
+    inner class Copyright : LinkElement() {
+        override val chatComponent get() = credits
+
+        init {
+            forceSilentApply()
+        }
+
+        override fun open() = guiRenderer.gui.push(CreditsAndAttributionScreen)
+    }
+
+    /** The selected account's name, which opens the accounts. */
+    inner class AccountLabel(private var account: Any) : LinkElement() {
+        override var chatComponent: ChatComponent = text(account)
+            private set
+
+        init {
+            forceSilentApply()
+        }
+
+        fun show(account: Any) {
+            if (account == this.account) return
+            this.account = account
+            chatComponent = text(account)
+            forceSilentApply()
+            this@TitleScreen.cacheUpToDate = false
+        }
+
+        private fun text(account: Any) = ChatComponent.of(account, ignoreJson = true)
+
+        override fun open() = AccountsScreen.open(guiRenderer)
+    }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val hidden = fading && guiRenderer.overlay?.hidesScreen == true
         val opacity = alpha()
         val alpha = TitleSpec.alphaFloor(opacity) / 255.0f
         val copyrightAlpha = TitleSpec.alphaCeil(opacity) / 255.0f
-        for (entry in placed) entry.alpha = if (entry.element === copyright) copyrightAlpha else alpha
+        for (entry in placed) entry.alpha = when (entry.element) {
+            copyright -> copyrightAlpha
+            accountLabel -> 1.0f
+            else -> alpha
+        }
         super.forceRender(offset, consumer, options)
         val base = HudCanvas(guiRenderer, offset, consumer, options)
         val fadedOptions = if (alpha < 1.0f) options.copy(alpha = alpha) else options
@@ -357,7 +358,6 @@ class TitleScreen(
                 base.element(versionLabel, version.x.toFloat(), version.y.toFloat(), alpha)
             }
         }
-        accountLabel.render(offset + accountOffset, consumer, options)
         if (!loading) return
 
         progressLabel.render(offset + Vec2f((width - progressLabel.size.x) / 2.0f, height * 0.36f), consumer, options)

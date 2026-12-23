@@ -114,12 +114,15 @@ class WorldStore(
     /** The save folder the server keeps the world in. */
     fun saveFolder(world: SingleplayerWorld): Path = directory(world).resolve(ServerConfig.WORLD)
 
-    /** The sorted summaries of every store world (spec ui/world-list statements 2, 3 and 7), read in parallel; fails when the folder can not be listed. */
+    /**
+     * The sorted summaries of every store world, read in parallel; fails when the folder can not be listed.
+     * A world without its folder is left out but keeps its entry: its drive may only be unplugged.
+     */
     fun summaries(): List<WorldSummary> {
         if (Files.exists(saves) && !Files.isDirectory(saves)) throw IOException("$saves is not a directory")
         Files.createDirectories(saves)
         val allowList = allowList()
-        return worlds.parallelStream().map { Optional.ofNullable(WorldFiles.summary(it, it.directoryName, directory(it), saveFolder(it), allowList)) }.toList().mapNotNull { it.orElse(null) }.sortedWith(WorldSummary.ORDER)
+        return worlds.filter { Files.isDirectory(directory(it)) }.parallelStream().map { Optional.ofNullable(WorldFiles.summary(it, it.directoryName, directory(it), saveFolder(it), allowList)) }.toList().mapNotNull { it.orElse(null) }.sortedWith(WorldSummary.ORDER)
     }
 
     fun summary(world: SingleplayerWorld): WorldSummary? = WorldFiles.summary(world, world.directoryName, directory(world), saveFolder(world), allowList())

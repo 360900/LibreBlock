@@ -55,6 +55,7 @@ class ProfileCreateScreen(
         super.onOpen()
         name.value = ""
         updateCreate()
+        focus(name)
     }
 
     private fun updateCreate() {

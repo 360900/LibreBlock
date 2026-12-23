@@ -41,6 +41,17 @@ object ResourceProfileMigration {
         }
     }
 
+    /** Loading used to put the default urls before the stored ones: the last of equal urls is the stored one. */
+    fun migrate3(data: ObjectNode) {
+        val source = data.get("source").nullCast<ObjectNode>() ?: return
+        for (key in listOf("pixlyzer", "libreblock_meta")) {
+            val urls = source.get(key).nullCast<ArrayNode>() ?: continue
+            val distinct = urls.toList().asReversed().distinct().asReversed()
+            urls.removeAll()
+            urls.addAll(distinct)
+        }
+    }
+
     fun migrate2(data: ObjectNode) {
         val assets = data.get("assets").nullCast<ObjectNode>() ?: return
         val types = assets.get("index_assets_types").nullCast<ArrayNode>() ?: return
