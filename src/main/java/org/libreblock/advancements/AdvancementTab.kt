@@ -17,7 +17,8 @@ package org.libreblock.advancements
 import org.libreblock.data.registries.identified.ResourceLocation
 import kotlin.math.floor
 
-class AdvancementWidget(val node: AdvancementNode, val parent: AdvancementWidget?) {
+class AdvancementWidget(val node: AdvancementNode) {
+    var parent: AdvancementWidget? = null
     val x = floor(node.x * 28.0f).toInt()
     val y = floor(node.y * 27.0f).toInt()
     val children: MutableList<AdvancementWidget> = mutableListOf()
@@ -37,8 +38,6 @@ class AdvancementTab(val index: Int, val root: AdvancementNode) {
     var scrollX = 0.0
     var scrollY = 0.0
     var centered = false
-    var scrolling = false
-        private set
     var fade = 0.0f
         private set
     var hovered: AdvancementWidget? = null
@@ -52,17 +51,24 @@ class AdvancementTab(val index: Int, val root: AdvancementNode) {
 
     fun add(node: AdvancementNode): AdvancementWidget? {
         if (node.advancement.display == null) return null
-        var ancestor = node.parent
-        while (ancestor != null && ancestor.advancement.display == null) ancestor = ancestor.parent
-        val parent = ancestor?.let { widgets[it.id] }
-        val widget = AdvancementWidget(node, parent)
-        parent?.children?.add(widget)
+        val widget = AdvancementWidget(node)
         widgets[node.id] = widget
         minX = minOf(minX, widget.x)
         maxX = maxOf(maxX, widget.x + 28)
         minY = minOf(minY, widget.y)
         maxY = maxOf(maxY, widget.y + 27)
         return widget
+    }
+
+    /** Attaches every widget to its nearest displayed ancestor, which can come later in the tree order. */
+    fun link() {
+        for (widget in widgets.values) {
+            var ancestor = widget.node.parent
+            while (ancestor != null && ancestor.advancement.display == null) ancestor = ancestor.parent
+            val parent = ancestor?.let { widgets[it.id] } ?: continue
+            widget.parent = parent
+            parent.children += widget
+        }
     }
 
     fun copyView(other: AdvancementTab) {
@@ -97,23 +103,8 @@ class AdvancementTab(val index: Int, val root: AdvancementNode) {
 
     fun wheel(x: Double, y: Double) = scroll(-x * 16.0, y * 16.0)
 
-    fun drag(left: Boolean, dx: Double, dy: Double) {
-        if (!left) {
-            scrolling = false
-        } else if (!scrolling) {
-            scrolling = true
-        } else {
-            scroll(dx, dy)
-        }
-    }
-
-    fun release() {
-        scrolling = false
-    }
-
     /** The cursor while dragging (statement 17), or null for no request. */
-    fun cursor(): Cursor? = when {
-        !scrolling -> null
+    val cursor: Cursor? get() = when {
         horizontal && vertical -> Cursor.RESIZE_ALL
         horizontal -> Cursor.RESIZE_HORIZONTAL
         vertical -> Cursor.RESIZE_VERTICAL
@@ -199,7 +190,10 @@ class AdvancementTab(val index: Int, val root: AdvancementNode) {
                 if (node.parent == null) continue
                 byRoot[node.root.id]?.add(node)
             }
-            for (tab in tabs) tab.center()
+            for (tab in tabs) {
+                tab.link()
+                tab.center()
+            }
             return tabs
         }
 

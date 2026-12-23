@@ -82,6 +82,7 @@ class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstra
     private val active get() = state.active
     private val backgrounds: MutableMap<ResourceLocation, DynamicTexture> = HashMap()
     private var mouse = Vec2f.EMPTY
+    private var hovered = false
     private val pressed: MutableSet<MouseButtons> = mutableSetOf()
     private var tooltipTab: AdvancementTab? = null
     private var tooltip: TextPopper? = null
@@ -246,6 +247,12 @@ class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstra
 
     private fun ScreenCanvas.sprite(path: String, x: Int, y: Int) = sprite(path, x, y, 26, 26)
 
+    /** An update can change the tabs below a resting pointer. */
+    override fun drawAsync() {
+        super.drawAsync()
+        if (hovered) updateHover(mouse, mouse)
+    }
+
     override fun tick() {
         super.tick()
         synchronized(advancements) {
@@ -264,6 +271,7 @@ class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstra
 
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
         mouse = position
+        hovered = true
         updateHover(position, absolute)
         return super<AbstractLayout>.onMouseEnter(position, absolute)
     }
@@ -271,16 +279,13 @@ class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstra
     override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
         val previous = mouse
         mouse = position
-        synchronized(advancements) {
-            if (pressed.isNotEmpty()) {
-                active?.drag(MouseButtons.LEFT in pressed, (position.x - previous.x).toDouble(), (position.y - previous.y).toDouble())
-            }
-        }
+        if (pressed.isNotEmpty()) state.drag(MouseButtons.LEFT in pressed, (position.x - previous.x).toDouble(), (position.y - previous.y).toDouble())
         updateHover(position, absolute)
         return super<AbstractLayout>.onMouseMove(position, absolute)
     }
 
     override fun onMouseLeave(): Boolean {
+        hovered = false
         hideTooltip()
         guiRenderer.releaseCursor(this)
         return super<AbstractLayout>.onMouseLeave()
@@ -297,7 +302,7 @@ class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstra
     }
 
     private fun updateCursor(hoveredTab: AdvancementTab?) {
-        val scrolling = synchronized(advancements) { active?.cursor() }
+        val scrolling = state.cursor()
         guiRenderer.requestCursor(this, when {
             scrolling == AdvancementTab.Cursor.RESIZE_ALL -> CursorShapes.RESIZE_ALL
             scrolling == AdvancementTab.Cursor.RESIZE_HORIZONTAL -> CursorShapes.HORIZONTAL_RESIZE
@@ -316,7 +321,7 @@ class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstra
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
         if (action == MouseActions.RELEASE) {
             pressed -= button
-            synchronized(advancements) { active?.release() }
+            state.release()
             updateCursor(tooltipTab)
         } else if (action == MouseActions.PRESS) {
             pressed += button

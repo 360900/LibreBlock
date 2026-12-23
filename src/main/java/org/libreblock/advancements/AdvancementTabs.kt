@@ -23,10 +23,12 @@ class AdvancementTabs(
         private set
     var active: AdvancementTab? = null
         private set
+    private var scrolling = false
 
     fun open() = synchronized(advancements) {
         tabs = emptyList()
         active = null
+        scrolling = false
         advancements.register(this)
         val active = active
         if (active == null && tabs.isNotEmpty()) select(tabs.first()) else advancements.select(active?.root)
@@ -38,6 +40,15 @@ class AdvancementTabs(
         active = tab
         advancements.select(tab.root)
     }
+
+    fun drag(left: Boolean, dx: Double, dy: Double) = synchronized(advancements) {
+        if (left && scrolling) active?.scroll(dx, dy)
+        scrolling = left
+    }
+
+    fun release() = synchronized(advancements) { scrolling = false }
+
+    fun cursor() = synchronized(advancements) { if (scrolling) active?.cursor else null }
 
     override fun onReset() {
         tabs = emptyList()

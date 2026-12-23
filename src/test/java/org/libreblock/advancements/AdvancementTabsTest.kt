@@ -92,6 +92,71 @@ class AdvancementTabsTest {
     }
 
     @Test
+    fun `widgets attach to an ancestor added after them`() {
+        update(entry("a"), entry("c", "a", x = 2.0f))
+        update(entry("b", "a", x = 1.0f), entry("c", "b", x = 2.0f))
+        assertEquals(listOf("a", "c", "b"), advancements.tree.nodes.keys.map { it.path })
+        val tab = AdvancementTab.build(advancements.tree, emptyList()).single()
+        val b = tab.widgets[id("b")]!!
+        val c = tab.widgets[id("c")]!!
+        assertEquals(listOf(b), tab.rootWidget.children)
+        assertEquals(listOf(c), b.children)
+        assertSame(b, c.parent)
+    }
+
+    private fun scrollable(): AdvancementTabs {
+        update(entry("a"), entry("a1", "a", x = 10.0f, y = 5.0f), entry("b"), entry("b1", "b", x = 10.0f, y = 5.0f))
+        return AdvancementTabs(advancements).apply { open() }
+    }
+
+    private fun AdvancementTabs.assertScroll(x: Double, y: Double) = assertEquals(Pair(x, y), Pair(active!!.scrollX, active!!.scrollY))
+
+    @Test
+    fun `first drag only starts scrolling`() {
+        val tabs = scrollable()
+        tabs.active!!.scroll(-16.0, -24.0)
+        tabs.assertScroll(-53.0, -49.0)
+        assertNull(tabs.cursor())
+        tabs.drag(true, 100.0, 100.0)
+        tabs.assertScroll(-53.0, -49.0)
+        assertEquals(AdvancementTab.Cursor.RESIZE_ALL, tabs.cursor())
+        tabs.drag(true, 100.0, 100.0)
+        tabs.assertScroll(0.0, 0.0)
+        tabs.drag(false, -10.0, -10.0)
+        assertNull(tabs.cursor())
+        tabs.drag(true, -10.0, -10.0)
+        tabs.assertScroll(0.0, 0.0)
+        tabs.release()
+        tabs.drag(true, -10.0, -10.0)
+        tabs.assertScroll(0.0, 0.0)
+    }
+
+    @Test
+    fun `an update does not interrupt a drag`() {
+        val tabs = scrollable()
+        tabs.drag(true, -5.0, -5.0)
+        tabs.assertScroll(-37.0, -25.0)
+        update(entry("c", "a"))
+        assertEquals(AdvancementTab.Cursor.RESIZE_ALL, tabs.cursor())
+        tabs.drag(true, -5.0, -5.0)
+        tabs.assertScroll(-42.0, -30.0)
+    }
+
+    @Test
+    fun `a drag continues on the tab the server selects and ends with the release`() {
+        val tabs = scrollable()
+        tabs.drag(true, -5.0, -5.0)
+        advancements.selectFromServer(id("b"))
+        tabs.drag(true, -5.0, -5.0)
+        tabs.assertScroll(-42.0, -30.0)
+        tabs.release()
+        assertNull(tabs.cursor())
+        advancements.selectFromServer(id("a"))
+        tabs.drag(true, -5.0, -5.0)
+        tabs.assertScroll(-37.0, -25.0)
+    }
+
+    @Test
     fun `rebuilds keep the view of the previous tab`() {
         update(entry("r"), entry("c", "r", x = 10.0f, y = 5.0f))
         val previous = AdvancementTab.build(advancements.tree, emptyList())

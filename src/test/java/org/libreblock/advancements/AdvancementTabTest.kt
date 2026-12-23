@@ -78,35 +78,11 @@ class AdvancementTabTest {
     }
 
     @Test
-    fun `first drag only starts scrolling`() {
-        val tab = tab(10.0f to 5.0f)
-        tab.scroll(-16.0, -24.0)
-        tab.assertScroll(-53.0, -49.0)
-        tab.drag(true, 100.0, 100.0)
-        tab.assertScroll(-53.0, -49.0)
-        assertEquals(AdvancementTab.Cursor.RESIZE_ALL, tab.cursor())
-        tab.drag(true, 100.0, 100.0)
-        tab.assertScroll(0.0, 0.0)
-        tab.drag(false, -10.0, -10.0)
-        assertNull(tab.cursor())
-        tab.drag(true, -10.0, -10.0)
-        tab.assertScroll(0.0, 0.0)
-        tab.release()
-        tab.drag(true, -10.0, -10.0)
-        tab.assertScroll(0.0, 0.0)
-    }
-
-    @Test
     fun `cursor follows the scrollable axes`() {
-        val horizontal = tab(10.0f to 0.0f)
-        horizontal.drag(true, 0.0, 0.0)
-        assertEquals(AdvancementTab.Cursor.RESIZE_HORIZONTAL, horizontal.cursor())
-        val vertical = tab(0.0f to 5.0f)
-        vertical.drag(true, 0.0, 0.0)
-        assertEquals(AdvancementTab.Cursor.RESIZE_VERTICAL, vertical.cursor())
-        val none = tab()
-        none.drag(true, 0.0, 0.0)
-        assertNull(none.cursor())
+        assertEquals(AdvancementTab.Cursor.RESIZE_HORIZONTAL, tab(10.0f to 0.0f).cursor)
+        assertEquals(AdvancementTab.Cursor.RESIZE_VERTICAL, tab(0.0f to 5.0f).cursor)
+        assertEquals(AdvancementTab.Cursor.RESIZE_ALL, tab(10.0f to 5.0f).cursor)
+        assertNull(tab().cursor)
     }
 
     @Test
@@ -152,6 +128,7 @@ class AdvancementTabTest {
         val root = node("r", null, 0.0f, 0.0f)
         val tab = AdvancementTab(0, root)
         val widget = tab.add(node("h", root, 1.0f, 0.0f, hidden = true))!!
+        tab.link()
         assertFalse(widget.visible(null))
         assertFalse(widget.visible(AdvancementProgress.reconcile(listOf(listOf("x")), emptyMap())))
         assertTrue(widget.visible(AdvancementProgress.reconcile(listOf(listOf("x")), mapOf("x" to 1L))))
