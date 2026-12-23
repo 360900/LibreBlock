@@ -20,6 +20,11 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.net.http.HttpTimeoutException
+import java.time.Duration
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 object HTTP2 {
 
@@ -77,8 +82,23 @@ object HTTP2 {
         )
     }
 
-    fun <Response> String.get(bodyBuilder: (String) -> Response, headers: Map<String, Any> = emptyMap()): HTTPResponse<Response> {
-        val client = HttpClient.newHttpClient()
+    /** Sends like [HttpClient.send], but [timeout] covers the body too; the timeout of a request may end at the headers. */
+    private fun HttpClient.send(request: HttpRequest, timeout: Duration): HttpResponse<String> {
+        val response = sendAsync(request, HttpResponse.BodyHandlers.ofString())
+        try {
+            return response.get(timeout.toMillis(), TimeUnit.MILLISECONDS)
+        } catch (error: TimeoutException) {
+            throw HttpTimeoutException("No complete reply in time")
+        } catch (error: ExecutionException) {
+            throw error.cause ?: error
+        } finally {
+            response.cancel(true) // no effect once completed
+        }
+    }
+
+    /** Without [timeout] it waits as long as the server takes; [timeout] is for everything, [connectTimeout] for connecting only. */
+    fun <Response> String.get(bodyBuilder: (String) -> Response, headers: Map<String, Any> = emptyMap(), connectTimeout: Duration? = null, timeout: Duration? = null): HTTPResponse<Response> {
+        val client = HttpClient.newBuilder().apply { connectTimeout?.let { connectTimeout(it) } }.build()
         var request = HttpRequest.newBuilder()
             .uri(URI.create(this))
             .GET()
@@ -86,17 +106,19 @@ object HTTP2 {
             request = request.headers(*headers.headers())
         }
 
-        val response = client.send(request.build(), HttpResponse.BodyHandlers.ofString())
+        val response = if (timeout == null) client.send(request.build(), HttpResponse.BodyHandlers.ofString()) else client.send(request.build(), timeout)
         return HTTPResponse(response.statusCode(), response.headers(), bodyBuilder(response.body()))
     }
 
-    fun String.getJson(headers: Map<String, Any> = emptyMap()): HTTPResponse<Map<String, Any>?> {
+    fun String.getJson(headers: Map<String, Any> = emptyMap(), connectTimeout: Duration? = null, timeout: Duration? = null): HTTPResponse<Map<String, Any>?> {
         return this.get(
             bodyBuilder = { it.json() },
             headers = headers.extend(
                 "Content-Type" to "application/json",
                 "Accept" to "application/json",
-            )
+            ),
+            connectTimeout = connectTimeout,
+            timeout = timeout,
         )
     }
 }

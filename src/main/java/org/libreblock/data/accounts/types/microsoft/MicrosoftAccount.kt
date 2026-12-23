@@ -181,6 +181,8 @@ class MicrosoftAccount(
 
     override fun fetchProperties() = AccountUtil.fetchProperties(minecraft)
 
+    override fun fetchBlockList() = AccountUtil.fetchBlockList(minecraft)
+
     override fun fetchProfileActions() = AccountUtil.fetchProfileActions(uuid)
 
     override fun toString(): String {

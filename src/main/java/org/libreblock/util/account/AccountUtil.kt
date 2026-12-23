@@ -13,6 +13,7 @@
 
 package org.libreblock.util.account
 
+import de.bixilon.kutil.uuid.UUIDUtil.toUUID
 import de.bixilon.kutil.uuid.UUIDUtil.trim
 import org.libreblock.data.accounts.AccountProperties
 import org.libreblock.util.account.microsoft.minecraft.MinecraftAPIException
@@ -27,6 +28,7 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.io.IOException
+import java.time.Duration
 import java.util.*
 
 object AccountUtil {
@@ -34,9 +36,13 @@ object AccountUtil {
     private const val MOJANG_URL_JOIN = "https://sessionserver.mojang.com/session/minecraft/join"
     private const val CERTIFICATE_URL = "https://api.minecraftservices.com/player/certificates"
     private const val ATTRIBUTES_URL = "https://api.minecraftservices.com/player/attributes"
+    private const val SERVICES_URL = "https://api.minecraftservices.com"
+    private const val BLOCK_LIST_PATH = "/privacy/blocklist"
     private const val SESSION_PROFILE_URL = "https://sessionserver.mojang.com/session/minecraft/profile/"
     private const val SERVERS_UNAVAILABLE = "disconnect.loginFailedInfo.serversUnavailable"
     const val INVALID_SESSION = "disconnect.loginFailedInfo.invalidSession"
+    private val CONNECT_TIMEOUT = Duration.ofSeconds(10)
+    private val REPLY_TIMEOUT = Duration.ofSeconds(30)
 
     fun fetchMinecraftProfile(token: MinecraftTokens): MinecraftProfile {
         val response = GET_PROFILE_URL.getJson(mapOf(
@@ -112,6 +118,25 @@ object AccountUtil {
         ))
         if (response.statusCode != 200) throw MinecraftAPIException(response)
         return AccountProperties.of(response.body ?: emptyMap())
+    }
+
+    /** The players the account blocked. An entry that is no uuid is skipped; [timeout] is for the whole request. */
+    fun fetchBlockList(token: MinecraftTokens, services: String = SERVICES_URL, timeout: Duration = REPLY_TIMEOUT): Set<UUID> {
+        val response = (services + BLOCK_LIST_PATH).getJson(mapOf(
+            "Authorization" to "Bearer ${token.accessToken}",
+        ), connectTimeout = CONNECT_TIMEOUT, timeout = timeout)
+        if (response.statusCode == 204) return emptySet()
+        if (response.statusCode != 200) throw MinecraftAPIException(response)
+        val body = response.body ?: throw IOException("Empty block list reply")
+        val profiles = body["blockedProfiles"] ?: return emptySet()
+        if (profiles !is Collection<*>) throw IOException("Unreadable block list reply")
+        return profiles.mapNotNullTo(HashSet()) {
+            try {
+                (it as? String)?.toUUID()
+            } catch (_: Exception) {
+                null
+            }
+        }
     }
 
     /** The actions of the account profile reply; an empty reply lists none (other/gaps-5 statement 37). */

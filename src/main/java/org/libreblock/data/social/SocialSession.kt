@@ -13,13 +13,25 @@
 
 package org.libreblock.data.social
 
+import org.libreblock.data.accounts.Account
+import org.libreblock.singleplayer.SingleplayerManager
 import java.util.*
 
 /** Players discovered during one session for the social interactions list (ui/social-accessibility 1.3). */
 class SocialSession(
     val manager: SocialManager = SocialManager.CLIENT,
     private val online: () -> Boolean = { false },
+    private val hosted: () -> SingleplayerManager? = { null },
 ) {
+    /** The block list was asked for since online mode started; a hosted world keeps this over the relaunches of publishing. */
+    @Volatile
+    private var asked = false
+        get() = hosted()?.blockListAsked ?: field
+        set(value) {
+            val hosted = hosted()
+            if (hosted != null) hosted.blockListAsked = value else field = value
+        }
+
     /** Remote player entities added to the world during the session. */
     val seen: MutableMap<UUID, String> = Collections.synchronizedMap(LinkedHashMap())
 
@@ -37,6 +49,13 @@ class SocialSession(
     fun signedMessage(uuid: UUID, name: String) = synchronized(senders) {
         senders.addFirst(Pair(uuid, name))
         while (senders.size > MAX_MESSAGES) senders.removeLast()
+    }
+
+    /** Asks for the block list of [account], once per online mode unless [again]; only called while chat is signed. */
+    fun requestBlocked(account: Account, again: Boolean = false) {
+        if (!online() || (asked && !again)) return
+        asked = true
+        manager.refresh(account)
     }
 
     /** The account block list, read only in online mode. */

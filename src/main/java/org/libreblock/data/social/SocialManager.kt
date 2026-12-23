@@ -14,7 +14,11 @@
 package org.libreblock.data.social
 
 import de.bixilon.kutil.collections.CollectionUtil.synchronizedSetOf
+import org.libreblock.client.ClientOptions
 import org.libreblock.data.accounts.Account
+import org.libreblock.data.accounts.AccountCapabilities
+import org.libreblock.util.account.microsoft.minecraft.MinecraftAPIException
+import org.libreblock.util.http.exceptions.HTTPException
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -27,26 +31,61 @@ import java.util.concurrent.ForkJoinPool
 class SocialManager(private val executor: Executor = ForkJoinPool.commonPool()) {
     val muted: MutableSet<UUID> = synchronizedSetOf()
 
-    /** The account block list as last fetched; only read in online mode. */
+    /** The block list of the account in use as last fetched; only read in online mode. */
     @Volatile
     var accountBlocked: Set<UUID> = emptySet()
 
-    /** Requests the block list of an account. Unset: LibreBlock has no request for it yet, so nobody is blocked. */
+    /**
+     * Requests the block list of an account; it has to time out, later requests wait behind it.
+     * Set at program start only; unset, as in tests, nothing is asked and nobody is blocked.
+     */
     @Volatile
     var fetch: ((Account) -> Set<UUID>)? = null
     private var latest: CompletableFuture<Unit> = CompletableFuture.completedFuture(Unit)
+    private var owner: UUID? = null
 
-    /** Fetches in the background, one request at a time; nothing waits for it, and a failure keeps the old list. */
+    /** Counts account switches: a reply from before the last one is thrown away. */
+    private var generation = 0
+
+    /** Makes [account] the one in use; the list of another account is dropped at once. */
+    @Synchronized
+    fun use(account: Account?) {
+        if (account?.uuid == owner) return
+        owner = account?.uuid
+        generation++
+        accountBlocked = emptySet()
+    }
+
+    @Synchronized
+    private fun current(generation: Int) = generation == this.generation
+
+    @Synchronized
+    private fun apply(generation: Int, blocked: Set<UUID>) {
+        if (generation == this.generation) accountBlocked = blocked
+    }
+
+    /** Fetches in the background, one request at a time; nothing waits for it, and a failure keeps the old list. Never asks for an offline account. */
     @Synchronized
     fun refresh(account: Account) {
+        use(account)
         val fetch = fetch ?: return
+        if (ClientOptions.offlineDeveloperMode || AccountCapabilities.ENCRYPTION !in account.capabilities) return
+        val generation = generation
         latest = latest.thenApplyAsync({
+            if (!current(generation)) return@thenApplyAsync
             try {
-                accountBlocked = fetch(account)
-            } catch (error: Exception) {
-                Log.log(LogMessageType.AUTHENTICATION, LogLevels.WARN) { "Failed to fetch the account block list: $error" }
+                apply(generation, fetch(account))
+            } catch (error: Throwable) {
+                Log.log(LogMessageType.AUTHENTICATION, LogLevels.WARN) { "Could not fetch the account's block list (${reason(error)})" }
             }
         }, executor)
+    }
+
+    /** Only the status or the kind of error: messages may quote the reply, a header or an id. */
+    private fun reason(error: Throwable) = when (error) {
+        is MinecraftAPIException -> "status ${error.errorCode}"
+        is HTTPException -> "status ${error.statusCode}"
+        else -> error::class.java.simpleName
     }
 
     fun isMuted(uuid: UUID) = uuid in muted

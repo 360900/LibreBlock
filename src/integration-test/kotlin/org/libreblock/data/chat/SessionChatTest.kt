@@ -14,6 +14,7 @@
 
 package org.libreblock.data.chat
 
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
 import org.libreblock.data.chat.message.ChatErrorMessage
 import org.libreblock.data.chat.message.ChatMessage
@@ -28,6 +29,8 @@ import org.libreblock.data.registries.chat.ChatParameter
 import org.libreblock.data.registries.chat.TypeProperties
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.social.SocialManager
+import org.libreblock.data.social.SocialSession
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.narrator.Narrator
@@ -139,6 +142,21 @@ class SessionChatTest {
         assertEquals((shown.last() as SignedChatMessage).trust, ChatTrust.SECURE)
         player(steve, "hi")
         assertEquals((shown.last() as SignedChatMessage).trust, ChatTrust.NOT_SECURE)
+    }
+
+    fun `a player on the fetched block list is neither shown nor narrated`() = setup {
+        val manager = SocialManager(Runnable::run)
+        manager.fetch = { setOf(steve, session.player.uuid) }
+        session::social.forceSet(SocialSession(manager, { true }))
+        player(steve, "hi")
+        assertEquals(shown.size, 1)
+        manager.refresh(session.account)
+        player(steve, "hi")
+        assertEquals(shown.size, 1)
+        assertEquals(spoken, listOf("Steve says hi"))
+        player(alex, "hi")
+        assertEquals(shown.size, 2)
+        assertFalse(session.chat.blocked(session.player.uuid))
     }
 
     fun `unknown sender becomes a chat validation error`() = setup {

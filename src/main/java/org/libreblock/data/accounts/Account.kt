@@ -83,6 +83,9 @@ abstract class Account(
     /** The account property set; an account without account services has the offline one (other/gaps-5 statement 35). */
     open fun fetchProperties(): AccountProperties = AccountProperties.OFFLINE
 
+    /** The players the account blocked, none without account services. */
+    open fun fetchBlockList(): Set<UUID> = emptySet()
+
     /** The actions the account profile reply lists, none without account services (other/gaps-5 statement 37). */
     open fun fetchProfileActions(): Set<String> = emptySet()
 }

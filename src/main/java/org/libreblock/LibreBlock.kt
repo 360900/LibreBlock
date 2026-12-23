@@ -43,7 +43,9 @@ import org.libreblock.client.crash.NativeLibraries
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.profile.profiles.eros.ErosProfileManager
 import org.libreblock.config.profile.profiles.other.OtherProfileManager
+import org.libreblock.data.accounts.Account
 import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.social.SocialManager
 import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.eros.crash.CrashReportState
@@ -93,6 +95,7 @@ object LibreBlock {
         GameOptionsManager.enabled = true
         ShutdownWatchdog.enabled = true
         ClientCrashes.enabled = true
+        SocialManager.CLIENT.fetch = Account::fetchBlockList
         ClientCrashes.prepare()
         NativeLibraries.load(!RenderingOptions.disabled, MemoryOptions.native)
         // after the native libraries: the system information it loads needs JNA

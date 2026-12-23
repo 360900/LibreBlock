@@ -103,7 +103,7 @@ object HostedWorld {
         session.social.restart()
         if (!scope.wasPublished) {
             SingleplayerSessions.manager(session)?.socialOnline = true
-            if (session.secureChat.signing) session.social.manager.refresh(session.account)
+            if (session.secureChat.signing) session.social.requestBlocked(session.account, again = true)
         }
         return session.player.keyManagement.startPending()
     }

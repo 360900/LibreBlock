@@ -15,13 +15,19 @@ package org.libreblock.data.social
 
 import org.junit.jupiter.api.Test
 import org.libreblock.data.accounts.Account
+import org.libreblock.data.accounts.types.microsoft.MicrosoftAccount
+import org.libreblock.data.accounts.types.microsoft.MicrosoftTokens
 import org.libreblock.data.accounts.types.offline.OfflineAccount
+import org.libreblock.data.entities.entities.player.properties.PlayerProperties
+import org.libreblock.util.account.minecraft.MinecraftTokens
 import java.util.*
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Instant
 
 class SocialManagerTest {
-    private val account: Account = OfflineAccount("Tester", null)
+    private val account: Account = account(1L)
+    private val other: Account = account(2L)
     private val tasks = ArrayDeque<Runnable>()
     private val manager = SocialManager(tasks::add)
     private val alice = UUID(0L, 1L)
@@ -44,7 +50,9 @@ class SocialManagerTest {
 
     @Test
     fun `a failed refresh keeps the list and later ones still run`() {
-        manager.accountBlocked = setOf(alice)
+        manager.fetch = { setOf(alice) }
+        manager.refresh(account)
+        tasks.poll().run()
         manager.fetch = { throw IllegalStateException("offline") }
         manager.refresh(account)
         tasks.poll().run()
@@ -60,4 +68,51 @@ class SocialManagerTest {
         manager.refresh(account)
         assertTrue(tasks.isEmpty())
     }
+
+    @Test
+    fun `an account switch drops the list at once, the same account keeps it`() {
+        manager.fetch = { setOf(alice) }
+        manager.refresh(account)
+        tasks.poll().run()
+        manager.use(account(1L))
+        assertEquals(setOf(alice), manager.accountBlocked)
+        manager.use(other)
+        assertTrue(manager.accountBlocked.isEmpty())
+    }
+
+    @Test
+    fun `a late reply for the old account is thrown away`() {
+        manager.fetch = {
+            if (it === account) manager.use(other) // switched while the request runs
+            setOf(if (it === account) alice else bob)
+        }
+        manager.refresh(account)
+        tasks.poll().run()
+        assertTrue(manager.accountBlocked.isEmpty())
+        manager.refresh(other)
+        tasks.poll().run()
+        assertEquals(setOf(bob), manager.accountBlocked)
+    }
+
+    @Test
+    fun `a request still waiting at an account switch is not sent`() {
+        val asked = ArrayList<Account>()
+        manager.fetch = { asked += it; emptySet() }
+        manager.refresh(account)
+        manager.refresh(other)
+        while (tasks.isNotEmpty()) tasks.poll().run()
+        assertEquals(listOf(other), asked)
+    }
+
+    @Test
+    fun `an offline account never asks and has no list`() {
+        manager.fetch = { setOf(alice) }
+        manager.refresh(account)
+        tasks.poll().run()
+        manager.refresh(OfflineAccount("Tester", null))
+        assertTrue(tasks.isEmpty())
+        assertTrue(manager.accountBlocked.isEmpty())
+    }
+
+    private fun account(id: Long) = Instant.fromEpochSeconds(1_000_000).let { MicrosoftAccount(UUID(1L, id), null, "Tester", MicrosoftTokens("msa", "refresh", it), MinecraftTokens("fake", it), PlayerProperties()) }
 }
