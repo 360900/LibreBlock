@@ -160,7 +160,7 @@ abstract class EntityRenderer<E : Entity>(
     open fun update(time: ValueTimeMark, delta: Duration) {
         updateRenderInfo()
         updateMatrix(delta)
-        light = if (portrait != null) LightLevel.MAX else lightOverride ?: getCurrentLight()
+        light = if (portrait != null) LightLevel.MAX else display?.light ?: lightOverride ?: getCurrentLight()
         submitModels()
         if (portrait == null) features.update(delta)
     }

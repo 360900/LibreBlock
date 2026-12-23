@@ -19,6 +19,7 @@ import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.entities.block.banner.BannerBlockEntity
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacing
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBColor
@@ -32,7 +33,9 @@ import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.chunk.entities.model.CodeModelRenderer
 import org.libreblock.gui.rendering.chunk.entities.model.updateModel
+import org.libreblock.gui.rendering.entities.renderer.living.humanoid.WornHead
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 
 class BannerBlockEntityRenderer(
     override val entity: BannerBlockEntity,
@@ -65,7 +68,14 @@ class BannerBlockEntityRenderer(
         val baseColor = BlockEntityRenderLogic.bannerColor(entity.state.block.identifier.path) ?: DyeColors.WHITE
         draw(baseLayer, matrix, poses, BlockEntityRenderLogic.rgb(BlockEntityRenderLogic.dyeTint(baseColor)), pattern = true)
         for (layer in layers()) {
-            draw(layer.pass, matrix, poses, layer.tint, pattern = true)
+            val texture = if (layer.pass == null) {
+                val textures = context.textures.static
+                val atlas = TextureAtlasType.BANNER_PATTERNS
+                val base = textures.spriteOrMissing(atlas, BANNER_PATTERN_BASE) ?: continue
+                val sprite = textures.spriteOrMissing(atlas, layer.sprite) ?: continue
+                WornHead.skinOverride(sprite, base)
+            } else null
+            draw(layer.pass ?: baseLayer, matrix, poses, layer.tint, pattern = true, texture = texture)
         }
     }
 
@@ -74,9 +84,9 @@ class BannerBlockEntityRenderer(
         val patterns = entity.patterns.take(16)
         if (patterns == this.patterns) return layers
         this.patterns = patterns
-        layers = patterns.mapNotNull { layer ->
-            val pass = passOrNull(BlockEntityModelRegistry.bannerFlag(wall, layer.pattern), flagDefinition) ?: return@mapNotNull null
-            TintedPass(pass, BlockEntityRenderLogic.rgb(BlockEntityRenderLogic.dyeTint(layer.color)))
+        layers = patterns.map { layer ->
+            val pass = passOrNull(BlockEntityModelRegistry.bannerFlag(wall, layer.pattern), flagDefinition)
+            TintedPass(pass, BlockEntityRenderLogic.bannerPatternSprite(layer.pattern), BlockEntityRenderLogic.rgb(BlockEntityRenderLogic.dyeTint(layer.color)))
         }
         return layers
     }
@@ -105,10 +115,10 @@ class BannerBlockEntityRenderer(
         return mapOf("flag" to CodeModelRenderer.PartPose(rotation = Vec3f(BlockEntityRenderLogic.bannerFlagXRotation(phase), 0.0f, 0.0f)))
     }
 
-    private fun draw(pass: Pass, matrix: MMat4f, poses: Map<String, CodeModelRenderer.PartPose>, tint: RGBColor, pattern: Boolean = false) {
+    private fun draw(pass: Pass, matrix: MMat4f, poses: Map<String, CodeModelRenderer.PartPose>, tint: RGBColor, pattern: Boolean = false, texture: SkeletalInstance.TextureOverride? = null) {
         pass.instance.matrix.set(matrix.unsafe)
         pass.instance.updateModel(pass.definition, poses)
-        pass.instance.draw(light, tint, perFace = false, pattern = pattern, solid = !pattern)
+        pass.instance.draw(light, tint, texture = texture, perFace = false, pattern = pattern, solid = !pattern)
     }
 
     private fun pass(name: ResourceLocation, definition: BlockEntityModel): Pass =
@@ -120,5 +130,7 @@ class BannerBlockEntityRenderer(
     }
 
     private data class Pass(val instance: SkeletalInstance, val definition: BlockEntityModel)
-    private data class TintedPass(val pass: Pass, val tint: RGBColor)
+    private data class TintedPass(val pass: Pass?, val sprite: ResourceLocation, val tint: RGBColor)
 }
+
+private val BANNER_PATTERN_BASE = minecraft("entity/banner/base")

@@ -25,7 +25,7 @@ class EntityDisplay {
     @Volatile
     var transform = Mat4f()
 
-    /** The block entity's own light, used instead of the entity light by the flame (rendering/entity-flames 16.3.4). */
+    /** The block entity's light for the display. */
     @Volatile
     var light: LightLevel? = null
 

@@ -20,6 +20,7 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
+import org.libreblock.gui.rendering.chunk.entities.model.BlockStateForms
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.renderer.EntityDisplay
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
@@ -59,7 +60,7 @@ class SpawnerDisplayRenderer(override val entity: BlockEntity, private val conte
             }
         }
         val renderer = renderer ?: return
-        display.light = entities.session.world.getLight(entity.position)
+        display.light = BlockStateForms.light(entity.session.world.getLight(entity.position), entity.state)
         val rotation = BlockEntityRenderLogic.spawnerSpin(previous, spin, BlockEntityRenderSystem.of(context).partial)
         display.draw(BlockEntityRenderLogic.spawnerTransform(rotation, mob.dimensions.x, mob.dimensions.y))
         // The block passed its own gate, so a zero-sized marker draws here too.

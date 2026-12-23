@@ -31,9 +31,13 @@ import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalTransform
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 import org.libreblock.gui.rendering.system.base.settings.DefaultSettings
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
+import org.libreblock.gui.rendering.system.base.texture.texture.TextureRenderData
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
+import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureRenderData
+import org.libreblock.gui.rendering.textures.atlas.MissingTexture
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.integrated.PositionOnlyMeshStruct
 import org.testng.Assert.assertEquals
@@ -114,5 +118,34 @@ class BannerLightingTest {
         system.onDraw = { settings += system.settings }
         renderer.draw()
         assertEquals(settings.map { it.faceCulling }, listOf(true, true, true, true))
+    }
+
+    fun `placed banner draws its missing pattern in order and dyed red`() {
+        context::thread.forceSet(Thread.currentThread())
+        val baked = SkeletalLoader::class.java.getDeclaredField("baked").apply { isAccessible = true }.get(context.models.skeletal) as MutableMap<ResourceLocation, BakedSkeletalModel>
+        for (name in listOf(BlockEntityModelRegistry.bannerBody(false), BlockEntityModelRegistry.bannerFlagBase(false), BlockEntityModelRegistry.bannerFlag(false, "base"))) baked[name] = model()
+        val textures = context.textures.static
+        val atlas = TextureAtlasType.BANNER_PATTERNS
+        textures.sprite(atlas, minecraft("entity/banner/base")).apply { load(context); renderData = DummyTextureRenderData }
+        val missing = textures.sprite(atlas, MissingTexture.ID).apply {
+            load(context)
+            renderData = object : TextureRenderData by DummyTextureRenderData {
+                override val shaderTextureId = 7
+            }
+        }
+        val banner = BannerBlockEntity(session, BlockPosition(0, 0, 25), session.registries.block[minecraft("white_banner")]!!.states.default)
+        val renderer = BannerBlockEntityRenderer(banner, context)
+        for (field in listOf("body", "flag", "baseLayer")) renderer.load(field)
+        banner.patterns += BannerBlockEntity.Layer("pack:absent", DyeColors.RED)
+        val shader = context.skeletal.lightmapShader
+        val passes = ArrayList<Pair<Int, Int>>()
+        val system = context.system as DummyRenderSystem
+        system.onDraw = { if (system.settings.blending) passes += (shader.tint.rgb to shader.texture) }
+        try {
+            renderer.draw()
+            assertEquals(passes, listOf((-393218 and 0xFFFFFF) to -1, (-5231066 and 0xFFFFFF) to missing.shaderId))
+        } finally {
+            system.onDraw = null
+        }
     }
 }

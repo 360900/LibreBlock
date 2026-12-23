@@ -20,8 +20,10 @@ import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.camera.fog.FogManager
 import org.libreblock.gui.rendering.entities.feature.item.ItemShader.Companion.lights
 import org.libreblock.gui.rendering.glint.GlintShader
+import org.libreblock.gui.rendering.light.LightmapBuffer
 import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.shader.types.FogShader
+import org.libreblock.gui.rendering.shader.types.LightShader
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.shader.types.TintedShader
 import org.libreblock.gui.rendering.shader.types.ViewProjectionShader
@@ -40,4 +42,13 @@ open class BlockShader(
     var colorModulator by uniform("uColorModulator", Vec4f(1.0f, 1.0f, 1.0f, 1.0f))
     var cutout by uniform("uAlphaCutout", 0.0f)
     var lights by lights()
+}
+
+class MovingBlockShader(native: NativeShader) : BlockShader(native), LightShader {
+    init {
+        native.defines["MOVING_BLOCK"] = ""
+        native.optionalUniforms = true
+    }
+
+    override val lightmap: LightmapBuffer by lightmap()
 }

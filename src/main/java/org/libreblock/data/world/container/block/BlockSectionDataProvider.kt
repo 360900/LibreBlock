@@ -33,6 +33,10 @@ class BlockSectionDataProvider(
     val fullOpaque = ArrayBitSet(ChunkSize.BLOCKS_PER_SECTION)
     private var emptyOverride = false
     private var invalid: BitSet? = null
+    /** Version of the block states visible to readers. */
+    @Volatile
+    internal var revision = 0
+        private set
     var fluidCount = 0
         private set
     var entityCount = 0
@@ -59,6 +63,7 @@ class BlockSectionDataProvider(
         if (emptyOverride) recalculateFlags()
         fluidCount = fluid
         this.invalid = invalid
+        revision++
     }
 
     override val keepsContent get() = true
@@ -124,6 +129,7 @@ class BlockSectionDataProvider(
             super.recalculate()
         }
         recalculateFlags()
+        revision++
     }
 
     private fun updateFluidCounter(previous: BlockState?, now: BlockState?) {
@@ -186,6 +192,7 @@ class BlockSectionDataProvider(
                 setCount(hiddenCount)
             }
             fluidCount = fluid + (if (value.isFluid()) 1 else 0) - (if (previous.isFluid()) 1 else 0)
+            if (previous !== value) revision++
             return previous
         }
         val nonAir = count
@@ -203,6 +210,7 @@ class BlockSectionDataProvider(
             recalculate()
             fluidCount = fluid
         }
+        if (previous !== value) revision++
         return previous
     }
 

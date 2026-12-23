@@ -18,7 +18,6 @@ import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.PistonTypes
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.isAir
-import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
@@ -43,20 +42,19 @@ class MovingPistonRenderer(entity: PistonBlockEntity, context: RenderContext) : 
         }
         val matrix = cameraMatrix()
         matrix.translateAssign(BlockEntityRenderLogic.pistonOffset(motion.facing, progress, motion.extending))
-        blockMesh("moved", drawn, source)?.let { draw(it, matrix.unsafe, source, drawn) }
+        val biome = entity.session.world.biomes.lookup(source)
+        blockMesh("moved", drawn, source, biome)?.let { draw(system, it, matrix.unsafe, drawn) }
 
         if (!plan.base) return
         val base = moved.withProperties(BlockProperties.PISTON_EXTENDED to true)
         val lookup = source + movement
-        blockMesh("base", base, lookup, source)?.let { draw(it, cameraMatrix().unsafe, lookup, base) }
+        blockMesh("base", base, lookup, biome)?.let { draw(system, it, cameraMatrix().unsafe, base) }
     }
 
-    private fun draw(mesh: Mesh, matrix: Mat4f, lookup: BlockPosition, state: BlockState) {
+    private fun draw(system: BlockEntityRenderSystem, mesh: Mesh, matrix: Mat4f, state: BlockState) {
         val model = state.block.model ?: state.model
-        val settings = BlockEntityRenderLogic.pistonSettings(model)
-        val light = BlockEntityRenderLogic.pistonLight(lookup, system::light)
-        val draw = { drawBlock(mesh, matrix, light, settings, BlockEntityRenderLogic.pistonCutout(model)) }
-        if (settings.blending) system.movingBlocks += draw else draw()
+        val draw = { system.drawMovingBlock(mesh, matrix, model) }
+        if (model?.translucent == true) system.movingBlocks += draw else draw()
     }
 
     private fun head(moved: BlockState, short: Boolean): BlockState? {

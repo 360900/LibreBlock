@@ -35,6 +35,7 @@ import org.libreblock.gui.rendering.entities.feature.OutlinedMeshFeature
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.entities.feature.block.OutlineBlockShader
 import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
+import org.libreblock.gui.rendering.entities.model.code.EntityLight
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.glint.GlintVertexConsumer.Companion.glint
@@ -72,15 +73,11 @@ class ItemFrameRenderer<E : ItemFrame>(
         val pos = entity.renderInfo.position
         matrix.apply {
             clearAssign()
-            place(this, Vec3f((pos.x - offset.x).toFloat(), (pos.y - offset.y).toFloat(), (pos.z - offset.z).toFloat()), entity.facing)
+            place(this, Vec3f((pos.x - offset.x).toFloat(), (pos.y - offset.y).toFloat(), (pos.z - offset.z).toFloat()), entity.facing, display?.transform)
         }
     }
 
-    fun packedEntityLight(): Int {
-        val posInfo = entity.physics.positionInfo
-        val light = posInfo.chunk?.light?.get(posInfo.position.inChunkPosition) ?: LightLevel.MAX
-        return MapGeometry.packLight(blockLight(light.block, isGlow), light.sky)
-    }
+    fun packedEntityLight() = EntityLight.pack(light)
 
     private class ItemFrameFeature(
         private val frameRenderer: ItemFrameRenderer<*>,
@@ -333,10 +330,11 @@ class ItemFrameRenderer<E : ItemFrame>(
         fun renderOffset(facing: Directions) = Vec3f(facing.vector.x * 0.3f, -0.25f, facing.vector.z * 0.3f)
 
         /** The render [position] moved by the [renderOffset], the offset subtracted again by the frame renderer, then [applyFramePlacement]. */
-        fun place(matrix: MMat4f, position: Vec3f, facing: Directions) {
+        fun place(matrix: MMat4f, position: Vec3f, facing: Directions, display: Mat4f? = null) {
             val render = renderOffset(facing)
             matrix.translateAssign(position.x + render.x, position.y + render.y, position.z + render.z)
             matrix.translateAssign(-render.x, -render.y, -render.z)
+            if (display != null) matrix *= display
             applyFramePlacement(matrix, facing)
         }
 
@@ -347,9 +345,6 @@ class ItemFrameRenderer<E : ItemFrame>(
             if (xRot != 0.0f) matrix.rotateXAssign(xRot.rad)
             if (yRot != 0.0f) matrix.rotateYAssign(yRot.rad)
         }
-
-        /** A glow item frame raises its block light to at least 5; the sky light is unchanged. */
-        fun blockLight(block: Int, glow: Boolean) = if (glow) maxOf(block, 5) else block
 
         /** The fixed display context transform of the framed item's model, then −0.5 on each axis to centre the model. */
         fun itemPlacement(display: ModelDisplay?) = MeshBlockEntityRenderer.itemPlacement(display?.let { Triple(it.translation, it.rotation, it.scale) })

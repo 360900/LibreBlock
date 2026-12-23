@@ -927,6 +927,17 @@ class EntityTeamNamesTest {
         cave.lines("[C]", null)
     }
 
+    fun `both spawners supply the model light even for bright or burning mobs`() = with(Scene()) {
+        for (trial in listOf(false, true)) {
+            val blaze = display("blaze", emptyMap(), trial)
+            val zombie = display("zombie", mapOf("Fire" to 100.toShort()), trial)
+            for (mob in listOf(blaze, zombie)) {
+                mob.update(markNow())
+                assertEquals(mob.light, LightLevel(1, 7), "${mob.entity.type.identifier}, trial=$trial")
+            }
+        }
+    }
+
     fun `trial spawner keeps existing membership for unknown or absent teams and measures to Pos`() = with(Scene()) {
         for (data in listOf(spider - "Team", spider + ("Team" to "r"))) {
             board.join(red, shared.toString())

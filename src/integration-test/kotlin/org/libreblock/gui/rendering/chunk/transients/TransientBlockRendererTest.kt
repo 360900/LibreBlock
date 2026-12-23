@@ -16,43 +16,50 @@ package org.libreblock.gui.rendering.chunk.transients
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.config.profile.profiles.rendering.RenderingProfile
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.registries.blocks.TestBlocks
 import org.libreblock.data.registries.blocks.base.BlockBase
 import org.libreblock.data.registries.blocks.state.BlockState
-import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.dimension.CardinalLight
 import org.libreblock.data.registries.dimension.DimensionProperties
-import org.libreblock.data.registries.dimension.effects.minecraft.NetherEffects
+import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.formatting.color.RGBArray
+import org.libreblock.data.world.chunk.light.engine.LightLayer
+import org.libreblock.data.world.chunk.light.engine.LightStorage
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.breaking.BlockBreakRenderer
 import org.libreblock.gui.rendering.chunk.breaking.BreakAnimation
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
+import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.chunk.mesher.TerrainSeeds
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
-import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
-import org.libreblock.gui.rendering.light.CardinalLights
-import org.libreblock.gui.rendering.particle.ParticleRenderer
+import org.libreblock.gui.rendering.models.block.state.baked.BakedFace
+import org.libreblock.gui.rendering.models.block.state.baked.Shades.Companion.shade
 import org.libreblock.gui.rendering.models.block.state.render.BlockRender
 import org.libreblock.gui.rendering.models.block.state.render.WorldRenderProps
-import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
+import org.libreblock.gui.rendering.models.util.CuboidUtil
+import org.libreblock.gui.rendering.particle.ParticleRenderer
 import org.libreblock.gui.rendering.system.base.RenderSystem
-import org.libreblock.gui.rendering.system.base.settings.DefaultSettings
 import org.libreblock.gui.rendering.system.base.layer.LayerTransparency
 import org.libreblock.gui.rendering.system.base.layer.TranslucentLayer
+import org.libreblock.gui.rendering.system.base.settings.DefaultSettings
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
+import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
+import org.libreblock.gui.rendering.system.dummy.texture.DummyTexture
 import org.libreblock.gui.rendering.tint.TintManager
+import org.libreblock.gui.rendering.util.mesh.uv.array.UnpackedUVArray
 import org.libreblock.util.MonotonicClock
 import org.testng.Assert.assertEquals
-import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.*
@@ -61,19 +68,25 @@ import java.util.*
 @Test(groups = ["block_entity_rendering"])
 class TransientBlockRendererTest {
 
-    /** Records each mesh build: the position seed's first draw and the neighbour lights passed. */
-    private class Model(override val translucent: Boolean) : BlockRender {
+    private class Model(override val translucent: Boolean, directions: List<Directions> = listOf(Directions.EAST)) : BlockRender {
         val builds = mutableListOf<Long>()
-        var light: ByteArray? = ByteArray(0)
-        var diffuse: Boolean? = null
-
-        override fun render(consumer: BlockVertexConsumer, state: BlockState, tints: RGBArray?, offset: Vec3f?, light: ByteArray?, random: Random?) {
-            builds += random!!.nextLong()
-            this.light = light
-            diffuse = (consumer as BlockMeshBuilder).diffuse
+        val lights = mutableListOf<Int>()
+        private val faces = directions.map { direction ->
+            BakedFace(
+                CuboidUtil.positions(direction, Vec3f.EMPTY, Vec3f(1.0f)), UnpackedUVArray(FloatArray(8)),
+                direction.shade, -1, direction, DummyTexture(), direction = direction,
+            )
         }
 
-        override fun render(props: WorldRenderProps, position: BlockPosition, state: BlockState, entity: BlockEntity?, tints: RGBArray?) = throw AssertionError()
+        override fun render(props: WorldRenderProps, position: BlockPosition, state: BlockState, entity: BlockEntity?, tints: RGBArray?): Boolean {
+            builds += props.random!!.nextLong()
+            for (face in faces) {
+                assertTrue(props.isVisible(state, face.direction.ordinal))
+                face.render(props.offset, props.mesh, tints, props.lighting, face.transparency, props.lightBuffer, props.brightnessBuffer)
+                lights += props.lightBuffer[0]
+            }
+            return true
+        }
         override fun render(consumer: BlockVertexConsumer, state: BlockState, tints: RGBArray?, offset: Vec3f?, light: ByteArray?) = throw AssertionError()
         override fun render(gui: GUIRenderer, offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?, size: Vec2f, stack: ItemStack, tints: RGBArray?) = throw AssertionError()
         override fun render(offset: Vec3f, consumer: BlockVertexConsumer, stack: ItemStack, tints: RGBArray?) = throw AssertionError()
@@ -95,6 +108,7 @@ class TransientBlockRendererTest {
 
     private fun setup(): Setup {
         val context = EntityRendererTestUtil.createContext()
+        context.profile = RenderingProfile().apply { light.ambientOcclusion = false }
         context::tints.forceSet(TintManager(context))
         context::thread.forceSet(Thread.currentThread())
         val dummy = context.system as DummyRenderSystem
@@ -123,6 +137,7 @@ class TransientBlockRendererTest {
             val state = state("transient_opaque", model)
             val a = BlockPosition(3, 64, 3)
             val b = BlockPosition(-40, 10, 900)
+            setup.context.requireSession().world.light.block.published[LightStorage.key(0, 4, 0)] = LightLayer(value = 3)
             val blocks = TransientBlocks.of(setup.context)
             blocks.add(a, state, 0L)
             blocks.add(b, state, 0L)
@@ -130,7 +145,7 @@ class TransientBlockRendererTest {
             setup.draw()
 
             assertEquals(model.builds, listOf(seed(state, a), seed(state, b)))
-            assertNull(model.light)
+            assertEquals(model.lights, listOf(48, 0))
             assertEquals(setup.draws, 2)
             assertEquals(setup.settings, listOf(DefaultSettings.OPAQUE, DefaultSettings.OPAQUE))
             assertEquals(setup.meshes(), 2)
@@ -199,18 +214,28 @@ class TransientBlockRendererTest {
         }
     }
 
-    fun `transient blocks are diffuse and use the dimension's cardinal lights`() {
+    fun `transient blocks bake the dimension's cardinal face brightness`() {
         val setup = setup()
         try {
-            val model = Model(translucent = false)
+            val model = Model(translucent = false, directions = listOf(Directions.UP, Directions.DOWN, Directions.EAST))
             val state = state("transient_lighting", model)
-            setup.context.requireSession().world.dimension = DimensionProperties(effects = NetherEffects)
+            val world = setup.context.requireSession().world
+            lateinit var buffer: DummyVertexBuffer
+            setup.dummy.onDraw = { buffer = it as DummyVertexBuffer }
             TransientBlocks.of(setup.context).add(BlockPosition(1, 2, 3), state, 0L)
             setup.renderer.prepareDrawAsync()
-            setup.draw()
-            assertEquals(model.diffuse, true)
-            assertEquals(BlockEntityRenderSystem.of(setup.context).block.lights, CardinalLights.NETHER)
+
+            for ((dimension, brightness) in listOf(
+                DimensionProperties() to listOf(255, 127, 153),
+                DimensionProperties(cardinalLight = CardinalLight.NETHER) to listOf(229, 229, 153),
+            )) {
+                world.dimension = dimension
+                setup.draw()
+                val baked = buffer.data.toList().chunked(buffer.struct.floats).map { it.last() }
+                assertEquals(baked, brightness.flatMap { value -> List(4) { value / 255.0f } }, dimension.cardinalLight.name)
+            }
         } finally {
+            setup.renderer.unload()
             BlockEntityRenderSystem.unload(setup.context)
         }
     }

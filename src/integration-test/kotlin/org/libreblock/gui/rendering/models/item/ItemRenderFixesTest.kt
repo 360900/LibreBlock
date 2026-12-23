@@ -41,8 +41,8 @@ import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.texture.DummyStaticTextureArray
-import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureLoader
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureRenderData
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.gui.rendering.util.mesh.integrated.ScreenLineMeshBuilder
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
@@ -168,7 +168,7 @@ class ItemRenderFixesTest {
     fun `shield glint overlay is a separate additive pass`() {
         val static = context.textures.static as DummyStaticTextureArray
         for (path in listOf("entity/shield/shield_base", "entity/shield/base")) {
-            static.create(SpecialModel.sprite(path), loader = DummyTextureLoader).apply {
+            static.sprite(TextureAtlasType.SHIELD_PATTERNS, minecraft(path), file = SpecialModel.sprite(path)).apply {
                 load(context)
                 renderData = DummyTextureRenderData
                 transparency = TextureTransparencies.OPAQUE

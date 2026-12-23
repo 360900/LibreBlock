@@ -32,6 +32,7 @@ import org.libreblock.gui.rendering.system.base.texture.loader.SpriteTextureLoad
 import org.libreblock.gui.rendering.system.base.texture.loader.TextureLoader
 import org.libreblock.gui.rendering.system.base.texture.loader.file.PNGTextureLoader
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+import org.libreblock.gui.rendering.textures.atlas.MissingTexture
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.util.logging.Log
@@ -113,12 +114,18 @@ abstract class StaticTextureArray(
     protected open fun checkReady() = Unit
 
 
-    operator fun get(name: ResourceLocation): Texture? {
+    operator fun get(name: ResourceLocation): Texture? = lookup(name)
+
+    fun spriteOrMissing(atlas: TextureAtlasType, id: ResourceLocation): Texture? =
+        lookup(SpriteTextureLoader(atlas, id))?.takeIf { it.uploaded }
+            ?: lookup(SpriteTextureLoader(atlas, MissingTexture.ID))?.takeIf { it.uploaded }
+
+    private fun lookup(name: Any): Texture? {
         val state = state
         if (state != TextureArrayStates.UPLOADED) {
             lock.acquire()
         }
-        val texture = named[name] ?: models[name]
+        val texture = named[name] ?: (name as? ResourceLocation)?.let(models::get)
         if (state != TextureArrayStates.UPLOADED) {
             lock.release()
         }

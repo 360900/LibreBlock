@@ -19,6 +19,7 @@ import de.bixilon.kmath.vec.vec3.f.MVec3f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.block.BlockEntity
+import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
@@ -26,8 +27,8 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
-import org.libreblock.gui.rendering.chunk.entities.model.BlockStateForms
 import org.libreblock.gui.rendering.chunk.entities.model.EndCubePass
+import org.libreblock.gui.rendering.chunk.entities.model.MovingBlockMesh
 import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
@@ -41,7 +42,6 @@ import org.libreblock.gui.rendering.models.item.ItemRenderState
 import org.libreblock.gui.rendering.models.item.ItemRenderUtil.getModel
 import org.libreblock.gui.rendering.models.item.ItemStackDrawer
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
-import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
@@ -52,6 +52,7 @@ abstract class MeshBlockEntityRenderer<E : BlockEntity>(
     protected val context: RenderContext,
 ) : BlockEntityRenderer {
     private val meshes = HashMap<Any, Pair<Any?, Mesh>>()
+    private val movingMeshes = HashMap<Any, MovingBlockMesh>()
     protected var light = LightLevel.MAX
     protected val system get() = BlockEntityRenderSystem.of(context)
 
@@ -65,6 +66,8 @@ abstract class MeshBlockEntityRenderer<E : BlockEntity>(
         for ((_, mesh) in meshes.values) mesh.dispose()
         meshes.clear()
         items.clear()
+        movingMeshes.values.forEach { it.dispose() }
+        movingMeshes.clear()
     }
 
     override fun drop() {
@@ -132,16 +135,6 @@ abstract class MeshBlockEntityRenderer<E : BlockEntity>(
 
     private val items = HashMap<Any, Pair<Any, ItemMesh>>()
 
-    protected fun drawBlock(mesh: Mesh, matrix: Mat4f, light: LightLevel, blending: Boolean = true) {
-        context.system.reset(faceCulling = false, blending = blending)
-        drawMesh(mesh, matrix, light)
-    }
-
-    protected fun drawBlock(mesh: Mesh, matrix: Mat4f, light: LightLevel, settings: RenderSettings, cutout: Float) {
-        context.system.set(settings)
-        drawMesh(mesh, matrix, light, cutout)
-    }
-
     /** Draws [item] with the item shader: blended only with a translucent layer, its light raised by each quad's emission and, for resolved models, shaded by the level lights. */
     protected fun drawItem(item: ItemMesh, matrix: Mat4f, light: LightLevel) {
         context.system.reset(faceCulling = item.culled, blending = item.translucent)
@@ -155,33 +148,8 @@ abstract class MeshBlockEntityRenderer<E : BlockEntity>(
         EndCubeRenderer.drawItems(context, matrix, item.endCubes)
     }
 
-    private fun drawMesh(mesh: Mesh, matrix: Mat4f, light: LightLevel, cutout: Float = 0.0f) {
-        val shader = system.block
-        shader.use()
-        shader.cutout = cutout
-        shader.matrix = matrix
-        shader.tint = system.color(light)
-        context.session?.world?.dimension?.let { shader.lights = CardinalLights.of(it) }
-        mesh.draw()
-        shader.cutout = 0.0f
-    }
-
-    /** Moving-block mesh for [state] at its [lookup] position; the biome is sampled at [biomePosition] (source for moving pistons). */
-    protected fun blockMesh(slot: Any, state: BlockState, lookup: BlockPosition, biomePosition: BlockPosition = lookup): Mesh? {
-        val key = BlockKey(state, lookup, biomePosition)
-        return mesh(slot, key) {
-            val model = state.block.model ?: state.model ?: return@mesh null
-            val biome = context.session?.world?.biomes?.lookup(biomePosition)
-            val builder = BlockMeshBuilder(context)
-            builder.diffuse = true
-            val bounds = BoundsConsumer(builder)
-            model.render(bounds, state, context.tints.getMovingBlockTint(state, lookup, biome), null, null, BlockStateForms.modelRandom(state, lookup))
-            if (bounds.empty) return@mesh builder.drop().let { null }
-            builder.bake()
-        }
-    }
-
-    private data class BlockKey(val state: BlockState, val lookup: BlockPosition, val biomePosition: BlockPosition)
+    protected fun blockMesh(slot: Any, state: BlockState, lookup: BlockPosition, biome: Biome?): Mesh? =
+        movingMeshes.getOrPut(slot) { MovingBlockMesh(context) }.get(state, lookup, biome)
 
     private data class ItemKey(val item: Any, val count: Int, val components: Any, val display: DisplayPositions)
 

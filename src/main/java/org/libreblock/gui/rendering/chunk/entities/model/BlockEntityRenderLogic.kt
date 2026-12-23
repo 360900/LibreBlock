@@ -638,13 +638,6 @@ object BlockEntityRenderLogic {
         else -> PistonPlan(false, null, false)
     }
 
-    /** The light of a drawn moving state at and around its [lookup] position (rendering/block-entity-models 91): the brightest of the cell and its six neighbours. */
-    fun pistonLight(lookup: BlockPosition, light: (BlockPosition) -> LightLevel): LightLevel {
-        var result = light(lookup)
-        for (direction in Directions.VALUES) result = result.max(light(lookup + direction))
-        return result
-    }
-
     /** The moving block pipeline of a drawn state (rendering/shaders-core 26): translucent blending for translucent models, else none; both cull and write depth. */
     fun pistonSettings(model: BlockRender?) = if (model?.translucent == true) DefaultSettings.TRANSLUCENT else DefaultSettings.OPAQUE
 

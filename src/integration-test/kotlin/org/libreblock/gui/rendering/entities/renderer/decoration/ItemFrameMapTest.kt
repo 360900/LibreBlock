@@ -20,21 +20,27 @@ import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.entities.entities.decoration.GlowItemFrame
 import org.libreblock.data.entities.entities.decoration.ItemFrame
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.world.chunk.light.engine.LightLayer
+import org.libreblock.data.world.chunk.light.engine.LightStorage
+import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.map.MapPin
 import org.libreblock.data.world.map.MapPinTypes
 import org.libreblock.data.world.map.MapRecord
 import org.libreblock.data.text.formatting.color.RGBArray
 import org.libreblock.data.text.formatting.color.RGBColor.Companion.rgb
 import org.libreblock.data.world.map.WorldMaps
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.setInvisible
 import org.libreblock.gui.rendering.entities.feature.OutlinedMeshFeature
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
+import org.libreblock.gui.rendering.entities.renderer.EntityDisplay
 import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
 import org.libreblock.gui.rendering.map.MapGeometry
 import org.libreblock.gui.rendering.models.block.state.baked.BakedFace
@@ -43,6 +49,7 @@ import org.libreblock.gui.rendering.models.block.state.baked.Shades.Companion.sh
 import org.libreblock.gui.rendering.models.util.CuboidUtil
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTexture
 import org.libreblock.gui.rendering.util.mesh.uv.array.UnpackedUVArray
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
@@ -184,6 +191,46 @@ class ItemFrameMapTest {
         fun scale(name: String) = (feature::class.declaredMemberProperties.single { it.name == name }.apply { isAccessible = true }.getter.call(feature) as MMat4f).let { (it.unsafe * Vec4f(0.0f, 1.0f, 0.0f, 0.0f)).y }
         assertEquals(scale("contentMatrix"), 1.0f, 1.0e-6f)
         assertEquals(scale("frameModelMatrix"), 1.0f + 1.0f / 4096.0f, 1.0e-6f)
+    }
+
+    @Test
+    fun `spawner spin and scale act on the frame placement`() {
+        val renderer = EntityRendererTestUtil.create().create(ItemFrame)
+        val transform = BlockEntityRenderLogic.spawnerTransform(90.0f, 0.6f, 1.8f)
+        renderer.display = EntityDisplay().apply { draw(transform) }
+        renderer.update(now())
+
+        val position = renderer.info.position - renderer.renderer.context.camera.offset.offset
+        val origin = renderer.matrix.unsafe * Vec4f(0.0f, 0.0f, 0.0f, 1.0f)
+        val expected = transform * Vec4f(0.0f, 0.0f, 0.46875f, 1.0f)
+        assertEquals(origin.x, position.x.toFloat() + expected.x, 1e-6f)
+        assertEquals(origin.y, position.y.toFloat() + expected.y, 1e-6f)
+        assertEquals(origin.z, position.z.toFloat() + expected.z, 1e-6f)
+    }
+
+    @Test
+    fun `frame body light uses fire after the probe and before the glow floor`() {
+        val session = createSession(1, light = true)
+        val entities = EntityRendererTestUtil.create(session)
+        val ordinary = entities.create(ItemFrame) as ItemFrameRenderer<*>
+        val glow = entities.create(GlowItemFrame) as ItemFrameRenderer<*>
+        val section = LightLayer(value = 0)
+        session.world.light.block.published[LightStorage.key(0, 0, 0)] = section
+        for ((renderer, expected) in listOf(ordinary to 15728640, glow to 15728720)) {
+            renderer.update(now())
+            assertEquals(renderer.packedEntityLight(), expected)
+            renderer.entity.burningTime = 20
+            renderer.update(now())
+            assertEquals(renderer.packedEntityLight(), 15728880)
+            renderer.display = EntityDisplay().apply { light = LightLevel(1, 7) }
+            renderer.update(now())
+            assertEquals(renderer.packedEntityLight(), 7340048)
+            renderer.display = null
+            renderer.entity.burningTime = 0
+        }
+        section.fill(12)
+        glow.update(now())
+        assertEquals(glow.packedEntityLight(), 15728832)
     }
 
     @Test

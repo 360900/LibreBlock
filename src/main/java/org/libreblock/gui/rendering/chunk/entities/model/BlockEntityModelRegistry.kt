@@ -108,8 +108,10 @@ object BlockEntityModelRegistry {
         val bannerSprites = BANNER_PATTERNS.mapTo(linkedSetOf()) { BlockEntityRenderLogic.bannerPatternSprite(it) }
         loader.context.textures.atlases?.get(TextureAtlasType.BANNER_PATTERNS)?.sprites?.keys?.filterTo(bannerSprites) { it.path.startsWith("entity/banner/") }
         for (sprite in bannerSprites) {
-            skeletal.register(bannerFlag(false, sprite), SkeletalModelBuilder.build(BlockEntityModels.retexture(BlockEntityModels.BANNER_FLAG_STANDING, sprite)))
-            skeletal.register(bannerFlag(true, sprite), SkeletalModelBuilder.build(BlockEntityModels.retexture(BlockEntityModels.BANNER_FLAG_WALL, sprite)))
+            val texture = loader.context.textures.static.sprite(TextureAtlasType.BANNER_PATTERNS, sprite)
+            val override = mapOf(sprite to texture)
+            skeletal.register(bannerFlag(false, sprite), SkeletalModelBuilder.build(BlockEntityModels.retexture(BlockEntityModels.BANNER_FLAG_STANDING, sprite)), override)
+            skeletal.register(bannerFlag(true, sprite), SkeletalModelBuilder.build(BlockEntityModels.retexture(BlockEntityModels.BANNER_FLAG_WALL, sprite)), override)
         }
 
         skeletal.register(bell(), SkeletalModelBuilder.build(BlockEntityModels.BELL))

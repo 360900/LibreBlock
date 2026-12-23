@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.chunk.entities
 
+import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.identified.Namespaces.libreblock
@@ -21,21 +22,24 @@ import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
 import org.libreblock.gui.rendering.chunk.entities.shader.BeamShader
 import org.libreblock.gui.rendering.chunk.entities.shader.EndPortalShader
 import org.libreblock.gui.rendering.chunk.entities.shader.SignTextShader
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
-import org.libreblock.gui.rendering.entities.feature.block.BlockShader
+import org.libreblock.gui.rendering.entities.feature.block.MovingBlockShader
 import org.libreblock.gui.rendering.entities.feature.item.ItemShader
+import org.libreblock.gui.rendering.models.block.state.render.BlockRender
 import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.shader.generic.LineShader
+import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 
 /** Per context and session state shared by block entity renderers: shaders, partial tick and lighting. Dropped when the session leaves the context, as its shaders and fog belong to that session. */
 class BlockEntityRenderSystem private constructor(val context: RenderContext) {
     private val session = context.session
-    val block = context.system.shader.create(libreblock("entities/features/block"), ::BlockShader)
+    val block = context.system.shader.create(libreblock("entities/features/block"), ::MovingBlockShader)
     val item = ItemShader(context.system.shader.create(vertex = libreblock("entities/player/held_item.vsh"), fragment = libreblock("entities/features/block.fsh")))
     val beam = context.system.shader.create(libreblock("block_entities/beam"), ::BeamShader)
     val portal = context.system.shader.create(libreblock("block_entities/end_portal"), ::EndPortalShader)
@@ -98,7 +102,13 @@ class BlockEntityRenderSystem private constructor(val context: RenderContext) {
         return chunk.light[position.inChunkPosition]
     }
 
-    fun color(light: LightLevel) = context.light.map.buffer[light.index]
+    fun drawMovingBlock(mesh: Mesh, matrix: Mat4f, model: BlockRender?) {
+        context.system.set(BlockEntityRenderLogic.pistonSettings(model))
+        block.use()
+        block.cutout = BlockEntityRenderLogic.pistonCutout(model)
+        block.matrix = matrix
+        mesh.draw()
+    }
 
     private fun unload() {
         if (cube.isInitialized()) cube.value.unload()

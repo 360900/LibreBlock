@@ -71,6 +71,7 @@ import org.libreblock.gui.rendering.system.dummy.texture.DummyTexture
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureLoader
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureRenderData
 import org.libreblock.gui.rendering.textures.atlas.MissingTexture
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.gui.rendering.tint.TintManager
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
@@ -332,6 +333,31 @@ class BlockEntityModelVectorTest {
         val banner = BannerBlockEntity(session, BlockPosition(0, 0, 0), state("white_banner"))
         banner.load(mapOf("patterns" to listOf(mapOf("pattern" to "lb:cross2", "color" to "red"), mapOf("pattern" to "minecraft:stripe_top", "color" to "blue"))))
         assertEquals(banner.patterns.map { it.pattern }, listOf("minecraft:cross", "minecraft:stripe_top"))
+    }
+
+    fun `banner and shield items draw missing patterns with their dye`() {
+        val context = EntityRendererTestUtil.createContext()
+        val textures = context.textures.static
+        val layers = listOf("pack:absent" to DyeColors.RED, "minecraft:cross" to DyeColors.BLUE)
+        for ((model, atlas, folder) in listOf(
+            Triple(SpecialModel.Banner(false, DyeColors.WHITE, layers), TextureAtlasType.BANNER_PATTERNS, "banner"),
+            Triple(SpecialModel.Shield(DyeColors.WHITE, layers), TextureAtlasType.SHIELD_PATTERNS, "shield"),
+        )) {
+            fun texture(id: ResourceLocation) = textures.sprite(atlas, id, file = sprite(id.toString())).apply { load(context); renderData = DummyTextureRenderData }
+            val missing = textures.sprite(atlas, MissingTexture.ID).apply { load(context); renderData = DummyTextureRenderData }
+            val base = texture(minecraft("entity/$folder/base"))
+            val cross = texture(minecraft("entity/$folder/cross"))
+            val drawn = ArrayList<Pair<ShaderTexture, Int>>()
+            val consumer = object : BlockVertexConsumer {
+                override fun ensureSize(primitives: Int) = Unit
+                override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray) {
+                    drawn += texture to tint.rgb
+                }
+            }
+            model.emit(textures, MMat4f().unsafe, consumer, shade = false)
+            val quads = if (folder == "banner") 6 else 12
+            assertEquals(drawn.takeLast(quads * 3), listOf(base to (-393218 and 0xFFFFFF), missing to (-5231066 and 0xFFFFFF), cross to (-12827478 and 0xFFFFFF)).flatMap { pass -> List(quads) { pass } })
+        }
     }
 
     fun `bell body vertices`() {

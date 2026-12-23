@@ -113,10 +113,7 @@ class FramesBoltsAndBlocksTest {
     }
 
     @Test
-    fun glowFrameRaisesOnlyItsBlockLight() {
-        assertEquals(5, ItemFrameRenderer.blockLight(0, glow = true))
-        assertEquals(12, ItemFrameRenderer.blockLight(12, glow = true))
-        assertEquals(0, ItemFrameRenderer.blockLight(0, glow = false))
+    fun glowFrameMapRotation() {
         assertEquals(270.0f, ItemFrameRenderer.mapRotationDegrees(3))
     }
 

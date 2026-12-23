@@ -14,51 +14,66 @@
 package org.libreblock.data.world.chunk.light.section
 
 import org.libreblock.data.world.chunk.chunk.Chunk
+import org.libreblock.data.world.chunk.light.engine.LightEngine
 import org.libreblock.data.world.chunk.light.engine.LightLayer
 import org.libreblock.data.world.chunk.light.engine.LightStorage.Companion.column
 import org.libreblock.data.world.chunk.light.engine.LightStorage.Companion.key
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.positions.InSectionPosition
 import org.libreblock.data.world.positions.SectionHeight
+import org.libreblock.data.world.positions.SectionPosition
 
-/** Published light of one light section, as queries see it (spec `light/engine` section 6). */
+/** Published light of one section, as queries see it. */
 class SectionLight(
     val chunk: Chunk,
     val height: SectionHeight,
 ) {
     @Volatile
-    private var resolved: Resolved? = null
+    private var resolved: Snapshot? = null
 
-    private fun resolve(): Resolved {
+    internal fun snapshot(): Snapshot {
         val engine = chunk.world.light
         val revision = engine.revision
         resolved?.let { if (it.revision == revision) return it }
-        val x = chunk.position.x
-        val z = chunk.position.z
-        val block = engine.block.published[key(x, height, z)]
-        val resolved = if (!engine.hasSky) Resolved(revision, block, null, false, 0) else sky(revision, block, x, z)
-        this.resolved = resolved
-        return resolved
+        return resolve(engine, chunk.position.x, height, chunk.position.z, revision).also { resolved = it }
     }
 
-    private fun sky(revision: Int, block: LightLayer?, x: Int, z: Int): Resolved {
-        val sky = chunk.world.light.sky
-        val top = sky.publishedTops[column(x, z)] ?: return Resolved(revision, block, null, false, 15)
-        if (height >= top) return Resolved(revision, block, null, false, 15)
-        sky.published[key(x, height, z)]?.let { return Resolved(revision, block, it, false, 0) }
-        for (above in height + 1 until top) {
-            val layer = sky.published[key(x, above, z)] ?: continue
-            return Resolved(revision, block, layer, true, 0)
+    operator fun get(position: InSectionPosition): LightLevel = snapshot()[position]
+
+    internal class Snapshot(
+        val revision: Int,
+        private val block: LightLayer?,
+        private val sky: LightLayer?,
+        private val row: Boolean,
+        private val defaultSky: Int,
+    ) {
+        fun sameLayers(other: Snapshot) = this === other || (block === other.block && sky === other.sky && row == other.row && defaultSky == other.defaultSky)
+
+        operator fun get(position: InSectionPosition): LightLevel {
+            val block = block?.get(position.index) ?: 0
+            val sky = sky?.get(if (row) position.index and 0xFF else position.index) ?: defaultSky
+            return LightLevel(block, sky)
         }
-        return Resolved(revision, block, null, false, 15)
     }
 
-    operator fun get(position: InSectionPosition): LightLevel {
-        val resolved = resolve()
-        val block = resolved.block?.get(position.index) ?: 0
-        val sky = resolved.sky?.get(if (resolved.row) position.index and 0xFF else position.index) ?: resolved.value
-        return LightLevel(block, sky)
-    }
+    companion object {
+        /** The light engine also publishes sections outside the loaded terrain. */
+        internal fun snapshot(engine: LightEngine, position: SectionPosition): Snapshot =
+            resolve(engine, position.x, position.y, position.z, engine.revision)
 
-    private class Resolved(val revision: Int, val block: LightLayer?, val sky: LightLayer?, val row: Boolean, val value: Int)
+        private fun resolve(engine: LightEngine, x: Int, height: SectionHeight, z: Int, revision: Int): Snapshot {
+            val section = key(x, height, z)
+            val block = engine.block.published[section]
+            if (!engine.hasSky) return Snapshot(revision, block, null, false, 0)
+            val sky = engine.sky
+            val top = sky.publishedTops[column(x, z)]
+            if (top == null || height >= top) return Snapshot(revision, block, null, false, 15)
+            sky.published[section]?.let { return Snapshot(revision, block, it, false, 0) }
+            for (above in height + 1 until top) {
+                val layer = sky.published[key(x, above, z)] ?: continue
+                return Snapshot(revision, block, layer, true, 0)
+            }
+            return Snapshot(revision, block, null, false, 15)
+        }
+    }
 }

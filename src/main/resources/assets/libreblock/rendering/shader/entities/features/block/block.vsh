@@ -33,14 +33,24 @@ flat out uint finDiffuse;
 #include "libreblock:animation"
 #include "libreblock:color"
 #include "libreblock:glint"
+#ifdef MOVING_BLOCK
+#include "libreblock:light"
+#endif
 
 void main() {
     vec4 position = uMatrix * vec4(vinPosition, 1.0f);
     gl_Position = uViewProjectionMatrix * position;
     uint texture = floatBitsToUint(vinTexture);
+    #ifdef MOVING_BLOCK
+    // The moving mesh stores light coordinates and brightness in the glint UV and alpha slots.
+    finTintColor = getRGBColor(floatBitsToUint(vinTint)) * uTintColor * getLight(vinGlintUV.x, vinGlintUV.y);
+    finTintColor.rgb *= vinAlpha;
+    finDiffuse = 0u;
+    #else
     finTintColor = (texture & GLINT_OVERLAY) != 0u ? vec4(1.0f) : getRGBColor(floatBitsToUint(vinTint)) * uTintColor * vec4(vec3(1.0f), vinAlpha);
-    finFragmentPosition = position.xyz;
     finDiffuse = (floatBitsToUint(vinTint) >> 28u) & 1u;
+    #endif
+    finFragmentPosition = position.xyz;
 
     vec2 uv = uv_unpack(floatBitsToUint(vinUV));
     setTexture(uv, vinTexture);

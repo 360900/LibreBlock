@@ -30,6 +30,7 @@ import org.libreblock.gui.rendering.light.ao.AmbientOcclusionUtil
 import org.libreblock.gui.rendering.system.base.texture.array.StaticTextureArray
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import kotlin.math.PI
 
@@ -57,12 +58,20 @@ sealed interface SpecialModel {
     fun emit(textures: StaticTextureArray, matrix: Mat4f, consumer: BlockVertexConsumer, shade: Boolean = true, glint: Int = 0) {
         val target = consumer.glint(glint)
         for (submission in submissions()) {
-            CodeModelEmitter.emit(textures, submission.model, matrix, target, submission.tint, submission.poses, submission.texture, shade)
+            val atlas = submission.atlas
+            if (atlas == null) {
+                CodeModelEmitter.emit(textures, submission.model, matrix, target, submission.tint, submission.poses, submission.texture, shade)
+            } else {
+                val file = submission.texture!!
+                val id = ResourceLocation(file.namespace, file.path.removePrefix("textures/").removeSuffix(".png"))
+                val sprite = textures.spriteOrMissing(atlas, id) ?: continue
+                CodeModelEmitter.emit(submission.model, matrix, target, sprite, submission.tint, submission.poses, shade)
+            }
         }
     }
 
     /** One submitted model; [texture] is the complete texture file replacing the model's own, if any. */
-    data class Submission(val model: BlockEntityModel, val texture: ResourceLocation? = null, val tint: RGBColor = CodeModelEmitter.WHITE, val poses: PoseMap = emptyMap())
+    data class Submission(val model: BlockEntityModel, val texture: ResourceLocation? = null, val tint: RGBColor = CodeModelEmitter.WHITE, val poses: PoseMap = emptyMap(), val atlas: TextureAtlasType? = null)
 
     /** Chest; the lid and lock angle is minus half pi times [openness], unsmoothed. */
     data class Chest(val type: ChestTypes, val sprite: String, val openness: Float = 0.0f) : SpecialModel {
@@ -116,10 +125,10 @@ sealed interface SpecialModel {
             val submissions = mutableListOf(
                 Submission(if (wall) BlockEntityModels.BANNER_WALL else BlockEntityModels.BANNER_STANDING),
                 Submission(flag, poses = poses),
-                Submission(flag, sprite("entity/banner/base"), tint(color), poses),
+                Submission(flag, sprite("entity/banner/base"), tint(color), poses, TextureAtlasType.BANNER_PATTERNS),
             )
             for ((pattern, dye) in layers.take(16)) {
-                submissions += Submission(flag, BlockEntityRenderLogic.bannerPatternSprite(pattern).texture(), tint(dye), poses)
+                submissions += Submission(flag, BlockEntityRenderLogic.bannerPatternSprite(pattern).texture(), tint(dye), poses, TextureAtlasType.BANNER_PATTERNS)
             }
             return submissions
         }
@@ -170,9 +179,9 @@ sealed interface SpecialModel {
             val patterned = base != null || layers.isNotEmpty()
             val submissions = mutableListOf(Submission(BlockEntityModels.SHIELD, sprite(if (patterned) "entity/shield/shield_base" else "entity/shield/shield_base_nopattern")))
             if (!patterned) return submissions
-            submissions += Submission(BlockEntityModels.SHIELD, sprite("entity/shield/base"), tint(base ?: DyeColors.WHITE))
+            submissions += Submission(BlockEntityModels.SHIELD, sprite("entity/shield/base"), tint(base ?: DyeColors.WHITE), atlas = TextureAtlasType.SHIELD_PATTERNS)
             for ((pattern, dye) in layers.take(16)) {
-                submissions += Submission(BlockEntityModels.SHIELD, BlockEntityRenderLogic.bannerPatternSprite(pattern, "entity/shield/").texture(), tint(dye))
+                submissions += Submission(BlockEntityModels.SHIELD, BlockEntityRenderLogic.bannerPatternSprite(pattern, "entity/shield/").texture(), tint(dye), atlas = TextureAtlasType.SHIELD_PATTERNS)
             }
             return submissions
         }
