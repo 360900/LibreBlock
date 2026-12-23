@@ -50,7 +50,6 @@ class TabListElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
     private val heads: MutableMap<UUID, Pair<DynamicImageElement, DynamicImageElement>> = HashMap()
     private val hearts: MutableMap<UUID, HudSpec.TabHearts> = HashMap()
     private var tick = 0L
-    private var lastFrame = 0L
 
     override val layoutOffset: Vec2f get() = Vec2f.EMPTY
 
@@ -59,7 +58,10 @@ class TabListElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
     }
 
     override fun postInit() {
-        context.input.bindings.register(ENABLE_KEY_BINDING_NAME, ENABLE_KEY_BINDING) { if (it) narrate() }
+        context.input.bindings.register(ENABLE_KEY_BINDING_NAME, ENABLE_KEY_BINDING) {
+            hearts.clear()
+            if (it) narrate()
+        }
     }
 
     private fun narrate() {
@@ -69,6 +71,7 @@ class TabListElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
 
     override fun tick() {
         tick++
+        if (guiRenderer.hudHidden) hearts.clear()
     }
 
     override fun forceSilentApply() {
@@ -83,9 +86,6 @@ class TabListElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
     private val online get() = session.onlineMode || SingleplayerSessions.manager(session) != null
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-        val now = System.currentTimeMillis()
-        if (now - lastFrame > 100) hearts.clear()
-        lastFrame = now
         val canvas = HudCanvas(guiRenderer, offset, consumer, options)
         val players = session.tabList.uuid.entries.filter { it.value.listed }
             .sortedWith(compareByDescending<Map.Entry<UUID, PlayerAdditional>> { it.value.listPriority }
@@ -95,7 +95,7 @@ class TabListElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
             .take(MAX_ENTRIES)
         hearts.keys.retainAll(players.map { it.key }.toSet())
         val objective = session.scoreboard.positions[ScoreboardPositions.TAB_LIST]
-        if (HudSpec.tabListHidden(SingleplayerSessions.manager(session) != null, players.size, objective != null)) return
+        if (HudSpec.tabListHidden(SingleplayerSessions.manager(session) != null, players.size, objective != null)) return hearts.clear()
         val heartsObjective = objective?.unit == CreateObjectiveS2CP.ObjectiveUnits.HEARTS
         val names = players.map { it.value.tabDisplayName }
         val maxName = names.maxOfOrNull { canvas.width(it) } ?: 0

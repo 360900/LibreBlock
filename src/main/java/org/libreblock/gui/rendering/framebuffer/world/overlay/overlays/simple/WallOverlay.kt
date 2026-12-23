@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.simple
 
+import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import org.libreblock.data.abilities.Gamemodes
@@ -41,6 +42,9 @@ class WallOverlay(context: RenderContext) : SimpleOverlay(context) {
     override val uvStart get() = Vec2f(1.0f, 0.0f)
     override val uvEnd get() = Vec2f(0.0f, 1.0f)
     private val random = Random()
+    private var projection = Mat4f()
+
+    override fun corner(x: Float, y: Float) = HudSpec.waterCorner(projection, x, y)
 
     override fun update() {
         val session = context.requireSession()
@@ -66,6 +70,15 @@ class WallOverlay(context: RenderContext) : SimpleOverlay(context) {
         this.blockState = state.takeIf { texture != null }
         this.texture = texture ?: return
         invalid = true
+    }
+
+    override fun draw() {
+        val projection = context.camera.matrix.perspective(context.camera.matrix.handFov)
+        if (this.projection != projection) {
+            this.projection = projection
+            invalid = true
+        }
+        super.draw()
     }
 
     companion object : OverlayFactory<WallOverlay> {

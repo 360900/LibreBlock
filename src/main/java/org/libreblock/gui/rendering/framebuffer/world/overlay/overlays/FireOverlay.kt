@@ -75,7 +75,7 @@ class FireOverlay(
             this.projection = null
             return
         }
-        val projection = context.camera.matrix.projectionMatrix
+        val projection = context.camera.matrix.perspective(context.camera.matrix.handFov)
         val revision = context.textures.static.revision
         if (projection != this.projection || revision != this.revision || mesh == null) {
             mesh?.unload()

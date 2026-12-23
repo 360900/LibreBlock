@@ -245,6 +245,7 @@ class DroppedStaticConsumerTest {
 
     fun `dropped fire overlay is skipped and recovers on reload`() {
         val context = EntityRendererTestUtil.createContext()
+        context::window.forceSet(DummyWindow().apply { size = Vec2i(1920, 1080) })
         context::tints.forceSet(TintManager(context))
         val file = minecraft("textures/block/fire_1.png")
         val upper = mutableMapOf(file to png(16, 16, red))

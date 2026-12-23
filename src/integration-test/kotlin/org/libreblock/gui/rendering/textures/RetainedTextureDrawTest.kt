@@ -50,6 +50,7 @@ import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyFramebuffer
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
+import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
 import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.protocol.network.session.play.SessionTestUtil
@@ -266,6 +267,7 @@ class RetainedTextureDrawTest {
     }
 
     fun `the fire overlay draws the current layer with an unchanged projection`() = with(OverlayScene("textures/block/fire_1.png")) {
+        context::window.forceSet(DummyWindow().apply { size = Vec2i(1920, 1080) })
         val fire = FireOverlay(context)
         assertSame(frame(fire::draw), frame(fire::draw))
         reload(16, 16, 32)

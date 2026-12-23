@@ -37,16 +37,21 @@ abstract class SimpleOverlay(
     protected var invalid = true
 
 
+    /** Device coordinates of the quad point ([x], [y]) */
+    protected open fun corner(x: Float, y: Float) = Vec2f(x, y)
+
     protected open fun createMesh(): Mesh {
         val mesh = SimpleTextureMeshBuilder(context)
 
         val color = color
 
         val e = extent
-        mesh.addVertex(-e, -e, OVERLAY_Z, texture, texture.transformUV(Vec2f(uvStart.x, uvEnd.y)), color)
-        mesh.addVertex(-e, +e, OVERLAY_Z, texture, texture.transformUV(Vec2f(uvStart.x, uvStart.y)), color)
-        mesh.addVertex(+e, +e, OVERLAY_Z, texture, texture.transformUV(Vec2f(uvEnd.x, uvStart.y)), color)
-        mesh.addVertex(+e, -e, OVERLAY_Z, texture, texture.transformUV(Vec2f(uvEnd.x, uvEnd.y)), color)
+        val start = corner(-e, -e)
+        val end = corner(+e, +e)
+        mesh.addVertex(start.x, start.y, OVERLAY_Z, texture, texture.transformUV(Vec2f(uvStart.x, uvEnd.y)), color)
+        mesh.addVertex(start.x, end.y, OVERLAY_Z, texture, texture.transformUV(Vec2f(uvStart.x, uvStart.y)), color)
+        mesh.addVertex(end.x, end.y, OVERLAY_Z, texture, texture.transformUV(Vec2f(uvEnd.x, uvStart.y)), color)
+        mesh.addVertex(end.x, start.y, OVERLAY_Z, texture, texture.transformUV(Vec2f(uvEnd.x, uvEnd.y)), color)
         mesh.addIndexQuad()
 
         return mesh.bake()

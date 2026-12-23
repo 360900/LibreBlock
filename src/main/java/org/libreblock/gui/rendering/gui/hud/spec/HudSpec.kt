@@ -141,7 +141,7 @@ object HudSpec {
     }
     fun waterV(pitch: Float) = pitch / 64.0f
 
-    /** Device coordinates of the water overlay quad point ([x], [y]), with the quad from (-1, -1) to (1, 1) at depth -0.5 under [projection]. */
+    /** Device coordinates of the block or water overlay quad point ([x], [y]), with the quad from (-1, -1) to (1, 1) at depth -0.5 under [projection]. */
     fun waterCorner(projection: Mat4f, x: Float, y: Float): Vec2f = (projection * Vec4f(x, y, -0.5f, 1.0f)).let { Vec2f(it.x / it.w, it.y / it.w) }
 
     fun vignetteNext(value: Float, localBrightness: Float): Float {

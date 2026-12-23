@@ -16,12 +16,14 @@ package org.libreblock.gui.rendering.gui.hud
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasElement
+import org.libreblock.gui.rendering.gui.atlas.GuiAtlasSprites
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.primitive.SelectionHighlight
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
@@ -66,7 +68,16 @@ class HudCanvas(
         quad(sprite, x, y, x + width, y + height, u0, v0, u1, v1, color)
     }
 
-    private fun scaling(path: String) = gui.context.textures.atlases?.get(TextureAtlasType.GUI)?.sprites?.get(minecraft(path))?.metadata?.gui?.scaling ?: GuiScaling.Stretch
+    /** Draws the 18 by 18 icon of [effect] once its sprite is uploaded. */
+    fun effectIcon(effect: ResourceLocation, x: Int, y: Int, color: Int = WHITE) {
+        val id = ResourceLocation(effect.namespace, "mob_effect/${effect.path}")
+        val sprite = GuiAtlasSprites[gui, id]?.takeIf { it.texture.uploaded } ?: return
+        for (quad in GuiSprites.quads(scaling(id), x, y, 18, 18)) quad(sprite, quad, color)
+    }
+
+    private fun scaling(path: String) = scaling(minecraft(path))
+
+    private fun scaling(id: ResourceLocation) = gui.context.textures.atlases?.get(TextureAtlasType.GUI)?.sprites?.get(id)?.metadata?.gui?.scaling ?: GuiScaling.Stretch
 
     private fun quad(sprite: AtlasElement, quad: GuiQuad, color: Int) = quad(sprite, quad.x0, quad.y0, quad.x1, quad.y1, quad.u0, quad.v0, quad.u1, quad.v1, color)
 

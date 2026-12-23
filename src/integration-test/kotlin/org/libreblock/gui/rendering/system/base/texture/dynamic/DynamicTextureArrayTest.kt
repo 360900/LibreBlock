@@ -13,27 +13,11 @@
 
 package org.libreblock.gui.rendering.system.base.texture.dynamic
 
-import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.concurrent.queue.Queue
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
-import org.libreblock.assets.multi.PriorityAssetsManager
-import org.libreblock.assets.pack.DirectoryPackResources
-import org.libreblock.assets.pack.Pack
-import org.libreblock.assets.pack.PackPosition
-import org.libreblock.assets.pack.PackSource
-import org.libreblock.assets.pack.PackSources
-import org.libreblock.assets.pack.PackStackAssetsManager
-import org.libreblock.assets.properties.manager.AssetsManagerProperties
-import org.libreblock.assets.properties.manager.pack.PackProperties
-import org.libreblock.assets.session.SessionAssetsManager
-import org.libreblock.config.profile.ProfileTestUtil.createProfiles
-import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.RenderEnvironment
-import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips
-import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.texture.TextureSampler
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
@@ -46,19 +30,14 @@ import org.libreblock.gui.rendering.system.dummy.texture.DummyDynamicTextureArra
 import org.libreblock.gui.rendering.textures.atlas.TextureSectionMeta
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
-import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertTrue
 import org.testng.Assert.expectThrows
 import org.testng.annotations.Test
-import java.awt.image.BufferedImage
 import java.io.FileNotFoundException
-import java.nio.file.Files
-import java.nio.file.Path
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
-import javax.imageio.ImageIO
 
 @Test(groups = ["textures"])
 class DynamicTextureArrayTest {
@@ -369,43 +348,11 @@ class DynamicTextureArrayTest {
         assertEquals(array.layers[0]!![0].getRGBA(0, 0).rgb, BLUE)
     }
 
-    private fun session(root: Path, name: String, rgb: Int): SessionAssetsManager {
-        val pack = root.resolve(name)
-        val file = pack.resolve("assets/minecraft/textures/mob_effect/speed.png")
-        Files.createDirectories(file.parent)
-        ImageIO.write(BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB).apply { setRGB(0, 0, rgb) }, "png", file.toFile())
-        val packs = PackStackAssetsManager(PriorityAssetsManager(), emptyList())
-        packs.reload(listOf(Pack(name, name, PackSource.FOLDER, false, PackPosition.TOP, false, null, PackSources.VANILLA_METADATA) { DirectoryPackResources(pack) }))
-        return SessionAssetsManager(AssetsManagerProperties(PackProperties(0))).apply { this += packs; this.packs = packs }
-    }
-
     private fun DynamicTexture.await(): DynamicTexture {
         val loaded = CountDownLatch(1)
         addListener { loaded.countDown(); true }
         if (state == DynamicTextureState.LOADING) assertTrue(loaded.await(10, TimeUnit.SECONDS))
         return this
-    }
-
-    fun `an effect icon of another session is not reused`() {
-        LibreBlockSIT.setup()
-        val root = Files.createTempDirectory("libreblock-effects")
-        try {
-            val gui = GuiRenderTestUtil.create(Vec2f(960, 540))
-            gui.context::queue.forceSet(Queue())
-            val effect = ResourceLocation("minecraft", "speed")
-            gui.context.environment = RenderEnvironment(createProfiles(), session(root, "a", RED), null)
-            val first = ContainerTooltips.loadEffectIcon(gui, HashMap(), effect).await()
-            gui.context.environment = RenderEnvironment(createProfiles(), session(root, "b", BLUE), null)
-            val second = ContainerTooltips.loadEffectIcon(gui, HashMap(), effect)
-            gui.context.queue.work() // the second icon grew the array
-            second.await()
-
-            assertNotSame(second, first)
-            assertEquals(first.data!!.buffer.getRGBA(0, 0).rgb, RED)
-            assertEquals(second.data!!.buffer.getRGBA(0, 0).rgb, BLUE)
-        } finally {
-            root.toFile().deleteRecursively()
-        }
     }
 
     private companion object {

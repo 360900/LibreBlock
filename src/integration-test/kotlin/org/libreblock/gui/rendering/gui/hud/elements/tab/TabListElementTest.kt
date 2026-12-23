@@ -17,7 +17,9 @@ package org.libreblock.gui.rendering.gui.hud.elements.tab
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.concurrent.queue.Queue
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.assets.MemoryAssetsManager
+import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.scoreboard.ScoreboardObjective
@@ -128,5 +130,47 @@ class TabListElementTest {
         assertEquals(containers(-1), emptyList<Vec2f>())
         assertEquals(containers(-2), List(11) { Vec2f(424 + 8 * it, 10) })
         assertEquals(containers(-10), List(15) { Vec2f(392 + 8 * it, 10) })
+    }
+
+    fun `heart state survives slow frames and is cleared when the list is hidden`() {
+        val session = createSession()
+        val player = PlayerAdditional("Pebble", displayName = TextComponent("ff"))
+        session.tabList.uuid[UUID(0L, 1L)] = player
+        val objective = ScoreboardObjective("health", unit = ObjectiveUnits.HEARTS)
+        session.scoreboard.positions[ScoreboardPositions.TAB_LIST] = objective
+        session.assets += MemoryAssetsManager().apply {
+            push(minecraft("textures/gui/sprites/hud/heart/container.png"), png(9, 9, 0xFFFFFFFF.toInt()))
+        }
+        val gui = GuiRenderTestUtil.create(session, Vec2f(960, 540))
+        HudSprites.register(gui)
+        gui.atlas.load()
+        val element = TabListElement(gui)
+        element.postInit()
+
+        fun hearts() = RecordingGuiConsumer().also { element.forceRender(Vec2f.EMPTY, it, null) }.quads.count { it.end - it.start == Vec2f(9, 9) }
+        fun score(score: Int) {
+            objective.scores[player.name] = ScoreboardScore(null, score)
+        }
+        /** Drops the score from 20 to 14 and waits for the first blink, which adds the 10 displayed hearts. */
+        fun blink() {
+            score(20)
+            assertEquals(hearts(), 20)
+            score(14)
+            assertEquals(hearts(), 17)
+            repeat(3) { element.tick() }
+            Thread.sleep(150)
+            assertEquals(hearts(), 27)
+        }
+
+        blink()
+        gui.context.input.bindings.onKey(KeyCodes.KEY_TAB, true, null, now())
+        assertEquals(hearts(), 17)
+
+        gui.context.input.bindings.onKey(KeyCodes.KEY_TAB, false, null, now())
+        blink()
+        gui.hudHidden = true
+        element.tick()
+        gui.hudHidden = false
+        assertEquals(hearts(), 17)
     }
 }

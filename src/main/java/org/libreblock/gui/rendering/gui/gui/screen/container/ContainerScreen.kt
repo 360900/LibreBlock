@@ -67,10 +67,9 @@ import org.libreblock.gui.rendering.models.item.DisplayContext
 import org.libreblock.gui.rendering.models.item.ItemRenderUtil.getModel
 import org.libreblock.gui.rendering.models.item.ItemStackDrawer
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
-import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
-import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.gui.rendering.util.DepthTree
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.play.item.BundleItemSelectedC2SP
 import kotlin.math.roundToInt
@@ -125,7 +124,6 @@ abstract class ContainerScreen<C : Container>(
     private val bundleScrolls = HashMap<MenuSlot, ContainerFormulas.BundleScroll>()
     private var bundleScrollsRebuild = 0
     private var lastHoveredBundle = -1
-    private val effectIcons = HashMap<ResourceLocation, DynamicTexture>()
     private var carriedX = Double.NaN
     private var carriedY = Double.NaN
     private var lastFrameMs = 0L
@@ -363,16 +361,16 @@ abstract class ContainerScreen<C : Container>(
         val height = entity.dimensions.y / divisor
         val (body, head, pitch) = ContainerFormulas.follow(left + x0, top + y0, left + x1, top + y1, scale, offset, height, entity.eyeHeight / divisor, mouseX, mouseY)
         val matrix = GuiPortrait.follow(left + x0, top + y0, left + x1, top + y1, scale, height / 2.0f + offset, -pitch)
-        drawPortrait(canvas, portrait.quads(EntityPortrait.Pose(body, head, pitch), -pitch), matrix, x0, y0, x1, y1)
+        drawPortrait(canvas, portrait.quads(EntityPortrait.Pose(body, head, pitch), -pitch), matrix, x0, y0, x1, y1, portrait.tree)
     }
 
     /** The mount of a mount screen inside (26, 18) to (78, 70) at scale 17 with a vertical follow offset of 0.25 (Mount screens). */
     protected fun drawMount(canvas: ContainerSprites.Canvas, mount: Entity, mouseX: Int, mouseY: Int) = drawEntity(canvas, mount, 26, 18, 78, 70, 17.0f, 0.25f, mouseX, mouseY)
 
-    /** Draws portrait [quads] placed by [matrix], clipped to ([x0], [y0]) to ([x1], [y1]) relative to the image. */
-    protected fun drawPortrait(canvas: ContainerSprites.Canvas, quads: List<EntityPortrait.Quad>, matrix: Mat4f, x0: Int, y0: Int, x1: Int, y1: Int) {
+    /** Draws portrait [quads] placed by [matrix], clipped to ([x0], [y0]) to ([x1], [y1]) relative to the image, with the [tree] of the portrait. */
+    protected fun drawPortrait(canvas: ContainerSprites.Canvas, quads: List<EntityPortrait.Quad>, matrix: Mat4f, x0: Int, y0: Int, x1: Int, y1: Int, tree: DepthTree) {
         val hud = canvas.hud
-        GuiPortrait.draw(quads, matrix, left + x0, top + y0, left + x1, top + y1, hud.offset, hud.scale, hud.consumer, hud.options)
+        GuiPortrait.draw(quads, matrix, left + x0, top + y0, left + x1, top + y1, hud.offset, hud.scale, hud.consumer, hud.options, tree = tree)
     }
 
     /** The portrait of [entity], kept while the screen shows the same entity. */
@@ -480,10 +478,7 @@ abstract class ContainerScreen<C : Container>(
                 drawItem(canvas, op.stack, op.x, op.y, op.count, op.countColor, op.decorations, op.holderless, seed = op.seed)
                 afterItem = true
             }
-            op is Draw.Effect -> {
-                val icon = ContainerTooltips.loadEffectIcon(guiRenderer, effectIcons, op.effect)
-                if (icon.state == DynamicTextureState.LOADED) canvas.hud.texture(icon, op.x, op.y, op.width, op.height, 18.0f / 64.0f, 18.0f / 64.0f)
-            }
+            op is Draw.Effect -> canvas.hud.effectIcon(op.effect, op.x, op.y)
             afterItem || op is Draw.Count -> overlay { canvas.draw(op) }
             else -> canvas.draw(op)
         }

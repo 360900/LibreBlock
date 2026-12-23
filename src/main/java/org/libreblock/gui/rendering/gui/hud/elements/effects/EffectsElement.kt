@@ -20,7 +20,6 @@ import org.libreblock.data.registries.effects.properties.categories.CategorizedE
 import org.libreblock.data.registries.effects.properties.categories.StatusEffectCategories
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.Namespaces.libreblock
-import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.Colored
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
@@ -33,15 +32,10 @@ import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
-import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
-import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureListener
-import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
-import org.libreblock.gui.rendering.textures.TextureUtil.texture
 
 /** Status effect icons in the top right corner (spec ui/hud statements 42 to 44). */
-class EffectsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, AsyncDrawable, DynamicTextureListener {
+class EffectsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, AsyncDrawable {
     private val player get() = context.requireSession().player
-    private val icons: MutableMap<ResourceLocation, DynamicTexture> = HashMap()
 
     override val layoutOffset: Vec2f get() = Vec2f.EMPTY
 
@@ -64,28 +58,14 @@ class EffectsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
         for ((effect, slot) in effects.zip(slots)) {
             canvas.sprite(if (effect.ambient) "hud/effect_background_ambient" else "hud/effect_background", slot.x, slot.y, 24, 24)
             val alpha = HudSpec.effectIconAlpha(effect.ambient, effect.remaining)
-            val icon = icon((effect.type as? Identified)?.identifier ?: continue)
-            if (icon.state == DynamicTextureState.LOADED) canvas.texture(icon, slot.x + 3, slot.y + 3, ICON, ICON, ICON / RESOLUTION, ICON / RESOLUTION, HudCanvas.alpha((alpha * 255.0f).toInt()))
+            canvas.effectIcon((effect.type as? Identified)?.identifier ?: continue, slot.x + 3, slot.y + 3, HudCanvas.alpha((alpha * 255.0f).toInt()))
         }
-    }
-
-    private fun icon(effect: ResourceLocation) = icons.getOrPut(effect) {
-        val texture = ResourceLocation(effect.namespace, "mob_effect/${effect.path}").texture()
-        val assets = context.environment.assets
-        context.textures.dynamic.pushRaw("mob_effect:$effect" to assets) { assets[texture].readAllBytes() }.apply { addListener(this@EffectsElement) }
-    }
-
-    override fun onDynamicTextureChange(texture: DynamicTexture): Boolean {
-        cacheUpToDate = false
-        return false
     }
 
     private fun key(effect: StatusEffectInstance) = HudSpec.EffectKey(effect.ambient, effect.infinite, effect.remaining, (effect.type as? Colored)?.color?.rgb ?: 0)
 
     companion object : HUDBuilder<LayoutedGUIElement<EffectsElement>> {
         override val identifier = libreblock("effects")
-        private const val ICON = 18
-        private const val RESOLUTION = 64.0f
 
         override fun build(guiRenderer: GUIRenderer): LayoutedGUIElement<EffectsElement> {
             return LayoutedGUIElement(EffectsElement(guiRenderer))

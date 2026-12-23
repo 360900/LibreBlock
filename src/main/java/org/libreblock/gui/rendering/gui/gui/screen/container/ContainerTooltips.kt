@@ -31,12 +31,8 @@ import org.libreblock.data.text.formatting.color.Colored
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.difficulty.Difficulties
 import org.libreblock.gui.rendering.font.text.TextLayout
-import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
-import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
-import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
-import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
@@ -447,10 +443,4 @@ object ContainerTooltips {
         if (effect.infinite) -1 else effect.remaining,
         (effect.type as? Colored)?.color?.rgb ?: 0,
     )
-
-    fun loadEffectIcon(gui: GUIRenderer, icons: MutableMap<ResourceLocation, DynamicTexture>, id: ResourceLocation): DynamicTexture = icons.getOrPut(id) {
-        val texture = ResourceLocation(id.namespace, "mob_effect/${id.path}").texture()
-        val assets = gui.context.environment.assets
-        gui.context.textures.dynamic.pushRaw("mob_effect:$id" to assets) { assets[texture].readAllBytes() }
-    }
 }
