@@ -661,6 +661,32 @@ class ChunkRendererTest {
         assertNull(renderer.loaded[section])
     }
 
+    fun `render distance change meshes sections behind empty ones for a camera at rest`() {
+        val renderer = create()
+        renderer.loadAround()
+        for (x in -1..1) renderer.load(x, 3)
+        val camera = renderer.camera()
+        val section = SectionPosition(camera.x, camera.y, camera.z + 2)
+        renderer.place(section)
+        assertTrue(renderer.frames { renderer.sections.graph != null })
+
+        renderer.world.view.viewDistance = 4
+        renderer.frame()
+        assertNull(renderer.loaded[section])
+        assertTrue(renderer.frames { renderer.loaded[section] != null })
+        assertTrue(renderer.sections.hasMesh(SectionPosition(camera.x, camera.y, camera.z + 1)))
+    }
+
+    fun `a graph built in the background sees through sections it finds empty`() {
+        val renderer = create()
+        renderer.loadAround()
+        val camera = renderer.camera()
+        val section = SectionPosition(camera.x, camera.y + 3, camera.z)
+        renderer.place(section)
+
+        assertTrue(renderer.frames { renderer.sections.graph?.contains(section) == true })
+    }
+
     fun `render distance change resets every mesh`() {
         val renderer = create()
         renderer.loadAround()

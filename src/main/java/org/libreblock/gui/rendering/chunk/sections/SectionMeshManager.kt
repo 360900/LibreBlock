@@ -400,8 +400,7 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
         if (rebuild.epoch != epoch) return
         val graph = rebuild.graph
         graph.source = this
-        while (true) {
-            val position = rebuild.discovered.poll() ?: break
+        for (position in rebuild.discovered) {
             if (position in tracker && isEmpty(position) && visibility(position) == null) setEmptyMesh(position)
         }
         for (position in deferred) graph.propagate(position)
@@ -447,14 +446,15 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
     }
 
     /** A graph built off the render thread for [epoch], with the empty meshes it found staged in [discovered] until [accept]. */
-    private class Rebuild(val graph: SectionGraph, val epoch: Int, val discovered: ConcurrentLinkedQueue<SectionPosition>)
+    private class Rebuild(val graph: SectionGraph, val epoch: Int, val discovered: Set<SectionPosition>)
 
-    /** The graph build's view of the loaded and empty sets as of its start; the empty meshes it finds are staged instead of set. */
+    /** The graph build's view of the loaded and empty sets as of its start; the empty meshes it finds are staged instead of set, the build itself already sees through them. */
     private inner class Snapshot(private val loaded: Set<ChunkPosition>, private val empty: Set<SectionPosition>) : SectionGraph.Source by this {
-        val discovered = ConcurrentLinkedQueue<SectionPosition>()
+        val discovered = LinkedHashSet<SectionPosition>()
 
         override fun isLoaded(column: ChunkPosition) = column in loaded
         override fun isEmpty(position: SectionPosition) = position in empty
+        override fun visibility(position: SectionPosition) = if (position in discovered) FaceVisibility.ALL else this@SectionMeshManager.visibility(position)
         override fun setEmptyMesh(position: SectionPosition) {
             discovered += position
         }
