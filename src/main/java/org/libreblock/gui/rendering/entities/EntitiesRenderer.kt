@@ -20,19 +20,20 @@ import de.bixilon.kutil.profiler.stack.StackedProfiler.Companion.invoke
 import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.entities.renderer.living.mount.TrimTextures
 import org.libreblock.gui.rendering.entities.draw.EntityDrawer
 import org.libreblock.gui.rendering.entities.feature.register.EntityRenderFeatures
+import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
+import org.libreblock.gui.rendering.entities.renderer.living.mount.TrimTextures
 import org.libreblock.gui.rendering.entities.visibility.VisibilityManager
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.profiling.ProfilingSources
 import org.libreblock.gui.rendering.renderer.renderer.AsyncRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
-import org.libreblock.gui.rendering.gui.GUIRenderer
-import org.libreblock.gui.rendering.profiling.ProfilingSources
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
 class EntitiesRenderer(
     val session: PlaySession,
@@ -83,32 +84,39 @@ class EntitiesRenderer(
         this.time = time
         this.visibility.update()
         drawer.clear()
-        val rendered = AtomicInteger()
-
-        renderers.iterate {
+        var rendered = 0
+        renderers.iterate(update = { update(it, time) }) {
+            rendered++
             try {
-                if (invalid) {
-                    it.invalidate()
-                }
-
-                it.updateVisibility(visibility.getVisibilityLevel(it)) // TODO: only calculate if position, world or frustum changed (but still set it)
-                it.enqueueUnload()
-
-                if (!it.isVisible()) return@iterate
-
-                it.update(time)
-                it.enqueueUnload()
-                rendered.incrementAndGet()
-
                 it.collect(drawer)
             } catch (error: Throwable) {
-                if (!ClientCrashes.forward(error)) ClientCrashes.poolError(Exception("Exception while rendering entity (session=${session.id}, entity=${it.entity})", error))
+                reportEntityError(error, it)
             }
         }
         this.invalid = false
-        this.rendered = rendered.get()
+        this.rendered = rendered
         pickups.collect(time, drawer)
         this.features.flame.commit(drawer)
+    }
+
+    private fun update(renderer: EntityRenderer<*>, time: ValueTimeMark): Boolean {
+        try {
+            if (invalid) renderer.invalidate()
+            renderer.updateVisibility(visibility.getVisibilityLevel(renderer))
+            renderer.enqueueUnload()
+            if (!renderer.isVisible()) return false
+
+            renderer.update(time)
+            renderer.enqueueUnload()
+            return true
+        } catch (error: Throwable) {
+            reportEntityError(error, renderer)
+            return false
+        }
+    }
+
+    private fun reportEntityError(error: Throwable, renderer: EntityRenderer<*>) {
+        if (!ClientCrashes.forward(error)) ClientCrashes.poolError(Exception("Exception while rendering entity (session=${session.id}, entity=${renderer.entity})", error))
     }
 
     override fun postPrepareDraw() {

@@ -13,7 +13,9 @@
 
 package org.libreblock.gui.rendering.camera
 
+import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.player.PlayerEntity
@@ -21,9 +23,12 @@ import org.libreblock.data.entities.entities.player.RemotePlayerEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
+import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.test.IT
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNotSame
+import org.testng.Assert.assertTrue
 import org.testng.Assert.assertSame
 import org.testng.annotations.Test
 
@@ -57,5 +62,33 @@ class FovTargetTest {
         context.camera.matrix.zoom = 1.0f
         context.camera.matrix.updateFov()
         assertEquals(context.camera.matrix.fov, 90.0f)
+    }
+
+    @Test
+    fun `far plane changes rebuild the matrices without a camera change`() {
+        val context = EntityRendererTestUtil.createContext()
+        val clouds = context.environment.profiles.rendering.sky.clouds
+        val shaking = context.environment.profiles.rendering.camera.shaking
+        val range = clouds.range
+        val walking = shaking.walking
+        try {
+            context::window.forceSet(DummyWindow(context).apply { size = Vec2i(1920, 1080) })
+            shaking.walking = false
+            clouds.range = 2
+            val matrix = context.camera.matrix
+            matrix.updateFov()
+            matrix.init()
+            val far = matrix.far
+            val projection = matrix.projectionMatrix
+            val viewProjection = matrix.viewProjectionMatrix
+            clouds.range = 128
+            matrix.draw()
+            assertTrue(matrix.far > far)
+            assertNotSame(matrix.projectionMatrix, projection)
+            assertNotSame(matrix.viewProjectionMatrix, viewProjection)
+        } finally {
+            clouds.range = range
+            shaking.walking = walking
+        }
     }
 }

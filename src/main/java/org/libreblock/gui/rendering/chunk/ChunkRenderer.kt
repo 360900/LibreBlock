@@ -139,9 +139,9 @@ class ChunkRenderer(
         registerMeshLayer(TranslucentLayer, translucentShader, ChunkMeshTypes.TRANSLUCENT)
         registerMeshLayer(TextLayer, textShader, ChunkMeshTypes.TEXT)
         layers.register(BlockEntitiesLayer, shader, this::drawBlockEntities, skip = { meshes.entities.isEmpty() && global.isEmpty })
-        registerTranslucent(TranslucentLayer.priority - 7, BlockEntityRenderSystem::models)
-        registerTranslucent(TranslucentLayer.priority - 5, BlockEntityRenderSystem::glows)
-        registerTranslucent(TranslucentLayer.priority - 3, BlockEntityRenderSystem::movingBlocks)
+        registerTranslucent(TranslucentLayer.priority - 9, BlockEntityRenderSystem::models)
+        registerTranslucent(TranslucentLayer.priority - 7, BlockEntityRenderSystem::glows)
+        registerTranslucent(TranslucentLayer.priority - 4, BlockEntityRenderSystem::movingBlocks)
     }
 
     override fun postInit(latch: AbstractLatch) {

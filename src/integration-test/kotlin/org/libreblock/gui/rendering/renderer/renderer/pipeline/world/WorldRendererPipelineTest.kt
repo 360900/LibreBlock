@@ -397,8 +397,8 @@ class WorldRendererPipelineTest {
             override val transparency get() = LayerTransparency.TRANSLUCENT
         }
         record(OpaqueLayer, "solid")
-        record(translucentDestroyLayer(context), "overlay")
         record(single(TransientBlockRenderer(context)), "transient")
+        record(translucentDestroyLayer(context), "overlay")
         record(EntityLayer.Shadow, "shadow")
         record(EntityLayer.Translucent, "model")
         record(translucent(shapeOutlineLayer(outlines).priority), "outline")
@@ -431,7 +431,7 @@ class WorldRendererPipelineTest {
             return draws.toList()
         }
         // rendering/shaders-core 8.5, 8.8–8.9, rendering/block-breaking-outline 26, ui/debug-overlay 8.2: ON_TOP layers draw after translucency and the see-through pass.
-        val classic = listOf("solid", "shadow", "model", "outline", "gizmos", "transient", "blocks", "overlay", "terrain", "particles", "cloud mesh", "rain", "border", "see-through", "top lines", "top text")
+        val classic = listOf("solid", "shadow", "model", "outline", "gizmos", "blocks", "overlay", "transient", "terrain", "particles", "cloud mesh", "rain", "border", "see-through", "top lines", "top text")
         val stage = listOf("terrain", "shadow", "model", "outline", "gizmos", "blocks", "overlay", "particles", "border", "rain", "cloud blit")
         val improved = listOf("clear clouds", "cloud mesh", "finish clouds", "solid", "transient", "bounds") + stage +
             listOf("cull", "transmittance") + stage + "accumulate" + stage + listOf("composite", "see-through", "top lines", "top text")
@@ -1152,7 +1152,7 @@ class WorldRendererPipelineTest {
             layers.register(EntityLayer.TranslucentBlocks, null, { scene.events += "glass" })
         }) { ChunkBorderRenderer(it.session!!, it) }
         scene.frame(false)
-        assertEquals(scene.events, listOf("shadow", "model", "outline", "translucent", "transient", "glass", "water", "top text"))
+        assertEquals(scene.events, listOf("shadow", "model", "outline", "translucent", "glass", "transient", "water", "top text"))
         assertEquals(scene.records.single().colors.toSet(), setOf(RGBAColor(0, 255, 0, 0x60).rgba))
         scene.manager.unload()
     }

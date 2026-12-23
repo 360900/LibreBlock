@@ -203,6 +203,7 @@ class MultiLineEditModel(
     fun setFocused(focused: Boolean) {
         this.focused = focused
         val source = compositions ?: return
+        source.textInputChanged(preedit)
         if (source.screenOpen) preedit.receive(if (focused) source.stored else null)
     }
 

@@ -48,6 +48,10 @@ class DummyWindow(private val context: RenderContext? = null) : Window {
     override var cursorShape: CursorShapes = CursorShapes.ARROW
     override var title: String = ""
     override var monitor: Long = 0L
+    /** Framebuffer pixels per window unit, for text-input coordinates on scaled displays. */
+    var pixelDensity: Vec2f = Vec2f(1.0f, 1.0f)
+
+    override val framebufferSize: Vec2i get() = Vec2i((size.x * pixelDensity.x).toInt(), (size.y * pixelDensity.y).toInt())
     override var iconified: Boolean by observed(false)
     override var focused: Boolean by observed(true)
 
@@ -78,6 +82,25 @@ class DummyWindow(private val context: RenderContext? = null) : Window {
         private set
 
     override fun keyName(code: KeyCodes) = layout[code]
+
+    val textInputActive get() = textInputArea != null
+    var textInputStarts = 0
+        private set
+    var textInputStops = 0
+        private set
+    var textInputArea: IntArray? = null
+        private set
+
+    override fun stopTextInput() {
+        if (!textInputActive) return
+        textInputStops++
+        textInputArea = null
+    }
+
+    override fun setTextInputArea(x: Int, y: Int, width: Int, height: Int) {
+        if (!textInputActive) textInputStarts++
+        textInputArea = intArrayOf(x, y, width, height)
+    }
 
     override fun setIcon(vararg buffers: TextureBuffer) = Unit
 

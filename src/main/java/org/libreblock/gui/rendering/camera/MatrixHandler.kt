@@ -56,6 +56,7 @@ class MatrixHandler(
     var eyePosition = Vec3d.EMPTY
         private set
     private var previousFOV = 0.0f
+    private var previousFar = 0.0f
 
     private var front = Vec3f.EMPTY
     private var right = Vec3f(0.0f, 0.0f, -1.0f)
@@ -127,6 +128,7 @@ class MatrixHandler(
     fun draw() {
         shaking.draw()
         val fov = this.fov
+        val far = this.far
         val view = camera.view.view
         val eyePosition = view.eyePosition
         context.camera.offset.draw()
@@ -135,7 +137,7 @@ class MatrixHandler(
         val up = view.rotation.up
         val useEyePosition = if (view.updateFrustum) eyePosition else session.camera.entity.renderInfo.eyePosition
         this.eyePosition = useEyePosition
-        if (!invalid && matrixPosition == this.matrixPosition && front == this.front && up == this.up && fov == previousFOV && shaking.isEmpty && !shaken) {
+        if (!invalid && matrixPosition == this.matrixPosition && front == this.front && up == this.up && fov == previousFOV && far == previousFar && shaking.isEmpty && !shaken) {
             return
         }
         this.matrixPosition = matrixPosition
@@ -143,6 +145,7 @@ class MatrixHandler(
         this.front = front
         calculateProjectionMatrix(fov)
         previousFOV = fov
+        previousFar = far
 
         updateFront(front, up)
         updateViewMatrix(matrixPosition, front, up)
@@ -167,7 +170,7 @@ class MatrixHandler(
 
     private fun updateViewProjectionMatrix() {
         viewProjectionMatrix = projectionMatrix * viewMatrix
-        cullingMatrix = cullingProjection(maxOf(fov, profile.fov), Vec2f(context.window.size), far) * viewMatrix
+        cullingMatrix = cullingProjection(maxOf(fov, profile.fov), Vec2f(context.window.size), far) * CameraUtil.lookAt(Vec3f.EMPTY, front, up)
     }
 
     private fun updateFront(front: Vec3f, up: Vec3f) {

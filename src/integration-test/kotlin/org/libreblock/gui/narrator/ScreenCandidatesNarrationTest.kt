@@ -19,7 +19,6 @@ import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
 import org.libreblock.commands.arguments.UnattendedCommandOutcome
 import org.libreblock.data.language.IntegratedLanguage
-import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.container.creative.withGui
 import org.libreblock.data.text.TextComponent
@@ -262,7 +261,7 @@ class ScreenCandidatesNarrationTest {
     fun `out of memory text panel narrates its text`() {
         IntegratedLanguage.load("en_us")
         val screen = OutOfMemoryScreen(GuiRenderTestUtil.create())
-        assertEquals(narrate(screen.narratables().first(), NarrationTriggers.KEYBOARD), listOf("TITLE ${IntegratedLanguage.LANGUAGE.forceTranslate(libreblock(OutOfMemoryScreen.MESSAGE)).message}"))
+        assertEquals(narrate(screen.narratables().first(), NarrationTriggers.KEYBOARD), listOf("TITLE ${IntegratedLanguage.LANGUAGE.forceTranslate(minecraft(OutOfMemoryScreen.MESSAGE)).message}"))
     }
 
     fun `command confirmation joins its title and message`() {

@@ -45,6 +45,7 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
 import org.libreblock.gui.rendering.gui.test.ScreenSpriteTestUtil
+import org.libreblock.gui.rendering.gui.widgets.Composition
 import org.libreblock.gui.rendering.gui.widgets.InputType
 import org.libreblock.gui.rendering.models.item.ItemRender
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
@@ -499,6 +500,34 @@ class RecipeBookFixesTest {
         assertFalse(widget.searchFocused)
         assertTrue(element.press(x, y, MouseButtons.LEFT))
         assertTrue(widget.searchFocused)
+    }
+
+    fun `focusing the focused search box delivers the stored composition again`() {
+        val s = createSession()
+        s.player.recipeBook.setOpen(RecipeBookTypes.CRAFTING, true)
+        val gui = gui(s)
+        val composition = Composition.convert("か", -1, 0)!!
+        gui.preedit.route(composition)
+        val menu = CraftingMenu(s, ContainerTestUtil.menuType("crafting"), null, 1)
+        s.player.items.containers[1] = menu
+        val screen = CraftingScreen(gui, menu)
+        gui.gui.push(screen)
+        val panel = panel(screen)
+        val element = panel.element
+        val widget = panel.widget
+        var now = 0L
+        val box = element.searchBox.model
+        box.clock = { now }
+        gui.widgetInput.setType(InputType.MOUSE)
+        val x = widget.panelX + 30
+        val y = widget.panelY + 18
+        assertTrue(element.press(x, y, MouseButtons.LEFT))
+        assertSame(box.preedit.composition, composition)
+        now = 300
+        assertFalse(box.preedit.caretShown())
+        assertTrue(element.press(x, y, MouseButtons.LEFT))
+        assertSame(box.preedit.composition, composition)
+        assertTrue(box.preedit.caretShown())
     }
 
     fun `search box without its sprites draws the plain frame`() {

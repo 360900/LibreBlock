@@ -109,6 +109,12 @@ interface Window : ObserverOwner {
         setIcon(*SystemUtil.ICONS.map { assetsManager[it].readTexture() }.toTypedArray())
     }
 
+    /** Requests that the window end text input. May be called during async GUI preparation. */
+    fun stopTextInput() = Unit
+
+    /** Requests text input at the given rectangle in window coordinates. May be called during async GUI preparation. */
+    fun setTextInputArea(x: Int, y: Int, width: Int, height: Int) = Unit
+
     /** The name the keyboard layout gives the key, if any */
     fun keyName(code: KeyCodes): String? = null
 

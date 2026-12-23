@@ -95,6 +95,10 @@ class GUIManager(
     private val context = guiRenderer.context
     private val ticks = FrameTicks()
 
+    private fun stopTextInput() {
+        guiRenderer.preedit.stopTextInput()
+    }
+
     private var order: Collection<GUIElement> = emptyList()
     private var preservedChat: GUIElement? = null
     private val panoramaData = lazy { FloatListUtil.direct(512, false) }
@@ -450,6 +454,7 @@ class GUIManager(
     }
 
     private fun _push(element: GUIElement, replacing: Boolean = false, noScreen: Boolean = false) {
+        stopTextInput()
         if (element === preservedChat || element.isChat()) {
             if (preservedChat != null && preservedChat !== element) dropPreservedChat()
             preservedChat = null
@@ -524,6 +529,7 @@ class GUIManager(
         }
         if (after.isNotEmpty()) context.input.handler.handler = guiRenderer
         if (top !== next) {
+            stopTextInput()
             next?.onOpen()
             narrateTop()
         }
@@ -586,6 +592,7 @@ class GUIManager(
             first = elementOrder.firstOrNull()
         }
         orderLock.unlock()
+        if (index == 0) stopTextInput()
         if (element !is GUIMeshElement<*> || element.state != ElementStates.CLOSED) element.onClose()
         unloadTransient(element)
         first?.onOpen()
@@ -616,6 +623,7 @@ class GUIManager(
         if (toPop == null) {
             return
         }
+        stopTextInput()
         toPop.onClose()
         unloadTransient(toPop)
         orderLock.acquire()
@@ -659,6 +667,7 @@ class GUIManager(
     }
 
     fun clear(preserveChat: Boolean = false) {
+        if (elementOrder.isNotEmpty()) stopTextInput()
         var preserved: GUIElement? = null
         if (!preserveChat || context.session == null) {
             dropPreservedChat()

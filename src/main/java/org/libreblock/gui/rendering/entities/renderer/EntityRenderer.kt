@@ -65,6 +65,9 @@ abstract class EntityRenderer<E : Entity>(
     /** Set on the copy a pickup animation draws: its translucent drawables go to [EntityLayer.Pickup], after the particle billboards. */
     var pickup = false
 
+    /** Set during the manager's parallel update and read after the workers finish. */
+    internal var readyToCollect = false
+
     val hitbox = HitboxFeature(this).register()
     val name = EntityNameFeature(this).register()
     val score = EntityScoreFeature(this).register()

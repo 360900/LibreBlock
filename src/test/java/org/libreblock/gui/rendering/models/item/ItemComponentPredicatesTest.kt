@@ -20,6 +20,7 @@ import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.libreblock.assets.IntegratedAssets
+import org.libreblock.data.container.creative.ComponentDataFormReader
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.effects.movement.MovementEffect
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -177,6 +178,25 @@ class ItemComponentPredicatesTest {
         val chest = stack("chest", components = mapOf(minecraft("container") to listOf(stack("diamond_sword", components = mapOf(minecraft("unbreakable") to Unit)))))
         assertTrue(matches("minecraft:container", """{"items":{"contains":[{"components":{"minecraft:unbreakable":{}}}]}}""", chest))
         assertFalse(matches("minecraft:container", """{"items":{"contains":[{"components":{"minecraft:max_stack_size":16}}]}}""", chest))
+    }
+
+    @Test
+    fun `item component predicates read non-empty data forms`() {
+        val cases = listOf(
+            Triple("minecraft:container", listOf(mapOf("slot" to 0, "item" to mapOf("id" to "minecraft:diamond"))),
+                """{"items":{"contains":[{"components":{"minecraft:container":[{"slot":0,"item":{"id":"minecraft:diamond"}}]}}]}}"""),
+            Triple("minecraft:writable_book_content", mapOf("pages" to listOf(mapOf("raw" to "hi"))),
+                """{"items":{"contains":[{"components":{"minecraft:writable_book_content":{"pages":["hi"]}}}]}}"""),
+            Triple("minecraft:fireworks", mapOf("flight_duration" to 2, "explosions" to listOf(mapOf("shape" to "star"))),
+                """{"items":{"contains":[{"components":{"minecraft:fireworks":{"explosions":[{"shape":"star"}],"flight_duration":2}}}]}}"""),
+            Triple("minecraft:custom_model_data", mapOf("floats" to listOf(1.0)),
+                """{"items":{"contains":[{"components":{"minecraft:custom_model_data":{"floats":[1.0]}}}]}}"""),
+        )
+        for ((type, value, predicate) in cases) {
+            val inner = stack("stick", components = ComponentDataFormReader.patch(mapOf(type to value), null).added)
+            val outer = stack("chest", components = mapOf(minecraft("container") to listOf(inner)))
+            assertTrue(matches("minecraft:container", predicate, outer), predicate)
+        }
     }
 
     @Test

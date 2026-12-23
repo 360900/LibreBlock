@@ -33,7 +33,7 @@ import org.libreblock.util.logging.LogMessageType
 
 class EntityRendererManager(val renderer: EntitiesRenderer) : Iterable<EntityRenderer<*>> {
     val lock = RWLock.rwlock()
-    private val renderers: LockMap<Entity, EntityRenderer<*>> = LockMap(HashMap(), lock)
+    private val renderers: LockMap<Entity, EntityRenderer<*>> = LockMap(LinkedHashMap(), lock)
 
 
     val size: Int get() = renderers.size
@@ -59,8 +59,12 @@ class EntityRendererManager(val renderer: EntitiesRenderer) : Iterable<EntityRen
     fun postInit() {
         for (entity in renderer.session.world.entities.snapshot()) {
             if (entity.renderer !is DummyEntityRenderer || entity.type.modelFactory == null) continue
-            this -= entity
-            this += entity
+            val previous = renderers.lock.locked {
+                val next = ignoreAll { entity.createRenderer() } ?: return@locked null
+                entity.renderer = next
+                renderers.unsafe.put(entity, next)
+            } ?: continue
+            unload(previous)
         }
     }
 
@@ -114,7 +118,14 @@ class EntityRendererManager(val renderer: EntitiesRenderer) : Iterable<EntityRen
         return renderers.unsafe.values.iterator()
     }
 
-    fun iterate(executor: ((EntityRenderer<*>) -> Unit)) = lock.acquired {
-        ConcurrentSpliterator(renderers.unsafe.values.spliterator(), priority = ThreadPool.Priorities.HIGHER).iterate(executor)
+    /** Updates all renderers in parallel, then collects those that passed the update in insertion order. */
+    fun iterate(update: (EntityRenderer<*>) -> Boolean, collect: (EntityRenderer<*>) -> Unit) = lock.acquired {
+        val entries = renderers.unsafe.values
+        ConcurrentSpliterator(entries.spliterator(), priority = ThreadPool.Priorities.HIGHER).iterate {
+            it.readyToCollect = update(it)
+        }
+        for (renderer in entries) {
+            if (renderer.readyToCollect) collect(renderer)
+        }
     }
 }

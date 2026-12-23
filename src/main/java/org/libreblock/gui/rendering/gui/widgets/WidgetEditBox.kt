@@ -214,8 +214,8 @@ class EditBoxModel(
     /** Text input gained delivers the stored last composition, lost delivers none, only while a screen is open (statement 12.1). */
     private fun textInput(gains: Boolean) {
         val source = compositions ?: return
-        if (!source.screenOpen) return
-        preedit.receive(if (gains) source.stored else null)
+        source.textInputChanged(preedit)
+        if (source.screenOpen) preedit.receive(if (gains) source.stored else null)
     }
 
     fun setValue(text: String) {
@@ -375,8 +375,6 @@ class EditBoxModel(
         val cursorShown = editing && onScreen && blink()
         return EditBoxLayout(pieces, d, cursorX, insertMode, onScreen, cursorShown, selection, hint)
     }
-
-    fun textInputArea() = Rect(layout().cursorX, textTop, 1, 10)
 
     companion object {
         const val DEFAULT_MAX_LENGTH = 32

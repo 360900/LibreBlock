@@ -24,6 +24,7 @@ import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.chunk.mesher.TerrainSeeds
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
+import org.libreblock.gui.rendering.light.CardinalLights
 import org.libreblock.gui.rendering.renderer.renderer.AsyncRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
@@ -61,6 +62,7 @@ class TransientBlockRenderer(override val context: RenderContext) : WorldRendere
     private fun mesh(state: BlockState, biome: Biome?, position: BlockPosition): Mesh? = meshes.getOrPut(Triple(state, biome, position)) {
         val model = state.block.model ?: state.model ?: return@getOrPut null
         val builder = BlockMeshBuilder(context)
+        builder.diffuse = true
         model.render(builder, state, context.tints.getMovingBlockTint(state, position, biome), null, null, Random(TerrainSeeds.seedPosition(state, position).hash))
         builder.bake().apply { load() }
     }
@@ -71,6 +73,7 @@ class TransientBlockRenderer(override val context: RenderContext) : WorldRendere
         if (entries.isNotEmpty()) {
             val shader = system.block
             shader.use()
+            context.session?.world?.dimension?.let { shader.lights = CardinalLights.of(it) }
             for (entry in entries) {
                 val state = entry.state ?: continue
                 if (state.isAir()) continue
@@ -100,7 +103,8 @@ class TransientBlockRenderer(override val context: RenderContext) : WorldRendere
 
     private object Layer : RenderLayer {
         override val settings = RenderSettings()
-        override val priority get() = TranslucentLayer.priority - 3
+        // Draw after the breaking overlays and before the terrain and particles in the classic pass.
+        override val priority get() = TranslucentLayer.priority - 1
     }
 
     companion object : RendererBuilder<TransientBlockRenderer> {

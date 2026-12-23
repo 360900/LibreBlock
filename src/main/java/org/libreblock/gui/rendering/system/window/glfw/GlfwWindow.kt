@@ -387,7 +387,7 @@ class GlfwWindow(
 
         glfwSetCharCallback(window, this::onCharInput)
         try {
-            glfwSetPreeditCallback(window, this::onPreedit)
+            if (Functions.SetPreeditCallback != MemoryUtil.NULL) glfwSetPreeditCallback(window, this::onPreedit)
         } catch (error: Throwable) {
             Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Input method pre-edit unavailable: $error" }
         }
@@ -436,13 +436,14 @@ class GlfwWindow(
         glfwSetWindowShouldClose(window, true)
     }
 
-    override fun begin() = Unit
+    override fun begin() = applyTextInput()
 
     override fun end() {
         glfwSwapBuffers(window)
     }
 
     override fun pollEvents() {
+        applyTextInput()
         glfwPollEvents()
         events.flush()
         pollDisplayState()
@@ -625,6 +626,53 @@ class GlfwWindow(
         log { "Scroll (window=$window, x=$xOffset, y=$yOffset)" }
         if (window != this.window) return
         fire(MouseScrollEvent(context, offset = Vec2f(xOffset.toFloat(), yOffset.toFloat())))
+    }
+
+    @Volatile
+    private var textInputAreaRequested: TextInputArea? = null
+    private var textInputAreaApplied: TextInputArea? = null
+    private var textInputFailureLogged = false
+
+    private data class TextInputArea(val x: Int, val y: Int, val width: Int, val height: Int)
+
+    override fun stopTextInput() {
+        textInputAreaRequested = null
+    }
+
+    override fun setTextInputArea(x: Int, y: Int, width: Int, height: Int) {
+        textInputAreaRequested = TextInputArea(x, y, width, height)
+    }
+
+    /** Applies the latest text-input requests on the render thread, which owns the window. */
+    private fun applyTextInput() {
+        if (Thread.currentThread() !== context.thread || window == MemoryUtil.NULL || window == -1L) return
+        val previous = textInputAreaApplied
+        val area = textInputAreaRequested
+        if (area == previous) return
+        textInputAreaApplied = area
+        if ((previous == null) != (area == null)) {
+            textInputCall {
+                // GLFW does not support changing the IME status on X11 or Wayland.
+                val platform = glfwGetPlatform()
+                if ((platform == GLFW_PLATFORM_WIN32 || platform == GLFW_PLATFORM_COCOA) && Functions.SetIMEStatusCallback != MemoryUtil.NULL) {
+                    glfwSetInputMode(window, GLFW_IME, (area != null).glfw)
+                }
+            }
+        }
+        if (area != null) textInputCall {
+            if (Functions.SetPreeditCursorRectangle != MemoryUtil.NULL) glfwSetPreeditCursorRectangle(window, area.x, area.y, area.width, area.height)
+        }
+    }
+
+    private inline fun textInputCall(action: () -> Unit) {
+        try {
+            action()
+        } catch (error: Throwable) {
+            if (!textInputFailureLogged) {
+                textInputFailureLogged = true
+                Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "System text input unavailable: $error" }
+            }
+        }
     }
 
     /** Layout names may only be queried on the window thread; other threads get the last names seen there. */

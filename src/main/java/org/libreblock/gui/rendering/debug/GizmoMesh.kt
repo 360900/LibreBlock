@@ -77,6 +77,6 @@ class GizmoMesh private constructor(buffer: VertexBuffer, private val runs: List
     }
 
     companion object {
-        val PRIORITY get() = WorldTranslucentLayer.priority - 4
+        val PRIORITY get() = WorldTranslucentLayer.priority - 5
     }
 }

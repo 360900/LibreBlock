@@ -84,7 +84,8 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
     )
 
     private fun syncSearch() {
-        if (searchBox.model.focused != widget.searchFocused) searchBox.model.setFocused(widget.searchFocused)
+        val focused = widget.visible && !widget.spectator && widget.searchFocused
+        if (searchBox.model.focused != focused) searchBox.model.setFocused(focused)
     }
 
     fun resolve(display: SlotDisplay) = resolved.getOrPut(display) { resolver.resolve(display) }
@@ -97,6 +98,7 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
         val ticks = ((now - lastFrame).toDouble() / session.world.ticks.nanosPerTick).toFloat()
         lastFrame = now
         widget.poll()
+        syncSearch()
         widget.frame(ticks, gui.isKeyDown(ModifierKeys.CONTROL))
     }
 
@@ -325,7 +327,7 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
         val search = searchHovered(x, y)
         if (left) widget.searchFocused = search || inside(x, y, panelX + 8, panelY + 13, 17, 14) else if (!search) widget.searchFocused = false
         if (left && widget.searchFocused) {
-            syncSearch()
+            searchBox.model.setFocused(true)
             if (search) searchBox.press(x.toDouble(), shift, count)
             return true
         }
@@ -377,6 +379,7 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
         if (type != KeyChangeTypes.PRESS) return false
         if (ContainerGUIManager.bound(gui, ContainerGUIManager.CHAT, key) && widget.overlay == null) {
             widget.searchFocused = true
+            searchBox.model.setFocused(true)
             swallowChar = true
             ignoringText = true
             return true

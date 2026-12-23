@@ -32,7 +32,7 @@ class Camera(
     val fog = FogManager(context)
     val matrix = MatrixHandler(context, this)
 
-    val frustum = FrustumCulling(this, matrix, context.requireSession().world)
+    val frustum = FrustumCulling(matrix, context.requireSession().world)
 
     val view = ViewManager(this)
 

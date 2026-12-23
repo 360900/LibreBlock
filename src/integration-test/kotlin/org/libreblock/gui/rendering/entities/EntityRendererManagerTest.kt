@@ -13,10 +13,31 @@
 
 package org.libreblock.gui.rendering.entities
 
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.reflection.ReflectionUtil.field
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
+import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.animal.Pig
+import org.libreblock.gui.rendering.entities.draw.EntityDrawer
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.createEntity
+import org.libreblock.gui.rendering.entities.factory.DefaultEntityModels
+import org.libreblock.gui.rendering.entities.factory.RegisteredEntityModelFactory
+import org.libreblock.gui.rendering.entities.renderer.DummyEntityRenderer
+import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
+import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
+import org.libreblock.gui.rendering.entities.visibility.VisibilityManager
+import org.libreblock.gui.rendering.renderer.renderer.RendererManager
+import org.libreblock.test.ITUtil.allocate
+import org.libreblock.util.KUtil.startInit
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNotNull
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 @Test(groups = ["entity_renderer", "rendering"])
 class EntityRendererManagerTest {
@@ -66,5 +87,75 @@ class EntityRendererManagerTest {
         renderer.renderer.session.world.entities.remove(3)
         renderer.renderer.queue.work()
         assertEquals(renderer.size, 0)
+    }
+
+    fun `parallel entity update collects visible entities in insertion order`() {
+        val renderer = EntityRendererTestUtil.create()
+        val manager = RendererManager::class.java.allocate()
+        RendererManager::class.java.getFieldOrNull("renderers")!!.field[manager] = LinkedHashMap<Any, Any>()
+        renderer.context::renderer.forceSet(manager)
+        renderer::visibility.forceSet(VisibilityManager(renderer))
+        renderer::drawer.forceSet(EntityDrawer(renderer))
+        renderer::pickups.forceSet(PickupAnimations(renderer))
+        val collected = mutableListOf<Int>()
+        val countsAtCollection = mutableListOf<Int>()
+        val visibilityChecks = AtomicInteger()
+        val entityCount = 64
+        var hiddenRemainder = 0
+        var next = 0
+        val factory = object : RegisteredEntityModelFactory<Pig> {
+            override val identifier = Pig.identifier
+            override fun create(renderer: EntitiesRenderer, entity: Pig): EntityRenderer<Pig> {
+                val label = next++
+                return object : EntityRenderer<Pig>(renderer, entity) {
+                    override fun updateVisibility(level: EntityVisibilityLevels) {
+                        super.updateVisibility(EntityVisibilityLevels.VISIBLE)
+                        visibilityChecks.incrementAndGet()
+                    }
+
+                    override fun isVisible() = label % 3 != hiddenRemainder
+
+                    override fun collect(drawer: EntityDrawer) {
+                        collected += label
+                        countsAtCollection += visibilityChecks.get()
+                    }
+                }
+            }
+        }
+        val type = EntityRendererTestUtil.PIG.copy(modelFactory = factory)
+        repeat(entityCount) { index ->
+            val entity = Pig.build(renderer.session, type, EntityData(renderer.session), Vec3d(1.0, 1.0, 1.0), EntityRotation.EMPTY, UUID(1L, index.toLong()))!!
+            entity.startInit()
+            renderer.renderers.add(entity)
+        }
+        for (hidden in 0..1) {
+            hiddenRemainder = hidden
+            collected.clear()
+            countsAtCollection.clear()
+            visibilityChecks.set(0)
+            renderer.prepareDrawAsync()
+            val expected = (0 until entityCount).filter { it % 3 != hidden }
+            assertEquals(collected, expected)
+            assertEquals(countsAtCollection, List(expected.size) { entityCount })
+            assertEquals(renderer.rendered, expected.size)
+        }
+    }
+
+    fun `entities iterate in insertion order and post-init replacement keeps their place`() {
+        val renderer = create()
+        renderer.init()
+        val entities = (1..32).map { renderer.renderer.createEntity(Pig).also { it.type.modelFactory = null } }
+        entities.forEachIndexed { index, entity -> renderer.renderer.session.world.entities.add(index + 1, null, entity) }
+        renderer.renderer.queue.work()
+        assertEquals(renderer.size, entities.size)
+        entities.forEach { assertTrue(it.renderer is DummyEntityRenderer) }
+        val model = DefaultEntityModels[Pig.identifier]
+        assertNotNull(model)
+        entities.filterIndexed { index, _ -> index % 2 == 0 }.forEach { it.type.modelFactory = model }
+        renderer.postInit()
+        entities.forEachIndexed { index, entity -> assertEquals(entity.renderer is DummyEntityRenderer, index % 2 != 0) }
+        val visited = mutableListOf<Entity>()
+        renderer.iterate(update = { true }) { visited += it.entity }
+        assertEquals(visited, entities)
     }
 }

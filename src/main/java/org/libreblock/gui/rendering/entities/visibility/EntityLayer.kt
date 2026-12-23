@@ -35,7 +35,7 @@ interface EntityLayer : RenderLayer {
     /** Translucent models of the order buckets below 0: before the shadows and every other translucent entity drawable of bucket 0, in ascending bucket. */
     object TranslucentBelow : EntityLayer {
         override val settings = TranslucentLayer.settings.copy(faceCulling = false)
-        override val priority: Int get() = TranslucentLayer.priority - 9
+        override val priority: Int get() = TranslucentLayer.priority - 11
         override val transparency get() = LayerTransparency.TRANSLUCENT
         override val sort get() = EntitySortOrders.FURTHEST_FIRST
     }
@@ -43,22 +43,22 @@ interface EntityLayer : RenderLayer {
     /** rendering/entity-light-shadows B11 and B12: after all opaque entities, before translucent entities and terrain; no depth write, back faces culled. */
     object Shadow : EntityLayer {
         override val settings = TranslucentLayer.settings.copy(depthMask = false)
-        override val priority: Int get() = TranslucentLayer.priority - 8
+        override val priority: Int get() = TranslucentLayer.priority - 10
         override val transparency get() = LayerTransparency.TRANSLUCENT
         override val sort get() = EntitySortOrders.SUBMISSION
     }
 
     object Translucent : EntityLayer {
         override val settings = TranslucentLayer.settings.copy(faceCulling = false)
-        override val priority: Int get() = TranslucentLayer.priority - 6 // otherwise not visible through water, etc
+        override val priority: Int get() = TranslucentLayer.priority - 8 // otherwise not visible through water, etc
         override val transparency get() = LayerTransparency.TRANSLUCENT
         override val sort get() = EntitySortOrders.FURTHEST_FIRST
     }
 
-    /** Translucent blocks and items: after the translucent models, the shape outlines, the gizmos and the transient blocks; before the breaking overlay of translucent blocks and translucent terrain. */
+    /** Translucent blocks and items draw after the models, shape outlines and gizmos, then the breaking overlay and transient blocks follow. */
     object TranslucentBlocks : EntityLayer {
         override val settings = Translucent.settings
-        override val priority: Int get() = TranslucentLayer.priority - 2
+        override val priority: Int get() = TranslucentLayer.priority - 3
         override val transparency get() = LayerTransparency.TRANSLUCENT
         override val sort get() = EntitySortOrders.FURTHEST_FIRST
     }

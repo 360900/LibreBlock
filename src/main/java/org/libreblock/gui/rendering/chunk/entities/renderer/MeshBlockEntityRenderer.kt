@@ -161,6 +161,7 @@ abstract class MeshBlockEntityRenderer<E : BlockEntity>(
         shader.cutout = cutout
         shader.matrix = matrix
         shader.tint = system.color(light)
+        context.session?.world?.dimension?.let { shader.lights = CardinalLights.of(it) }
         mesh.draw()
         shader.cutout = 0.0f
     }
@@ -172,6 +173,7 @@ abstract class MeshBlockEntityRenderer<E : BlockEntity>(
             val model = state.block.model ?: state.model ?: return@mesh null
             val biome = context.session?.world?.biomes?.lookup(biomePosition)
             val builder = BlockMeshBuilder(context)
+            builder.diffuse = true
             val bounds = BoundsConsumer(builder)
             model.render(bounds, state, context.tints.getMovingBlockTint(state, lookup, biome), null, null, BlockStateForms.modelRandom(state, lookup))
             if (bounds.empty) return@mesh builder.drop().let { null }

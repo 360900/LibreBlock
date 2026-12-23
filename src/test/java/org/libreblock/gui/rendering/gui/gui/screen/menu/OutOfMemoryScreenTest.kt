@@ -23,6 +23,11 @@ import kotlin.test.assertEquals
 class OutOfMemoryScreenTest {
 
     @Test
+    fun `memory message uses the standard translation key`() {
+        assertEquals("outOfMemory.message", OutOfMemoryScreen.MESSAGE)
+    }
+
+    @Test
     fun `ten lines`() {
         val layout = OutOfMemoryScreen.layout(427, 240, 10)
         assertEquals(12, ScreenSpec.HeaderFooter(427, 240).titleY)

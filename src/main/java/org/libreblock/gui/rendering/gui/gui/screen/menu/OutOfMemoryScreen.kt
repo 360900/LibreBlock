@@ -17,8 +17,6 @@ package org.libreblock.gui.rendering.gui.gui.screen.menu
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.shutdown.ShutdownManager
 import org.libreblock.config.key.KeyCodes
-import org.libreblock.data.language.IntegratedLanguage
-import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.narrator.NarratableWidget
 import org.libreblock.gui.narrator.NarrationOutput
@@ -39,7 +37,7 @@ import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 
 /** The out-of-memory screen of spec other/gaps-8 Part 1; the message is LibreBlock's own text (Open questions 5). */
 class OutOfMemoryScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
-    private val panel = add(Panel(guiRenderer, IntegratedLanguage.LANGUAGE.forceTranslate(libreblock(MESSAGE)).message))
+    private val panel = add(Panel(guiRenderer, tr(MESSAGE).plain))
     private val toTitle = button(tr("gui.toTitle")) { guiRenderer.gui.open(TitleScreen) }
     private val quit = button(tr("menu.quit")) { ShutdownManager.shutdown() }
 
@@ -110,7 +108,7 @@ class OutOfMemoryScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
         const val WRAP = 292
         const val PADDING = 4
         const val SPACING = 8
-        const val MESSAGE = "out_of_memory.message"
+        const val MESSAGE = "outOfMemory.message"
         private const val BLACK = 0xFF000000.toInt()
         private const val OUTLINE = 0xFFA0A0A0.toInt()
 

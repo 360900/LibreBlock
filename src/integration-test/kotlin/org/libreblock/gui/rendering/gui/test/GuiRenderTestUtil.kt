@@ -31,6 +31,8 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasManager
 import org.libreblock.gui.rendering.gui.atlas.textures.CodeTexturePart
 import org.libreblock.gui.rendering.gui.elements.Element
+import org.libreblock.gui.rendering.gui.gui.GUIManager
+import org.libreblock.gui.rendering.gui.gui.PreeditLayer
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.WidgetInputTracker
@@ -62,6 +64,7 @@ object GuiRenderTestUtil {
         context::realtime.forceSet(TickTimer())
         context::cameraTicker.forceSet(CameraTicker())
         context::queue.forceSet(Queue())
+        context::window.forceSet(DummyWindow(context))
 
         context.textures::whiteTexture.forceSet(CodeTexturePart(DummyTexture(), size = Vec2i(16, 16)))
 
@@ -71,11 +74,15 @@ object GuiRenderTestUtil {
     fun create(size: Vec2f = Vec2f(1920.0f, 1080.0f)): GUIRenderer {
         val renderer = GUIRenderer::class.java.allocate()
         renderer::scaledSize.forceSet(DataObserver(size))
+        renderer::currentMousePosition.forceSet(DataObserver(Vec2f.EMPTY))
         renderer::halfSize.forceSet((size / 2.0f)._0)
+        renderer::guiScale.forceSet(1)
 
         renderer::context.forceSet(createContext())
         renderer::atlas.forceSet(AtlasManager(renderer.context))
         renderer::widgetInput.forceSet(WidgetInputTracker())
+        renderer::gui.forceSet(GUIManager(renderer))
+        renderer::preedit.forceSet(PreeditLayer(renderer))
 
         return renderer
     }
@@ -95,7 +102,6 @@ object GuiRenderTestUtil {
         input.init()
         gui.context::models.forceSet(ModelLoader(gui.context))
         gui.context::tints.forceSet(TintManager(gui.context))
-        gui.context::window.forceSet(DummyWindow(gui.context))
         return gui
     }
 

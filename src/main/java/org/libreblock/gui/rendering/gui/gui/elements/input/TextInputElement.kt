@@ -176,7 +176,15 @@ open class TextInputElement(
 
     /** A box holding a composition anchors this frame's popup at its cursor, [offset] being the unscrolled text origin. */
     protected open fun registerPreedit(offset: Vec2f) {
-        if (preedit.composition != null) guiRenderer.preedit.register(preedit, offset.x + cursorOffset.x, offset.y + cursorOffset.y)
+        val layer = guiRenderer.preedit
+        val cursorX = offset.x + cursorOffset.x
+        val cursorY = if (hasEditMode) offset.y else offset.y + cursorOffset.y
+        if (preedit.composition != null) {
+            if (!hasEditMode && value.isEmpty() && !focused) return
+            layer.register(preedit, cursorX, cursorY)
+        } else if (editable && (focused || capturesTextInput)) {
+            layer.report(preedit, cursorX, cursorY)
+        }
     }
 
     /** Statement 9 of spec other/gaps-8: a routed composition replaces the box's own. */
@@ -188,6 +196,7 @@ open class TextInputElement(
     /** Statement 12.3: gains text input on focus, loses it on unfocus, only while a screen is open. */
     fun textInput(gains: Boolean) {
         val source = guiRenderer.preedit
+        source.textInputChanged(preedit)
         if (source.screenOpen) onComposition(if (gains) source.stored else null)
     }
 

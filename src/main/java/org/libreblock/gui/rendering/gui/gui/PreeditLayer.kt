@@ -28,8 +28,9 @@ import org.libreblock.gui.rendering.gui.widgets.Composition
 import org.libreblock.gui.rendering.gui.widgets.CompositionHolder
 import org.libreblock.gui.rendering.gui.widgets.CompositionPopup
 import org.libreblock.gui.rendering.gui.widgets.CompositionSource
+import kotlin.math.roundToInt
 
-/** The stored last composition, its routing and the composition popup layer of spec other/gaps-8 Part 2. */
+/** Stores and routes pre-edit input and draws the composition popup. */
 class PreeditLayer(private val guiRenderer: GUIRenderer) : CompositionSource {
     @Volatile
     override var stored: Composition? = null
@@ -40,10 +41,16 @@ class PreeditLayer(private val guiRenderer: GUIRenderer) : CompositionSource {
     private var pending: Registration? = null
 
     @Volatile
+    private var reportedArea: Area? = null
+
+    @Volatile
     private var registration: Registration? = null
+
     private val element by lazy { GUIMeshElement(Popup()) }
 
-    private class Registration(val holder: CompositionHolder, val x: Int, val y: Int, val screen: GUIElement?)
+    private class Registration(val holder: CompositionHolder, val x: Int, val y: Int, val screen: GUIElement)
+
+    private class Area(val holder: CompositionHolder, val screen: GUIElement, val x: Float, val y: Float)
 
     /** Statement 9: stores the event, then passes it down the open screen's focus path unless an overlay is shown. */
     fun route(composition: Composition?) {
@@ -55,8 +62,47 @@ class PreeditLayer(private val guiRenderer: GUIRenderer) : CompositionSource {
 
     /** A box drawing its composition this frame anchors the popup at its cursor; the last registration of the frame wins, so the box redraws every frame. */
     fun register(holder: CompositionHolder, x: Float, y: Float) {
+        val screen = guiRenderer.gui.elementOrder.firstOrNull() ?: return
         GuiAnimation.mark()
-        pending = Registration(holder, x.toInt(), y.toInt(), guiRenderer.gui.elementOrder.firstOrNull())
+        textInputChanged(holder)
+        pending = Registration(holder, x.toInt(), y.toInt(), screen)
+    }
+
+    /** Keeps a plain text-input area even on frames that reuse the box's cached mesh. */
+    fun report(holder: CompositionHolder, x: Float, y: Float) {
+        val screen = guiRenderer.gui.elementOrder.firstOrNull() ?: return
+        reportedArea = Area(holder, screen, x, y)
+    }
+
+    override fun textInputChanged(holder: CompositionHolder) {
+        if (reportedArea?.holder === holder) reportedArea = null
+    }
+
+    private fun setArea(x: Float, y: Float, width: Float, height: Float) {
+        val window = guiRenderer.context.window
+        val windowSize = window.windowSize
+        val framebufferSize = window.framebufferSize
+        val scaleX = windowUnitsPerGuiPixel(windowSize.x, framebufferSize.x)
+        val scaleY = windowUnitsPerGuiPixel(windowSize.y, framebufferSize.y)
+        val left = (x * scaleX).roundToInt()
+        val top = (y * scaleY).roundToInt()
+        val w = maxOf(1, (width * scaleX).roundToInt())
+        val h = maxOf(1, (height * scaleY).roundToInt())
+        window.setTextInputArea(left, top, w, h)
+    }
+
+    private fun windowUnitsPerGuiPixel(window: Int, framebuffer: Int): Float {
+        val guiScale = guiRenderer.guiScale.toFloat()
+        if (window <= 0 || framebuffer <= 0) return guiScale
+        return guiScale * window / framebuffer
+    }
+
+    /** Stops system text input for a screen transition, keeping the stored composition. */
+    fun stopTextInput() {
+        pending = null
+        reportedArea = null
+        registration = null
+        guiRenderer.context.window.stopTextInput()
     }
 
     private fun current(): Pair<Registration, Composition>? {
@@ -71,9 +117,22 @@ class PreeditLayer(private val guiRenderer: GUIRenderer) : CompositionSource {
     fun drawAsync() {
         registration = pending
         pending = null
-        if (current() == null) return
-        element.element.cacheUpToDate = false
-        element.prepareAsync()
+        val current = current()
+        if (current != null) {
+            val (registration, composition) = current
+            val width = HudCanvas.width(guiRenderer, styled(composition))
+            val rect = CompositionPopup.place(registration.x, registration.y, width, guiRenderer.scaledSize.x.toInt(), guiRenderer.scaledSize.y.toInt())
+            setArea(rect[0].toFloat(), rect[1].toFloat(), (rect[2] - rect[0]).toFloat(), (rect[3] - rect[1]).toFloat())
+            element.element.cacheUpToDate = false
+            element.prepareAsync()
+            return
+        }
+        val area = reportedArea
+        if (area != null && guiRenderer.overlay == null && area.screen === guiRenderer.gui.elementOrder.firstOrNull()) {
+            setArea(area.x, area.y, 1.0f, 10.0f)
+        } else {
+            guiRenderer.context.window.stopTextInput()
+        }
     }
 
     fun draw() {

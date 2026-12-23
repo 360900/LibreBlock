@@ -16,7 +16,6 @@ package org.libreblock.gui.rendering.camera.frustum
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
-import de.bixilon.kutil.primitive.f
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.World
 import org.libreblock.data.world.chunk.ChunkSize
@@ -26,23 +25,23 @@ import org.libreblock.data.world.positions.InSectionPosition
 import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.gui.rendering.RenderConstants.FRUSTUM_CULLING_ENABLED
 import org.libreblock.gui.rendering.RenderConstants.FRUSTUM_CULLING_SPHERE
-import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.camera.MatrixHandler
 import kotlin.math.floor
 
 class FrustumCulling(
-    private val camera: Camera,
     private val matrixHandler: MatrixHandler,
     private val world: World,
 ) {
     private var frustum: Frustum? = null
-    private var captured: Frustum? = null
+    private var captured: Capture? = null
+    private class Capture(val frustum: Frustum, val eye: Vec3d)
+    private val eyePosition get() = captured?.eye ?: matrixHandler.eyePosition
     val capturing: Boolean get() = captured != null
     var revision = 0
         private set
 
     fun capture() {
-        captured = frustum ?: Frustum1.calculate(matrixHandler.cullingMatrix)
+        captured = Capture(frustum ?: Frustum1.calculate(matrixHandler.cullingMatrix), eyePosition)
     }
 
     fun clearCapture() {
@@ -52,48 +51,54 @@ class FrustumCulling(
 
     fun recalculate() {
         if (!FRUSTUM_CULLING_ENABLED) return
-        frustum = captured ?: Frustum1.calculate(matrixHandler.cullingMatrix)
+        frustum = captured?.frustum ?: Frustum1.calculate(matrixHandler.cullingMatrix)
         revision++
     }
 
-    private fun containsRegion(minX: Float, minY: Float, minZ: Float, maxX: Float, maxY: Float, maxZ: Float, full: Boolean): FrustumResults {
+    private fun containsRegion(minX: Double, minY: Double, minZ: Double, maxX: Double, maxY: Double, maxZ: Double, full: Boolean): FrustumResults {
         val frustum = this.frustum ?: return FrustumResults.PARTLY_INSIDE
+        val eye = eyePosition
+        val x0 = (minX - eye.x).toFloat()
+        val y0 = (minY - eye.y).toFloat()
+        val z0 = (minZ - eye.z).toFloat()
+        val x1 = (maxX - eye.x).toFloat()
+        val y1 = (maxY - eye.y).toFloat()
+        val z1 = (maxZ - eye.z).toFloat()
 
         if (FRUSTUM_CULLING_SPHERE) {
-            val widthX = (maxX - minX) / 2.0f
-            val widthY = (maxY - minY) / 2.0f
-            val widthZ = (maxZ - minZ) / 2.0f
+            val widthX = (x1 - x0) / 2.0f
+            val widthY = (y1 - y0) / 2.0f
+            val widthZ = (z1 - z0) / 2.0f
 
             val width = maxOf(widthX, widthY, widthZ) * 1.4142135f // times sqrt(2) to get tge corner too
-            if (frustum.containsSphere(minX + widthX, minY + widthY, minZ + widthZ, width) == FrustumResults.OUTSIDE) {
+            if (frustum.containsSphere(x0 + widthX, y0 + widthY, z0 + widthZ, width) == FrustumResults.OUTSIDE) {
                 return FrustumResults.OUTSIDE
             }
         }
 
-        return frustum.containsAABB(minX, minY, minZ, maxX, maxY, maxZ, full)
+        return frustum.containsAABB(x0, y0, z0, x1, y1, z1, full)
     }
 
     fun containsChunkSection(position: SectionPosition, minPosition: InSectionPosition = SECTION_MIN_POSITION, maxPosition: InSectionPosition = SECTION_MAX_POSITION, full: Boolean): FrustumResults {
-        val base = BlockPosition.of(position) - camera.offset.offset
+        val base = BlockPosition.of(position)
 
         val min = base + minPosition
         val max = base + maxPosition + 1
         return containsRegion(
-            min.x.f, min.y.f, min.z.f,
-            max.x.f, max.y.f, max.z.f,
+            min.x.toDouble(), min.y.toDouble(), min.z.toDouble(),
+            max.x.toDouble(), max.y.toDouble(), max.z.toDouble(),
             full,
         )
     }
 
     private fun containsChunk(position: ChunkPosition): Boolean {
         val dimension = world.dimension
-        val offset = camera.offset.offset
 
-        val baseX = (position.x * ChunkSize.SECTION_WIDTH_X - offset.x).toFloat()
-        val baseZ = (position.z * ChunkSize.SECTION_WIDTH_Z - offset.z).toFloat()
+        val baseX = (position.x * ChunkSize.SECTION_WIDTH_X).toDouble()
+        val baseZ = (position.z * ChunkSize.SECTION_WIDTH_Z).toDouble()
 
-        val minY = (dimension.minY - offset.y).toFloat()
-        val maxY = (dimension.maxY - offset.y).toFloat()
+        val minY = dimension.minY.toDouble()
+        val maxY = dimension.maxY.toDouble()
 
         return containsRegion(
             baseX, minY, baseZ,
@@ -105,18 +110,18 @@ class FrustumCulling(
     /** This frustum moved back along [front] in 4 block steps until it fully contains the 8 block cell holding [position]; tests boxes in world coordinates. */
     fun culling(position: Vec3d, front: Vec3f): BoxTest {
         val frustum = this.frustum as? Frustum1 ?: return BoxTest { _, _, _, _, _, _ -> FrustumResults.FULLY_INSIDE }
-        val offset = camera.offset.offset
-        val x = (floor(position.x / CELL).toInt() * CELL - offset.x).toFloat()
-        val y = (floor(position.y / CELL).toInt() * CELL - offset.y).toFloat()
-        val z = (floor(position.z / CELL).toInt() * CELL - offset.z).toFloat()
+        val eye = eyePosition
+        val x = floor(position.x / CELL) * CELL
+        val y = floor(position.y / CELL) * CELL
+        val z = floor(position.z / CELL) * CELL
         var moved = frustum
         var steps = 0
-        while (steps < MAX_BACK_OFF_STEPS && moved.containsAABB(x, y, z, x + CELL, y + CELL, z + CELL, true) != FrustumResults.FULLY_INSIDE) {
+        while (steps < MAX_BACK_OFF_STEPS && moved.containsAABB((x - eye.x).toFloat(), (y - eye.y).toFloat(), (z - eye.z).toFloat(), (x + CELL - eye.x).toFloat(), (y + CELL - eye.y).toFloat(), (z + CELL - eye.z).toFloat(), true) != FrustumResults.FULLY_INSIDE) {
             val distance = ++steps * BACK_OFF_STEP
             moved = frustum.translated(-front.x * distance, -front.y * distance, -front.z * distance)
         }
         return BoxTest { minX, minY, minZ, maxX, maxY, maxZ ->
-            moved.containsAABB((minX - offset.x).toFloat(), (minY - offset.y).toFloat(), (minZ - offset.z).toFloat(), (maxX - offset.x).toFloat(), (maxY - offset.y).toFloat(), (maxZ - offset.z).toFloat(), true)
+            moved.containsAABB((minX - eye.x).toFloat(), (minY - eye.y).toFloat(), (minZ - eye.z).toFloat(), (maxX - eye.x).toFloat(), (maxY - eye.y).toFloat(), (maxZ - eye.z).toFloat(), true)
         }
     }
 
@@ -125,11 +130,9 @@ class FrustumCulling(
     }
 
     private fun containsRegion(min: BlockPosition, max: BlockPosition): Boolean {
-        val offset = camera.offset.offset
-
         return containsRegion(
-            (min.x - offset.x).toFloat(), (min.y - offset.y).toFloat(), (min.z - offset.z).toFloat(),
-            (max.x - offset.x).toFloat(), (max.y - offset.y).toFloat(), (max.z - offset.z).toFloat(),
+            min.x.toDouble(), min.y.toDouble(), min.z.toDouble(),
+            max.x.toDouble(), max.y.toDouble(), max.z.toDouble(),
             false,
         ) >= FrustumResults.PARTLY_INSIDE
     }
@@ -137,20 +140,10 @@ class FrustumCulling(
     private fun containsAABB(aabb: AABB) = containsBox(aabb.min.x, aabb.min.y, aabb.min.z, aabb.max.x, aabb.max.y, aabb.max.z)
 
     fun containsBox(minX: Double, minY: Double, minZ: Double, maxX: Double, maxY: Double, maxZ: Double): Boolean {
-        val offset = camera.offset.offset
-
-        return containsRegion(
-            (minX - offset.x).toFloat(), (minY - offset.y).toFloat(), (minZ - offset.z).toFloat(),
-            (maxX - offset.x).toFloat(), (maxY - offset.y).toFloat(), (maxZ - offset.z).toFloat(),
-            false,
-        ) >= FrustumResults.PARTLY_INSIDE
+        return containsRegion(minX, minY, minZ, maxX, maxY, maxZ, false) >= FrustumResults.PARTLY_INSIDE
     }
 
     fun containsPoint(x: Double, y: Double, z: Double): Boolean {
-        val offset = camera.offset.offset
-        val x = (x - offset.x).toFloat()
-        val y = (y - offset.y).toFloat()
-        val z = (z - offset.z).toFloat()
         return containsRegion(x, y, z, x, y, z, false) >= FrustumResults.PARTLY_INSIDE
     }
 

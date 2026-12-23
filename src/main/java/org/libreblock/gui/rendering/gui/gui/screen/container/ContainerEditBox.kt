@@ -68,7 +68,11 @@ class ContainerEditBox(width: Int, height: Int, maxLength: Int, glyphs: GlyphWid
         val top = model.textTop
         for ((left, piece) in layout.pieces) hud.text(TextComponent(piece), left, top, color)
         layout.selection?.let { hud.selection(it.x, it.y, it.width, it.height, model.invert) }
-        if (model.preedit.composition != null) hud.gui.preedit.register(model.preedit, hud.offset.x + layout.cursorX, hud.offset.y + top)
+        val cursorX = hud.offset.x + layout.cursorX
+        val cursorY = hud.offset.y + top
+        val layer = hud.gui.preedit
+        if (model.preedit.composition != null) layer.register(model.preedit, cursorX, cursorY)
+        else if (model.active && model.focused && model.editable) layer.report(model.preedit, cursorX, cursorY)
         if (!layout.cursorShown) return
         if (layout.insertMode) hud.fill(layout.cursorX, top - 1, layout.cursorX + 1, top + 10, color) else hud.text(TextComponent("_"), layout.cursorX, top, color)
     }

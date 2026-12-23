@@ -160,7 +160,10 @@ open class TextBoxElement(
                 text("_", model.textColor, offset + Vec2f(layout.cursorX, top), consumer, options)
             }
         }
-        if (model.preedit.composition != null) guiRenderer.preedit.register(model.preedit, offset.x + layout.cursorX, offset.y + top)
+        val cursorX = offset.x + layout.cursorX
+        val cursorY = offset.y + top
+        if (model.preedit.composition != null) guiRenderer.preedit.register(model.preedit, cursorX, cursorY)
+        else if (model.active && model.focused && model.editable) guiRenderer.preedit.report(model.preedit, cursorX, cursorY)
     }
 
     private fun hintColor(hint: ChatComponent) = if (hint is TextComponent && hint.color == null && hint.formatting.isEmpty()) EditBoxModel.HINT_COLOR else model.textColor and 0xFFFFFF

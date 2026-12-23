@@ -14,15 +14,15 @@
 package org.libreblock.gui.rendering.camera.frustum
 
 import de.bixilon.kmath.mat.mat4.f.Mat4f
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.benchmark.BenchmarkUtil
-import de.bixilon.kutil.observer.DataObserver
-import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.gui.rendering.camera.Camera
+import org.libreblock.gui.rendering.camera.CameraUtil
 import org.libreblock.gui.rendering.camera.MatrixHandler
-import org.libreblock.gui.rendering.camera.WorldOffset
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -33,23 +33,28 @@ import org.testng.annotations.Test
 
 @Test(groups = ["frustum", "rendering"])
 class FrustumTest {
-    private val CAMERA by lazy { FrustumCulling::class.java.getFieldOrNull("camera")!! }
     private val FRUSTUM by lazy { FrustumCulling::class.java.getFieldOrNull("frustum")!! }
     private val MATRIX_HANDLER by lazy { FrustumCulling::class.java.getFieldOrNull("matrixHandler")!! }
     private val CULLING_MATRIX by lazy { MatrixHandler::class.java.getFieldOrNull("cullingMatrix")!! }
+    private val EYE_POSITION by lazy { MatrixHandler::class.java.getFieldOrNull("eyePosition")!! }
 
     private fun create(matrix: Mat4f, offset: BlockPosition = BlockPosition.EMPTY): FrustumCulling {
-        val worldOffset = WorldOffset::class.java.allocate()
-        worldOffset::offset.forceSet(DataObserver(offset))
-
-        val camera = Camera::class.java.allocate()
-        camera::offset.forceSet(worldOffset)
-
         val frustum = FrustumCulling::class.java.allocate()
-        CAMERA[frustum] = camera
         FRUSTUM[frustum] = Frustum1.calculate(matrix)
+        val handler = MatrixHandler::class.java.allocate()
+        EYE_POSITION[handler] = Vec3d(offset.x.toDouble(), offset.y.toDouble(), offset.z.toDouble())._0
+        CULLING_MATRIX[handler] = matrix._0
+        MATRIX_HANDLER[frustum] = handler
 
         return frustum
+    }
+
+    fun `cull boxes subtract the camera eye position`() {
+        val matrix = MatrixHandler.cullingProjection(70.0f, Vec2f(1920.0f, 1080.0f), 768.0f) * CameraUtil.lookAt(Vec3f.EMPTY, Vec3f(0.0f, 0.0f, 1.0f), Vec3f(0.0f, 1.0f, 0.0f))
+        val frustum = create(matrix)
+        EYE_POSITION[MATRIX_HANDLER[frustum]] = Vec3d(0.0, 64.0, 0.0)._0
+        assertTrue(frustum.containsBox(-1.0, 65.0, 10.0, 1.0, 67.0, 12.0))
+        assertFalse(frustum.containsBox(-1.0, -10.0, 10.0, 1.0, -8.0, 12.0))
     }
 
     fun test() {
@@ -59,16 +64,16 @@ class FrustumTest {
     fun `captured frustum is reused until cleared`() {
         val matrix = Mat4f()
         val frustum = create(matrix)
-        val handler = MatrixHandler::class.java.allocate()
-        CULLING_MATRIX[handler] = matrix._0
-        MATRIX_HANDLER[frustum] = handler
+        val handler = MATRIX_HANDLER[frustum]
         frustum.recalculate()
         val live = FRUSTUM[frustum]
         frustum.capture()
+        EYE_POSITION[handler] = Vec3d(0.0, 64.0, 0.0)._0
         CULLING_MATRIX[handler] = Mat4f(-0.86422914f, -0.09317832f, -0.24142957f, -0.24142484f, 0.0f, 1.3786901f, -0.26089254f, -0.26088744f, -0.2232244f, 0.36074647f, 0.9347118f, 0.9346935f, -240.01099f, -351.1156f, -635.5928f, -635.5603f).transpose()._0
         frustum.recalculate()
         assertTrue(frustum.capturing)
         assertSame(live, FRUSTUM[frustum])
+        assertTrue(frustum.containsPoint(0.0, 0.0, 0.0))
         val revision = frustum.revision
         frustum.clearCapture()
         assertFalse(frustum.capturing)

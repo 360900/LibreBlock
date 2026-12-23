@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.models.item
 
+import org.libreblock.data.container.creative.ComponentDataFormReader
 import org.libreblock.data.container.stack.DefaultComponentReader
 import org.libreblock.data.container.stack.ItemDefaults
 import org.libreblock.data.container.stack.ItemStack
@@ -200,16 +201,16 @@ object ItemComponentPredicates {
         test["items"]?.let { if (!member(it, stack.item, registries, "item", tags)) return false }
         if (!intBounds(test["count"], stack.count)) return false
         (test["components"] as? Map<*, *>)?.let { components ->
-            val reader = DefaultComponentReader(registries, tags)
+            val reader = DefaultComponentReader(registries, tags, aliases = true)
             for ((id, value) in components) {
                 val type = ResourceLocation.of(id.toString())
                 val actual = ItemStackComponents.get(stack, type, registries) ?: return false
                 val wanted = try {
-                    reader.read(type.toString(), value)
+                    ComponentDataFormReader.read(type, value, reader)
                 } catch (_: Exception) {
                     return false
                 }
-                if (!ItemDefaults.equals(wanted, actual)) return false
+                if (!ItemDefaults.equals(wanted, actual) && !(wanted is Map<*, *> && wanted.isEmpty() && actual == Unit)) return false
             }
         }
         (test["predicates"] as? Map<*, *>)?.let { predicates ->

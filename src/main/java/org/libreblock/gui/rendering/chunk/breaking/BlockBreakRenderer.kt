@@ -180,7 +180,7 @@ class BlockBreakRenderer(
     companion object : RendererBuilder<BlockBreakRenderer> {
         private val RANDOM = ThreadLocal.withInitial { Random() }
         internal val SolidDestroyLayer: RenderLayer = DestroyLayer(1350, LayerTransparency.OPAQUE)
-        internal val TranslucentDestroyLayer: RenderLayer = DestroyLayer(TranslucentLayer.priority - 1, LayerTransparency.TRANSLUCENT) // after translucent blocks and items, before translucent terrain
+        internal val TranslucentDestroyLayer: RenderLayer = DestroyLayer(TranslucentLayer.priority - 2, LayerTransparency.TRANSLUCENT) // after translucent blocks and items, before transient blocks and translucent terrain
 
         fun expired(age: Long, updated: Long) = BlockBreakingProgress.expired(age, updated)
 

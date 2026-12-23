@@ -22,21 +22,31 @@ import org.libreblock.data.registries.blocks.TestBlocks
 import org.libreblock.data.registries.blocks.base.BlockBase
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.dimension.DimensionProperties
+import org.libreblock.data.registries.dimension.effects.minecraft.NetherEffects
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.formatting.color.RGBArray
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.breaking.BlockBreakRenderer
+import org.libreblock.gui.rendering.chunk.breaking.BreakAnimation
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.mesher.TerrainSeeds
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
+import org.libreblock.gui.rendering.entities.visibility.EntityLayer
+import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.light.CardinalLights
+import org.libreblock.gui.rendering.particle.ParticleRenderer
 import org.libreblock.gui.rendering.models.block.state.render.BlockRender
 import org.libreblock.gui.rendering.models.block.state.render.WorldRenderProps
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.system.base.RenderSystem
 import org.libreblock.gui.rendering.system.base.settings.DefaultSettings
+import org.libreblock.gui.rendering.system.base.layer.LayerTransparency
+import org.libreblock.gui.rendering.system.base.layer.TranslucentLayer
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.tint.TintManager
@@ -55,10 +65,12 @@ class TransientBlockRendererTest {
     private class Model(override val translucent: Boolean) : BlockRender {
         val builds = mutableListOf<Long>()
         var light: ByteArray? = ByteArray(0)
+        var diffuse: Boolean? = null
 
         override fun render(consumer: BlockVertexConsumer, state: BlockState, tints: RGBArray?, offset: Vec3f?, light: ByteArray?, random: Random?) {
             builds += random!!.nextLong()
             this.light = light
+            diffuse = (consumer as BlockMeshBuilder).diffuse
         }
 
         override fun render(props: WorldRenderProps, position: BlockPosition, state: BlockState, entity: BlockEntity?, tints: RGBArray?) = throw AssertionError()
@@ -185,6 +197,39 @@ class TransientBlockRendererTest {
         } finally {
             BlockEntityRenderSystem.unload(setup.context)
         }
+    }
+
+    fun `transient blocks are diffuse and use the dimension's cardinal lights`() {
+        val setup = setup()
+        try {
+            val model = Model(translucent = false)
+            val state = state("transient_lighting", model)
+            setup.context.requireSession().world.dimension = DimensionProperties(effects = NetherEffects)
+            TransientBlocks.of(setup.context).add(BlockPosition(1, 2, 3), state, 0L)
+            setup.renderer.prepareDrawAsync()
+            setup.draw()
+            assertEquals(model.diffuse, true)
+            assertEquals(BlockEntityRenderSystem.of(setup.context).block.lights, CardinalLights.NETHER)
+        } finally {
+            BlockEntityRenderSystem.unload(setup.context)
+        }
+    }
+
+    fun `transient blocks draw after breaking overlays and before particles`() {
+        val setup = setup()
+        setup.renderer.registerLayers()
+        val transient = setup.renderer.layers.elements.single().layer
+        val breaking = BlockBreakRenderer(setup.context, BreakAnimation(emptyArray())).apply { registerLayers() }
+        val overlay = breaking.layers.elements.single { it.layer.transparency == LayerTransparency.TRANSLUCENT }.layer
+
+        assertTrue(EntityLayer.TranslucentBlocks.priority < overlay.priority)
+        assertTrue(overlay.priority < transient.priority)
+        assertTrue(transient.priority < TranslucentLayer.priority)
+        assertTrue(transient.priority < ParticleRenderer.PARTICLE_TRANSLUCENT.priority)
+        assertEquals(
+            setOf(EntityLayer.TranslucentBelow.priority, EntityLayer.Shadow.priority, EntityLayer.Translucent.priority, EntityLayer.TranslucentBlocks.priority, overlay.priority, transient.priority, TranslucentLayer.priority).size,
+            7,
+        )
     }
 
     private companion object {
