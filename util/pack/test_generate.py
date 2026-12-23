@@ -14,12 +14,17 @@ import io
 import json
 import pathlib
 import shutil
+import sys
 import tempfile
 import unittest
 import zipfile
+from unittest import mock
 
 import generate_pack as pack
 import derive
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / "art"))
+import redraws  # noqa: E402
 
 
 def archive(entries):
@@ -109,12 +114,26 @@ class GeneratePackTest(unittest.TestCase):
         self.assertFalse([name for name in fidelity if name.startswith(("texts/", "textures/gui/title/")) or "mojang" in name])
         self.assertFalse([name for name in own if name.startswith("textures/gui/title/") and not name.endswith("panorama_overlay.png")])
 
+    def test_redraws_replace_upstream(self):
+        from PIL import Image
+
+        drawn = {}
+        with mock.patch.object(redraws, "save", lambda name, image: drawn.update({f"textures/{name}.png": image})):
+            redraws.main()
+        own = pack.own_files()
+        with archive(self.derive_sources()) as pp, archive({}) as fid:
+            derived = derive.derive(pp, fid)
+        overlap = pack.read_list(pack.VANILLA_OVERLAP)
+        self.assertEqual(len(drawn), 180)
+        for name, image in drawn.items():
+            self.assertIn(name, overlap)
+            self.assertNotIn(name, derived)
+            with Image.open(io.BytesIO(own[name])) as file:
+                self.assertEqual(file.convert("RGBA").tobytes(), image.convert("RGBA").tobytes(), name)
+
     def test_vanilla_overlap_stays_out(self):
         overlap = pack.read_list(pack.VANILLA_OVERLAP)
-        self.assertEqual(len(overlap), 196)
-        own = set(pack.own_files())
-        self.assertFalse(overlap & own)
-        self.assertFalse({f"{name}.mcmeta" for name in overlap} & own)
+        self.assertEqual(len(overlap), 376)
         self.assertFalse(overlap & pack.read_list(pack.FIDELITY))
         name = "textures/painting/kebab.png"
         self.assertIn(name, overlap)
@@ -122,6 +141,37 @@ class GeneratePackTest(unittest.TestCase):
         with archive(entries) as pp, archive(entries) as fid:
             merged = pack.merge({}, pp, fid, set(), {name}, {name: b"derived"})
         self.assertEqual(set(merged), {"textures/painting/other.png"})
+        with archive(entries) as pp, archive(entries) as fid:
+            merged = pack.merge({name: b"ours"}, pp, fid, set(), {name}, {name: b"derived"}, origins={})
+        self.assertEqual(merged[name], (b"ours", "own"))
+
+    def test_upstream_screenshots_and_unsourced_paintings_stay_out(self):
+        names = {f"textures/gui/presets/{name}.png" for name in ("chaos", "delight", "drought", "luck", "madness", "water")}
+        names |= {f"textures/painting/{name}.png" for name in ("dennis", "donkey_kong", "orb", "pointer", "skeleton", "sunset")}
+        names |= {f"textures/gui/sprites/toast/{name}.png" for name in ("right_click", "social_interactions")}
+        names |= {"textures/misc/unknown_pack.png", "textures/misc/unknown_server.png"}
+        self.assertFalse(names - pack.read_list(pack.EXCLUDE))
+        self.assertFalse(names & pack.read_list(pack.FIDELITY))
+        self.assertFalse(names - set(pack.own_files()))
+        self.assertFalse(names & {f"textures/{name}.png" for name in pack.FIDELITY_ALTERNATES})
+
+    def test_grass_top_is_tinted(self):
+        model = json.loads(pack.own_files()["models/block/grass_block.json"])
+        self.assertEqual(model["elements"][0]["faces"]["up"]["tintindex"], 0)
+
+    def test_origins_name_own_files_and_known_sources(self):
+        origins = pack.read_origins()
+        own = pack.own_files()
+        self.assertFalse(set(origins) - set(own))
+        self.assertFalse({origin["source"] for origin in origins.values()} - set(pack.SOURCES))
+        for name, origin in origins.items():
+            if origin["source"] in ("met", "cma"):
+                self.assertTrue(all(origin[key] for key in ("title", "artist", "year", "url")), name)
+                self.assertIn(origin["url"], pack.credit_line(name, origin))
+            if origin["source"] == "generated":
+                self.assertTrue(all(origin[key] for key in ("model", "prompt", "seed")), name)
+        paintings = {name for name in own if name.startswith("textures/painting/")}
+        self.assertFalse({name for name in paintings if origins.get(name, {}).get("source") not in ("met", "cma")})
 
     def test_rejects_missing_fidelity_file(self):
         with archive({}) as pp, archive({}) as fid:
@@ -141,17 +191,15 @@ class GeneratePackTest(unittest.TestCase):
         entries["assets/minecraft/textures/block/cake_top.png"] = b"overlap"
         fidelity = {f"{pack.PREFIX}textures/{name}.png": b"alternate" for name in pack.FIDELITY_ALTERNATES}
         fidelity["assets/minecraft/textures/painting/sea.png"] = b"duplicate"
-        own = {"textures/painting/aztec.png": b"own", "textures/painting/orb.png": b"own"}
+        own = {"textures/painting/aztec.png": b"own", "textures/painting/pool.png": b"own"}
         with archive(entries) as pp, archive(fidelity) as fid:
             merged = pack.merge(own, pp, fid, set(), set())
             pack.restore_alternates(merged, pp, fid)
         self.assertEqual(merged, {
             "textures/painting/aztec.png": (b"own", "own"),
-            "textures/painting/orb.png": (b"own", "own"),
+            "textures/painting/pool.png": (b"own", "own"),
             **{f"textures/painting/{name}.png": (b"classic", "pp")
                for name in pack.LEGACY_PAINTINGS if name != "aztec"},
-            **{f"textures/painting/{name}.png": (b"alternate", "fidelity")
-               for name in ("donkey_kong", "pointer", "pool", "skeleton", "sunset")},
             "textures/block/cake_top.png": (b"alternate", "fidelity"),
         })
 
@@ -290,6 +338,16 @@ class GeneratePackTest(unittest.TestCase):
         self.assertEqual(merged["models/derived.json"], (b"derived", "derived"))
         self.assertEqual(merged["models/pp.json"], (b"derived", "derived"))
 
+    def test_credits_name_the_recoloring(self):
+        text = pack.credits({"textures/a.png": (b"", "pp"), "textures/b.png": (b"", "pp")}, recolored={"textures/a.png"})
+        self.assertIn("the brightness, contrast and hue of the files marked *recolored*", text)
+        self.assertIn("`textures/a.png` *recolored*", text)
+        self.assertNotIn("`textures/b.png` *recolored*", text)
+
+    def test_dark_oak_leaves_are_tinted(self):
+        data = b'{"parent": "block/untinted_leaves","textures": {"all": "block/dark_oak_leaves"}}'
+        self.assertEqual(pack.legacy_asset("models/block/dark_oak_leaves.json", data)[0], data.replace(b"untinted_leaves", b"leaves", 1))
+
     def test_derived_files_are_credited(self):
         files = {"models/derived.json": (b"derived", "derived")}
         self.assertIn("derived from Pixel Perfection Legacy/Fidelity", pack.credits(files))
@@ -314,10 +372,6 @@ class GeneratePackTest(unittest.TestCase):
         add("textures/block/redstone_dust_line_overlay.png", (16, 16), ((0, 0, 0, 0),))
         for name in derive.SHIELD_PATTERNS:
             add(f"textures/entity/banner/{name}.png", (64, 64), ((240, 240, 230, 200),))
-        for index in range(12):
-            add(f"textures/particle/cherry_{index}.png", (3, 3), ((230, 120, 140, 255),))
-        for index in range(11):
-            add(f"textures/particle/gust_{index}.png", (32, 32), ((200, 200, 200, 255),))
         add("textures/particle/flame.png", (8, 8), ((240, 180, 80, 255),))
         add("textures/particle/soul_fire_flame.png", (8, 8), ((80, 180, 190, 255),))
         return entries
@@ -333,7 +387,7 @@ class GeneratePackTest(unittest.TestCase):
         for name in derived:
             self.assertEqual(derived[name], again[name], name)
 
-        self.assertEqual(len(derived), 96)
+        self.assertEqual(len(derived), 64)
         expected = {
             "textures/block/shulker_box.png": (16, 16),
             "textures/block/black_shulker_box.png": (16, 16),
@@ -344,10 +398,6 @@ class GeneratePackTest(unittest.TestCase):
             "textures/block/open_eyeblossom_emissive.png": (16, 16),
             "textures/block/redstone_dust_overlay.png": (16, 32),
             "textures/entity/shield/flow.png": (64, 64),
-            "textures/particle/leaf_11.png": (5, 5),
-            "textures/particle/pale_oak_0.png": (5, 5),
-            "textures/particle/small_gust_6.png": (8, 8),
-            "textures/particle/gust_11.png": (32, 32),
             "textures/particle/trial_spawner_detection_4.png": (8, 8),
             "textures/particle/trial_spawner_detection_ominous_4.png": (8, 8),
             "textures/particle/ominous_spawning.png": (16, 16),

@@ -145,6 +145,12 @@ textures/entity/zombie_villager/profession/fisherman.png.mcmeta
 textures/entity/zombie_villager/profession/fletcher.png.mcmeta
 textures/entity/zombie_villager/profession/librarian.png.mcmeta
 textures/entity/zombie_villager/profession/shepherd.png.mcmeta
+textures/gui/presets/chaos.png
+textures/gui/presets/delight.png
+textures/gui/presets/drought.png
+textures/gui/presets/luck.png
+textures/gui/presets/madness.png
+textures/gui/presets/water.png
 textures/gui/sprites/advancements/title_box.png.mcmeta
 textures/gui/sprites/container/bundle/bundle_progressbar_border.png.mcmeta
 textures/gui/sprites/container/bundle/slot_highlight_back.png.mcmeta
@@ -154,6 +160,8 @@ textures/gui/sprites/container/slot_highlight_front.png.mcmeta
 textures/gui/sprites/realm_status/expires_soon.png.mcmeta
 textures/gui/sprites/recipe_book/overlay_recipe.png.mcmeta
 textures/gui/sprites/social_interactions/background.png.mcmeta
+textures/gui/sprites/toast/right_click.png
+textures/gui/sprites/toast/social_interactions.png
 textures/gui/sprites/tooltip/background.png.mcmeta
 textures/gui/sprites/widget/tab.png.mcmeta
 textures/gui/sprites/widget/tab_highlighted.png.mcmeta
@@ -173,5 +181,13 @@ textures/gui/title/mojang.png
 textures/gui/title/mojangstudios.png
 textures/gui/title/realms.png
 textures/item/mojang_banner_pattern.png
+textures/misc/unknown_pack.png
+textures/misc/unknown_server.png
+textures/painting/dennis.png
+textures/painting/donkey_kong.png
+textures/painting/orb.png
+textures/painting/pointer.png
+textures/painting/skeleton.png
+textures/painting/sunset.png
 textures/particle/vibration.png.mcmeta
 textures/trims/color_palettes/trim_palette.png

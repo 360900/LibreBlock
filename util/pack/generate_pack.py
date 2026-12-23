@@ -18,12 +18,14 @@ import zipfile
 from PIL import Image
 
 import derive
+import recolor
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 OWN = ROOT / "pack" / "assets" / "minecraft"
 EXCLUDE = pathlib.Path(__file__).resolve().parent / "exclude.txt"
 FIDELITY = pathlib.Path(__file__).resolve().parent / "fidelity.txt"
 VANILLA_OVERLAP = pathlib.Path(__file__).resolve().parent / "vanilla_overlap.txt"
+ORIGINS = pathlib.Path(__file__).resolve().parent / "origins.json"
 LICENSES = ROOT / "util" / "sounds" / "licenses"
 LOGO = ROOT / "doc" / "img" / "LibreBlock_logo.png"
 PACK_FORMAT_FILE = ROOT / "src" / "main" / "java" / "org" / "libreblock" / "assets" / "minecraft" / "MinecraftPackFormat.kt"
@@ -33,10 +35,7 @@ PREFIX = "assets/minecraft/"
 OLD_PAINTINGS = "Pixel Perfection Legacy Old Paintings/" + PREFIX + "textures/painting/"
 # Pixel-identical matches to XSSheep's V3.6 artwork.
 LEGACY_PAINTINGS = ("alban", "aztec", "bust", "creebet", "stage", "void")
-FIDELITY_ALTERNATES = (
-    "block/cake_top", "painting/donkey_kong", "painting/orb", "painting/pointer",
-    "painting/pool", "painting/skeleton", "painting/sunset",
-)
+FIDELITY_ALTERNATES = ("block/cake_top", "painting/pool")
 
 PIXEL_PERFECTION = {
     "file": "pixel-perfection-legacy.zip",
@@ -82,8 +81,26 @@ SOURCES = {
         "url": "https://en.wikisource.org/wiki/End_Poem",
         "license": "CC0 1.0",
     },
+    "met": {
+        "title": "The Metropolitan Museum of Art, Open Access",
+        "author": "the painters named below, scaled down by LibreBlock contributors",
+        "url": "https://www.metmuseum.org/about-the-met/policies-and-documents/open-access",
+        "license": "CC0 1.0",
+    },
+    "cma": {
+        "title": "The Cleveland Museum of Art, Open Access",
+        "author": "the painters named below, scaled down by LibreBlock contributors",
+        "url": "https://www.clevelandart.org/open-access",
+        "license": "CC0 1.0",
+    },
+    "generated": {
+        "title": "LibreBlock generated art",
+        "author": "LibreBlock contributors, from samples of a model tuned on Pixel Perfection",
+        "url": "https://github.com/360900/LibreBlock",
+        "license": "CC BY-SA 4.0",
+    },
 }
-SOURCE_ORDER = ("own", "derived", "pp", "fidelity", "end")
+SOURCE_ORDER = ("own", "derived", "pp", "fidelity", "end", "met", "cma", "generated")
 
 LICENSE_URLS = {
     "CC0 1.0": "https://creativecommons.org/publicdomain/zero/1.0/",
@@ -180,6 +197,8 @@ def overlaps(name, overlap):
 
 
 def legacy_asset(name, data):
+    if name.startswith("models/block/") and b'"block/untinted_leaves"' in data and b'"block/dark_oak_leaves' in data:
+        return data.replace(b"block/untinted_leaves", b"block/leaves"), "derived"  # recolor.py makes them greyscale
     if name.startswith("blockstates/") and name.endswith(("_log.json", "_stem.json")) and b'"axis=none"' in data:
         state = json.loads(data)
         del state["variants"]["axis=none"]
@@ -195,9 +214,15 @@ def legacy_asset(name, data):
     return data, "pp"
 
 
-def merge(own, pixel_perfection, fidelity, excludes, fidelity_paths, derived=None, overlap=None):
+def read_origins(path=ORIGINS):
+    """The own files that are not drawn from scratch, with their source and what the credits say about them."""
+    return json.loads(pathlib.Path(path).read_text())
+
+
+def merge(own, pixel_perfection, fidelity, excludes, fidelity_paths, derived=None, overlap=None, origins=None):
     overlap = read_list(VANILLA_OVERLAP) if overlap is None else overlap
-    merged = {name: (data, "own") for name, data in own.items()}
+    origins = read_origins() if origins is None else origins
+    merged = {name: (data, origins.get(name, {}).get("source", "own")) for name, data in own.items()}
     for name, data in sorted((derived or {}).items()):
         if name not in merged and not overlaps(name, overlap):
             merged[name] = (data, "derived")
@@ -241,7 +266,16 @@ def icon(path=LOGO, size=ICON_SIZE):
     return buffer.getvalue()
 
 
-def credits(files):
+def credit_line(name, origin):
+    if "title" in origin:
+        return f"- `{name}`: *{origin['title']}*, {origin['artist']}, {origin['year']}, <{origin['url']}>"
+    if "prompt" in origin:
+        return f"- `{name}`: {origin['model']}, prompt \"{origin['prompt']}\", seed {origin['seed']}; {origin['note']}"
+    return f"- `{name}`"
+
+
+def credits(files, origins=None, recolored=()):
+    origins = read_origins() if origins is None else origins
     rows = {source: [] for source in SOURCE_ORDER}
     for name, (_, source) in files.items():
         rows[source].append(name)
@@ -258,15 +292,18 @@ def credits(files):
             continue
         info = SOURCES[source]
         count = len(rows[source])
+        changed = sum(name in recolored for name in rows[source])
         lines += [
             f"### [{info['title']}]({info['url']})",
             "",
             f"By {info['author']}. [{info['license']}]({LICENSE_URLS[info['license']]}).",
             "",
+            *([f"Changed by LibreBlock contributors: the brightness, contrast and hue of the files marked *recolored* (`util/pack/recolor.py`).", ""] if changed else []),
             f"{count} file{'s' if count != 1 else ''}:",
             "",
         ]
-        lines += [f"- `{name}`" for name in sorted(rows[source])]
+        lines += [credit_line(name, origins.get(name, {}) if source in ("met", "cma", "generated") else {}) + (" *recolored*" if name in recolored else "")
+                  for name in sorted(rows[source])]
         lines.append("")
     lines += ["## Licenses", "", "Full license texts are in `licenses/`:", ""]
     used = sorted({SOURCES[source]["license"] for source in SOURCE_ORDER if rows[source]})
@@ -302,8 +339,8 @@ def build_zip(entries):
     return buffer.getvalue()
 
 
-def write(files, output=DEFAULT_OUTPUT, format=None, logo=LOGO):
-    text = credits(files)
+def write(files, output=DEFAULT_OUTPUT, format=None, logo=LOGO, recolored=()):
+    text = credits(files, recolored=set(recolored))
     data = build_zip(archive_entries(files, pack_format() if format is None else format, logo, text))
     output = pathlib.Path(output)
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -322,7 +359,7 @@ def main():
     with zipfile.ZipFile(pixel_perfection) as pp, zipfile.ZipFile(fidelity) as fid:
         files = merge(own_files(), pp, fid, read_list(EXCLUDE), read_list(FIDELITY), derive.derive(pp, fid))
         restore_alternates(files, pp, fid)
-    size, sha = write(files, args.output)
+    size, sha = write(files, args.output, recolored=recolor.recolor(files))
     print(f"{args.output}: {size} bytes sha256={sha}")
 
 

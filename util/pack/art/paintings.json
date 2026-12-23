@@ -1,0 +1,811 @@
+{
+  "aztec2": {
+    "artist": "Vincent van Gogh",
+    "blocks": [
+      1,
+      1
+    ],
+    "brightness": 1.1,
+    "crop": [
+      0.5,
+      0.42,
+      0.9
+    ],
+    "image": "https://images.metmuseum.org/CRDImages/ep/web-large/DT1396.jpg",
+    "museum": "met",
+    "page": "436529",
+    "sha256": "bf948ffb8dc29de06da722626a66bcd361bb86410d6858c7cdf9ca1b383bfd9a",
+    "title": "L'Arlésienne: Madame Joseph-Michel Ginoux (Marie Julien, 1848–1911)",
+    "year": "1888–89"
+  },
+  "backyard": {
+    "artist": "John Sloan",
+    "blocks": [
+      3,
+      4
+    ],
+    "crop": [
+      0.5,
+      0.5,
+      0.901
+    ],
+    "image": "https://openaccess-cdn.clevelandart.org/1964.160/1964.160_web.jpg",
+    "museum": "cma",
+    "page": "1964.160",
+    "sha256": "4a21ca0e7b196cd003a7739c55e9f9df0874ff0c192aa5d59c95267e0eb5cdea",
+    "title": "A Woman's Work",
+    "year": "1912"
+  },
+  "baroque": {
+    "artist": "Caravaggio (Michelangelo Merisi)",
+    "blocks": [
+      2,
+      2
+    ],
+    "crop": [
+      0.52,
+      0.4806,
+      0.74
+    ],
+    "image": "https://images.metmuseum.org/CRDImages/ep/web-large/DP-687-001.jpg",
+    "museum": "met",
+    "page": "435844",
+    "sha256": "f2dd79745d702c5ec57f70b9ea02c3445a6fd14d1321e0ddaa07484ac35bb266",
+    "title": "The Musicians",
+    "year": "1597"
+  },
+  "bomb": {
+    "artist": "Vincent van Gogh",
+    "blocks": [
+      1,
+      1
+    ],
+    "brightness": 1.1,
+    "crop": [
+      0.52,
+      0.42,
+      0.6
+    ],
+    "image": "https://images.metmuseum.org/CRDImages/ep/web-large/DT1502_cropped2.jpg",
+    "museum": "met",
+    "page": "436532",
+    "sha256": "99d7996ec5f86fa993d0afbda88429272194d73c42b80f942f0c04d1eee95ee1",
+    "title": "Self-Portrait with a Straw Hat (obverse: The Potato Peeler)",
+    "year": "1887"
+  },
+  "bouquet": {
+    "artist": "Odilon Redon",
+    "blocks": [
+      3,
+      3
+    ],
+    "crop": [
+      0.5,
+      0.53,
+      0.97
+    ],
+    "image": "https://openaccess-cdn.clevelandart.org/1935.233/1935.233_web.jpg",
+    "museum": "cma",
+    "page": "1935.233",
+    "sha256": "2a5683f8c1eb79c7f9f260455fa93482ed138ba1cd8b5000b5636fd4c05497d9",
+    "title": "Vase of Flowers",
+    "year": "c. 1905"
+  },
+  "burning_skull": {
+    "artist": "Joseph Mallord William Turner",
+    "blocks": [
+      4,
+      4
+    ],
+    "crop": [
+      0.45,
+      0.5,
+      0.73
+    ],
+    "image": "https://openaccess-cdn.clevelandart.org/1942.647/1942.647_web.jpg",
+    "museum": "cma",
+    "page": "1942.647",
+    "sha256": "b6c4edc0e515208c1e353863544647da76478212bcc1eaf1831acb5280728f00",
+    "title": "The Burning of the Houses of Lords and Commons, 16 October 1834",
+    "year": "1835"
+  },
+  "cavebird": {
+    "artist": "Tsuda Bensaku",
+    "blocks": [
+      3,
+      3
+    ],
+    "crop": [
+      0.556,
+      0.68,
+      0.88
+    ],
+    "image": "https://openaccess-cdn.clevelandart.org/1988.35/1988.35_web.jpg",
+    "museum": "cma",
+    "page": "1988.35",
+    "sha256": "34a0f8a1465576db7d918da92efb34d7008c84ebcf734ffff5b121de19d0182a",
+    "title": "Owl",
+    "year": "1630s"
+  },
+  "changing": {
+    "artist": "Pieter Bruegel the Elder",
+    "blocks": [
+      4,
+      2
+    ],
+    "crop": [
+      0.5,
+      0.55,
+      0.96
+    ],
+    "image": "https://images.metmuseum.org/CRDImages/ep/web-large/DP119115.jpg",
+    "museum": "met",
+    "page": "435809",
+    "sha256": "082495d2d32af8717666d8535ca1d73642e4e7849ca86e8a01787109d226efa5",
+    "title": "The Harvesters",
+    "year": "1565"
+  },
+  "cotan": {
+    "artist": "Luis Meléndez",
+    "blocks": [
+      3,
+      3
+    ],
+    "crop": [
+      0.5,
+      0.5,
+      0.7
+    ],
+    "image": "https://openaccess-cdn.clevelandart.org/1983.97/1983.97_web.jpg",
+    "museum": "cma",
+    "page": "1983.97",
+    "sha256": "10a8d168b53cfd3bc849a0dc31d332bae83bab59c870c05fabe3b70cb882db34",
+    "title": "Still Life with Fish, Bread, and Kettle",
+    "year": "c. 1772"
+  },
+  "courbet": {
+    "artist": "Gustave Courbet",
+    "blocks": [
+      2,
+      1
+    ],
+    "brightness": 1.45,
+    "crop": [
+      0.62,
+      0.45,
+      0.74
+    ],
+    "image": "https://openaccess-cdn.clevelandart.org/1929.465/1929.465_web.jpg",
+    "museum": "cma",
+    "page": "1929.465",
+    "sha256": "7e7c7a486e4d8c9541771e3b7941033f5111c5351c667e497ffaace1ba69a0ae",
+    "title": "The Cliff at Étretat",
+    "year": "after 1872"
+  },
+  "dennis": {
+    "artist": "Henri Rousseau (le Douanier)",
+    "blocks": [
+      3,
+      3
+    ],
+    "brightness": 1.1,
+    "crop": [
+      0.5,
+      0.5,
+      0.66
+    ],
+    "image": "https://images.metmuseum.org/CRDImages/ep/web-large/DT50.jpg",
+    "museum": "met",
+    "page": "438822",
+    "sha256": "b82a4639d0ad942aa39a1d3a89c27cfb0964269dcf1ac503bc89a258037a397f",
+    "title": "The Repast of the Lion",
+    "year": "ca. 1907"
+  },
+  "donkey_kong": {
+    "artist": "Emanuel Leutze",
+    "blocks": [
+      4,
+      3
+    ],
+    "brightness": 1.1,
+    "crop": [
+      0.45,
+      0.5,
+      0.75
+    ],
+    "image": "https://images.metmuseum.org/CRDImages/ad/web-large/DP215410.jpg",
+    "museum": "met",
+    "page": "11417",
+    "sha256": "551dd203ae0c38fb59bea15669a80bc8287936f202ec991b10065745b01b9d51",
+    "title": "Washington Crossing the Delaware",
+    "year": "1851"
+  },
+  "earth": {
+    "artist": "El Greco (Domenikos Theotokopoulos)",
+    "blocks": [
+      2,
+      2
+    ],
+    "brightness": 1.2,
+    "crop": [
+      0.5,
+      0.5,
+      0.94
+    ],
+    "image": "https://images.metmuseum.org/CRDImages/ep/web-large/DP349564.jpg",
+    "museum": "met",
+    "page": "436575",
+    "sha256": "95cb8e9a6410814b2af9bc74dd985fc833e910e85c0a1fcbd14ba25e6f7322a1",
+    "title": "View of Toledo",
+    "year": "ca. 1599–1600"
+  },
+  "endboss": {
+    "artist": "Jacques de Gheyn II",
+    "blocks": [
+      3,
+      3
+    ],
+    "crop": [
+      0.5,
+      0.66,
+      0.93
+    ],
+    "image": "https://images.metmuseum.org/CRDImages/ep/web-large/DP143209.jpg",
+    "museum": "met",
+    "page": "436485",
+    "sha256": "005795d14e6068434c6a960f5f7c396e382b1270a5158a5e3a32141891385ea7",
+    "title": "Vanitas Still Life",
+    "year": "1603"
+  },
+  "fern": {
+    "artist": "Henri Rousseau",
+    "blocks": [
+      3,
+      3
+    ],
+    "brightness": 1.15,
+    "crop": [
+      0.45,
+      0.5,
+      0.88
+    ],
+    "image": "https://openaccess-cdn.clevelandart.org/1949.186/1949.186_web.jpg",
+    "museum": "cma",
+    "page": "1949.186",
+    "sha256": "49cd400d1e05f65756e3652b47f395c1c76bdaeeecc371dc768102b3d364922a",
+    "title": "Fight Between a Tiger and a Buffalo",
+    "year": "1908"
+  },
+  "fighters": {
+    "artist": "Rosa Bonheur",
+    "blocks": [
+      4,
+      2
+    ],
+    "brightness": 1.2,
+    "crop": [
+      0.5,
+      0.5,
+      0.86
+    ],
+    "image": "https://images.metmuseum.org/CRDImages/ep/web-large/DP-23550-001.jpg",
+    "museum": "met",
+    "page": "435702",
+    "sha256": "3aa187eb5d627ca0ba68dd972462c1f067a1591e0607c84d19b558cf7c9ddf5a",
+    "title": "The Horse Fair",
+    "year": "1852–55"
+  },
+  "finding": {
+    "artist": "Albert Bierstadt",
+    "blocks": [
+      4,
+      2
+    ],
+    "crop": [
+      0.5,
+      0.5,
+      0.94
+    ],
+    "image": "https://images.metmuseum.org/CRDImages/ad/web-large/DT82.jpg",
+    "museum": "met",
+    "page": "10154",
+    "sha256": "3e0a18894b5e3a6bf9ba70f201c88cf781e4584214dbef0d1bbf95d62d37d9ca",
+    "title": "The Rocky Mountains, Lander's Peak",
+    "year": "1863"
+  },
+  "fire": {
+    "artist": "Albert Bierstadt",
+    "blocks": [
+      2,
+      2
+    ],
+    "crop": [
+      0.45,
+      0.5,
+      0.68
+    ],
+    "image": "https://openaccess-cdn.clevelandart.org/1949.541/1949.541_web.jpg",
+    "museum": "cma",
+    "page": "1949.541",
+    "sha256": "aa0f7fa36cc5671965b657d302c3e02798c7a156529db151839f032bdbd97f50",
+    "title": "Mount Vesuvius at Midnight",
+    "year": "1868"
+  },
+  "graham": {
+    "artist": "Velázquez (Diego Rodríguez de Silva y Velázquez)",
+    "blocks": [
+      1,
+      2
+    ],
+    "brightness": 1.2,
+    "crop": [
+      0.47,
+      0.5,
+      0.5
+    ],
+    "image": "https://images.metmuseum.org/CRDImages/ep/web-large/DP-14286-001.jpg",
+    "museum": "met",
+    "page": "437869",
+    "sha256": "4d1eeecb0ac57563fbb5205286cc5dead5a8786dc455558cbc10141b3e38bc5c",
+    "title": "Juan de Pareja (ca. 1608–1670)",
+    "year": "1650"
+  },
+  "humble": {
+    "artist": "Rembrandt (Rembrandt van Rijn)",
+    "blocks": [
+      2,
+      2
+    ],
+    "crop": [
+      0.5,
+      0.42,
+      0.72
+    ],
+    "image": "https://images.metmuseum.org/CRDImages/ep/web-large/DP-16323-001.jpg",
+    "museum": "met",
+    "page": "437397",
+    "sha256": "409d6b7b8becb1c95865e4c2425f9a2547640cdfe923eec383ab24a32e75a6e3",
+    "title": "Self-Portrait",
+    "year": "1660"
+  },
+  "kebab": {
+    "artist": "William Mason Brown",
+    "blocks": [
+      1,
+      1
+    ],
+    "brightness": 1.3,
+    "crop": [
+      0.75,
+      0.7,
+      0.3
+    ],
+    "image": "https://openaccess-cdn.clevelandart.org/1969.20/1969.20_web.jpg",
+    "museum": "cma",
+    "page": "1969.20",
+    "sha256": "202198068dc44d435b121a5958228105b3ea16492c63efc9b985233efcefc3e2",
+    "title": "Still Life with Cantaloupe",
+    "year": "c. 1880"
+  },
+  "lowmist": {
+    "artist": "Martin Johnson Heade",
+    "blocks": [
+      4,
+      2
+    ],
+    "brightness": 1.25,
+    "crop": [
+      0.5,
+      0.5,
+      0.97
+    ],
+    "image": "https://openaccess-cdn.clevelandart.org/1970.161/1970.161_web.jpg",
+    "museum": "cma",
+    "page": "1970.161",
+    "sha256": "286f78a08ee350949aeb1734647a9372682295ad89f6707274eab66c45d6b85e",
+    "title": "Point Judith, Rhode Island",
+    "year": "1867–68"
+  },
+  "match": {
+    "artist": "Paul Cézanne",
+    "blocks": [
+      2,
+      2
+    ],
+    "crop": [
+      0.5,
+      0.5,
+      0.78
+    ],
+    "image": "https://images.metmuseum.org/CRDImages/ep/web-large/DP231550.jpg",
+    "museum": "met",
+    "page": "435868",
+    "sha256": "c2342c903e7db1dbf401feee638c681e3fdd927e23a3012d88ab4d1980dab9bf",
+    "title": "The Card Players",
+    "year": "1890–92"
+  },
+  "meditative": {
+    "artist": "Petrus Christus",
+    "blocks": [
+      1,
+      1
+    ],
+    "crop": [
+      0.5,
+      0.52,
+      0.5
+    ],
+    "image": "https://images.metmuseum.org/CRDImages/ep/web-large/DP-44361-001.jpg",
+    "museum": "met",
+    "page": "435896",
+    "sha256": "ec09245655d077f4f90c3b0bc48a4fb197e7c333e6e173bbd1884007492e3352",
+    "title": "Portrait of a Carthusian",
+    "year": "1446"
+  },
+  "orb": {
+    "artist": "Franz Ludwig Catel",
+    "blocks": [
+      4,
+      4
+    ],
+    "brightness": 1.15,
+    "crop": [
+      0.5,
+      0.5,
+      0.9
+    ],
+    "image": "https://openaccess-cdn.clevelandart.org/1994.198/1994.198_web.jpg",
+    "museum": "cma",
+    "page": "1994.198",
+    "sha256": "24d410d6270a264769545814622bcbd814e72a18767ce670570d20dbe9f20adc",
+    "title": "A View of Naples through a Window",
+    "year": "1824"
+  },
+  "owlemons": {
+    "artist": "Paul Cézanne",
+    "blocks": [
+      3,
+      3
+    ],
+    "crop": [
+      0.55,
+      0.5,
+      0.74
+    ],
+    "image": "https://images.metmuseum.org/CRDImages/ep/web-large/DT47.jpg",
+    "museum": "met",
+    "page": "435882",
+    "sha256": "0ec6f1ae08cbcf6eceffb729759c21051fc061840146b97279875fcccaa1cc22",
+    "title": "Still Life with Apples and a Pot of Primroses",
+    "year": "ca. 1890"
+  },
+  "passage": {
+    "artist": "Frederic Edwin Church",
+    "blocks": [
+      4,
+      2
+    ],
+    "crop": [
+      0.5,
+      0.5,
+      0.95
+    ],
+    "image": "https://openaccess-cdn.clevelandart.org/1965.233/1965.233_web.jpg",
+    "museum": "cma",
+    "page": "1965.233",
+    "sha256": "14db1b27f27609fd69f458bfc1c1e683286d01158fd0e67e1f9b7b92cb8af07a",
+    "title": "Twilight in the Wilderness",
+    "year": "1860"
+  },
+  "pigscene": {
+    "artist": "Rosa Bonheur",
+    "blocks": [
+      4,
+      4
+    ],
+    "crop": [
+      0.62,
+      0.5,
+      0.66
+    ],
+    "image": "https://openaccess-cdn.clevelandart.org/1980.231/1980.231_web.jpg",
+    "museum": "cma",
+    "page": "1980.231",
+    "sha256": "656d6dd8e4006d6fa9ac6a3c977eb48ce7a2147b149d7ea3952a33cc566fd4fb",
+    "title": "Wild Boars in the Snow",
+    "year": "c. 1872–77"
+  },
+  "plant": {
+    "artist": "Vincent van Gogh",
+    "blocks": [
+      1,
+      1
+    ],
+    "brightness": 1.15,
+    "crop": [
+      0.53,
+      0.42,
+      0.93
+    ],
+    "image": "https://images.metmuseum.org/CRDImages/ep/web-large/DP130999.jpg",
+    "museum": "met",
+    "page": "437980",
+    "sha256": "8a84c13ee5d0f8f147eff6bc7f315dc6ef3128968e97db43929e24e757fc1030",
+    "title": "Cypresses",
+    "year": "1889"
+  },
+  "pointer": {
+    "artist": "Georges Seurat",
+    "blocks": [
+      4,
+      4
+    ],
+    "brightness": 1.1,
+    "crop": [
+      0.5,
+      0.5,
+      0.6
+    ],
+    "image": "https://images.metmuseum.org/CRDImages/ep/web-large/DP375450_cropped.jpg",
+    "museum": "met",
+    "page": "437654",
+    "sha256": "fa9ee8aa635013a09ca359f1def899bfdddd730ad1677acc232ef080701da0a3",
+    "title": "Circus Sideshow (Parade de cirque)",
+    "year": "1887–88"
+  },
+  "pond": {
+    "artist": "Claude Monet",
+    "blocks": [
+      3,
+      4
+    ],
+    "crop": [
+      0.65,
+      0.5,
+      0.34
+    ],
+    "image": "https://openaccess-cdn.clevelandart.org/1960.81/1960.81_web.jpg",
+    "museum": "cma",
+    "page": "1960.81",
+    "sha256": "4c20ffad9fe2dadf335e825bce3d0983d9b65193fb23097dce659d4505fd8c2b",
+    "title": "Water Lilies (Agapanthus)",
+    "year": "c. 1915–26"
+  },
+  "prairie_ride": {
+    "artist": "Vincent van Gogh",
+    "blocks": [
+      1,
+      2
+    ],
+    "crop": [
+      0.5,
+      0.5,
+      0.6147
+    ],
+    "image": "https://openaccess-cdn.clevelandart.org/1958.32/1958.32_web.jpg",
+    "museum": "cma",
+    "page": "1958.32",
+    "sha256": "a1349fe74d93a19c0ca1ae27839cdf002ca44aae8b96d625b869cea2db3170a4",
+    "title": "Two Poplars in the Alpilles near Saint-Rémy",
+    "year": "1889"
+  },
+  "sea": {
+    "artist": "Claude Monet",
+    "blocks": [
+      2,
+      1
+    ],
+    "crop": [
+      0.521,
+      0.5,
+      0.95
+    ],
+    "image": "https://openaccess-cdn.clevelandart.org/1947.196/1947.196_web.jpg",
+    "museum": "cma",
+    "page": "1947.196",
+    "sha256": "4ee2e17432df04005ee923328dff0b3b54dd8acb52e8d4a630490a348ff29029",
+    "title": "Low Tide at Pourville, near Dieppe, 1882",
+    "year": "1882"
+  },
+  "skeleton": {
+    "artist": "Arnold Böcklin",
+    "blocks": [
+      4,
+      3
+    ],
+    "brightness": 1.2,
+    "crop": [
+      0.5,
+      0.5,
+      0.76
+    ],
+    "image": "https://images.metmuseum.org/CRDImages/ep/web-large/DP-47457-001.jpg",
+    "museum": "met",
+    "page": "435683",
+    "sha256": "ab96ddb5f2a390f801449b755a9e90ca3906487303a75d4f5960daeca8081829",
+    "title": "Island of the Dead",
+    "year": "1880"
+  },
+  "skull_and_roses": {
+    "artist": "Pieter Claesz",
+    "blocks": [
+      2,
+      2
+    ],
+    "crop": [
+      0.62,
+      0.5,
+      0.62
+    ],
+    "image": "https://images.metmuseum.org/CRDImages/ep/web-large/DP145929.jpg",
+    "museum": "met",
+    "page": "435904",
+    "sha256": "7ec06ed549d548b837fad9d24b8a89ea885c295703fe746c92fc67da2f21ec75",
+    "title": "Still Life with a Skull and a Writing Quill",
+    "year": "1628"
+  },
+  "sunflowers": {
+    "artist": "Vincent van Gogh",
+    "blocks": [
+      3,
+      3
+    ],
+    "crop": [
+      0.5,
+      0.5,
+      0.66
+    ],
+    "image": "https://images.metmuseum.org/CRDImages/ep/web-large/DP-41223-001.jpg",
+    "museum": "met",
+    "page": "436524",
+    "sha256": "ea8bf92ef7761676dc5098a9eb51954e980d9234bd40012a1fb6f3d63090e463",
+    "title": "Sunflowers",
+    "year": "1887"
+  },
+  "sunset": {
+    "artist": "Martin Johnson Heade",
+    "blocks": [
+      2,
+      1
+    ],
+    "brightness": 1.35,
+    "crop": [
+      0.5,
+      0.5,
+      0.95
+    ],
+    "image": "https://images.metmuseum.org/CRDImages/ad/web-large/DP248013.jpg",
+    "museum": "met",
+    "page": "11050",
+    "sha256": "465e0d24d5bd0c32f8092c79f59e65e5b996d625dcf4e6961b9c7e84f625c9e7",
+    "title": "Approaching Thunder Storm",
+    "year": "1859"
+  },
+  "tides": {
+    "artist": "Winslow Homer",
+    "blocks": [
+      3,
+      3
+    ],
+    "crop": [
+      0.45,
+      0.5,
+      0.66
+    ],
+    "image": "https://images.metmuseum.org/CRDImages/ad/web-large/DT1545.jpg",
+    "museum": "met",
+    "page": "11130",
+    "sha256": "4582d82eb0a5a3cdc8d40b9818e68603c9a62c5b5376e743feaeea1083a85227",
+    "title": "Northeaster",
+    "year": "1895; reworked by 1901"
+  },
+  "unpacked": {
+    "artist": "Johannes Vermeer",
+    "blocks": [
+      4,
+      4
+    ],
+    "crop": [
+      0.5,
+      0.52,
+      0.88
+    ],
+    "image": "https://images.metmuseum.org/CRDImages/ep/web-large/DP353257.jpg",
+    "museum": "met",
+    "page": "437881",
+    "sha256": "0eab6c693fd6d0ebc7fd212283f41306bbb7c728f7528c76fec3dad962272f9e",
+    "title": "Young Woman with a Water Pitcher",
+    "year": "ca. 1662"
+  },
+  "wanderer": {
+    "artist": "Caspar David Friedrich",
+    "blocks": [
+      1,
+      2
+    ],
+    "brightness": 1.3,
+    "crop": [
+      0.3,
+      0.5,
+      0.36
+    ],
+    "image": "https://images.metmuseum.org/CRDImages/ep/web-large/DP-31997-001-NEW.jpg",
+    "museum": "met",
+    "page": "438417",
+    "sha256": "ad68275f9a562a1bb16f1d62a2e805ad33e121fb08fb492b575745ad314c6159",
+    "title": "Two Men Contemplating the Moon",
+    "year": "ca. 1825–30"
+  },
+  "wasteland": {
+    "artist": "Vincent van Gogh",
+    "blocks": [
+      1,
+      1
+    ],
+    "crop": [
+      0.75,
+      0.45,
+      0.45
+    ],
+    "image": "https://images.metmuseum.org/CRDImages/ep/web-large/DP-42549-001.jpg",
+    "museum": "met",
+    "page": "436535",
+    "sha256": "e29bf264fef23c3529c0da15355507e21acf0085b3d2a94a765f56d44b3d5979",
+    "title": "Wheat Field with Cypresses",
+    "year": "1889"
+  },
+  "water": {
+    "artist": "Katsushika Hokusai",
+    "blocks": [
+      2,
+      2
+    ],
+    "crop": [
+      0.36,
+      0.5,
+      0.64
+    ],
+    "image": "https://images.metmuseum.org/CRDImages/as/web-large/DP130155.jpg",
+    "museum": "met",
+    "page": "45434",
+    "sha256": "95d62c7d6a2a34ae8d55fd81ba5e33c649d673cf2f1ccfe9b309217c81a8c1f5",
+    "title": "Under the Wave off Kanagawa (Kanagawa oki nami ura), also known as The Great Wave, from the series Thirty-six Views of Mount Fuji (Fugaku sanjūrokkei)",
+    "year": "ca. 1830–32"
+  },
+  "wind": {
+    "artist": "Winslow Homer",
+    "blocks": [
+      2,
+      2
+    ],
+    "crop": [
+      0.5,
+      0.52,
+      0.58
+    ],
+    "image": "https://images.metmuseum.org/CRDImages/ad/web-large/DP-20821-001.jpg",
+    "museum": "met",
+    "page": "11122",
+    "sha256": "0d718f455e10ccb994c2b2158d9f756be3fad11b63a36ff244f2d1fb04242f00",
+    "title": "The Gulf Stream",
+    "year": "1899; reworked by 1906"
+  },
+  "wither": {
+    "artist": "Frederic Edwin Church",
+    "blocks": [
+      2,
+      2
+    ],
+    "crop": [
+      0.454,
+      0.55,
+      0.9
+    ],
+    "image": "https://openaccess-cdn.clevelandart.org/1969.52/1969.52_web.jpg",
+    "museum": "cma",
+    "page": "1969.52",
+    "sha256": "059039da2b44993015a63878148b2064e562595880b768b4ff707c4086135ee3",
+    "title": "Storm in the Mountains",
+    "year": "1847"
+  }
+}

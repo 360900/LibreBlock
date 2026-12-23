@@ -173,62 +173,6 @@ def shield_patterns(archives):
     return result
 
 
-def leaf_frames(archives):
-    result = {}
-    for index in range(12):
-        petal = image(archives, f"textures/particle/cherry_{index}.png")
-        petal = petal.resize((5, 5), Image.Resampling.NEAREST)
-        frame = Image.new("LA", (5, 5))
-        for y in range(5):
-            for x in range(5):
-                r, g, b, a = petal.getpixel((x, y))
-                if not a:
-                    frame.putpixel((x, y), (0, 0))
-                    continue
-                shade = min(235, 165 + ((r + g + b) // 3) // 8 + index % 3 * 10)
-                frame.putpixel((x, y), (shade, a))
-        result[f"textures/particle/leaf_{index}.png"] = png(frame)
-    return result
-
-
-def pale_oak_frames(archives):
-    palette = ((216, 211, 200), (195, 189, 178), (170, 164, 154))
-    result = {}
-    for index in range(12):
-        petal = image(archives, f"textures/particle/cherry_{index}.png")
-        petal = petal.resize((5, 5), Image.Resampling.NEAREST)
-        frame = Image.new("RGBA", (5, 5))
-        for y in range(5):
-            for x in range(5):
-                r, g, b, a = petal.getpixel((x, y))
-                if not a:
-                    frame.putpixel((x, y), (0, 0, 0, 0))
-                    continue
-                shade = min(2, (r + g + b) // 384 + index % 3)
-                frame.putpixel((x, y), (*palette[shade], a))
-        result[f"textures/particle/pale_oak_{index}.png"] = png(frame)
-    return result
-
-
-def small_gust_frames(archives):
-    result = {}
-    for index in range(7):
-        gust = image(archives, f"textures/particle/gust_{index}.png").convert("LA")
-        gust = gust.resize((8, 8), Image.Resampling.LANCZOS)
-        luminance, alpha = gust.split()
-        alpha = alpha.point(lambda value: 255 if value > 48 else 0)
-        frame = Image.merge("RGBA", (luminance, luminance, luminance, alpha))
-        result[f"textures/particle/small_gust_{index}.png"] = png(frame)
-    return result
-
-
-def gust_11(archives):
-    gust = image(archives, "textures/particle/gust_10.png").convert("LA")
-    luminance, alpha = gust.split()
-    alpha = alpha.point(lambda value: value // 2)
-    return {"textures/particle/gust_11.png": png(Image.merge("LA", (luminance, alpha)))}
-
-
 def flame_frames(source, count=5):
     frames = []
     sizes = (7, 8, 9, 8, 7)
@@ -272,10 +216,6 @@ def derive(pixel_perfection, fidelity):
         open_eyeblossom_emissive,
         redstone_dust_overlay,
         shield_patterns,
-        leaf_frames,
-        pale_oak_frames,
-        small_gust_frames,
-        gust_11,
         spawner_detection,
         ominous_spawning,
     ):

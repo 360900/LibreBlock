@@ -55,9 +55,11 @@ Builds the default resource pack from our own files in `pack/assets/minecraft`, 
 
 Without paths the generator downloads and verifies both pinned zips in `$XDG_CACHE_HOME/libreblock/pack` (default `~/.cache/libreblock/pack`). Our files override both packs. `util/pack/exclude.txt` drops unwanted Legacy files, including branding. `util/pack/vanilla_overlap.txt` blocks stock textures and their metadata from either source and from derived assets. `restore_alternates` fills specific gaps with artwork verified against XSSheep's Pixel Perfection V3.6.
 
+`util/pack/recolor.py` then matches the third-party textures to the brightness, contrast and hue of the originals. `util/pack/colors.json` holds only averages: mean L, a and b and the deviation of L and of chroma in OKLab per texture. Its tables name the families that share one color map, the textures the game tints, the parts with a map of their own and the textures left alone. The credits mark every changed file as recolored.
+
 The default output is `build/pack/libreblock-pack-1.zip`. Entries are sorted with fixed timestamps and permissions. The zip includes `pack.mcmeta`, `pack.png`, per-file credits and license texts.
 
-Test with `python3 util/pack/test_generate.py`.
+Test with `python3 util/pack/test_generate.py` and `python3 util/pack/test_recolor.py`.
 
 Before release, run `python3 util/pack/check_vanilla.py <client.jar> <pack.zip> [--threshold 0.2] [--tolerance 0]`. It reports identical files and identical visible PNGs under any name. At matching paths it also checks for at least 20 percent visible pixel overlap after scaling. Any match returns exit code 1.
 
@@ -66,6 +68,17 @@ To publish, create the GitHub release `pack-1` and upload the zip as `libreblock
 ## World Art
 
 Redraws the armor trims with their own key palette (`palettes/libreblock_trim_key.png`), the trim palettes, piglin banner and shield, the `mojang` banner pattern (a star on the banner, shield and pattern item), conduit wind, end crystal beam, end flash and chiseled soulshale in `pack/assets/minecraft/textures`: `python3 util/pack/art/world.py`.
+
+## Filled Art
+
+Our replacements for the stock textures that `util/pack/vanilla_overlap.txt` keeps out, and for the game screenshots and unsourced paintings in the upstream packs:
+
+- `python3 util/pack/art/paintings.py` downloads the scans listed in `util/pack/art/paintings.json` (pinned by hash), crops and scales them.
+- `python3 util/pack/art/entities.py` draws the villager professions, player skins, tropical fish, ghasts and small entity layers.
+- `python3 util/pack/art/fills.py` draws the menu, block, weather and trim textures.
+- `python3 util/pack/art/redraws.py` draws the particles, blocks, icons and glints that the upstream packs only recolored from the originals.
+
+`util/pack/origins.json` records the origin of every own file that is not drawn from scratch (painting, model sample or derived), which ends up in the credits.
 
 ## Missing Language Keys
 

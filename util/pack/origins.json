@@ -1,0 +1,525 @@
+{
+  "textures/block/pitcher_crop_bottom.png": {
+    "source": "derived"
+  },
+  "textures/entity/fish/tropical_a_pattern_1.png": {
+    "source": "derived"
+  },
+  "textures/entity/fish/tropical_a_pattern_2.png": {
+    "source": "derived"
+  },
+  "textures/entity/fish/tropical_a_pattern_3.png": {
+    "source": "derived"
+  },
+  "textures/entity/fish/tropical_a_pattern_4.png": {
+    "source": "derived"
+  },
+  "textures/entity/fish/tropical_a_pattern_5.png": {
+    "source": "derived"
+  },
+  "textures/entity/fish/tropical_a_pattern_6.png": {
+    "source": "derived"
+  },
+  "textures/entity/player/slim/steve.png": {
+    "source": "derived"
+  },
+  "textures/entity/player/wide/alex.png": {
+    "source": "derived"
+  },
+  "textures/gui/realms/friends.png": {
+    "model": "Solstice 62M (d62-1211, Apache 2.0) with our Pixel Perfection LoRA",
+    "note": "the campfire only, the scene is drawn by script",
+    "prompt": "pixel art, 32px, rustic muted style, a campfire with orange flames on crossed logs, centered, transparent background",
+    "seed": "9140, sample 5",
+    "source": "generated"
+  },
+  "textures/gui/realms/minigames.png": {
+    "model": "Solstice 62M (d62-1211, Apache 2.0) with our Pixel Perfection LoRA",
+    "note": "the target only, the scene is drawn by script",
+    "prompt": "pixel art, 32px, rustic muted style, a round archery target with red and white rings on a wooden stand, centered, transparent background",
+    "seed": "9180, sample 8",
+    "source": "generated"
+  },
+  "textures/gui/sprites/widget/checkbox_selected.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/widget/checkbox_selected_highlighted.png": {
+    "source": "derived"
+  },
+  "textures/painting/aztec2.png": {
+    "artist": "Vincent van Gogh",
+    "source": "met",
+    "title": "L'Arlésienne: Madame Joseph-Michel Ginoux (Marie Julien, 1848–1911)",
+    "url": "https://www.metmuseum.org/art/collection/search/436529",
+    "year": "1888–89"
+  },
+  "textures/painting/backyard.png": {
+    "artist": "John Sloan",
+    "source": "cma",
+    "title": "A Woman's Work",
+    "url": "https://clevelandart.org/art/1964.160",
+    "year": "1912"
+  },
+  "textures/painting/baroque.png": {
+    "artist": "Caravaggio (Michelangelo Merisi)",
+    "source": "met",
+    "title": "The Musicians",
+    "url": "https://www.metmuseum.org/art/collection/search/435844",
+    "year": "1597"
+  },
+  "textures/painting/bomb.png": {
+    "artist": "Vincent van Gogh",
+    "source": "met",
+    "title": "Self-Portrait with a Straw Hat (obverse: The Potato Peeler)",
+    "url": "https://www.metmuseum.org/art/collection/search/436532",
+    "year": "1887"
+  },
+  "textures/painting/bouquet.png": {
+    "artist": "Odilon Redon",
+    "source": "cma",
+    "title": "Vase of Flowers",
+    "url": "https://clevelandart.org/art/1935.233",
+    "year": "c. 1905"
+  },
+  "textures/painting/burning_skull.png": {
+    "artist": "Joseph Mallord William Turner",
+    "source": "cma",
+    "title": "The Burning of the Houses of Lords and Commons, 16 October 1834",
+    "url": "https://clevelandart.org/art/1942.647",
+    "year": "1835"
+  },
+  "textures/painting/cavebird.png": {
+    "artist": "Tsuda Bensaku",
+    "source": "cma",
+    "title": "Owl",
+    "url": "https://clevelandart.org/art/1988.35",
+    "year": "1630s"
+  },
+  "textures/painting/changing.png": {
+    "artist": "Pieter Bruegel the Elder",
+    "source": "met",
+    "title": "The Harvesters",
+    "url": "https://www.metmuseum.org/art/collection/search/435809",
+    "year": "1565"
+  },
+  "textures/painting/cotan.png": {
+    "artist": "Luis Meléndez",
+    "source": "cma",
+    "title": "Still Life with Fish, Bread, and Kettle",
+    "url": "https://clevelandart.org/art/1983.97",
+    "year": "c. 1772"
+  },
+  "textures/painting/courbet.png": {
+    "artist": "Gustave Courbet",
+    "source": "cma",
+    "title": "The Cliff at Étretat",
+    "url": "https://clevelandart.org/art/1929.465",
+    "year": "after 1872"
+  },
+  "textures/painting/dennis.png": {
+    "artist": "Henri Rousseau (le Douanier)",
+    "source": "met",
+    "title": "The Repast of the Lion",
+    "url": "https://www.metmuseum.org/art/collection/search/438822",
+    "year": "ca. 1907"
+  },
+  "textures/painting/donkey_kong.png": {
+    "artist": "Emanuel Leutze",
+    "source": "met",
+    "title": "Washington Crossing the Delaware",
+    "url": "https://www.metmuseum.org/art/collection/search/11417",
+    "year": "1851"
+  },
+  "textures/painting/earth.png": {
+    "artist": "El Greco (Domenikos Theotokopoulos)",
+    "source": "met",
+    "title": "View of Toledo",
+    "url": "https://www.metmuseum.org/art/collection/search/436575",
+    "year": "ca. 1599–1600"
+  },
+  "textures/painting/endboss.png": {
+    "artist": "Jacques de Gheyn II",
+    "source": "met",
+    "title": "Vanitas Still Life",
+    "url": "https://www.metmuseum.org/art/collection/search/436485",
+    "year": "1603"
+  },
+  "textures/painting/fern.png": {
+    "artist": "Henri Rousseau",
+    "source": "cma",
+    "title": "Fight Between a Tiger and a Buffalo",
+    "url": "https://clevelandart.org/art/1949.186",
+    "year": "1908"
+  },
+  "textures/painting/fighters.png": {
+    "artist": "Rosa Bonheur",
+    "source": "met",
+    "title": "The Horse Fair",
+    "url": "https://www.metmuseum.org/art/collection/search/435702",
+    "year": "1852–55"
+  },
+  "textures/painting/finding.png": {
+    "artist": "Albert Bierstadt",
+    "source": "met",
+    "title": "The Rocky Mountains, Lander's Peak",
+    "url": "https://www.metmuseum.org/art/collection/search/10154",
+    "year": "1863"
+  },
+  "textures/painting/fire.png": {
+    "artist": "Albert Bierstadt",
+    "source": "cma",
+    "title": "Mount Vesuvius at Midnight",
+    "url": "https://clevelandart.org/art/1949.541",
+    "year": "1868"
+  },
+  "textures/painting/graham.png": {
+    "artist": "Velázquez (Diego Rodríguez de Silva y Velázquez)",
+    "source": "met",
+    "title": "Juan de Pareja (ca. 1608–1670)",
+    "url": "https://www.metmuseum.org/art/collection/search/437869",
+    "year": "1650"
+  },
+  "textures/painting/humble.png": {
+    "artist": "Rembrandt (Rembrandt van Rijn)",
+    "source": "met",
+    "title": "Self-Portrait",
+    "url": "https://www.metmuseum.org/art/collection/search/437397",
+    "year": "1660"
+  },
+  "textures/painting/kebab.png": {
+    "artist": "William Mason Brown",
+    "source": "cma",
+    "title": "Still Life with Cantaloupe",
+    "url": "https://clevelandart.org/art/1969.20",
+    "year": "c. 1880"
+  },
+  "textures/painting/lowmist.png": {
+    "artist": "Martin Johnson Heade",
+    "source": "cma",
+    "title": "Point Judith, Rhode Island",
+    "url": "https://clevelandart.org/art/1970.161",
+    "year": "1867–68"
+  },
+  "textures/painting/match.png": {
+    "artist": "Paul Cézanne",
+    "source": "met",
+    "title": "The Card Players",
+    "url": "https://www.metmuseum.org/art/collection/search/435868",
+    "year": "1890–92"
+  },
+  "textures/painting/meditative.png": {
+    "artist": "Petrus Christus",
+    "source": "met",
+    "title": "Portrait of a Carthusian",
+    "url": "https://www.metmuseum.org/art/collection/search/435896",
+    "year": "1446"
+  },
+  "textures/painting/orb.png": {
+    "artist": "Franz Ludwig Catel",
+    "source": "cma",
+    "title": "A View of Naples through a Window",
+    "url": "https://clevelandart.org/art/1994.198",
+    "year": "1824"
+  },
+  "textures/painting/owlemons.png": {
+    "artist": "Paul Cézanne",
+    "source": "met",
+    "title": "Still Life with Apples and a Pot of Primroses",
+    "url": "https://www.metmuseum.org/art/collection/search/435882",
+    "year": "ca. 1890"
+  },
+  "textures/painting/passage.png": {
+    "artist": "Frederic Edwin Church",
+    "source": "cma",
+    "title": "Twilight in the Wilderness",
+    "url": "https://clevelandart.org/art/1965.233",
+    "year": "1860"
+  },
+  "textures/painting/pigscene.png": {
+    "artist": "Rosa Bonheur",
+    "source": "cma",
+    "title": "Wild Boars in the Snow",
+    "url": "https://clevelandart.org/art/1980.231",
+    "year": "c. 1872–77"
+  },
+  "textures/painting/plant.png": {
+    "artist": "Vincent van Gogh",
+    "source": "met",
+    "title": "Cypresses",
+    "url": "https://www.metmuseum.org/art/collection/search/437980",
+    "year": "1889"
+  },
+  "textures/painting/pointer.png": {
+    "artist": "Georges Seurat",
+    "source": "met",
+    "title": "Circus Sideshow (Parade de cirque)",
+    "url": "https://www.metmuseum.org/art/collection/search/437654",
+    "year": "1887–88"
+  },
+  "textures/painting/pond.png": {
+    "artist": "Claude Monet",
+    "source": "cma",
+    "title": "Water Lilies (Agapanthus)",
+    "url": "https://clevelandart.org/art/1960.81",
+    "year": "c. 1915–26"
+  },
+  "textures/painting/prairie_ride.png": {
+    "artist": "Vincent van Gogh",
+    "source": "cma",
+    "title": "Two Poplars in the Alpilles near Saint-Rémy",
+    "url": "https://clevelandart.org/art/1958.32",
+    "year": "1889"
+  },
+  "textures/painting/sea.png": {
+    "artist": "Claude Monet",
+    "source": "cma",
+    "title": "Low Tide at Pourville, near Dieppe, 1882",
+    "url": "https://clevelandart.org/art/1947.196",
+    "year": "1882"
+  },
+  "textures/painting/skeleton.png": {
+    "artist": "Arnold Böcklin",
+    "source": "met",
+    "title": "Island of the Dead",
+    "url": "https://www.metmuseum.org/art/collection/search/435683",
+    "year": "1880"
+  },
+  "textures/painting/skull_and_roses.png": {
+    "artist": "Pieter Claesz",
+    "source": "met",
+    "title": "Still Life with a Skull and a Writing Quill",
+    "url": "https://www.metmuseum.org/art/collection/search/435904",
+    "year": "1628"
+  },
+  "textures/painting/sunflowers.png": {
+    "artist": "Vincent van Gogh",
+    "source": "met",
+    "title": "Sunflowers",
+    "url": "https://www.metmuseum.org/art/collection/search/436524",
+    "year": "1887"
+  },
+  "textures/painting/sunset.png": {
+    "artist": "Martin Johnson Heade",
+    "source": "met",
+    "title": "Approaching Thunder Storm",
+    "url": "https://www.metmuseum.org/art/collection/search/11050",
+    "year": "1859"
+  },
+  "textures/painting/tides.png": {
+    "artist": "Winslow Homer",
+    "source": "met",
+    "title": "Northeaster",
+    "url": "https://www.metmuseum.org/art/collection/search/11130",
+    "year": "1895; reworked by 1901"
+  },
+  "textures/painting/unpacked.png": {
+    "artist": "Johannes Vermeer",
+    "source": "met",
+    "title": "Young Woman with a Water Pitcher",
+    "url": "https://www.metmuseum.org/art/collection/search/437881",
+    "year": "ca. 1662"
+  },
+  "textures/painting/wanderer.png": {
+    "artist": "Caspar David Friedrich",
+    "source": "met",
+    "title": "Two Men Contemplating the Moon",
+    "url": "https://www.metmuseum.org/art/collection/search/438417",
+    "year": "ca. 1825–30"
+  },
+  "textures/painting/wasteland.png": {
+    "artist": "Vincent van Gogh",
+    "source": "met",
+    "title": "Wheat Field with Cypresses",
+    "url": "https://www.metmuseum.org/art/collection/search/436535",
+    "year": "1889"
+  },
+  "textures/painting/water.png": {
+    "artist": "Katsushika Hokusai",
+    "source": "met",
+    "title": "Under the Wave off Kanagawa (Kanagawa oki nami ura), also known as The Great Wave, from the series Thirty-six Views of Mount Fuji (Fugaku sanjūrokkei)",
+    "url": "https://www.metmuseum.org/art/collection/search/45434",
+    "year": "ca. 1830–32"
+  },
+  "textures/painting/wind.png": {
+    "artist": "Winslow Homer",
+    "source": "met",
+    "title": "The Gulf Stream",
+    "url": "https://www.metmuseum.org/art/collection/search/11122",
+    "year": "1899; reworked by 1906"
+  },
+  "textures/painting/wither.png": {
+    "artist": "Frederic Edwin Church",
+    "source": "cma",
+    "title": "Storm in the Mountains",
+    "url": "https://clevelandart.org/art/1969.52",
+    "year": "1847"
+  },
+  "textures/particle/bubble_pop_0.png": {
+    "model": "Solstice 62M (d62-1211, Apache 2.0) with our Pixel Perfection LoRA",
+    "note": "animated and retouched by script",
+    "prompt": "pixel art, 32px, rustic muted style, one small pale blue transparent soap bubble, hollow ring, a single glint, centered isolated game effect, transparent background, no shadow",
+    "seed": "8840, sample 6",
+    "source": "generated"
+  },
+  "textures/particle/bubble_pop_1.png": {
+    "model": "Solstice 62M (d62-1211, Apache 2.0) with our Pixel Perfection LoRA",
+    "note": "animated and retouched by script",
+    "prompt": "pixel art, 32px, rustic muted style, one small pale blue transparent soap bubble, hollow ring, a single glint, centered isolated game effect, transparent background, no shadow",
+    "seed": "8840, sample 6",
+    "source": "generated"
+  },
+  "textures/particle/bubble_pop_2.png": {
+    "model": "Solstice 62M (d62-1211, Apache 2.0) with our Pixel Perfection LoRA",
+    "note": "animated and retouched by script",
+    "prompt": "pixel art, 32px, rustic muted style, one small pale blue transparent soap bubble, hollow ring, a single glint, centered isolated game effect, transparent background, no shadow",
+    "seed": "8840, sample 6",
+    "source": "generated"
+  },
+  "textures/particle/bubble_pop_3.png": {
+    "model": "Solstice 62M (d62-1211, Apache 2.0) with our Pixel Perfection LoRA",
+    "note": "animated and retouched by script",
+    "prompt": "pixel art, 32px, rustic muted style, one small pale blue transparent soap bubble, hollow ring, a single glint, centered isolated game effect, transparent background, no shadow",
+    "seed": "8840, sample 6",
+    "source": "generated"
+  },
+  "textures/particle/bubble_pop_4.png": {
+    "model": "Solstice 62M (d62-1211, Apache 2.0) with our Pixel Perfection LoRA",
+    "note": "animated and retouched by script",
+    "prompt": "pixel art, 32px, rustic muted style, one small pale blue transparent soap bubble, hollow ring, a single glint, centered isolated game effect, transparent background, no shadow",
+    "seed": "8840, sample 6",
+    "source": "generated"
+  },
+  "textures/particle/drip_fall.png": {
+    "model": "Solstice 62M (d62-1211, Apache 2.0) with our Pixel Perfection LoRA",
+    "note": "reshaped and shaded by hand",
+    "prompt": "pixel art, 32px, rustic muted style, one tiny clear water droplet, bright white glint, gray shading, a teardrop shape, centered isolated game effect, transparent background, no shadow",
+    "seed": "8880, sample 3",
+    "source": "generated"
+  },
+  "textures/particle/drip_hang.png": {
+    "model": "Solstice 62M (d62-1211, Apache 2.0) with our Pixel Perfection LoRA",
+    "note": "reshaped and shaded by hand",
+    "prompt": "pixel art, 32px, rustic muted style, one tiny clear water droplet, bright white glint, gray shading, a teardrop shape, centered isolated game effect, transparent background, no shadow",
+    "seed": "8880, sample 3",
+    "source": "generated"
+  },
+  "textures/particle/soul_1.png": {
+    "model": "Solstice 62M (d62-1211, Apache 2.0) with our Pixel Perfection LoRA",
+    "note": "animated and recolored by script",
+    "prompt": "pixel art, 32px, rustic muted style, a tiny lilac ghost flame floating upwards, pale glowing core, dark violet edge, centered isolated game effect, transparent background, no shadow",
+    "seed": "8800, sample 4",
+    "source": "generated"
+  },
+  "textures/particle/soul_2.png": {
+    "model": "Solstice 62M (d62-1211, Apache 2.0) with our Pixel Perfection LoRA",
+    "note": "animated and recolored by script",
+    "prompt": "pixel art, 32px, rustic muted style, a tiny lilac ghost flame floating upwards, pale glowing core, dark violet edge, centered isolated game effect, transparent background, no shadow",
+    "seed": "8800, sample 4",
+    "source": "generated"
+  },
+  "textures/particle/soul_3.png": {
+    "model": "Solstice 62M (d62-1211, Apache 2.0) with our Pixel Perfection LoRA",
+    "note": "animated and recolored by script",
+    "prompt": "pixel art, 32px, rustic muted style, a tiny lilac ghost flame floating upwards, pale glowing core, dark violet edge, centered isolated game effect, transparent background, no shadow",
+    "seed": "8800, sample 4",
+    "source": "generated"
+  },
+  "textures/particle/soul_4.png": {
+    "model": "Solstice 62M (d62-1211, Apache 2.0) with our Pixel Perfection LoRA",
+    "note": "animated and recolored by script",
+    "prompt": "pixel art, 32px, rustic muted style, a tiny lilac ghost flame floating upwards, pale glowing core, dark violet edge, centered isolated game effect, transparent background, no shadow",
+    "seed": "8800, sample 4",
+    "source": "generated"
+  },
+  "textures/particle/soul_5.png": {
+    "model": "Solstice 62M (d62-1211, Apache 2.0) with our Pixel Perfection LoRA",
+    "note": "animated and recolored by script",
+    "prompt": "pixel art, 32px, rustic muted style, a tiny lilac ghost flame floating upwards, pale glowing core, dark violet edge, centered isolated game effect, transparent background, no shadow",
+    "seed": "8800, sample 4",
+    "source": "generated"
+  },
+  "textures/particle/soul_6.png": {
+    "model": "Solstice 62M (d62-1211, Apache 2.0) with our Pixel Perfection LoRA",
+    "note": "animated and recolored by script",
+    "prompt": "pixel art, 32px, rustic muted style, a tiny lilac ghost flame floating upwards, pale glowing core, dark violet edge, centered isolated game effect, transparent background, no shadow",
+    "seed": "8800, sample 4",
+    "source": "generated"
+  },
+  "textures/particle/soul_7.png": {
+    "model": "Solstice 62M (d62-1211, Apache 2.0) with our Pixel Perfection LoRA",
+    "note": "animated and recolored by script",
+    "prompt": "pixel art, 32px, rustic muted style, a tiny lilac ghost flame floating upwards, pale glowing core, dark violet edge, centered isolated game effect, transparent background, no shadow",
+    "seed": "8800, sample 4",
+    "source": "generated"
+  },
+  "textures/particle/soul_8.png": {
+    "model": "Solstice 62M (d62-1211, Apache 2.0) with our Pixel Perfection LoRA",
+    "note": "animated and recolored by script",
+    "prompt": "pixel art, 32px, rustic muted style, a tiny lilac ghost flame floating upwards, pale glowing core, dark violet edge, centered isolated game effect, transparent background, no shadow",
+    "seed": "8800, sample 4",
+    "source": "generated"
+  },
+  "textures/particle/soul_9.png": {
+    "model": "Solstice 62M (d62-1211, Apache 2.0) with our Pixel Perfection LoRA",
+    "note": "animated and recolored by script",
+    "prompt": "pixel art, 32px, rustic muted style, a tiny lilac ghost flame floating upwards, pale glowing core, dark violet edge, centered isolated game effect, transparent background, no shadow",
+    "seed": "8800, sample 4",
+    "source": "generated"
+  },
+  "textures/particle/sweep_0.png": {
+    "model": "Solstice 62M (d62-1211, Apache 2.0) with our Pixel Perfection LoRA",
+    "note": "redrawn by hand from the sample",
+    "prompt": "pixel art, 32px, rustic muted style, single horizontal curved white swoosh, thin clean tapering crescent, wind streak, centered isolated game effect, transparent background, no shadow",
+    "seed": "8900, sample 6",
+    "source": "generated"
+  },
+  "textures/particle/sweep_1.png": {
+    "model": "Solstice 62M (d62-1211, Apache 2.0) with our Pixel Perfection LoRA",
+    "note": "redrawn by hand from the sample",
+    "prompt": "pixel art, 32px, rustic muted style, single horizontal curved white swoosh, thin clean tapering crescent, wind streak, centered isolated game effect, transparent background, no shadow",
+    "seed": "8900, sample 6",
+    "source": "generated"
+  },
+  "textures/particle/sweep_2.png": {
+    "model": "Solstice 62M (d62-1211, Apache 2.0) with our Pixel Perfection LoRA",
+    "note": "redrawn by hand from the sample",
+    "prompt": "pixel art, 32px, rustic muted style, single horizontal curved white swoosh, thin clean tapering crescent, wind streak, centered isolated game effect, transparent background, no shadow",
+    "seed": "8900, sample 6",
+    "source": "generated"
+  },
+  "textures/particle/sweep_3.png": {
+    "model": "Solstice 62M (d62-1211, Apache 2.0) with our Pixel Perfection LoRA",
+    "note": "redrawn by hand from the sample",
+    "prompt": "pixel art, 32px, rustic muted style, single horizontal curved white swoosh, thin clean tapering crescent, wind streak, centered isolated game effect, transparent background, no shadow",
+    "seed": "8900, sample 6",
+    "source": "generated"
+  },
+  "textures/particle/sweep_4.png": {
+    "model": "Solstice 62M (d62-1211, Apache 2.0) with our Pixel Perfection LoRA",
+    "note": "redrawn by hand from the sample",
+    "prompt": "pixel art, 32px, rustic muted style, single horizontal curved white swoosh, thin clean tapering crescent, wind streak, centered isolated game effect, transparent background, no shadow",
+    "seed": "8900, sample 6",
+    "source": "generated"
+  },
+  "textures/particle/sweep_5.png": {
+    "model": "Solstice 62M (d62-1211, Apache 2.0) with our Pixel Perfection LoRA",
+    "note": "redrawn by hand from the sample",
+    "prompt": "pixel art, 32px, rustic muted style, single horizontal curved white swoosh, thin clean tapering crescent, wind streak, centered isolated game effect, transparent background, no shadow",
+    "seed": "8900, sample 6",
+    "source": "generated"
+  },
+  "textures/particle/sweep_6.png": {
+    "model": "Solstice 62M (d62-1211, Apache 2.0) with our Pixel Perfection LoRA",
+    "note": "redrawn by hand from the sample",
+    "prompt": "pixel art, 32px, rustic muted style, single horizontal curved white swoosh, thin clean tapering crescent, wind streak, centered isolated game effect, transparent background, no shadow",
+    "seed": "8900, sample 6",
+    "source": "generated"
+  },
+  "textures/particle/sweep_7.png": {
+    "model": "Solstice 62M (d62-1211, Apache 2.0) with our Pixel Perfection LoRA",
+    "note": "redrawn by hand from the sample",
+    "prompt": "pixel art, 32px, rustic muted style, single horizontal curved white swoosh, thin clean tapering crescent, wind streak, centered isolated game effect, transparent background, no shadow",
+    "seed": "8900, sample 6",
+    "source": "generated"
+  }
+}
