@@ -48,7 +48,7 @@ class ScoreboardSideElement(guiRenderer: GUIRenderer) : Element(guiRenderer), La
 
     private fun objective(): ScoreboardObjective? {
         val scoreboard = session.scoreboard
-        val color = scoreboard.getTeam(session.player.additional.name)?.formatting?.color
+        val color = session.player.team?.formatting?.color
         val index = color?.let { (0 until 16).firstOrNull { index -> ChatColors.VALUES[index].rgb() == it } }
         if (index != null) scoreboard.positions[ScoreboardPositions.entries[ScoreboardPositions.TEAM_BLACK.ordinal + index]]?.let { return it }
         return scoreboard.positions[ScoreboardPositions.SIDEBAR]

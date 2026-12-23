@@ -21,7 +21,6 @@ import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.animal.Animal
 import org.libreblock.data.entities.entities.animal.horse.AbstractHorse
 import org.libreblock.data.entities.entities.monster.Vex
-import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.scoreboard.team.Team
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -79,7 +78,6 @@ abstract class TamableAnimal(session: PlaySession, entityType: EntityType, data:
                     is TamableAnimal -> living.owner
                     is AbstractHorse -> living.owner
                     is Vex -> null
-                    is PlayerEntity -> return session.scoreboard.getTeam(living.additional.name)
                     else -> return living.team
                 } ?: return null
             }

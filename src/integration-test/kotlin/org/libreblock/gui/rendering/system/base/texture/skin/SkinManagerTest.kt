@@ -24,6 +24,7 @@ import org.libreblock.assets.properties.manager.pack.PackProperties
 import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.accounts.types.offline.OfflineAccount
+import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.properties.PlayerProperties
@@ -70,6 +71,7 @@ class SkinManagerTest {
     val skin = SkinManager::class.java.allocate()
     val readSkin = SkinManager::class.java.getDeclaredMethod("readSkin", ByteArray::class.java).apply { setUnsafeAccessible() }
     val isReallyWide = SkinManager::class.companionObject!!.java.getDeclaredMethod("isReallyWide", TextureBuffer::class.java).apply { setUnsafeAccessible() }
+    private val playerProfile = PlayerEntity::class.java.getDeclaredField("profile").apply { setUnsafeAccessible() }
 
 
     private fun ByteArray.readSkin(): TextureBuffer {
@@ -210,7 +212,7 @@ class SkinManagerTest {
         val player = RemotePlayerEntity::class.java.allocate()
         player::session.forceSet(createSession())
         player.session.world.entities.add(null, UUID(1L, 2L), player)
-        player::additional.forceSet(PlayerAdditional("name_him"))
+        playerProfile.set(player, PlayerAdditional("name_him"))
 
         val data = SkinManager::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readAll()
 
@@ -241,7 +243,7 @@ class SkinManagerTest {
             val data = SkinManager::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readAll()
             val properties = PlayerProperties(PlayerTextures(skin = SkinPlayerTexture("https://skins.example/entry".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) }))
             val custom = skins.getSkin(uuid, properties, async = false)!!.texture
-            player::additional.forceSet(PlayerAdditional("name_him", properties = properties))
+            playerProfile.set(player, PlayerAdditional("name_him", properties = properties))
 
             assertNotSame(skins.getSkin(player, async = false)?.texture, custom)
             assertNotSame(skins.lookup(player, async = false).get()?.texture, custom)

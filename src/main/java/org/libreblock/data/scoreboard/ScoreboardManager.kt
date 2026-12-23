@@ -19,6 +19,7 @@ import de.bixilon.kutil.collections.map.LockMap
 import org.libreblock.data.scoreboard.team.Team
 import org.libreblock.modding.event.events.scoreboard.ScoreTeamChangeEvent
 import org.libreblock.protocol.network.session.play.PlaySession
+import java.util.concurrent.ConcurrentHashMap
 
 class ScoreboardManager(private val session: PlaySession) {
     val teams: LockMap<String, Team> = lockMapOf()
@@ -30,9 +31,13 @@ class ScoreboardManager(private val session: PlaySession) {
     /** Joins come from team packets on the network thread and from spawner entities built on the render thread. */
     private val membership = Any()
 
+    /** The team of each member; read for every visible entity in every frame. */
+    private val memberTeams = ConcurrentHashMap<String, Team>()
+
     /** A new play phase starts with an empty store (other/gaps-7 statement 1). */
-    fun clear() {
+    fun clear() = synchronized(membership) {
         teams.clear()
+        memberTeams.clear()
         objectives.clear()
         holders.clear()
         positions.clear()
@@ -42,30 +47,19 @@ class ScoreboardManager(private val session: PlaySession) {
     fun join(team: Team, member: String): Unit = synchronized(membership) {
         getTeam(member)?.let { leave(it, member) }
         team.members += member
-        session.tabList.name[member]?.team = team
+        memberTeams[member] = team
         updateScoreTeams(team, setOf(member))
     }
 
     /** False when [member] is not in [team]. */
     fun leave(team: Team, member: String): Boolean = synchronized(membership) {
         if (!team.members.remove(member)) return false
-        session.tabList.name[member]?.let { if (it.team === team) it.team = null }
+        memberTeams.remove(member, team)
         updateScoreTeams(team, setOf(member), true)
         return true
     }
 
-    fun getTeam(member: String): Team? {
-        this.teams.lock.acquire()
-        for (team in this.teams.values) {
-            if (member !in team.members) {
-                continue
-            }
-            this.teams.lock.release()
-            return team
-        }
-        this.teams.lock.release()
-        return null
-    }
+    fun getTeam(member: String): Team? = memberTeams[member]
 
     fun updateScoreTeams(team: Team, members: Set<String>, remove: Boolean = false, fireEvent: Boolean = true) {
         objectives.lock.acquire()

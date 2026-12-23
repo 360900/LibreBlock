@@ -49,7 +49,7 @@ class EntityTarget(
         text += "\n"
         text += "UUID: ${entity.uuid}"
 
-        val name = if (entity is PlayerEntity) entity.additional.tabDisplayName else entity.customName
+        val name = if (entity is PlayerEntity) entity.name else entity.customName
         if (name != null) {
             text += "\n"
             text += BaseComponent("Name: ", name)

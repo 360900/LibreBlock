@@ -64,7 +64,7 @@ class LocalPlayerEntity(
     account: Account,
     session: PlaySession,
     val keyManagement: SignatureKeyManagement,
-    additional: PlayerAdditional = PlayerAdditional(account.username, ping = 0, properties = account.properties),
+    additional: PlayerAdditional = PlayerAdditional(account.username, ping = 0, properties = account.properties, scoreboard = session.scoreboard),
     initialPosition: Vec3d = Vec3d.EMPTY,
 ) : PlayerEntity(session, session.registries.entityType[identifier]!!, EntityData(session), initialPosition, EntityRotation.EMPTY, additional), EntityModelFactory<LocalPlayerEntity> {
     override fun handleEvent(id: Int): Boolean {
@@ -250,6 +250,13 @@ class LocalPlayerEntity(
         }
     }
 
+    internal fun applyEntityData(index: Int, value: Any?) {
+        val wasFlying = isFlyingWithElytra
+        data[index] = value
+        if (index == session.registries.getEntityDataIndex(Entity.POSE_DATA)) refreshDimensions()
+        sounds.flagsChanged(wasFlying)
+    }
+
     fun respawn(modifiers: Boolean, entityData: Boolean): LocalPlayerEntity {
         val old = this; val physics = physics()
         val velocity = Vec3d(physics.velocity); val rotation = physics.rotation
@@ -259,7 +266,9 @@ class LocalPlayerEntity(
         val inWorld = old in session.world.entities.entities
         old.items.opened?.close(force = true); old.sounds.removed = true; session.world.entities.remove(old)
 
-        val profile = additional; val next = LocalPlayerEntity(session.account, session, keyManagement, PlayerAdditional(profile.name, ping = 0, displayName = profile.displayName, properties = profile.properties), physics.position)
+        val entry = additional
+        val nextProfile = PlayerAdditional(profile.name, ping = 0, displayName = entry.displayName, properties = entry.properties, scoreboard = session.scoreboard)
+        val next = LocalPlayerEntity(session.account, session, keyManagement, nextProfile, physics.position)
         next.localGamemode = localGamemode; next.previousGamemode = previousGamemode; next.random = random
         next.startInit(); next.spawnHead(); next.id = oldId ?: -1
         next.statistics = statistics; next.recipeBook = recipeBook; next.reducedDebugInfo = reducedDebugInfo; next.showDeathScreen = showDeathScreen
@@ -272,10 +281,8 @@ class LocalPlayerEntity(
             for ((field, index, default) in defaults) {
                 val value = oldData[index] ?: continue
                 if (sameDefault(value, default)) continue
-                next.data[index] = value
-                when (field) {
-                    Entity.POSE_DATA -> next.pose = value as Poses?; LivingEntity.HEALTH_DATA -> next.healthCondition = HealthCondition(hp = (value as Number).toFloat())
-                }
+                next.applyEntityData(index, value)
+                if (field == LivingEntity.HEALTH_DATA) next.healthCondition = HealthCondition(hp = (value as Number).toFloat())
             }
             val healthIndex = session.registries.getEntityDataIndex(LivingEntity.HEALTH_DATA)
             if (healthIndex == null || healthIndex !in oldData) next.healthCondition = HealthCondition(hp = if (oldHealth.toRawBits() == HEALTH_DEFAULT.toRawBits()) MAX_HEALTH_DEFAULT else oldHealth)

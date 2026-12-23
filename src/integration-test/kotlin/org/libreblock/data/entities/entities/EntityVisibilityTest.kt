@@ -35,9 +35,12 @@ class EntityVisibilityTest {
         val pig = renderer.createEntity(Pig)
         pig._uuid = UUID(1L, 2L)
         pig.setInvisible(true)
-        own?.let { renderer.session.scoreboard.teams[it.name] = it; it.members += pig.uuid.toString() }
+        own?.let { renderer.session.scoreboard.teams[it.name] = it; renderer.session.scoreboard.join(it, pig.uuid.toString()) }
         val player = renderer.session.camera.entity.unsafeCast<PlayerEntity>()
-        player.additional.team = camera
+        camera?.let {
+            renderer.session.scoreboard.teams[it.name] = it
+            renderer.session.scoreboard.join(it, player.additional.name)
+        }
         return pig.isVisibleTo(player)
     }
 

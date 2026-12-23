@@ -13,21 +13,22 @@
 
 package org.libreblock.protocol.packets.s2c.play.tab
 
-import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.abilities.Gamemodes
-import org.libreblock.data.entities.EntityRotation
-import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
+import org.libreblock.data.scoreboard.team.Team
+import org.libreblock.data.scoreboard.team.TeamFormatting
+import org.libreblock.data.text.TextComponent
 import org.libreblock.modding.event.events.TabListEntryChangeEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil
+import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.repeat
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.text
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.varInt
+import org.libreblock.protocol.packets.s2c.play.entity.spawn.EntityObjectSpawnS2CP
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
-import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
@@ -53,11 +54,22 @@ class PlayerInfoEntriesTest {
 
     private fun add(name: String) = "${str(name)} 00"
 
+    private fun PlaySession.spawn(uuid: UUID) {
+        val types = registries.entityType
+        val typeId = types.getId(types[PlayerEntity]!!)
+        PlayPacketTestUtil.read(this, "07 ${uuid(uuid)} ${varInt(typeId)} ${repeat("00", 29)}", ::EntityObjectSpawnS2CP).handle(this)
+    }
+
     private fun PlaySession.remote(uuid: UUID): RemotePlayerEntity {
-        val player = RemotePlayerEntity.build(this, registries.entityType[PlayerEntity]!!, EntityData(this), Vec3d.EMPTY, EntityRotation.EMPTY, uuid)!!
-        player.init()
-        world.entities.add(7, uuid, player)
-        return player
+        spawn(uuid)
+        return world.entities[uuid] as RemotePlayerEntity
+    }
+
+    fun `a remote spawn without a profile is ignored`() {
+        val session = session()
+        session.spawn(u)
+        assertNull(session.world.entities[u])
+        assertNull(session.social.seen[u])
     }
 
     fun `add and listed make a listed default entry`() {
@@ -138,18 +150,55 @@ class PlayerInfoEntriesTest {
         assertNull(session.tabList.uuid[u])
         assertSame(session.world.entities[u], player)
         assertEquals(player.gamemode, Gamemodes.CREATIVE)
-        session.update(0x05, u to "${add("Al")} ${varInt(3)}")
+        session.update(0x85, u to "${add("Al")} 03 00")
         assertEquals(session.tabList.uuid[u]!!.gamemode, Gamemodes.SPECTATOR)
         assertEquals(player.gamemode, Gamemodes.CREATIVE)
+        assertTrue(player.resolveAdditional()!!.hat)
     }
 
     fun `an entity that never looked its entry up finds none after removal`() {
         val session = session()
-        session.update(0x05, u to "${add("Al")} ${varInt(3)}")
+        session.update(0x05, u to "${add("Al")} 03")
         val player = session.remote(u)
+        assertEquals(session.social.seen[u], "Al")
         session.remove(u)
         assertEquals(player.gamemode, Gamemodes.SURVIVAL)
-        assertNotNull(session.world.entities[u])
+        assertSame(session.world.entities[u], player)
+        session.update(0x85, u to "${add("Al")} 01 00")
+        assertEquals(player.gamemode, Gamemodes.CREATIVE)
+        assertFalse(player.resolveAdditional()!!.hat)
+    }
+
+    fun `a player team follows the scoreboard name after the entry is removed`() {
+        val session = session()
+        session.update(0x09, u to "${add("Al")} 01")
+        val player = session.remote(u)
+        assertEquals(player.gamemode, Gamemodes.SURVIVAL)
+        val red = Team("red", TeamFormatting(TextComponent("red"), prefix = TextComponent("["), suffix = TextComponent("]")))
+        session.scoreboard.teams[red.name] = red
+        session.scoreboard.join(red, "Al")
+        assertSame(player.team, red)
+        session.remove(u)
+        assertSame(player.team, red)
+        assertEquals(player.name?.message, "[Al]")
+        session.scoreboard.leave(red, "Al")
+        assertNull(player.team)
+        assertEquals(player.name?.message, "Al")
+        val blue = Team("blue")
+        session.scoreboard.teams[blue.name] = blue
+        session.scoreboard.join(blue, "Al")
+        assertSame(player.team, blue)
+
+        val fresh = session()
+        fresh.update(0x09, u to "${add("Al")} 01")
+        val other = fresh.remote(u)
+        fresh.remove(u)
+        val green = Team("green", TeamFormatting(TextComponent("green"), prefix = TextComponent("<"), suffix = TextComponent(">")))
+        fresh.scoreboard.teams[green.name] = green
+        fresh.scoreboard.join(green, "Al")
+        fresh.update(0x01, u to add("Bo"))
+        assertSame(other.team, green)
+        assertEquals(other.name?.message, "<Al>")
     }
 
     fun `removing an unknown entry tells the social manager`() {

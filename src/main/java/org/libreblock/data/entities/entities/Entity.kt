@@ -576,7 +576,7 @@ abstract class Entity(
     fun isVisibleTo(player: PlayerEntity, invisible: Boolean) = when {
         player.gamemode == Gamemodes.SPECTATOR -> true
         !invisible -> true
-        else -> team?.canSee(player.additional.team) == true
+        else -> team?.canSee(player.team) == true
     }
 
 

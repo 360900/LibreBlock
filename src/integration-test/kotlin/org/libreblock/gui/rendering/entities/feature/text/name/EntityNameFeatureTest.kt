@@ -79,14 +79,22 @@ class EntityNameFeatureTest {
         renderer.entity.setInvisible(invisible)
     }
 
+    private fun EntityNameFeature.setTeam(player: PlayerEntity, team: Team?) {
+        val scoreboard = renderer.renderer.session.scoreboard
+        scoreboard.getTeam(player.additional.name)?.let { scoreboard.leave(it, player.additional.name) }
+        if (team == null) return
+        scoreboard.teams[team.name] = team
+        scoreboard.join(team, player.additional.name)
+    }
+
     private fun EntityNameFeature.cameraTeam(same: Boolean) {
-        val team = if (same) renderer.entity.unsafeCast<PlayerEntity>().additional.team ?: throw IllegalArgumentException("Not in a team") else Team("other")
-        renderer.renderer.session.player.additional.team = team
+        val team = if (same) renderer.entity.unsafeCast<PlayerEntity>().team ?: throw IllegalArgumentException("Not in a team") else Team("other")
+        setTeam(renderer.renderer.session.player, team)
     }
 
     private fun EntityNameFeature.team(invisibles: Boolean = true, name: NameTagVisibilities = NameTagVisibilities.ALWAYS) {
         val team = Team("own", visibility = TeamVisibility(invisibleTeam = invisibles, name = name))
-        renderer.entity.unsafeCast<PlayerEntity>().additional.team = team
+        setTeam(renderer.entity.unsafeCast<PlayerEntity>(), team)
     }
 
     private fun EntityNameFeature.setTargeted(target: Boolean = true, distance: Double = 1.0) {
@@ -427,8 +435,8 @@ class EntityNameFeatureTest {
         name.isNameVisible(true)
         val team = Team("own", visibility = TeamVisibility(name = NameTagVisibilities.NEVER))
         name.renderer.entity._uuid = UUID(2L, 2L)
-        team.members += name.renderer.entity.uuid.toString()
         name.renderer.renderer.session.scoreboard.teams[team.name] = team
+        name.renderer.renderer.session.scoreboard.join(team, name.renderer.entity.uuid.toString())
         name.updateName()
         name.assertEmpty()
     }

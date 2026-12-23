@@ -175,7 +175,7 @@ class ChunkRendererTest {
         LivingEntity::class.java.getFieldOrNull("pose\$delegate")!!.field[player] = EntityDataDelegate(Poses.STANDING, Entity.POSE_DATA, data)
         player::type.forceSet(IT.REGISTRIES.entityType[PlayerEntity]!!)
         player::attributes.forceSet(EntityAttributes())
-        player::additional.forceSet(PlayerAdditional("Dummy"))
+        PlayerEntity::class.java.getFieldOrNull("profile")!!.field[player] = PlayerAdditional("Dummy")
         player::class.java.getFieldOrNull("physics")!!.field[player] = PlayerPhysics(player)
 
 

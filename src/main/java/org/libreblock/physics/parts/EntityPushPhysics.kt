@@ -47,7 +47,6 @@ object EntityPushPhysics {
     private const val BOAT_SHRINK = 0.01f
     private const val MIN_AREA = 1.0E-7
 
-    private val Entity.team: Team? get() = if (this is PlayerEntity) additional.team else _uuid?.let { session.scoreboard.getTeam(it.toString()) }
     private val Team?.rule get() = this?.collisions ?: TeamCollisionRules.ALWAYS
 
     private fun canPush(pusher: Entity, target: Entity): Boolean {

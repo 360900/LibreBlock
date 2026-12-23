@@ -65,7 +65,7 @@ class EntityScoreFeature(renderer: EntityRenderer<*>) : BillboardTextFeature(ren
     private fun getScore(): ChatComponent? {
         val entity = renderer.entity
         val objective = entity.session.scoreboard.positions[ScoreboardPositions.BELOW_NAME] ?: return null
-        val key = if (entity is PlayerEntity) entity.additional.name else entity.uuid?.toString() ?: return null
+        val key = if (entity is PlayerEntity) entity.profile.name else entity.uuid?.toString() ?: return null
         val score = objective.scores[key] ?: return null
         val value = (score.format ?: objective.format)?.format(score.value) ?: TextComponent(score.value)
         return BaseComponent(value, " ", objective.displayName)

@@ -266,7 +266,9 @@ class EvokerFangsRendererTest {
         val fangs = EvokerFangs(session, EntityRendererTestUtil.PIG.copy(identifier = EvokerFangs.identifier, translationKey = null), EntityData(session), Vec3d.EMPTY, EntityRotation.EMPTY)
         session.world.entities.add(ID + 1, UUID(2L, 2L), fangs)
         assertEquals(fangs.displayName.message, "Fangs")
-        session.scoreboard.teams["red"] = Team("red", TeamFormatting(TextComponent("red"), prefix = TextComponent("[R] ")), members = mutableSetOf(UUID(2L, 2L).toString()))
+        val red = Team("red", TeamFormatting(TextComponent("red"), prefix = TextComponent("[R] ")))
+        session.scoreboard.teams[red.name] = red
+        session.scoreboard.join(red, UUID(2L, 2L).toString())
         assertEquals(fangs.displayName.message, "[R] Fangs")
     }
 

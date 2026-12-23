@@ -51,12 +51,14 @@ abstract class PlayerEntity(
     rotation: EntityRotation = EntityRotation.EMPTY,
     additional: PlayerAdditional,
 ) : Avatar(session, entityType, data, position, rotation) {
+    internal val profile = additional
+    private val listEntry get() = uuid?.let { session.tabList.uuid[it] }
     private var resolvedAdditional: PlayerAdditional? = null
 
     /** Looks the player list entry up on demand and keeps the first entry it finds. */
     fun resolveAdditional(): PlayerAdditional? {
         resolvedAdditional?.let { return it }
-        val found = uuid?.let { session.tabList.uuid[it] } ?: return null
+        val found = listEntry ?: return null
         resolvedAdditional = found
         return found
     }
@@ -69,9 +71,7 @@ abstract class PlayerEntity(
         resolvedAdditional = null
     }
 
-    var additional: PlayerAdditional = additional
-        get() = resolveAdditional() ?: field
-        private set
+    val additional: PlayerAdditional get() = resolvedAdditional ?: listEntry ?: profile
     override val soundSource: SoundCategories get() = SoundCategories.PLAYER
 
     override val dimensions: Vec2f
@@ -128,7 +128,12 @@ abstract class PlayerEntity(
         }
 
     override val isNameVisible get() = true
-    override val name: ChatComponent? get() = additional.tabDisplayName
+    override val name: ChatComponent?
+        get() {
+            additional.displayName?.let { return it }
+            val name = ChatComponent.of(profile.name)
+            return team?.formatting?.decorate(name) ?: name
+        }
 
     /** Shoulder parrot variants, absent when no parrot rides there (protocol/entity-metadata, Parrot shoulder). */
     @get:SynchronizedEntityData
@@ -154,7 +159,7 @@ abstract class PlayerEntity(
             if (chestPlate != null && chestPlate.item is DyeableItem) {
                 chestPlate.display?.dyeColor?.let { return it.rgba() }
             }
-            additional.team?.formatting?.color?.let { return it.rgba() }
+            team?.formatting?.color?.let { return it.rgba() }
             return ChatColors.RED
         }
 
@@ -188,7 +193,7 @@ abstract class PlayerEntity(
 
     override val maxBodyDifference: Float get() = if (isBlocking) 15.0f else super.maxBodyDifference
 
-    override val team: Team? get() = additional.team
+    override val team: Team? get() = session.scoreboard.getTeam(profile.name)
 
     /** Whether this player may harm [other]: not when both are in one team without friendly fire. */
     fun canHarm(other: PlayerEntity): Boolean {

@@ -59,12 +59,11 @@ class TabListS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         if (Actions.INITIALIZE in actions) for ((uuid, data) in updates) {
             if (uuid in tabList.uuid) continue
             val name = data.name!!
-            val item = PlayerAdditional(name, ping = 0, properties = data.properties, listed = false)
+            val item = PlayerAdditional(name, ping = 0, properties = data.properties, listed = false, scoreboard = session.scoreboard)
             session.secureChat.reset(item)
             tabList.uuid[uuid] = item
             tabList.name[name] = item
             tabList.seen[name] = uuid
-            item.team = session.scoreboard.getTeam(name)
             added[uuid] = data
         }
 

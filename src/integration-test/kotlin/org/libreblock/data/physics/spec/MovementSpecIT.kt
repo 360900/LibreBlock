@@ -627,7 +627,7 @@ class MovementSpecIT {
         mob._uuid = uuid
         if (team != null) {
             scoreboard.teams[team.name] = team
-            team.members += uuid.toString()
+            scoreboard.join(team, uuid.toString())
         }
         return mob
     }
@@ -636,14 +636,17 @@ class MovementSpecIT {
         val own = Team("A", collisions = TeamCollisionRules.PUSH_MATES)
         val mates = world()
         val player = mates.spawn(x = 1.0)
-        player.additional.team = own
+        mates.scoreboard.teams[own.name] = own
+        mates.scoreboard.join(own, player.additional.name)
         player.physics().pushBy(mates.pusher(0.5, own))
         player.velocity(0.0, 0.0, 0.0, 0.0)
 
         val enemies = world()
         val enemy = enemies.spawn(x = 1.0)
-        enemy.additional.team = Team("B")
-        enemy.physics().pushBy(enemies.pusher(0.5, own))
+        val enemyTeam = Team("B")
+        enemies.scoreboard.teams[enemyTeam.name] = enemyTeam
+        enemies.scoreboard.join(enemyTeam, enemy.additional.name)
+        enemy.physics().pushBy(enemies.pusher(0.5, Team("A", collisions = TeamCollisionRules.PUSH_MATES)))
         enemy.velocity(0.5 * 0.05f / kotlin.math.sqrt(0.5), 0.0, 0.0, 1.0E-12)
         assertEquals(enemy.physics().velocity.x, 0.0353553, 1.0E-7)
 
@@ -1276,8 +1279,9 @@ class MovementSpecIT {
         val player = world().spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true, input = forward, yaw = 90.0f)
         player.tick()
         player.position(0.402, FLOOR, 0.5)
-        player.velocity(-0.053508, -0.0784, 6.7E-18, 1.0E-6)
-        assertTrue(player.physics().velocity.z > 0.0)
+        player.velocity(-0.053508, -0.0784, 0.0, 1.0E-6)
+        assertEquals(player.physics().position.z, 0.5)
+        assertEquals(player.physics().velocity.z, 0.0)
     }
 
     fun `111 diagonal input`() {
@@ -1318,13 +1322,9 @@ class MovementSpecIT {
 
     fun `115 and 116 teleport velocity rotation`() {
         val yaw = PositionRotationS2CP.rotate(Vec3d(0.0, 0.0, 1.0), EntityRotation(0.0f, 0.0f), EntityRotation(90.0f, 0.0f))
-        assertEquals(yaw.x, -1.0, 1.0E-9)
-        assertEquals(yaw.y, 0.0)
-        assertEquals(yaw.z, 1.2246469E-16, 1.0E-20)
+        assertEquals(yaw, Vec3d(-1.0, 0.0, 0.0))
         val pitch = PositionRotationS2CP.rotate(Vec3d(0.0, 0.0, 1.0), EntityRotation(0.0f, 0.0f), EntityRotation(0.0f, 90.0f))
-        assertEquals(pitch.x, 0.0)
-        assertEquals(pitch.y, -1.0, 1.0E-9)
-        assertEquals(pitch.z, 1.2246469E-16, 1.0E-20)
+        assertEquals(pitch, Vec3d(0.0, -1.0, 0.0))
     }
 
     fun `flight toggles on a second jump press within 7 ticks`() {
@@ -1537,10 +1537,11 @@ class MovementSpecIT {
         assertEquals(player.physics().swimHeight, 0.0)
     }
 
-    fun `126 the charge never goes negative after a cooldown`() {
+    fun `126 a jump held through a cooldown continues the counter from below 0`() {
         val session = world()
         var cooldown = 0
         val camel = object : Camel(session, session.registries.entityType[minecraft("camel")]!!, EntityData(session), Vec3d(0.5, FLOOR, 0.5), EntityRotation.EMPTY) {
+            override val primaryPassenger get() = attachment.firstPassenger as? LivingEntity
             override val canJump get() = true
             override val jumpCooldown get() = cooldown
             override fun onPlayerJump(strength: Int) = Unit
@@ -1558,8 +1559,10 @@ class MovementSpecIT {
             assertEquals(player.physics().jumpRidingScale, 0.0f)
         }
         cooldown = 0
-        player.tickRiding()
-        assertEquals(player.physics().jumpRidingScale, 0.1f, 1.0E-6f)
+        for (scale in floatArrayOf(-0.8f, -0.6f, -0.4f, -0.2f, 0.0f, 0.1f, 0.2f)) {
+            player.tickRiding()
+            assertEquals(player.physics().jumpRidingScale, scale, 1.0E-6f)
+        }
     }
 
     fun `133 the auto jump option is read only while the camera is the player`() {

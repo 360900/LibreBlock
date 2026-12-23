@@ -16,7 +16,7 @@ package org.libreblock.data.entities.entities.player.additional
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.entities.player.properties.PlayerProperties
-import org.libreblock.data.scoreboard.team.Team
+import org.libreblock.data.scoreboard.ScoreboardManager
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.chat.signature.MessageValidator
 import org.libreblock.data.chat.signature.RemoteChatSession
@@ -28,17 +28,17 @@ class PlayerAdditional(
     gamemode: Gamemodes = Gamemodes.SURVIVAL,
     displayName: ChatComponent? = null,
     properties: PlayerProperties? = null,
-    team: Team? = null,
     listed: Boolean = true,
     listPriority: Int = 0,
     hat: Boolean = true,
+    private val scoreboard: ScoreboardManager? = null,
 ) : Comparable<PlayerAdditional> {
     var name by observed(name)
     var ping by observed(ping)
     var gamemode by observed(gamemode)
     var displayName by observed(displayName)
     var properties by observed(properties)
-    var team by observed(team)
+    val team get() = scoreboard?.getTeam(name)
     var chatSession: RemoteChatSession? = null
     var validator: MessageValidator = MessageValidator.AcceptUnsigned
     var listed by observed(listed)

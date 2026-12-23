@@ -137,7 +137,7 @@ class MobClientTicksTest {
         return entity.unsafeCast()
     }
 
-    private fun player(session: PlaySession, id: Int? = null) = RemotePlayerEntity(session, IT.REGISTRIES.entityType[PlayerEntity]!!, EntityData(session), Vec3d.EMPTY, EntityRotation.EMPTY, PlayerAdditional("Dummy")).apply {
+    private fun player(session: PlaySession, id: Int? = null, name: String = "Dummy") = RemotePlayerEntity(session, IT.REGISTRIES.entityType[PlayerEntity]!!, EntityData(session), Vec3d.EMPTY, EntityRotation.EMPTY, PlayerAdditional(name)).apply {
         init()
         session.world.entities.add(id, UUID.randomUUID(), this)
     }
@@ -417,6 +417,52 @@ class MobClientTicksTest {
             for (i in 0 until 100) if (player.age < age + it + 1) Thread.sleep(10)
         }
         assertEquals(player.age, age + 3)
+    }
+
+    private class LoggedDraws(vararg ints: Int) : Random() {
+        private val ints = ints.toMutableList()
+        val log = mutableListOf<String>()
+
+        override fun nextInt(bound: Int): Int {
+            log += "n($bound)"
+            return ints.removeFirstOrNull() ?: 0
+        }
+
+        override fun nextFloat(): Float {
+            log += "float"
+            return 0.5f
+        }
+    }
+
+    private fun parrotDraws(vararg ints: Int, prepare: (PlaySession, Parrot) -> Unit): List<String> {
+        val (session, _) = session(1)
+        val parrot = LevelEventTestUtil.parrot(session, Vec3d(0.5, 64.0, 0.5))
+        prepare(session, parrot)
+        val random = LoggedDraws(*ints)
+        LevelEventTestUtil.setRandom(session, random)
+        parrot.tick()
+        return random.log
+    }
+
+    fun `a parrot draws for the mobs it can imitate`() {
+        val silentZombie = { session: PlaySession -> spawn<Entity>(session, "zombie", Vec3d(3.5, 64.0, 0.5)).data[Entity.SILENT_DATA] = true }
+        val roll = listOf("n(400)", "n(2)")
+        assertEquals(parrotDraws(0, 0) { session, _ ->
+            spawn<Entity>(session, "zombie", Vec3d(2.5, 64.0, 0.5))
+            silentZombie(session)
+            spawn<Entity>(session, "enderman", Vec3d(4.5, 64.0, 0.5))
+        }, roll + listOf("n(1)", "float", "float"))
+        assertEquals(parrotDraws(0, 0) { session, _ -> silentZombie(session) }, roll)
+        val zombies = { session: PlaySession -> for (x in listOf(-19.0, 20.0, 22.5)) spawn<Entity>(session, "zombie", Vec3d(x, 64.0, 0.5)) }
+        assertEquals(parrotDraws(0, 0) { session, _ -> zombies(session) }, roll + listOf("n(2)", "float", "float"))
+        assertEquals(parrotDraws(0, 1) { session, _ -> zombies(session) }, roll)
+        assertEquals(parrotDraws(1) { session, _ -> zombies(session) }, listOf("n(400)"))
+        assertEquals(parrotDraws(0) { session, parrot ->
+            zombies(session)
+            parrot.data[Entity.SILENT_DATA] = true
+        }, listOf("n(400)"))
+        assertEquals(parrotDraws(0, 0) { session, _ -> LevelEventTestUtil.parrot(session, Vec3d(1.5, 64.0, 0.5)) }, roll)
+        assertEquals(Parrot.IMITATED.size, 42)
     }
 
     fun `shoulder parrots read the optional variant`() {
@@ -868,8 +914,10 @@ class MobClientTicksTest {
     fun `arrow skips a player its player owner cannot harm`() {
         val (session, _) = session()
         val team = Team("blue", friendlyFire = false)
-        val owner = player(session, 3).apply { additional.team = team; forceTeleport(Vec3d(-5.0, 0.0, 0.0)) }
-        val target = player(session, 4).apply { forceTeleport(Vec3d(3.0, 0.0, 0.0)) }
+        session.scoreboard.teams[team.name] = team
+        val owner = player(session, 3, "Owner").apply { forceTeleport(Vec3d(-5.0, 0.0, 0.0)) }
+        session.scoreboard.join(team, owner.additional.name)
+        val target = player(session, 4, "Target").apply { forceTeleport(Vec3d(3.0, 0.0, 0.0)) }
         val shoot = {
             val arrow = spawn<AbstractArrow>(session, "arrow", Vec3d(0.0, 0.3, 0.0))
             arrow.owner = owner
@@ -879,7 +927,7 @@ class MobClientTicksTest {
             arrow.physics.position.x
         }
         assertTrue(shoot() < 3.0)
-        target.additional.team = team
+        session.scoreboard.join(team, target.additional.name)
         assertEquals(shoot(), 4.0, 1.0E-9)
         team.friendlyFire = true
         assertTrue(shoot() < 3.0)

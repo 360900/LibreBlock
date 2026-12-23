@@ -61,7 +61,7 @@ class EntityObjectSpawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             return
         }
         entities.add(entityId, entityUUID, entity)
-        if (entity is RemotePlayerEntity) session.social.seen[entityUUID] = entity.additional.name
+        if (entity is RemotePlayerEntity) session.social.seen[entityUUID] = entity.profile.name
         val audio = session.world.audio ?: return
         when (entity) {
             is AbstractMinecart -> audio.play(MinecartRollingSound(entity))

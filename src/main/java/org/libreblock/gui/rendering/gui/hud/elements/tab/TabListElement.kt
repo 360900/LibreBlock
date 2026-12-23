@@ -88,11 +88,13 @@ class TabListElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val canvas = HudCanvas(guiRenderer, offset, consumer, options)
         val players = session.tabList.uuid.entries.filter { it.value.listed }
-            .sortedWith(compareByDescending<Map.Entry<UUID, PlayerAdditional>> { it.value.listPriority }
-                .thenBy { it.value.gamemode == Gamemodes.SPECTATOR }
-                .thenBy { it.value.team?.name ?: "" }
-                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.value.name })
+            .map { Pair(it, it.value.team?.name ?: "") } // read once: a team change while sorting would break the order
+            .sortedWith(compareByDescending<Pair<Map.Entry<UUID, PlayerAdditional>, String>> { it.first.value.listPriority }
+                .thenBy { it.first.value.gamemode == Gamemodes.SPECTATOR }
+                .thenBy { it.second }
+                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.first.value.name })
             .take(MAX_ENTRIES)
+            .map { it.first }
         hearts.keys.retainAll(players.map { it.key }.toSet())
         val objective = session.scoreboard.positions[ScoreboardPositions.TAB_LIST]
         if (HudSpec.tabListHidden(SingleplayerSessions.manager(session) != null, players.size, objective != null)) return hearts.clear()

@@ -39,11 +39,11 @@ class ScoreboardSideElementTest {
         session.scoreboard.positions[ScoreboardPositions.TEAM_RED] = red
         val element = ScoreboardSideElement(GuiRenderTestUtil.create(session))
 
-        team.members += session.account.username
+        session.scoreboard.join(team, session.account.username)
         assertSame(objective.invoke(element), sidebar)
 
-        team.members.clear()
-        team.members += "Juniper"
+        session.scoreboard.leave(team, session.account.username)
+        session.scoreboard.join(team, "Juniper")
         assertSame(objective.invoke(element), red)
     }
 }

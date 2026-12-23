@@ -518,7 +518,7 @@ class EntityTeamNamesTest {
 
     fun `friendly invisibility is read on each extraction and unrelated team edits do nothing`() = with(Scene()) {
         val pig = world("pig", "Pip")
-        session.player.additional.team = red
+        board.join(red, session.player.additional.name)
         pig.entity.setInvisible(true)
         for (enabled in listOf(false, true, false)) {
             red.visibility.invisibleTeam = enabled
@@ -656,7 +656,9 @@ class EntityTeamNamesTest {
         for (rule in listOf(NameTagVisibilities.HIDE_FOR_MATES, NameTagVisibilities.HIDE_FOR_ENEMIES)) {
             red.visibility.name = rule
             for (viewer in listOf(red, blue, null)) {
-                session.player.additional.team = viewer
+                val name = session.player.additional.name
+                board.getTeam(name)?.let { board.leave(it, name) }
+                if (viewer != null) board.join(viewer, name)
                 val hidden = if (rule == NameTagVisibilities.HIDE_FOR_MATES) red else blue
                 if (viewer === hidden) pig.lines(null, null) else pig.lines("[Pip]")
             }
@@ -1009,7 +1011,7 @@ class EntityTeamNamesTest {
         val illusioner = world("illusioner", "Illusion").entity as Illusioner
         val renderer = IllagerRenderer.ILLUSIONER.create(render, illusioner) as IllagerRenderer<*>
         score(renderer)
-        session.player.additional.team = red
+        board.join(red, session.player.additional.name)
         red.visibility.invisibleTeam = true
         illusioner.setInvisible(true)
         illusioner.oldBodyYaw = 180.0f
@@ -1040,7 +1042,7 @@ class EntityTeamNamesTest {
         val illusioner = world("illusioner", "Illusion").entity as Illusioner
         val renderer = IllagerRenderer.ILLUSIONER.create(render, illusioner) as IllagerRenderer<*>
         score(renderer)
-        session.player.additional.team = red
+        board.join(red, session.player.additional.name)
         red.visibility.invisibleTeam = true
         illusioner.setInvisible(true)
         illusioner.data[Entity.FLAGS_DATA] = 0x22

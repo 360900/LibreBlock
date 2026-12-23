@@ -15,12 +15,15 @@ package org.libreblock.protocol.packets.s2c.play
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.data.SoundCategories
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.bossbar.Bossbar
 import org.libreblock.data.bossbar.BossbarFlags
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.Poses
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.player.Avatar
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.SkinParts
@@ -30,11 +33,15 @@ import org.libreblock.data.registries.effects.attributes.AttributeOperations
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.effects.attributes.container.AttributeModifier
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.world.World
 import org.libreblock.data.world.WorldTestUtil.initialize
+import org.libreblock.data.world.audio.AbstractAudioPlayer
+import org.libreblock.data.world.audio.ElytraSound
 import org.libreblock.data.world.audio.MusicFrequencies
 import org.libreblock.data.world.audio.MusicManager
+import org.libreblock.data.world.audio.SoundInstance
 import org.libreblock.data.world.environment.AttributeModifier.Override as EnvironmentOverride
 import org.libreblock.data.world.environment.BackgroundMusic
 import org.libreblock.data.world.environment.DimensionEnvironment
@@ -59,6 +66,16 @@ import java.util.*
 @Test(groups = ["protocol"])
 class RespawnDataTest {
     private val overworld = "13 6D 69 6E 65 63 72 61 66 74 3A 6F 76 65 72 77 6F 72 6C 64"
+
+    private class RecordingAudio : AbstractAudioPlayer {
+        val glideStartPoses = mutableListOf<Poses?>()
+        override fun play(sound: SoundInstance) {
+            if (sound is ElytraSound) glideStartPoses += sound.player.pose
+        }
+        override fun play(sound: ResourceLocation, position: Vec3d?, volume: Float, pitch: Float, category: SoundCategories, seed: Long?) = Unit
+        override fun stopAll() = Unit
+        override fun stop(sound: ResourceLocation) = Unit
+    }
 
     private fun session(): PlaySession {
         val session = PlayPacketTestUtil.session()
@@ -256,6 +273,25 @@ class RespawnDataTest {
     }
 
     private fun PlaySession.scoreIndex(): Int = generateSequence(registries) { it.parent }.mapNotNull { it.entityDataIndexMap.entries.firstOrNull { entry -> "PLAYER_SCORE" in entry.key.toString() }?.value }.first()
+
+    fun `copied pose rebuilds the bounding box`() = session().run {
+        old()
+        player.data[Entity.POSE_DATA] = Poses.SNEAKING
+        respawn(2)
+        val box = player.physics.aabb!!
+        assertEquals(box.max.y - box.min.y, 1.5)
+    }
+
+    fun `copied fall flying starts the elytra sound before applying the pose`() = session().run {
+        old()
+        player.data[Entity.POSE_DATA] = Poses.ELYTRA_FLYING
+        player.isFlyingWithElytra = true
+        val audio = RecordingAudio()
+        world.audio = audio
+        respawn(2)
+        assertEquals(audio.glideStartPoses, listOf(Poses.STANDING))
+        assertEquals(player.pose, Poses.ELYTRA_FLYING)
+    }
 
     fun `entity data fields differing from default follow the bit`() {
         session().run {

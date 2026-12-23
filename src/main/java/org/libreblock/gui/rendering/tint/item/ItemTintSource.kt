@@ -35,7 +35,7 @@ class ItemTintContext(
         fun teamColor(owner: LivingEntity?): Int? {
             val team = when (owner) {
                 null -> null
-                is PlayerEntity -> owner.additional.team
+                is PlayerEntity -> owner.team
                 else -> owner.uuid?.let { owner.session.scoreboard.getTeam(it.toString()) }
             }
             return team?.formatting?.color?.rgb

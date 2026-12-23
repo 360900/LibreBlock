@@ -28,6 +28,7 @@ import org.libreblock.protocol.packets.s2c.play.scoreboard.objective.ObjectiveS2
 import org.libreblock.protocol.packets.s2c.play.scoreboard.score.PutScoreboardScoreS2CP
 import org.libreblock.protocol.packets.s2c.play.scoreboard.score.RemoveScoreboardScoreS2CP
 import org.libreblock.protocol.packets.s2c.play.scoreboard.teams.TeamsS2CF
+import org.libreblock.protocol.packets.s2c.play.tab.TabListS2CP
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -37,6 +38,7 @@ import org.testng.Assert.assertSame
 import org.testng.Assert.assertThrows
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.util.UUID
 
 /** The scoreboard store of other/gaps-7 Part 1. */
 @Test(groups = ["protocol"])
@@ -46,6 +48,12 @@ class ScoreboardStoreTest {
     private fun session() = PlayPacketTestUtil.session()
     private fun str(value: String) = varInt(value.length) + " " + value.toByteArray().joinToString(" ") { "%02x".format(it) }
     private fun PlaySession.handle(hex: String, constructor: (PlayInByteBuffer) -> PlayS2CPacket) = PlayPacketTestUtil.read(this, hex, constructor).handle(this)
+
+    private fun PlaySession.addPlayer(uuid: UUID, name: String): PlayerAdditional {
+        val id = "%016x%016x".format(uuid.mostSignificantBits, uuid.leastSignificantBits)
+        handle("01 01 $id ${str(name)} 00", ::TabListS2CP)
+        return tabList.uuid.getValue(uuid)
+    }
 
     private fun PlaySession.objective(name: String, method: Int, display: String = "D", hearts: Boolean = false, format: Boolean = false) {
         val body = if (method == 0 || method == 2) " ${text(display)} ${if (hearts) "01" else "00"} ${if (format) "01 01 $gold" else "00"}" else ""
@@ -204,8 +212,7 @@ class ScoreboardStoreTest {
 
     fun `create moves members from their team`() {
         val session = session()
-        val bo = PlayerAdditional("Bo")
-        session.tabList.name["Bo"] = bo
+        val bo = session.addPlayer(UUID(1, 1), "Bo")
         session.team("blue", 0, players = listOf("Bo"))
         assertSame(bo.team, session.scoreboard.teams["blue"])
         session.team("red", 0, flags = 0x02, players = listOf("Al", "Bo"))
@@ -242,8 +249,7 @@ class ScoreboardStoreTest {
 
     fun `remove clears every membership`() {
         val session = session()
-        val al = PlayerAdditional("Al")
-        session.tabList.name["Al"] = al
+        val al = session.addPlayer(UUID(1, 1), "Al")
         session.objective("kills", 0)
         session.score("Al", "kills", 1)
         session.team("red", 0, players = listOf("Al", "Bo"))
@@ -254,6 +260,19 @@ class ScoreboardStoreTest {
         assertNull(session.scoreboard.getTeam("Bo"))
         assertNull(al.team)
         assertNull(session.scoreboard.objectives["kills"]!!.scores["Al"]!!.team)
+    }
+
+    fun `team changes update every player list entry with the name`() {
+        val session = session()
+        val first = session.addPlayer(UUID(1, 1), "Al")
+        val second = session.addPlayer(UUID(2, 2), "Al")
+        session.team("red", 0, players = listOf("Al"))
+        val red = session.scoreboard.teams["red"]!!
+        assertSame(first.team, red)
+        assertSame(second.team, red)
+        session.team("red", 1)
+        assertNull(first.team)
+        assertNull(second.team)
     }
 
     fun `unknown teams are ignored`() {

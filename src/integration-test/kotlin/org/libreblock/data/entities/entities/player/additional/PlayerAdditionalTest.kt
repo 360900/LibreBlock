@@ -21,12 +21,20 @@ import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertSame
 import org.testng.annotations.Test
 
 @Test(groups = ["scoreboard"])
 class PlayerAdditionalTest {
+
+    private fun player(team: Team): PlayerAdditional {
+        val scoreboard = createSession().scoreboard
+        scoreboard.teams[team.name] = team
+        scoreboard.join(team, "Me")
+        return PlayerAdditional("Me", scoreboard = scoreboard)
+    }
 
     fun `tab name when custom name set`() {
         val additional = PlayerAdditional("Me")
@@ -41,33 +49,28 @@ class PlayerAdditionalTest {
     }
 
     fun `team prefix`() {
-        val additional = PlayerAdditional("Me")
-        additional.team = Team("test", TeamFormatting(ChatComponent.EMPTY, prefix = TextComponent("[P]").color(ChatColors.RED)))
+        val additional = player(Team("test", TeamFormatting(ChatComponent.EMPTY, prefix = TextComponent("[P]").color(ChatColors.RED))))
         assertEquals(additional.tabDisplayName, BaseComponent(TextComponent("[P]").color(ChatColors.RED), TextComponent("Me")))
     }
 
     fun `team suffix`() {
-        val additional = PlayerAdditional("Me")
-        additional.team = Team("test", TeamFormatting(ChatComponent.EMPTY, suffix = TextComponent("[S]").color(ChatColors.BLUE)))
+        val additional = player(Team("test", TeamFormatting(ChatComponent.EMPTY, suffix = TextComponent("[S]").color(ChatColors.BLUE))))
         assertEquals(additional.tabDisplayName, BaseComponent(TextComponent("Me"), TextComponent("[S]").color(ChatColors.BLUE)))
     }
 
     fun `team prefix and suffix`() {
-        val additional = PlayerAdditional("Me")
-        additional.team = Team("test", TeamFormatting(ChatComponent.EMPTY, prefix = TextComponent("[P]").color(ChatColors.RED), suffix = TextComponent("[S]").color(ChatColors.BLUE)))
+        val additional = player(Team("test", TeamFormatting(ChatComponent.EMPTY, prefix = TextComponent("[P]").color(ChatColors.RED), suffix = TextComponent("[S]").color(ChatColors.BLUE))))
         assertEquals(additional.tabDisplayName, BaseComponent(TextComponent("[P]").color(ChatColors.RED), TextComponent("Me"), TextComponent("[S]").color(ChatColors.BLUE)))
     }
 
     fun `team prefix and suffix and color`() {
-        val additional = PlayerAdditional("Me")
-        additional.team = Team("test", TeamFormatting(ChatComponent.EMPTY, color = ChatColors.LIGHT_PURPLE.rgb(), prefix = TextComponent("[P]").color(ChatColors.RED), suffix = TextComponent("[S]").color(ChatColors.BLUE)))
+        val additional = player(Team("test", TeamFormatting(ChatComponent.EMPTY, color = ChatColors.LIGHT_PURPLE.rgb(), prefix = TextComponent("[P]").color(ChatColors.RED), suffix = TextComponent("[S]").color(ChatColors.BLUE))))
         assertEquals(additional.tabDisplayName, BaseComponent(TextComponent("[P]").color(ChatColors.RED), TextComponent("Me").color(ChatColors.LIGHT_PURPLE), TextComponent("[S]").color(ChatColors.BLUE)))
     }
 
     fun `team update after joining recolours the whole name`() {
-        val additional = PlayerAdditional("Me")
         val team = Team("test", TeamFormatting(ChatComponent.EMPTY, prefix = TextComponent("[P] "), suffix = TextComponent(" *"), color = ChatColors.BLUE.rgb()))
-        additional.team = team
+        val additional = player(team)
         team.update(TextComponent("test"), TextComponent("[P] "), TextComponent(" *"), ChatColors.GREEN.rgb(), true, true, NameTagVisibilities.ALWAYS, TeamCollisionRules.ALWAYS)
         assertEquals(additional.tabDisplayName, BaseComponent(TextComponent("[P] ").color(ChatColors.GREEN), TextComponent("Me").color(ChatColors.GREEN), TextComponent(" *").color(ChatColors.GREEN)))
     }

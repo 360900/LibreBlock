@@ -82,7 +82,7 @@ class EntityNameFeature(renderer: EntityRenderer<*>) : BillboardTextFeature(rend
     }
 
     private fun Entity.selectedName(): ChatComponent? {
-        if (this is PlayerEntity) return additional.tabDisplayName
+        if (this is PlayerEntity) return name
         customName?.let { return it }
         val language = session.language
         when (this) {

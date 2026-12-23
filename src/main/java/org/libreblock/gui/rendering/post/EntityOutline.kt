@@ -35,7 +35,7 @@ object EntityOutline {
     fun color(entity: Entity, scoreboard: ScoreboardManager, localSpectator: Boolean = false, outlinesKeyHeld: Boolean = false): Int {
         val glowing = EntityRenderLogic.appearsGlowing(entity.hasGlowingEffect, entity is PlayerEntity, localSpectator, outlinesKeyHeld)
         if (!glowing) return 0
-        val team = if (entity is PlayerEntity) entity.additional.team ?: scoreboard.getTeam(entity.additional.name) else entity.uuid?.let { scoreboard.getTeam(it.toString()) }
+        val team = if (entity is PlayerEntity) entity.team else entity.uuid?.let { scoreboard.getTeam(it.toString()) }
         return color(true, team, (entity as? DisplayEntity)?.glowColorOverride ?: -1)
     }
 }
