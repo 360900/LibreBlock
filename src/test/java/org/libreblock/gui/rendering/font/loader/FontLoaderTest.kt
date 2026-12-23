@@ -59,16 +59,16 @@ class FontLoaderTest {
         return EmptyFontType(EmptyFontType.load(entry.data))
     }
 
-    private fun resolve(vararg packs: MemoryPack): Map<ResourceLocation, List<FontProvider>> {
+    private fun resolve(vararg packs: MemoryPack): Map<ResourceLocation, Font> {
         val assets = PriorityAssetsManager().apply { packs.forEach { this += it } }
-        return FontLoader.resolve(FontLoader.definitions(assets), null, ::build)
+        return FontLoader.resolveFonts(FontLoader.definitions(assets), null, emptySet(), missing, ::build)
     }
 
     @Test
     fun `packs concatenate their providers, the highest first`() {
         val high = pack("test:f" to providers(space("a" to 7)))
         val low = pack("test:f" to providers(space("a" to 3, "b" to 4)))
-        val font = Font(resolve(high, low)[font("test:f")]!!, missing)
+        val font = resolve(high, low)[font("test:f")]!!
         assertEquals(7.0f, font['a'.code].advance)
         assertEquals(4.0f, font['b'.code].advance)
         assertEquals(missing, font['c'.code])
@@ -80,7 +80,7 @@ class FontLoaderTest {
             "test:a" to providers(reference("test:b", """{"uniform":true}""")),
             "test:b" to """{"providers":[{"type":"space","advances":{"a":1},"filter":{"uniform":false,"jp":true}}]}""",
         )
-        assertEquals(mapOf(FontOptions.UNIFORM to true, FontOptions.JAPANESE_VARIANTS to true), resolve(pack)[font("test:a")]!!.single().filter)
+        assertEquals(mapOf(FontOptions.UNIFORM to true, FontOptions.JAPANESE_VARIANTS to true), resolve(pack)[font("test:a")]!!.providers.single().filter)
     }
 
     @Test
@@ -101,10 +101,10 @@ class FontLoaderTest {
             "test:a" to providers(space("x" to 1), reference("test:b"), space("y" to 3)),
             "test:b" to providers(space("x" to 2, "y" to 2)),
         ))
-        val font = Font(fonts[font("test:a")]!!, missing)
+        val font = fonts[font("test:a")]!!
         assertEquals(1.0f, font['x'.code].advance)
         assertEquals(2.0f, font['y'.code].advance)
-        assertEquals(3, fonts[font("test:a")]!!.size)
+        assertEquals(3, font.providers.size)
     }
 
     @Test
@@ -114,8 +114,8 @@ class FontLoaderTest {
         val broken = pack("test:f" to """{"providers":[""", "test:g" to """{"providers":""")
         val low = pack("test:f" to providers(space("a" to 5)))
         val fonts = resolve(high, middle, broken, low)
-        assertEquals(5.0f, Font(fonts[font("test:f")]!!, missing)['a'.code].advance)
-        assertEquals(emptyList<FontProvider>(), fonts[font("test:g")])
+        assertEquals(5.0f, fonts[font("test:f")]!!['a'.code].advance)
+        assertEquals(emptyList<FontProvider>(), fonts[font("test:g")]?.providers)
     }
 
     @Test
@@ -123,7 +123,7 @@ class FontLoaderTest {
         val ragged = providers("""{"type":"bitmap","file":"test:a.png","ascent":7,"chars":["ab","c"]}""")
         val high = pack("test:ragged" to ragged)
         val low = pack("test:ragged" to providers(space("a" to 5)))
-        repeat(2) { assertEquals(5.0f, Font(resolve(high, low)[font("test:ragged")]!!, missing)['a'.code].advance) }
+        repeat(2) { assertEquals(5.0f, resolve(high, low)[font("test:ragged")]!!['a'.code].advance) }
 
         val data = ragged.toByteArray()
         val error = assertFailsWith<FontCodecException> { FontLoader.parse(data) }
@@ -139,7 +139,7 @@ class FontLoaderTest {
             "test:b" to """{"providers":[{"type":"legacy_unicode"}]}""",
             "test:c" to providers(space("ab" to 1)),
         ))
-        for (id in arrayOf("test:a", "test:b", "test:c")) assertEquals(emptyList<FontProvider>(), fonts[font(id)], id)
+        for (id in arrayOf("test:a", "test:b", "test:c")) assertEquals(emptyList<FontProvider>(), fonts[font(id)]?.providers, id)
     }
 
     @Test
@@ -149,7 +149,7 @@ class FontLoaderTest {
         }
         val json = """{"providers":[]} {}"""
         val pack = pack("test:f" to json)
-        assertEquals(emptyList<FontProvider>(), resolve(pack)[font("test:f")])
+        assertEquals(emptyList<FontProvider>(), resolve(pack)[font("test:f")]?.providers)
     }
 
     @Test
@@ -165,11 +165,11 @@ class FontLoaderTest {
         val base = MemoryPack(mapOf("minecraft:font/default.json" to providers(space(" " to 4))))
         val manager = PackStackAssetsManager(base, packs).apply { load() }
         try {
-            val fonts = FontLoader.resolve(FontLoader.definitions(manager), null) { EmptyFontType(EmptyFontType.load(it.data)) }
-            val font = Font(fonts[font("test")]!!, missing)
+            val fonts = FontLoader.resolveFonts(FontLoader.definitions(manager), null, emptySet(), missing) { EmptyFontType(EmptyFontType.load(it.data)) }
+            val font = fonts[font("test")]!!
             assertEquals(3.0f, font['a'.code].advance)
             assertEquals(4.0f, font['b'.code].advance)
-            assertEquals(4.0f, Font(fonts[font("default")]!!, missing)[' '.code].advance)
+            assertEquals(4.0f, fonts[font("default")]!![' '.code].advance)
         } finally {
             manager.unload()
         }
@@ -200,17 +200,15 @@ class FontLoaderTest {
         assertTrue(font("test:c") in fonts)
     }
 
-    /** data/translations-fonts 24 and 26: Force Unicode Font turns the bitmap sheets of `minecraft:default` off, so every glyph falls through to the unifont */
     @Test
     fun `force unicode font replaces our default bitmap sheets with the unifont`() {
         fun file(name: String) = FontLoaderTest::class.java.getResourceAsStream("/assets_defaults/minecraft/font/$name.json")!!.readBytes().decodeToString()
         val assets = PriorityAssetsManager().apply { this += pack("minecraft:default" to file("default"), "minecraft:include/space" to file("include/space"), "minecraft:include/default" to file("include/default"), "minecraft:include/unifont" to providers(space("A" to 9, "Ж" to 9))) }
-        val providers = FontLoader.resolve(FontLoader.definitions(assets), null) { entry ->
-            if (entry.factory !== BitmapFontType) return@resolve build(entry)
+        val font = FontLoader.resolveFonts(FontLoader.definitions(assets), null, emptySet(), missing) { entry ->
+            if (entry.factory !== BitmapFontType) return@resolveFonts build(entry)
             val chars = (entry.data["chars"] as List<*>).joinToString("")
             EmptyFontType.of(*chars.codePoints().filter { it != 0 }.toArray().map { it to 5.0f }.toTypedArray())
         }[font("minecraft:default")]!!
-        val font = Font(providers, missing)
         assertEquals(5.0f, font['A'.code].advance)
         font.update(setOf(FontOptions.UNIFORM))
         assertEquals(9.0f, font['A'.code].advance)

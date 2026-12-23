@@ -220,16 +220,16 @@ class FontSpecTest {
         assertEquals(8.0f, missing.quadHeight)
     }
 
-    private fun resolve(vararg packs: MemoryPack): Map<ResourceLocation, List<FontProvider>> {
+    private fun resolve(vararg packs: MemoryPack): Map<ResourceLocation, Font> {
         val assets = PriorityAssetsManager().apply { packs.forEach { this += it } }
-        return FontLoader.resolve(FontLoader.definitions(assets), null) { EmptyFontType(EmptyFontType.load(it.data)) }
+        return FontLoader.resolveFonts(FontLoader.definitions(assets), null, emptySet(), missing) { EmptyFontType(EmptyFontType.load(it.data)) }
     }
 
     @Test
     fun `packs concatenate, the highest first`() {
         val pack = MemoryPack(mapOf("minecraft:font/default.json" to """{"providers":[{"type":"space","advances":{"a":7}}]}"""))
         val vanilla = MemoryPack(mapOf("minecraft:font/default.json" to """{"providers":[{"type":"space","advances":{" ":4,"a":5}}]}"""))
-        val font = Font(resolve(pack, vanilla)[minecraft("default")]!!, missing)
+        val font = resolve(pack, vanilla)[minecraft("default")]!!
         assertEquals(11.0f, font['a'.code].advance + font[' '.code].advance)
     }
 
@@ -283,6 +283,6 @@ class FontSpecTest {
     fun `malformed font files are skipped for their pack only`() {
         val broken = MemoryPack(mapOf("minecraft:font/default.json" to "{not valid json"))
         val vanilla = MemoryPack(mapOf("minecraft:font/default.json" to """{"providers":[{"type":"space","advances":{" ":4}}]}"""))
-        assertEquals(1, resolve(broken, vanilla)[minecraft("default")]!!.size)
+        assertEquals(1, resolve(broken, vanilla)[minecraft("default")]!!.providers.size)
     }
 }

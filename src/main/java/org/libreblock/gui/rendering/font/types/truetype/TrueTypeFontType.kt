@@ -56,7 +56,7 @@ import java.util.Collections
 import java.util.IdentityHashMap
 
 /**
- * A TrueType font: the metrics of a glyph are read when it is first looked up, which the font build does for every glyph it uses,
+ * A TrueType font: the metrics of the glyphs a font selects from an active provider are read when it is loaded, the others when first looked up;
  * its bitmap is rendered into [atlas] when it is first drawn and again after the atlas was cleared.
  * Its Freetype face is freed by [close], which the font build calls when its fonts are replaced or the renderer shuts down;
  * glyphs of a closed font draw as the missing glyph. An unreachable font that was not closed is freed by a [Cleaner].
@@ -110,12 +110,7 @@ class TrueTypeFontType private constructor(
         glyphs[codePoint]?.let { return it }
         if (codePoint !in indices) return null
         val index = indices[codePoint]
-        val slot = try {
-            face.load(index, METRICS_FLAGS)
-        } catch (error: IOException) {
-            Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not load glyph $index: $error" }
-            return missing
-        }
+        val slot = face.load(index, METRICS_FLAGS)
         val advance = advance(slot.advance().x(), oversample)
         val width = slot.bitmap().width()
         val rows = slot.bitmap().rows()

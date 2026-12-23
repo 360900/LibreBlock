@@ -20,11 +20,13 @@ import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.assets.AssetsManager
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
 import org.libreblock.gui.rendering.font.types.FontType
 import org.libreblock.gui.rendering.font.types.ReferenceFontType
 import org.libreblock.gui.rendering.font.types.factory.FontCodecException
 import org.libreblock.gui.rendering.font.types.factory.FontTypeFactory
 import org.libreblock.gui.rendering.font.types.factory.FontTypes
+import org.libreblock.gui.rendering.font.types.font.Font
 import org.libreblock.gui.rendering.font.types.font.FontOptions
 import org.libreblock.gui.rendering.font.types.font.FontProvider
 import org.libreblock.util.json.Jackson
@@ -136,8 +138,8 @@ object FontLoader {
 
     private class Failed : Exception(null, null, false, false)
 
-    /** Builds every provider and expands references; missing, failed and cyclic fonts are absent */
-    fun resolve(definitions: Map<ResourceLocation, List<Entry>>, latch: AbstractLatch?, build: (Entry) -> FontType): Map<ResourceLocation, List<FontProvider>> {
+    /** Builds every font and selects the glyphs of [options] once, so a broken glyph of an active, unshadowed provider rejects its font and its references */
+    fun resolveFonts(definitions: Map<ResourceLocation, List<Entry>>, latch: AbstractLatch?, options: Set<FontOptions>, missing: CodePointRenderer, build: (Entry) -> FontType): Map<ResourceLocation, Font> {
         val built: MutableMap<Entry, Result<FontType>> = IdentityHashMap()
         val worker = UnconditionalWorker { Log.log(LogMessageType.ASSETS, LogLevels.WARN) { it } }
         for (entries in definitions.values) {
@@ -148,31 +150,38 @@ object FontLoader {
         }
         worker.work(latch)
 
-        val resolved: MutableMap<ResourceLocation, List<FontProvider>?> = HashMap()
+        val resolved: MutableMap<ResourceLocation, Font?> = HashMap()
         val visiting: MutableSet<ResourceLocation> = HashSet()
 
-        fun resolve(id: ResourceLocation): List<FontProvider>? {
+        fun resolve(id: ResourceLocation): Font? {
             if (id in resolved) return resolved[id]
             val entries = definitions[id] ?: return null
             if (!visiting.add(id)) return null
-            val providers = try {
-                entries.flatMap { entry ->
+            val font = try {
+                val providers = entries.flatMap { entry ->
                     if (entry.factory === ReferenceFontType) {
                         val target = ReferenceFontType.target(entry.data)
-                        resolve(target)?.map { it.reference(entry.filter) } ?: throw Failed().also { Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Font $id references the missing or failed font $target" } }
+                        resolve(target)?.providers?.map { it.reference(entry.filter) } ?: throw Failed().also { Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Font $id references the missing or failed font $target" } }
                     } else {
                         listOf(FontProvider(built[entry]!!.getOrElse { Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not load a provider of font $id: $it" }; throw Failed() }, entry.filter))
                     }
                 }
+                val selection = try {
+                    Font.select(providers, options) { _, _, error -> throw error }
+                } catch (error: Exception) {
+                    Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not load font $id: $error" }
+                    throw Failed()
+                }
+                Font(providers, missing, options, selection)
             } catch (_: Failed) {
                 null
             }
             visiting -= id
-            resolved[id] = providers
-            return providers
+            resolved[id] = font
+            return font
         }
 
-        val fonts: MutableMap<ResourceLocation, List<FontProvider>> = HashMap()
+        val fonts: MutableMap<ResourceLocation, Font> = HashMap()
         for (id in definitions.keys) fonts[id] = resolve(id) ?: continue
         return fonts
     }

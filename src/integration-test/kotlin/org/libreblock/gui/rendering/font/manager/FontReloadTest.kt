@@ -81,11 +81,12 @@ import org.testng.annotations.Test
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.util.concurrent.Executor
 import javax.imageio.ImageIO
 
-/** Fonts are rebuilt from the pack stack after it changes (rendering/text statements 1, 2 and 11; data/translations-fonts statements 20, 21 and 28). */
+/** Fonts are rebuilt from the pack stack after it changes. */
 @Test(groups = ["font"])
 class FontReloadTest {
 
@@ -250,6 +251,138 @@ class FontReloadTest {
         context.draw(second)
         assertEquals(array.added.size, 1)
         assertEquals(array.written, List(4) { array.added[0] })
+    }
+
+    /** The boxes font with its first outline glyph made invalid, so FreeType opens the face but can not load that glyph */
+    private fun brokenFont(): ByteArray {
+        val data = javaClass.getResourceAsStream("/font/boxes.ttf")!!.use { it.readAllBytes() }
+        val buffer = ByteBuffer.wrap(data)
+        val table = (0 until buffer.getShort(4).toInt()).first {
+            String(data, 12 + it * 16, 4, Charsets.US_ASCII) == "glyf"
+        }
+        val offset = buffer.getInt(12 + table * 16 + 8)
+        buffer.putShort(offset, Short.MAX_VALUE)
+        return data
+    }
+
+    @Test
+    fun `a freetype glyph error rejects the ttf font and its references`() {
+        val assets = MemoryAssetsManager().apply {
+            push("font/default.json".toResourceLocation(), """{"providers":[{"type":"space","advances":{" ":4}}]}""")
+            push("test:font/bad.json".toResourceLocation(), """{"providers":[{"type":"ttf","file":"minecraft:boxes.ttf"}]}""")
+            push("test:font/ref.json".toResourceLocation(), """{"providers":[{"type":"reference","id":"test:bad"}]}""")
+            push("font/boxes.ttf".toResourceLocation(), brokenFont())
+        }
+        val stack = PackStackAssetsManager(assets, listOf(PackSources.vanilla { AssetsManagerPackResources(assets) })).apply { load(null) }
+        val context = context(stack)
+        val build = FontManager().build(context, context.environment.assets)
+        try {
+            assertTrue(FontLoader.DEFAULT in build.fonts)
+            assertFalse("test:bad".toResourceLocation() in build.fonts)
+            assertFalse("test:ref".toResourceLocation() in build.fonts)
+        } finally {
+            build.close()
+        }
+    }
+
+    @Test
+    fun `a broken shadowed ttf glyph does not reject the default font`() {
+        val assets = MemoryAssetsManager().apply {
+            push("font/default.json".toResourceLocation(), """{"providers":[{"type":"space","advances":{"A":5}},{"type":"ttf","file":"minecraft:boxes.ttf"}]}""")
+            push("font/boxes.ttf".toResourceLocation(), brokenFont())
+        }
+        val stack = PackStackAssetsManager(assets, listOf(PackSources.vanilla { AssetsManagerPackResources(assets) })).apply { load(null) }
+        val context = context(stack)
+        val build = FontManager().build(context, context.environment.assets)
+        try {
+            val font = build.fonts[FontLoader.DEFAULT]!!
+            assertEquals(font['A'.code]!!.advance, 5.0f)
+            assertTrue(font['B'.code]!!.advance > 0.0f)
+        } finally {
+            build.close()
+        }
+    }
+
+    @Test
+    fun `a broken ttf glyph of an inactive provider does not reject the font`() {
+        val assets = MemoryAssetsManager().apply {
+            push("font/default.json".toResourceLocation(), """{"providers":[{"type":"space","advances":{" ":4}}]}""")
+            push("test:font/filtered.json".toResourceLocation(), """{"providers":[{"type":"ttf","file":"minecraft:boxes.ttf","filter":{"uniform":true}}]}""")
+            push("font/boxes.ttf".toResourceLocation(), brokenFont())
+        }
+        val stack = PackStackAssetsManager(assets, listOf(PackSources.vanilla { AssetsManagerPackResources(assets) })).apply { load(null) }
+        val context = context(stack)
+        val build = FontManager().build(context, context.environment.assets)
+        try {
+            assertTrue(FontLoader.DEFAULT in build.fonts)
+            val font = build.fonts["test:filtered".toResourceLocation()] as Font
+            assertTrue(font.active.isEmpty())
+        } finally {
+            build.close()
+        }
+    }
+
+    @Test
+    fun `toggling a font option with a broken glyph falls back to missing and updates every font`() {
+        for ((option, filter) in listOf(FontOptions.UNIFORM to "uniform", FontOptions.JAPANESE_VARIANTS to "jp")) {
+            val assets = MemoryAssetsManager().apply {
+                push("font/default.json".toResourceLocation(), """{"providers":[{"type":"space","advances":{" ":4}}]}""")
+                push("test:font/broken.json".toResourceLocation(), """{"providers":[{"type":"ttf","file":"minecraft:boxes.ttf","filter":{"$filter":true}}]}""")
+                push("test:font/later.json".toResourceLocation(), """{"providers":[{"type":"space","advances":{"a":5},"filter":{"$filter":true}},{"type":"space","advances":{"a":3}}]}""")
+                push("font/boxes.ttf".toResourceLocation(), brokenFont())
+            }
+            val stack = PackStackAssetsManager(assets, listOf(PackSources.vanilla { AssetsManagerPackResources(assets) })).apply { load(null) }
+            val context = context(stack)
+            val manager = FontManager()
+            val build = manager.build(context, context.environment.assets)
+            manager.use(context, build)
+            try {
+                val later = manager["test:later".toResourceLocation()] as Font
+                assertEquals(later['a'.code]!!.advance, 3.0f)
+                val broken = manager["test:broken".toResourceLocation()] as Font
+                assertTrue(broken.active.isEmpty())
+
+                manager.options = setOf(option)
+
+                assertEquals(later['a'.code]!!.advance, 5.0f)
+                assertSame(manager.glyph(broken, 'A'.code), manager.missingGlyph)
+                assertTrue(broken['B'.code]!!.advance > 0.0f)
+            } finally {
+                manager.close()
+            }
+        }
+    }
+
+    @Test
+    fun `filtered lookup skips a broken glyph and uses the missing glyph when no fallback is active`() {
+        val assets = MemoryAssetsManager().apply {
+            val definition = """
+                {"providers":[
+                    {"type":"space","advances":{"A":40}},
+                    {"type":"ttf","file":"minecraft:boxes.ttf"},
+                    {"type":"space","advances":{"A":7,"z":3},"filter":{"uniform":true}}
+                ]}
+            """.trimIndent()
+            push("font/default.json".toResourceLocation(), definition)
+            push("font/boxes.ttf".toResourceLocation(), brokenFont())
+        }
+        val stack = PackStackAssetsManager(assets, listOf(PackSources.vanilla { AssetsManagerPackResources(assets) })).apply { load(null) }
+        val context = context(stack)
+        val build = FontManager().build(context, context.environment.assets)
+        try {
+            val font = build.fonts[FontLoader.DEFAULT] as Font
+            assertEquals(font['A'.code]!!.advance, 40.0f)
+            assertSame(font.getFiltered('A'.code), build.missingGlyph)
+            assertTrue(font['B'.code]!!.advance > 0.0f)
+
+            font.update(setOf(FontOptions.UNIFORM))
+
+            assertEquals(font['A'.code]!!.advance, 40.0f)
+            assertEquals(font['z'.code]!!.advance, 3.0f)
+            assertEquals(font.getFiltered('A'.code).advance, 7.0f)
+        } finally {
+            build.close()
+        }
     }
 
     private fun trueTypeAssets(definition: String = """{"providers":[{"type":"ttf","file":"minecraft:boxes.ttf"}]}"""): PackStackAssetsManager {

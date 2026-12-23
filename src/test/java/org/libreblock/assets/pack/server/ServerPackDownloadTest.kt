@@ -79,6 +79,8 @@ class ServerPackDownloadTest {
     fun headers() {
         val headers = ServerPackDownload.headers("Player", UUID.fromString("069a79f4-44e9-4726-a5be-fca90e38aaf5"), "26.4", "26.4")
         assertEquals("069a79f444e94726a5befca90e38aaf5", headers["X-Minecraft-UUID"])
+        assertEquals("26.4", headers["X-Minecraft-Version"])
+        assertEquals("26.4", headers["X-Minecraft-Version-ID"])
         assertEquals("104.0", headers["X-Minecraft-Pack-Format"])
         assertEquals("Minecraft Java/26.4", headers["User-Agent"])
         assertEquals("Player", headers["X-Minecraft-Username"])
