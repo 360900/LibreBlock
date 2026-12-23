@@ -24,6 +24,7 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogOptions
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.concurrent.TimeUnit
@@ -53,6 +54,7 @@ class DialogChangePageLogTest {
         val text = synchronized(output) { output.toString() }
         assertTrue(text.lineSequence().any { "Unhandled dialog action" in it && "[ERROR]" in it }, text)
         assertTrue(text.lineSequence().any { "Unhandled click event" in it && "[ERROR]" in it }, text)
+        assertFalse('\u001B' in text, "color codes without color")
     }
 }
 

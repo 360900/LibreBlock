@@ -68,24 +68,25 @@ object Log {
     private fun QueuedMessage.print() {
         try {
             val message = BaseComponent()
-            val color = this.type.colorMap[this.level] ?: this.type.defaultColor
+            val typeColor = this.type.colorMap[this.level] ?: this.type.defaultColor
             message += if (LogOptions.relative) {
                 TextComponent("[${now() - LIBREBLOCK_START_TIME}] ")
             } else {
                 TextComponent("[${TIME_FORMAT.format1(this.time)}] ")
             }
             message += TextComponent("[${this.thread.name}] ")
-            message += TextComponent("[${this.type}] ").color(color)
+            message += TextComponent("[${this.type}] ").color(typeColor)
             message += TextComponent("[${this.level}] ").color(this.level.levelColors)
             this.prefix?.let { message += it }
-            this.message.setFallbackColor(color)
+            this.message.setFallbackColor(typeColor)
 
             val stream = if (this.level.error) SYSTEM_ERR_STREAM else SYSTEM_OUT_STREAM
 
-            val prefix = message.ansi.removeSuffix(RESET) // reset suffix
-            val lines = if (LogOptions.color) this.message.ansi else this.message.message
+            val color = LogOptions.color
+            val prefix = if (color) message.ansi.removeSuffix(RESET) else message.message
+            val lines = if (color) this.message.ansi else this.message.message
             for (line in lines.lineSequence()) {
-                stream.println(prefix + line + RESET)
+                stream.println(if (color) prefix + line + RESET else prefix + line)
             }
             stream.flush()
 
