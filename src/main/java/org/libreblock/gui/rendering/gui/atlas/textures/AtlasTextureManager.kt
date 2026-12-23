@@ -64,9 +64,9 @@ class AtlasTextureManager(private val context: RenderContext, private val atlas:
     /** GUI atlas sprite files; everything else is a standalone texture */
     private fun isGuiSprite(texture: ResourceLocation) = spriteId(texture) != null
 
-    /** A standalone texture reads only its metadata's texture section */
+    /** A standalone texture reads only its metadata's texture section; the missing sprite needs no file */
     private fun standalone(texture: ResourceLocation, assets: AssetsManager): LoadedSprite? {
-        val resource = TextureAssetAccess.getTopWithMeta(assets, texture) ?: return null.also { Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Missing GUI texture $texture, using the missing sprite" } }
+        val resource = TextureAssetAccess.getTopWithMeta(assets, texture) ?: return null.also { if (texture != MissingTexture.TEXTURE) Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Missing GUI texture $texture, using the missing sprite" } }
         return try {
             val metadata = SpriteMetadata(texture = TextureMetadataParser.parseTextureOnly(resource.meta))
             val sheet = TextureAssetAccess.decodePngRgba(resource.data)

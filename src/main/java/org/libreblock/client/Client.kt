@@ -297,6 +297,12 @@ class Client(
         }
     }
 
+    /** Runs [action] once the startup assets are in place, like quick play: a connection drops a startup load that still runs, and the title would keep the integrated assets. */
+    fun afterStartup(action: () -> Unit) {
+        val progress = startup ?: return action()
+        progress.onFinish { if (state != ClientStates.QUITTING) action() }
+    }
+
     /** [serverList]: a quick play join that returns to the server list. [fromList]: joined from the server list on the screen stack, which a return reopens as it was. */
     fun connect(supplier: () -> PlaySession, starter: (PlaySession) -> Unit = { it.connect() }, quickPlay: Boolean = false, serverList: Boolean = false, fromList: Boolean = false) = resolve(supplier, starter, quickPlay, serverList, fromList, null)
 

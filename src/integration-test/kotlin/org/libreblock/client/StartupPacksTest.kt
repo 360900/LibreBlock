@@ -11,9 +11,14 @@
 
 package org.libreblock.client
 
+import com.github.ajalt.clikt.core.CliktCommand
+import com.github.ajalt.clikt.core.parse
+import com.github.ajalt.clikt.parameters.groups.provideDelegate
 import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
 import de.bixilon.kutil.latch.SimpleLatch
+import de.bixilon.kutil.observer.DataObserver
+import de.bixilon.kutil.observer.ObserveUtil.observer
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
@@ -28,6 +33,7 @@ import org.libreblock.assets.pack.PackResources
 import org.libreblock.assets.pack.PackSource
 import org.libreblock.assets.pack.PackSources
 import org.libreblock.assets.pack.PackStackAssetsManager
+import org.libreblock.client.ClientTestUtil.asActive
 import org.libreblock.client.notifications.PeriodicNotifications.Notification
 import org.libreblock.client.quickplay.QuickPlay
 import org.libreblock.client.quickplay.QuickPlayJoin
@@ -35,6 +41,9 @@ import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.options.GameOptions
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.config.profile.profiles.account.AccountProfile
+import org.libreblock.config.profile.profiles.account.AccountProfileManager
+import org.libreblock.data.accounts.Account
 import org.libreblock.data.accounts.types.test.TestAccount
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.player.local.SignatureKeyManagement
@@ -42,6 +51,7 @@ import org.libreblock.data.language.manager.LanguageManager
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.VanillaRegistries
 import org.libreblock.gui.rendering.ClientAssets
+import org.libreblock.gui.rendering.RenderingOptions
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.ConnectScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.AccessibilityOnboardingScreen
@@ -51,8 +61,11 @@ import org.libreblock.local.LocalConnection
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
+import org.libreblock.protocol.versions.Version
 import org.libreblock.protocol.versions.Versions
 import org.libreblock.terminal.RunConfiguration
+import org.libreblock.terminal.arguments.connect.AutoConnectArgument
+import org.libreblock.terminal.arguments.connect.AutoConnectFactory
 import org.libreblock.terminal.cli.CLI
 import org.libreblock.util.KUtil.startInit
 import org.testng.Assert.assertEquals
@@ -626,6 +639,45 @@ class StartupPacksTest {
             stale()
         } finally {
             PackService.ui = owner
+        }
+    }
+
+    /** A join from the command line waits for the startup load, whose assets the title keeps after the session. */
+    fun `a command line connect waits for the startup assets`() {
+        val previousDisabled = RenderingOptions.disabled
+        val accounts = DataObserver::class.java.getDeclaredField("value").apply { isAccessible = true }
+        val previousAccounts: AccountProfile? = AccountProfileManager.selected // unset without a boot
+        val created = CountDownLatch(1)
+        var early = false
+        try {
+            run {
+                RenderingOptions.disabled = false
+                AccountProfileManager.selected = AccountProfile()
+                val argument = AutoConnectArgument {
+                    object : AutoConnectFactory {
+                        override fun create(version: Version, account: Account): PlaySession {
+                            early = !progress.finished
+                            created.countDown()
+                            throw IllegalStateException("no server")
+                        }
+                    }
+                }
+                val command = object : CliktCommand() {
+                    val connect by argument
+                    override fun run() = Unit
+                }
+                command.parse(listOf("--protocol-version", "26.4", "--account", "Tester"))
+                client.asActive { argument.connect() }
+                finish(vanish = false)
+                assertTrue(created.await(30, TimeUnit.SECONDS), "the command line connect did not run")
+                await("disconnect screen") { client.state == ClientStates.DISCONNECTED }
+                assertFalse(early, "connected while the startup assets were loading")
+                assertSame(client.environment.assets.packs, candidate, "the connect dropped the startup assets")
+                assertTrue(client.environment.assets.loaded)
+            }
+        } finally {
+            RenderingOptions.disabled = previousDisabled
+            accounts.set(AccountProfileManager::selected.observer, previousAccounts)
         }
     }
 

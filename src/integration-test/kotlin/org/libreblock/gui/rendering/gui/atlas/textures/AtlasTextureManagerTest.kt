@@ -30,6 +30,7 @@ import org.libreblock.gui.rendering.system.base.texture.loader.MemoryLoader
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.atlas.MissingTexture
 import org.libreblock.test.ITUtil.allocate
+import org.libreblock.test.LogCapture
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertSame
 import org.testng.Assert.expectThrows
@@ -119,6 +120,17 @@ class AtlasTextureManagerTest {
         val part = manager.add(manager.sprite(MissingTexture.TEXTURE, MemoryAssetsManager()), MissingTexture.TEXTURE, Vec2i(0, 0), Vec2i(16, 16), Vec2i(16, 16))
         assertEquals(part.size, Vec2i(16, 16))
         assertMissing(part.texture)
+    }
+
+    fun `only absent files are logged, not the generated missing texture`() {
+        val manager = create()
+        val assets = MemoryAssetsManager()
+        val absent = minecraft("textures/gui/container/absent.png")
+        val warnings = LogCapture.warnings("Missing GUI texture") {
+            manager.sprite(MissingTexture.TEXTURE, assets)
+            manager.sprite(absent, assets)
+        }
+        assertEquals(warnings, listOf("Missing GUI texture $absent, using the missing sprite"))
     }
 
     fun `missing standalone atlas element is nearest and repeating`() {

@@ -20,6 +20,8 @@ class AssetsProgress {
     private val doneCount = AtomicInteger()
     @Volatile
     var finished = false
+        private set
+    private val waiting = ArrayList<() -> Unit>()
 
     val total get() = totalCount.get()
     val done get() = doneCount.get()
@@ -28,6 +30,16 @@ class AssetsProgress {
     fun addTotal(count: Int) = totalCount.addAndGet(count)
     fun step() = doneCount.incrementAndGet()
     fun finish() {
-        finished = true
+        val ready = synchronized(waiting) {
+            finished = true
+            waiting.toList().also { waiting.clear() }
+        }
+        ready.forEach { it() }
+    }
+
+    /** Runs [action] on the finishing thread, or right away when already finished. */
+    fun onFinish(action: () -> Unit) {
+        synchronized(waiting) { if (!finished) { waiting += action; return } }
+        action()
     }
 }

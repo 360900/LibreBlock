@@ -230,6 +230,7 @@ testing {
                 // ToDo: Include dependencies from project
                 implementation("de.bixilon:kutil:$kutilVersion")
                 implementation("it.unimi.dsi:fastutil-core:8.5.18")
+                implementation("com.github.ajalt.clikt:clikt:5.1.0")
 
                 implementation("de.bixilon:mbf-kotlin:1.0.3") { exclude("com.github.luben", "zstd-jni") }
 

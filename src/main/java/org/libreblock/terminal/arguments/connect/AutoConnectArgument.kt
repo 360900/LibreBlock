@@ -61,7 +61,7 @@ class AutoConnectArgument(
     }
 
 
-    /** Starts the join right away with the account's cached token: login never waits on the account service. */
+    /** Starts the join once the startup assets are loaded, with the account's cached token: login never waits on the account service. */
     fun connect() {
         val version = Versions[version] ?: throw IllegalArgumentException("No such protocol version: $version")
 
@@ -93,7 +93,8 @@ class AutoConnectArgument(
             }
             return
         }
-        Client.obtain(SelectedProfiles()).connect(::create, quickPlay = true)
+        val client = Client.active ?: Client.obtain(SelectedProfiles())
+        client.afterStartup { client.connect(::create, quickPlay = true) }
     }
 
     /**

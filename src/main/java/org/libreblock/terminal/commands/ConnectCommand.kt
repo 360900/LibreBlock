@@ -76,6 +76,6 @@ object ConnectCommand : Command {
             if (!ClientCrashes.warnWindowFailure(error)) throw error
             return
         }
-        client.connect(create)
+        client.afterStartup { client.connect(create) }
     }
 }
