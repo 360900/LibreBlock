@@ -103,6 +103,7 @@ import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Locale
+import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
@@ -1008,6 +1009,21 @@ class ConnectFlowTest {
             awaitPacks()
             pack.toFile().deleteRecursively()
         }
+    }
+
+    fun `Reconnect after a failed transfer joins the first server again`() = withClient { client, gui ->
+        val joined = Collections.synchronizedList(ArrayList<PlaySession>())
+        client.connect({ createPlaySession().networked(ServerData("First", "127.0.0.1")).also { joined += it } }, starter = {})
+        until("the first join") { joined.size == 1 && screen<ConnectScreen>(gui)?.session === joined[0] }
+        joined[0].network.state = ProtocolStates.PLAY
+        transfer(joined[0])
+        awaitScreen<DisconnectedScreen>(gui)
+        assertEquals(menuButtons(screen<DisconnectedScreen>(gui)!!).first(), "Reconnect")
+
+        client.retry()
+        until("the second join") { joined.size == 2 && screen<ConnectScreen>(gui)?.session === joined[1] }
+        assertEquals(client.state, ClientStates.CONNECTING)
+        client.leavePlay()
     }
 
     /** A transfer opens its connecting screen before resolving and building the replacement session on a worker thread. */

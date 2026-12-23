@@ -308,7 +308,7 @@ class Client(
 
     private fun resolve(supplier: () -> PlaySession, starter: (PlaySession) -> Unit, quickPlay: Boolean, serverList: Boolean, fromList: Boolean, after: Connection?) {
         val conn = Connection(quickPlay, serverList)
-        conn.retry = { resolve(supplier, starter, quickPlay, serverList, fromList, conn) }
+        conn.retry = { resolve(supplier, starter, quickPlay, serverList, fromList, it) }
         conn.parent = fromList
         if (!begin(conn, after)) return
         rendering.runOnRenderThread {
@@ -326,7 +326,7 @@ class Client(
     }
 
     fun connect(session: PlaySession, retry: (() -> Unit)? = null, starter: (PlaySession) -> Unit = { it.connect() }, quickPlay: Boolean = false, serverList: Boolean = false, fromList: Boolean = false) {
-        val conn = Connection(quickPlay, serverList, retry)
+        val conn = Connection(quickPlay, serverList, retry?.let { { _ -> it() } })
         conn.parent = fromList
         if (!begin(conn)) {
             // Ignored while another connection is in progress: the caller's session goes unused.
@@ -561,7 +561,7 @@ class Client(
 
     private fun transfer(conn: Connection, session: PlaySession, cookies: CookieStorage, host: String, port: Int, properties: Map<String, String>) {
         teardown(conn, session)
-        val next = Connection(conn.quickPlay, conn.serverList)
+        val next = Connection(conn.quickPlay, conn.serverList, conn.retry) // the destination may need the cookies of the first server: reconnect there
         next.transfer = true
         next.parent = conn.parent
         next.preparing = true
@@ -755,7 +755,7 @@ class Client(
     }
 
     private fun retry(conn: Connection) {
-        if (current === conn && state == ClientStates.DISCONNECTED) conn.retry?.invoke()
+        if (current === conn && state == ClientStates.DISCONNECTED) conn.retry?.invoke(conn)
     }
 
     fun backToServerList() {
@@ -938,7 +938,7 @@ class Client(
     }
 
     /** One connect request. It owns [session] until released, and outlives it for the disconnect screen without retaining it. */
-    private class Connection(val quickPlay: Boolean = false, val serverList: Boolean = false, var retry: (() -> Unit)? = null) : ObserverOwner {
+    private class Connection(val quickPlay: Boolean = false, val serverList: Boolean = false, var retry: ((Connection) -> Unit)? = null) : ObserverOwner {
         override val heldObservers = ObserverOwner.holder()
         @Volatile var session: PlaySession? = null
         var timings: JoinTimings? = null
