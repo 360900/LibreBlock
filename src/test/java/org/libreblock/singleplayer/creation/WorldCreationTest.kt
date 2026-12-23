@@ -85,6 +85,25 @@ class WorldCreationTest {
     }
 
     @Test
+    fun `debug mode shows the chosen difficulty after hardcore`() {
+        val state = creation()
+        state.difficulty = "peaceful"
+        state.cycleMode(false)
+        assertTrue(state.hardcore)
+        assertFalse(state.difficultyActive)
+        assertEquals("hard", state.effectiveDifficulty)
+        state.selectWorldType(DEBUG)
+        assertFalse(state.hardcore)
+        assertTrue(state.difficultyActive)
+        assertEquals("peaceful", state.effectiveDifficulty)
+        assertEquals("spectator", state.shownMode)
+        state.selectWorldType(NORMAL)
+        assertTrue(state.hardcore)
+        assertFalse(state.difficultyActive)
+        assertEquals("hard", state.effectiveDifficulty)
+    }
+
+    @Test
     fun `debug mode forces and deactivates`() {
         val state = creation()
         state.selectWorldType(DEBUG)

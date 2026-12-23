@@ -149,6 +149,20 @@ class CreationPacksTest {
         assertTrue(packs.valid(listOf("vanilla", "file/dims")))
     }
 
+    @Test
+    fun `unreadable dimensions do not hide other dimensions from a recreated world`() {
+        folderPack("dims")
+        write("dims/data/test/dimension/unreadable.json", "{")
+        val type = dimensionType(attributes = """{"minecraft:gameplay/bed_rule": {}}""")
+        write("dims/data/test/dimension/custom.json", """{"type": $type, "generator": {"type": "test:generator"}}""")
+        val packs = packs()
+        val enabled = listOf("vanilla", "file/dims")
+        assertFalse(packs.valid(enabled))
+        val dimensions = packs.dimensions(enabled)
+        assertEquals(setOf("test:custom"), dimensions.keys)
+        assertEquals(Jackson.STRICT.readValue(type, Map::class.java), dimensions.getValue("test:custom")["type"])
+    }
+
     private fun tag(pack: String, name: String, content: String) {
         val file = root.resolve("$pack/data/minecraft/tags/worldgen/world_preset/$name.json")
         Files.createDirectories(file.parent)
@@ -193,15 +207,21 @@ class CreationPacksTest {
 
     @Test
     fun `packs that do not load fail the validation`() {
-        folderPack("biomes", "data/test/worldgen/biome/odd.json", "data/test/dimension_type/odd.json")
+        folderPack("biomes")
+        biome("biomes/data/test/worldgen/biome/odd.json")
+        write("biomes/data/test/dimension_type/odd.json", dimensionType())
         folderPack("broken", "data/test/worldgen/biome/odd.json")
         Files.writeString(root.resolve("broken/data/test/worldgen/biome/odd.json"), "{")
         folderPack("dimension", "data/test/dimension/odd.json")
-        folderPack("preset", "data/test/worldgen/world_preset/odd.json", "data/test/worldgen/biome/odd.json")
+        folderPack("preset")
+        write("preset/data/test/worldgen/world_preset/odd.json", WORLD_PRESET)
         val packs = packs()
         val odd = ResourceLocation("test", "odd")
         assertTrue(packs.valid(listOf("vanilla", "trade_rebalance", "file/biomes"), odd))
         assertFalse(packs.valid(listOf("vanilla", "file/broken")))
+        folderPack("recipes", "data/test/recipe/odd.json", "data/test/loot_table/odd.json", "data/test/notes.json")
+        for (file in listOf("recipe/odd", "loot_table/odd", "notes")) Files.writeString(root.resolve("recipes/data/test/$file.json"), "{")
+        assertTrue(packs().valid(listOf("vanilla", "file/recipes")))
         assertTrue(packs.valid(listOf("vanilla", "file/broken", "file/biomes")))
         assertFalse(packs.valid(listOf("vanilla", "file/dimension")))
         Files.writeString(root.resolve("dimension/data/test/dimension/odd.json"), """{"type": "test:odd", "generator": {"type": "minecraft:noise"}}""")
@@ -209,6 +229,8 @@ class CreationPacksTest {
         assertFalse(packs.valid(listOf("vanilla"), odd))
         assertFalse(packs.valid(listOf("trade_rebalance")))
         assertFalse(packs.valid(listOf("file/biomes")))
+        assertFalse(packs.valid(listOf("file/preset")))
+        biome("preset/data/test/worldgen/biome/odd.json")
         assertTrue(packs.valid(listOf("file/preset")))
     }
 
@@ -232,6 +254,143 @@ class CreationPacksTest {
     }
 
     private fun write(file: String, content: String) = root.resolve(file).let { Files.createDirectories(it.parent); Files.writeString(it, content) }
+
+    private fun biome(file: String) = write(file, """{"has_precipitation": true, "temperature": 0.8, "downfall": 0.4, "effects": {"water_color": 4159204}}""")
+
+    private fun dimensionType(spawnLight: String = "0", attributes: String = "{}") =
+        """
+        {
+            "has_skylight": true,
+            "has_ceiling": false,
+            "has_ender_dragon_fight": false,
+            "ambient_light": 0.0,
+            "coordinate_scale": 1.0,
+            "min_y": 0,
+            "height": 256,
+            "logical_height": 256,
+            "infiniburn": "#minecraft:infiniburn_overworld",
+            "monster_spawn_light_level": $spawnLight,
+            "monster_spawn_block_light_limit": 0,
+            "attributes": $attributes
+        }
+        """.trimIndent()
+
+    companion object {
+        private const val WORLD_PRESET = """{"dimensions": {"minecraft:overworld": {"type": "minecraft:overworld", "generator": {"type": "minecraft:noise"}}}}"""
+    }
+
+    @Test
+    fun `registry entry schemas are left to the server`() {
+        folderPack("good")
+        biome("good/data/test/worldgen/biome/odd.json")
+        write("good/data/test/dimension_type/odd.json", dimensionType())
+        write("good/data/test/worldgen/world_preset/odd.json", WORLD_PRESET)
+        write("good/data/test/worldgen/flat_level_generator_preset/odd.json", """{"display": "minecraft:stone", "settings": {"layers": [{"block": "minecraft:stone", "height": 1}], "biome": "minecraft:plains"}}""")
+        folderPack("bad-biome")
+        write("bad-biome/data/test/worldgen/biome/bad.json", "{}")
+        folderPack("bad-type")
+        write("bad-type/data/test/dimension_type/bad.json", "{}")
+        folderPack("bad-preset")
+        write("bad-preset/data/test/worldgen/world_preset/bad.json", "{}")
+        folderPack("bad-flat")
+        write("bad-flat/data/test/worldgen/flat_level_generator_preset/bad.json", "{}")
+        folderPack("bad-dialog")
+        write("bad-dialog/data/test/dialog/bad.json", """{"type": "minecraft:notice"}""")
+        folderPack("bad-dispense")
+        write("bad-dispense/data/test/dispense_behavior/bad.json", """{"type": "minecraft:drop_item"}""")
+        val packs = packs()
+        assertTrue(packs.valid(listOf("file/good")))
+        for (bad in listOf("bad-biome", "bad-type", "bad-preset", "bad-flat", "bad-dialog", "bad-dispense")) {
+            assertTrue(packs.valid(listOf("file/good", "file/$bad")), bad)
+        }
+    }
+
+    @Test
+    fun `dimension type edits with object bed rules or unknown int providers pass validation`() {
+        folderPack("bed-rules")
+        write("bed-rules/data/minecraft/dimension_type/overworld.json", dimensionType(attributes = """{"minecraft:gameplay/bed_rule": {}}"""))
+        folderPack("int-providers")
+        write("int-providers/data/minecraft/dimension_type/overworld.json", dimensionType(spawnLight = """{"type": "test:light_level", "level": 7}"""))
+        val packs = packs()
+        assertTrue(packs.valid(listOf("vanilla", "file/bed-rules")))
+        assertTrue(packs.valid(listOf("vanilla", "file/int-providers")))
+    }
+
+    @Test
+    fun `valid list entries and unsynced worldgen entries pass validation`() {
+        folderPack("good")
+        biome("good/data/test/worldgen/biome/odd.json")
+        write("good/data/test/dispense_behavior/odd.json", """[{"type": "minecraft:drop_item"}]""")
+        write("good/data/test/block_transformer/odd.json", """[{"block_state_provider": {"type": "minecraft:rule_based", "rules": []}}]""")
+        write("good/data/test/worldgen/feature/odd.json", """["not", "an", "object"]""")
+        val packs = packs()
+        assertTrue(packs.valid(listOf("vanilla", "file/good")))
+    }
+
+    @Test
+    fun `an enchantment that runs a function passes validation`() {
+        folderPack("effects")
+        val enchantment = "effects/data/test/enchantment/tick.json"
+        write(
+            enchantment,
+            """
+            {
+                "description": {"text": "Tick callback"},
+                "supported_items": "minecraft:stick",
+                "weight": 1,
+                "max_level": 1,
+                "min_cost": {"base": 1, "per_level_above_first": 0},
+                "max_cost": {"base": 10, "per_level_above_first": 0},
+                "anvil_cost": 1,
+                "slots": ["mainhand"],
+                "effects": {
+                    "minecraft:tick": [{"effect": {"type": "minecraft:run_function", "function": "test:tick"}}]
+                }
+            }
+            """.trimIndent(),
+        )
+        write("effects/data/test/function/tick.mcfunction", "return 0\n")
+        val packs = packs()
+        val enabled = listOf("vanilla", "file/effects")
+        assertTrue(packs.valid(enabled))
+        write(enchantment, "{")
+        assertFalse(packs.valid(enabled))
+    }
+
+    @Test
+    fun `a sulfur cube archetype with an unknown loot condition passes validation`() {
+        folderPack("archetypes")
+        write(
+            "archetypes/data/test/sulfur_cube_archetype/custom.json",
+            """
+            {
+                "items": ["minecraft:stone"],
+                "attribute_modifiers": [],
+                "knockback_modifiers": {"horizontal_power": 1.0, "vertical_power": 1.0},
+                "sound_settings": {
+                    "hit_sound": "minecraft:entity.sulfur_cube.bounce",
+                    "push_sound": "minecraft:entity.sulfur_cube.bounce",
+                    "push_sound_impulse_threshold": 0.1,
+                    "push_sound_cooldown": 5.0
+                },
+                "location_based_effects": [{
+                    "effect": {"type": "minecraft:ignite", "duration": 1.0},
+                    "requirements": {"type": "test:unmodeled_condition"}
+                }]
+            }
+            """.trimIndent(),
+        )
+        assertTrue(packs().valid(listOf("vanilla", "file/archetypes")))
+    }
+
+    @Test
+    fun `world presets with inline dimension types pass validation`() {
+        folderPack("good")
+        biome("good/data/test/worldgen/biome/odd.json")
+        write("good/data/test/worldgen/world_preset/odd.json", """{"dimensions": {"minecraft:overworld": {"type": ${dimensionType()}, "generator": {"type": "minecraft:noise"}}}}""")
+        val packs = packs()
+        assertTrue(packs.valid(listOf("vanilla", "file/good")))
+    }
 
     @Test
     fun `a missing pack leaves the selection`() {
@@ -260,6 +419,33 @@ class CreationPacksTest {
     }
 
     @Test
+    fun `unreadable flat preset values do not hide readable presets or settings`() {
+        folderPack("flat")
+        write("flat/data/test/worldgen/flat_level_generator_preset/unreadable.json", """{"display": {"id": "minecraft:stone"}, "settings": {}}""")
+        write(
+            "flat/data/test/worldgen/flat_level_generator_preset/partial.json",
+            """
+            {
+                "display": "minecraft:stone",
+                "settings": {
+                    "layers": [{"block": {}, "height": 4}, {"block": "minecraft:stone", "height": 2}],
+                    "biome": "minecraft:desert",
+                    "lakes": true
+                }
+            }
+            """.trimIndent(),
+        )
+        write("flat/data/minecraft/tags/worldgen/flat_level_generator_preset/visible.json", """{"replace": true, "values": ["test:unreadable", "test:partial"]}""")
+        val packs = packs()
+        val enabled = listOf("vanilla", "file/flat")
+        assertTrue(packs.valid(enabled))
+        val preset = packs.data(enabled).flatPresets.single()
+        assertEquals(ResourceLocation("test", "partial"), preset.id)
+        assertEquals("2*minecraft:stone;minecraft:desert", preset.settings.write())
+        assertTrue(preset.settings.lakes)
+    }
+
+    @Test
     fun `a pack replaces the settings of the flat world preset`() {
         folderPack("flat")
         write("flat/data/minecraft/worldgen/world_preset/flat.json", """{"dimensions": {"minecraft:overworld": {"type": "minecraft:overworld", "generator": {"type": "minecraft:flat", "settings": {"layers": [{"block": "minecraft:stone", "height": 5}], "biome": "minecraft:desert"}}}}}""")
@@ -270,7 +456,8 @@ class CreationPacksTest {
 
     @Test
     fun `structure sets of removed packs fail the validation`() {
-        folderPack("sets", "data/test/worldgen/structure_set/towers.json", "data/test/tags/worldgen/structure_set/all.json")
+        folderPack("sets", "data/test/worldgen/structure_set/towers.json")
+        write("sets/data/test/tags/worldgen/structure_set/all.json", """{"values": []}""")
         val packs = packs()
         for (sets in listOf(listOf("test:towers"), listOf("#test:all"))) {
             assertTrue(packs.valid(listOf("vanilla", "file/sets"), FlatSettings.PLAINS, sets))

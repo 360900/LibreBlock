@@ -478,7 +478,7 @@ class CreateWorldScreenTest {
 
     fun `a recreated world with an unstable folder pack warns without opening the pack screens`() = run {
         val pack = Files.createDirectories(temporary.resolve("biomes/data/test/worldgen/biome"))
-        Files.writeString(pack.resolve("odd.json"), "{}")
+        Files.writeString(pack.resolve("odd.json"), biomeJson())
         Files.writeString(temporary.resolve("biomes/pack.mcmeta"), """{"pack": {"description": "test", "min_format": 129, "max_format": 129}}""")
         var created: SingleplayerWorld? = null
         val recreation = WorldRecreation("Old", false, "normal", "survival", "1", temporary, listOf("minecraft:vanilla"), enabledPacks = listOf("vanilla", "file/biomes"))
@@ -667,7 +667,7 @@ class CreateWorldScreenTest {
     }
 
     fun `a recreated flat world uses the presets of its packs and drops missing ones`() = run {
-        dataPack("flat", "worldgen/flat_level_generator_preset/odd.json" to """{"display": "minecraft:stone", "settings": {"layers": [{"block": "minecraft:stone", "height": 2}], "biome": "test:odd"}}""", "worldgen/biome/odd.json" to "{}")
+        dataPack("flat", "worldgen/flat_level_generator_preset/odd.json" to """{"display": "minecraft:stone", "settings": {"layers": [{"block": "minecraft:stone", "height": 2}], "biome": "test:odd"}}""", "worldgen/biome/odd.json" to biomeJson())
         Files.writeString(Files.createDirectories(temporary.resolve("flat/data/minecraft/tags/worldgen/flat_level_generator_preset")).resolve("visible.json"), """{"values": ["test:odd"]}""")
         val generator = mapOf("type" to "minecraft:flat", "settings" to mapOf("layers" to listOf(mapOf("block" to "minecraft:stone", "height" to 1)), "biome" to "test:odd"))
         val recreation = WorldRecreation("Old", false, "normal", "survival", "1", temporary, listOf("minecraft:vanilla"), generator = generator, enabledPacks = listOf("vanilla", "file/gone", "file/flat"))
@@ -733,6 +733,10 @@ class CreateWorldScreenTest {
         assertTrue(lines[1].endsWith("..."), lines[1])
     }
 
+    private fun biomeJson() = """{"has_precipitation": true, "temperature": 0.8, "downfall": 0.4, "effects": {"water_color": 4159204}}"""
+
+    private fun worldPresetJson() = """{"dimensions": {"minecraft:overworld": {"type": "minecraft:overworld", "generator": {"type": "minecraft:noise"}}}}"""
+
     private fun dataPack(name: String, vararg files: Pair<String, String>) {
         val pack = Files.createDirectories(temporary.resolve(name))
         val format = PackType.DATA.game.let { listOf(it.major, it.minor) }
@@ -745,7 +749,7 @@ class CreateWorldScreenTest {
     }
 
     fun `a pack change rebuilds the world types`() = run {
-        dataPack("types", "worldgen/world_preset/odd.json" to "{}")
+        dataPack("types", "worldgen/world_preset/odd.json" to worldPresetJson())
         val tag = Files.createDirectories(temporary.resolve("types/data/minecraft/tags/worldgen/world_preset")).resolve("normal.json")
         Files.writeString(tag, """{"values": ["test:odd"]}""")
         val recreation = WorldRecreation("Old", false, "normal", "survival", "1", temporary, listOf("minecraft:vanilla"), generator = mapOf("type" to "minecraft:noise"))
@@ -766,7 +770,7 @@ class CreateWorldScreenTest {
 
     fun `a recreated world offers the world types and biomes of its packs`() = run {
         val odd = ResourceLocation("test", "odd")
-        dataPack("types", "worldgen/world_preset/odd.json" to "{}", "worldgen/biome/odd.json" to "{}")
+        dataPack("types", "worldgen/world_preset/odd.json" to worldPresetJson(), "worldgen/biome/odd.json" to biomeJson())
         val tag = Files.createDirectories(temporary.resolve("types/data/minecraft/tags/worldgen/world_preset")).resolve("normal.json")
         Files.writeString(tag, """{"values": ["test:odd"]}""")
         val recreation = WorldRecreation("Old", false, "normal", "survival", "1", temporary, listOf("minecraft:vanilla"), generator = mapOf("type" to "minecraft:noise"), enabledPacks = listOf("vanilla", "file/types"))

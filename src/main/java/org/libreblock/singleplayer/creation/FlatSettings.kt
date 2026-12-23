@@ -75,6 +75,9 @@ class FlatSettings(
             return ResourceLocation(match.groupValues[1].ifEmpty { "minecraft" }, match.groupValues[2])
         }
 
+        /** The identifier in a data file's [value], null when it is none or has no path. */
+        fun readIdentifier(value: Any?) = (value as? String)?.let(::identifier)?.takeIf { it.path.isNotEmpty() }
+
         /** Whether the block exists and is enabled by [features]. */
         fun block(id: ResourceLocation, features: Set<ResourceLocation> = setOf(FeatureFlags.VANILLA)) = BlockStateTable[id] != null && FeatureFlags.visible(BLOCK, id, features)
 

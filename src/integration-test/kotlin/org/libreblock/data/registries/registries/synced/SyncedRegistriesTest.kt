@@ -270,6 +270,25 @@ class SyncedRegistriesTest {
         assertThrows { SyncedSchemas.dimensionType(dimension(0, 256, 257), references) }
     }
 
+    fun `unknown integer providers survive finishing configuration`() {
+        val type = rl("dimension_type")
+        val registries = registries()
+        val unknown = mapOf("type" to "test:light_level", "min_inclusive" to -99, "max_inclusive" to 99, "custom" to listOf(2, 5))
+        val weighted = mapOf("type" to "minecraft:weighted_list", "distribution" to listOf(mapOf("data" to unknown, "weight" to 1)))
+        val dimension = dimension(-64, 384, 384) + ("infiniburn" to listOf("minecraft:air"))
+        val providers = mapOf(rl("overworld") to unknown, rl("nested") to weighted)
+        collector().apply {
+            addEntries(type, providers.map { (id, provider) -> id to (dimension + ("monster_spawn_light_level" to provider)) })
+        }.finish(registries)
+        for ((id, provider) in providers) {
+            val decoded = registries.syncedData.getValue(type).getValue(id) as Map<*, *>
+            assertEquals(decoded["monster_spawn_light_level"], provider)
+        }
+
+        val outOfRange = mapOf("type" to "minecraft:uniform", "min_inclusive" to 0, "max_inclusive" to 16)
+        assertThrows { finishWith("dimension_type", dimension + ("monster_spawn_light_level" to outOfRange)) }
+    }
+
     fun `biome schema`() {
         val biome = mapOf("has_precipitation" to 1.toByte(), "temperature" to 0.8f, "downfall" to 0.4f, "effects" to mapOf("water_color" to 4159204, "grass_color_modifier" to "swamp"))
         SyncedSchemas.biome(biome)
@@ -794,12 +813,16 @@ class SyncedRegistriesTest {
         assertThrows { SyncedSchemas.decode(rl("worldgen/biome"), biome + ("attributes" to mapOf("minecraft:visual/star_brightness" to 2.0f))) }
 
         val dimension = dimension(-64, 384, 384) + mapOf(
-            "attributes" to mapOf("minecraft:gameplay/fast_lava" to true, "minecraft:gameplay/bed_rule" to "any"),
+            "attributes" to mapOf("minecraft:gameplay/fast_lava" to true, "minecraft:gameplay/bed_rule" to "any", "minecraft:gameplay/straw_bed_rule" to "any"),
             "timelines" to emptyList<String>(),
         )
         val dim = SyncedSchemas.decode(rl("dimension_type"), dimension) as Map<*, *>
         assertEquals(listOf(dim["has_fixed_time"], dim["skybox"], dim["cardinal_light"], (dim["attributes"] as Map<*, *>).keys), listOf(false, "overworld", "default", setOf("minecraft:gameplay/fast_lava")))
         assertThrows { SyncedSchemas.decode(rl("dimension_type"), dimension + ("attributes" to mapOf("minecraft:gameplay/bed_rule" to 5))) }
+        assertThrows { SyncedSchemas.decode(rl("dimension_type"), dimension + ("attributes" to mapOf("minecraft:gameplay/straw_bed_rule" to 5))) }
+        val objectRules = mapOf("minecraft:gameplay/bed_rule" to emptyMap<String, Any>(), "minecraft:gameplay/straw_bed_rule" to emptyMap<String, Any>())
+        val dimWithObjectRules = SyncedSchemas.decode(rl("dimension_type"), dimension + ("attributes" to (objectRules + ("minecraft:gameplay/fast_lava" to true)))) as Map<*, *>
+        assertEquals(dimWithObjectRules["attributes"], mapOf("minecraft:gameplay/fast_lava" to true))
 
         val timeline = mapOf(
             "clock" to "minecraft:the_end", "period_ticks" to 10,

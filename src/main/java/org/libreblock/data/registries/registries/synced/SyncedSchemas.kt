@@ -690,7 +690,7 @@ object SyncedSchemas {
     private fun intProvider(value: Any?): Any {
         if (value is Number) return value
         val map = value as? Map<*, *> ?: throw IllegalArgumentException("Invalid int provider $value")
-        val type = map.string("type").removePrefix("minecraft:")
+        val type = identifier(map["type"], "int provider type").removePrefix("minecraft:")
         fun int(key: String) = map.int(key)
         when (type) {
             "constant" -> int("value")
@@ -723,9 +723,8 @@ object SyncedSchemas {
                     require(record.int("weight") >= 1) { "Invalid weight" }
                 }
             }
-
-            else -> throw IllegalArgumentException("Unknown int provider type ${map["type"]}")
         }
+        // Unrecognized providers are kept as-is; only known types have client-side bounds.
         return map
     }
 
@@ -739,7 +738,7 @@ object SyncedSchemas {
         }
         val map = value as? Map<*, *> ?: throw IllegalArgumentException("Invalid int provider $value")
         intProvider(value)
-        val type = map.string("type").removePrefix("minecraft:")
+        val type = identifier(map["type"], "int provider type").removePrefix("minecraft:")
         when (type) {
             "constant" -> check(map.int("value"), map.int("value"))
             "uniform", "biased_to_bottom", "biased_to_top" -> check(map.int("min_inclusive"), map.int("max_inclusive"))

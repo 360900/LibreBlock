@@ -85,6 +85,10 @@ sealed class AttributeKind<T : Any>(val interpolates: Boolean) {
         override fun parse(value: Any?) = value as? String
     }
 
+    object BedRule : AttributeKind<Any>(false) {
+        override fun parse(value: Any?): Any? = if (value is String || value is Map<*, *>) value else null
+    }
+
     object Ambient : AttributeKind<AmbientSounds>(false) {
         override fun parse(value: Any?) = AmbientSounds.parse(value)
     }
@@ -165,8 +169,8 @@ object EnvironmentAttributes {
     val PIGLINS_ZOMBIFY = register("gameplay/piglins_zombify", AttributeKind.Bool, true, positional = true, spatial = false)
 
     val BEES_STAY_IN_HIVE = register("gameplay/bees_stay_in_hive", AttributeKind.Bool, false, positional = false, syncable = false)
-    val BED_RULE = register("gameplay/bed_rule", AttributeKind.Text, "any", positional = false, syncable = false)
-    val STRAW_BED_RULE = register("gameplay/straw_bed_rule", AttributeKind.Text, "any", positional = false, syncable = false)
+    val BED_RULE = register("gameplay/bed_rule", AttributeKind.BedRule, "any", positional = false, syncable = false)
+    val STRAW_BED_RULE = register("gameplay/straw_bed_rule", AttributeKind.BedRule, "any", positional = false, syncable = false)
     val RESPAWN_ANCHOR_WORKS = register("gameplay/respawn_anchor_works", AttributeKind.Bool, false, positional = false, syncable = false)
     val NETHER_PORTAL_SPAWNS_PIGLIN = register("gameplay/nether_portal_spawns_piglin", AttributeKind.Bool, false, positional = false, syncable = false)
     val CAN_START_RAID = register("gameplay/can_start_raid", AttributeKind.Bool, true, positional = false, syncable = false)

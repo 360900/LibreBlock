@@ -126,7 +126,7 @@ class WorldCreation(defaultName: String, recreation: WorldRecreation? = null, pr
     }
 
     val debug get() = overworld == Overworld.Debug
-    val hardcore get() = mode == Mode.HARDCORE
+    val hardcore get() = !debug && mode == Mode.HARDCORE
 
     /** Statement 15. */
     val shownMode get() = if (debug) "spectator" else mode.key
@@ -319,21 +319,46 @@ class WorldCreation(defaultName: String, recreation: WorldRecreation? = null, pr
             return endSource["type"] == "minecraft:the_end"
         }
 
-        /** A saved flat generator's settings (statement 85), the default for missing parts. */
-        fun flat(settings: Map<*, *>?): FlatSettings {
+        /** Reads the flat generator settings the screen can edit. */
+        fun flat(settings: Map<*, *>?, onUnreadable: () -> Unit = {}): FlatSettings {
             settings ?: return FlatSettings.default()
-            val layers = (settings["layers"] as? List<*>).orEmpty().mapNotNull { layer ->
-                val map = layer as? Map<*, *> ?: return@mapNotNull null
-                FlatLayer(ResourceLocation.of(map["block"] as? String ?: return@mapNotNull null), (map["height"] as? Number)?.toInt() ?: return@mapNotNull null)
+
+            fun unreadable(): Nothing? {
+                onUnreadable()
+                return null
+            }
+
+            fun <T : Any> read(value: Any?, decode: (Any) -> T?): T? {
+                if (value == null) return null
+                return decode(value) ?: unreadable()
+            }
+
+            fun structure(value: Any?) = read(value) {
+                val name = it as? String ?: return@read null
+                val id = FlatSettings.readIdentifier(name.removePrefix("#")) ?: return@read null
+                if (name.startsWith('#')) "#$id" else id.toString()
+            }
+
+            fun flag(value: Any?) = read(value) {
+                when (it) {
+                    is Boolean -> it
+                    is Number -> it.toInt() == 1
+                    else -> null
+                }
+            } ?: false
+
+            val layers = read(settings["layers"]) { it as? List<*> }.orEmpty().mapNotNull { layer ->
+                val map = layer as? Map<*, *> ?: return@mapNotNull unreadable()
+                val block = FlatSettings.readIdentifier(map["block"]) ?: return@mapNotNull unreadable()
+                val height = (map["height"] as? Number)?.toInt() ?: return@mapNotNull unreadable()
+                FlatLayer(block, height)
             }
             val structures = when (val sets = settings["structure_overrides"]) {
-                null -> null
-                is List<*> -> sets.filterIsInstance<String>()
-                else -> listOf(sets.toString())
-            }?.map(FlatSettings::structureSet)
-            return FlatSettings(layers.toMutableList(), (settings["biome"] as? String)?.let { ResourceLocation.of(it) } ?: FlatSettings.PLAINS, structures, flag(settings["features"]), flag(settings["lakes"]))
+                is List<*> -> sets.mapNotNull(::structure)
+                else -> structure(sets)?.let { listOf(it) }
+            }
+            val biome = read(settings["biome"], FlatSettings::readIdentifier) ?: FlatSettings.PLAINS
+            return FlatSettings(layers.toMutableList(), biome, structures, flag(settings["features"]), flag(settings["lakes"]))
         }
-
-        private fun flag(value: Any?) = value == true || (value as? Number)?.toInt() == 1
     }
 }
