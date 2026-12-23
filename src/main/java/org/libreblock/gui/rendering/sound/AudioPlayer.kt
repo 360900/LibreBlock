@@ -63,7 +63,7 @@ class AudioPlayer(
     private val assets get() = environment.assets
     private val profile = environment.profiles.audio
     private val queue = Queue().also { ProfilingSources.taskLoop("Audio", it) }
-    private val session get() = rendering.context.session
+    private val session get() = rendering.context.sessionOrPreparing
     val definitions = SoundManager()
     override fun knownSounds() = definitions.sounds.keys
     val captions = SoundCaptions<ChatComponent>()
@@ -99,7 +99,7 @@ class AudioPlayer(
 
     init {
         music.toast = menuToast
-        music.levelLoading = { rendering.context.renderer[GUIRenderer]?.levelLoading == true }
+        music.levelLoading = { rendering.context.preparing?.world?.loaded == true || rendering.context.renderer[GUIRenderer]?.levelLoading == true }
         for (category in SoundCategories.VALUES) {
             profile.volume.property(category).observe(this, false) { engine.updateVolume(category, session?.world?.loaded == true) }
         }

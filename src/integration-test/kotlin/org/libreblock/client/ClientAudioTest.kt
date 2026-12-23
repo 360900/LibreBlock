@@ -441,6 +441,72 @@ class ClientAudioTest {
         }
     }
 
+    /** The player exists from the login on, before the session's rendering is ready: no menu music, no menu waits and no countdown. */
+    fun `a joined level ends the menu music while its rendering is prepared`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        var audio: AudioPlayer? = null
+        val session = createPlaySession()
+        try {
+            client.start(audio = false, assets = false)
+            val backend = Backend()
+            val player = AudioPlayer(client.rendering).apply {
+                engine.backend = backend
+                load()
+                definitions.add("minecraft", mapOf(MENU to sound("music/menu/menu1"))) { true }
+            }
+            audio = player
+            val context = client.context
+            session.world.loaded = false
+            context.rendering.runOnRenderThread { context.preparing = session }
+            player.music.delay = 3
+            player.music.tick()
+            assertEquals(player.music.delay, 2)
+
+            session.world.loaded = true
+            player.music.stopTrack()
+            assertEquals(player.music.delay, 24100)
+            player.music.delay = 1
+            repeat(3) { player.music.tick() }
+            assertFalse(minecraft(MENU) in backend.played)
+            assertTrue(player.music.levelLoading())
+
+            context.rendering.runOnRenderThread { context.preparing = null }
+            assertFalse(player.music.levelLoading())
+        } finally {
+            client.context.preparing = null
+            client.stop()
+            audio?.exit()
+        }
+    }
+
+    /** The device may open after the session's rendering began to prepare; the world still gets the player. */
+    fun `audio loaded while a session is prepared plays its sounds`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        var audio: AudioPlayer? = null
+        val session = createPlaySession()
+        try {
+            client.start(audio = false, assets = false)
+            val player = AudioPlayer(client.rendering).apply { engine.backend = Backend() }
+            audio = player
+            session.world.audio = PendingAudio()
+            client.context.rendering.runOnRenderThread {
+                client.context.preparing = session
+                player.attach(session)
+            }
+            assertNull(session.world.audio)
+            player.load()
+            assertSame(session.world.audio, player)
+        } finally {
+            client.context.preparing = null
+            client.stop()
+            audio?.exit()
+        }
+    }
+
     /** Pausing pauses world sounds; they resume only when the open screen closes to none. */
     fun `world sounds stay paused until the screen closes`() {
         LibreBlockSIT.setup()
