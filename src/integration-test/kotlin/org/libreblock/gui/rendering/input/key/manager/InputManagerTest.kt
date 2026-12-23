@@ -188,6 +188,22 @@ class InputManagerTest {
         assertEquals(typed, listOf('h'.code, 'i'.code))
     }
 
+    fun `a screen opened by a key gets every following key event`() {
+        val input = create()
+
+        val events = ArrayList<Pair<KeyCodes, KeyChangeTypes>>()
+        val handler = object : InputHandler {
+            override fun onKey(code: KeyCodes, change: KeyChangeTypes) = true.also { events += code to change }
+        }
+        input.bindings.register(InputTestUtil.dummy, KeyBinding(mapOf(KeyActions.PRESS to setOf(KeyCodes.KEY_F4)))) { input.handler.handler = handler }
+        input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_F4, KeyChangeTypes.PRESS)
+        assertEquals(events, emptyList<Pair<KeyCodes, KeyChangeTypes>>())
+        val following = listOf(KeyCodes.KEY_F4 to KeyChangeTypes.REPEAT, KeyCodes.KEY_F3 to KeyChangeTypes.RELEASE, KeyCodes.KEY_F4 to KeyChangeTypes.RELEASE)
+        for ((code, change) in following) input.simulate(code, change)
+        assertEquals(events, following)
+    }
+
     fun `check correct set of cursor mode`() {
         val input = create()
 

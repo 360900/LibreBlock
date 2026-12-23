@@ -57,6 +57,8 @@ import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotNull
+import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
@@ -246,6 +248,20 @@ class StatisticsScreenTest {
         assertEquals(screen.field("tooltip"), null)
     }
 
+    /** An empty tab explains itself under the pointer, but not while the keyboard is in use. */
+    fun `an empty tab shows its tooltip only in mouse mode`() {
+        val renderer = GuiRenderTestUtil.create(SessionTestUtil.createSession().apply { player.statistics = StatisticsCounter() }, Vec2f(width.toFloat(), 1080.0f))
+        val screen = StatisticsScreen(renderer)
+        screen.receive()
+        val hover = StatisticsScreen::class.java.getDeclaredMethod("hoverTooltip").apply { isAccessible = true }
+        val tab = Vec2f(StatisticsLists.tabBarX(width) + StatisticsLists.tabWidth(width) + 5.0f, 10.0f)
+        StatisticsScreen::class.java.getDeclaredField("mouse").apply { isAccessible = true }.set(screen, tab._0)
+        renderer.widgetInput.setType(InputType.MOUSE)
+        assertNotNull(hover.invoke(screen))
+        renderer.widgetInput.setType(InputType.KEYBOARD_TAB)
+        assertNull(hover.invoke(screen))
+    }
+
     /** Only one of the tab bar and the list holds focus: a row click moves it to the list, a tab click back to the bar. */
     fun `clicks move focus between the tab bar and the list`() {
         val (_, screen) = create()
@@ -321,6 +337,12 @@ class StatisticsScreenTest {
         assertTrue(screen.narratables().last().focused)
         screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
         assertTrue(screen.narratables()[0].focused)
+        screen.onKey(KeyCodes.KEY_LEFT, KeyChangeTypes.PRESS)
+        assertEquals(tab.getInt(screen), 0)
+        screen.clickTab(2)
+        screen.onKey(KeyCodes.KEY_RIGHT, KeyChangeTypes.PRESS)
+        assertEquals(tab.getInt(screen), 2)
+        screen.clickTab(0)
         screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
         screen.onKey(KeyCodes.KEY_UP, KeyChangeTypes.PRESS)
         assertTrue(screen.narratables()[0].focused)
@@ -344,6 +366,46 @@ class StatisticsScreenTest {
         renderer.widgetInput.setType(InputType.KEYBOARD_TAB)
         val keyboard = Recorder(NarrationTriggers.KEYBOARD).also { screen.narratables()[1].narrate(it) }.parts
         assertFalse(keyboard.any { "stat_type" in it }, keyboard.toString())
+    }
+
+    /** Every tab narrates its loading text until the statistics arrive. */
+    fun `loading tabs narrate their loading text`() {
+        val (renderer, screen) = create()
+        val hint = "HINT multiplayer.downloadingStats"
+        fun narrate(trigger: NarrationTriggers) = Recorder(trigger).also { screen.narratables()[0].narrate(it) }.parts
+        assertTrue(hint in narrate(NarrationTriggers.KEYBOARD))
+
+        renderer.widgetInput.setType(InputType.MOUSE)
+        val tab = Vec2f((StatisticsLists.tabBarX(width) + StatisticsLists.tabWidth(width) + 5).toFloat(), 10.0f)
+        StatisticsScreen::class.java.getDeclaredField("mouse").apply { isAccessible = true }.set(screen, tab._0)
+        assertTrue(hint in narrate(NarrationTriggers.MOUSE))
+
+        screen.receive()
+        assertFalse(hint in narrate(NarrationTriggers.MOUSE))
+        assertTrue("HINT " in narrate(NarrationTriggers.KEYBOARD))
+    }
+
+    /** The row's item narrates only over its slot, and gets its tooltip hint only once drawn there. */
+    fun `item rows narrate their item only under the pointer`() {
+        val renderer = GuiRenderTestUtil.create(session(), Vec2f(width.toFloat(), 1080.0f))
+        val screen = StatisticsScreen(renderer)
+        screen.receive()
+        screen.clickTab(1)
+        renderer.widgetInput.setType(InputType.MOUSE)
+        val items = (screen.field("lists") as List<*>)[1]!!
+        val shown = items.javaClass.getDeclaredField("shownTooltips").apply { isAccessible = true }.get(items) as Set<*>
+        val pointer = StatisticsScreen::class.java.getDeclaredField("mouse").apply { isAccessible = true }
+        fun narrateAt(x: Int): List<String> {
+            pointer.set(screen, Vec2f((StatisticsLists.rowLeft(width) + x).toFloat(), 55.0f)._0)
+            screen.forceRender(Vec2f.EMPTY, RecordingGuiConsumer(), null)
+            return Recorder(NarrationTriggers.MOUSE).also { screen.narratables()[1].narrate(it) }.parts
+        }
+
+        assertEquals(narrateAt(100), listOf("POSITION narrator.position.list(2, 2)"))
+        assertTrue(shown.isEmpty(), "the item widget was not hovered")
+        val slot = narrateAt(10)
+        assertTrue(slot.any { it.startsWith("TITLE narration.item(") }, slot.toString())
+        assertEquals(shown.size, 1)
     }
 
     private fun StatisticsScreen.field(name: String) = StatisticsScreen::class.java.getDeclaredField(name).apply { isAccessible = true }.get(this)
@@ -394,6 +456,74 @@ class StatisticsScreenTest {
             assertTrue(screen.narratables().last().focused)
             assertEquals(screen.field("tooltip"), null)
         }
+    }
+
+    private val Any.selected get() = javaClass.superclass.getDeclaredField("selected").apply { isAccessible = true }.getInt(this)
+    private val Any.scroll get() = javaClass.superclass.getDeclaredField("scroll").apply { isAccessible = true }.getDouble(this)
+
+    /** The mobs tab of a 427 × 240 screen with eight rows, its list 183 high. */
+    private fun mobs(test: GUIRenderer.(StatisticsScreen, Any) -> Unit) {
+        val session = session()
+        for (name in listOf("zombie", "skeleton", "creeper", "spider", "cow", "pig", "sheep", "chicken")) session.player.statistics!![StatisticsLists.KILLED, session.registries.entityType[minecraft(name)]!!] = 1
+        session.withGui {
+            val screen = StatisticsScreen(this)
+            screen.receive()
+            screen.click(StatisticsLists.tabBarX(427) + 2 * StatisticsLists.tabWidth(427) + 5, 10)
+            test(screen, (screen.field("lists") as List<*>)[2]!!)
+        }
+    }
+
+    /** Selectable lists pick a row when focused and move the selection with Up and Down; past the ends and on Left or Right they drop it and focus moves on. */
+    fun `rows of selectable lists take keyboard focus`() = mobs { screen, list ->
+        fun press(key: KeyCodes) = screen.onKey(key, KeyChangeTypes.PRESS)
+        widgetInput.setType(InputType.KEYBOARD_ARROW)
+        press(KeyCodes.KEY_DOWN)
+        assertEquals(list.selected, 0)
+        repeat(7) { press(KeyCodes.KEY_DOWN) }
+        assertEquals(list.selected, 7)
+        assertEquals(list.scroll, 8 * 36 + 4 - 183.0)
+        press(KeyCodes.KEY_DOWN)
+        assertEquals(list.selected, -1)
+        assertTrue(screen.narratables().last().focused)
+        press(KeyCodes.KEY_UP)
+        assertEquals(list.selected, 7)
+        press(KeyCodes.KEY_LEFT)
+        assertEquals(list.selected, -1)
+        assertTrue(screen.narratables().none { it.focused })
+        press(KeyCodes.KEY_TAB)
+        press(KeyCodes.KEY_TAB)
+        assertEquals(list.selected, 0)
+        press(KeyCodes.KEY_UP)
+        assertEquals(list.selected, -1)
+        assertEquals(screen.focus(), Pair(true, false))
+    }
+
+    fun `clicking a cut off row scrolls it into view`() = mobs { screen, list ->
+        val x = StatisticsLists.rowLeft(427) + 10
+        screen.click(x, 100)
+        assertEquals(Pair(list.selected, list.scroll), Pair(2, 0.0))
+        screen.click(x, 206)
+        assertEquals(Pair(list.selected, list.scroll), Pair(5, 37.0))
+    }
+
+    /** Rows and header buttons under the pointer are highlighted only in mouse mode. */
+    fun `a resting pointer highlights nothing under keyboard input`() = mobs { screen, _ ->
+        ScreenSpriteTestUtil.load(context.session!!, this, "container/slot", "statistics/header")
+        val mouse = StatisticsScreen::class.java.getDeclaredField("mouse").apply { isAccessible = true }
+        fun draw() = RecordingGuiConsumer().also { screen.forceRender(Vec2f.EMPTY, it, null) }
+        fun outlines() = draw().quads.count { it.start.x == StatisticsLists.rowLeft(427).toFloat() && it.end.x == StatisticsLists.rowLeft(427) + 280.0f && it.start.y == 26.0f }
+        mouse.set(screen, Vec2f(StatisticsLists.rowLeft(427) + 10.0f, 30.0f)._0)
+        widgetInput.setType(InputType.MOUSE)
+        assertEquals(outlines(), 1)
+        widgetInput.setType(InputType.KEYBOARD_TAB)
+        assertEquals(outlines(), 0)
+
+        fun slots() = ScreenSpriteTestUtil.drawn(this, draw(), "container/slot").count { it.second.start.y == 29.0f }
+        screen.onKey(KeyCodes.KEY_LEFT, KeyChangeTypes.PRESS)
+        mouse.set(screen, Vec2f(StatisticsLists.rowLeft(427) + 2.0f + StatisticsLists.columnX(2) - 13, 34.0f)._0)
+        assertEquals(slots(), 0)
+        widgetInput.setType(InputType.MOUSE)
+        assertEquals(slots(), 1)
     }
 
     /** Mined blocks add their own item: none for blocks without one, and seeds take the mined count of the stem that is their item's block. */

@@ -43,7 +43,6 @@ class InputHandlerManager(
             }
         }
     private var skipChar = false
-    private var skipKey = false
     /** The cursor mode key released the pointer with no screen open: a click leaves it released until the key or a closing screen captures it again. */
     private var cursorReleased = false
 
@@ -57,10 +56,6 @@ class InputHandlerManager(
 
     fun onKey(code: KeyCodes, change: KeyChangeTypes): Boolean {
         skipChar = false // the character of a key press arrives right after it: another key event means it had none
-        if (skipKey) {
-            skipKey = false
-            return false
-        }
         val handler = this.handler ?: return false
         return handler.onKey(code, change)
     }
@@ -112,13 +107,10 @@ class InputHandlerManager(
         return next
     }
 
-    fun checkSkip(code: KeyCodes, pressed: Boolean, previous: InputHandler?) {
+    fun checkSkip(code: KeyCodes, previous: InputHandler?) {
         val next = handler
         if (next == null || previous == next) return
 
-        if (pressed) {
-            this.skipKey = true
-        }
         if (code.isPrintable()) {
             this.skipChar = true
         }

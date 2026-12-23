@@ -28,6 +28,7 @@ import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.entities.entities.player.local.HealthCondition
 import org.libreblock.gui.rendering.ClientAssets
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.data.physics.spec.MovementSpecUtil.packets
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
@@ -58,6 +59,7 @@ import org.libreblock.protocol.network.session.play.SessionTestUtil.createSessio
 import org.libreblock.protocol.network.session.play.tick.FrameTicks
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.protocol.network.session.play.util.SessionUtil
+import org.libreblock.protocol.packets.c2s.play.entity.player.ChangeGameModeC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.ClientActionC2SP
 import org.libreblock.singleplayer.SingleplayerManager
 import org.libreblock.singleplayer.SingleplayerSessions
@@ -702,6 +704,73 @@ class GuiManagerStackTest {
             assertEquals(switcher.selected, GameModeSwitcherScreen.nextMode(GameModeSwitcherScreen.nextMode(initial)))
             runOnRenderThread(context) { context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F7, KeyChangeTypes.RELEASE)) }
             assertEquals(switcher.selected, GameModeSwitcherScreen.nextMode(GameModeSwitcherScreen.nextMode(initial)))
+        } finally {
+            client.stop()
+        }
+    }
+
+    @Test(timeOut = 30_000)
+    fun `releasing F3 before F4 applies the game mode and closes the switcher`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles().apply { controls.pauseOnLostFocus = false })
+        try {
+            client.start(audio = false, assets = false)
+            val session = createPlaySession()
+            client.enterPlay(session)
+            session.player.permissionLevel = GameModeSwitcherScreen.GAME_MASTER
+            val context = client.context
+            val gui = context.renderer[GUIRenderer]!!.gui
+            val key = { code: KeyCodes, change: KeyChangeTypes -> runOnRenderThread(context) { context.events.fire(KeyInputEvent(context, code, change)) } }
+            key(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
+            key(KeyCodes.KEY_F4, KeyChangeTypes.PRESS)
+            val switcher = (gui.elementOrder.single() as LayoutedGUIElement<*>).layout as GameModeSwitcherScreen
+            assertNotSame(switcher.selected, session.player.localGamemode)
+            key(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
+            assertTrue(gui.elementOrder.isEmpty())
+            val sent = generateSequence { (session.connection as TestNetwork).take() }.filterIsInstance<ChangeGameModeC2SP>().map { it.gameMode }
+            assertEquals(sent.toList(), listOf(switcher.selected))
+        } finally {
+            client.stop()
+        }
+    }
+
+    @Test(timeOut = 30_000)
+    fun `Escape closes the game mode switcher without a mode change or a pause`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles().apply { controls.pauseOnLostFocus = false })
+        try {
+            client.start(audio = false, assets = false)
+            val session = createPlaySession()
+            client.enterPlay(session)
+            val context = client.context
+            val gui = context.renderer[GUIRenderer]!!.gui
+            session.player.permissionLevel = GameModeSwitcherScreen.GAME_MASTER
+            var toggles = 0
+            context.input.onDebugOverlayToggle = { toggles++ }
+            fun key(key: KeyCodes, change: KeyChangeTypes) = runOnRenderThread(context) { context.events.fire(KeyInputEvent(context, key, change)) }
+            fun top() = (gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout
+
+            session.packets()
+            key(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
+            key(KeyCodes.KEY_F4, KeyChangeTypes.PRESS)
+            assertTrue(top() is GameModeSwitcherScreen)
+            key(KeyCodes.KEY_F4, KeyChangeTypes.RELEASE)
+            key(KeyCodes.KEY_ESCAPE, KeyChangeTypes.PRESS)
+            assertTrue(gui.elementOrder.isEmpty())
+            key(KeyCodes.KEY_ESCAPE, KeyChangeTypes.RELEASE)
+            key(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
+            assertTrue(gui.elementOrder.isEmpty())
+            assertEquals(toggles, 0)
+            assertTrue(session.packets().none { it is ChangeGameModeC2SP })
+
+            key(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
+            key(KeyCodes.KEY_F4, KeyChangeTypes.PRESS)
+            key(KeyCodes.KEY_ESCAPE, KeyChangeTypes.PRESS)
+            assertTrue(gui.elementOrder.isEmpty())
+            key(KeyCodes.KEY_ESCAPE, KeyChangeTypes.REPEAT)
+            assertTrue(top() is PauseMenu)
         } finally {
             client.stop()
         }

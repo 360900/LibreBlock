@@ -251,7 +251,7 @@ class InputManager(
             (pressOrder ?: EnumMap<KeyCodes, Long>(KeyCodes::class.java).also { pressOrder = it })[code] = ++pressSequence
         }
 
-        this.handler.checkSkip(code, pressed, handler)
+        this.handler.checkSkip(code, handler)
     }
 
     private fun navigateProfiler(code: KeyCodes) {

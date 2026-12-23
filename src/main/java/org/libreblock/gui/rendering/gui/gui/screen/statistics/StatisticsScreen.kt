@@ -59,6 +59,7 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.Rect
+import org.libreblock.gui.rendering.gui.widgets.SelectionList
 import org.libreblock.gui.rendering.gui.widgets.WidgetSound
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
@@ -95,6 +96,8 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
             }
         }
     private var mouse: Vec2f? = null
+    /** The pointer where it can hover: nowhere under keyboard input. */
+    private val pointer get() = mouse?.takeIf { !guiRenderer.widgetInput.inputType.isKeyboard }
     private var absolute = Vec2f.EMPTY
     private var tooltip: Popper? = null
     private var tooltipKey: Any? = null
@@ -143,13 +146,13 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
 
     /** The tab bar, the current list and the footer Done button at rank 1 (ui/narration 11, 23, 44). */
     override fun narratables(): List<NarratableEntry> {
-        val mouse = mouse?.takeIf { !guiRenderer.widgetInput.inputType.isKeyboard }
+        val mouse = pointer
         val hoveredTab = mouse?.let { tabAt(it.x, it.y) }
         val barFocused = focus == Focus.BAR
         val entries = ArrayList<NarratableEntry>()
         entries += NarratableEntry(tabNames, barFocused, hoveredTab != null) { output ->
             val index = WidgetNarration.narratedRow(output.trigger, hoveredTab, tab) ?: return@NarratableEntry
-            WidgetNarration.tab(output, tabNames[index].plain, "", if (lists != null && !active(index)) output.tr("gui.stats.none_found") else null, index, tabNames.size, null, barFocused, PlatformInfo.OS == OSTypes.MAC)
+            WidgetNarration.tab(output, tabNames[index].plain, if (lists == null) output.tr("multiplayer.downloadingStats") else "", if (lists != null && !active(index)) output.tr("gui.stats.none_found") else null, index, tabNames.size, null, barFocused, PlatformInfo.OS == OSTypes.MAC)
         }
         lists?.get(tab)?.let { list ->
             val hovered = mouse?.let { list.indexAt(it.x, it.y) }
@@ -262,7 +265,7 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
 
         fun draw(canvas: ScreenCanvas) {
             val clipped = canvas.clip(0, top, width, bottom - top)
-            val hovered = mouse?.let { indexAt(it.x, it.y) }
+            val hovered = pointer?.let { indexAt(it.x, it.y) }
             for (index in 0 until size) {
                 val y = entryTop(index)
                 if (y + entryHeight < top || y > bottom) continue
@@ -293,7 +296,7 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
             }
             if (selectable) {
                 focus = Focus.LIST
-                selected = index
+                select(index, guiRenderer.widgetInput.inputType.isKeyboard)
             } else {
                 focus = Focus.NONE
             }
@@ -317,9 +320,33 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
 
         open fun focusedTooltip(): Pair<Any, () -> Popper>? = null
 
-        open fun enter(down: Boolean) = Unit
+        /** Selects row [index], scrolling it into view when [keyboard] or its content box is cut off. */
+        protected fun select(index: Int, keyboard: Boolean) {
+            selected = index
+            SelectionList.reveal({ entryTop(index) }, { entryTop(index) + entryHeight }, top, bottom, keyboard) { scroll += it }
+        }
 
-        open fun key(key: KeyCodes) = false
+        /** Focus entered downward or forward, else upward or backward: a kept selection stays, otherwise the first or last row is picked. */
+        open fun enter(down: Boolean) {
+            if (size > 0) select(if (selected in 0 until size) selected else if (down) 0 else size - 1, true)
+        }
+
+        /** Up and Down select the neighbouring row; past either end and on Left or Right selection and focus drop and navigation goes on. */
+        open fun key(key: KeyCodes): Boolean {
+            val (next, exit) = when (key) {
+                KeyCodes.KEY_UP -> Pair((if (selected < 0) size else selected) - 1, Focus.BAR)
+                KeyCodes.KEY_DOWN -> Pair(selected + 1, Focus.DONE)
+                KeyCodes.KEY_LEFT, KeyCodes.KEY_RIGHT -> Pair(-1, Focus.NONE)
+                else -> return false
+            }
+            if (next in 0 until size) {
+                select(next, true)
+            } else {
+                selected = -1
+                focus = exit
+            }
+            return true
+        }
 
         open fun rowTitle(output: NarrationOutput, index: Int): String? = null
 
@@ -355,10 +382,11 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
             return ContainerTooltips.buildLines(session, stack, ContainerGUIManager.advancedTooltips).drop(1).joinToString("\n") { it.plain }.takeIf { it.isNotEmpty() }
         }
 
-        /** A widget-row list: the header's column button under the pointer when the header is the hovered row, else its focused one; or the item of a row. */
+        /** A widget-row list: the header's column button under the pointer when the header is the hovered row, else its focused one; or the item of a row, only over its slot when [pointed]. */
         override fun narrate(output: NarrationOutput, index: Int, pointed: Boolean) {
             val column = if (index != 0) null else if (pointed) mouse?.let { buttonAt(it.x, it.y) } else focusedColumn
             val widget: ((NarrationOutput) -> Unit)? = when {
+                index > 0 && pointed && mouse?.let { slotAt(it.x, it.y) } == null -> null
                 index > 0 -> { it ->
                     val item = rows[index - 1]
                     WidgetNarration.item(it, session.language.forceTranslate(item.translationKey).plain, if (item in shownTooltips) tooltipHint(item) else null)
@@ -389,8 +417,8 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
         override fun drawEntry(canvas: ScreenCanvas, index: Int, cx: Int, cy: Int, cr: Int, cm: Int) {
             if (index == 0) return header(canvas, cx, cy)
             val item = rows[index - 1]
-            val hovered = mouse?.takeIf { !guiRenderer.widgetInput.inputType.isKeyboard }?.let { indexAt(it.x, it.y) }
-            if (hovered == index || (focused && selected == index)) shownTooltips += item
+            val hovered = pointer?.let { slotAt(it.x, it.y) }
+            if (hovered == item || (focused && selected == index)) shownTooltips += item
             canvas.sprite("container/slot", cx, cy, 18, 18)
             canvas.item(item(item), cx + 1, cy + 1)
             val color = StatisticsLists.rowColor(index)
@@ -401,7 +429,7 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
         }
 
         private fun header(canvas: ScreenCanvas, cx: Int, cy: Int) {
-            val hovered = mouse?.let { buttonAt(it.x, it.y) }
+            val hovered = pointer?.let { buttonAt(it.x, it.y) }
             for ((column, entry) in COLUMNS.withIndex()) {
                 val x = cx + StatisticsLists.columnX(column) - 18
                 canvas.sprite(if (column == hovered || column == focusedColumn) "container/slot" else "statistics/header", x, cy + 1, 18, 18)
@@ -428,10 +456,8 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
 
         /** Header buttons and item slots are widget rows: Up and Down keep the widget index, Left and Right stop at the row ends. */
         private fun focusRow(index: Int, column: Int) {
-            selected = index
+            select(index, true)
             this.column = minOf(column, if (index == 0) COLUMNS.size - 1 else 0)
-            (entryTop(index) - top - 2).let { if (it < 0) scroll += it }
-            (bottom - entryTop(index) - entryHeight - 2).let { if (it < 0) scroll -= it }
         }
 
         override fun enter(down: Boolean) {
@@ -527,9 +553,8 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
                         return true
                     }
                     KeyCodes.KEY_LEFT, KeyCodes.KEY_RIGHT -> {
-                        val delta = if (key == KeyCodes.KEY_LEFT) -1 else 1
-                        val count = tabNames.size
-                        (1..count).map { Math.floorMod(tab + delta * it, count) }.firstOrNull { active(it) }?.let { selectTab(it) }
+                        val next = if (key == KeyCodes.KEY_LEFT) tab - 1 downTo 0 else tab + 1 until tabNames.size
+                        next.firstOrNull { active(it) }?.let { selectTab(it) }
                         return true
                     }
                     KeyCodes.KEY_DOWN -> {
@@ -557,7 +582,21 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
                     }
                 }
             }
-            Focus.NONE -> Unit
+            Focus.NONE -> when (key) {
+                KeyCodes.KEY_TAB -> {
+                    cycleFocus(guiRenderer.isKeyDown(ModifierKeys.SHIFT))
+                    return true
+                }
+                KeyCodes.KEY_UP -> {
+                    focus = Focus.DONE
+                    return true
+                }
+                KeyCodes.KEY_DOWN, KeyCodes.KEY_LEFT, KeyCodes.KEY_RIGHT -> {
+                    focus = Focus.BAR
+                    return true
+                }
+                else -> Unit
+            }
         }
         return super<AbstractLayout>.onKey(key, type)
     }
@@ -640,7 +679,7 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
     }
 
     private fun hoverTooltip(): Pair<Any, () -> Popper>? {
-        val mouse = mouse ?: return null
+        val mouse = pointer ?: return null
         val tab = tabAt(mouse.x, mouse.y) ?: return lists?.get(this.tab)?.tooltip(mouse.x, mouse.y)
         return if (lists == null || active(tab)) null else Pair(tab, { TextPopper(guiRenderer, absolute, translate("gui.stats.none_found"), widget = widget(tabRect(tab))) })
     }
