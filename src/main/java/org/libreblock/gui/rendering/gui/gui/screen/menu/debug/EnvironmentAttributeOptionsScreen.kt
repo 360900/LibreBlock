@@ -25,8 +25,6 @@ import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
 import org.libreblock.gui.rendering.gui.elements.layout.ScrollListElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
-import org.libreblock.gui.rendering.gui.gui.GUIBuilder
-import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 
 /** Debug Environment Attribute Options screen (F3+5): selects the attribute shown by the HUD entry and world visualizer. */
@@ -91,10 +89,8 @@ class EnvironmentAttributeOptionsScreen(guiRenderer: GUIRenderer) : Menu(guiRend
         }
     }
 
-    companion object : GUIBuilder<LayoutedGUIElement<EnvironmentAttributeOptionsScreen>> {
+    companion object {
         private const val PREFERRED_WIDTH = 280.0f
         private const val ROW_HEIGHT = 22.0f
-
-        override fun build(guiRenderer: GUIRenderer) = LayoutedGUIElement(EnvironmentAttributeOptionsScreen(guiRenderer))
     }
 }

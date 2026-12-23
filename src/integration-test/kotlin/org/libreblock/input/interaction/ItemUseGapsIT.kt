@@ -780,6 +780,36 @@ class ItemUseGapsIT {
         assertEquals(player.frame(position, Directions.NORTH), UseHandler.Results.SUCCESS_NO_SWING)
     }
 
+    fun `an armor stand collides with block shapes, not with their cells`() {
+        val player = modern()
+        val session = player.session
+        val position = BlockPosition(2, 64, 2)
+        session.world[position + Directions.NORTH] = session.state("stone")
+        fun place(below: BlockState): Int? {
+            session.world[position + Directions.DOWN] = below
+            player.items.inventory[EquipmentSlots.MAIN_HAND] = player.stack("armor_stand", 2)
+            player.useOn(position + Directions.NORTH, Directions.SOUTH)
+            return player.items.inventory[EquipmentSlots.MAIN_HAND]?.count
+        }
+        assertEquals(place(session.state("stone")), 1)
+        assertEquals(place(session.state("oak_fence")), 2)
+    }
+
+    fun `a boat is placed on top of a bottom slab`() {
+        val player = modern()
+        val session = player.session
+        val slab = session.state("stone_slab", "type" to "bottom", "waterlogged" to "false")
+        session.world.fill(BlockPosition(-3, 64, -3), BlockPosition(4, 64, 4), slab)
+        player.forceTeleport(Vec3d(0.5, 64.5, 0.5))
+        player.physics.forceSetRotation(EntityRotation(0.0f, 45.0f))
+        val stack = player.stack("oak_boat", components = mapOf("entity_data" to mapOf("id" to "minecraft:oak_boat")))
+        player.items.inventory[EquipmentSlots.MAIN_HAND] = stack
+        fun use() = session.camera.interactions.use.predictions.useItem(Hands.MAIN, stack).kind
+        assertEquals(use(), UseResultKind.SUCCESS)
+        session.world[BlockPosition(0, 65, 2)] = session.state("stone")
+        assertEquals(use(), UseResultKind.FAIL)
+    }
+
     fun `legacy solid supports paintings`() {
         val player = modern()
         val session = player.session

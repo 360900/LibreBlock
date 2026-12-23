@@ -26,7 +26,6 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
-import org.libreblock.gui.rendering.system.base.PolygonModes
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.util.KUtil.format
@@ -103,9 +102,9 @@ object DebugKeyBindings {
             KeyActions.MODIFIER to setOf(KeyCodes.KEY_F4),
             KeyActions.STICKY to setOf(KeyCodes.KEY_P),
         )) {
-            val nextMode = if(it) PolygonModes.LINE else PolygonModes.FILL
-            context.framebuffer.world.polygonMode = nextMode
-            session?.util?.sendDebugMessage("Polygon mode: ${nextMode.format()}")
+            val world = context.framebuffer.world
+            world.toggleWireframe()
+            session?.util?.sendDebugMessage("Polygon mode: ${world.polygonMode.format()}")
         }
 
 

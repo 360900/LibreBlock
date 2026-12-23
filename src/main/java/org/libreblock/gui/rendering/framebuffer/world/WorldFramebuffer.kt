@@ -65,6 +65,11 @@ class WorldFramebuffer(
         overlay.unload()
         `fun`.reset()
         framebuffer.delete()
+        polygonMode = PolygonModes.DEFAULT
+    }
+
+    fun toggleWireframe() {
+        polygonMode = if (polygonMode == PolygonModes.LINE) PolygonModes.FILL else PolygonModes.LINE
     }
 
     fun persistentShaders() = setOf(defaultShader)

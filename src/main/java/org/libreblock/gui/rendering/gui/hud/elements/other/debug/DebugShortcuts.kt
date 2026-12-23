@@ -50,7 +50,6 @@ import org.libreblock.gui.rendering.input.key.manager.InputManager
 import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.gui.rendering.profiling.ProfilingCapture
 import org.libreblock.gui.rendering.profiling.ProfilingSources
-import org.libreblock.gui.rendering.system.base.PolygonModes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.textures.TextureDump
 import org.libreblock.input.controls.DebugActions
@@ -59,6 +58,7 @@ import org.libreblock.protocol.packets.c2s.play.entity.EntityNbtC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.ChangeGameModeC2SP
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.terminal.RunConfiguration
+import org.libreblock.util.KUtil.format
 import org.libreblock.util.system.SystemUtil
 import oshi.SystemInfo
 import oshi.hardware.CentralProcessor
@@ -284,13 +284,11 @@ class DebugShortcuts(
         chord("debug_smart_culling", KeyCodes.KEY_L, shift = true) {
             val performance = context.environment.profiles.rendering.performance
             performance.smartCulling = !performance.smartCulling
+            message("Smart culling: ${performance.smartCulling.format()}")
         }
         chord("debug_chunk_section_octree", KeyCodes.KEY_O) { context.debug.toggle(DebugEntries.CHUNK_SECTION_OCTREE) }
         chord("debug_chunk_section_visibility", KeyCodes.KEY_V, shift = true) { context.debug.toggle(DebugEntries.CHUNK_SECTION_VISIBILITY) }
-        chord("debug_wireframe", KeyCodes.KEY_W) {
-            val world = context.framebuffer.world
-            world.polygonMode = if (world.polygonMode == PolygonModes.LINE) PolygonModes.FILL else PolygonModes.LINE
-        }
+        chord("debug_wireframe", KeyCodes.KEY_W) { context.framebuffer.world.toggleWireframe() }
     }
 
     private fun inspect() {

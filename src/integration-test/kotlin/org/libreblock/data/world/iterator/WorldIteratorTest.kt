@@ -87,4 +87,15 @@ class WorldIteratorTest {
         assertFalse(iterator.hasNext())
         assertThrows { iterator.next() }
     }
+
+    fun `a missing first chunk does not hide the next one`() {
+        val session = createSession(1)
+        session.world[BlockPosition(-16, 0, 0)] = IT.BLOCK_1
+        val iterator = AABBIterator(-18, 0, 0, -15, 0, 0).blocks(session.world)
+
+        assertNull(session.world.chunks[ChunkPosition(-2, 0)])
+        assertTrue(iterator.hasNext())
+        assertEquals(iterator.next().position, BlockPosition(-16, 0, 0))
+        assertFalse(iterator.hasNext())
+    }
 }

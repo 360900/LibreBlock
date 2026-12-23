@@ -30,7 +30,7 @@ class RenderingCloseTest {
         val ran = mutableListOf<String>()
         val reported = mutableListOf<Throwable>()
         val error = assertFailsWith<IllegalStateException> {
-            Rendering.close(true, { reported += it }) {
+            Rendering.close(true, { reported += it }, {}) {
                 step { ran += "stop" }
                 step { ran += "system"; throw destroy }
                 step { ran += "window" }
@@ -49,7 +49,7 @@ class RenderingCloseTest {
         val ran = mutableListOf<String>()
         val reported = mutableListOf<Throwable>()
         assertFailsWith<IllegalStateException> {
-            Rendering.close(true, { reported += it }) {
+            Rendering.close(true, { reported += it }, {}) {
                 step { throw stop }
                 step { ran += "unload" }
                 step { ran += "watchdog" }
@@ -62,20 +62,32 @@ class RenderingCloseTest {
     @Test
     fun `closing without a failure reports nothing`() {
         var ran = 0
-        Rendering.close(true, { throw AssertionError("reported", it) }) { repeat(3) { step { ran++ } } }
+        Rendering.close(true, { throw AssertionError("reported", it) }, {}) { repeat(3) { step { ran++ } } }
         assertEquals(3, ran)
     }
 
     @Test
     fun `a loop that never ran throws the failure without the shutdown report`() {
         val failure = IllegalStateException("load")
-        assertSame(failure, assertFailsWith<IllegalStateException> { Rendering.close(false, { throw AssertionError("reported", it) }) { step { throw failure } } })
+        assertSame(failure, assertFailsWith<IllegalStateException> { Rendering.close(false, { throw AssertionError("reported", it) }, {}) { step { throw failure } } })
     }
 
     @Test
     fun `with crash handling off the shutdown report leaves the failure to the caller`() {
         assertFalse(ClientCrashes.enabled)
         val failure = IllegalStateException("closing")
-        assertSame(failure, assertFailsWith<IllegalStateException> { Rendering.close(true, ClientCrashes::shutdown) { step { throw failure } } })
+        assertSame(failure, assertFailsWith<IllegalStateException> { Rendering.close(true, ClientCrashes::shutdown, {}) { step { throw failure } } })
+    }
+
+    @Test
+    fun `the shutdown watchdog is told after the shutdown report, also when a closing step failed`() {
+        for (ran in listOf(true, false)) {
+            val events = mutableListOf<String>()
+            assertFailsWith<IllegalStateException> { Rendering.close(ran, { events += "report" }, { events += "closed" }) { step { throw IllegalStateException("closing") } } }
+            assertEquals(if (ran) listOf("report", "closed") else listOf("closed"), events)
+        }
+        var closed = 0
+        Rendering.close(true, { throw AssertionError("reported", it) }, { closed++ }) {}
+        assertEquals(1, closed)
     }
 }

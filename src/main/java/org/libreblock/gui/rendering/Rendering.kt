@@ -156,7 +156,7 @@ class Rendering(
             }
             context.session?.error = exception
         } finally {
-            close(loop != null, ClientCrashes::shutdown) {
+            close(loop != null, ClientCrashes::shutdown, { ShutdownWatchdog.closed() }) {
                 val closingClient = client?.takeIf { context.state == RenderingStates.QUITTING || it.state == ClientStates.QUITTING }
                 step { tasks.stop() }
                 context.state = RenderingStates.STOPPED
@@ -184,7 +184,6 @@ class Rendering(
                 contexts.remove()
                 current = null
             }
-            ShutdownWatchdog.closed()
         }
     }
 
@@ -415,15 +414,17 @@ class Rendering(
 
         val currentContext: RenderContext? get() = contexts.get()
 
-        /** Runs every step of closing down after the render loop, also after one failed; the first failure goes to [shutdown] once the loop [ran], then is thrown. */
-        fun close(ran: Boolean, shutdown: (Throwable) -> Unit, steps: Cleanup.() -> Unit) {
+        /** Runs every step of closing down after the render loop, also after one failed; the first failure goes to [shutdown] once the loop [ran] and is printed otherwise, as [closed], which always runs last, may end the process before it is thrown. */
+        fun close(ran: Boolean, shutdown: (Throwable) -> Unit, closed: () -> Unit, steps: Cleanup.() -> Unit) {
             val cleanup = Cleanup()
             cleanup.steps()
             try {
                 cleanup.finish()
             } catch (error: Throwable) {
-                if (ran) shutdown(error)
+                if (ran) shutdown(error) else error.printStackTrace()
                 throw error
+            } finally {
+                closed()
             }
         }
 

@@ -104,7 +104,7 @@ class DebugModifierTest {
         assertEquals(hitboxes, 1)
     }
 
-    fun `a chord with Shift needs Shift and takes the key from the chord without it`() {
+    fun `a chord with Shift needs Shift and runs with the chord without it`() {
         val input = create()
         var plain = 0
         var shifted = 0
@@ -116,10 +116,10 @@ class DebugModifierTest {
         assertEquals(plain to shifted, 1 to 0)
         input.simulate(KeyCodes.KEY_RIGHT_SHIFT, KeyChangeTypes.PRESS)
         input.tap(KeyCodes.KEY_L)
-        assertEquals(plain to shifted, 1 to 1)
+        assertEquals(plain to shifted, 2 to 1)
         input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
         input.tap(KeyCodes.KEY_L)
-        assertEquals(plain to shifted, 1 to 1)
+        assertEquals(plain to shifted, 2 to 1)
     }
 
     fun `a split overlay key toggles on press and not on repeat`() {

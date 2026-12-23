@@ -28,6 +28,7 @@ import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.world.World
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.ChunkPosition
 
 class WorldIterator(
     private val iterator: AABBIterator,
@@ -36,8 +37,8 @@ class WorldIterator(
 ) : Iterator<BlockPair> {
     private var pair: BlockPair? = null
     private var next: BlockPair? = null
+    private var missing: ChunkPosition? = null
     private var revision = -1
-
 
     constructor(aabb: AABB, world: World, chunk: Chunk? = null) : this(aabb.positions(), world, chunk)
 
@@ -54,9 +55,14 @@ class WorldIterator(
             val chunkPosition = position.chunkPosition
 
             if (chunk == null) {
-                if (revision == world.chunks.revision) continue // previously found no chunk, can not find it now
-                this.revision = world.chunks.revision
-                chunk = world.chunks[chunkPosition] ?: continue
+                val revision = world.chunks.revision
+                if (this.revision == revision && missing == chunkPosition) continue // still not there
+                chunk = world.chunks[chunkPosition]
+                if (chunk == null) {
+                    this.missing = chunkPosition
+                    this.revision = revision
+                    continue
+                }
             } else if (chunk.position != chunkPosition) {
                 chunk = chunk.neighbours.traceChunk(chunkPosition - chunk.position) ?: continue
             }
@@ -103,14 +109,13 @@ class WorldIterator(
     }
 
 
-    fun hasCollisions(fluids: Boolean = true, predicate: CollisionPredicate? = null) = hasCollisions(null, null, fluids, predicate)
     fun hasCollisions(entity: Entity, fluids: Boolean = true, predicate: CollisionPredicate? = null) = EntityCollisionContext.of(entity)?.let { hasCollisions(it.aabb, it, fluids, predicate) }
     fun hasCollisions(entity: Entity, aabb: AABB, fluids: Boolean = true, predicate: CollisionPredicate? = null) = hasCollisions(aabb, EntityCollisionContext(entity, aabb = aabb), fluids, predicate)
 
-    fun hasCollisions(aabb: AABB?, context: CollisionContext?, fluids: Boolean = true, predicate: CollisionPredicate? = null): Boolean {
+    fun hasCollisions(aabb: AABB, context: CollisionContext?, fluids: Boolean = true, predicate: CollisionPredicate? = null): Boolean {
         for ((position, state) in this) {
             if (context is EntityCollisionContext && context.isMinecartBlocked(position)) continue
-            if (fluids && BlockStateFlags.FLUID in state.flags && (aabb == null || position in aabb)) {
+            if (fluids && BlockStateFlags.FLUID in state.flags && position in aabb) {
                 //   val height = state.block.fluid.getHeight(state)
                 //   if (position.y + height > aabb.min.y) {
                 return true
@@ -118,9 +123,6 @@ class WorldIterator(
             }
             if (predicate != null && !predicate.invoke(state)) continue
             val shape = getCollisionShape(position, state, context) ?: continue
-
-            if (aabb == null) return true
-
 
             if ((shape + position).intersects(aabb)) {
                 return true
