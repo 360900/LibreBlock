@@ -40,8 +40,8 @@ import kotlin.system.exitProcess
  * `--mute` prints nothing at all, `--silent` only leaves out the readiness; neither ever gets ready. `--ignore-stop` goes on after "stop".
  * `--initialize` marks level data written before the start as set up, before any `--crash`, and sets its difficulty to peaceful, like a server that changed the world.
  * `--stop-failure` logs a chunk save failure before exiting on stop, like a failed final save.
- * The management API keeps operators (from `ops.json`, written back after each change), forced game mode (`--forced` or `server.properties`)
- * and the default game mode; `--force=unsupported|reject|stall|malformed`, `--operators=stall|malformed`, `--default-level=N|error` and
+ * The management API keeps operators (from `ops.json`, written back after each change), forced game mode (from `server.properties`)
+ * and the default game mode; `--operators=stall|malformed`, `--default-level=N|error` and
  * `--game-mode=error` make those calls misbehave. `Native:` lines log the players the server itself puts in a game mode.
  * `--signals=PORT` reports every management request to a test, which can hold the methods `--gate=METHOD,...` lists ([RpcSignals]).
  * Gating [SAVING] holds the final save after the stop request has been acknowledged.
@@ -194,7 +194,7 @@ object FakeServer {
     private var defaultLevel = 4
     private var options = emptySet<String>()
 
-    /** `op`, `deop` and `external force <on>` (another management client) change the state as the server would; every line is logged. */
+    /** `op` and `deop` change the state as the server would; every line is logged. */
     private fun consoleLine(line: String) {
         val words = line.trim().split(' ')
         synchronized(lock) {
@@ -202,7 +202,6 @@ object FakeServer {
             when {
                 words.size == 2 && words[0] == "op" && id != null -> operators[id] = Op(words[1], defaultLevel, operators[id]?.bypass ?: false).also { saveOperators() }
                 words.size == 2 && words[0] == "deop" && id != null -> operators.remove(id).also { saveOperators() }
-                words.size == 3 && words[0] == "external" && words[1] == "force" -> forced = words[2].toBoolean()
             }
         }
     }
@@ -223,7 +222,7 @@ object FakeServer {
         val properties = properties()
         val port = properties["management-server-port"]!!.toInt()
         println("[00:00:01] [main/INFO]: Starting json RPC server on 127.0.0.1:$port")
-        forced = "--forced" in options || properties["force-gamemode"].equals("true", true)
+        forced = properties["force-gamemode"].equals("true", true)
         gameMode = properties["gamemode"] ?: "survival"
         option(options, "--default-level")?.toIntOrNull()?.let { defaultLevel = it }
         names[ResolvableProfile.offline("Player").toString()] = "Player"
@@ -239,7 +238,6 @@ object FakeServer {
         if ("--existing-operator" in options) operators[OPERATOR] = Op("Operator", option(options, "--operator-level")?.toInt() ?: 4, false)
         if ("--guest-access" in options) operators[GUEST] = Op("Guest", guestLevel, "--guest-bypass" in options)
         saveOperators()
-        val forceMode = option(options, "--force")
         val signals = option(options, "--signals")?.let { Signals(it.toInt()) }
         val gated = option(options, "--gate")?.split(',')?.toSet() ?: emptySet()
         val handle: (String, Long, String?, OutputStream) -> Unit = { method, id, params, output ->
@@ -252,21 +250,6 @@ object FakeServer {
                         answer("""{"started":$started,"version":{"name":"26.4","protocol":778}}""")
                     }
                     "minecraft:serversettings/difficulty/set" -> answer("\"hard\"")
-                    "minecraft:serversettings/force_game_mode" -> when (forceMode) {
-                        "stall" -> Unit
-                        "malformed" -> answer("\"yes\"")
-                        else -> answer(forced.toString())
-                    }
-                    "minecraft:serversettings/force_game_mode/set" -> when (forceMode) {
-                        "unsupported" -> error(-32601, "Method not found")
-                        "reject" -> answer(forced.toString())
-                        else -> {
-                            val wanted = node!!["force"].booleanValue()
-                            if (wanted && !forced) { forced = true; native() } else forced = wanted
-                            ServerFiles.properties(Path.of("."), mapOf("force-gamemode" to forced.toString()))
-                            answer(forced.toString())
-                        }
-                    }
                     "minecraft:serversettings/game_mode" -> answer("\"$gameMode\"")
                     "minecraft:serversettings/game_mode/set" -> if (option(options, "--game-mode") == "error") error(-32603, "Internal error") else {
                         gameMode = node!!["mode"].asText()

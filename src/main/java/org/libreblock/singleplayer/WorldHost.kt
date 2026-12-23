@@ -31,12 +31,12 @@ interface WorldHost {
     fun setDifficulty(difficulty: Difficulties)
     fun setAllowCommands(allow: Boolean)
 
-    /** True when the host confirmed [forced]. */
+    /** True when the host took [forced]. */
     fun setForcedGameMode(forced: Boolean): Boolean
     fun setDefaultGameMode(mode: Gamemodes)
     fun setPersonalGameMode(mode: Gamemodes)
     fun setCommandAccess(access: Boolean)
 
-    /** Reads [commandAccess] and [forcedGameMode] from the host anew, each read bounded; a value that cannot be read stays as it was. */
+    /** Reads the guest values from the host anew, each read bounded; a value that cannot be read stays as it was. */
     fun refresh() = Unit
 }

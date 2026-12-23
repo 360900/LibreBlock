@@ -86,6 +86,7 @@ data class ServerConfig(
         "sync-chunk-writes" to syncWrites.toString(),
         "use-native-transport" to nativeTransport.toString(),
         "broadcast-console-to-ops" to "false",
+        "force-gamemode" to "false",
     ).apply {
         gameMode?.let { put("gamemode", it) }
         difficulty?.let { put("difficulty", if (creation?.levelType == DEBUG.toString()) "normal" else it) }

@@ -84,6 +84,7 @@ import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertThrows
 import org.testng.Assert.assertTrue
+import org.testng.Assert.expectThrows
 import org.testng.annotations.AfterMethod
 import org.testng.annotations.BeforeMethod
 import org.testng.annotations.Test
@@ -460,6 +461,27 @@ class SingleplayerManagerTest {
         }
     }
 
+    fun `a restart for LAN that can not write its files releases the world`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Full disk"))
+        var full = false
+        val manager = manager(store, TestRuntime(launching = { if (full) throw IOException("No space left on device") }) { fake("--management") })
+        try {
+            manager.start(world, "Player")
+            full = true
+            val failure = expectThrows(SingleplayerException::class.java) { manager.rebind(LanHost.freePort()) }
+            assertEquals(failure.message, "No space left on device")
+            assertEquals(manager.state, SingleplayerState.FAILED)
+            WorldLock.acquire(store.directory(world)).close()
+
+            full = false
+            manager.start(world, "Player")
+        } finally {
+            manager.stop()
+        }
+        WorldLock.acquire(store.directory(world)).close()
+    }
+
     fun `leaving while paused releases the world, also at the next start`() {
         val store = store()
         val world = store.create(SingleplayerWorld(name = "Paused leave"))
@@ -553,40 +575,45 @@ class SingleplayerManagerTest {
 
     private val host = ResolvableProfile.offline("Player").toString()
 
-    fun `forced game mode starts from the saved property and follows what the server confirms`() {
-        for (forced in listOf(true, false)) {
-            val store = store(); val world = store.create(SingleplayerWorld(name = "Force$forced"))
+    fun `forced game mode starts on, is not saved and moves only players below level 2`() {
+        for (allow in listOf(true, false)) {
+            val store = store(); val world = store.create(SingleplayerWorld(name = "Force$allow", allowCommands = allow))
             Files.createDirectories(store.directory(world))
-            ServerFiles.properties(store.directory(world), mapOf("force-gamemode" to forced.toString()))
-            val runtime = TestRuntime { fake("--management", "--existing-operator") }; val manager = manager(store, runtime)
+            ServerFiles.properties(store.directory(world), mapOf("force-gamemode" to "true"))
+            val runtime = TestRuntime { fake("--management", "--existing-operator", "--operator-level=2") }; val manager = manager(store, runtime)
+            val saved = { ServerFiles.read(store.directory(world))["force-gamemode"] }
             try {
-                manager.start(world, "Player"); assertEquals(manager.forcedGameMode, forced)
-                val started = mark(runtime, "started")
-                assertTrue(runtime.server!!.logTail.none { it.contains("Management minecraft:serversettings/force_game_mode") || it.contains("Management minecraft:operators") })
-                assertTrue(manager.setForcedGameMode(!forced)); assertEquals(manager.forcedGameMode, !forced)
-                val set = mark(runtime, "set")
-                assertTrue(started().any { it.contains("Management minecraft:serversettings/force_game_mode/set") && it.contains(""""force":${!forced}""") })
-                assertEquals(started().any { it.contains("Native: gamemode survival Player") }, !forced)
-                manager.setDefaultGameMode(Gamemodes.ADVENTURE)
-                mark(runtime, "default")
-                assertTrue(set().any { it.contains("Management minecraft:serversettings/game_mode/set") })
-                assertEquals(set().any { it.contains("Native: gamemode adventure Guest") }, !forced)
-                assertTrue(started().none { it.contains("Console: gamemode") })
+                manager.start(world, "Player"); assertTrue(manager.forcedGameMode)
+                assertEquals(saved(), "false")
+                fun moved(name: String, action: () -> Unit): Set<String> {
+                    val lines = mark(runtime, name)
+                    action()
+                    mark(runtime, "$name done")
+                    return lines().filter { "gamemode adventure " in it }.map { it.substringAfterLast(' ') }.toSet()
+                }
+                val low = if (allow) setOf("Guest") else setOf("Guest", "Player")
+                assertEquals(moved("default") { manager.setDefaultGameMode(Gamemodes.ADVENTURE) }, low)
+                assertEquals(moved("off") { assertTrue(manager.setForcedGameMode(false)); manager.setDefaultGameMode(Gamemodes.ADVENTURE) }, emptySet<String>())
+                assertFalse(manager.forcedGameMode)
+                assertEquals(moved("on") { assertTrue(manager.setForcedGameMode(true)) }, low)
+                assertTrue(manager.setForcedGameMode(false))
+                assertTrue(runtime.server!!.logTail.none { it.contains("Native:") || it.contains("force_game_mode") })
+                manager.stop()
+                assertEquals(saved(), "false")
+                manager.start(world, "Player"); assertTrue(manager.forcedGameMode)
             } finally { manager.stop() }
-            assertEquals(ServerFiles.read(store.directory(world))["force-gamemode"], (!forced).toString())
             WorldLock.acquire(store.directory(world)).close()
         }
     }
 
-    fun `a force change the server does not take keeps the confirmed value`() {
-        for (mode in listOf("reject", "unsupported")) {
+    fun `a force change whose pass cannot run keeps the last value`() {
+        for (mode in listOf("stall", "malformed")) {
             val store = store(); val world = store.create(SingleplayerWorld(name = "Refused$mode"))
-            val runtime = TestRuntime { fake("--management", "--force=$mode") }; val manager = manager(store, runtime)
+            val runtime = TestRuntime { fake("--management", "--operators=$mode") }; val manager = manager(store, runtime)
             try {
-                manager.start(world, "Player"); assertFalse(manager.forcedGameMode)
+                manager.start(world, "Player")
+                assertTrue(manager.setForcedGameMode(false), mode)
                 assertFalse(manager.setForcedGameMode(true), mode)
-                assertFalse(manager.forcedGameMode, mode)
-                manager.refresh()
                 assertFalse(manager.forcedGameMode, mode)
             } finally { manager.stop() }
             WorldLock.acquire(store.directory(world)).close()
@@ -597,17 +624,15 @@ class SingleplayerManagerTest {
         for (mode in listOf("ok", "stall", "malformed")) {
             val store = store(); val world = store.create(SingleplayerWorld(name = "Refresh$mode"))
             saveOperators(store, world, Triple(FakeServer.GUEST, "Guest", 2))
-            val runtime = TestRuntime { fake("--management", "--force=$mode", "--operators=$mode") }; val manager = manager(store, runtime)
+            val runtime = TestRuntime { fake("--management", "--operators=$mode") }; val manager = manager(store, runtime)
             try {
-                manager.start(world, "Player"); assertFalse(manager.forcedGameMode); assertTrue(manager.commandAccess)
-                runtime.server!!.console("external force true")
+                manager.start(world, "Player"); assertTrue(manager.commandAccess)
                 runtime.server!!.console("deop Guest")
                 mark(runtime, "external")
-                assertFalse(manager.forcedGameMode); assertTrue(manager.commandAccess)
+                assertTrue(manager.commandAccess)
                 val before = System.nanoTime()
                 manager.refresh()
                 assertTrue(System.nanoTime() - before < 8.seconds.inWholeNanoseconds, mode)
-                assertEquals(manager.forcedGameMode, mode == "ok", mode)
                 assertEquals(manager.commandAccess, mode != "ok", mode)
             } finally { manager.stop() }
             WorldLock.acquire(store.directory(world)).close()
@@ -654,8 +679,6 @@ class SingleplayerManagerTest {
 
     fun `a guest joining a published world gets the default game mode while forced`() {
         val store = store(); val world = store.create(SingleplayerWorld(name = "Join"))
-        Files.createDirectories(store.directory(world))
-        ServerFiles.properties(store.directory(world), mapOf("force-gamemode" to "true"))
         val runtime = TestRuntime { fake("--management", "--join-on-save") }; val manager = manager(store, runtime)
         try {
             manager.start(world, "Player"); assertTrue(manager.forcedGameMode); manager::published.forceSet(true)
@@ -722,7 +745,7 @@ class SingleplayerManagerTest {
 
     fun `a guest already at the wanted level keeps its operator entry on join`() {
         val store = store(); val world = store.create(SingleplayerWorld(name = "Kept", allowCommands = true))
-        val runtime = TestRuntime { fake("--management", "--guest-access", "--join-on-save", "--forced") }; val manager = manager(store, runtime)
+        val runtime = TestRuntime { fake("--management", "--guest-access", "--join-on-save") }; val manager = manager(store, runtime)
         try {
             manager.start(world, "Player"); manager::published.forceSet(true)
             val chosen = mark(runtime, "chosen")
@@ -807,8 +830,6 @@ class SingleplayerManagerTest {
 
     fun `permission changes run the enforcement pass by the confirmed levels`() {
         val store = store(); val world = store.create(SingleplayerWorld(name = "Enforce", allowCommands = false))
-        Files.createDirectories(store.directory(world))
-        ServerFiles.properties(store.directory(world), mapOf("force-gamemode" to "true"))
         val runtime = TestRuntime { fake("--management", "--guest-access", "--guest-level=1") }; val manager = manager(store, runtime)
         try {
             manager.start(world, "Player"); assertTrue(manager.forcedGameMode)
@@ -830,11 +851,10 @@ class SingleplayerManagerTest {
     fun `a forced join after defaultgamemode uses the mode handed over, and nothing changes with force off`() {
         for (forced in listOf(true, false)) {
             val store = store(); val world = store.create(SingleplayerWorld(name = "Fallback$forced"))
-            Files.createDirectories(store.directory(world))
-            ServerFiles.properties(store.directory(world), mapOf("force-gamemode" to forced.toString()))
             val runtime = TestRuntime { fake("--management", "--game-mode=error", "--join-on-save") }; val manager = manager(store, runtime)
             try {
                 manager.start(world, "Player"); manager::published.forceSet(true)
+                assertTrue(manager.setForcedGameMode(forced))
                 val handed = mark(runtime, "handed")
                 manager.setDefaultGameMode(Gamemodes.ADVENTURE)
                 assertEquals(manager.defaultGameMode, Gamemodes.SURVIVAL)
@@ -856,14 +876,14 @@ class SingleplayerManagerTest {
 
     fun `an implicit force change the server cannot take leaves the console edits after it`() {
         val store = store(); val world = store.create(SingleplayerWorld(name = "Implicit"))
-        val runtime = TestRuntime { fake("--management", "--force=unsupported", "--game-mode=error") }; val manager = manager(store, runtime)
+        val runtime = TestRuntime { fake("--management", "--operators=malformed", "--game-mode=error") }; val manager = manager(store, runtime)
         try {
-            manager.start(world, "Player")
+            manager.start(world, "Player"); assertTrue(manager.setForcedGameMode(false))
             val applied = mark(runtime, "apply")
             val rejected = CopyOnWriteArrayList<Boolean>()
             HostedWorld.apply(manager, HostOptionsSpec.Changes(forcedGameMode = true, defaultGameMode = Gamemodes.CREATIVE), {}, { rejected += it }) {}
             assertTrue(await { applied().any { it.contains("Console: defaultgamemode creative") } })
-            assertTrue(applied().any { it.contains("Management minecraft:serversettings/force_game_mode/set") })
+            assertTrue(applied().any { it.contains("Management minecraft:operators") })
             assertTrue(rejected.isEmpty())
             assertFalse(manager.forcedGameMode)
         } finally { manager.stop() }
@@ -884,17 +904,17 @@ class SingleplayerManagerTest {
         WorldLock.acquire(store.directory(world)).close()
     }
 
-    fun `publishing keeps guest command access over the restart and the server's forced game mode`() {
+    fun `publishing keeps guest command access and forced game mode over the restart`() {
         val store = store(); val world = store.create(SingleplayerWorld(name = "Publish", allowCommands = true))
         val runtime = TestRuntime { fake("--management") }; val manager = manager(store, runtime)
         try {
             manager.start(world, "Player"); assertFalse(manager.commandAccess)
             manager.setCommandAccess(true)
-            ServerFiles.properties(store.directory(world), mapOf("force-gamemode" to "true"))
+            assertTrue(manager.setForcedGameMode(false))
             assertTrue(manager.rebind(LanHost.freePort()).published)
-            assertEquals("true", ServerFiles.read(store.directory(world))["force-gamemode"])
+            assertEquals("false", ServerFiles.read(store.directory(world))["force-gamemode"])
             assertTrue(manager.commandAccess)
-            manager.refresh(); assertTrue(manager.forcedGameMode)
+            manager.refresh(); assertFalse(manager.forcedGameMode)
             manager.setAllowCommands(true)
             assertEquals(operators(store, world)[FakeServer.GUEST], 2 to false)
         } finally { manager.stop() }
@@ -1548,7 +1568,7 @@ class SingleplayerManagerTest {
         val manager = manager(store, runtime)
         try {
             manager.start(world, "Player")
-            assertFalse(manager.forcedGameMode)
+            assertTrue(manager.setForcedGameMode(false))
             assertFalse(manager.setForcedGameMode(true))
             assertFalse(manager.forcedGameMode)
             manager.difficulty("easy")

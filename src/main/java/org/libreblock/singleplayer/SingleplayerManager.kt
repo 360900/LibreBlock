@@ -182,9 +182,9 @@ class SingleplayerManager(
     @Volatile
     private var accessChosen = false
 
-    /** Forced game mode as `server.properties` held it at start, or as the host last confirmed it. */
+    /** Forced game mode: on at every start, not saved, kept over publishing restarts. The server's own setting also moves operators, so it stays off. */
     @Volatile
-    override var forcedGameMode = false
+    override var forcedGameMode = true
         private set
 
     /** The default game mode handed over with `/defaultgamemode`, which leaves `serversettings/game_mode` stale until the next start. */
@@ -238,7 +238,7 @@ class SingleplayerManager(
         this.publishedPort = null
         this.commandAccess = false
         this.accessChosen = false
-        this.forcedGameMode = false
+        this.forcedGameMode = true
         this.staleDefault = null
         this.overridden.clear()
         this.guestsRemoved = null
@@ -272,7 +272,7 @@ class SingleplayerManager(
             throw error
         }
 
-        try {
+        return releasing {
             checkStop()
             val stale = StaleProcesses.detect(directory)
             if (stale.isNotEmpty()) {
@@ -294,7 +294,14 @@ class SingleplayerManager(
             this.installed = installed
 
             readSaved(directory)
-            return launch(installed)
+            launch(installed)
+        }
+    }
+
+    /** Runs [launch]; whatever ends it early releases the world. */
+    private inline fun <T> releasing(launch: () -> T): T {
+        try {
+            return launch()
         } catch (failure: SingleplayerCancelledException) {
             endStart()
             throw failure
@@ -520,27 +527,27 @@ class SingleplayerManager(
         enforce()
     }
 
-    /**
-     * `serversettings/force_game_mode/set`; turned on, the server puts every online player, operators included, in the default game mode.
-     * True when the host confirms [forced]; the value it answers is kept, a failure keeps the last known one.
-     */
+    /** Sets it, then runs the enforcement pass; false, with the last value kept, when the pass cannot run. */
+    @Synchronized
     override fun setForcedGameMode(forced: Boolean): Boolean {
-        val confirmed = api(Setting.FORCE_GAME_MODE.setter) { it.set(Setting.FORCE_GAME_MODE, forced) }?.takeIf { it.isBoolean }?.booleanValue()
-        if (confirmed != null) forcedGameMode = confirmed
-        if (confirmed != forced) Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Singleplayer: the server did not take forced game mode $forced" }
-        return confirmed == forced
+        val last = forcedGameMode
+        forcedGameMode = forced
+        if (enforce()) return true
+        forcedGameMode = last
+        Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Singleplayer: could not enforce the default game mode" }
+        return false
     }
 
-    /** `serversettings/game_mode/set`, or `/defaultgamemode` on the console followed by the enforcement pass. */
+    /** `serversettings/game_mode/set`, or `/defaultgamemode` on the console, then the enforcement pass. */
     override fun setDefaultGameMode(mode: Gamemodes) {
         val name = mode.name.lowercase()
         world?.gameMode = name.replaceFirstChar { it.uppercase() }
         if (api(Setting.GAME_MODE.setter) { it.set(Setting.GAME_MODE, name) } != null) {
             staleDefault = null
-            return
+        } else {
+            staleDefault = mode
+            console("defaultgamemode $name")
         }
-        staleDefault = mode
-        console("defaultgamemode $name")
         enforce()
     }
 
@@ -555,15 +562,13 @@ class SingleplayerManager(
         enforce()
     }
 
-    /** Reads forced game mode and, unless handed over, guest command access anew; a failed or malformed answer keeps the last known value. */
+    /** Reads guest command access anew unless it was handed over; a failed or malformed answer keeps the last known value. */
     override fun refresh() {
-        read(Setting.FORCE_GAME_MODE.getter) { it.takeIf { node -> node.isBoolean }?.booleanValue() }?.let { forcedGameMode = it }
         if (!accessChosen) liveAccess()?.let { commandAccess = it }
     }
 
-    /** The saved values a start begins with: `force-gamemode` in `server.properties`, and guest command access from `ops.json`. */
+    /** Guest command access as a start begins with it, from `ops.json`. */
     private fun readSaved(directory: Path) {
-        forcedGameMode = ignoreAll { ServerFiles.read(directory)["force-gamemode"].equals("true", ignoreCase = true) } == true
         val operators = ignoreAll { OperatorFile.read(Files.readString(directory.resolve(ServerFiles.OPERATORS))) } ?: emptyList()
         commandAccess = operators.any { it.uuid != hostId && it.level >= GAME_MASTER }
     }
@@ -630,17 +635,18 @@ class SingleplayerManager(
         overridden.clear()
     }
 
-    /** With forced game mode on, every online player ([only] when given) whose confirmed level is below 2 is put in the default game mode. */
+    /** With forced game mode on, every online player ([only] when given) whose confirmed level is below 2 is put in the default game mode; false when the levels or players cannot be read. */
     @Synchronized
-    private fun enforce(only: UUID? = null) {
-        if (!forcedGameMode) return
-        val levels = operators()?.let(::levels) ?: return
+    private fun enforce(only: UUID? = null): Boolean {
+        if (!forcedGameMode) return true
+        val levels = operators()?.let(::levels) ?: return false
         val mode = (staleDefault ?: defaultGameMode).name.lowercase()
-        for (online in online() ?: return) {
+        for (online in online() ?: return false) {
             val id = online.id ?: continue
             if (only != null && id != only) continue
             if ((levels[id] ?: 0) < GAME_MASTER) online.name?.let { console("gamemode $mode $it") }
         }
+        return true
     }
 
     /** A joining guest gets its command access level, and the default game mode while forced, published and not hardcore. */
@@ -727,12 +733,7 @@ class SingleplayerManager(
                 ignoreAll { store.save(it) }
             }
         }
-        return try {
-            restart(port, installed)
-        } catch (failure: SingleplayerCancelledException) {
-            endStart()
-            throw failure
-        }
+        return releasing { restart(port, installed) }
     }
 
     private fun restart(port: Int?, installed: InstalledRuntime): Rebind {

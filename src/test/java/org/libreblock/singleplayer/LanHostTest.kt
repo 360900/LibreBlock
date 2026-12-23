@@ -15,7 +15,6 @@ package org.libreblock.singleplayer
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.libreblock.client.server.LANServerListener
@@ -110,7 +109,7 @@ class LanHostTest {
         assertEquals("127.0.0.1", local["server-ip"])
         assertEquals("false", local["online-mode"])
         assertEquals("8", local["max-players"])
-        assertNull(local["force-gamemode"])
+        assertEquals("false", local["force-gamemode"])
         assertEquals("100", local["entity-broadcast-range-percentage"])
         assertEquals("false", local["sync-chunk-writes"])
         assertEquals("true", local["use-native-transport"])
