@@ -46,6 +46,7 @@ class TitleElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEle
     }
 
     override fun tick() {
+        if (state.timer > 0) cacheUpToDate = false // also for the tick that clears the texts
         state.tick()
     }
 

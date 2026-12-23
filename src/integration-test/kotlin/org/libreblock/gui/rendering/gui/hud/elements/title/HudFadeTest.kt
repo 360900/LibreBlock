@@ -34,6 +34,8 @@ import org.libreblock.protocol.network.session.play.SessionTestUtil.createSessio
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.util.MonotonicClock
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import kotlin.math.roundToInt
 
@@ -106,6 +108,28 @@ class HudFadeTest {
 
         atPartial(0.0f) { assertEquals(tint(title).first, 127) }
         atPartial(0.5f) { assertEquals(tint(title).first, 121) }
+    }
+
+    fun `the tick that ends the title removes it from the screen`() {
+        val session = createSession()
+        val renderer = GuiRenderTestUtil.create(session, Vec2f(960.0f, 540.0f))
+        renderer.context.font = GuiRenderTestUtil.font()
+        val title = TitleElement(renderer)
+        title.postInit()
+        renderer.context.events.fire(TitleSetEvent(session, TextComponent("ab")))
+        repeat(99) { title.tick() }
+        title.drawAsync()
+        title.cacheUpToDate = true
+
+        title.tick()
+        title.drawAsync()
+        assertFalse(title.cacheUpToDate)
+        assertEquals(RecordingGuiConsumer().also { title.forceRender(Vec2f.EMPTY, it, null) }.chars.size, 0)
+
+        title.cacheUpToDate = true
+        title.tick()
+        title.drawAsync()
+        assertTrue(title.cacheUpToDate)
     }
 
     fun `title and subtitle stay centred on one line beyond the screen width`() {
