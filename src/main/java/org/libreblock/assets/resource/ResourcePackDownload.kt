@@ -34,6 +34,7 @@ class ResourcePackDownload(
     private val size: Long,
     private val hash: String,
     private val type: String = FileAssetsTypes.RESOURCE_PACK,
+    private val name: String = "asset",
     private val log: (LogLevels, String) -> Unit = { level, message -> Log.log(LogMessageType.ASSETS, level, message) },
 ) {
     private val failures: MutableSet<String> = mutableSetOf()
@@ -59,7 +60,7 @@ class ResourcePackDownload(
         } catch (error: Exception) {
             if (error is CancellationException || error is InterruptedException || error is ClosedByInterruptException) throw error
             if (error is InterruptedIOException && error !is SocketTimeoutException) throw error
-            warn("Failed to download asset: $error")
+            warn("Failed to download $name, the game runs without it and tries again at the next start or join: $error")
             null
         }
     }
@@ -74,11 +75,11 @@ class ResourcePackDownload(
             val attributes = Files.readAttributes(file, BasicFileAttributes::class.java)
             if (!attributes.isRegularFile) throw IOException("Not a regular file: $file")
             if (attributes.size() != size) {
-                warn("Asset size mismatch (expected=$size)")
+                warn("Size mismatch of $name (expected=$size)")
                 return false
             }
             if (!FileAssetsUtil.matchesHash(file, hash, compress = false)) {
-                warn("Asset hash mismatch (expected=$hash)")
+                warn("Hash mismatch of $name (expected=$hash)")
                 return false
             }
             return true

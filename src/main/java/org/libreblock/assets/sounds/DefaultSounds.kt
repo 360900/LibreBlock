@@ -33,7 +33,7 @@ object DefaultSounds {
     private const val SIZE = 48_904_131L
     private const val SHA256 = "8b7ffb0c5c0c2852144272970a8a9aa8c85a00bfd7923ff03383dbb11e9999de"
 
-    private val download = ResourcePackDownload(SIZE, SHA256, FileAssetsTypes.SOUNDS)
+    private val download = ResourcePackDownload(SIZE, SHA256, FileAssetsTypes.SOUNDS, "the default sounds")
 
     fun pack(): AssetsManager? {
         return try {

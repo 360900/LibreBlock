@@ -25,7 +25,7 @@ object DefaultResourcePack {
     internal const val SIZE = 13_545_781L
     internal const val SHA512 = "9a05e6cf74e40b3c6eefb69e3c5fd698b70ec48b7c99df9990655b231f93a4d7fdc975110bf075f114d123a057f527e9b4e969e12de3401447691bb9d39ff394"
 
-    private val download = ResourcePackDownload(SIZE, SHA512)
+    private val download = ResourcePackDownload(SIZE, SHA512, name = "the default resource pack")
 
     fun path(): Path? {
         if (System.getenv("LIBREBLOCK_DEFAULT_PACK") == "off") return null

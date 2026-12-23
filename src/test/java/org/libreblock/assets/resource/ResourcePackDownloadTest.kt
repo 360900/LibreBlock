@@ -86,6 +86,19 @@ class ResourcePackDownloadTest {
     }
 
     @Test
+    fun `a failed download names the pack and says what happens next`() {
+        val messages: MutableList<Pair<LogLevels, String>> = mutableListOf()
+        val download = ResourcePackDownload(packA.size.toLong(), sha512(packA), name = "the default resource pack", log = { level, message -> messages += level to message })
+
+        assertNull(download.path { throw IOException("offline") })
+
+        val (level, message) = messages.single()
+        assertEquals(LogLevels.WARN, level)
+        for (part in listOf("the default resource pack", "offline", "without it", "again")) assertTrue(part in message, message)
+        assertNotNull(download.path { packA.inputStream() })
+    }
+
+    @Test
     fun `reuses a verified file`() {
         val data = "cached resource pack".toByteArray()
         val download = ResourcePackDownload(data.size.toLong(), sha512(data))
@@ -350,8 +363,9 @@ class ResourcePackDownloadTest {
         assertNull(download.path { downloads++; throw IllegalStateException("offline") })
 
         assertEquals(4, downloads)
-        val notFound = "Failed to download asset: java.io.FileNotFoundException: https://example.invalid/pack.zip"
-        assertEquals(listOf(LogLevels.WARN to notFound, LogLevels.VERBOSE to notFound, LogLevels.VERBOSE to notFound, LogLevels.WARN to "Failed to download asset: java.lang.IllegalStateException: offline"), logged)
+        val failed = "Failed to download asset, the game runs without it and tries again at the next start or join:"
+        val notFound = "$failed java.io.FileNotFoundException: https://example.invalid/pack.zip"
+        assertEquals(listOf(LogLevels.WARN to notFound, LogLevels.VERBOSE to notFound, LogLevels.VERBOSE to notFound, LogLevels.WARN to "$failed java.lang.IllegalStateException: offline"), logged)
         assertNotNull(download.path { ByteArrayInputStream(data) })
     }
 }

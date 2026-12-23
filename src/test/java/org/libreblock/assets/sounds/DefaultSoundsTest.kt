@@ -15,7 +15,9 @@ package org.libreblock.assets.sounds
 
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
+import org.libreblock.assets.IntegratedAssets
 import org.libreblock.assets.pack.TestPacks
 import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.data.builtin.SoundSubtitles
@@ -63,5 +65,13 @@ class DefaultSoundsTest {
         val resolved = manager[minecraft("custom.x")]!!.sounds.map { it.path }
         assertEquals(listOf(minecraft("sounds/a/b.ogg"), ResourceLocation("libreblock", "sounds/c.ogg")), resolved)
         assertEquals(listOf("first", "second"), resolved.map { pack[it].readBytes().decodeToString() })
+    }
+
+    companion object {
+        @JvmStatic
+        @BeforeAll
+        fun assets() {
+            if (!IntegratedAssets.DEFAULT.loaded) IntegratedAssets.DEFAULT.load()
+        }
     }
 }
