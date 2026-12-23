@@ -248,6 +248,9 @@ class DynamicTextureArrayTest {
         val texture = array.pushStandalone("x", loader { TextureLoaderResult(buffer(16, RED)) }, async = false)
         assertEquals(texture.data!!.collect().size, 1)
         assertEquals(array.layers[0]!!.size, 1)
+        assertEquals(texture.shaderId, ShaderTextureIds.of(array.index, 0, ShaderTextureIds.SINGLE_LEVEL)) // the other levels are never written
+        array.reload()
+        assertEquals(texture.shaderId, ShaderTextureIds.of(array.index, 0, ShaderTextureIds.SINGLE_LEVEL))
         assertEquals(texture.state, DynamicTextureState.LOADED)
     }
 
@@ -271,8 +274,8 @@ class DynamicTextureArrayTest {
 
         assertEquals((0 until 4).map { array.layers[0]!![0].getRGBA(it, 3).rgb }, listOf(RED, BLUE, RED, BLUE))
         assertEquals((0 until 4).map { array.layers[1]!![0].getRGBA(it, 3).rgb }, listOf(RED, BLUE, BLUE, BLUE))
-        assertEquals(repeat.shaderId, ShaderTextureIds.of(array.index, 0))
-        assertEquals(clamp.shaderId, ShaderTextureIds.of(array.index, 1) or ShaderTextureIds.LINEAR or ShaderTextureIds.CLAMP)
+        assertEquals(repeat.shaderId, ShaderTextureIds.of(array.index, 0, ShaderTextureIds.SINGLE_LEVEL))
+        assertEquals(clamp.shaderId, ShaderTextureIds.of(array.index, 1, ShaderTextureIds.SINGLE_LEVEL) or ShaderTextureIds.LINEAR or ShaderTextureIds.CLAMP)
         clamp.state = DynamicTextureState.LOADING
         expectThrows(IllegalStateException::class.java) { clamp.shaderId }
     }
@@ -289,7 +292,7 @@ class DynamicTextureArrayTest {
         assertEquals(texture.state, DynamicTextureState.LOADED)
         assertEquals(texture.data!!.buffer.getRGBA(8, 0).rgb, 0xF800F8)
         assertEquals(texture.sampler, TextureSampler.STANDALONE)
-        assertEquals(texture.shaderId, ShaderTextureIds.of(array.index, 0))
+        assertEquals(texture.shaderId, ShaderTextureIds.of(array.index, 0, ShaderTextureIds.SINGLE_LEVEL))
     }
 
     fun `growing the array does not read standalone files again`() {

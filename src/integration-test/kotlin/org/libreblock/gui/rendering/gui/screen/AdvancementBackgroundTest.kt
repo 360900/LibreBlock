@@ -175,7 +175,7 @@ class AdvancementBackgroundTest {
         Files.delete(b.resolve(FILE))
         live.reload(b)
         assertEquals(live.rgb(8, 0), MAGENTA)
-        assertEquals(live.texture().shaderId and ShaderTextureIds.HANDLE_MASK, 0)
+        assertEquals(live.texture().shaderId and ShaderTextureIds.HANDLE_MASK, ShaderTextureIds.SINGLE_LEVEL)
 
         image(b) { _, _ -> BLUE }
         repeat(20) {
@@ -194,7 +194,7 @@ class AdvancementBackgroundTest {
         assertEquals(live.rgb(0, 0), BLACK)
         assertEquals(live.rgb(8, 0), MAGENTA)
         assertEquals(live.texture().data!!.collect().size, 1)
-        assertEquals(live.draw().map { it.id and ShaderTextureIds.HANDLE_MASK }.toSet(), setOf(0))
+        assertEquals(live.draw().map { it.id and ShaderTextureIds.HANDLE_MASK }.toSet(), setOf(ShaderTextureIds.SINGLE_LEVEL))
     }
 
     fun `metadata sets the sampler without changing the tiles`() = temp { root ->
@@ -215,7 +215,7 @@ class AdvancementBackgroundTest {
         live.rgb()
         val blur = live.draw()
 
-        assertEquals(listOf(repeat, clamp, blur).map { tiles -> tiles.map { it.id and ShaderTextureIds.HANDLE_MASK }.toSet() }, listOf(setOf(ShaderTextureIds.WRAP), setOf(ShaderTextureIds.LINEAR or ShaderTextureIds.CLAMP), setOf(ShaderTextureIds.LINEAR or ShaderTextureIds.WRAP)))
+        assertEquals(listOf(repeat, clamp, blur).map { tiles -> tiles.map { it.id and ShaderTextureIds.HANDLE_MASK }.toSet() }, listOf(ShaderTextureIds.WRAP, ShaderTextureIds.LINEAR or ShaderTextureIds.CLAMP, ShaderTextureIds.LINEAR or ShaderTextureIds.WRAP).map { setOf(it or ShaderTextureIds.SINGLE_LEVEL) })
         assertEquals(listOf(repeat, clamp, blur).map { tiles -> tiles.map { ShaderTextureIds.layer(it.id) }.toSet() }, List(3) { setOf(0) })
     }
 

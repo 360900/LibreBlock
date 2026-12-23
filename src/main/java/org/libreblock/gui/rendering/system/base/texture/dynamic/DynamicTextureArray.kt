@@ -115,7 +115,7 @@ abstract class DynamicTextureArray(
             }
             val buffer = result?.buffer ?: MissingTexture.createImage()
             sampler = result?.let { TextureSampler.of(it.texture) } ?: TextureSampler.STANDALONE
-            samplerFlags = sampler.flags(buffer.size.x, buffer.size.y, resolution)
+            samplerFlags = sampler.flags(buffer.size.x, buffer.size.y, resolution) or ShaderTextureIds.SINGLE_LEVEL
             data = MipmapTextureData(buffer, 0)
             visible = visible(buffer)
             transparency = buffer.getTransparency()
