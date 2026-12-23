@@ -72,8 +72,7 @@ class DisconnectedScreen(
 
     companion object {
         fun open(guiRenderer: GUIRenderer, title: ChatComponent, reason: ChatComponent, label: Any, retry: (() -> Unit)? = null, reportLink: URI? = null, reports: Path? = null, signIn: (() -> Unit)? = null, back: () -> Unit) {
-            guiRenderer.gui.clear()
-            guiRenderer.gui.push(DisconnectedScreen(guiRenderer, title, reason, label, retry, reportLink, reports, signIn, back))
+            guiRenderer.gui.open(DisconnectedScreen(guiRenderer, title, reason, label, retry, reportLink, reports, signIn, back))
         }
     }
 }

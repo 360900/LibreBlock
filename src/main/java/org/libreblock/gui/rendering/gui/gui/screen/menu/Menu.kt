@@ -315,6 +315,14 @@ abstract class Menu(
         focused = null
     }
 
+    /** The element focused in every input mode when the screen opens or is rebuilt after a resize; null focuses the first stop, in keyboard mode only. */
+    protected open val initialFocus: Element? get() = null
+
+    private fun applyInitialFocus() {
+        initialFocus?.let { return focus(it) }
+        if (guiRenderer.widgetInput.inputType.isKeyboard) navigate(FocusNavigationEvent.Tab(true))
+    }
+
     /** Keep class of spec ui/gaps A2: a return keeps the widgets' state and focus and applies no initial focus. */
     protected open val keepsState: Boolean get() = false
     private var opened = false
@@ -327,7 +335,7 @@ abstract class Menu(
         }
         opened = true
         reset()
-        if (guiRenderer.widgetInput.inputType.isKeyboard) navigate(FocusNavigationEvent.Tab(true))
+        applyInitialFocus()
     }
 
     /** Another screen opened over this one: only a widget capturing text input loses focus. */
@@ -345,7 +353,7 @@ abstract class Menu(
             return
         }
         reset()
-        if (guiRenderer.widgetInput.inputType.isKeyboard) navigate(FocusNavigationEvent.Tab(true))
+        applyInitialFocus()
     }
 
     override fun onClose() {

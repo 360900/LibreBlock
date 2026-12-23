@@ -16,6 +16,8 @@ package org.libreblock.client.server
 import org.libreblock.LibreBlockSIT
 import org.libreblock.config.profile.profiles.other.OtherProfile
 import org.libreblock.config.profile.profiles.other.OtherProfileManager
+import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.modding.event.events.session.status.StatusSessionCreateEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.modding.event.master.GlobalEventMaster
@@ -160,6 +162,7 @@ class ServerPingTest {
         ServerPinger().ping(data)
         await { data.state == ServerPingState.UNREACHABLE }
         assertEquals(ServerPinger.cannotConnect().message, data.motd.message)
+        assertEquals((data.motd as TextComponent).color, RGBAColor(255, 0, 0))
     }
 
     fun `pinger falls back to the legacy ping`() {

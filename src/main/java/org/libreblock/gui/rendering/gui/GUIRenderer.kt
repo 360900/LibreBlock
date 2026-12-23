@@ -104,6 +104,8 @@ class GUIRenderer(
 
     var currentMousePosition: Vec2f by observed(Vec2f.EMPTY)
         private set
+    /** The pointer in window pixels; it stays there when the GUI size changes. */
+    private var pointer = Vec2f.EMPTY
     val widgetInput = WidgetInputTracker()
     private var cursorState: CursorState? = null
     private val cursor: CursorState get() = cursorState ?: CursorState().also { cursorState = it }
@@ -236,6 +238,7 @@ class GUIRenderer(
         scaledSize = Vec2f(size.width, size.height)
         halfSize = windowSize / (2.0f * size.scale)
         resolutionUpdate = true
+        currentMousePosition = pointer.scale()
 
         gui.onScreenChange()
         hud?.onScreenChange()
@@ -256,6 +259,7 @@ class GUIRenderer(
     }
 
     override fun onMouseMove(position: Vec2f): Boolean {
+        pointer = position
         if (overlay != null) return true
         val scaledPosition = position.scale()
         currentMousePosition = scaledPosition

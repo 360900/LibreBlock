@@ -20,6 +20,7 @@ import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.protocol.address.AddressBuilder
 import org.libreblock.protocol.address.ServerAddress
@@ -226,7 +227,7 @@ class ServerPinger {
         /** LibreBlock's own name for a new server entry, the game's names its brand. */
         fun defaultName(): String = IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("selectServer.defaultName")).message
 
-        fun cannotConnect(): ChatComponent = TextComponent(translate("multiplayer.status.cannot_connect").message).color(ChatColors.RED)
+        fun cannotConnect(): ChatComponent = TextComponent(translate("multiplayer.status.cannot_connect").message).color(CANNOT_CONNECT)
 
         fun playerCount(online: Int, max: Int): ChatComponent {
             return ScreenText.current("multiplayer.status.player_count", TextComponent(online).color(ChatColors.GRAY), TextComponent(max).color(ChatColors.GRAY), parent = TextComponent("").color(ChatColors.DARK_GRAY))
@@ -282,6 +283,7 @@ class ServerPinger {
             server.playerCount = Pair(status.online, status.max)
         }
 
+        private val CANNOT_CONNECT = RGBAColor(255, 0, 0)
         const val ANONYMOUS_ID = "00000000-0000-0000-0000-000000000000"
         const val ANONYMOUS_NAME = "Anonymous Player"
     }

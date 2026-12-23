@@ -105,10 +105,7 @@ class WorldFlows private constructor(
     }
 
     fun toTitle() {
-        gui.context.rendering.client?.backToTitle() ?: run {
-            gui.gui.clear()
-            gui.gui.push(TitleScreen)
-        }
+        gui.context.rendering.client?.backToTitle() ?: gui.gui.open(TitleScreen)
     }
 
     private fun toast(key: String, folder: String) = gui.systemToast(tr(key), TextComponent(folder))

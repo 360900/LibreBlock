@@ -302,8 +302,7 @@ class AccessibilityOnboardingScreen(guiRenderer: GUIRenderer, private val next: 
         /** Opens the screen when the onboarding option is on; [next] opens the following start-up screen. */
         fun openOrNext(guiRenderer: GUIRenderer, next: () -> Unit) {
             if (!GameOptionsManager.options.onboardAccessibility.value) return next()
-            guiRenderer.gui.clear()
-            guiRenderer.gui.push(AccessibilityOnboardingScreen(guiRenderer, next))
+            guiRenderer.gui.open(AccessibilityOnboardingScreen(guiRenderer, next))
         }
     }
 }

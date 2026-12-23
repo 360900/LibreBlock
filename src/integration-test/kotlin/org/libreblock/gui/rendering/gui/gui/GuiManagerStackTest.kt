@@ -61,6 +61,9 @@ import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.protocol.network.session.play.util.SessionUtil
 import org.libreblock.protocol.packets.c2s.play.entity.player.ChangeGameModeC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.ClientActionC2SP
+import org.libreblock.protocol.packets.s2c.play.combat.KillCombatEventS2CP
+import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.singleplayer.SingleplayerManager
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.test.ITUtil.allocate
@@ -219,6 +222,32 @@ class GuiManagerStackTest {
             val death = (gui.elementOrder.single() as LayoutedGUIElement<*>).layout
             assertTrue(death is RespawnMenu)
             assertNull((death as RespawnMenu).cause)
+        } finally {
+            client.stop()
+        }
+    }
+
+    @Test(timeOut = 30_000)
+    fun `dying before the gui listens keeps the cause for the first death screen only`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val session = createPlaySession()
+            session.player.healthCondition = HealthCondition(hp = 0.0f)
+            val buffer = PlayOutByteBuffer(session)
+            buffer.writeVarInt(session.player.id)
+            val cause = "Steve was slain".encodeToByteArray()
+            buffer.writeByte(0x08); buffer.writeShort(cause.size); buffer.writeBareByteArray(cause)
+            KillCombatEventS2CP(PlayInByteBuffer(buffer.toArray(), session)).handle(session)
+            client.enterPlay(session)
+            val gui = client.context.renderer[GUIRenderer]!!.gui
+            fun death() = (gui.elementOrder.single() as LayoutedGUIElement<*>).layout as RespawnMenu
+
+            assertEquals(death().cause?.message, "Steve was slain")
+            runOnRenderThread(client.context) { gui.clear(); gui.openNoScreen() }
+            assertNull(death().cause)
         } finally {
             client.stop()
         }

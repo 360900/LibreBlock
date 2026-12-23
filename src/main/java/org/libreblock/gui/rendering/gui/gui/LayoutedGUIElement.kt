@@ -69,13 +69,18 @@ open class LayoutedGUIElement<T : LayoutedElement>(
         return element.onMouseMove(offset, position)
     }
 
+    /** The content moved under a still pointer; a held button places it on its release. */
+    fun placeMouse() {
+        if (!held && state == ElementStates.OPENED) onMouseMove(guiRenderer.currentMousePosition)
+    }
+
     override fun onKey(code: KeyCodes, change: KeyChangeTypes): Boolean {
         if (code != KeyCodes.MOUSE_BUTTON_LEFT) return super.onKey(code, change)
         if (change == KeyChangeTypes.PRESS) held = lastPosition != null
         val consumed = super.onKey(code, change)
         if (change == KeyChangeTypes.RELEASE && held) {
             held = false
-            if (state == ElementStates.OPENED) onMouseMove(guiRenderer.currentMousePosition)
+            placeMouse()
         }
         return consumed
     }

@@ -26,7 +26,9 @@ class KillCombatEventS2CP(buffer: PlayInByteBuffer) : CombatEventS2CP {
 
     override fun handle(session: PlaySession) {
         if (deadEntityId != session.player.id) return
-        if (session.player.showDeathScreen) session.events.fire(PlayerDeathEvent(session, message)) else session.util.respawn()
+        if (!session.player.showDeathScreen) return session.util.respawn()
+        session.player.unshownDeath = message
+        session.events.fire(PlayerDeathEvent(session, message))
     }
 
     override fun log(reducedLog: Boolean) {

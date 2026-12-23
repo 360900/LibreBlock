@@ -367,8 +367,7 @@ class RenderLoop(
     /** Shows the saving screen for one frame while the session is left; an ordinary drawing error only skips the frame. */
     private fun showSaving() {
         val gui = context.renderer[GUIRenderer] ?: return
-        gui.gui.clear()
-        gui.gui.push(WorldMessageScreen(gui, ScreenText.tr(context, PauseMenu.SAVING)))
+        gui.gui.open(WorldMessageScreen(gui, ScreenText.tr(context, PauseMenu.SAVING)))
         try {
             val present = !context.window.iconified
             if (present) context.window.begin()

@@ -222,6 +222,7 @@ class GUIManager(
         val top = elementOrder.firstOrNull()
         orderLock.release()
         ((top as? LayoutedGUIElement<*>)?.layout as? Screen)?.onGuiResize()
+        (top as? LayoutedGUIElement<*>)?.placeMouse()
         narration.resized()
     }
 
@@ -464,6 +465,13 @@ class GUIManager(
         _push(this[builder], replacing, noScreen)
     }
 
+    /** Opens [element] in place of every open screen. */
+    fun open(element: LayoutedElement) {
+        val replacing = elementOrder.isNotEmpty()
+        clear()
+        _push(layout(element), replacing)
+    }
+
     fun popOrPause() {
         val top = elementOrder.firstOrNull()
         if (top == null || top.pausesOnEscape()) return pause()
@@ -508,11 +516,7 @@ class GUIManager(
     }
 
     fun push(element: LayoutedElement) {
-        val layouted = LayoutedGUIElement(element)
-        layouted.init()
-        layouted.postInit()
-        transient += layouted
-        _push(layouted)
+        _push(layout(element))
     }
 
     /** Wraps a screen so it can be put into the stack with [rearrange] */

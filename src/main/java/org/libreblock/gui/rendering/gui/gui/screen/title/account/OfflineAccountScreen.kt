@@ -45,11 +45,12 @@ class OfflineAccountScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERR
         add(cancel, add)
     }
 
+    override val initialFocus get() = username
+
     override fun onOpen() {
         super.onOpen()
         username.value = ""
         updateAdd()
-        focus(username)
     }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {

@@ -282,10 +282,7 @@ class StartingWorldScreen(
             ChatComponent.of(reason),
             "gui.toTitle".i18n(),
         ) {
-            context.rendering.client?.backToTitle() ?: run {
-                guiRenderer.gui.clear()
-                guiRenderer.gui.push(TitleScreen)
-            }
+            context.rendering.client?.backToTitle() ?: guiRenderer.gui.open(TitleScreen)
         }
     }
 

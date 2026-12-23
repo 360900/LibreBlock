@@ -54,10 +54,11 @@ class DirectConnectScreen(
 
     override fun placeRows(width: Int, height: Int) = layout(width, height)
 
+    override val initialFocus get() = address
+
     override fun onOpen() {
         super.onOpen()
         updateJoin()
-        focus(address)
     }
 
     override fun onClose() {

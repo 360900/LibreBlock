@@ -140,14 +140,18 @@ class RespawnMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer, Background
             }
         }
 
-        /** No screen while the local player is dead: the death screen without a cause, or a respawn when it is not shown (ui/screens statement 7). */
+        /** No screen while the local player is dead: the death screen, with the cause only if the player died before the GUI listened, or a respawn when it is not shown. */
         fun openDead(guiRenderer: GUIRenderer, session: PlaySession) {
-            if (session.player.showDeathScreen) open(guiRenderer, null) else session.util.respawn()
+            if (!session.player.showDeathScreen) return session.util.respawn()
+            val cause = session.player.unshownDeath
+            session.player.unshownDeath = null
+            open(guiRenderer, cause)
         }
 
         fun register(guiRenderer: GUIRenderer) {
             val session = guiRenderer.context.requireSession()
             session.events.listen<PlayerDeathEvent> {
+                session.player.unshownDeath = null
                 guiRenderer.context.queue += { if (guiRenderer.context.session === session) open(guiRenderer, it.message) }
             }
             fun observeHealth() {

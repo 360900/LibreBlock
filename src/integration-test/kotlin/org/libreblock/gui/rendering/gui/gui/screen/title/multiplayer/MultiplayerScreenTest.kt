@@ -311,6 +311,68 @@ class MultiplayerScreenTest {
         assertEquals(delete.position(delete.noButton), Vec2f(yes.x + 154, yes.y))
     }
 
+    fun `a resize keeps typing in the first box of the server screens`() = withRendering(environment()) { guiRenderer, context ->
+        fun resize() {
+            render(context)
+            context.window.size = Vec2i(1280, 1080)
+            render(context)
+            context.window.size = Vec2i(1920, 1080)
+            render(context)
+        }
+        guiRenderer.widgetInput.setType(InputType.MOUSE)
+        ServerEditScreen.open(guiRenderer)
+        val edit = top<ServerEditScreen>(guiRenderer)!!
+        resize()
+        guiRenderer.gui.onCharPress('a'.code)
+        assertEquals(edit.name.value, "a")
+
+        DirectConnectScreen.open(guiRenderer, servers()) {}
+        val direct = top<DirectConnectScreen>(guiRenderer)!!
+        resize()
+        guiRenderer.gui.onCharPress('b'.code)
+        assertEquals(direct.address.value, "b")
+    }
+
+    fun `a still pointer clicks what a new gui scale puts under it`() = withRendering(environment()) { guiRenderer, context ->
+        val profile = context.environment.profiles.gui
+        fun scale(value: Float) { profile.scale = value; render(context) }
+        var clicks = 0
+        DisconnectedScreen.open(guiRenderer, TextComponent("Lost"), TextComponent("Reason"), "gui.toMenu".i18n()) { clicks++ }
+        val screen = top<DisconnectedScreen>(guiRenderer)!!
+        scale(1.0f)
+        val target = screen.position(screen.back)!! + Vec2f(5.0f, 10.0f)
+        scale(4.0f)
+        guiRenderer.onMouseMove(target)
+        assertNull(screen.activeElement)
+        scale(1.0f)
+        assertSame(screen.activeElement, screen.back)
+        guiRenderer.onKey(KeyCodes.MOUSE_BUTTON_LEFT, KeyChangeTypes.PRESS)
+        guiRenderer.onKey(KeyCodes.MOUSE_BUTTON_LEFT, KeyChangeTypes.RELEASE)
+        assertEquals(clicks, 1)
+    }
+
+    fun `a failed join from the keyboard focuses the first button`() = withRendering(environment()) { guiRenderer, context ->
+        fun fail(): DisconnectedScreen {
+            ConnectScreen.open(guiRenderer, null)
+            render(context)
+            DisconnectedScreen.open(guiRenderer, TextComponent("Lost"), TextComponent("Reason"), "gui.toMenu".i18n()) {}
+            return top<DisconnectedScreen>(guiRenderer)!!
+        }
+        guiRenderer.gui.push(MultiplayerScreen(guiRenderer, autoPing = false, servers = servers("Local")))
+        guiRenderer.widgetInput.setType(InputType.KEYBOARD_SELECTION)
+        val keyboard = fail()
+        assertSame(keyboard.focusedElement, keyboard.back)
+        render(context)
+
+        guiRenderer.widgetInput.setType(InputType.MOUSE)
+        assertNull(fail().focusedElement)
+
+        guiRenderer.gui.clear()
+        guiRenderer.widgetInput.setType(InputType.KEYBOARD_SELECTION)
+        DisconnectedScreen.open(guiRenderer, TextComponent("Lost"), TextComponent("Reason"), "gui.toMenu".i18n()) {}
+        assertNull(top<DisconnectedScreen>(guiRenderer)!!.focusedElement)
+    }
+
     /** The message of the day wraps to at most 2 lines, 9 px apart, the first glyph top at content y + 12. */
     fun `a two line message of the day shows both lines`() = withRendering(environment()) { guiRenderer, context ->
         val screen = MultiplayerScreen(guiRenderer, autoPing = false, servers = servers("Local"))

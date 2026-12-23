@@ -70,10 +70,11 @@ class ServerEditScreen(
 
     override fun placeRows(width: Int, height: Int) = layout(width, height)
 
+    override val initialFocus get() = name
+
     override fun onOpen() {
         super.onOpen()
         updateDone()
-        focus(name)
     }
 
     override fun tick() {

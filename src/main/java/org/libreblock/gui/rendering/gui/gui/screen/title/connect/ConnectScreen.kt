@@ -104,13 +104,13 @@ class ConnectScreen(
         )
 
         fun open(guiRenderer: GUIRenderer, session: PlaySession?, transfer: Boolean = false, onCancel: (() -> Unit)? = null, keepParent: Boolean = false): ConnectScreen {
+            val screen = ConnectScreen(guiRenderer, session, transfer, onCancel ?: { session?.terminate(); Unit })
             if (keepParent) {
                 guiRenderer.gui.ensureTitleScreen()
+                guiRenderer.gui.push(screen)
             } else {
-                guiRenderer.gui.clear()
+                guiRenderer.gui.open(screen)
             }
-            val screen = ConnectScreen(guiRenderer, session, transfer, onCancel ?: { session?.terminate(); Unit })
-            guiRenderer.gui.push(screen)
             return screen
         }
     }
