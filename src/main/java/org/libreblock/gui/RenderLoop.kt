@@ -26,7 +26,6 @@ import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.profiler.stack.StackedProfiler
 import de.bixilon.kutil.profiler.stack.StackedProfiler.Companion.invoke
 import de.bixilon.kutil.profiler.stack.StackedSegment
-import de.bixilon.kutil.time.TimeUtil.sleep
 import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.RenderConstants
@@ -60,7 +59,6 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.io.FileOutputStream
-import kotlin.time.Duration.Companion.milliseconds
 
 class RenderLoop(
     private val context: RenderContext,
@@ -109,13 +107,17 @@ class RenderLoop(
 
     /** Effective framerate limit of ui/options-video, snapshotted before rendering (other/client-lifecycle-telemetry). */
     private fun limit(): Int {
-        if (!GameOptionsManager.enabled) return OptionsSpec.UNLIMITED_FPS
+        val minimized = context.window.iconified
+        if (!GameOptionsManager.enabled) {
+            context.heavyThrottled = minimized
+            return if (minimized) OptionsSpec.IDLE_FPS else OptionsSpec.UNLIMITED_FPS
+        }
         val options = GameOptionsManager.options
         val screen = context.renderer[GUIRenderer]?.gui?.elementOrder?.isNotEmpty() == true || context.overlayActive
         val idle = context.input.activity.idle()
         val afk = options.inactivityFpsLimit.value == GameOptions.AFK
-        context.heavyThrottled = OptionsSpec.heavyThrottled(afk, context.window.iconified, idle)
-        return OptionsSpec.framerateLimit(options.maxFps.value, afk, context.window.iconified, idle, context.session?.world?.loaded == true, screen)
+        context.heavyThrottled = OptionsSpec.heavyThrottled(afk, minimized, idle)
+        return OptionsSpec.framerateLimit(options.maxFps.value, afk, minimized, idle, context.session?.world?.loaded == true, screen)
     }
 
     private fun updateTitle() {
@@ -136,35 +138,22 @@ class RenderLoop(
     }
 
     private fun loop() {
-        if (context.state == RenderingStates.PAUSED) {
-            context.window.title = "LibreBlock | Paused"
-        }
-
-        // A minimised window draws nothing (its framebuffer is 0x0); the queue and the ticks go on.
-        while (context.state == RenderingStates.PAUSED) {
-            sleep(20.milliseconds)
-            EventPolling.poll(context.window)
-            if (!context.state.active) return
-            if (!recovering) context.queue.work(context.queue.size)
-            if (!recovering) tickGame(MonotonicClock.millis)
-            if (!recovering) context.runAfterFrame()
-            updateFrozen()
-        }
-        // Quitting while minimised ends the loop without a frame.
-        if (!context.state.running) return
-
         val frameStart = System.nanoTime()
         context.advancingGameTime = !recovering
         ClientCrashes.phase = ClientCrashes.PRE_RENDER
         ClientCrashes.check(tasks = !recovering)
         context.debugShortcuts?.profilingFrameStart(frameStart)
-        context.heavyThrottled = GameOptionsManager.enabled && OptionsSpec.heavyThrottled(GameOptionsManager.options.inactivityFpsLimit.value == GameOptions.AFK, context.window.iconified, context.input.activity.idle())
+        context.heavyThrottled = context.window.iconified || (GameOptionsManager.enabled &&
+            OptionsSpec.heavyThrottled(GameOptionsManager.options.inactivityFpsLimit.value == GameOptions.AFK, false, context.input.activity.idle()))
         val continuousProfiler = context.profilerPieActive && !context.heavyThrottled
         context.profiler = if (RenderingOptions.profileFrames || continuousProfiler || context.debugShortcuts?.capture != null) StackedProfiler() else null
         context.renderStats.startFrame()
 
         context.profiler("window poll events") { EventPolling.poll(context.window) }
-        if (!context.state.active) return
+        if (!context.state.active) {
+            context.profiler = null
+            return
+        }
         val nowMs = MonotonicClock.millis
         context.realtime.advanceReal(nowMs)
         val reloaded = context.reloadDone
@@ -175,10 +164,11 @@ class RenderLoop(
         val ready = join?.ready == true
         if (!recovering) context.profiler("queue") { context.queue.work(context.queue.size) }
         if (!recovering) context.profiler("tick") { tickGame(nowMs) }
+        DefaultKeyBindings.applyFullscreen(context)
         val limit = limit().also { context.framerateLimit = it }
 
-        DefaultKeyBindings.applyFullscreen(context)
-        context.profiler("begin") { context.window.begin() }
+        val present = !context.window.iconified
+        if (present) context.profiler("begin") { context.window.begin() }
 
         val gpuActive = context.debug.isEnabled(DebugEntries.GPU_UTILIZATION) || (context.profilerPieActive && !context.heavyThrottled) || context.debugShortcuts?.profiling == true
         context.gpuUtilization.startFrame(gpuActive)
@@ -229,9 +219,13 @@ class RenderLoop(
         context.renderStats.endDraw()
 
 
-        context.profiler("end") {
-            context.framebuffer.present()
-            context.window.end()
+        if (present) {
+            context.profiler("end") {
+                context.framebuffer.present()
+                context.window.end()
+            }
+        } else {
+            context.system.flush()
         }
         val renderNanos = System.nanoTime() - renderStart
         val ranGpuQuery = gpuQueryActive != null
@@ -376,12 +370,17 @@ class RenderLoop(
         gui.gui.clear()
         gui.gui.push(WorldMessageScreen(gui, ScreenText.tr(context, PauseMenu.SAVING)))
         try {
-            context.window.begin()
+            val present = !context.window.iconified
+            if (present) context.window.begin()
             context.framebuffer.update()
             context.framebuffer.clear()
             context.renderer.draw()
-            context.framebuffer.present()
-            context.window.end()
+            if (present) {
+                context.framebuffer.present()
+                context.window.end()
+            } else {
+                context.system.flush()
+            }
         } catch (error: Exception) {
             Log.log(LogMessageType.RENDERING, LogLevels.WARN) { error }
         }

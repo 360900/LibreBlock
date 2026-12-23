@@ -106,6 +106,9 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
         resetRequested = true
     }
 
+    /** Clears builds and meshes now, keeping the terrain records for when meshing resumes. */
+    internal fun resetMeshes() = reset(newWorld = false)
+
     /** Clears every mesh and build; commits wait until it is done, so no build cancelled here publishes into the new epoch. */
     private fun reset(newWorld: Boolean) = queue.paused {
         epoch++
@@ -153,8 +156,8 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
         changed = true
     }
 
-    /** Frame extraction (6.8 step 2). */
-    fun extract() {
+    /** Extracts terrain state every frame, even when scheduling meshes is suspended. */
+    fun extract(selectMeshes: Boolean = true) {
         val view = renderer.context.camera.view.view
         camera = view.eyePosition
         cameraBlock = camera.blockPosition
@@ -186,7 +189,7 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
 
         graph?.let { graph -> for (column in graph.waitingColumns) if (world.chunks[column] != null) released += column }
 
-        select()
+        if (selectMeshes) select()
     }
 
     private fun collect(front: Vec3f) {

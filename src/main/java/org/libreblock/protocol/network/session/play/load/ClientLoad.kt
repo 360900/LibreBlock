@@ -24,7 +24,6 @@ import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.chunk.ChunkRenderer
-import org.libreblock.gui.rendering.entities.visibility.VisibilityManager
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.disconnected
@@ -96,8 +95,7 @@ class ClientLoad(private val session: PlaySession) {
         val z = floor(camera.z).toInt()
         if (context != null) {
             val renderer = context.renderer[ChunkRenderer] ?: return false
-            val block = BlockPosition(x, y, z)
-            return VisibilityManager.sectionGate(false, renderer.sections.hasMesh(block.sectionPosition), renderer.getSectionVisibility(block))
+            return renderer.isReady(BlockPosition(x, y, z))
         }
         return session.world.chunks[ChunkPosition(x shr 4, z shr 4)] != null
     }

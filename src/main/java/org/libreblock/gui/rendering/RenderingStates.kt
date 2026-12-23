@@ -20,7 +20,6 @@ enum class RenderingStates {
     RUNNING,
 
     BACKGROUND,
-    PAUSED,
 
     QUITTING,
     STOPPED,
@@ -31,5 +30,5 @@ enum class RenderingStates {
         get() = this == RUNNING || this == BACKGROUND
 
     val active: Boolean
-        get() = this == RUNNING || this == BACKGROUND || this == PAUSED
+        get() = running
 }

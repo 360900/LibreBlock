@@ -294,9 +294,9 @@ object RenderLoader {
         renderer.postInit(latch)
         framebuffer.postInit()
 
-        window::focused.observeRendering(this) { if (state.active) state = if (it) RenderingStates.RUNNING else RenderingStates.BACKGROUND }
-
-        window::iconified.observeRendering(this) { if (state.active) state = if (it) RenderingStates.PAUSED else RenderingStates.RUNNING }
+        window::focused.observeRendering(this) {
+            if (state.active) state = if (it) RenderingStates.RUNNING else RenderingStates.BACKGROUND
+        }
 
 
         input.init()

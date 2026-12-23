@@ -544,6 +544,8 @@ class OpenGlRenderSystem(
         gl { glClear(bits) }
     }
 
+    override fun flush() = gl { glFlush() }
+
     override fun getErrors(): List<OpenGlError> {
         val error = glGetError()
 

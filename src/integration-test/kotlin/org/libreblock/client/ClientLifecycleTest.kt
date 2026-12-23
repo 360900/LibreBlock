@@ -21,6 +21,9 @@ import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
+import org.libreblock.client.crash.ClientCrashes
+import org.libreblock.client.crash.CrashReport
+import org.libreblock.client.crash.ReportedException
 import org.libreblock.client.notifications.PeriodicNotifications
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.client.server.ServerData
@@ -37,6 +40,7 @@ import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.container.types.SmithingMenu
 import org.libreblock.data.entities.data.EntityDataLayout
+import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.local.ExperienceCondition
 import org.libreblock.data.entities.entities.player.local.HealthCondition
 import org.libreblock.data.language.IntegratedLanguage
@@ -60,6 +64,7 @@ import org.libreblock.gui.rendering.entities.portrait.EntityPortrait
 import org.libreblock.gui.rendering.events.WindowCloseEvent
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.font.renderer.component.DummyComponentConsumer
+import org.libreblock.gui.rendering.frame.LostFocusPause
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.items.RawItemElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
@@ -69,6 +74,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.SmithingScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.RespawnMenu
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
@@ -77,6 +83,7 @@ import org.libreblock.gui.rendering.gui.mesh.GuiMeshCache
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.models.item.ItemRender
 import org.libreblock.gui.rendering.renderer.renderer.Renderer
+import org.libreblock.gui.rendering.reload.ResourceReloadManager.ReloadReason
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.RenderSystem
 import org.libreblock.gui.rendering.system.base.buffer.frame.Framebuffer
@@ -92,23 +99,33 @@ import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.gui.rendering.util.ScreenshotTaker
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.properties.LibreBlockPropertiesLoader
+import org.libreblock.protocol.address.ServerAddress
+import org.libreblock.protocol.network.NetworkConnection
+import org.libreblock.protocol.network.network.client.netty.NettyClient
 import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.protocol.network.session.play.util.SessionUtil
 import org.libreblock.protocol.packets.c2s.play.entity.player.ClientActionC2SP
+import org.libreblock.protocol.packets.registry.DefaultPackets
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil
 import org.libreblock.protocol.packets.s2c.play.RespawnS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.player.HealthS2CP
+import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.recipes.book.RecipeBookTypes
+import org.libreblock.singleplayer.SingleplayerManager
+import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.terminal.RunConfiguration
+import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.lang.ref.WeakReference
@@ -852,7 +869,119 @@ class ClientLifecycleTest {
         }
     }
 
-    fun `a minimized window draws nothing but keeps running the queue`() {
+    fun `minimized frames run the queue and reload without presenting or losing the title`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        val enabled = GameOptionsManager.enabled
+        val options = GameOptionsManager.options
+        val maxFps = options.maxFps.value
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            val window = context.window as DummyWindow
+            awaitFrames(context, 1)
+            val title = window.title.substringBefore(" | FPS:")
+            var presented = 0
+            var frames = 0L
+            var ticks = 0L
+            lateinit var reload: CompletableFuture<Unit>
+            context.rendering.runOnRenderThread {
+                options.maxFps.set(260)
+                GameOptionsManager.enabled = true
+                window.focused = false
+                window.iconified = true
+                presented = window.presentedFrames
+                frames = context.renderStats.totalFrames
+                ticks = ClientCrashes.ticks
+                reload = context.reloadManager.requestReload(ReloadReason.INITIAL)
+            }
+            repeat(5) { awaitLoopStep(context) }
+            reload.get(30, SECONDS)
+            assertEquals(context.state, RenderingStates.BACKGROUND)
+            assertEquals(window.title.substringBefore(" | FPS:"), title)
+            assertEquals(context.framerateLimit, 10)
+            assertEquals(window.presentedFrames, presented)
+            assertTrue(context.renderStats.totalFrames > frames)
+            assertTrue(ClientCrashes.ticks > ticks)
+
+            context.rendering.runOnRenderThread {
+                window.iconified = false
+                window.focused = true
+            }
+            awaitFrames(context, 2)
+            assertEquals(context.state, RenderingStates.RUNNING)
+            assertTrue(window.presentedFrames > presented)
+        } finally {
+            client.stop()
+            GameOptionsManager.enabled = enabled
+            options.maxFps.set(maxFps)
+        }
+    }
+
+    fun `focus loss pauses a minimized singleplayer world and cancels item use`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles().apply { controls.pauseOnLostFocus = true })
+        val session = createPlaySession()
+        SingleplayerSessions.attach(session, SingleplayerManager::class.java.allocate())
+        try {
+            client.start(audio = false, assets = false)
+            client.enterPlay(session)
+            val context = client.context
+            val window = context.window as DummyWindow
+            val gui = context.renderer[GUIRenderer]!!.gui
+            assertFalse(context.paused)
+            context.rendering.runOnRenderThread {
+                session.player.itemUse.start(Hands.MAIN, ItemStack(session.registries.item[minecraft("bow")]!!), 72_000)
+                window.focused = false
+                window.iconified = true
+            }
+            Thread.sleep(LostFocusPause.DELAY + 1L)
+            awaitLoopStep(context)
+
+            assertTrue(window.iconified)
+            assertTrue(context.paused)
+            assertTrue(TickTimer.GAME.paused)
+            assertTrue((gui.screens.singleOrNull() as? PauseMenu)?.showMenu == true)
+            assertFalse(session.player.itemUse.active)
+        } finally {
+            SingleplayerSessions.detach(session)
+            client.stop()
+            TickTimer.GAME.paused = false
+        }
+    }
+
+    fun `a stored crash reaches the main loop while minimized`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val session = createPlaySession()
+            client.enterPlay(session)
+            val context = client.context
+            val window = context.window as DummyWindow
+            val report = CrashReport("Relayed crash", IllegalStateException("background task failed"))
+            val stopped = CountDownLatch(1)
+            context::state.observe(this) { if (it == RenderingStates.STOPPED) stopped.countDown() }
+            context.rendering.runOnRenderThread {
+                window.focused = false
+                window.iconified = true
+                context.afterFrame += {
+                    ClientCrashes.store(report)
+                    context.queue += { context.state = RenderingStates.QUITTING }
+                }
+            }
+            assertTrue(stopped.await(30, SECONDS))
+            assertSame((session.error as? ReportedException)?.report, report)
+        } finally {
+            client.stop()
+            ClientCrashes.clear()
+        }
+    }
+
+    fun `a packet arriving while minimized is handled before the window is restored`() {
         LibreBlockSIT.setup()
         LibreBlockPropertiesLoader.load()
         val client = Client(createProfiles())
@@ -860,33 +989,48 @@ class ClientLifecycleTest {
             client.start(audio = false, assets = false)
             val context = client.context
             val window = context.window as DummyWindow
-            context.rendering.runOnRenderThread { window.iconified = true }
-            val timeout = TimeSource.Monotonic.markNow() + 30.seconds
-            while (context.state != RenderingStates.PAUSED) {
-                check(!timeout.hasPassedNow()) { "Timed out waiting for the pause" }
-                Thread.sleep(20)
-            }
-            // A task queued by a task runs in the next loop iteration, which is a paused one.
-            val paused = CountDownLatch(1)
-            context.queue += { context.queue += { paused.countDown() } }
-            assertTrue(paused.await(30, SECONDS))
-            val frames = context.renderStats.totalFrames
-            repeat(5) {
-                val ran = CountDownLatch(1)
-                context.queue += { ran.countDown() }
-                assertTrue(ran.await(30, SECONDS))
-            }
-            Thread.sleep(100)
-            assertEquals(context.renderStats.totalFrames, frames)
-            assertEquals(window.title, "LibreBlock | Paused")
+            val gui = context.renderer[GUIRenderer]!!.gui
+            val session = createPlaySession()
+            session.state = PlaySessionStates.PLAYING
+            client.enterPlay(session)
+            val connection = NetworkConnection(ServerAddress("test"), false)
+            val receiver = NettyClient(connection, session).receiver
+            connection.state = ProtocolStates.PLAY
 
-            context.rendering.runOnRenderThread { window.iconified = false }
-            awaitFrames(context, 2)
-            assertEquals(context.state, RenderingStates.RUNNING)
-            assertFalse("Paused" in window.title, window.title)
+            context.rendering.runOnRenderThread {
+                window.focused = false
+                window.iconified = true
+            }
+            awaitLoopStep(context)
+            val presented = window.presentedFrames
+
+            val out = PlayOutByteBuffer(session)
+            out.writeFloat(0.0f)
+            out.writeVarInt(7)
+            out.writeFloat(0.0f)
+            receiver.onReceive(DefaultPackets.S2C[ProtocolStates.PLAY]!!["set_health"]!!, HealthS2CP(PlayInByteBuffer(out.toArray(), session)))
+
+            fun respawnMenu() = gui.elementOrder.any { (it as? LayoutedGUIElement<*>)?.layout is RespawnMenu }
+            val timeout = TimeSource.Monotonic.markNow() + 30.seconds
+            var open = false
+            while (!open) {
+                check(!timeout.hasPassedNow()) { "The packet was not handled while minimized" }
+                awaitLoopStep(context)
+                context.rendering.runOnRenderThread { open = respawnMenu() }
+            }
+            assertEquals(session.state, PlaySessionStates.DEAD)
+            assertEquals(session.player.healthCondition.hunger, 7)
+            assertTrue(window.iconified)
+            assertEquals(window.presentedFrames, presented)
         } finally {
             client.stop()
         }
+    }
+
+    private fun awaitLoopStep(context: RenderContext) {
+        val ran = CountDownLatch(1)
+        context.queue += { context.afterFrame += { ran.countDown() } }
+        assertTrue(ran.await(30, SECONDS))
     }
 
     fun `every task queued before a frame runs in that frame`() {

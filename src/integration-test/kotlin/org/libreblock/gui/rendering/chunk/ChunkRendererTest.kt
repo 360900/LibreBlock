@@ -40,6 +40,7 @@ import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.entities.entities.player.local.HealthCondition
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.player.tab.TabList
 import org.libreblock.data.registries.blocks.state.BlockState
@@ -64,6 +65,8 @@ import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.InSectionPosition
 import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.RenderTestUtil.setRenderingCurrent
+import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.RenderingStates
 import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
@@ -76,6 +79,7 @@ import org.libreblock.gui.rendering.chunk.mesh.cache.ChunkMeshCache
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypeMap
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
 import org.libreblock.gui.rendering.chunk.fade.ChunkFade
+import org.libreblock.gui.rendering.chunk.sections.ChunkUpdatePriority
 import org.libreblock.gui.rendering.chunk.sections.SectionMeshManager
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.entities.visibility.VisibilityManager
@@ -108,14 +112,19 @@ import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureLoader
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureRenderData
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
+import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.gui.rendering.tint.TintManager
 import org.libreblock.gui.rendering.util.mesh.MeshStates
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
 import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.physics.entities.living.player.PlayerPhysics
+import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
+import org.libreblock.protocol.network.session.play.load.ClientLoad
+import org.libreblock.protocol.network.session.play.load.WorldLoadReasons
 import org.libreblock.protocol.network.session.play.tick.SessionTicker
+import org.libreblock.protocol.packets.c2s.play.PlayerLoadedC2SP
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.TagList
 import org.libreblock.tags.TagManager
@@ -593,18 +602,26 @@ class ChunkRendererTest {
         assertTrue(renderer.frames { renderer.loaded[section] != null })
     }
 
+    private fun ChunkRenderer.initWindow(iconified: Boolean = false): DummyWindow {
+        val window = DummyWindow(context).apply { this.iconified = iconified }
+        context::window.forceSet(window)
+        session::ticker.forceSet(SessionTicker(session))
+        session.player::renderInfo.forceSet(EntityRenderInfo(session.player))
+        context::input.forceSet(InputManager(context))
+        context::renderer.forceSet(RendererManager::class.java.allocate().also { RendererManager::class.java.getFieldOrNull("renderers")!!.field[it] = linkedMapOf<Any, Any>() })
+        postInit(SimpleLatch(0))
+        context.queue.work()
+        return window
+    }
+
     fun `camera offset change keeps the meshes and minimising unloads them until restored`() {
         val renderer = create()
-        renderer.session::ticker.forceSet(SessionTicker(renderer.session))
-        renderer.session.player::renderInfo.forceSet(EntityRenderInfo(renderer.session.player))
-        renderer.context::input.forceSet(InputManager(renderer.context))
-        renderer.context::renderer.forceSet(RendererManager::class.java.allocate().also { RendererManager::class.java.getFieldOrNull("renderers")!!.field[it] = linkedMapOf<Any, Any>() })
-        renderer.postInit(SimpleLatch(0))
+        val window = renderer.initWindow()
         renderer.loadAround()
         val section = renderer.camera()
         renderer.place(section)
         assertTrue(renderer.frames { renderer.loaded[section] != null })
-        val mesh = renderer.loaded[section]
+        val mesh = renderer.loaded[section]!!
 
         val view = renderer.context.camera.view.view as FirstPersonView
         val eye = view.eyePosition
@@ -615,10 +632,84 @@ class ChunkRendererTest {
         renderer.frames(3)
         assertSame(renderer.loaded[section], mesh, "a camera offset change keeps the built meshes")
 
-        renderer.context.state = RenderingStates.PAUSED
+        window.iconified = true
+        renderer.context.queue.work()
         assertNull(renderer.loaded[section], "minimising unloads the meshes")
-        renderer.context.state = RenderingStates.RUNNING
+        mesh.meshes.forEach { _, layer -> assertEquals(layer.state, MeshStates.UNLOADED) }
+        assertTrue(renderer.drawn().isEmpty())
+
+        window.iconified = false
+        window.iconified = true
+        renderer.context.queue.work()
+        renderer.frames(5)
+        assertNull(renderer.loaded[section], "minimising again before a restored frame keeps the meshes unloaded")
+
+        window.iconified = false
+        renderer.context.queue.work()
         assertTrue(renderer.frames { renderer.loaded[section] != null }, "restoring the window rebuilds the meshes")
+        assertNotSame(renderer.loaded[section], mesh)
+    }
+
+    fun `terrain arriving while minimised is meshed only after restoring the window`() {
+        val renderer = create()
+        val window = renderer.initWindow(iconified = true)
+        renderer.context.environment.profiles.rendering.performance.chunkUpdatePriority = ChunkUpdatePriority.NEARBY.ordinal
+        renderer.loadAround(lit = false)
+        val section = renderer.camera()
+        renderer.place(section)
+        assertTrue(renderer.frames { section in renderer.sections.visible })
+        assertNull(renderer.loaded[section])
+
+        for (x in -1..1) for (z in -1..1) renderer.world.chunks[ChunkPosition(x, z)]!!.light.enabled = true
+        renderer.frames(3)
+        assertTrue(renderer.sections.tracker.isDirty(section))
+        assertNull(renderer.loaded[section])
+        assertEquals(renderer.loadingQueue.size, 0)
+
+        window.iconified = false
+        renderer.context.queue.work()
+        assertTrue(renderer.frames { renderer.loaded[section] != null }, "terrain received while minimised is rebuilt")
+    }
+
+    fun `joining while minimised reports the player as loaded once the terrain arrived`() {
+        val renderer = create()
+        val session = renderer.session
+        val network = TestNetwork(session)
+        session::connection.forceSet(network)
+        session::state.forceSet(DataObserver(PlaySessionStates.SPAWNING))
+        session::load.forceSet(ClientLoad(session))
+        session.player::healthCondition.forceSet(DataObserver(HealthCondition()))
+        renderer.initWindow(iconified = true)
+        RendererManager::class.java.getFieldOrNull("renderers")!!.field[renderer.context.renderer] = linkedMapOf<Any, Any>(ChunkRenderer to renderer)
+        fun loaded() = generateSequence { network.take() }.any { it is PlayerLoadedC2SP }
+        val previous = Rendering.current
+        try {
+            setRenderingCurrent(renderer.context)
+            session.load.start(WorldLoadReasons.OTHER)
+            session.load.chunksLoadStart()
+            val center = ChunkPosition(0, 0)
+            renderer.loadAround(skip = center)
+            assertEquals(renderer.camera().chunkPosition, center)
+            session.load.tick()
+            assertFalse(loaded(), "the chunk of the camera is missing")
+
+            renderer.load(0, 0)
+            renderer.world.chunks[ChunkPosition(1, 0)]!!.light.enabled = false
+            renderer.place(renderer.camera())
+            renderer.frames(3)
+            session.load.tick()
+            assertFalse(loaded(), "a neighbour is not lit yet")
+            assertEquals(session.state, PlaySessionStates.SPAWNING)
+
+            renderer.world.chunks[ChunkPosition(1, 0)]!!.light.enabled = true
+            session.load.tick()
+            assertTrue(loaded())
+            assertEquals(session.state, PlaySessionStates.PLAYING)
+            assertNull(renderer.loaded[renderer.camera()], "no mesh was built for it")
+        } finally {
+            session.load.stop()
+            setRenderingCurrent(previous)
+        }
     }
 
     fun `a resort for this frame's camera is uploaded before the translucent layer draws`() {

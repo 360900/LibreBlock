@@ -138,6 +138,7 @@ class GlfwWindow(
     private var hasWindowedPos = false
     private var fullscreenValue = false
     private var windowsBorderless = false
+    private var refreshing = false
     private var trackedMonitor = 0L
     private var trackedMode: WindowStartup.VideoMode? = null
 
@@ -183,12 +184,7 @@ class GlfwWindow(
             if (value) {
                 val monitor = currentMonitor()
                 val mode = desktopMode(monitor)
-                val x = IntArray(1)
-                val y = IntArray(1)
-                glfwGetWindowPos(window, x, y)
-                windowedPos = Vec2i(x[0], y[0])
-                hasWindowedPos = true
-                windowedSize = WindowStartup.clampSize(_size.x, _size.y)
+                if (!refreshing) saveWindowed()
                 val exclusive = GameOptionsManager.options.exclusiveFullscreen.value
                 fullscreenValue = true
                 val attached = exclusive && mode != null &&
@@ -225,6 +221,15 @@ class GlfwWindow(
             if (fullscreenValue != value) GameOptionsManager.options.fullscreen.set(fullscreenValue)
         }
 
+    private fun saveWindowed() {
+        val x = IntArray(1)
+        val y = IntArray(1)
+        glfwGetWindowPos(window, x, y)
+        windowedPos = Vec2i(x[0], y[0])
+        hasWindowedPos = true
+        windowedSize = WindowStartup.clampSize(_size.x, _size.y)
+    }
+
     private fun desktopMode(monitor: Long) = if (monitor == MemoryUtil.NULL) null else glfwGetVideoMode(monitor)?.toVideoMode()
 
     private fun attachMonitor(monitor: Long, mode: WindowStartup.VideoMode): Boolean = glfwSucceeded {
@@ -255,8 +260,14 @@ class GlfwWindow(
 
     override fun refreshFullscreen() {
         if (!fullscreen) return
-        fullscreen = false
-        fullscreen = true
+        // The window manager may not have applied the windowed geometry yet: the saved one stays.
+        refreshing = true
+        try {
+            fullscreen = false
+            fullscreen = true
+        } finally {
+            refreshing = false
+        }
     }
 
     override fun resizeFramebuffer(size: Vec2i) {

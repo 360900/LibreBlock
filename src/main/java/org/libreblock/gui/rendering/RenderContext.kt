@@ -221,7 +221,7 @@ class RenderContext(
 
     val queue = Queue(runner = ClientCrashes::runTask).also { ProfilingSources.taskLoop("Client", it) }
 
-    /** Actions run once on the render thread when the next frame has been drawn, or at the next paused iteration, which draws none. */
+    /** Actions run once on the render thread at the end of the next frame. */
     val afterFrame = ConcurrentLinkedQueue<() -> Unit>()
 
     /** Runs the [afterFrame] actions added before this call; those they add wait for the next frame. */

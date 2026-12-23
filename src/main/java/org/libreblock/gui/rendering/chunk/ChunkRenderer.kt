@@ -30,7 +30,6 @@ import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.data.world.view.ViewDistanceChangeEvent
 import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.RenderingStates
 import org.libreblock.gui.rendering.chunk.fade.ChunkFade
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
@@ -50,6 +49,7 @@ import org.libreblock.gui.rendering.chunk.sorting.TranslucentSorting
 import org.libreblock.gui.rendering.chunk.util.ChunkRendererChangeListener
 import org.libreblock.gui.rendering.chunk.visible.VisibleMeshes
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
+import org.libreblock.gui.rendering.entities.visibility.VisibilityManager
 import org.libreblock.gui.rendering.renderer.renderer.AsyncRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
@@ -63,6 +63,7 @@ import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.tags.MinecraftTagTypes
+import org.libreblock.util.delegate.RenderingDelegate.observeRendering
 import kotlin.math.floor
 
 class ChunkRenderer(
@@ -94,6 +95,7 @@ class ChunkRenderer(
 
 
     var limitChunkTransferTime = true
+    @Volatile private var minimized = false
     private var sortCamera: BlockPosition? = null
     private var sortIndex = 0
     private var blockTags = session.tags[MinecraftTagTypes.BLOCK]
@@ -129,6 +131,13 @@ class ChunkRenderer(
         return ChunkFade.visibility(System.currentTimeMillis() - start, profile.rendering.chunkFade)
     }
 
+    /** Whether the section of [position] is compiled and faded in enough to enter the world; a minimised window builds no meshes, there it counts once its first mesh could be built. */
+    fun isReady(position: BlockPosition): Boolean {
+        val section = position.sectionPosition
+        val compiled = sections.hasMesh(section) || (minimized && world.chunks[section.chunkPosition] != null && sections.neighboursReady(section))
+        return VisibilityManager.sectionGate(false, compiled, getSectionVisibility(position))
+    }
+
     private fun registerTranslucent(priority: Int, draws: (BlockEntityRenderSystem) -> List<() -> Unit>) {
         layers.register(TranslucentBlockEntitiesLayer(priority), null, { context.blockEntitySystem?.let { for (draw in draws(it)) draw() } }, skip = { context.blockEntitySystem?.let { draws(it).isNotEmpty() } != true })
     }
@@ -154,15 +163,14 @@ class ChunkRenderer(
         ChunkRendererChangeListener.register(this)
         context.renderer[EntitiesRenderer]?.let { it.lateSubmitters += this::submitSpawnerEntities }
 
-        var paused = false
-        context::state.observe(this) {
-            if (it == RenderingStates.PAUSED) {
-                unloadMeshes()
-                paused = true
-            } else if (paused) {
-                sections.requestReset()
-                paused = false
-            }
+        context.window::iconified.observeRendering(this, instant = true, context = context) {
+            if (unloadingQueue.closed || minimized == it) return@observeRendering
+            minimized = it
+            if (!minimized) return@observeRendering
+
+            // Cancel builds before releasing the meshes so workers cannot put them back.
+            sections.resetMeshes()
+            unloadRetired()
         }
 
         profile.rendering::antiMoirePattern.observe(this) { sections.requestReset() }
@@ -228,7 +236,7 @@ class ChunkRenderer(
     override fun prepareDrawAsync() {
         checkTags()
         invalidateMarked()
-        sections.extract()
+        sections.extract(selectMeshes = !minimized)
     }
 
     /** Queues the resorts for this frame's camera and starts workers, so they can finish before the translucent layer draws. */

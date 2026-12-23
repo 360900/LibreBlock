@@ -56,6 +56,8 @@ class DummyWindow(private val context: RenderContext? = null) : Window {
         get() = fullscreenPixels?.takeIf { fullscreen } ?: Vec2i((size.x * pixelDensity.x).toInt(), (size.y * pixelDensity.y).toInt())
     override var iconified: Boolean by observed(false)
     override var focused: Boolean by observed(true)
+    var presentedFrames = 0
+        private set
 
     override fun destroy() = Unit
 
@@ -76,6 +78,7 @@ class DummyWindow(private val context: RenderContext? = null) : Window {
     }
 
     override fun end() {
+        presentedFrames++
         Thread.sleep(100) // otherwise a million frames are drawn in test mode
     }
 

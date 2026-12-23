@@ -124,6 +124,8 @@ import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.lang.reflect.Modifier
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit.SECONDS
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -177,6 +179,12 @@ class EntityStateAnimationTest {
         flap.tick(entity, true)
     }
 
+    private fun Mannequin.awaitSkinLookup() {
+        val field = Mannequin::class.java.getDeclaredField("lookup").apply { isAccessible = true }
+        val lookup = field[this] as CompletableFuture<*>
+        lookup.get(30, SECONDS)
+    }
+
     fun `mannequin applies a profile skin at the next client tick`() {
         val render = EntityRendererTestUtil.create()
         EntityDataLayout.load(render.session.registries)
@@ -201,6 +209,7 @@ class EntityStateAnimationTest {
             val profileId = UUID(0, 1)
             val username = "TestUser"
             entity.data[17] = mapOf("profile_kind" to 0, "username" to username, "uuid" to profileId, "properties" to emptyList<Any>(), "body" to null, "cape" to null, "elytra" to null, "model" to null)
+            entity.awaitSkinLookup()
             renderer.update(time, Duration.ZERO)
             assertEquals(renderer.skin?.texture?.identifier, DefaultSkins.texture(0))
             entity.forceTick()
@@ -335,6 +344,7 @@ class EntityStateAnimationTest {
             entity.data[17] = mapOf("profile_kind" to 0, "username" to "TestUser", "uuid" to profileId, "properties" to emptyList<Any>(), "body" to null, "cape" to null, "elytra" to null, "model" to null)
             val time = TimeSource.Monotonic.markNow()
             val renderer = MannequinRenderer(render, entity)
+            entity.awaitSkinLookup()
             assertEquals(entity.skin?.texture?.identifier, DefaultSkins.texture(0))
             entity.forceTick()
             assertEquals(entity.skin?.texture?.identifier, DefaultSkins.texture(DefaultSkins.index(profileId)))

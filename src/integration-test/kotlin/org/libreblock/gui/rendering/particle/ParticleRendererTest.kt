@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.particle.mesh.ParticleConsumer
 import org.libreblock.gui.rendering.particle.types.BillboardParticle
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
+import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
@@ -88,7 +89,7 @@ class ParticleRendererTest {
 
     fun `a minimized window keeps ticking particles`() {
         val renderer = create()
-        renderer.context.state = RenderingStates.PAUSED
+        renderer.context::window.forceSet(DummyWindow(renderer.context).apply { iconified = true })
         val particle = TestParticle(renderer.context.requireSession())
         renderer += particle
         renderer.tick(); renderer.tick()

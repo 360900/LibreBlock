@@ -202,6 +202,8 @@ interface RenderSystem {
 
     fun clear(vararg buffers: IntegratedBufferTypes)
 
+    fun flush() = Unit
+
     @Deprecated("There should not be any errors, or they should directly crash the render system")
     fun getErrors(): List<RenderSystemError>
 
