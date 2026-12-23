@@ -264,8 +264,13 @@ class Client(
         context.environment = environment
         context.models.updateEnvironment()
         val gui = context.renderer[GUIRenderer]
+        var failure: Exception? = null
         try {
-            if (fonts == null) context.reloadFonts() else context.reloadFonts(fonts)
+            try {
+                if (fonts == null) context.reloadFonts() else context.reloadFonts(fonts)
+            } catch (error: Exception) {
+                failure = error
+            }
             if (state == ClientStates.TITLE) {
                 gui?.unload()
                 gui?.reloadAtlas()
@@ -276,6 +281,7 @@ class Client(
         } finally {
             previous.assets.unload()
         }
+        failure?.let { context.reloadFailed(it) }
     }
 
     /** Reads the notifications for the host region from the client's resources. */

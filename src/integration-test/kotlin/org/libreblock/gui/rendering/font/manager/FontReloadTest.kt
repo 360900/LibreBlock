@@ -369,6 +369,37 @@ class FontReloadTest {
     private fun size(glyph: RasterizedCodePointRenderer) = (glyph as GlyphRenderer).let { listOf(it.pixelWidth.toFloat(), it.pixelHeight.toFloat(), it.bearingLeft, it.bearingTop, it.advance) }
 
     @Test
+    fun `after an interrupted option change a join keeps the fonts and a reload builds them again`() {
+        val space = """{"providers":[{"type":"space","advances":{" ":4}}]}"""
+        val fixed = MemoryAssetsManager().apply { push("font/default.json".toResourceLocation(), space) }
+        val assets = MemoryAssetsManager().apply {
+            push("font/default.json".toResourceLocation(), space)
+            push("test:font/broken.json".toResourceLocation(), """{"providers":[{"type":"space","advances":{"A":7},"filter":{"uniform":false}},{"type":"ttf","file":"minecraft:boxes.ttf"}]}""")
+            push("font/boxes.ttf".toResourceLocation(), brokenFont())
+        }
+        val context = context(PackStackAssetsManager(assets, listOf(PackSources.vanilla { AssetsManagerPackResources(assets) })).apply { load(null) })
+        context.font = FontManager.create(context, SimpleLatch(0))
+        try {
+            RenderContext::class.java.getDeclaredField("fontKey").apply { isAccessible = true }.set(context, "key")
+            context.font.options = setOf(FontOptions.UNIFORM)
+            assertTrue(context.font.interrupted)
+
+            val build = context.font["test:broken".toResourceLocation()]
+            context.reloadFonts("key")
+            assertSame(context.font["test:broken".toResourceLocation()], build)
+
+            assertThrows(IllegalStateException::class.java) { context.reloadFonts(null) }
+            assertSame(context.font["test:broken".toResourceLocation()], build)
+
+            val repaired = context(PackStackAssetsManager(fixed, listOf(PackSources.vanilla { AssetsManagerPackResources(fixed) })).apply { load(null) })
+            context.font.use(context, context.font.build(context, repaired.environment.assets))
+            assertFalse(context.font.interrupted)
+        } finally {
+            context.font.close()
+        }
+    }
+
+    @Test
     fun `filtered lookup skips a broken glyph and uses the missing glyph when no fallback is active`() {
         val assets = MemoryAssetsManager().apply {
             val definition = """

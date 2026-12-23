@@ -126,7 +126,7 @@ fun RenderContext.prepareReload(fonts: RenderContext.PreparedFonts? = null): Res
             context.renderer[GUIRenderer]?.reloadAtlas()
         },
         pipeline.step({
-            val prepared = fonts ?: context.prepareFonts(assets)
+            val prepared = fonts ?: if (context.font.interrupted) context.prepareFonts(assets, null) else context.prepareFonts(assets) // no key: an interrupted option change is built again
             preparedFonts.set(prepared)
             prepared
         }) { context.reloadFonts(it) },

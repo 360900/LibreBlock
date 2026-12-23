@@ -157,6 +157,7 @@ class FontManager(default: FontType? = null) : ObserverOwner {
         missing = build.missing
         fonts = build.fonts
         this.default = default ?: build.missing
+        interrupted = false
         if (default == null) Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "The default font is missing or failed to load!" }
         if (previous !== build) previous?.close()
     }

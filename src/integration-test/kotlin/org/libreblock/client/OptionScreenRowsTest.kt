@@ -15,6 +15,8 @@ package org.libreblock.client
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
+import it.unimi.dsi.fastutil.ints.IntSet
+import it.unimi.dsi.fastutil.ints.IntSets
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.pack.PackReloads
 import org.libreblock.config.key.KeyCodes
@@ -33,7 +35,12 @@ import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.audio.MusicToasts
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
+import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
+import org.libreblock.gui.rendering.font.types.FontType
+import org.libreblock.gui.rendering.font.types.font.Font
+import org.libreblock.gui.rendering.font.types.font.FontOptions
+import org.libreblock.gui.rendering.font.types.font.FontProvider
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElement
@@ -78,6 +85,7 @@ import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.io.IOException
 import java.nio.file.Files
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
@@ -176,6 +184,29 @@ class OptionScreenRowsTest {
         awaitFrames(2)
         fire { options.guiScale.set(4) }
         assertEquals(options.guiScale.value, 4)
+    }
+
+    fun `a font option interrupted by a broken glyph keeps the GUI scale`() = run { profiles ->
+        fire { context.window.size = Vec2i(1280, 720) }
+        awaitFrames(2)
+        assertEquals(gui.guiScale, 3)
+        val broken = object : FontType {
+            override val codePoints: IntSet = IntSets.singleton('a'.code)
+            override fun get(codePoint: Int) = throw IOException("broken")
+        }
+        val fonts = FontManager::class.java.getDeclaredField("fonts").apply { isAccessible = true }
+        fire {
+            val font = Font(listOf(FontProvider(broken, mapOf(FontOptions.UNIFORM to true))), context.font.missingGlyph)
+            @Suppress("UNCHECKED_CAST")
+            fonts.set(context.font, (fonts.get(context.font) as Map<ResourceLocation, FontType>) + (ResourceLocation("test", "broken") to font))
+            profiles.gui.forceUnicodeFont = true
+        }
+        awaitFrames(2)
+        assertTrue(profiles.gui.forceUnicodeFont)
+        assertEquals(gui.guiScale, 3)
+        fire { profiles.gui.forceUnicodeFont = false }
+        awaitFrames(2)
+        assertFalse(context.font.interrupted)
     }
 
     /** A display scale of 2 leaves the window at 640 by 360 points while the framebuffer has 1280 by 720 pixels: scale, cap and debug scale use the pixels. */

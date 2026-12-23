@@ -61,6 +61,7 @@ import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
@@ -358,6 +359,28 @@ class StartupPacksTest {
         assertEquals(assets.selectedPacks.toList(), listOf("first.zip", "file/$name"))
         assertEquals(assets.incompatiblePacks.toList(), listOf("file/$name"))
         assertTrue(toasts.isEmpty())
+    }
+
+    fun `a broken glyph at startup recovers to the required packs`() {
+        fixture("broken") {
+            PackService.server.packs = emptyList()
+            val font = javaClass.getResourceAsStream("/font/boxes.ttf")!!.use { it.readAllBytes() }
+            val data = ByteBuffer.wrap(font)
+            val table = (0 until data.getShort(4).toInt()).first { String(font, 12 + it * 16, 4, Charsets.US_ASCII) == "glyf" }
+            data.putShort(data.getInt(12 + table * 16 + 8), Short.MAX_VALUE)
+            val fonts = Files.createDirectories(target / "assets/test/font")
+            Files.write(fonts / "boxes.ttf", font)
+            Files.writeString(fonts / "bad.json", """{"providers":[{"type":"ttf","file":"test:boxes.ttf"}]}""")
+            client.start(audio = false)
+            PackService.toast = { title, message -> toasts += title to message }
+            await("the recovery") { toasts.isNotEmpty() }
+            assertEquals(toasts, listOf("resourcePack.load_fail" to null))
+            assertEquals(PackService.repository.selectedIds, listOf("vanilla"))
+            assertEquals(client.environment.assets.packs!!.packs.map { it.id }, listOf("vanilla"))
+            assertTrue(assets.selectedPacks.isEmpty())
+            await("the overlay dismissal") { client.context.assetsProgress!!.finished && client.context.renderer[GUIRenderer]!!.overlay == null }
+            assertTrue(client.context.renderer[GUIRenderer]!!.gui.screens.single() is TitleScreen)
+        }
     }
 
     private fun required(open: () -> PackResources) = Pack("required", "test", PackSource.WORLD, true, PackPosition.TOP, true, null, PackSources.VANILLA_METADATA, open)
