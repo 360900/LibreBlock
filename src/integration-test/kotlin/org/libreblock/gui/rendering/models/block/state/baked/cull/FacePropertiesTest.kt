@@ -23,12 +23,16 @@ import org.libreblock.gui.rendering.models.block.BlockModel
 import org.libreblock.gui.rendering.models.block.element.ModelElement
 import org.libreblock.gui.rendering.models.block.state.apply.SingleBlockStateApply
 import org.libreblock.gui.rendering.models.block.state.apply.WeightedBlockStateApply
+import org.libreblock.gui.rendering.models.block.state.baked.cull.FaceCulling.isCoveredBy
 import org.libreblock.gui.rendering.models.block.state.baked.cull.side.FaceProperties
+import org.libreblock.gui.rendering.models.block.state.baked.cull.side.SideProperties
 import org.libreblock.gui.rendering.models.block.state.render.BlockRender
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
 @Test(groups = ["models", "culling"])
@@ -70,6 +74,24 @@ class FacePropertiesTest {
         baked.assertProperties(Directions.SOUTH)
         baked.assertProperties(Directions.WEST)
         baked.assertProperties(Directions.EAST)
+    }
+
+    fun `an element reaching past the block keeps its real size`() {
+        val model = SingleBlockStateApply(BlockModel(elements = listOf(ModelElement(Vec3f(0.0f, 0.0f, -0.25f), Vec3f(1.0f, 1.25f, 1.0f), faces = BakedModelTestUtil.createFaces())), textures = mapOf("test" to minecraft("block/test").texture())))
+
+        val baked = model.bake(BakedModelTestUtil.createTextureManager("block/test"))!!
+
+        baked.assertProperties(Directions.DOWN, FaceProperties(Vec2f(0.0f, -0.25f), Vec2f(1.0f, 1.0f), TextureTransparencies.OPAQUE))
+        baked.assertProperties(Directions.WEST, FaceProperties(Vec2f(0.0f, -0.25f), Vec2f(1.25f, 1.0f), TextureTransparencies.OPAQUE))
+        baked.assertProperties(Directions.UP)
+    }
+
+    fun `faces in opposite corners do not cover each other`() {
+        val first = FaceProperties(Vec2f(0.0f, 0.0f), Vec2f(0.25f, 0.25f), TextureTransparencies.OPAQUE)
+        val second = FaceProperties(Vec2f(0.75f, 0.75f), Vec2f(1.0f, 1.0f), TextureTransparencies.OPAQUE)
+
+        assertFalse(first.isCoveredBy(second)); assertFalse(first.isCoveredBy(SideProperties(arrayOf(second), TextureTransparencies.OPAQUE)))
+        assertTrue(first.isCoveredBy(first))
     }
 
     fun fullBlock() {

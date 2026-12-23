@@ -494,6 +494,7 @@ tasks.withType<Test> {
     environment("XDG_DATA_HOME", "$home/data")
     environment("XDG_CONFIG_HOME", "$home/config")
     environment("LIBREBLOCK_NARRATOR", "off") // tests never speak through the system speech service
+    environment("LIBREBLOCK_DEFAULT_PACK", "off") // tests do not depend on a download
     val temporary = layout.buildDirectory.dir("tmp/test-jvm").get().asFile // test temp files stay in the build folder, not the shared /tmp
     systemProperty("java.io.tmpdir", temporary.path)
     environment("TMPDIR", temporary.path)

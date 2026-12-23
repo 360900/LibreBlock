@@ -27,7 +27,10 @@ object DefaultResourcePack {
 
     private val download = ResourcePackDownload(SIZE, SHA512)
 
-    fun path(): Path? = download.path { open(URI.create(URL).toURL().openConnection()) }
+    fun path(): Path? {
+        if (System.getenv("LIBREBLOCK_DEFAULT_PACK") == "off") return null
+        return download.path { open(URI.create(URL).toURL().openConnection()) }
+    }
 
     internal fun open(connection: URLConnection, connectTimeoutMillis: Int = 5_000, readTimeoutMillis: Int = 30_000): InputStream {
         connection.connectTimeout = connectTimeoutMillis

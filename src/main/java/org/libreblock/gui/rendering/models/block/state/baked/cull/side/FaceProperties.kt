@@ -16,15 +16,11 @@ package org.libreblock.gui.rendering.models.block.state.baked.cull.side
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 
+/** [start] and [end] can lie outside of the block: models may reach past it. */
 data class FaceProperties(
     val start: Vec2f,
     val end: Vec2f,
     val transparency: TextureTransparencies,
 ) {
     val surface = (end.x - start.x) * (end.y - start.y)
-
-    init {
-        assert(start.x >= 0.0f && start.y >= 0.0f) { "Out of bounds start: $start" }
-        assert(end.y <= 1.0f && end.y <= 1.0f) { "Out of bounds end: $end" }
-    }
 }

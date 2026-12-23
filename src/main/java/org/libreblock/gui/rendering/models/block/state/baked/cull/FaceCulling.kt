@@ -92,7 +92,8 @@ object FaceCulling {
         val width = minOf(targetEndX, end.x) - maxOf(start.x, targetStartX)
         val height = minOf(targetEndY, end.y) - maxOf(start.y, targetStartY)
 
-        return width * height
+        val area = width * height
+        return if (width < 0.0f && height < 0.0f) -area else area // apart on both axes is no overlap either
     }
 
     fun FaceProperties.isCoveredBy(properties: SideProperties): Boolean {
