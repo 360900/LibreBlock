@@ -118,8 +118,6 @@ object MapGeometry {
         )
     }
 
-    fun packLight(block: Int, sky: Int): Int = ((sky and 0xF) shl 20) or ((block and 0xF) shl 4)
-
     fun lightColor(buffer: LightmapBuffer, packedLight: Int): RGBColor {
         val sky = ((packedLight ushr 20) and 0xF).coerceIn(0, 15)
         val block = ((packedLight ushr 4) and 0xF).coerceIn(0, 15)
