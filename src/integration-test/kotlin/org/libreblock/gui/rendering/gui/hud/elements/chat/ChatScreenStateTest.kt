@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.gui.hud.elements.chat
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
@@ -21,6 +22,7 @@ import org.libreblock.client.Client
 import org.libreblock.commands.arguments.CustomChatCompletions
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.data.chat.ChatHistory
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
@@ -123,6 +125,80 @@ class ChatScreenStateTest {
             val input = ChatElement::class.java.getDeclaredField("input").apply { isAccessible = true }.get(chat) as TextInputElement
             assertEquals(input.value, "h")
             chat.onClose()
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> field(chat: ChatElement, name: String) = ChatElement::class.java.getDeclaredField(name).apply { isAccessible = true }.get(chat) as T
+
+    fun `escape in the in-bed chat does not drop the draft after waking`() = run {
+        fire {
+            ChatElement.open(gui, "")
+            val chat = openChat()
+            for (char in "hello") chat.onCharPress(char.code)
+            ChatElement::class.java.getDeclaredField("bed").apply { isAccessible = true }.setBoolean(chat, true)
+            chat.onKey(KeyCodes.KEY_ESCAPE, KeyChangeTypes.PRESS)
+            chat.tick()
+            assertTrue(openChat() === chat)
+            gui.gui.clear()
+            assertEquals(field<String?>(chat, "draft"), "hello")
+        }
+    }
+
+    fun `waking from the in-bed chat puts the history position at the end`() = run {
+        fire {
+            ChatElement.open(gui, "")
+            val chat = openChat()
+            val history = field<ChatHistory>(chat, "history")
+            history.add("a")
+            history.layout()
+            ChatElement::class.java.getDeclaredField("bed").apply { isAccessible = true }.setBoolean(chat, true)
+            chat.onKey(KeyCodes.KEY_UP, KeyChangeTypes.PRESS)
+            assertEquals(history.position, history.entries.size - 1)
+            chat.tick()
+            assertEquals(history.position, history.entries.size)
+            gui.gui.clear()
+        }
+    }
+
+    fun `resizing behind another screen puts the history position at the end`() = run {
+        fire {
+            ChatElement.open(gui, "")
+            val chat = openChat()
+            val history = field<ChatHistory>(chat, "history")
+            history.add("a")
+            history.layout()
+            chat.onKey(KeyCodes.KEY_UP, KeyChangeTypes.PRESS)
+            assertEquals(history.position, history.entries.size - 1)
+            confirm().show()
+            gui.scaledSize = Vec2f(gui.scaledSize.x + 2.0f, gui.scaledSize.y)
+            gui.gui.onScreenChange()
+            gui.gui.pop()
+            assertTrue(openChat() === chat)
+            assertEquals(history.position, history.entries.size)
+            gui.gui.clear()
+        }
+    }
+
+    fun `setting the delay to 0 releases queued messages at once unless paused`() = run {
+        fire {
+            val profile = context.environment.profiles.gui.chat
+            val queue = context.session!!.chat.queue
+            val paused = RenderContext::class.java.getDeclaredField("paused").apply { isAccessible = true }
+            val shown = mutableListOf<String>()
+            profile.delay = 2.0
+            queue.add(2000L, null) { shown += "a"; true }
+            queue.add(2000L, null) { shown += "b"; true }
+            profile.delay = 1.0
+            assertEquals(shown, emptyList<String>())
+            paused.setBoolean(context, true)
+            profile.delay = 0.0
+            assertEquals(shown, emptyList<String>())
+            paused.setBoolean(context, false)
+            profile.delay = 2.0
+            profile.delay = 0.0
+            assertEquals(shown, listOf("a", "b"))
+            assertEquals(queue.released, 0L)
         }
     }
 }

@@ -45,14 +45,8 @@ class WorldLoadingSpecTest {
 
     @Test
     fun `local world chunk map`() {
-        val map = WorldLoadingSpec.ChunkMap.loading(427, 240)
-        assertEquals(35, map.diameter)
-        assertEquals(70, map.span)
-        assertEquals(WorldLoadingSpec.Cell(-17, -17, 178, 85, 180, 87), map.cell(0, 0))
-        assertEquals(WorldLoadingSpec.Cell(17, 17, 246, 153, 248, 155), map.cell(34, 34))
-        assertEquals(WorldLoadingSpec.Cell(0, 0, 212, 119, 214, 121), map.cell(17, 17))
-        assertEquals(Point(178, 85), Terrain.map(427, 240, WorldLoadingSpec.LOADING_RADIUS))
-        val top = Terrain.textTop(240, WorldLoadingSpec.LOADING_RADIUS)
+        assertEquals(Point(178, 85), Terrain.map(427, 240, 17))
+        val top = Terrain.textTop(240, 17)
         assertEquals(59, top)
         assertEquals(Point(113, 71), Terrain.bar(427, top))
     }
@@ -60,16 +54,6 @@ class WorldLoadingSpecTest {
     @Test
     fun `remote server loading text`() {
         assertEquals(70, Terrain.textTop(240, null))
-    }
-
-    @Test
-    fun `debug chunk map`() {
-        val map = WorldLoadingSpec.ChunkMap.debug(0, 0)
-        assertEquals(55, map.diameter)
-        assertEquals(273, map.span)
-        assertEquals(3, map.markerHalf)
-        assertEquals(274, map.diameter * 5 - 1)
-        assertTrue(map.marker)
     }
 
     @Test

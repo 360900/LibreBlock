@@ -152,6 +152,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         for (property in arrayOf(chatProfile::width, chatProfile::height, chatProfile::unfocusedHeight, chatProfile::scale, chatProfile::opacity, chatProfile::textBackgroundOpacity)) {
             property.observeRendering(this, context = context) { refresh(true) }
         }
+        chatProfile::delay.observeRendering(this, context = context) { if (it <= 0.0) session?.chat?.tick(context.paused) }
         chatProfile::chatMode.observeRendering(this, context = context) { log.rebuild(visibility(it)); cacheUpToDate = false }
         log.rebuild(visibility(chatProfile.chatMode))
         forceSilentApply()
@@ -480,8 +481,8 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         if (active && laidOut != guiRenderer.scaledSize) {
             history.layout()
             restricted = restrictedPrompt()
+            laidOut = guiRenderer.scaledSize
         }
-        laidOut = guiRenderer.scaledSize
         _size = guiRenderer.scaledSize
         if (active) {
             input.prefMaxSize = Vec2f(size.x - 4.0f, 12.0f)
@@ -602,8 +603,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
 
     /** The Escape close action. */
     fun escape() {
-        escape = true
-        if (bed) leaveBed()
+        if (bed) leaveBed() else escape = true
     }
 
     private fun leaveBed() {
@@ -787,6 +787,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
             bed = false
             canPop = true
             log.resetScroll()
+            history.layout()
             if (input.value.isEmpty() || restored) guiRenderer.gui.pop()
         }
     }
