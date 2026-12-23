@@ -29,7 +29,7 @@ class FurnaceMenu(session: PlaySession, type: ContainerType, title: ChatComponen
     init {
         own(0, 56, 17, SlotSection.INPUT).narrationName = "narration.slot.name.ingredient"
         add(FuelSlot(this)).narrationName = "narration.slot.name.fuel"
-        result(2, 116, 35).narrationName = "narration.slot.name.result"
+        result(2, 116, 35, whole = false).narrationName = "narration.slot.name.result"
         playerBlock(8, 84)
     }
 

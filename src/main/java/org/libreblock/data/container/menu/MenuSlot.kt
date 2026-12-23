@@ -67,7 +67,7 @@ open class MenuSlot(
         return onTake(remove(taken))
     }
 
-    /** Removes [count] items for a take and returns them; a result slot of a client-side result container removes its whole stack. */
+    /** Removes [count] items for a take and returns them; most result slots remove their whole stack. */
     protected open fun remove(count: Int): ItemStack {
         val stack = stack!!
         this.stack = stack.with(count = stack.count - count)

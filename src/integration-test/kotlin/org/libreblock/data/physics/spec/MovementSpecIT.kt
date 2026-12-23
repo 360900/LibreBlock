@@ -1297,6 +1297,24 @@ class MovementSpecIT {
         player.position(0.5, 64.375, -0.5)
     }
 
+    fun `a sleeping villager keeps its velocity until a motion packet arrives`() {
+        val session = world()
+        session.registries.parent = CreativeTestUtil.vanilla
+        session.bed("red_bed")
+        val villager = session.registries.entityType[minecraft("villager")]!!.build(session, Vec3d(0.5, FLOOR, 2.5), EntityRotation.EMPTY, EntityData(session), null) as LivingEntity
+        villager.init()
+        session.world.entities.add(50, null, villager)
+        villager.physics.velocity.put(Vec3d(0.1, 0.0, 0.0))
+        villager.data[bed] = BlockPosition(0, 64, -1)
+        assertEquals(villager.physics.position, Vec3d(0.5, 64.6875, -0.5))
+        assertEquals(villager.physics.velocity.unsafe, Vec3d(0.1, 0.0, 0.0))
+        villager.tick()
+        assertTrue(villager.isSleeping)
+        assertEquals(villager.physics.velocity.x, 0.098, 1.0E-9)
+        assertEquals(villager.physics.velocity.y, 0.0)
+        assertEquals(villager.physics.velocity.z, 0.0)
+    }
+
     fun `a sleeper drops onto a coloured bed and bounces`() {
         val session = world()
         session.bed("red_bed")

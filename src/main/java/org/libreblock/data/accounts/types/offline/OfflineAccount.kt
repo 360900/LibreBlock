@@ -21,13 +21,14 @@ import org.libreblock.data.accounts.Account
 import org.libreblock.data.accounts.AccountCapabilities
 import org.libreblock.data.accounts.AccountStates
 import org.libreblock.data.entities.entities.player.properties.PlayerProperties
+import org.libreblock.data.entities.entities.player.properties.ResolvableProfile
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import java.util.*
 
 class OfflineAccount(username: String, @JacksonInject storage: ProfileStorage?) : Account(username, storage) {
     override val id: String = username
-    override val uuid: UUID = UUID("OfflinePlayer:$username".hashCode().toLong(), 0L) // ToDo
+    @get:JsonIgnore override val uuid: UUID = ResolvableProfile.offline(username)
     override val type = identifier
     override var state: AccountStates
         get() = AccountStates.WORKING

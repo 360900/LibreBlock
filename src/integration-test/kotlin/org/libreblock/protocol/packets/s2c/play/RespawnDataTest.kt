@@ -98,6 +98,32 @@ class RespawnDataTest {
 
     private fun PlaySession.respawn(keep: Int) = read(this, "00 $overworld 00 00 00 00 00 3F ${"%02x".format(keep)}", ::RespawnS2CP).handle(this)
 
+    fun `every respawn keeps the recipes of the connection`() {
+        for (keep in listOf(0, 3)) {
+            val session = session()
+            val sets = mapOf(minecraft("furnace_input") to setOf(1))
+            session.player.items.recipes.propertySets = sets
+            session.respawn(keep)
+            assertEquals(session.player.items.recipes.propertySets, sets)
+        }
+    }
+
+    fun `a screen chosen before a respawn does not open its menu after it`() {
+        val session = session()
+        val chosenAt = session.player.items.serverChanges
+        session.respawn(3)
+        assertFalse(session.player.items.activate(session.player.items.inventory, chosenAt))
+    }
+
+    fun `every respawn starts with an empty drop throttle`() {
+        for (keep in listOf(0, 3)) {
+            val session = session()
+            session.player.items.creative.sync.throttle = 1280
+            session.respawn(keep)
+            assertEquals(session.player.items.creative.sync.throttle, 0)
+        }
+    }
+
     private val PlaySession.maxHealth get() = player.attributes[MinecraftAttributes.MAX_HEALTH]
 
     private fun PlaySession.assertKept(maxHealth: Double) {

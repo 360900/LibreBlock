@@ -280,7 +280,7 @@ class ContainerInputAndMenuVectorsTest {
         assertEquals(menu.selected, -1)
         assertTrue(ContainerClicks.button(menu, 1))
         assertEquals(menu.selected, 1)
-        assertEquals(menu[1]?.item, s.item("granite").item)
+        assertNull(menu[1])
         assertEquals(s.takeHex(), "11 05 01")
         s.assertNoPacket()
         assertFalse(ContainerClicks.button(menu, 1))
@@ -296,10 +296,12 @@ class ContainerInputAndMenuVectorsTest {
         val menu = StonecutterMenu(s, ContainerTestUtil.menuType("stonecutter"), null, 5)
         menu.setItem(0, s.stone(3))
         assertTrue(menu.clickButton(0))
+        assertNull(menu[1])
+        menu.setItem(1, s.item("granite"))
         menu.click(1, 0, Container.PICKUP)
         assertEquals(menu.floating?.item, granite)
         assertEquals(menu[0]?.count, 2)
-        assertEquals(menu[1]?.item, granite)
+        assertNull(menu[1])
         assertEquals(menu.selected, 0)
 
         menu.floating = null

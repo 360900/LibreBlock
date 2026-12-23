@@ -29,6 +29,9 @@ class CreativeInventorySync(val player: LocalPlayerEntity) {
         private set
     var throttle = 0
 
+    /** Also blocks the drop key in every other menu. */
+    val throttled get() = throttle >= DROP_LIMIT
+
     /** Rule 48. */
     fun send(slot: Int, stack: ItemStack?): Boolean {
         if (!player.abilities.infiniteMaterials) return false
@@ -39,7 +42,7 @@ class CreativeInventorySync(val player: LocalPlayerEntity) {
 
     /** Rule 49: a refused drop does nothing. */
     fun drop(stack: ItemStack?): Boolean {
-        if (stack == null || throttle >= DROP_LIMIT) return false
+        if (stack == null || throttled) return false
         val opened = player.items.opened
         if (opened != null && (opened is PlayerInventory || opened.id != PlayerInventory.CONTAINER_ID)) return false
         if (!send(DROP_SLOT, stack)) return false

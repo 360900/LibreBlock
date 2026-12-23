@@ -269,7 +269,7 @@ class LocalPlayerEntity(
         val next = LocalPlayerEntity(session.account, session, keyManagement, nextProfile, physics.position)
         next.localGamemode = localGamemode; next.previousGamemode = previousGamemode; next.random = random
         next.startInit(); next.spawnHead(); next.id = oldId ?: -1
-        next.statistics = statistics; next.recipeBook = recipeBook; next.reducedDebugInfo = reducedDebugInfo; next.showDeathScreen = showDeathScreen
+        next.statistics = statistics; next.recipeBook = recipeBook; next.items.respawned(items); next.reducedDebugInfo = reducedDebugInfo; next.showDeathScreen = showDeathScreen
         next.distortion.copyIntensity(distortion); next.totemActivation.copyFrom(totemActivation)
         if (entityData) {
             val defaults = ENTITY_FIELDS.mapNotNull { field ->

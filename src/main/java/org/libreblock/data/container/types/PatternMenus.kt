@@ -199,8 +199,6 @@ class MerchantMenu(session: PlaySession, type: ContainerType, title: ChatCompone
 
             override fun mayPickup() = this@MerchantMenu.active?.let { satisfies(it, items[0], items[1]) || satisfies(it, items[1], items[0]) } == true
 
-            override fun remove(count: Int) = stack!!.also { stack = null }
-
             override fun onTake(stack: ItemStack) = stack.also { trade() }
         })
         playerBlock(108, 84)

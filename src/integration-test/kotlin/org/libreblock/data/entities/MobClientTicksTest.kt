@@ -89,6 +89,8 @@ import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.world.WorldTestUtil.fill
 import org.libreblock.data.world.audio.EntityFollowingSound
 import org.libreblock.data.world.chunk.chunk.ChunkData
+import org.libreblock.data.world.difficulty.Difficulties
+import org.libreblock.data.world.difficulty.WorldDifficulty
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.gui.rendering.entities.renderer.boss.EnderDragonModel
@@ -463,6 +465,55 @@ class MobClientTicksTest {
         }, listOf("n(400)"))
         assertEquals(parrotDraws(0, 0) { session, _ -> LevelEventTestUtil.parrot(session, Vec3d(1.5, 64.0, 0.5)) }, roll)
         assertEquals(Parrot.IMITATED.size, 42)
+    }
+
+    fun `the ambient sound of a parrot draws an imitation from the level, except on peaceful`() {
+        val own = listOf("n(1000)", "float", "float")
+        for (silent in listOf(false, true)) for ((difficulty, draw, level) in listOf(
+            Triple(Difficulties.NORMAL, 5, listOf("n(1000)", "n(400)")),
+            Triple(Difficulties.NORMAL, 0, listOf("n(1000)", "n(42)", "n(400)")),
+            Triple(Difficulties.PEACEFUL, 5, listOf("n(400)")),
+        )) {
+            val (session, _) = session(1)
+            session.world.difficulty = WorldDifficulty(difficulty, false)
+            val parrot = LevelEventTestUtil.parrot(session, Vec3d(0.5, 64.0, 0.5))
+            parrot.data[Entity.SILENT_DATA] = silent
+            val random = LoggedDraws(4)
+            parrot.force("random", random)
+            val levelRandom = LoggedDraws(*if (difficulty == Difficulties.PEACEFUL) intArrayOf(1) else if (draw == 0) intArrayOf(0, 7, 1) else intArrayOf(draw, 1))
+            LevelEventTestUtil.setRandom(session, levelRandom)
+            parrot.ambientSoundTime = 5
+            parrot.tick()
+            assertEquals(random.log.take(3), own, "$difficulty $draw $silent")
+            assertEquals(levelRandom.log, level, "$difficulty $draw $silent")
+            assertEquals(parrot.ambientSoundTime, -120)
+        }
+    }
+
+    fun `the ambient timer of a parrot`() {
+        val (session, _) = session(1)
+        val parrot = LevelEventTestUtil.parrot(session, Vec3d(0.5, 64.0, 0.5))
+        parrot.force("random", LoggedDraws(5))
+        parrot.ambientSoundTime = 5
+        parrot.tick()
+        assertEquals(parrot.ambientSoundTime, 6)
+        parrot.force("random", LoggedDraws(4))
+        parrot.ambientSoundTime = 5
+        parrot.tick()
+        assertEquals(parrot.ambientSoundTime, -120)
+        parrot.tick()
+        assertEquals(parrot.ambientSoundTime, -119)
+        repeat(120) { parrot.tick() }
+        assertEquals(parrot.ambientSoundTime, 1)
+        parrot.tick()
+        assertEquals(parrot.ambientSoundTime, -120)
+    }
+
+    fun `imitation sounds`() {
+        assertEquals(Parrot.imitationSound(minecraft("zombie")), minecraft("entity.parrot.imitate.zombie"))
+        assertEquals(Parrot.imitationSound(minecraft("cave_spider")), minecraft("entity.parrot.imitate.spider"))
+        assertEquals(Parrot.IMITATE_VOLUME, 0.7f)
+        assertEquals(Parrot.IMITATED.mapTo(HashSet()) { Parrot.imitationSound(it) }.size, 41)
     }
 
     fun `shoulder parrots read the optional variant`() {

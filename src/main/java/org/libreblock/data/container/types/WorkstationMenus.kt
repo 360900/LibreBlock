@@ -19,7 +19,6 @@ import org.libreblock.data.container.ResultSlot
 import org.libreblock.data.container.menu.ItemRules
 import org.libreblock.data.container.menu.MenuSlot
 import org.libreblock.data.container.menu.SlotSection
-import org.libreblock.recipes.book.SlotDisplayResolver
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.containers.ContainerType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -92,7 +91,7 @@ class GrindstoneMenu(session: PlaySession, type: ContainerType, title: ChatCompo
     }
 }
 
-/** stonecutter: input, result and the selected recipe data slot. */
+/** stonecutter: input, result and the selected recipe data slot; only the server computes the result. */
 class StonecutterMenu(session: PlaySession, type: ContainerType, title: ChatComponent?, id: Int) : Container(session, type, title, id, 1) {
     private var lastInput: Item? = null
 
@@ -101,17 +100,12 @@ class StonecutterMenu(session: PlaySession, type: ContainerType, title: ChatComp
         result(1, 143, 33) {
             val input = slots[0].stack
             slots[0].stack = input?.with(count = input.count - 1)
-            if (slots[0].stack != null) setupResult()
         }
         playerBlock(8, 84)
         data[0] = -1
     }
 
     val selected get() = data[0]
-
-    private fun setupResult() {
-        slots[1].stack = recipes().getOrNull(selected)?.let { SlotDisplayResolver(session).first(it.result) }
-    }
 
     /** The stonecutter recipes whose input matches [stack], from the update-recipes packet. */
     fun recipes(stack: ItemStack? = slots[0].stack) = if (stack == null) emptyList() else session.player.items.recipes.stonecutter.filter { ItemRules.inIdSet(session, it.ingredients, stack) }
@@ -139,7 +133,7 @@ class StonecutterMenu(session: PlaySession, type: ContainerType, title: ChatComp
         if (selected == button) return false
         if (button !in recipes().indices) return false
         setData(0, button)
-        setupResult()
+        slots[1].stack = null
         return true
     }
 
@@ -169,8 +163,6 @@ class CartographyMenu(session: PlaySession, type: ContainerType, title: ChatComp
                     super.stack = value
                     clearResult()
                 }
-
-            override fun remove(count: Int) = stack!!.also { stack = null }
 
             override fun onTake(stack: ItemStack): ItemStack {
                 useInputs()

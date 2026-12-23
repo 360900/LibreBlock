@@ -13,6 +13,7 @@
 
 package org.libreblock.client.account
 
+import com.fasterxml.jackson.databind.InjectableValues
 import com.fasterxml.jackson.databind.node.ObjectNode
 import de.bixilon.kutil.latch.AbstractLatch
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -40,6 +41,7 @@ import java.nio.file.Files
 import java.util.*
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
+import org.libreblock.config.profile.storage.ProfileStorage
 
 class AccountServiceTest {
 
@@ -141,6 +143,16 @@ class AccountServiceTest {
         } finally {
             directory.deleteRecursively()
         }
+    }
+
+    @Test
+    fun `an offline account has the offline uuid of its name, also when another one was stored`() {
+        val account = OfflineAccount("Tester", null)
+        assertEquals(UUID.fromString("f3d28cb0-7225-3cb1-baeb-2dadd2be89ae"), account.uuid)
+        val tree = Jackson.MAPPER.valueToTree<ObjectNode>(account)
+        tree.put("uuid", "00000000-0000-0001-0000-000000000000")
+        val reader = Jackson.MAPPER.reader(InjectableValues.Std().addValue(ProfileStorage::class.java, null))
+        assertEquals(account.uuid, reader.forType(OfflineAccount::class.java).readValue<OfflineAccount>(tree).uuid)
     }
 
     @Test

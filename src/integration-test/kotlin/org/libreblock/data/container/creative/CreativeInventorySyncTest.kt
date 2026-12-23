@@ -129,6 +129,18 @@ class CreativeInventorySyncTest {
         assertEquals(session.sync.throttle, 0)
     }
 
+    fun `64 creative drops in one tick fill the throttle`() {
+        val session = session()
+        session.world.loaded = true
+        val stone = session.registries.stack("stone")
+        repeat(64) { assertTrue(session.sync.drop(stone)) }
+        assertEquals(session.sync.throttle, 1280)
+        assertFalse(session.sync.drop(stone))
+        session.sync.tick()
+        assertEquals(session.sync.throttle, 1279)
+        assertTrue(session.sync.drop(stone))
+    }
+
     fun `drop is refused while another container screen is open`() {
         val session = session()
         val menu = CreativeMenu(session, session.inventory)

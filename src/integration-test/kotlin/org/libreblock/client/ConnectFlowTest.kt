@@ -125,6 +125,10 @@ import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import org.libreblock.data.accounts.types.test.TestAccount
+import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.util.KUtil.startInit
 
 @Test(groups = ["rendering"])
 class ConnectFlowTest {
@@ -1362,6 +1366,37 @@ class ConnectFlowTest {
             PackService.run { PackService.bind(session) }
             awaitPacks()
             assertEquals(PackService.manager.promptState, PromptState.ALLOWED)
+        } finally {
+            PackService.run { PackService.leave(session, false) }
+            awaitPacks()
+        }
+    }
+
+    fun `pack downloads name the account of the start, not the one of the login`() = withClient { _, _ ->
+        awaitPacks()
+        val session = createPlaySession()
+        val account = object : Account("A", null) {
+            override val id = "a"
+            override val type = TestAccount.type
+            override val properties = PlayerProperties()
+            override val uuid = UUID.fromString("069a79f4-44e9-4726-a5be-fca90e38aaf5")
+            override val capabilities = emptySet<AccountCapabilities>()
+            override fun join(serverId: String) = Unit
+            override fun logout() = Unit
+            override fun check(latch: AbstractLatch?) = Unit
+        }
+        session::account.forceSet(account)
+        val player = LocalPlayerEntity(account, session, session.player.keyManagement, PlayerAdditional("B"))
+        player.startInit()
+        session::player.forceSet(player)
+        session.world.entities.add(1, UUID.randomUUID(), player)
+        assertNotEquals(player.uuid, account.uuid)
+        try {
+            PackService.run { PackService.bind(session) }
+            awaitPacks()
+            val headers = PackService.headers()
+            assertEquals(headers["X-Minecraft-Username"], "A")
+            assertEquals(headers["X-Minecraft-UUID"], "069a79f444e94726a5befca90e38aaf5")
         } finally {
             PackService.run { PackService.leave(session, false) }
             awaitPacks()
