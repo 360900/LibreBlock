@@ -239,8 +239,9 @@ class ChunkRenderer(
         sections.extract(selectMeshes = !minimized)
     }
 
-    /** Queues the resorts for this frame's camera and starts workers, so they can finish before the translucent layer draws. */
+    /** Takes over the visible list of this frame's camera, queues its resorts and starts workers, so they can finish before the translucent layer draws. */
     override fun postPrepareDraw() {
+        if (sections.changed) collectMeshes()
         context.blockEntitySystem?.clearTranslucent()
         context.profiler("sorting") { resortTranslucent() }
         sections.work()

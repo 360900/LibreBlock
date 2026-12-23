@@ -132,6 +132,20 @@ class LibreBlockDefaultsTest {
         assertEquals(language.text("effect.minecraft.strength") + " II", strength.message)
     }
 
+    /** Contained stacks, loaded projectiles and grouped stars pass the count first; upside-down English reads backwards */
+    @Test
+    fun `count lines name the count before the item`() {
+        val lang = Path.of("src/main/resources/assets_defaults/minecraft/lang")
+        val files = Files.list(lang).use { stream -> stream.filter { it.toString().endsWith(".json") && it.fileName.toString() != "en_ud.json" }.toList() }
+        assertEquals("64x Stone", String.format(ours()["container.shulkerBox.itemCount"]!!, "64", "Stone"))
+        for (file in files) {
+            val language = LanguageUtil.loadJsonLanguage(Files.newInputStream(file).readJsonObject())
+            for (key in listOf("container.shulkerBox.itemCount", "item.minecraft.crossbow.projectile.multiple", "item.minecraft.firework_rocket.multiple_stars")) {
+                assertEquals("64x Stone", String.format(language[key]!!, "64", "Stone").replace('×', 'x'), "$file $key")
+            }
+        }
+    }
+
     /** ui/screens statement 24: a hardcore death shows its own title, not the ordinary one. */
     @Test
     fun `hardcore death screen title differs from the ordinary one`() {

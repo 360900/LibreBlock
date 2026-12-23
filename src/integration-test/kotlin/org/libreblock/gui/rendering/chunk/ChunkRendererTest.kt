@@ -13,7 +13,9 @@
 
 package org.libreblock.gui.rendering.chunk
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import de.bixilon.kutil.concurrent.queue.Queue
 import de.bixilon.kutil.enums.inline.IntInlineSet
@@ -70,7 +72,11 @@ import org.libreblock.gui.rendering.RenderTestUtil.setRenderingCurrent
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.RenderingStates
 import org.libreblock.gui.rendering.camera.Camera
+import org.libreblock.gui.rendering.camera.CameraUtil
+import org.libreblock.gui.rendering.camera.MatrixHandler
 import org.libreblock.gui.rendering.camera.WorldOffset
+import org.libreblock.gui.rendering.camera.frustum.Frustum1
+import org.libreblock.gui.rendering.camera.frustum.FrustumCulling
 import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
@@ -314,6 +320,9 @@ class ChunkRendererTest {
             return buffer
         }
 
+        // the first graph rebuilds the drawn list, which would drop the meshes added here
+        assertTrue(renderer.frames { renderer.sections.graph != null })
+        renderer.frames(3)
         for (free in 1..3) {
             units.release(held[free * 2])
             hud.oit = true
@@ -475,6 +484,36 @@ class ChunkRendererTest {
         frustum.clearCapture()
         renderer.frame()
         assertNotSame(sections.visible, visible)
+    }
+
+    /** The visible list is rebuilt before the frame that draws it */
+    fun `a turned camera draws its own visible list in the same frame`() {
+        val renderer = create()
+        val camera = renderer.camera()
+        val behind = SectionPosition(camera.x, camera.y, camera.z - 2)
+        for (x in -1..1) renderer.load(camera.x + x, camera.z - 3)
+        renderer.loadAround()
+        renderer.place(behind)
+        val view = renderer.context.camera.view.view as FirstPersonView
+        val frustum = FrustumCulling::class.java.getFieldOrNull("frustum")!!
+        fun turn(yaw: Float) {
+            view.rotation = EntityRotation(yaw, 0.0f)
+            view.front = view.rotation.front
+            frustum[renderer.context.camera.frustum] = Frustum1.calculate(MatrixHandler.cullingProjection(70.0f, Vec2f(1920, 1080), 768.0f) * CameraUtil.lookAt(Vec3f.EMPTY, view.front, Vec3f(0.0f, 1.0f, 0.0f)))
+        }
+        turn(180.0f)
+        assertTrue(renderer.frames { renderer.loaded[behind] != null }, "meshed")
+        turn(0.0f)
+        renderer.frames(3)
+        fun draws() = renderer.loaded[behind]!!.meshes[ChunkMeshTypes.OPAQUE]!! in renderer.drawn()
+        assertFalse(draws(), "drawn behind the camera")
+
+        turn(180.0f)
+        renderer.prepareDrawAsync()
+        renderer.postPrepareDraw()
+
+        assertTrue(behind in renderer.sections.visible)
+        assertTrue(draws(), "drawn in the same frame")
     }
 
     fun `a full reset while the cull frustum is captured meshes the kept visible list again`() {
