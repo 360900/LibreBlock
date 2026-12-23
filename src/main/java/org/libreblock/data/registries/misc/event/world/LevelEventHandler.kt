@@ -1145,7 +1145,8 @@ object LevelEventHandler {
     private fun outline(session: PlaySession, position: BlockPosition, state: BlockState): Shape {
         val block = state.block
         if (block is OutlinedBlock) {
-            val shape = BlockShapes[block.identifier]?.outline(state.shapeProperties(), position, ShapeContext.EMPTY, offset = true) ?: block.getOutlineShape(state)
+            val context = ShapeContext.EMPTY.with(session.world.getBlockEntityOrNull(position))
+            val shape = BlockShapes[block.identifier]?.outline(state.shapeProperties(), position, context, offset = true) ?: block.getOutlineShape(state)
             if (shape != null) return shape
         }
         return org.libreblock.data.registries.shapes.EmptyShape

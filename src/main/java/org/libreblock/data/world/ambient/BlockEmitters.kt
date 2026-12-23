@@ -169,7 +169,7 @@ object BlockEmitters {
         val abovePosition = position.plusY(1)
         if (rainsAt(emit, abovePosition) && random.nextInt(15) == 1) {
             val below = neighbour(0, -1, 0)
-            if (!AmbientEmit.canOcclude(below) || !AmbientEmit.sturdy(below, position.plusY(-1), Directions.O_UP)) {
+            if (!AmbientEmit.canOcclude(below) || !AmbientEmit.sturdy(session, below, position.plusY(-1), Directions.O_UP)) {
                 particle(DRIPPING_WATER, x + random.nextDouble(), y - 0.05, z + random.nextDouble())
             }
         }
@@ -235,7 +235,7 @@ object BlockEmitters {
         if (random.nextInt(24) == 0) sound(minecraft("block.fire.ambient"), cx, cy, cz, 1.0f + random.nextFloat(), random.nextFloat() * 0.7f + 0.3f)
         val soul = state!!.block.identifier == minecraft("soul_fire")
         val below = neighbour(0, -1, 0)
-        if (canBurn(below, soul) || AmbientEmit.sturdy(below, position.plusY(-1), Directions.O_UP)) {
+        if (canBurn(below, soul) || AmbientEmit.sturdy(session, below, position.plusY(-1), Directions.O_UP)) {
             repeat(3) { particle(LARGE_SMOKE, x + random.nextDouble(), y + random.nextDouble() * 0.5 + 0.5, z + random.nextDouble()) }
             return
         }
@@ -497,7 +497,7 @@ object BlockEmitters {
     private fun faceDrip(emit: AmbientEmit, particle: ResourceLocation, sponge: Boolean) = with(emit) {
         val direction = Directions.VALUES[random.nextInt(Directions.SIZE)]
         if (direction == Directions.UP) return
-        if (AmbientEmit.canOcclude(state) && AmbientEmit.sturdy(neighbour(direction), position + direction, direction.inverted.ordinal)) return
+        if (AmbientEmit.canOcclude(state) && AmbientEmit.sturdy(session, neighbour(direction), position + direction, direction.inverted.ordinal)) return
         if (!sponge) {
             val px = if (direction.x == 0) random.nextDouble() else 0.5 + 0.6 * direction.x
             val py = if (direction.y == 0) random.nextDouble() else 0.5 + 0.6 * direction.y

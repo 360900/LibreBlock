@@ -20,6 +20,7 @@ import org.libreblock.data.SoundCategories
 import org.libreblock.data.builtin.CorePackTable
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.EndGatewayBlockEntity
+import org.libreblock.data.entities.block.container.storage.ShulkerBoxBlockEntity
 import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.registries.biomes.BiomePrecipitation
 import org.libreblock.data.registries.blocks.TestBlocks
@@ -28,19 +29,28 @@ import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.Halves
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.blocks.types.building.FenceBlock
 import org.libreblock.data.registries.blocks.types.building.SlabBlock
 import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.misc.event.world.LevelEventTestUtil
 import org.libreblock.data.registries.particle.ParticleType
+import org.libreblock.data.registries.particle.data.BlockParticleData
 import org.libreblock.data.registries.particle.data.CodecParticleData
 import org.libreblock.data.registries.particle.data.DustParticleData
+import org.libreblock.data.registries.particle.data.ItemParticleData
+import org.libreblock.data.registries.particle.data.SculkChargeParticleData
+import org.libreblock.data.registries.particle.data.ShriekParticleData
+import org.libreblock.data.registries.particle.data.VibrationParticleData
+import org.libreblock.data.registries.particle.data.vibration.BlockSource
 import org.libreblock.data.text.formatting.color.RGBColor.Companion.rgb
-import org.libreblock.data.world.environment.AttributeMap
-import org.libreblock.data.world.environment.DimensionEnvironment
 import org.libreblock.data.world.WorldTestUtil.initialize
 import org.libreblock.data.world.audio.EntityFollowingSound
 import org.libreblock.data.world.biome.source.DummyBiomeSource
+import org.libreblock.data.world.environment.AttributeMap
+import org.libreblock.data.world.environment.AttributeModifier
+import org.libreblock.data.world.environment.DimensionEnvironment
+import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.data.world.environment.EnvironmentInput
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.weather.WorldWeather
@@ -465,6 +475,86 @@ class AmbientDisplayTest {
         assertTrue(particles.spawns.isEmpty())
     }
 
+    fun `ambient particles keep their options`() {
+        val (session, particles) = session()
+        fun entry(type: String, vararg options: Pair<String, Any>) =
+            mapOf("particle" to (mapOf("type" to "minecraft:$type") + options), "probability" to 0.5)
+
+        val entries = listOf(
+            entry("dust", "color" to listOf(1.0, 0.0, 0.0), "scale" to 2.0),
+            entry("block", "block_state" to mapOf("id" to "minecraft:oak_fence", "properties" to mapOf("north" to "true"))),
+            entry("trail", "target" to listOf(2.0, 65.0, 0.0), "color" to 0xFF0000, "duration" to 4),
+            entry("item", "item" to mapOf("id" to "minecraft:apple", "count" to 3, "components" to mapOf("minecraft:max_stack_size" to 5))),
+            entry("vibration", "destination" to mapOf("type" to "minecraft:block", "pos" to intArrayOf(1, 2, 3)), "arrival_in_ticks" to 20),
+            entry("sculk_charge", "roll" to 0.5),
+            entry("shriek", "delay" to 10),
+            entry("effect"),
+        )
+        val attributes = AttributeModifier.parseMap(mapOf("minecraft:visual/ambient_particles" to entries))
+        val nether = DimensionEnvironment.SHIPPED[DimensionEnvironment.NETHER]!!
+        val input = EnvironmentInput(nether, nether.identifier, false, { _, _, _ -> attributes }, attributes.keys, 6000L)
+        val shared = Scripted(*List(entries.size) { listOf<Any>(0.5f, 0.25, 0.5, 0.75) }.flatten().toTypedArray())
+        util.setRandom(session, shared)
+        AmbientDisplay.visit(session, origin, NoDraws, input)
+        assertEquals(
+            particles.spawns.map { it.type },
+            listOf("dust", "block", "trail", "item", "vibration", "sculk_charge", "shriek", "effect").map { minecraft(it) },
+        )
+        assertEquals(shared.draws, entries.size * 4)
+        for (spawn in particles.spawns) {
+            assertEquals(spawn.position, Vec3d(0.25, 64.5, 0.75))
+            assertEquals(spawn.velocity, Vec3d(0.0, 0.0, 0.0))
+        }
+        val dust = particles.spawns[0].data as DustParticleData
+        assertEquals(dust.color.rgb, 0xFF0000)
+        assertEquals(dust.scale, 2.0f)
+        val state = (particles.spawns[1].data as BlockParticleData).blockState!!
+        assertEquals(state.block.identifier, minecraft("oak_fence"))
+        assertEquals(state[FenceBlock.NORTH], true)
+        val trail = (particles.spawns[2].data as CodecParticleData).values
+        assertEquals(trail["target_x"], 2.0)
+        assertEquals(trail["target_y"], 65.0)
+        assertEquals(trail["target_z"], 0.0)
+        assertEquals(trail["color"], 0xFF0000)
+        assertEquals(trail["duration"], 4)
+        val item = particles.spawns[3].data as ItemParticleData
+        assertEquals(item.template.count, 3)
+        assertEquals(item.template.components.added[minecraft("max_stack_size")], 5)
+        assertEquals(item.stack?.item?.identifier, minecraft("apple"))
+        val vibration = particles.spawns[4].data as VibrationParticleData
+        assertEquals((vibration.source as BlockSource).position, BlockPosition(1, 2, 3))
+        assertEquals(vibration.arrival, 20)
+        assertEquals((particles.spawns[5].data as SculkChargeParticleData).roll, 0.5f)
+        assertEquals((particles.spawns[6].data as ShriekParticleData).delay, 10)
+        val effect = (particles.spawns[7].data as CodecParticleData).values
+        assertEquals(effect["color"], -1)
+        assertEquals(effect["power"], 1.0f)
+    }
+
+    fun `ambient sturdy face uses an open shulker lid`() {
+        val (session, particles) = session()
+        val box = origin + Directions.EAST
+        session.world[box] = util.state(session, "shulker_box", BlockProperties.FACING to Directions.UP)
+        val sponge = util.state(session, "wet_sponge")
+        emit(session, sponge, Scripted(Directions.O_EAST))
+        assertTrue(particles.spawns.isEmpty())
+
+        val entity = session.world.getBlockEntity(box) as ShulkerBoxBlockEntity
+        entity.setBlockActionData(1, 1)
+        repeat(10) { entity.tick() }
+        emit(session, sponge, Scripted(Directions.O_EAST, 0.5, 0.25))
+        val spawn = particles.spawns.single()
+        assertEquals(spawn.type, minecraft("dripping_water"))
+        assertNear(spawn.position, 1.1, 64.4, 0.25)
+
+        session.world[box] = util.state(session, "shulker_box", BlockProperties.FACING to Directions.EAST)
+        val east = session.world.getBlockEntity(box) as ShulkerBoxBlockEntity
+        east.setBlockActionData(1, 1)
+        repeat(10) { east.tick() }
+        emit(session, sponge, Scripted(Directions.O_EAST))
+        assertEquals(particles.spawns.size, 1)
+    }
+
     fun `ambient particles in crimson forest`() {
         val (session, particles) = session()
         val shared = Scripted(0.025f, 0.25, 0.5, 0.75)
@@ -484,7 +574,8 @@ class AmbientDisplayTest {
     private companion object {
         val PARTICLES = listOf(
             "copper_fire_flame", "dust", "dripping_water", "dripping_lava", "lava", "underwater", "falling_spore_blossom", "spore_blossom_air",
-            "firefly", "crimson_spore", "white_ash", "block_marker", "falling_dust", "tinted_leaves", "enchant",
+            "firefly", "crimson_spore", "white_ash", "block_marker", "falling_dust", "tinted_leaves", "enchant", "block", "trail",
+            "item", "vibration", "sculk_charge", "shriek", "effect",
         )
     }
 }

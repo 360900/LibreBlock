@@ -88,6 +88,8 @@ object ComponentDataFormReader {
         return normalized.entries.associateTo(LinkedHashMap()) { it.key.toString() to it.value }
     }
 
+    fun template(value: Any?, registries: Registries): ItemStackTemplate = template(value, DefaultComponentReader(registries, keepNames = true))
+
     private fun template(value: Any?, reader: DefaultComponentReader): ItemStackTemplate {
         val map = if (value is String) mapOf("id" to value) else compound(value, "item template")
         val components = map["components"]?.let { raw ->

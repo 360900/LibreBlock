@@ -15,6 +15,7 @@ package org.libreblock.data.registries.particle.data
 import org.libreblock.data.container.ItemStackUtil
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.particle.ParticleType
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.readItemStackTemplate
@@ -27,10 +28,11 @@ class ItemParticleData(val template: ItemStackTemplate, val stack: ItemStack?, t
 
     companion object : ParticleDataFactory<ItemParticleData> {
 
-        override fun read(buffer: PlayInByteBuffer, type: ParticleType): ItemParticleData {
-            val template = buffer.readItemStackTemplate()
-            val item = buffer.session.registries.item[template.item]
-            val stack = if (template.count > 0) ItemStackUtil.of(item, template.count, buffer.session, template.components) else null
+        override fun read(buffer: PlayInByteBuffer, type: ParticleType) = fromTemplate(buffer.session, type, buffer.readItemStackTemplate())
+
+        fun fromTemplate(session: PlaySession, type: ParticleType, template: ItemStackTemplate): ItemParticleData {
+            val item = session.registries.item[template.item]
+            val stack = if (template.count > 0) ItemStackUtil.of(item, template.count, session, template.components) else null
             return ItemParticleData(template, stack, type)
         }
     }

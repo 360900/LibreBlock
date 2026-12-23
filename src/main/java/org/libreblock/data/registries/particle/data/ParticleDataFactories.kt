@@ -13,9 +13,17 @@
 
 package org.libreblock.data.registries.particle.data
 
+import org.libreblock.commands.arguments.CommandRegistryView
+import org.libreblock.commands.arguments.ParticleOptions
+import org.libreblock.data.container.creative.ComponentDataFormReader
+import org.libreblock.data.registries.blocks.registry.codec.BlockStateDataCodec
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.particle.ParticleType
+import org.libreblock.data.registries.particle.data.vibration.BlockSource
+import org.libreblock.data.text.formatting.color.RGBColor.Companion.rgb
+import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.codec.NetworkCodec
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -45,6 +53,40 @@ object ParticleDataFactories {
     ).mapKeys { minecraft(it.key) }
 
     fun read(buffer: PlayInByteBuffer, type: ParticleType): ParticleData = FACTORIES[type.identifier]?.read(buffer, type) ?: ParticleData(type)
+
+    fun fromOptions(session: PlaySession, type: ParticleType, options: Map<String, Any?>): ParticleData {
+        val data = try {
+            when (FACTORIES[type.identifier]) {
+                null -> null
+                BlockParticleData -> BlockParticleData(BlockStateDataCodec.decode(session.registries, options["block_state"]), type)
+                ItemParticleData -> ItemParticleData.fromTemplate(session, type, ComponentDataFormReader.template(options["item"], session.registries))
+                else -> decodeOptions(type, options)
+            }
+        } catch (_: Exception) {
+            null
+        }
+        return data ?: if (options.isEmpty()) type.default() else CodecParticleData(type, options)
+    }
+
+    private fun decodeOptions(type: ParticleType, options: Map<String, Any?>): ParticleData {
+        val decoded = ParticleOptions.decode(type.identifier, options, CommandRegistryView.EMPTY)
+        return when (type.identifier) {
+            minecraft("dust") -> DustParticleData((decoded.getValue("color") as Int).rgb().rgba(), decoded.getValue("scale") as Float, type)
+            minecraft("sculk_charge") -> SculkChargeParticleData(decoded.getValue("roll") as Float, type)
+            minecraft("shriek") -> ShriekParticleData(decoded.getValue("delay") as Int, type)
+            minecraft("trail") -> {
+                val (x, y, z) = decoded.getValue("target") as List<*>
+                CodecParticleData(type, mapOf("target_x" to x, "target_y" to y, "target_z" to z, "color" to decoded.getValue("color"), "duration" to decoded.getValue("duration")))
+            }
+
+            minecraft("vibration") -> {
+                val (x, y, z) = decoded.getValue("destination") as ParticleOptions.BlockPositionSource
+                VibrationParticleData(BlockSource(BlockPosition(x, y, z)), decoded.getValue("arrival_in_ticks") as Int, type)
+            }
+
+            else -> CodecParticleData(type, decoded)
+        }
+    }
 
     private fun codec(vararg fields: Pair<String, NetworkCodec<*>>): ParticleDataFactory<CodecParticleData> {
         val codec = Codecs.record(*fields)

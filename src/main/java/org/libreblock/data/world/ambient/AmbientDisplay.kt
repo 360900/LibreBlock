@@ -22,10 +22,8 @@ import org.libreblock.data.registries.blocks.flags.FluidKind
 import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.data.registries.particle.ParticleType
 import org.libreblock.data.registries.particle.data.BlockParticleData
-import org.libreblock.data.registries.particle.data.CodecParticleData
-import org.libreblock.data.registries.particle.data.ParticleData
+import org.libreblock.data.registries.particle.data.ParticleDataFactories
 import org.libreblock.data.world.environment.Environment
 import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.data.world.environment.EnvironmentInput
@@ -120,7 +118,7 @@ object AmbientDisplay {
         val by = belowPosition.y.toDouble()
         val bz = belowPosition.z.toDouble()
         if (top < 1.0) {
-            if (!AmbientEmit.sturdy(state, position, 0)) return
+            if (!AmbientEmit.sturdy(session, state, position, 0)) return
             val px = lerp(shared.nextDouble(), bx, bx + 1.0)
             val pz = lerp(shared.nextDouble(), bz, bz + 1.0)
             particle(particle, px, by + 0.95, pz)
@@ -147,8 +145,9 @@ object AmbientDisplay {
         val entries = Environment.evaluate(EnvironmentAttributes.AMBIENT_PARTICLES, input, Vec3d(x, y, z))
         for (entry in entries) {
             if (shared.nextFloat() > entry.probability) continue
-            val data: ((ParticleType) -> ParticleData)? = if (entry.options.isEmpty()) null else { type -> CodecParticleData(type, entry.options) }
-            particle(entry.particle, x + shared.nextDouble(), y + shared.nextDouble(), z + shared.nextDouble(), data = data)
+            particle(entry.particle, x + shared.nextDouble(), y + shared.nextDouble(), z + shared.nextDouble()) {
+                ParticleDataFactories.fromOptions(session, it, entry.options)
+            }
         }
     }
 

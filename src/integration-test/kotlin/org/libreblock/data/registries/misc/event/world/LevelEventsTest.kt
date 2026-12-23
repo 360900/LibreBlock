@@ -951,6 +951,34 @@ class LevelEventsTest {
         assertEquals(particles.counts[minecraft("sculk_charge_pop")], 40)
     }
 
+    fun `2019 uses the top of an open shulker box`() {
+        val session = util.session()
+        val (particles, _) = util.setup(session)
+        val position = BlockPosition(0, 64, 0)
+        session.camera(0.5, 64.5, 0.5)
+        session.block(position, "shulker_box", BlockProperties.FACING to Directions.UP)
+        val entity = session.world.getBlockEntity(position) as ShulkerBoxBlockEntity
+        entity.setBlockActionData(1, 1)
+        repeat(10) { entity.tick() }
+        util.setRandom(session, Constant(0, 0.5))
+        sound(session, 2019, data = Directions.O_UP)
+        assertEquals(particles.spawns.single().position, Vec3d(0.5, 65.60000000149012, 0.5))
+    }
+
+    fun `2014 shifts destroy particles toward an open shulker lid`() {
+        val session = util.session()
+        val (particles, _) = util.setup(session)
+        val position = BlockPosition(0, 64, 0)
+        val state = util.state(session, "shulker_box", BlockProperties.FACING to Directions.DOWN)
+        session.world[position] = state
+        val entity = session.world.getBlockEntity(position) as ShulkerBoxBlockEntity
+        entity.setBlockActionData(1, 1)
+        repeat(10) { entity.tick() }
+        sound(session, 2014, data = util.stateId(session, state))
+        assertEquals(particles.spawns.size, 64)
+        assertEquals(particles.spawns.first().position, Vec3d(0.125, 63.625, 0.125))
+    }
+
     fun `3006 fallback spread is a single-precision product`() {
         val session = util.session()
         val (particles, _) = util.setup(session)

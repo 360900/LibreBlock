@@ -20,6 +20,7 @@ import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.blocks.flags.FaceShape
 import org.libreblock.data.registries.blocks.flags.FluidContent
 import org.libreblock.data.registries.blocks.shapes.BlockShapes
+import org.libreblock.data.registries.blocks.shapes.ShapeContext
 import org.libreblock.data.registries.blocks.shapes.shapeProperties
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
@@ -113,9 +114,10 @@ class AmbientEmit(
         fun top(boxes: List<AABB>) = boxes.maxOfOrNull { it.max.y } ?: Double.NEGATIVE_INFINITY
 
         /** The support shape covers the whole face, see Notation 4. */
-        fun sturdy(state: BlockState?, position: BlockPosition, face: Int): Boolean {
+        fun sturdy(session: PlaySession, state: BlockState?, position: BlockPosition, face: Int): Boolean {
             if (state.isAir()) return false
-            val shape = BlockShapes[state.block.identifier]?.support(state.shapeProperties(), position) ?: return false
+            val context = ShapeContext.EMPTY.with(session.world.getBlockEntityOrNull(position))
+            val shape = BlockShapes[state.block.identifier]?.support(state.shapeProperties(), position, context) ?: return false
             return FaceShape.of(shape, FACES[face]).isFull
         }
 

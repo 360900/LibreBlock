@@ -594,6 +594,22 @@ class ParticleTypeTest {
         assertTrue(cloud.reachable(source, 1.5, 64.25, 0.5))
     }
 
+    fun `noxious gas cloud is not passable inside waterlogged blocks`() {
+        val (session, recorder) = session()
+        val water = LevelEventTestUtil.state(session, "water")
+        val slab = LevelEventTestUtil.state(session, "smooth_stone_slab", BlockProperties.WATERLOGGED to true)
+        val cloud = create(session, "noxious_gas_cloud", 0.5, 64.5, 0.5) as NoxiousGasCloudParticle
+        val target = BlockPosition(1, 64, 0)
+        session.world[BlockPosition(1, 63, 0)] = water
+        session.world[target] = water
+        ParticleTestUtil.level(session, Scripted(0.75f, 0.5f, 0.25f, 0.75f, 0.5f, 0.25f))
+        cloud.ticks(2)
+        assertEquals(recorder.requests.single().position, Vec3d(1.25, 64.25, 0.5))
+        session.world[target] = slab
+        cloud.ticks(2)
+        assertEquals(recorder.count("noxious_gas"), 1)
+    }
+
     fun `underwater ignores spawn velocity`() {
         val (session, _) = session()
         val particle = create(session, "underwater", 0.5, 64.5, 0.5, 1.0, 2.0, 3.0) as SuspendedParticle

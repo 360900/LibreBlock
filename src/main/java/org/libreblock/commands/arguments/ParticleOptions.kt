@@ -62,7 +62,7 @@ object ParticleOptions {
     }
 
     /** The decoded options of [type]; types without a payload accept any compound and ignore it. */
-    fun decode(type: ResourceLocation, options: Map<String, Any>, registries: CommandRegistryView): Map<String, Any> {
+    fun decode(type: ResourceLocation, options: Map<String, Any?>, registries: CommandRegistryView): Map<String, Any> {
         val fields = FORMATS[type] ?: return emptyMap()
         val decoded = LinkedHashMap<String, Any>()
         for (field in fields) {

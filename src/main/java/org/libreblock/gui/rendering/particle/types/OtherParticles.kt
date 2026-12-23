@@ -519,7 +519,7 @@ class NoxiousGasCloudParticle(session: PlaySession, x: Double, y: Double, z: Dou
         val block = ParticleWorld.position(x, y, z)
         val state = ParticleWorld.state(session, block)
         val context = ShapeContext(entityBottom = block.y - 1.0, entityContext = true)
-        val passable = ParticleWorld.isAir(state) || ParticleWorld.isWater(ParticleWorld.fluid(state)) || ParticleWorld.collision(state, block, context).isEmpty()
+        val passable = ParticleWorld.isAir(state) || state?.block?.identifier == MinecraftBlocks.WATER || ParticleWorld.collision(state, block, context).isEmpty()
         if (!passable) return false
         val cx = x - (source.x + 0.5)
         val cy = y - (source.y + 0.5)
