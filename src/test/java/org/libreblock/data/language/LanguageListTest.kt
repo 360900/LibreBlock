@@ -127,6 +127,16 @@ class LanguageListTest {
         }
     }
 
+    /** The slider shows these alone, without adding its caption. */
+    @Test
+    fun `bundled chunk fade values hold their caption`() {
+        val dir = Path.of(IntegratedAssets::class.java.classLoader.getResource("assets_defaults/minecraft/lang")!!.toURI())
+        val languages = Files.list(dir).use { files -> files.filter { it.extension == "json" }.toList() }.associate { it.nameWithoutExtension to Jackson.MAPPER.readTree(it.toFile()) }
+        for (key in listOf("options.chunkFade.none", "options.chunkFade.seconds")) {
+            assertEquals(emptySet<String>(), languages.filterValues { it["options.chunkFade"].asText() !in it[key].asText() }.keys, key)
+        }
+    }
+
     private companion object {
         val FLIP = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,!?'\"()[]{}<>&_;".zip("ɐqɔpǝɟᵷɥᴉɾʞꞁɯuodbɹsʇnʌʍxʎzⱯᗺƆᗡƎℲ⅁HIՐꞰꞀWNOԀῸᴚSⱵ∩ΛMX⅄Z0ƖᄅƐㄣϛ9ㄥ86˙'¡¿,„)(][}{><⅋‾;").associate { (from, to) -> from.code to to.toString() }
         val TOKEN = Regex("%(?:\\d+\\$)?[sd]|%%|\n")

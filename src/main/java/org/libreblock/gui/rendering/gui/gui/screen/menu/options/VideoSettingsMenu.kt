@@ -49,6 +49,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
     private val resolution = options.fullscreenResolution.value
     private val refreshers = ArrayList<Pair<Any, () -> Unit>>()
     private var refreshing = false
+    private lateinit var guiScale: SliderElement
     private var monitor = window.monitor
     private var warning = GameOptionsManager.restartRequired()
 
@@ -63,7 +64,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
             mapped("options.framerateLimit", 1, { VideoOptionsSpec.UNLIMITED_FPS / 10 }, { options.maxFps.value / 10 }, { options.maxFps.set(it * 10) }) { if (it * 10 >= VideoOptionsSpec.UNLIMITED_FPS) tr("options.framerateLimit.max").message else tr("options.framerate", it * 10).message },
             toggle("options.vsync", options.enableVsync),
             cycle("options.inactivityFpsLimit", options.inactivityFpsLimit, listOf("minimized", GameOptions.AFK)) { tr("options.inactivityFpsLimit.$it").message },
-            mapped("options.guiScale", 0, { maxOf(1, options.maxGuiScale()) }, { options.guiScale.value }, { options.guiScale.set(it) }) { if (it == 0) tr("options.guiScale.auto").message else "$it" },
+            mapped("options.guiScale", 0, { maxOf(1, options.maxGuiScale()) }, { options.guiScale.value }, { options.guiScale.set(it) }) { if (it == 0) tr("options.guiScale.auto").message else "$it" }.also { guiScale = it },
             toggle("options.fullscreen", options.fullscreen) { window.fullscreen = it; options.fullscreen.set(window.fullscreen) },
             toggle("options.exclusiveFullscreen", options.exclusiveFullscreen) { options.exclusiveFullscreen.set(it); window.refreshFullscreen() },
             tr("options.gamma").message.let { caption -> slider(caption, 0.0, 1.0, options.gamma.value, { OptionsSpec.brightness(it, optionLabels) }) { changed(null) { options.gamma.set(it) } } },
@@ -127,13 +128,19 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
         canvas.text(text, ScreenSpec.centeredLeft(width / 2, canvas.width(text)), titleY + ScreenSpec.FONT_HEIGHT + 2, ScreenSpec.WARNING_COLOR)
     }
 
+    /** LibreBlock's own child screens (clouds, profiles) change options shown here, so a return re-reads every row. */
+    override fun onOpen() {
+        super.onOpen()
+        refresh()
+    }
+
     /**
      * After the keep steps, a window now on another monitor applies the waiting sliders and rebuilds the list.
-     * Otherwise, as on a return from GUI Settings or a resize, the rows re-read their options in place, so the GUI Scale range follows the new cap.
+     * Otherwise the rows keep their values; only GUI Scale is re-read, as its range follows the new cap.
      */
     override fun relayoutKeep() {
         super.relayoutKeep()
-        if (window.monitor == monitor) return refresh()
+        if (window.monitor == monitor) return update { it === guiScale }
         flush()
         rebuildList {
             refreshers.clear()
@@ -154,10 +161,12 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
         refresh(source)
     }
 
-    fun refresh(source: Any? = null) {
+    fun refresh(source: Any? = null) = update { it !== source }
+
+    private fun update(filter: (Any) -> Boolean) {
         refreshing = true
         try {
-            for ((element, update) in refreshers) if (element !== source) update()
+            for ((element, update) in refreshers) if (filter(element)) update()
         } finally {
             refreshing = false
         }
@@ -200,12 +209,11 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
         return slider
     }
 
-    /** Chunk Fade, whole twentieths of a second over 0..2 s, applied at once and snapped back on release. */
+    /** Chunk Fade, whole twentieths of a second over 0..2 s, its texts holding the caption, applied at once and snapped back on release. */
     private fun chunkFade(): SliderElement {
-        val caption = tr("options.chunkFade").message
         fun current() = Math.round(options.chunkSectionFadeInTime.value * 20.0).toInt()
         lateinit var slider: SliderElement
-        slider = intSlider(caption, 0, 40, current(), { OptionsSpec.chunkFade(caption, it / 20.0, optionLabels) }, { current() }) {
+        slider = intSlider("", 0, 40, current(), { OptionsSpec.chunkFade(it / 20.0, optionLabels) }, { current() }) {
             if (!refreshing) changed(slider) { options.chunkSectionFadeInTime.set(it / 20.0) }
         }
         refreshers += Pair(slider) { slider.value = current().let { VideoOptionsSpec.sliderPosition(it.coerceIn(0, 40), 0, 40) * 40 } }

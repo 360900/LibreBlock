@@ -41,7 +41,7 @@ object OptionsSpec {
             private val ENGLISH = mapOf(
                 "options.generic_value" to "%s: %s", "options.percent_value" to "%s: %s%%", "options.pixel_value" to "%s: %spx", "options.on" to "On", "options.off" to "Off",
                 "options.gamma" to "Brightness", "options.gamma.min" to "Moody", "options.gamma.default" to "Default", "options.gamma.max" to "Bright",
-                "options.chunkFade.none" to "Off", "options.chunkFade.seconds" to "%1${'$'}s s", "options.fov" to "FOV", "options.fov.min" to "Default", "options.fov.max" to "110", "options.multiplier" to "%1${'$'}sx",
+                "options.chunkFade.none" to "Chunk Fade-In: Off", "options.chunkFade.seconds" to "Chunk Fade-In: %1${'$'}s s", "options.fov" to "FOV", "options.fov.min" to "Default", "options.fov.max" to "110", "options.multiplier" to "%1${'$'}sx",
             )
             val ENGLISH_LABELS = Labels { key, data -> (ENGLISH[key] ?: key).format(*data) }
         }
@@ -99,7 +99,7 @@ object OptionsSpec {
 
     fun chatOpacity(value: Double) = percent("Chat Text Opacity", 0.9 * value + 0.1)
     fun chatDelay(seconds: Double) = if (seconds == 0.0) "Chat Delay: None" else "Chat Delay: ${decimals(seconds, 1)} second(s)"
-    fun chunkFade(caption: String, seconds: Double, labels: Labels = Labels.ENGLISH_LABELS) = generic(caption, if (seconds == 0.0) labels.tr("options.chunkFade.none") else labels.tr("options.chunkFade.seconds", decimals(seconds, 2)), labels)
+    fun chunkFade(seconds: Double, labels: Labels = Labels.ENGLISH_LABELS) = if (seconds == 0.0) labels.tr("options.chunkFade.none") else labels.tr("options.chunkFade.seconds", decimals(seconds, 2))
     private fun multiplier(value: Any, labels: Labels = Labels.ENGLISH_LABELS) = labels.tr("options.multiplier", value)
     fun notificationTime(caption: String, value: Double, labels: Labels = Labels.ENGLISH_LABELS) = generic(caption, multiplier(decimals(value, 1), labels), labels)
     fun anisotropic(value: Int, labels: Labels = Labels.ENGLISH_LABELS) = multiplier(1 shl value, labels)

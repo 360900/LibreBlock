@@ -25,6 +25,10 @@ import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
 import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.language.placeholder.PlaceholderUtil
+import org.libreblock.data.language.translate.Translator
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.audio.MusicToasts
 import org.libreblock.gui.rendering.RenderContext
@@ -559,7 +563,7 @@ class OptionScreenRowsTest {
         try {
             val screen = open { VideoSettingsMenu(gui) }
             val rows = rows(screen)
-            assertTrue(rows.containsAll(listOf(choice("options.renderClouds", "options.off"), choice("options.attackIndicator", "options.off"), choice("options.chunkFade", "options.chunkFade.none"))))
+            assertTrue(rows.containsAll(listOf(choice("options.renderClouds", "options.off"), choice("options.attackIndicator", "options.off"), t("options.chunkFade.none"))))
             val preset = screen.widgets.first { label(it).startsWith(t("options.graphics.preset")) } as SliderElement
             fire { preset.value = OptionsSpec.toEnumSlider(2, 4).toDouble() }
             awaitFrames(1)
@@ -569,6 +573,46 @@ class OptionScreenRowsTest {
         } finally {
             system.anisotropyQuirk = false
         }
+    }
+
+    /** The fade texts hold the caption themselves, so the row adds none. */
+    fun `the chunk fade row shows the game language text alone`() = run { _ ->
+        val texts = mapOf("options.chunkFade" to "Caption", "options.chunkFade.none" to "Fade: never", "options.chunkFade.seconds" to "Fade: %s sec")
+        val environment = context.environment
+        val language = ScreenText.loadedLanguage()
+        fun use(language: Translator?) = ScreenText.applyClient(ScreenText.ClientLoad(environment.assets, environment.profiles.eros.general.language, language, null))
+        try {
+            fire {
+                use(object : Translator {
+                    override fun translate(key: ResourceLocation?, parent: TextComponent?, restricted: Boolean, vararg data: Any?) = texts[key?.path]?.let { PlaceholderUtil.format(it, parent, restricted, *data) }
+                })
+            }
+            val screen = open { VideoSettingsMenu(gui) }
+            val slider = screen.widgets.first { "Fade: " in label(it) } as SliderElement
+            assertEquals(label(slider), "Fade: 0.75 sec")
+            fire { slider.value = 0.0 }
+            assertEquals(label(slider), "Fade: never")
+        } finally {
+            fire { use(language); ScreenText.invalidate() }
+        }
+    }
+
+    /** A relayout keeps the shown values except the GUI Scale range; a return from LibreBlock's own child screens, which change options, re-reads them. */
+    fun `video settings keep their values on a resize`() = run { _ ->
+        fire { context.window.size = Vec2i(640, 480) }
+        awaitFrames(2)
+        val screen = open { VideoSettingsMenu(gui) }
+        val vignette = button(screen, on("options.vignette", true))
+        val scale = screen.widgets.first { it is SliderElement && label(it).startsWith(t("options.guiScale")) } as SliderElement
+        assertEquals(scale.max, 2.0)
+        fire { options.vignette.set(false); context.window.size = Vec2i(1280, 720) }
+        awaitFrames(2)
+        assertEquals(scale.max, 3.0)
+        assertEquals(label(vignette), on("options.vignette", true))
+        open { GUISettingsMenu(gui) }
+        fire { gui.gui.pop() }
+        awaitFrames(2)
+        assertEquals(label(vignette), on("options.vignette", false))
     }
 
     /** ui/widgets statement 39: each drag event sets the value from the mouse, also beyond the slider's bounds. */
