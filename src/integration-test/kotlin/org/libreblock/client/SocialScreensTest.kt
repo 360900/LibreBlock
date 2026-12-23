@@ -96,7 +96,7 @@ class SocialScreensTest {
             assertEquals((options.status.text as ChatComponent).plain, language.forceTranslate(minecraft("gui.friends.presence.status.online")).plain)
             val mutePosition = options.position(options.mute)!! + Vec2f(10.0f, 10.0f)
             context.rendering.runOnRenderThread { options.onMouseMove(mutePosition, mutePosition) }
-            awaitFrames(context, 2)
+            await { openTooltips(gui).isNotEmpty() }
             assertEquals(openTooltips(gui), listOf(language.forceTranslate(minecraft("gui.player_options.mute.tooltip")).message))
             context.rendering.runOnRenderThread { options.mute.submit() }
             assertTrue(session.social.manager.isMuted(entry.uuid))
@@ -186,7 +186,7 @@ class SocialScreensTest {
             assertEquals(context.window.cursorShape, CursorShapes.HAND)
             assertEquals(openTooltips(gui), tooltip)
             join("Late")
-            awaitFrames(context, 3)
+            await { context.window.cursorShape == CursorShapes.ARROW && openTooltips(gui).isEmpty() }
             assertEquals(context.window.cursorShape, CursorShapes.ARROW)
             assertEquals(openTooltips(gui), emptyList<String>())
 
@@ -241,6 +241,14 @@ class SocialScreensTest {
 
     private fun openTooltips(gui: GUIRenderer) = (PopperManager::class.java.getDeclaredField("poppers").apply { isAccessible = true }.get(gui.popper) as List<*>).map {
         (TextPopper::class.java.getDeclaredMethod("getTextElement").apply { isAccessible = true }.invoke((it as PopperGUIElement).layout) as TextElement).chatComponent.message
+    }
+
+    private fun await(condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 30_000
+        while (!condition()) {
+            check(System.currentTimeMillis() < deadline) { "Timed out" }
+            Thread.sleep(20)
+        }
     }
 
     private fun awaitFrames(context: RenderContext, frames: Int) {

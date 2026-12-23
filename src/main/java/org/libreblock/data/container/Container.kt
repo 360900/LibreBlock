@@ -77,7 +77,7 @@ abstract class Container(
 
     protected fun own(index: Int, x: Int, y: Int, section: SlotSection, icon: String? = null, limit: Int = MenuSlot.MAX_STACK, place: (ItemStack) -> Boolean = { true }) = add(MenuSlot(items, index, x, y, section, icon, limit, place))
 
-    protected fun result(index: Int, x: Int, y: Int, holderless: Boolean = false, take: () -> Unit = {}) = add(ResultSlot(items, index, x, y, holderless, take = take))
+    protected fun result(index: Int, x: Int, y: Int, holderless: Boolean = false, whole: Boolean = true, take: () -> Unit = {}) = add(ResultSlot(items, index, x, y, holderless, whole = whole, take = take))
 
     /** The 27 main slots and the 9 hotbar slots of the player, sharing the player inventory's storage. */
     protected fun playerBlock(x: Int, y: Int, hotbarY: Int = y + 58) {
@@ -121,10 +121,7 @@ abstract class Container(
         if (id != PlayerInventory.CONTAINER_ID && this !is ClientContainer) {
             session.player.items.containers.remove(id, this)
         }
-        if (session.player.items.opened === this) {
-            session.player.items.opened = null
-            if (!force) session.connection.send(CloseContainerC2SP(id))
-        }
+        if (session.player.items.leave(this) && !force) session.connection.send(CloseContainerC2SP(id))
     }
 
     /** The menu's quick-move rule (Quick move destinations): returns the original stack when anything moved, else null. */
@@ -210,12 +207,12 @@ abstract class Container(
         slot.onTake(stack)
         if (left != null) {
             slot.stack = left
-            session.player.startSwing(Hands.MAIN)
+            drop(left)
         }
         return stack
     }
 
-    /** Uses one item of every filled cell of the [size] crafting grid slots from [start]; a leftover goes into the cell or the inventory. */
+    /** Uses one item of every filled cell of the [size] crafting grid slots from [start]; a leftover goes into the cell or the inventory, and one that does not fit is dropped or, with infinite materials, lost. */
     protected fun useGrid(start: Int, size: Int) {
         for (index in start until start + size) {
             val slot = slots[index]
@@ -226,7 +223,7 @@ abstract class Container(
             when {
                 rest == null -> slot.stack = leftover
                 ItemRules.same(rest, leftover) -> slot.stack = rest.with(count = rest.count + 1)
-                else -> inventory.add(leftover)?.let { drop(it) }
+                else -> inventory.add(leftover)?.let { if (!infiniteMaterials) drop(it) }
             }
         }
     }
@@ -334,7 +331,7 @@ abstract class Container(
     }
 
     private fun throwItems(slotIndex: Int, button: Int) {
-        if (floating != null || slotIndex < 0 || (button != 0 && button != 1)) return
+        if (floating != null || slotIndex < 0 || (button != 0 && button != 1) || session.player.items.creative.sync.throttled) return
         val slot = slots.getOrNull(slotIndex) ?: return
         val count = if (button == 0) 1 else slot.stack?.count ?: return
         var taken = slot.tryRemove(count, Int.MAX_VALUE) ?: return
@@ -428,7 +425,10 @@ abstract class Container(
     /** Bundle item override (Bundle item override, rules 1 to 8); true when it consumed the click. */
     protected open fun bundleOverride(slot: MenuSlot, button: Int): Boolean = BundleClicks.click(this, slot, button)
 
-    open fun drop(stack: ItemStack) = Unit
+    /** A local drop only swings the main hand: the server creates the item entity. */
+    open fun drop(stack: ItemStack) {
+        session.player.startSwing(Hands.MAIN)
+    }
 
     companion object {
         const val PICKUP = 0

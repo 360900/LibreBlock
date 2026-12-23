@@ -650,7 +650,8 @@ class GuiManagerStackTest {
             }
             assertTrue(BindingsManager.SNEAK in context.input.bindings)
             session.util.respawn()
-            awaitFrames(context, 2)
+            val timeout = TimeSource.Monotonic.markNow() + 20.seconds
+            while (BindingsManager.SNEAK in context.input.bindings && !timeout.hasPassedNow()) Thread.sleep(20)
             assertFalse(BindingsManager.SNEAK in context.input.bindings)
         } finally {
             client.stop()

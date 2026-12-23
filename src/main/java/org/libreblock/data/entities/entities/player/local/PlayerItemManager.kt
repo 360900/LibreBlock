@@ -44,15 +44,34 @@ class PlayerItemManager(private val player: LocalPlayerEntity) {
 
     var opened: Container? by observed(null)
 
-    /** How many menu closes the server has sent: a screen chosen before the latest one must not reopen its menu. */
+    /** How many menus the server has opened and closed: a screen chosen before the latest change must not bring its menu back. */
     @Volatile
-    var serverCloses = 0
+    var serverChanges = 0
         private set
+
+    /** The open menu and the [serverChanges] it belongs to. */
+    fun current(): Pair<Container?, Int> = synchronized(this) { Pair(opened, serverChanges) }
+
+    /** A server open: [container] replaces the open menu. */
+    fun openFromServer(container: Container) {
+        synchronized(this) {
+            serverChanges++
+            containers[container.id] = container
+            opened = container
+        }
+    }
+
+    /** Leaves [container]; false when another menu is open by now. */
+    fun leave(container: Container): Boolean = synchronized(this) {
+        if (opened !== container) return false
+        opened = null
+        return true
+    }
 
     /** A server close: the menu [id] names and the open menu close without a reply; window 0 stays registered. */
     fun closeFromServer(id: Int) {
         synchronized(this) {
-            serverCloses++
+            serverChanges++
             val opened = opened
             val named = containers[id]
             if (named !== opened) named?.close(force = true)
@@ -60,14 +79,21 @@ class PlayerItemManager(private val player: LocalPlayerEntity) {
         }
     }
 
-    /** Opens [container] for a screen chosen when [serverCloses] was [chosenAt]; false, opening nothing, when the server closed a menu since. */
+    /** Opens [container] for a screen chosen when [serverChanges] was [chosenAt]; false, opening nothing, when the server opened or closed a menu since. */
     fun activate(container: Container, chosenAt: Int): Boolean = synchronized(this) {
-        if (serverCloses != chosenAt) return false
+        if (serverChanges != chosenAt) return false
         opened = container
         return true
     }
 
-    val recipes = ClientRecipes()
+    var recipes = ClientRecipes()
+        private set
+
+    /** Takes over what belongs to the connection from the player before the respawn; screens chosen for its menus are out of date. */
+    fun respawned(old: PlayerItemManager) {
+        recipes = old.recipes
+        serverChanges = old.serverChanges + 1
+    }
 
     /** The menu container packets of a window id apply to: window 0 is always the player inventory, any other id only the open menu (inventory/player-slots rules 22 and 23). */
     fun menu(id: Int) = if (id == PlayerInventory.CONTAINER_ID) inventory else opened?.takeIf { it.id == id }

@@ -35,8 +35,7 @@ class OpenEntityContainerS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             is AbstractNautilus -> NautilusMenu(session, containerId, columns, entity)
             else -> return
         }
-        session.player.items.containers[containerId] = container
-        session.player.items.opened = container
+        session.player.items.openFromServer(container)
     }
 
     override fun log(reducedLog: Boolean) {

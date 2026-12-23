@@ -285,7 +285,8 @@ class LanguageAndPackReloadTest {
         try {
             textures.mipmaps = mipmaps
             PackService.reloads.reload()
-            awaitFrames(context, 2)
+            val timeout = TimeSource.Monotonic.markNow() + 30.seconds
+            while (context.textures.static.mipmaps != mipmaps && !timeout.hasPassedNow()) Thread.sleep(20)
             assertEquals(context.textures.static.mipmaps, mipmaps)
         } finally {
             textures.mipmaps = previous

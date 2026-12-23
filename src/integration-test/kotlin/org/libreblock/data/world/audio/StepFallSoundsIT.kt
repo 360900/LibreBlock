@@ -16,6 +16,7 @@ package org.libreblock.data.world.audio
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.physics.entities.EntityPhysics
+import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.handler.entity.EntityCollisionHandler
 import org.libreblock.data.registries.blocks.TestBlocks.TestBlock
@@ -1011,6 +1012,19 @@ class StepFallSoundsIT {
         repeat(2) { player.forceTick() }
         assertTrue(setup.sounds.none { "bounce" in it })
         assertTrue(setup.level.log.isEmpty())
+    }
+
+    fun `22a a bounce of an item or primed tnt requests no sound`() {
+        for ((name, draws) in listOf("falling_block" to listOf("long"), "item" to emptyList(), "tnt" to emptyList())) {
+            val setup = setup("shelf_mushroom")
+            val seeds = Draws()
+            setup.session.world::soundSeeds.forceSet(seeds)
+            val (entity, level) = setup.pushed(name, Vec3d(0.5, 63.79, 0.78), -0.5)
+            entity.physics.pistonMove(Vec3d(0.0, -0.5, 0.0), Directions.DOWN)
+            assertTrue(entity.physics.velocity.y > 0.0, "$name velocity ${entity.physics.velocity.y}")
+            assertEquals(seeds.log, draws, name)
+            assertTrue(level.log.isEmpty(), name)
+        }
     }
 
     private fun Setup.riding(type: String): Pair<LocalPlayerEntity, LivingEntity> {

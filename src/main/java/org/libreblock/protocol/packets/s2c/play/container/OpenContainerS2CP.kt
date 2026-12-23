@@ -38,8 +38,7 @@ class OpenContainerS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         }
         val container = factory.build(session, containerType, title, slotCount, id)
 
-        session.player.items.containers[id] = container
-        session.player.items.opened = container
+        session.player.items.openFromServer(container)
     }
 
     override fun log(reducedLog: Boolean) {

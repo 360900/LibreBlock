@@ -389,8 +389,13 @@ class PlayerSlotsPacketTest {
         var other: Thread? = null
         inventory.items::slots.observeMap(this) {
             if (other != null) return@observeMap
-            other = Thread { inventory.items[10] = session.stack("dirt") }.apply { start() }
-            Thread.sleep(100)
+            val thread = Thread { inventory.items[10] = session.stack("dirt") }.apply { start() }
+            other = thread
+            val end = System.nanoTime() + 10_000_000_000L
+            while (thread.state == Thread.State.NEW || thread.state == Thread.State.RUNNABLE) {
+                check(System.nanoTime() < end) { "the other write neither waited nor finished" }
+                Thread.sleep(1)
+            }
         }
         session.setSlot(1, 1, 27, session.stack("stone"))
         other!!.join(5000)

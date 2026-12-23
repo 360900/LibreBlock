@@ -318,7 +318,7 @@ class LecternScreen(guiRenderer: GUIRenderer, val container: LecternMenu) : Book
     private val state = LecternState(container)
     private var book: ItemStack? = null
     private var changes = -1
-    private val chosenAt = session.player.items.serverCloses
+    private val chosenAt = session.player.items.serverChanges
     private var stale = false
 
     override fun layout(width: Int, height: Int, resize: Boolean) {

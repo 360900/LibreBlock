@@ -128,8 +128,8 @@ abstract class ContainerScreen<C : Container>(
     private var carriedY = Double.NaN
     private var lastFrameMs = 0L
     private var closed = false
-    private val chosenAt = session.player.items.serverCloses
-    /** The server closed a menu after this screen was chosen: it neither opens nor closes its menu. */
+    private val chosenAt = session.player.items.serverChanges
+    /** The server opened or closed a menu after this screen was chosen: it neither opens nor closes its menu. */
     protected var stale = false
         private set
     private var initialized = false

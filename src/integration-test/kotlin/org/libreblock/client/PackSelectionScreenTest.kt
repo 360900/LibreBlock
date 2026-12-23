@@ -68,6 +68,8 @@ import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.io.path.div
 import kotlin.io.path.exists
@@ -345,7 +347,7 @@ class PackSelectionScreenTest {
         val before = reloads.get()
         click(context, gui, first.position(first.done)!! + Vec2f(5, 5))
         assertSame(screen<OptionsMenu>(gui), options)
-        Thread.sleep(300)
+        awaitPackThread()
         assertEquals(reloads.get(), before)
         assertEquals(profile().assets.selectedPacks, listOf("vanilla"))
 
@@ -434,7 +436,7 @@ class PackSelectionScreenTest {
         assertEquals(gui.gui.screens.size, 1)
         assertEquals(PackService.repository.selectedIds, listOf("vanilla", "file/Alpha"))
         assertEquals(profile().assets.selectedPacks, listOf("vanilla"))
-        Thread.sleep(300)
+        awaitPackThread()
         assertEquals(reloads.get(), before)
     }
 
@@ -601,6 +603,13 @@ class PackSelectionScreenTest {
 
     private inline fun <reified T> screen(guiRenderer: GUIRenderer): T? {
         return (guiRenderer.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout as? T
+    }
+
+    /** Waits until the pack thread ran everything queued before, such as a reload. */
+    private fun awaitPackThread() {
+        val done = CountDownLatch(1)
+        PackService.run { done.countDown() }
+        assertTrue(done.await(30, TimeUnit.SECONDS))
     }
 
     private fun await(condition: () -> Boolean) {

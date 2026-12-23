@@ -193,6 +193,15 @@ class ClientChunksCompileTest {
         assertNotNull(queue.resort(SectionPosition(1, 4, 0), "next") {})
     }
 
+    private fun awaitBlocked(thread: Thread) {
+        val end = System.nanoTime() + 10_000_000_000L
+        while (thread.state != Thread.State.BLOCKED) {
+            assertTrue(thread.isAlive, "the thread did not wait")
+            assertTrue(System.nanoTime() < end, "the thread never waited")
+            Thread.sleep(1)
+        }
+    }
+
     /** A commit that reached the queue while builds are being cancelled waits for the cancellation and then drops; one in progress finishes before the cancellation runs. */
     fun `commits are paused while builds are cancelled`() {
         val queue = SectionCompileQueue<Unit>()
@@ -211,7 +220,7 @@ class ClientChunksCompileTest {
         paused.await()
         var committed: Boolean? = null
         val worker = Thread { committed = queue.commit(task) { commits += "commit" } }.apply { start() }
-        Thread.sleep(50)
+        awaitBlocked(worker)
         assertTrue(worker.isAlive)
         assertEquals(commits.toList(), emptyList<String>())
         release.countDown()
@@ -226,7 +235,7 @@ class ClientChunksCompileTest {
         val running = Thread { queue.commit(next) { entered.countDown(); finish.await(); commits += "commit" } }.apply { start() }
         entered.await()
         val cancel = Thread { queue.paused { next.cancelled = true; commits += "cancelled" } }.apply { start() }
-        Thread.sleep(50)
+        awaitBlocked(cancel)
         assertTrue(cancel.isAlive)
         finish.countDown()
         running.join(5000)

@@ -22,6 +22,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -72,10 +73,15 @@ class FileAssetsDownloadTest {
             release.await(30, TimeUnit.SECONDS)
             ByteArrayInputStream(data) as InputStream
         }
-        val pool = Executors.newFixedThreadPool(8)
+        val threads = CopyOnWriteArrayList<Thread>()
+        val pool = Executors.newFixedThreadPool(8) { task -> Thread(task).also { threads += it } }
         val futures = List(8) { pool.submit { FileAssetsUtil.download(hash, FileAssetsTypes.GAME, open = open) } }
-        while (opened.get() == 0) Thread.sleep(1)
-        Thread.sleep(50)
+        val end = System.nanoTime() + 20_000_000_000L
+        // one downloads, the others wait for it
+        while (opened.get() == 0 || threads.count { it.state == Thread.State.WAITING } < 7) {
+            check(System.nanoTime() < end) { "Timed out: ${threads.map { it.state }}" }
+            Thread.sleep(1)
+        }
         release.countDown()
         futures.forEach { it.get(30, TimeUnit.SECONDS) }
         pool.shutdown()

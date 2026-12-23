@@ -432,12 +432,10 @@ class OptionScreenRowsTest {
         assertEquals(buttons.size, 2)
         fire { for (button in buttons + skin) button.textElement.text = "stale" }
         ScreenText.invalidate()
-        Thread.sleep(200)
-        awaitFrames(2)
+        await { label(buttons[1]) == t("gui.done") }
         assertEquals(label(buttons[1]), t("gui.done"))
         fire { gui.gui.pop() }
-        Thread.sleep(200)
-        awaitFrames(2)
+        await { label(buttons[0]) == t("gui.done") && label(skin) == t("options.skinCustomisation") }
         assertEquals(label(buttons[0]), t("gui.done"))
         assertEquals(label(skin), t("options.skinCustomisation"))
     }
@@ -833,12 +831,12 @@ class OptionScreenRowsTest {
         Thread.sleep(500)
         fire { render.value = position(20, 2, options.maxDistance) }
         val distance = value("options.renderDistance", t("options.chunks", 20))
-        Thread.sleep(250)
+        await { options.biomeBlendRadius.value == 5 }
         awaitFrames(1)
         assertEquals(options.biomeBlendRadius.value, 5)
         assertEquals(options.renderDistance.value, 12)
         assertEquals(label(render), distance)
-        Thread.sleep(700)
+        await { options.renderDistance.value == 20 }
         awaitFrames(2)
         assertEquals(options.renderDistance.value, 20)
         assertEquals(label(render), distance)
@@ -894,6 +892,14 @@ class OptionScreenRowsTest {
     }
 
     private fun fire(action: () -> Unit) = context.rendering.runOnRenderThread(action)
+
+    private fun await(condition: () -> Boolean) {
+        val timeout = TimeSource.Monotonic.markNow() + 30.seconds
+        while (!condition()) {
+            check(!timeout.hasPassedNow()) { "Timed out" }
+            Thread.sleep(20)
+        }
+    }
 
     private fun awaitFrames(frames: Int) {
         val start = context.renderStats.totalFrames

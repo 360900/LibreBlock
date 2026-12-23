@@ -1073,7 +1073,9 @@ class ClientLifecycleTest {
                 context.framebuffer.update()
                 context.screenshotTaker.takeScreenshot(2)
             }
-            awaitFrames(context, 2)
+            val timeout = TimeSource.Monotonic.markNow() + 30.seconds
+            while (spoken.isEmpty() && !timeout.hasPassedNow()) Thread.sleep(20)
+            awaitFrames(context, 2) // a second message would come by then
             val translator = ScreenText.loadedLanguage() ?: IntegratedLanguage.LANGUAGE
             assertEquals(spoken, listOf(ScreenshotTaker.failureMessage(translator, "Dimensions 3x3 are not divisible by downscale factor 2").plain))
         } finally {
