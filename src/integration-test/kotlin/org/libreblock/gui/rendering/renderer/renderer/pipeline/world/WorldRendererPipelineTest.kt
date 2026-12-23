@@ -859,7 +859,7 @@ class WorldRendererPipelineTest {
 
     fun `chunk border outer posts use the translucent gizmo phase in classic and improved`() {
         val scene = gizmoScene(DebugEntries.CHUNK_BORDERS) { ChunkBorderRenderer(it.session!!, it) }
-        assertTranslucentGizmos(scene, 1500, mapOf(RGBAColor(255, 0, 0, 127).rgba to 12), listOf("opaque", "opaque", "opaque", "outline", "translucent", "translucent", "translucent", "water", "top"))
+        assertTranslucentGizmos(scene, 1500, mapOf(RGBAColor(255, 0, 0, 127).rgba to 16), listOf("opaque", "outline", "translucent", "water", "top"))
         scene.manager.unload()
     }
 

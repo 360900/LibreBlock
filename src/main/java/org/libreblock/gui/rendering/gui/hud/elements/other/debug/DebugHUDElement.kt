@@ -278,7 +278,7 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
             }
 
             DebugEntries.PLAYER_SECTION_POSITION -> block?.let { builder.fact(DebugGroups.POSITION, "Section-Relative", DebugFormat.sectionRelative(it.x, it.y, it.z)) }
-            DebugEntries.PLAYER_SPEED -> physics?.velocity?.let { builder.fact(DebugGroups.POSITION, "Speed", DebugFormat.speed(it.x, it.y, it.z)) }
+            DebugEntries.PLAYER_SPEED -> entity?.knownMovement?.let { builder.fact(DebugGroups.POSITION, "Speed", DebugFormat.speed(it.x, it.y, it.z)) }
             DebugEntries.LIGHT_LEVELS -> {
                 val light = world.getLight(block ?: return)
                 builder.fact(DebugGroups.MISCELLANEOUS, "Light", DebugFormat.light(light.sky, light.block))

@@ -190,8 +190,7 @@ class ChunkBorderRenderer(
         fun lines(x: Int, y: Int, z: Int, minY: Int, maxY: Int): List<Line> {
             val lines = mutableListOf<Line>()
             for (dx in intArrayOf(-16, 0, 16, 32)) for (dz in intArrayOf(-16, 0, 16, 32)) {
-                val current = (dx == 0 || dx == 16) && (dz == 0 || dz == 16)
-                lines += Line(Vec3i(x + dx, minY, z + dz), Vec3i(x + dx, maxY, z + dz), 4.0f, if (current) MAJOR else OUTER)
+                lines += Line(Vec3i(x + dx, minY, z + dz), Vec3i(x + dx, maxY, z + dz), 4.0f, OUTER)
             }
             for (offset in 2 until 16 step 2) {
                 val color = if (offset % 4 == 0) CYAN else YELLOW
@@ -201,6 +200,7 @@ class ChunkBorderRenderer(
                 lines += Line(Vec3i(x + 16, minY, z + offset), Vec3i(x + 16, maxY, z + offset), 1.0f, color)
             }
             for (height in minY..maxY step 2) lines += loop(x, height, z, 1.0f, if (Math.floorMod(height, 8) == 0) CYAN else YELLOW)
+            for (dx in intArrayOf(0, 16)) for (dz in intArrayOf(0, 16)) lines += Line(Vec3i(x + dx, minY, z + dz), Vec3i(x + dx, maxY, z + dz), 4.0f, MAJOR)
             for (height in minY..maxY step 16) lines += loop(x, height, z, 4.0f, MAJOR)
             lines += loop(x, y, z, -1.0f, MAJOR)
             lines += loop(x, y + 16, z, -1.0f, MAJOR)

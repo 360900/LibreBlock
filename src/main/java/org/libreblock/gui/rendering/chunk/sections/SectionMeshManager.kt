@@ -123,7 +123,6 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
         rebuilt = null
         rebuildDue = true
         rebuildKey = null
-        visible = emptyList()
         listRequested = true
         propagation.clear()
         deferred.clear()

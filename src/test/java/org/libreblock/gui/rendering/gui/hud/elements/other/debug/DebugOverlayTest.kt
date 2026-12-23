@@ -396,9 +396,10 @@ class DebugOverlayTest {
     fun `chunk borders`() {
         val lines = org.libreblock.gui.rendering.chunk.border.ChunkBorderRenderer.lines(16, 64, 32, -64, 320)
         val posts = lines.filter { it.width == 4.0f && it.from.y == -64 && it.to.y == 320 }
-        assertEquals(16, posts.size)
-        assertEquals(12, posts.count { it.color == 0x7FFF0000 })
-        assertEquals(setOf(16, 32), posts.filter { it.color == 0xFF3F3FFF.toInt() }.map { it.from.x }.toSet())
+        fun corners(color: Int) = posts.filter { it.color == color }.map { it.from.x to it.from.z }
+        assertEquals(20, posts.size)
+        assertEquals(listOf(0, 16, 32, 48).flatMap { x -> listOf(16, 32, 48, 64).map { x to it } }, corners(0x7FFF0000))
+        assertEquals(listOf(16 to 32, 16 to 48, 32 to 32, 32 to 48), corners(0xFF3F3FFF.toInt()))
         val faces = lines.filter { it.width == 1.0f && it.from.y == -64 && it.to.y == 320 }
         assertEquals(28, faces.size)
         assertEquals(0xFF009B9B.toInt(), faces.first { it.from.x == 16 + 4 }.color)

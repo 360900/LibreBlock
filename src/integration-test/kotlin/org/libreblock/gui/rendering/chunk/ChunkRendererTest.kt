@@ -477,6 +477,33 @@ class ChunkRendererTest {
         assertNotSame(sections.visible, visible)
     }
 
+    fun `a full reset while the cull frustum is captured meshes the kept visible list again`() {
+        val renderer = create()
+        val window = renderer.initWindow()
+        fun minimise(iconified: Boolean) {
+            window.iconified = iconified
+            renderer.context.queue.work()
+        }
+        val section = renderer.meshed()
+        renderer.frames(10)
+        val sections = renderer.sections
+        val visible = sections.visible
+        assertTrue(section in visible)
+
+        renderer.context.camera.frustum.capture()
+        for (reset in listOf({ sections.requestReset() }, { renderer.world.view.viewDistance = 4 }, { minimise(true); minimise(false) })) {
+            val mesh = renderer.loaded[section]
+            reset()
+            assertTrue(renderer.frames { renderer.loaded[section].let { it != null && it !== mesh } })
+            assertSame(sections.visible, visible)
+        }
+        assertTrue(renderer.frames { sections.graph != null })
+        renderer.context.camera.frustum.clearCapture()
+        renderer.frame()
+        assertNotSame(sections.visible, visible)
+        assertTrue(section in sections.visible)
+    }
+
     fun `selection snapshot survives world changes before compiling`() {
         val renderer = create()
         renderer.context.environment.profiles.rendering.performance.chunkUpdatePriority = 2

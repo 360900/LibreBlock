@@ -15,9 +15,16 @@ package org.libreblock.gui.rendering.gui.hud
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.assets.AssetsProgress
 import org.libreblock.camera.SessionCamera
+import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.vehicle.Minecart
+import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.font.manager.FontManager
@@ -107,6 +114,32 @@ class HudLoadingTest {
             gui.gui.elementOrder.clear()
             screen.unload()
             hud.unload()
+            gui.context.queue.work()
+        }
+    }
+
+    fun `speed entry shows the known movement of the camera entity`() {
+        val session = createSession()
+        val gui = gui(session) { this[DebugEntries.PLAYER_SPEED] = DebugEntryStatus.ALWAYS_ON }
+        val text = StringBuilder()
+        val glyph = DummyCodePointRenderer()
+        gui.context.font = FontManager(object : FontType {
+            override fun get(codePoint: Int) = glyph.also { text.appendCodePoint(codePoint) }
+        })
+        val minecart = Minecart(session, EntityType(Minecart.identifier, null, 0.98f, 0.7f, factory = Minecart), EntityData(session), Vec3d.EMPTY, EntityRotation.EMPTY).apply { init() }
+        val debug = gui.hud!![DebugHUDElement]!!
+        fun shown(entity: Entity): String {
+            session.camera::entity.forceSet(DataObserver(entity))
+            entity.physics.velocity.put(Vec3d(2.0, 0.0, 0.0))
+            text.clear()
+            debug.layout.forceRender(Vec2f.EMPTY, RecordingGuiConsumer(), null)
+            return text.toString()
+        }
+        try {
+            assertTrue("2.000" in shown(session.player), "$text")
+            assertTrue("0.400" in shown(minecart), "$text")
+        } finally {
+            gui.hud!!.unload()
             gui.context.queue.work()
         }
     }
