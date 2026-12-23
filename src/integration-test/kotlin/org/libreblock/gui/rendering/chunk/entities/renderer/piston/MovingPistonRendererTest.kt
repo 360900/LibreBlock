@@ -119,8 +119,7 @@ class MovingPistonRendererTest {
         val stone = session.registries.block[minecraft("stone")]!!.states.default
         val world = session.world
         val topEast = position + Directions.UP
-        world[position] = stone
-        world[topEast] = stone
+        surround(context, position - Directions.EAST, stone)
         val light = world.light
         light.run()
         val section = LightStorage.key(0, 4, 0)
@@ -245,6 +244,14 @@ class MovingPistonRendererTest {
         } finally {
             renderer.unload()
             BlockEntityRenderSystem.unload(context)
+        }
+    }
+
+    private fun surround(context: RenderContext, center: BlockPosition, state: BlockState) {
+        val world = context.requireSession().world
+        for (x in -1..1) for (y in -1..2) for (z in -1..1) {
+            if (x == 0 && y == 0 && z == 0) continue
+            world[BlockPosition(center.x + x, center.y + y, center.z + z)] = state
         }
     }
 

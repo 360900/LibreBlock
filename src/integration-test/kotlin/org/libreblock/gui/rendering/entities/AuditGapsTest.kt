@@ -16,7 +16,9 @@ package org.libreblock.gui.rendering.entities
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import java.util.concurrent.CompletableFuture
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.container.creative.CreativeTestUtil
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemComponents
@@ -91,6 +93,7 @@ import org.libreblock.gui.rendering.textures.TextureTestUtil.png
 import org.libreblock.gui.rendering.textures.TextureTestUtil.prepare
 import org.libreblock.gui.rendering.textures.TextureTestUtil.upload
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
+import org.libreblock.gui.rendering.tint.TintManager
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.protocol.network.session.play.tick.TickTimerTestUtil.withResidual
@@ -107,6 +110,8 @@ import kotlin.time.TimeSource
 @Test(groups = ["entity_renderer", "rendering"])
 class AuditGapsTest {
     private fun EntityRenderer<*>.frame() {
+        // items of the shared registries can carry a model another test loaded, which draws with the tints
+        renderer.context::tints.forceSet(TintManager(renderer.context))
         updateVisibility(EntityVisibilityLevels.VISIBLE)
         TickTimer.GAME.withResidual(PARTIAL) { update(TimeSource.Monotonic.markNow(), Duration.ZERO) }
     }
@@ -125,6 +130,7 @@ class AuditGapsTest {
         val feature = wolf.features.filterIsInstance<LeashFeature>().single()
         assertEquals(feature.layer, EntityLayer.Opaque)
         val drawer = EntityDrawer(renderer)
+        feature.compute()
         feature.collect(drawer)
         drawer.prepare()
         assertEquals(drawer.size, 1)
@@ -142,6 +148,7 @@ class AuditGapsTest {
         renderer.session.camera.entity = player
         wolf.entity.attachment.attached = player
         wolf.frame()
+        feature.compute()
         feature.collect(EntityDrawer(renderer))
         assertEquals(feature.ropes.single(), Leash.ropes(wolf.entity, player, partial, PARTIAL, true).single())
         val horse = renderer.create(Horse)
@@ -149,6 +156,7 @@ class AuditGapsTest {
         horse.entity.attachment.attached = ghast.entity
         horse.frame()
         val quad = horse.features.filterIsInstance<LeashFeature>().single()
+        quad.compute()
         quad.collect(EntityDrawer(renderer))
         assertEquals(quad.ropes.size, 4)
         assertEquals(quad.lights.size, 4)
@@ -157,6 +165,7 @@ class AuditGapsTest {
         display.entity.attachment.attached = pig.entity
         display.frame()
         val displayLeash = display.features.filterIsInstance<LeashFeature>().single()
+        displayLeash.compute()
         displayLeash.collect(EntityDrawer(renderer))
         assertEquals(displayLeash.ropes.size, 1)
         assertEquals(displayLeash.placements.size, 1)
@@ -169,6 +178,7 @@ class AuditGapsTest {
         wolf.entity.data[Entity.FLAGS_DATA] = 0x60
         wolf.frame()
         val drawer = EntityDrawer(renderer)
+        wolf.leash.compute()
         wolf.collect(drawer)
         assertEquals(wolf.leash.placements.single().size, 1)
         assertTrue(drawer.meshOutlines().none { (it.first as Any) === wolf.leash })
@@ -184,9 +194,11 @@ class AuditGapsTest {
         pig.forceTeleport(Vec3d(3.0, 1.0, 2.0))
         wolf.entity.attachment.attached = pig
         wolf.frame()
+        wolf.leash.compute()
         wolf.leash.collect(EntityDrawer(renderer))
         val (start, end) = wolf.leash.placements.single().single()
         wolf.positionOverride = wolf.entity.renderInfo.position + Vec3d(0.0, 5.0, 0.0)
+        wolf.leash.compute()
         wolf.leash.collect(EntityDrawer(renderer))
         val (movedStart, movedEnd) = wolf.leash.placements.single().single()
         assertEquals(movedStart.y - start.y, 5.0f, 1e-5f)
@@ -228,6 +240,7 @@ class AuditGapsTest {
 
     fun `copper golem saddle draws a full sized block in the animated head frame`() {
         val golem = EntityRendererTestUtil.create().create(CopperGolem).unsafeCast<CopperGolemRenderer>()
+        golem.renderer.context.apply { this::tints.forceSet(TintManager(this)) }
         val entity = golem.entity
         val antenna = golem.features.filterIsInstance<BlockFeature>().single()
         entity.equipment[EquipmentSlots.SADDLE] = entity.stack("poppy")
@@ -242,6 +255,25 @@ class AuditGapsTest {
         golem.frame()
         assertNull(antenna.state)
         assertNull(antenna.transform)
+    }
+
+    fun `flower beds on the copper golem antenna are moved by a quarter block`() {
+        val renderer = EntityRendererTestUtil.create(createSession().apply { registries.parent = CreativeTestUtil.vanilla })
+        val golem = renderer.create(CopperGolem).unsafeCast<CopperGolemRenderer>()
+        val entity = golem.entity
+        val antenna = golem.features.filterIsInstance<BlockFeature>().single()
+        entity.equipment[EquipmentSlots.SADDLE] = entity.stack("poppy")
+        golem.frame()
+        val expected = antenna.transform!!.unsafe * Vec3f(0.5f, 0.0f, 0.75f)
+        for (name in listOf("wildflowers", "pink_petals")) {
+            entity.equipment[EquipmentSlots.SADDLE] = entity.stack(name)
+            golem.frame()
+            assertEquals(antenna.state?.block?.identifier, minecraft(name))
+            val moved = antenna.transform!!.unsafe * Vec3f(0.25f, 0.0f, 0.5f)
+            assertEquals(moved.x, expected.x, 1e-5f)
+            assertEquals(moved.y, expected.y, 1e-5f)
+            assertEquals(moved.z, expected.z, 1e-5f)
+        }
     }
 
     fun `invisible glowing copper golem keeps its antenna but loses its eyes`() {
@@ -274,6 +306,7 @@ class AuditGapsTest {
 
     fun `adult and baby dolphin carry the main hand item from the living layer pose`() {
         val dolphin = EntityRendererTestUtil.create().create(Dolphin).unsafeCast<DolphinRenderer>()
+        dolphin.renderer.context.apply { this::tints.forceSet(TintManager(this)) }
         val entity = dolphin.entity
         val carried = dolphin.features.filterIsInstance<ItemFeature>().single()
         val stack = entity.stack("cod")

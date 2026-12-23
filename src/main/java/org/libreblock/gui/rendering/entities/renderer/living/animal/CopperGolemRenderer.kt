@@ -18,6 +18,7 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.entities.animal.CopperGolem
 import org.libreblock.data.entities.entities.animation.AnimationState as TrackerState
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.chunk.entities.model.BlockStateForms
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
@@ -132,12 +133,14 @@ class CopperGolemRenderer(renderer: EntitiesRenderer, entity: CopperGolem) : Liv
             HeldItems.chain(this, pose, "head")
             translateAssign(Vec3f(0.5f, -0.75f, -0.5f))
             scaleAssign(-1.0f, -1.0f, 1.0f)
+            if (block.block.identifier in FLOWER_BEDS) translateAssign(Vec3f(0.25f, 0.0f, 0.25f))
         }
         worn.submit(base, pose, state.baby, state.headWalkPosition)
     }
 
     companion object {
         const val SHADOW = 0.5f
+        private val FLOWER_BEDS = setOf(minecraft("wildflowers"), minecraft("pink_petals"))
         val MESH = CopperGolemMesh.standing()
         private fun suffix(oxidation: CopperGolem.Oxidation) = if (oxidation == CopperGolem.Oxidation.UNAFFECTED) "" else "_${oxidation.name.lowercase()}"
         val SKINS = CopperGolem.Oxidation.entries.associateWith { Textured("copper_golem", MESH, "copper_golem/copper_golem${suffix(it)}") }
