@@ -27,6 +27,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
+/** A process is never ended by force while it is [unkillable]: [stop], [kill] and [close] then leave it running. */
 class ManagedProcess(
     private val name: String,
     private val command: List<String>,
@@ -34,6 +35,7 @@ class ManagedProcess(
     private val logFile: Path,
     private val environment: Map<String, String> = emptyMap(),
     private val capacity: Int = 200,
+    private val unkillable: () -> Boolean = { false },
     private val onLine: (String) -> Unit = {},
 ) : AutoCloseable {
     @Volatile
@@ -44,6 +46,7 @@ class ManagedProcess(
     private var stdin: BufferedWriter? = null
     private var log: LogTail? = null
     private val pumps = mutableListOf<Thread>()
+    private var stoppingDescendants: List<ProcessHandle>? = null
 
     val pid: Long get() = process?.pid() ?: -1L
     val isAlive: Boolean get() = process?.isAlive == true
@@ -109,9 +112,15 @@ class ManagedProcess(
 
     fun awaitExit(timeout: Duration = 30.seconds): Boolean {
         val process = process ?: return true
-        val exited = process.waitFor(timeout.inWholeMilliseconds, MILLISECONDS)
+        val exited = waitFor(process, timeout)
         if (exited) updateAfterExit()
         return exited
+    }
+
+    private fun waitFor(process: Process, timeout: Duration): Boolean {
+        if (timeout != Duration.INFINITE) return process.waitFor(timeout.inWholeMilliseconds, MILLISECONDS)
+        process.waitFor()
+        return true
     }
 
     fun awaitOutput(timeout: Duration = 500.milliseconds) {
@@ -124,6 +133,16 @@ class ManagedProcess(
     }
 
     @Synchronized
+    fun requestStop(input: String?) {
+        val process = process ?: return
+        if (!process.isAlive || stoppingDescendants != null) return
+        stoppingDescendants = process.descendants().toList()
+        state = ProcessState.STOPPING
+        if (input != null) ignoreAll { writeLine(input) }
+    }
+
+    /** Asks with [input] unless that happened already. Past the [graceful] time the process is terminated, or asked again where termination would be a kill (Windows). */
+    @Synchronized
     fun stop(
         input: String? = null,
         graceful: Duration = 10.seconds,
@@ -131,26 +150,28 @@ class ManagedProcess(
         force: Duration = 5.seconds,
     ) {
         val process = process ?: return
-        val descendants = process.descendants().toList()
+        requestStop(input)
+        val descendants = stoppingDescendants ?: process.descendants().toList()
         if (!process.isAlive) {
-            killDescendants(descendants, force)
-            closeLog()
+            if (stoppingDescendants != null) finish(descendants, force) else {
+                killDescendants(descendants, force)
+                closeLog()
+            }
             return
         }
-
-        state = ProcessState.STOPPING
-        if (input != null) ignoreAll { writeLine(input) }
-        if (process.waitFor(graceful.inWholeMilliseconds, MILLISECONDS)) {
+        if (waitFor(process, graceful)) {
             finish(descendants, force)
             return
         }
 
-        process.destroy()
+        if (unkillable()) return
+        if (process.supportsNormalTermination()) process.destroy() else input?.let { ignoreAll { writeLine(it) } }
         if (process.waitFor(terminate.inWholeMilliseconds, MILLISECONDS)) {
             finish(descendants, force)
             return
         }
 
+        if (unkillable()) return
         process.destroyForcibly()
         process.waitFor(force.inWholeMilliseconds, MILLISECONDS)
         finish(descendants, force)
@@ -159,6 +180,7 @@ class ManagedProcess(
     @Synchronized
     fun kill(force: Duration = 5.seconds) {
         val process = process ?: return
+        if (process.isAlive && unkillable()) return
         val descendants = process.descendants().toList()
         if (!process.isAlive) {
             killDescendants(descendants, force)
@@ -175,7 +197,7 @@ class ManagedProcess(
     @Synchronized
     override fun close() {
         if (isAlive) kill()
-        closeLog()
+        if (!isAlive || !unkillable()) closeLog()
     }
 
     private fun pump(stream: java.io.InputStream, type: String) {

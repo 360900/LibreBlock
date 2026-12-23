@@ -82,7 +82,7 @@ class WorldStore(
         val directory = directory(world)
         val deleted = try {
             // A linked folder is only unlinked: never lock through it.
-            val lock = if (Files.isSymbolicLink(directory)) null else WorldLock.acquireForDelete(directory)
+            val lock = if (Files.isSymbolicLink(directory)) null else free(directory, WorldLock.acquireForDelete(directory))
             WorldFiles.delete(directory, WorldLock.FILE, { lock?.close() }, sleep, remove)
         } catch (_: IOException) {
             return false
@@ -128,7 +128,15 @@ class WorldStore(
 
     fun rejectedLink(world: SingleplayerWorld): Path? = WorldFiles.rejectedLink(saveFolder(world), allowList())
 
-    fun lock(world: SingleplayerWorld): WorldLock = WorldLock.acquire(directory(world))
+    /** Fails with a [WorldInUseException] while a server left by a client that is gone still needs the world; that server is asked to stop. */
+    fun lock(world: SingleplayerWorld): WorldLock = directory(world).let { free(it, WorldLock.acquire(it)) }
+
+    private fun free(directory: Path, lock: WorldLock): WorldLock {
+        val server = StaleProcesses.busy(directory) ?: return lock
+        StaleProcesses.requestStop(directory, server)
+        lock.close()
+        throw WorldInUseException(server)
+    }
 
     /** The locks of Edit, Re-Create and Open; without [create] an absent save stays uncreated. */
     fun access(world: SingleplayerWorld, create: Boolean = true) = Access(world, create)

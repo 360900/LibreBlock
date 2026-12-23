@@ -13,16 +13,20 @@
 
 package org.libreblock.singleplayer
 
+import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
 import org.libreblock.client.Client
 import org.libreblock.client.ClientStates
+import org.libreblock.client.ShutdownWatchdog
 import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.gui.rendering.RenderingStates
+import org.libreblock.gui.rendering.events.WindowCloseEvent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.OutOfMemoryScreen
@@ -97,6 +101,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.GZIPOutputStream
 import kotlin.concurrent.thread
+import kotlin.system.exitProcess
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -1237,6 +1242,169 @@ class SingleplayerManagerTest {
             signals.close()
         }
         WorldLock.acquire(store.directory(world)).close()
+    }
+
+    @Test(timeOut = 60_000)
+    fun `Saving world redraws, resizes and closes while the acknowledged save is hung`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Waiting for save"))
+        val signals = RpcSignals()
+        val runtime = TestRuntime { fake("--management", signals.option, "--gate=${FakeServer.SAVING}") }
+        val manager = manager(store, runtime)
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        val session = createPlaySession()
+        try {
+            manager.start(world, "Player")
+            val server = runtime.server!!
+            client.start(audio = false, assets = false)
+            client.enterPlay(session)
+            SingleplayerSessions.attach(session, manager)
+            val context = client.context
+            val gui = context.renderer[GUIRenderer]!!
+            context.rendering.runOnRenderThread {
+                context.window.size = Vec2i(640, 480)
+                PauseMenu.leaveWorld(gui)
+            }
+
+            assertTrue(signals.await(FakeServer.SAVING))
+            val before = CompletableFuture<Pair<WorldMessageScreen, Int>>()
+            context.afterFrame += {
+                val screen = gui.gui.screens.first() as WorldMessageScreen
+                before.complete(screen to screen.width)
+            }
+            val (screen, width) = before.get(10, TimeUnit.SECONDS)
+            assertEquals(screen.text.message, ScreenText.tr(context, PauseMenu.SAVING).message)
+
+            val resized = CompletableFuture<Int>()
+            context.queue += {
+                context.window.size = Vec2i(1000, 600)
+                context.afterFrame += {
+                    val drawn = gui.gui.screens.first() as WorldMessageScreen
+                    assertTrue(drawn === screen)
+                    resized.complete(drawn.width)
+                }
+            }
+            assertTrue(resized.get(10, TimeUnit.SECONDS) > width)
+            assertEquals(manager.state, SingleplayerState.STOPPING)
+            assertTrue(manager.saving)
+
+            context.queue += { context.events.fire(WindowCloseEvent(context, context.window)) }
+            assertTrue(await { context.state == RenderingStates.STOPPED })
+            assertTrue(server.isAlive)
+            assertEquals(signals.count(STOP), 1)
+
+            signals.release(FakeServer.SAVING)
+            assertTrue(await { manager.state == SingleplayerState.STOPPED })
+            assertEquals(server.exitCode, 0)
+        } finally {
+            runCatching { signals.release(FakeServer.SAVING) }
+            SingleplayerSessions.detach(session)
+            manager.stop()
+            client.stop()
+            signals.close()
+        }
+    }
+
+    @Test(timeOut = 115_000)
+    fun `process shutdown gives an already saving server its grace period and can finish if it hangs`() {
+        val pidFile = data.resolve("server.pid")
+        val log = data.resolve("shutdown.log")
+        RpcSignals().use { signals ->
+            val child = ProcessBuilder(
+                java().toString(), "-Xmx512m", "-Djava.io.tmpdir=$data", "-cp", System.getProperty("java.class.path"),
+                ShutdownChild::class.java.name, pidFile.toString(), signals.option,
+            ).redirectErrorStream(true).redirectOutput(log.toFile()).start()
+            try {
+                assertTrue(signals.await(FakeServer.SAVING), Files.readString(log))
+                val pid = Files.readString(pidFile).toLong()
+                val shutdown = TimeSource.Monotonic.markNow()
+                child.outputStream.close()
+                assertFalse(child.waitFor(3, TimeUnit.SECONDS))
+                assertTrue(alive(pid))
+                assertTrue(child.waitFor(77, TimeUnit.SECONDS), Files.readString(log))
+                assertTrue(shutdown.elapsedNow() >= 60.seconds)
+                assertEquals(child.exitValue(), 0, Files.readString(log))
+                assertTrue(await { !alive(pid) })
+                assertEquals(signals.count(STOP), 1)
+            } finally {
+                if (child.isAlive) {
+                    runCatching { signals.release(FakeServer.SAVING) }
+                    child.outputStream.close()
+                    if (!child.waitFor(10, TimeUnit.SECONDS)) child.destroyForcibly().waitFor()
+                }
+            }
+        }
+    }
+
+    @Test(timeOut = 115_000)
+    fun `closing the window during a save outlasts the exit watchdog until the server has saved`() {
+        val pidFile = data.resolve("server.pid")
+        val log = data.resolve("close.log")
+        RpcSignals().use { signals ->
+            val child = ProcessBuilder(
+                java().toString(), "-Xmx1G", "-Djava.io.tmpdir=$data", "-cp", System.getProperty("java.class.path"),
+                ShutdownChild::class.java.name, pidFile.toString(), signals.option, ShutdownChild.WINDOW,
+            ).redirectErrorStream(true).redirectOutput(log.toFile()).start()
+            try {
+                assertTrue(signals.await(FakeServer.SAVING, 60.seconds), Files.readString(log))
+                val pid = Files.readString(pidFile).toLong()
+                child.outputStream.close()
+                assertFalse(child.waitFor(ShutdownWatchdog.TIMEOUT_MS + 3000, TimeUnit.MILLISECONDS), Files.readString(log))
+                assertTrue(ShutdownChild.CLOSED in Files.readString(log), Files.readString(log))
+                assertTrue(alive(pid))
+
+                signals.release(FakeServer.SAVING)
+                assertTrue(child.waitFor(30, TimeUnit.SECONDS), Files.readString(log))
+                assertEquals(child.exitValue(), 0, Files.readString(log))
+                assertTrue(await { !alive(pid) })
+                assertEquals(signals.count(STOP), 1)
+            } finally {
+                if (child.isAlive) {
+                    runCatching { signals.release(FakeServer.SAVING) }
+                    child.outputStream.close()
+                    if (!child.waitFor(10, TimeUnit.SECONDS)) child.destroyForcibly().waitFor()
+                }
+            }
+        }
+    }
+
+    object ShutdownChild {
+        const val WINDOW = "window"
+        const val CLOSED = "The window is closed"
+
+        @JvmStatic
+        fun main(args: Array<String>) {
+            val test = SingleplayerManagerTest().apply { setup() }
+            val store = test.store()
+            val world = store.create(SingleplayerWorld(name = "Shutdown"))
+            val runtime = TestRuntime { test.fake("--management", args[1], "--gate=${FakeServer.SAVING}") }
+            val manager = test.manager(store, runtime)
+            manager.start(world, "Player")
+            Files.writeString(Path.of(args[0]), runtime.server!!.pid.toString())
+            if (args.getOrNull(2) == WINDOW) return closeWindow(test, manager)
+            thread(isDaemon = true) { manager.saveAndStop() }
+            readlnOrNull()
+            exitProcess(0)
+        }
+
+        /** Leaves the world as the real client does, then closes its window; the process has to end by itself. */
+        private fun closeWindow(test: SingleplayerManagerTest, manager: SingleplayerManager) {
+            LibreBlockSIT.setup()
+            LibreBlockPropertiesLoader.load()
+            ShutdownWatchdog.enabled = true
+            val client = Client(createProfiles())
+            val session = test.createPlaySession()
+            client.start(audio = false, assets = false)
+            client.enterPlay(session)
+            SingleplayerSessions.attach(session, manager)
+            val context = client.context
+            context.rendering.runOnRenderThread { PauseMenu.leaveWorld(context.renderer[GUIRenderer]!!) }
+            readlnOrNull()
+            context.queue += { context.events.fire(WindowCloseEvent(context, context.window)) }
+            if (test.await { context.state == RenderingStates.STOPPED }) println(CLOSED)
+        }
     }
 
     fun `a hosted world whose server is killed returns the client to the menu without a crash report`() = killHostedWorld(writableLog = true)

@@ -100,6 +100,16 @@ object WorldFiles {
         }
     }
 
+    /** Whether the server restructures the files of [save] at its next start; an unreadable save is not known to need it. */
+    fun needsUpgrade(save: Path): Boolean {
+        val file = listOf(LEVEL, LEVEL_OLD).map(save::resolve).firstOrNull { Files.isRegularFile(it) } ?: return false
+        return try {
+            WorldSummary.needsUpgrade(((read(file, summary = true)["Data"] as? Map<*, *>)?.get("DataVersion") as? Number)?.toInt() ?: -1)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     /** A store world whose level data was written before the first start and that the server has not initialized yet: listed and handled as fresh. */
     fun pending(world: SingleplayerWorld?, save: Path) = world?.creation != null && candidate(save) && !initialized(save)
 
@@ -109,8 +119,11 @@ object WorldFiles {
      */
     fun summary(world: SingleplayerWorld?, folder: String, directory: Path, save: Path, allowList: SymlinkAllowList): WorldSummary? {
         val base = WorldSummary(world, folder, directory, save)
+        // Read before the lock is probed: a client holds the lock for as long as its server runs, so with the lock free the client of this server is gone.
+        val server = StaleProcesses.busy(directory)
         val client = probe(directory.resolve(WorldLock.FILE)) ?: return null
-        val locked = (probe(save.resolve(SESSION_LOCK)) ?: return null) || client
+        if (server != null && !client) StaleProcesses.requestStop(directory, server)
+        val locked = (probe(save.resolve(SESSION_LOCK)) ?: return null) || client || server != null
         if (!candidate(save) || pending(world, save)) return world?.let { fresh(it, base.copy(locked = locked)) }
         val level = save.resolve(LEVEL)
         if (!Files.exists(level)) return base.copy(kind = WorldSummary.Kind.BROKEN, locked = locked, lastPlayed = modified(level) ?: modified(save.resolve(LEVEL_OLD)) ?: -1)

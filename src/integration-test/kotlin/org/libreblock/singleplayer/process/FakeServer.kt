@@ -21,6 +21,7 @@ import org.libreblock.singleplayer.server.ServerFiles
 import org.libreblock.util.json.Jackson
 import java.io.IOException
 import java.io.OutputStream
+import java.io.PrintStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -36,16 +37,21 @@ import kotlin.system.exitProcess
  * Stands in for the server process: binds the port from server.properties or the arguments, logs readiness like the server and stops on "stop"; with `--management` it also serves the management API.
  * `--upgrade=ok` or `--upgrade=fail` upgrades the world first, `--datapack-failure` ends the start like data packs that failed to load.
  * `--hold` keeps accepted connections open, reading what the client sends, instead of closing them at once.
+ * `--mute` prints nothing at all, `--silent` only leaves out the readiness; neither ever gets ready. `--ignore-stop` goes on after "stop".
  * `--initialize` marks level data written before the start as set up, before any `--crash`, and sets its difficulty to peaceful, like a server that changed the world.
  * `--stop-failure` logs a chunk save failure before exiting on stop, like a failed final save.
  * The management API keeps operators (from `ops.json`, written back after each change), forced game mode (`--forced` or `server.properties`)
  * and the default game mode; `--force=unsupported|reject|stall|malformed`, `--operators=stall|malformed`, `--default-level=N|error` and
  * `--game-mode=error` make those calls misbehave. `Native:` lines log the players the server itself puts in a game mode.
  * `--signals=PORT` reports every management request to a test, which can hold the methods `--gate=METHOD,...` lists ([RpcSignals]).
+ * Gating [SAVING] holds the final save after the stop request has been acknowledged.
  */
 object FakeServer {
     @Volatile
     private var started = false
+    @Volatile
+    private var upgrading = false
+    const val UPGRADED = "upgraded"
     const val GUEST = "00000000-0000-0000-0000-000000000002"
     const val OPERATOR = "00000000-0000-0000-0000-000000000003"
 
@@ -56,6 +62,7 @@ object FakeServer {
         val crashAfter = option(options, "--crash-after")
         val exitAfter = option(options, "--exit-after")
 
+        if ("--mute" in options) System.setOut(PrintStream(OutputStream.nullOutputStream()))
         println("[00:00:00] [main/INFO]: Loading the fake server")
         if ("--initialize" in options) initialize()
         if ("--crash" in options) {
@@ -70,7 +77,11 @@ object FakeServer {
 
         val management = options.firstOrNull { it == "--management" || it.startsWith("--management=") }?.let { management(it == "--management=reject", "--slow-save" in options, options) }
 
-        option(options, "--upgrade")?.let { upgrade(management, it == "fail") }
+        option(options, "--upgrade")?.let { upgrade(management, it == "fail", it == "hold") }
+        option(options, "--startup-delay")?.let {
+            management?.awaitClient()
+            Thread.sleep(it.toLong())
+        }
         if ("--datapack-failure" in options) {
             println("[00:00:01] [ServerMain/WARN]: Failed to load datapacks, can't proceed with server load. You can either fix your datapacks or reset to vanilla with --safeMode")
             exitProcess(1)
@@ -148,12 +159,18 @@ object FakeServer {
         println("[00:00:00] [main/INFO]: Initialized the world")
     }
 
-    private fun upgrade(management: FakeManagement?, fail: Boolean) {
+    /** The server exists only after the upgrade: until then nothing reads the console and the API refuses every method. With [hold] it goes on once the file [UPGRADED] exists. */
+    private fun upgrade(management: FakeManagement?, fail: Boolean, hold: Boolean) {
+        upgrading = true
         management?.awaitClient()
         fun notify(name: String, param: String? = null) = management?.push("{\"jsonrpc\":\"2.0\",\"method\":\"minecraft:notification/world/$name\"${param?.let { ",\"params\":[$it]" } ?: ""}}")
         println("[00:00:01] [ServerMain/INFO]: Starting upgrade for world \"world\"")
         notify("upgrade_started")
         notify("upgrade_progress", "0.25")
+        if (hold) {
+            println("[00:00:01] [ServerMain/INFO]: Upgrading progress: 25%")
+            while (!Files.exists(Path.of(UPGRADED))) Thread.sleep(10)
+        }
         if (fail) {
             notify("upgrade_failed", "\"Failed to fix files\"")
             Thread.sleep(200)
@@ -161,6 +178,7 @@ object FakeServer {
         }
         notify("upgrade_finished")
         println("[00:00:01] [ServerMain/INFO]: Upgrade done for world \"world\"")
+        upgrading = false
     }
 
     /** An operator entry as the fake keeps it; a null level is left out of answers, like a malformed reply. */
@@ -230,7 +248,9 @@ object FakeServer {
             val node = params?.let { Jackson.MAPPER.readTree(it) }
             synchronized(lock) {
                 when (method) {
-                    "minecraft:server/status" -> answer("""{"started":$started,"version":{"name":"26.4","protocol":778}}""")
+                    "minecraft:server/status" -> if ("--disconnect-before-ready" in options) FakeManagement.disconnect(output) else {
+                        answer("""{"started":$started,"version":{"name":"26.4","protocol":778}}""")
+                    }
                     "minecraft:serversettings/difficulty/set" -> answer("\"hard\"")
                     "minecraft:serversettings/force_game_mode" -> when (forceMode) {
                         "stall" -> Unit
@@ -291,7 +311,16 @@ object FakeServer {
                     }
                     "minecraft:server/stop" -> {
                         answer("true")
-                        for (event in listOf("stopping", "saving", "saved")) FakeManagement.send(output, """{"jsonrpc":"2.0","method":"minecraft:notification/server/$event"}""")
+                        for (event in listOf("stopping", "saving", "saved")) {
+                            val notification = "minecraft:notification/server/$event"
+                            // The client may be gone; the server saves and ends all the same.
+                            runCatching { FakeManagement.send(output, """{"jsonrpc":"2.0","method":"$notification"}""") }
+                            if (notification == SAVING && SAVING in gated && signals != null) {
+                                signals.request(SAVING)
+                                signals.await(SAVING)
+                            }
+                            if (event != "stopping") option(options, "--stop-delay")?.let { Thread.sleep(it.toLong()) }
+                        }
                         if ("--stop-failure" in options) println("[00:00:03] [Server thread/ERROR]: Failed to save chunk 9,-4")
                         println("[00:00:03] [Server thread/INFO]: Stopping the server")
                         exitProcess(0)
@@ -303,7 +332,7 @@ object FakeServer {
         }
         val management = FakeManagement(port, if (reject) "other" else properties["management-server-secret"]!!) { method, id, params, output ->
             signals?.request(method)
-            if (signals != null && method in gated) {
+            if (upgrading) FakeManagement.send(output, """{"jsonrpc":"2.0","id":$id,"error":{"code":-32600,"message":"Invalid Request"}}""") else if (signals != null && method in gated) {
                 thread(isDaemon = true) {
                     signals.await(method)
                     handle(method, id, params, output)
@@ -342,6 +371,7 @@ object FakeServer {
     }
 
     const val RELEASE = "release "
+    const val SAVING = "minecraft:notification/server/saving"
 
     private fun properties(): Map<String, String> {
         val properties = java.util.Properties()

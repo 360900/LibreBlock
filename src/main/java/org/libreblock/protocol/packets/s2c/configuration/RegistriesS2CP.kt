@@ -22,6 +22,7 @@ import org.libreblock.protocol.via.ViaTranslation
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import org.libreblock.util.nbt.ItemNbt
 
 class RegistriesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val registry = buffer.readResourceLocation()
@@ -35,7 +36,7 @@ class RegistriesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             } else {
                 null
             }
-            add(id to data)
+            add(id to if (registry == DialogRegistry.REGISTRY) ItemNbt.normalize(data) else data)
         }
     }
 

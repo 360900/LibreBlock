@@ -37,6 +37,7 @@ import org.libreblock.protocol.versions.VersionLoader
 import org.libreblock.singleplayer.creation.CreationFiles
 import org.libreblock.singleplayer.management.KickPlayer
 import org.libreblock.singleplayer.management.ManagedMessage
+import org.libreblock.singleplayer.management.ManagementClient
 import org.libreblock.singleplayer.management.ManagementException
 import org.libreblock.singleplayer.management.ManagementProtocolException
 import org.libreblock.singleplayer.management.ManagedOperator
@@ -52,7 +53,9 @@ import org.libreblock.singleplayer.process.ServerStartException
 import org.libreblock.singleplayer.process.WorldUpgrade
 import org.libreblock.singleplayer.runtime.FabricRuntime
 import org.libreblock.singleplayer.runtime.InstalledRuntime
+import org.libreblock.singleplayer.runtime.RuntimeTasks
 import org.libreblock.singleplayer.runtime.SingleplayerRuntime
+import org.libreblock.singleplayer.server.FabricServer
 import org.libreblock.singleplayer.server.LevelData
 import org.libreblock.singleplayer.server.OperatorFile
 import org.libreblock.singleplayer.server.ServerConfig
@@ -66,7 +69,10 @@ import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Clock
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.TimeSource
@@ -83,6 +89,7 @@ class SingleplayerManager(
     private val entityScaling: () -> Double = { GameOptionsManager.options.entityDistanceScaling.value },
     private val lowDiskNotice: () -> Unit = HostNotices::lowDiskSpace,
     private val usableSpace: (Path) -> Long? = WorldFiles::usableSpace,
+    private val stopLimit: Duration = ServerHandle.STOP_LIMIT,
 ) : WorldHost {
     var state by observed(SingleplayerState.IDLE)
         private set
@@ -113,7 +120,14 @@ class SingleplayerManager(
     @Volatile
     private var server: ServerHandle? = null
 
+    /** The server optimises or upgrades the world, so a stop only takes effect once that is done. */
+    val rewriting get() = server?.rewriting == true
+
+    /** The client exited while the server rewrote the world: it goes on without the client, and its record stays. */
+    private var left = false
+
     /** The server whose guests Save and Quit already removed, so stopping it does not remove them again. */
+    @Volatile
     private var guestsRemoved: ServerHandle? = null
     private var watchdog: Thread? = null
     private var hook: Thread? = null
@@ -128,6 +142,7 @@ class SingleplayerManager(
 
     /** Guards [froze] and the console lines that change it. */
     private val freezing = Any()
+    private val recording = Any()
 
     /** The running server's world was frozen because the game is paused. */
     private var froze = false
@@ -179,6 +194,10 @@ class SingleplayerManager(
     @Volatile
     private var stopping = false
 
+    /** Stops asked for and not done yet. While there is one, a start (also one that only begins now) ends at its next step or wait and stops its server. */
+    private val stops = AtomicInteger()
+    private val stopRequested: () -> Boolean = { stops.get() > 0 }
+
     /** The server whose unexpected exit was recorded last. */
     private var crashed: ServerHandle? = null
 
@@ -206,6 +225,7 @@ class SingleplayerManager(
         this.lock = null
         this.player = player
         this.server = null
+        this.left = false
         this.error = null
         this.crash = null
         this.stopping = false
@@ -234,12 +254,15 @@ class SingleplayerManager(
         set(SingleplayerState.PREPARING, "Acquiring the world lock")
         val directory = store.directory(world)
         this.directory = directory
-        installHook()
+        if (!installHook()) {
+            set(SingleplayerState.STOPPED, "Stopped")
+            throw SingleplayerCancelledException()
+        }
         try {
             lock = store.lock(world)
         } catch (failure: WorldLockedException) {
             removeHook()
-            val error = SingleplayerException(failure.message ?: "The world is already open", "Close the running world first.")
+            val error = SingleplayerException(failure.message ?: "The world is already open", if (failure is WorldInUseException) "It was asked to stop. Try again later; if the world stays in use, end process ${failure.server.pid} by hand." else "Close the running world first.")
             fail(error.message!!, error.hint)
             throw error
         } catch (failure: Throwable) {
@@ -250,10 +273,11 @@ class SingleplayerManager(
         }
 
         try {
+            checkStop()
             val stale = StaleProcesses.detect(directory)
             if (stale.isNotEmpty()) {
                 set(SingleplayerState.PREPARING, "Stopping stale server processes")
-                val remaining = StaleProcesses.kill(stale)
+                val remaining = StaleProcesses.kill(RuntimeTasks.cancellable(stopRequested) { StaleProcesses.stop(directory, stale, stopLimit) })
                 if (remaining.isNotEmpty()) {
                     throw SingleplayerException(
                         "Stale server process ${remaining.joinToString { it.pid.toString() }} is still running",
@@ -264,26 +288,26 @@ class SingleplayerManager(
             StaleProcesses.clear(directory)
 
             set(SingleplayerState.INSTALLING, "Checking the server runtime")
-            val manifest = runtime.resolve(gameVersion)
+            val manifest = RuntimeTasks.cancellable(stopRequested) { runtime.resolve(gameVersion) }
             if (javaVersion < manifest.java) throw SingleplayerJavaException(manifest.java, javaVersion)
-            val installed = runtime.install(manifest) { set(SingleplayerState.INSTALLING, it) }
+            val installed = Progress(SingleplayerState.INSTALLING).use { RuntimeTasks.cancellable(stopRequested) { runtime.install(manifest, it) } }
             this.installed = installed
 
             readSaved(directory)
             return launch(installed)
+        } catch (failure: SingleplayerCancelledException) {
+            endStart()
+            throw failure
         } catch (failure: SingleplayerCrashException) {
             throw failure
         } catch (failure: IllegalArgumentException) {
-            fail(failure.message ?: CrashKind.CONFIGURATION.message, CrashKind.CONFIGURATION.hint)
-            abandon()
+            abandon(failure.message ?: CrashKind.CONFIGURATION.message, CrashKind.CONFIGURATION.hint)
             throw SingleplayerException(failure.message ?: CrashKind.CONFIGURATION.message, CrashKind.CONFIGURATION.hint, cause = failure)
         } catch (failure: SingleplayerException) {
-            fail(failure.message!!, failure.hint, report = failure.report)
-            abandon()
+            abandon(failure.message!!, failure.hint, failure.report)
             throw failure
         } catch (failure: Throwable) {
-            fail(failure.message ?: "Could not start the world")
-            abandon()
+            abandon(failure.message ?: "Could not start the world")
             throw SingleplayerException(failure.message ?: "Could not start the world", cause = failure)
         }
     }
@@ -291,30 +315,85 @@ class SingleplayerManager(
     /** Online mode follows [account]: true for an account signed in online, false for an offline one. */
     fun start(world: SingleplayerWorld, account: Account, optimize: Optimize? = null, safeMode: Boolean = false) = start(world, account.username, optimize, online(account), account.uuid, safeMode)
 
-    @Synchronized
-    fun stop() {
+    /** Stops the world. A start still running ends at once, also when its server never gets ready, and its server is stopped like any other. */
+    fun stop() = stopAfter { }
+
+    /** [stop] for a start [worker] runs, also when it has not reached this manager yet; returns once both ended. */
+    fun cancel(worker: Thread?) = stopAfter { worker?.join() }
+
+    private fun stopAfter(wait: () -> Unit) {
+        stops.incrementAndGet()
+        try {
+            wait()
+        } finally {
+            synchronized(this) {
+                try {
+                    stopNow()
+                } finally {
+                    stops.decrementAndGet()
+                }
+            }
+        }
+    }
+
+    private fun checkStop() {
+        if (stopRequested()) throw SingleplayerCancelledException()
+    }
+
+    private fun stopNow() {
         if (state == SingleplayerState.IDLE || state.isTerminal) {
             cleanup(keepLock = false)
             return
         }
 
-        ignoreAll { unpublish() }
+        beginStop()
+        release()
+    }
+
+    /** A start that was stopped: nobody joined its world and nothing was published, so its server is only stopped. */
+    private fun endStart() {
         stopping = true
-        releasePause()
         watchdog?.interrupt()
         set(SingleplayerState.STOPPING, "Stopping the world")
+        release()
+    }
+
+    private fun release() {
         val server = server
         cleanup(keepLock = true)
         lock?.close()
         lock = null
         session?.close()
         session = null
-        world?.let {
+        if (server != null && !left) world?.let {
             directory?.let { directory -> readLevel(it, directory) }
-            it.lastExit = ExitRecord(server?.exitCode, expected = true)
+            it.lastExit = ExitRecord(server.exitCode, expected = true)
             ignoreAll { store.save(it) }
         }
         set(SingleplayerState.STOPPED, "Stopped")
+    }
+
+    private fun beginStop() {
+        if (stopping) return
+        // The guests lose their connection anyway, and waiting for the API would take from the time the exit has for the save.
+        if (!exiting) ignoreAll { unpublish() }
+        stopping = true
+        releasePause()
+        watchdog?.interrupt()
+        set(SingleplayerState.STOPPING, "Stopping the world")
+    }
+
+    /** Waits on the saving screen without holding the manager lock, so shutdown can still apply its bounded stop. */
+    fun saveAndStop() {
+        val saving = synchronized(this) {
+            val server = server ?: return
+            beginStop()
+            server
+        }
+        ignoreAll { recordProcess(saving, asked = true) }
+        saving.requestStop()
+        saving.awaitExit(Duration.INFINITE)
+        synchronized(this) { if (server === saving) stop() }
     }
 
     /** Sets the world's difficulty through the management API, or with `/difficulty` on the console. */
@@ -613,7 +692,7 @@ class SingleplayerManager(
                 Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Singleplayer: could not remove the guests: ${error.message}" }
             }
         }
-        synchronized(this) { guestsRemoved = departing }
+        guestsRemoved = departing
     }
 
     /** Unpublish: every other player is kicked with "Server closed", the broadcast stops and guests lose the level command access gave them. */
@@ -636,6 +715,7 @@ class SingleplayerManager(
      */
     @Synchronized
     fun rebind(port: Int?): Rebind {
+        check(!stopping) { "The world is stopping" }
         val installed = installed ?: throw IllegalStateException("The world is not running")
         attached = null
         releasePause()
@@ -647,7 +727,12 @@ class SingleplayerManager(
                 ignoreAll { store.save(it) }
             }
         }
-        return restart(port, installed)
+        return try {
+            restart(port, installed)
+        } catch (failure: SingleplayerCancelledException) {
+            endStart()
+            throw failure
+        }
     }
 
     private fun restart(port: Int?, installed: InstalledRuntime): Rebind {
@@ -693,6 +778,7 @@ class SingleplayerManager(
     }
 
     private fun <T : Any> api(method: String, call: (ServerManagement) -> T): T? {
+        if (exiting) return null
         val management = server?.management?.takeIf { it.client.isOpen } ?: return null
         return try {
             call(management)
@@ -823,6 +909,7 @@ class SingleplayerManager(
         var bindRetries = 0
         var panicRetries = 0
         while (true) {
+            checkStop()
             val ports = PortAllocator.allocatePair(excluded = usedPorts)
             usedPorts += ports.server
             usedPorts += ports.management
@@ -852,8 +939,7 @@ class SingleplayerManager(
                     else -> retries.nextDelay()
                 }
                 if (delay == null) {
-                    fail(report.summary, report.hint, report = report, state = SingleplayerState.CRASHED)
-                    abandon()
+                    abandon(report.summary, report.hint, report, SingleplayerState.CRASHED)
                     throw SingleplayerCrashException(report)
                 }
                 if (kind == CrashKind.BIND_CONFLICT) bindRetries++
@@ -861,18 +947,26 @@ class SingleplayerManager(
                 retries.record()
                 set(SingleplayerState.PREPARING, "Restarting after ${kind.name.lowercase()} in ${delay.inWholeMilliseconds}ms")
                 try {
-                    Thread.sleep(delay.inWholeMilliseconds)
+                    pause(delay)
                 } catch (_: InterruptedException) {
                     Thread.currentThread().interrupt()
-                    fail("Interrupted while retrying", report = report, state = SingleplayerState.CRASHED)
-                    abandon()
+                    abandon("Interrupted while retrying", report = report, state = SingleplayerState.CRASHED)
                     throw SingleplayerCrashException(report)
                 }
             }
         }
     }
 
+    private fun pause(delay: Duration) {
+        val end = TimeSource.Monotonic.markNow() + delay
+        while (end.hasNotPassedNow()) {
+            checkStop()
+            Thread.sleep(PAUSE_MILLIS)
+        }
+    }
+
     private fun launchOnce(ports: PortPair, installed: InstalledRuntime): SingleplayerEndpoint {
+        checkStop()
         val world = world!!
         val directory = directory!!
         val save = directory.resolve(ServerConfig.WORLD)
@@ -903,6 +997,7 @@ class SingleplayerManager(
             safeMode = safeMode,
             syncWrites = GameOptionsManager.options.syncChunkWrites.value,
             nativeTransport = GameOptionsManager.options.useNativeTransport.value,
+            upgrades = existing && WorldFiles.needsUpgrade(save),
         )
 
         set(SingleplayerState.STARTING_SERVER, "Starting the server")
@@ -918,11 +1013,18 @@ class SingleplayerManager(
         saving = false
         server.listen(::notification)
         server.notices(::hostNotice)
-        server.upgrades { upgrade = it }
+        var rewrites = false
+        server.upgrades {
+            upgrade = it
+            if (rewrites || !server.rewriting) return@upgrades
+            rewrites = true
+            ignoreAll { recordProcess(server) }
+        }
+        server.launched { recordProcess(server) }
         set(SingleplayerState.WAITING_SERVER, "Waiting for the server")
         startedAt = System.nanoTime()
-        startServer(server, COMPONENT) { set(SingleplayerState.WAITING_SERVER, it) }
-        recordProcesses()
+        Progress(SingleplayerState.WAITING_SERVER).use { startServer(server, COMPONENT, it) }
+        recordProcess(server)
         releaseMarked()
         applyCreation(world)
         created = !existing
@@ -946,7 +1048,7 @@ class SingleplayerManager(
      */
     private fun applyCreation(world: SingleplayerWorld) {
         val settings = world.creation ?: return
-        val pending = settings.gameRules.filterNot { (key, value) -> confirmRule(key, value) }
+        val pending = RuntimeTasks.cancellable(stopRequested) { settings.gameRules.filterNot { (key, value) -> confirmRule(key, value) } }
         world.creation = if (pending.isEmpty()) null else settings.copy(gameRules = pending)
     }
 
@@ -963,19 +1065,24 @@ class SingleplayerManager(
 
     private fun startServer(handle: ServerHandle, component: String, progress: (String) -> Unit) {
         try {
-            handle.start(progress)
+            handle.start(stopRequested, progress)
         } catch (failure: ServerStartException) {
             throw StartupFailure(component, failure.exitCode, failure.logTail, handle.logPath, failure)
         }
     }
 
-    private fun recordProcesses() {
+    /** Tells the next client about the server, and how long it must leave it alone: while it rewrites the world, or once [asked] to stop for the time it has to save. */
+    private fun recordProcess(server: ServerHandle, asked: Boolean = false) = synchronized(recording) {
         val directory = directory ?: return
-        val records = listOfNotNull(server?.let { recorded(COMPONENT, it) })
-        StaleProcesses.write(directory, records)
+        val keep = when {
+            server.rewriting -> Instant.DISTANT_FUTURE
+            asked -> Clock.System.now() + stopLimit
+            else -> null
+        }
+        StaleProcesses.write(directory, listOfNotNull(recorded(COMPONENT, server, keep)))
     }
 
-    private fun recorded(component: String, handle: ServerHandle): RecordedProcess? {
+    private fun recorded(component: String, handle: ServerHandle, keep: Instant?): RecordedProcess? {
         if (!handle.isAlive) return null
         val info = ProcessHandle.of(handle.pid).map { it.info() }.orElse(null) ?: return null
         if (!handle.isAlive) return null
@@ -985,6 +1092,7 @@ class SingleplayerManager(
             port = handle.port,
             command = info.command().orElse(null) ?: return null,
             started = info.startInstant().orElse(null)?.let { Instant.fromEpochMilliseconds(it.toEpochMilli()) } ?: return null,
+            keep = keep,
         )
     }
 
@@ -1064,7 +1172,7 @@ class SingleplayerManager(
     private fun cleanup(keepLock: Boolean) {
         val owned = lock != null
         cleanupServers()
-        if (owned) directory?.let { ignoreAll { StaleProcesses.clear(it) } }
+        if (owned && !left) directory?.let { ignoreAll { StaleProcesses.clear(it) } }
         if (!keepLock) {
             lock?.close()
             lock = null
@@ -1072,6 +1180,15 @@ class SingleplayerManager(
             session = null
         }
         removeHook()
+    }
+
+    /** Ends a failed start. The failure is set last: stopping a server that still rewrites the world shows a state of its own. */
+    private fun abandon(message: String, hint: String? = null, report: CrashReport? = null, state: SingleplayerState = SingleplayerState.FAILED) {
+        try {
+            abandon()
+        } finally {
+            fail(message, hint, report = report, state = state)
+        }
     }
 
     /**
@@ -1089,29 +1206,50 @@ class SingleplayerManager(
         }
     }
 
+    /** Stops the server. One that rewrites the world gets all the time it needs, unless the client exits: then it is asked to stop and left running. */
     private fun cleanupServers() {
-        val server = server
+        val server = server ?: return
         this.server = null
-        server?.let {
-            ignoreAll { it.stop() }
-            ignoreAll { it.close() }
-        }
+        ignoreAll { recordProcess(server, asked = true) }
+        do {
+            if (server.rewriting) ignoreAll { server.requestStop() }
+            while (server.rewriting) {
+                if (exiting) {
+                    left = true
+                    Log.log(LogMessageType.GENERAL, LogLevels.INFO) { "Singleplayer: server process ${server.pid} still rewrites the world and was asked to stop afterwards" }
+                    return
+                }
+                val detail = "${FabricServer.upgrading(upgrade)}, stopping afterwards"
+                if (progress.detail != detail) set(SingleplayerState.STOPPING, detail)
+                ignoreAll { server.awaitExit(REWRITE_POLL) }
+            }
+            ignoreAll { server.stop(graceful = stopLimit) }
+        } while (server.rewriting)
+        ignoreAll { server.close() }
     }
 
-    private fun installHook() {
-        if (hook != null) return
-        val thread = Thread({ stop() }, "singleplayer-shutdown")
-        hook = thread
+    /** From now on the client's exit stops this manager; false when it is already exiting, so that no server may be started. */
+    private fun installHook(): Boolean {
+        if (hook != null) return true
+        synchronized(hosting) {
+            if (exiting) return false
+            hosting += this
+        }
+        val thread = Thread({ exiting = true; stop() }, "singleplayer-shutdown")
         try {
             Runtime.getRuntime().addShutdownHook(thread)
         } catch (_: IllegalStateException) {
-            hook = null
+            synchronized(hosting) { hosting -= this }
+            return false
         }
+        hook = thread
+        return true
     }
 
     private fun removeHook() {
         val thread = hook ?: return
         hook = null
+        synchronized(hosting) { hosting -= this }
         try {
             Runtime.getRuntime().removeShutdownHook(thread)
         } catch (_: IllegalStateException) {
@@ -1140,6 +1278,21 @@ class SingleplayerManager(
         return (System.nanoTime() - startedAt).nanoseconds
     }
 
+    /** Takes the details of one step of a start; those a step left behind reports later are dropped. */
+    private inner class Progress(private val state: SingleplayerState) : (String) -> Unit, AutoCloseable {
+        private var open = true
+
+        @Synchronized
+        override fun invoke(detail: String) {
+            if (open && !stopRequested()) set(state, detail)
+        }
+
+        @Synchronized
+        override fun close() {
+            open = false
+        }
+    }
+
     private class StartupFailure(
         val component: String,
         val exitCode: Int?,
@@ -1157,14 +1310,43 @@ class SingleplayerManager(
         private const val FREEZE = "tick freeze"
         private const val UNFREEZE = "tick unfreeze"
         private const val WATCHDOG_MILLIS = 100L
+        private const val PAUSE_MILLIS = 20L
         private const val GAME_MASTER = 2
         private const val OPERATOR = 4
         private const val SERVER_CLOSED = "multiplayer.disconnect.server_shutdown"
         private val READ_TIMEOUT = 2.seconds
         private val LOST_GRACE = 2.seconds
+        private val REWRITE_POLL = 50.milliseconds
 
         /** How long Save and Quit waits for the host to remove the guests. */
         val GUEST_REMOVAL_LIMIT = 5.seconds
+
+        /** The managers that may have a server process. */
+        private val hosting = mutableSetOf<SingleplayerManager>()
+        @Volatile
+        private var exiting = false
+
+        /** More than the longest stop: a call that still waits for its answer, an unanswered stop request, [ServerHandle.STOP_LIMIT] and killing the process. */
+        val EXIT_LIMIT = ManagementClient.TIMEOUT * 2 + ServerHandle.STOP_LIMIT + 30.seconds
+
+        /**
+         * The client exits: stops every hosted server, also one still starting, and starts no other. Returns once they ended, at the latest after
+         * [limit]; one that rewrites its world is only asked to stop.
+         */
+        fun exit(limit: Duration = EXIT_LIMIT) {
+            val managers = synchronized(hosting) {
+                exiting = true
+                hosting.toList()
+            }
+            val deadline = TimeSource.Monotonic.markNow() + limit
+            val stopping = managers.map { manager ->
+                Thread({ manager.stop() }, "singleplayer-exit").apply {
+                    isDaemon = true
+                    start()
+                }
+            }
+            for (thread in stopping) thread.join((-deadline.elapsedNow()).inWholeMilliseconds.coerceAtLeast(1L))
+        }
 
         fun online(account: Account) = AccountCapabilities.ENCRYPTION in account.capabilities
     }

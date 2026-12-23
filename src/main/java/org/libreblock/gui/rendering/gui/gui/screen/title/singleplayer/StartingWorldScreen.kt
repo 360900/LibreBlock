@@ -75,6 +75,12 @@ class StartingWorldScreen(
 
     @Volatile
     private var cancelled = false
+
+    @Volatile
+    private var stopped = false
+
+    /** Cancelled while the server rewrites the world: the screen stays with its status until the server ended. */
+    private var leaving = false
     private var worker: Thread? = null
     private val joinDecided = CountDownLatch(1)
     private var upgrading = false
@@ -113,8 +119,9 @@ class StartingWorldScreen(
         super.tick()
         if (flows != null && !upgrading && manager.upgrade != null && !cancelled) {
             upgrading = true
-            guiRenderer.gui.push(UpgradeWorldScreen(guiRenderer, { manager.upgrade }, { manager.state.isTerminal }, ::upgraded))
+            guiRenderer.gui.push(UpgradeWorldScreen(guiRenderer, { manager.upgrade }, { manager.state.isTerminal }, ::stop, ::upgraded))
         }
+        if (leaving && stopped) return leave()
         val detail = manager.progress.detail ?: return
         if (status.text != detail) status.text = detail
     }
@@ -150,10 +157,18 @@ class StartingWorldScreen(
         if (cancelled) return
         cancelled = true
         joinDecided.countDown()
+        stop()
+    }
+
+    /** Returns at once; [stopped] tells when the start and its server ended. */
+    private fun stop() {
         val worker = worker
         val stop = {
-            worker?.join()
-            manager.stop()
+            try {
+                manager.cancel(worker)
+            } finally {
+                stopped = true
+            }
         }
         if (flows != null) flows.stop(stop) else Thread(stop, "singleplayer-cancel").apply {
             isDaemon = true
@@ -233,7 +248,14 @@ class StartingWorldScreen(
 
     private fun cancel() {
         if (cancelled) return
+        leaving = manager.rewriting
+        cancelButton.disabled = leaving
         abort()
+        if (!leaving) leave()
+    }
+
+    private fun leave() {
+        leaving = false
         flows?.abandon()
         guiRenderer.gui.pop()
     }

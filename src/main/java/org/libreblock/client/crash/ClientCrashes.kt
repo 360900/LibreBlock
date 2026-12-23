@@ -38,6 +38,7 @@ import org.libreblock.properties.LibreBlockProperties
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.protocol.ProtocolStates
+import org.libreblock.singleplayer.SingleplayerManager
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.util.logging.Log
@@ -136,10 +137,17 @@ object ClientCrashes {
         crash(error)
     }
 
-    /** Any exit, a SIGTERM included, halts the process when its shutdown hooks still run [HALT_MS] later. */
+    /**
+     * Any exit, a SIGTERM included, halts the process when its shutdown hooks still run [HALT_MS] later. That time starts only once the hosted
+     * servers ended, which has its own limit: a halt before would leave them behind.
+     */
     private fun exiting() {
         if (!armed) code = ShutdownWatchdog.EXIT_CODE
-        arm()
+        try {
+            SingleplayerManager.exit()
+        } finally {
+            arm()
+        }
     }
 
     private fun arm() {

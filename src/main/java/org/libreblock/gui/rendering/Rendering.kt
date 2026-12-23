@@ -42,6 +42,7 @@ import org.libreblock.gui.rendering.sound.AudioPlayer
 import org.libreblock.gui.rendering.system.window.WindowCreationException
 import org.libreblock.modding.event.listener.EventListener
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.singleplayer.SingleplayerManager
 import org.libreblock.util.Cleanup
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -183,6 +184,8 @@ class Rendering(
                 loop = null
                 contexts.remove()
                 current = null
+                // The window is already closed. A hosted server, also one that is starting or saving, gets its time to stop before the exit watchdog starts.
+                if (ShutdownWatchdog.enabled) step { SingleplayerManager.exit() }
             }
         }
     }

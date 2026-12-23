@@ -175,7 +175,7 @@ class PauseMenu(guiRenderer: GUIRenderer, val showMenu: Boolean = true) : SpecSc
                                 manager.departGuests()
                                 it.gui.push(WorldMessageScreen(it, ScreenText.tr(it.context, SAVING)))
                             }
-                            manager.stop()
+                            manager.saveAndStop()
                             client.suspendPlay { it.gui.push(WorldMessageScreen(it, ScreenText.tr(it.context, SAVING))) }
                             // the screen's mesh is built in the frame after the push, so the title screen waits for two drawn frames
                             context.afterFrame += { context.afterFrame += { client.backToTitle() } }

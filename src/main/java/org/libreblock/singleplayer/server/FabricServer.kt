@@ -17,6 +17,7 @@ import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import de.bixilon.kutil.os.OSTypes
 import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.data.entities.entities.player.properties.ResolvableProfile
+import org.libreblock.singleplayer.SingleplayerCancelledException
 import org.libreblock.singleplayer.management.ManagementClient
 import org.libreblock.singleplayer.management.ManagementMessage
 import org.libreblock.singleplayer.management.ManagementSchema.Notification
@@ -29,13 +30,13 @@ import org.libreblock.singleplayer.process.ServerStartException
 import org.libreblock.singleplayer.process.WorldUpgrade
 import org.libreblock.singleplayer.runtime.InstalledRuntime
 import org.libreblock.singleplayer.runtime.RuntimeInstaller
+import org.libreblock.singleplayer.runtime.RuntimeTasks
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.io.File
 import java.nio.file.Path
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.minutes
 
 class FabricServer(
     val directory: Path,
@@ -44,9 +45,9 @@ class FabricServer(
     memory: Int = ServerMemory.heap(0),
     private val archive: ClassArchive? = null,
     command: List<String> = command(runtime, config, memory, archive = archive),
-    readyTimeout: Duration = 5.minutes,
+    readyTimeout: Duration = Duration.INFINITE,
 ) : ServerHandle {
-    private val process = ServerProcess(NAME, directory, command, readyTimeout = readyTimeout, onLine = ::line)
+    private val process = ServerProcess(NAME, directory, command, readyTimeout = readyTimeout, unkillable = { rewriting }, onLine = ::line)
 
     @Volatile
     private var listening: Int? = null
@@ -64,6 +65,9 @@ class FabricServer(
     private var upgrades: (WorldUpgrade) -> Unit = {}
 
     @Volatile
+    private var launched: () -> Unit = {}
+
+    @Volatile
     private var listener: (ManagementMessage.Notification) -> Unit = {}
 
     @Volatile
@@ -72,6 +76,10 @@ class FabricServer(
     @Volatile
     override var management: ServerManagement? = null
         private set
+
+    /** An upgrade ends with its last file; optimising goes on until the server ends, since its last chunks are written by the save. */
+    override val rewriting: Boolean
+        get() = isAlive && (config.forceUpgrade || (!started && !process.isReady && (upgrade?.let { !it.finished } ?: config.upgrades)))
 
     override val port: Int get() = config.port
     override val pid: Long get() = process.pid
@@ -99,37 +107,46 @@ class FabricServer(
     }
 
     /** Starts the server; ready at `server/started` through the management API, or at the console's ready line without it (statements 7 and 8). */
-    override fun start(progress: (String) -> Unit) {
+    override fun start(cancelled: () -> Boolean, progress: (String) -> Unit) {
         this.progress = progress
         prepare()
+        if (cancelled()) throw SingleplayerCancelledException()
         process.start(await = false)
-        process.await { listening != null || process.isReady }
-        val management = listening?.let { connect(it) }
+        launched()
+        process.await(cancelled = cancelled) { listening != null || process.isReady }
+        val management = listening?.let { port -> RuntimeTasks.cancellable(cancelled) { connect(port) } }
         this.management = management
-        if (management == null) return process.awaitReady()
+        if (management == null) {
+            process.awaitReady(cancelled)
+            started = true
+            return
+        }
         try {
-            awaitStarted(management)
+            awaitStarted(management, cancelled)
         } catch (failure: ServerStartException) {
             val reason = upgrade?.failure ?: throw failure
             throw ServerStartException(failure.server, failure.exitCode, failure.logTail, "could not upgrade the world: $reason", failure)
         }
     }
 
-    private fun awaitStarted(management: ServerManagement) {
-        var next = 0L
-        process.await {
-            if (started) return@await true
-            if (!management.client.isOpen) return@await process.isReady
-            if (System.nanoTime() - next >= 0) {
+    private fun awaitStarted(management: ServerManagement, cancelled: () -> Boolean) {
+        var next = System.nanoTime()
+        process.await(Duration.INFINITE, cancelled) {
+            if (started || management.client.notificationsFinished) return@await true
+            if (management.client.isOpen && System.nanoTime() - next >= 0) {
                 next = System.nanoTime() + STATUS_POLL_NANOS
-                started = try {
-                    management.status().started
+                try {
+                    if (RuntimeTasks.cancellable(cancelled) { management.status() }.started) started = true
+                } catch (error: SingleplayerCancelledException) {
+                    throw error
+                } catch (error: InterruptedException) {
+                    throw error
                 } catch (_: Exception) {
-                    false
                 }
             }
             started
         }
+        if (!started) throw process.startFailure("management connection closed before becoming ready")
     }
 
     private fun connect(port: Int): ServerManagement? = try {
@@ -158,6 +175,10 @@ class FabricServer(
         this.upgrades = listener
     }
 
+    override fun launched(listener: () -> Unit) {
+        launched = listener
+    }
+
     /** Console lines and notifications arrive on different threads; [change] gets the current state and gives the new one, or null to keep it. */
     @Synchronized
     private fun upgrade(change: (WorldUpgrade?) -> WorldUpgrade?) {
@@ -166,8 +187,7 @@ class FabricServer(
         upgrade = state
         progress(when {
             state.finished -> "Loading the world"
-            state.progress != null -> "Upgrading the world: ${upgrade(state.progress.toDouble())}"
-            else -> "Upgrading the world"
+            else -> upgrading(state)
         })
         upgrades(state)
     }
@@ -188,21 +208,33 @@ class FabricServer(
 
     override fun awaitExit(timeout: Duration): Boolean = process.awaitExit(timeout)
 
-    /** Stops through `server/stop`, or with `stop` on the console when the API fails (statement 44, 65). */
-    override fun stop(graceful: Duration, terminate: Duration, force: Duration) {
+    /** Requests a graceful stop through the management API, falling back to the console. */
+    override fun requestStop() = requestStop(ManagementClient.TIMEOUT)
+
+    /** A management API that does not answer within [limit] is given up for the console. */
+    @Synchronized
+    private fun requestStop(limit: Duration) {
+        if (!isAlive || state == ProcessState.STOPPING) return
         val management = management
         val requested = management != null && try {
-            management.stop()
+            management.stop(limit)
         } catch (error: Exception) {
             Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Singleplayer: server/stop failed, using the console: ${error.message}" }
             false
         }
-        process.stop(if (requested) null else ServerProcess.STOP, graceful, terminate, force)
+        process.requestStop(if (requested) null else ServerProcess.STOP)
+    }
+
+    override fun stop(graceful: Duration, terminate: Duration, force: Duration) {
+        requestStop(minOf(graceful, ManagementClient.TIMEOUT))
+        process.stop(graceful, terminate, force)
+        if (rewriting) return
         management?.let { ignoreAll { it.close() } }
         archive?.let { ignoreAll { it.commit(process.exitCode) } }
     }
 
     override fun close() {
+        if (rewriting) return
         management?.let { ignoreAll { it.close() } }
         process.close()
         archive?.let { ignoreAll { it.commit(process.exitCode) } }
@@ -236,6 +268,8 @@ class FabricServer(
             if (address.substringBeforeLast(':') != host) return null
             return address.substringAfterLast(':').toIntOrNull()?.takeIf { it in 1..65535 }
         }
+
+        fun upgrading(state: WorldUpgrade?) = "Upgrading the world${state?.progress?.let { ": ${upgrade(it.toDouble())}" } ?: ""}"
 
         fun upgrade(progress: Double): String = "${(progress * 100).toInt().coerceIn(0, 100)}%"
 

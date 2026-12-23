@@ -13,9 +13,20 @@
 
 package org.libreblock.singleplayer
 
+import org.libreblock.singleplayer.management.ManagementClient
+import org.libreblock.singleplayer.management.ServerManagement
+import org.libreblock.singleplayer.server.ServerConfig
+import org.libreblock.singleplayer.server.ServerFiles
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
+import java.io.IOException
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.concurrent.thread
+import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -26,11 +37,20 @@ data class RecordedProcess(
     val port: Int,
     val command: String,
     val started: Instant,
+    /** Until then the server must not be killed: it rewrites the world (no end), or has its time to save it. */
+    val keep: Instant? = null,
 )
 
 object StaleProcesses {
     const val FILE = "processes"
     private const val POLL_MILLIS = 20L
+    private const val ASK_MILLIS = 1000L
+
+    /** The system derives a start time from its clock, so a clock that was set since moves it. */
+    private val START_TOLERANCE = 2.seconds
+
+    /** The servers this client asks or asked to stop. */
+    private val asked = ConcurrentHashMap.newKeySet<Pair<Long, Instant>>()
 
     fun write(directory: Path, processes: List<RecordedProcess>) {
         val file = directory.resolve(FILE)
@@ -66,7 +86,55 @@ object StaleProcesses {
                 port = values["$component.port"]?.toIntOrNull() ?: 0,
                 command = values["$component.command"] ?: return@mapNotNull null,
                 started = values["$component.started"]?.toLongOrNull()?.let(Instant::fromEpochMilliseconds) ?: return@mapNotNull null,
+                keep = values["$component.keep"]?.toLongOrNull()?.let(Instant::fromEpochMilliseconds),
             )
+        }
+    }
+
+    /** The server that an earlier client left and that still needs the world for itself, or null. */
+    fun busy(directory: Path, now: Instant = Clock.System.now()): RecordedProcess? = detect(directory).find { it.keep != null && now < it.keep }
+
+    /**
+     * Asks the [busy] server of a client that is gone to stop, since that client may have died before it could. This goes on in the
+     * background until the server takes the request or ends: while it rewrites the world its management API refuses. It is never killed.
+     */
+    fun requestStop(directory: Path, server: RecordedProcess) {
+        val key = server.pid to server.started
+        if (!asked.add(key)) return
+        thread(name = "singleplayer-stale-stop", isDaemon = true) {
+            try {
+                askStop(directory, server)
+            } catch (error: Exception) {
+                asked -= key
+                Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Singleplayer: could not ask server process ${server.pid} to stop: ${error.message}" }
+            }
+        }
+    }
+
+    /** Asks the servers an earlier client left to save and stop, for up to [graceful]; returns the ones still running, at once when they can not be asked. */
+    fun stop(directory: Path, processes: List<RecordedProcess>, graceful: Duration): List<RecordedProcess> {
+        for (process in processes) requestStop(directory, process)
+        val deadline = System.nanoTime() + graceful.inWholeNanoseconds
+        while (System.nanoTime() < deadline && processes.any { alive(it) && (it.pid to it.started) in asked }) Thread.sleep(POLL_MILLIS)
+        return processes.filter(::alive)
+    }
+
+    private fun askStop(directory: Path, server: RecordedProcess) {
+        // A server alive after this read is the one the file was written for: the next start only writes it once this one ended.
+        val properties = ServerFiles.read(directory)
+        val port = properties["management-server-port"]?.toIntOrNull() ?: throw IOException("no management port in ${ServerFiles.PROPERTIES}")
+        val secret = properties["management-server-secret"] ?: throw IOException("no management secret in ${ServerFiles.PROPERTIES}")
+        while (alive(server)) {
+            val accepted = try {
+                ServerManagement(ManagementClient.connect(ServerConfig.HOST, port, secret)).use { it.stop() }
+            } catch (_: Exception) {
+                false
+            }
+            if (accepted) {
+                Log.log(LogMessageType.GENERAL, LogLevels.INFO) { "Singleplayer: asked server process ${server.pid}, left by an earlier client, to stop" }
+                return
+            }
+            Thread.sleep(ASK_MILLIS)
         }
     }
 
@@ -94,7 +162,7 @@ object StaleProcesses {
         val info = handle.info()
         val started = info.startInstant().orElse(null) ?: return false
         val command = info.command().orElse(null) ?: return false
-        return started.toEpochMilli() == record.started.toEpochMilliseconds() && command == record.command
+        return (Instant.fromEpochMilliseconds(started.toEpochMilli()) - record.started).absoluteValue <= START_TOLERANCE && command == record.command
     }
 
     private fun serialize(processes: List<RecordedProcess>): String = buildString {
@@ -103,6 +171,7 @@ object StaleProcesses {
             append(process.component).append(".port=").append(process.port).append('\n')
             append(process.component).append(".command=").append(process.command).append('\n')
             append(process.component).append(".started=").append(process.started.toEpochMilliseconds()).append('\n')
+            process.keep?.let { append(process.component).append(".keep=").append(it.toEpochMilliseconds()).append('\n') }
         }
     }
 }

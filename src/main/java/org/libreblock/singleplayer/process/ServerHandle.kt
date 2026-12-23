@@ -13,6 +13,7 @@
 
 package org.libreblock.singleplayer.process
 
+import org.libreblock.singleplayer.SingleplayerCancelledException
 import org.libreblock.singleplayer.management.ManagementMessage
 import org.libreblock.singleplayer.management.ServerManagement
 import java.nio.file.Path
@@ -31,11 +32,25 @@ interface ServerHandle : AutoCloseable {
     val logPath: Path
     val management: ServerManagement? get() = null
 
+    /** The running server optimises or upgrades the world: killing it now can destroy the world, so [stop] and [close] leave it running. */
+    val rewriting: Boolean get() = false
+
     fun listen(listener: (ManagementMessage.Notification) -> Unit) = Unit
     fun notices(listener: (ChunkFailure) -> Unit) = Unit
     fun upgrades(listener: (WorldUpgrade) -> Unit) = Unit
-    fun start(progress: (String) -> Unit = {})
+
+    /** [listener] is called by [start] as soon as the process runs, long before the server is ready. */
+    fun launched(listener: () -> Unit) = Unit
+
+    /** Returns once the server is ready. [cancelled] is asked all the time and ends the wait with a [SingleplayerCancelledException]; the server then still runs. */
+    fun start(cancelled: () -> Boolean = { false }, progress: (String) -> Unit = {})
     fun console(line: String)
+    fun requestStop()
     fun awaitExit(timeout: Duration = 30.seconds): Boolean
-    fun stop(graceful: Duration = 60.seconds, terminate: Duration = 5.seconds, force: Duration = 5.seconds)
+    fun stop(graceful: Duration = STOP_LIMIT, terminate: Duration = 5.seconds, force: Duration = 5.seconds)
+
+    companion object {
+        /** How long a server that was asked to stop may take to save and end before it is killed; one that is [rewriting] has no limit. */
+        val STOP_LIMIT = 60.seconds
+    }
 }

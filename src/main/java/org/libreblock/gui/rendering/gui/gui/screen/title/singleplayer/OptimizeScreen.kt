@@ -30,7 +30,7 @@ class OptimizeScreen(
 ) : WorldScreen(guiRenderer), EscapeHandler {
     private val title = tr("optimizeWorld.title", levelName)
     override val narrationTitle get() = title.plain
-    val cancel = button(tr("gui.cancel"), 200) { leave() }
+    val cancel = button(tr("gui.cancel"), 200) { cancel() }
     override val animated get() = true
 
     @Volatile
@@ -41,6 +41,13 @@ class OptimizeScreen(
 
     @Volatile
     private var failed = false
+
+    @Volatile
+    private var cancelled = false
+
+    /** The cancelled server ended. */
+    @Volatile
+    private var stopped = false
     private var left = false
 
     private val worker = Thread({
@@ -52,6 +59,7 @@ class OptimizeScreen(
             manager.stop()
             finished = true
         } catch (_: Throwable) {
+            if (cancelled) return@Thread
             stage = "optimizeWorld.stage.failed"
             failed = true
         }
@@ -72,8 +80,8 @@ class OptimizeScreen(
     override fun tick() {
         super.tick()
         if (left) return
-        if (finished) leave()
-        if (failed) {
+        if (finished || stopped) return leave()
+        if (failed && !cancelled) {
             left = true
             context.queue += { list.flows.toTitle() }
         }
@@ -82,11 +90,21 @@ class OptimizeScreen(
     private fun leave() {
         if (left) return
         left = true
-        if (!finished) list.flows.stop {
-            manager.stop()
-            worker.join()
-        }
         list.back(true)
+    }
+
+    /** The server can not leave a world half rewritten: the screen stays with its status until the server ended. */
+    private fun cancel() {
+        if (left || cancelled || finished) return
+        cancelled = true
+        cancel.disabled = true
+        list.flows.stop {
+            try {
+                manager.cancel(worker)
+            } finally {
+                stopped = true
+            }
+        }
     }
 
     override fun onEscape() = Unit

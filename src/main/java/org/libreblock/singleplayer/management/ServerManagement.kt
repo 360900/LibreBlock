@@ -94,7 +94,7 @@ class ServerManagement(val client: ManagementClient) : AutoCloseable {
 
     fun status(): ServerState = typed("server/status")
     fun save(flush: Boolean): Boolean = call("server/save", flush).asBoolean()
-    fun stop(): Boolean = call("server/stop").asBoolean()
+    fun stop(timeout: Duration = ManagementClient.TIMEOUT): Boolean = call("server/stop", timeout = timeout).asBoolean()
     fun systemMessage(message: SystemMessage): Boolean = call("server/system_message", message).asBoolean()
 
     fun get(setting: Setting): JsonNode = call(setting.getter)

@@ -22,12 +22,13 @@ import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import org.libreblock.util.nbt.ItemNbt
 
 /** Play `minecraft:show_dialog`: a registry id + 1, or 0 and an inline dialog (spec ui/dialogs statement 1). */
 class ShowDialogS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val dialogId = buffer.readVarInt()
     val dialog: Dialog = when {
-        dialogId == 0 -> DialogCodec.decode(buffer.readNbt(Int.MAX_VALUE, 512, accounted = false), buffer.session.registries, buffer.session.languageView, buffer.session.dialogs, registryAccess = true)
+        dialogId == 0 -> DialogCodec.decode(ItemNbt.read(buffer, Int.MAX_VALUE, accounted = false), buffer.session.registries, buffer.session.languageView, buffer.session.dialogs, registryAccess = true)
         dialogId > 0 -> buffer.session.dialogs.id(dialogId - 1)?.let { buffer.session.dialogs[it] } ?: throw IllegalArgumentException("Unknown dialog id: $dialogId")
         else -> throw IllegalArgumentException("Negative dialog id: $dialogId")
     }

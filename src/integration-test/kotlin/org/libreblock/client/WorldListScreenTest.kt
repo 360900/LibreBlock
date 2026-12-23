@@ -629,9 +629,10 @@ class WorldListScreenTest {
     fun `the upgrade progress screen follows the server's upgrade`() = run { context, gui, _ ->
         var upgrade: WorldUpgrade? = null
         var failed = false
+        var stops = 0
         val outcomes = mutableListOf<UpgradeWorldScreen.Outcome>()
         fun push(): UpgradeWorldScreen {
-            val screen = UpgradeWorldScreen(gui, { upgrade }, { failed }) { outcomes += it }
+            val screen = UpgradeWorldScreen(gui, { upgrade }, { failed }, { stops++ }) { outcomes += it }
             fire(context) { gui.gui.push(screen) }
             awaitFrames(context, 2)
             return screen
@@ -644,6 +645,8 @@ class WorldListScreenTest {
         fire(context) { first.cancel.onSubmit() }
         awaitFrames(context, 2)
         assertTrue(first.cancel.disabled)
+        assertEquals(stops, 1)
+        assertTrue(outcomes.isEmpty())
         fire(context) { first.onEscape() }
         assertTrue(screen<UpgradeWorldScreen>(gui) === first)
         upgrade = WorldUpgrade(1.0f, finished = true)

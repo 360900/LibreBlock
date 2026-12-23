@@ -23,6 +23,7 @@ import org.testng.annotations.Test
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit.MILLISECONDS
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -67,6 +68,28 @@ class ManagedProcessTest {
             assertTrue(log.contains("[child] ready"))
             assertTrue(log.contains("[child] line:hello"))
         } finally {
+            process.close()
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    fun `a process that must not be killed outlives stop, kill and close`() {
+        val root = Files.createTempDirectory("libreblock-process")
+        val command = listOf(java().toString(), "-cp", System.getProperty("java.class.path"), ProcessTestChild::class.java.name, "hang")
+        val unkillable = AtomicBoolean(true)
+        val process = ManagedProcess("child", command, root, root.resolve("session.log"), unkillable = unkillable::get).start()
+        try {
+            assertNotNull(process.awaitLine(30.seconds) { it.contains("ready") })
+            process.stop("stop", graceful = 100.milliseconds, terminate = 100.milliseconds, force = 100.milliseconds)
+            process.kill()
+            process.close()
+            assertFalse(process.awaitExit(1.seconds))
+
+            unkillable.set(false)
+            process.close()
+            assertFalse(process.isAlive)
+        } finally {
+            unkillable.set(false)
             process.close()
             root.toFile().deleteRecursively()
         }

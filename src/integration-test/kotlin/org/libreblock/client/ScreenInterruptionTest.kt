@@ -338,7 +338,7 @@ class ScreenInterruptionTest {
             { WorldMessageScreen(it, TextComponent("m")) },
             { WorldErrorScreen(it, TextComponent("t"), TextComponent("m")) {} },
             { DataPackFailureScreen(it, {}, {}) },
-            { UpgradeWorldScreen(it, { null }, { false }) {} },
+            { UpgradeWorldScreen(it, { null }, { false }, {}) {} },
         )
         for (create in held) {
             var screen: Screen? = null

@@ -34,6 +34,7 @@ import org.libreblock.data.dialog.DialogType
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.narrator.NarratableEntry
 import org.libreblock.gui.narrator.NarratableScreen
 import org.libreblock.gui.narrator.NarrationCollector
@@ -45,6 +46,7 @@ import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasElement
 import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
+import org.libreblock.gui.rendering.gui.gui.popper.item.ItemInfoPopper
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogActions
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogCheckbox
@@ -74,9 +76,12 @@ import org.libreblock.protocol.network.session.play.ServerLink
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.packets.c2s.play.chat.CustomClickActionC2SP
 import org.libreblock.protocol.packets.s2c.common.ServerLinksS2CP
+import org.libreblock.protocol.packets.s2c.common.ShowDialogS2CP as PlayShowDialogS2CP
+import org.libreblock.protocol.packets.s2c.configuration.RegistriesS2CP
 import org.libreblock.protocol.packets.s2c.configuration.ShowDialogS2CP
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
+import org.libreblock.util.nbt.ItemNbt
 import org.libreblock.util.system.SystemAPI
 import org.libreblock.util.system.SystemUtil
 import org.testng.Assert.assertEquals
@@ -453,6 +458,31 @@ class DialogFlowTest {
         assertEquals(stack.item.identifier.toString(), "minecraft:dirt")
         assertEquals(speak(focused!!), ScreenText.tr(context, "narration.item", ContainerTooltips.hoverName(play, stack).plain).plain, "its name and no hint")
     }
+
+    fun `an invalid dialog item is an empty stack that keeps its place`() = withPlay { context, gui, play ->
+        val broken = mapOf("minecraft:max_stack_size" to 1, "minecraft:max_damage" to 100, "minecraft:damage" to 100)
+        val dialog = dialog(play, "body" to listOf(
+            mapOf("type" to "minecraft:item", "item" to mapOf("id" to "minecraft:stone", "count" to 17, "components" to mapOf("minecraft:max_stack_size" to 16)), "width" to 40, "height" to 30, "description" to "desc"),
+            mapOf("type" to "minecraft:item", "item" to mapOf("id" to "minecraft:stone", "components" to broken)),
+            mapOf("type" to "minecraft:item", "item" to mapOf("id" to "minecraft:stone", "components" to broken + ("minecraft:unbreakable" to emptyMap<String, Any>()))),
+        ))
+        context.rendering.runOnRenderThread { DialogScreens.open(gui, dialog) }
+        awaitFrames(context, 1)
+        val screen = gui.gui.screens.first() as DialogScreen
+        val items = bodyOf<DialogItemElement>(screen)
+        assertEquals(items.map { field(it, "stack").get(it) != null }, listOf(false, false, true))
+        assertEquals(items[0].size, Vec2f(40, 30))
+        val collector = NarrationCollector()
+        collector.update(NarrationTriggers.SYSTEM, { key, data -> ScreenText.tr(context, key, *data).plain }) { NarratableEntry.widget(items[0], false, false, 0).narrate(it.nest()) }
+        assertEquals(collector.collect(true), ScreenText.tr(context, "narration.item", "").plain)
+
+        context.rendering.runOnRenderThread { items[0].onMouseEnter(Vec2f(1, 1), Vec2f(50, 50)) }
+        val popper = field(items[0], "popper").get(items[0]) as ItemInfoPopper
+        assertEquals(popper.lines!!.map { it.message }, listOf(""))
+        context.rendering.runOnRenderThread { items[0].onMouseLeave() }
+        assertEquals(DialogItemElement.emptyLines(true).map { it.message }, listOf("", "minecraft:air"))
+    }
+
     fun `waiting screen ticks once and narrates its active button`() = withPlay { context, gui, _ ->
         val screen = WaitingScreen(gui)
         awaitFrames(context, 2)
@@ -574,6 +604,70 @@ class DialogFlowTest {
         } finally {
             client.stop()
             session?.assets?.unload()
+        }
+    }
+
+    fun `custom text click preserves mixed lists and nested empty-key compounds`() = withPlay { context, gui, play ->
+        val network = play.connection as TestNetwork
+        while (network.take() != null) Unit
+        val payload = mapOf(
+            "mixed" to listOf(mapOf("" to 1), mapOf("" to "x")),
+            "nested" to listOf(listOf(mapOf("" to mapOf("" to 1)))),
+        )
+        val text = PlayOutByteBuffer(play).apply {
+            writeNBTTag(mapOf(
+                "text" to "Send",
+                "click_event" to mapOf("action" to "custom", "id" to "example:action", "payload" to payload),
+            ))
+        }.toArray()
+        val component = PlayInByteBuffer(text, play).readNbtChatComponent() as TextComponent
+
+        context.rendering.runOnRenderThread {
+            component.clickEvent!!.onClick(gui, Vec2f.EMPTY, MouseButtons.LEFT, MouseActions.PRESS)
+        }
+
+        val packet = network.take() as CustomClickActionC2SP
+        val bytes = PlayOutByteBuffer(play).apply { packet.write(this) }.toArray()
+        val encoded = CustomClickActionC2SP(PlayInByteBuffer(bytes, play))
+        assertEquals(encoded.id, ResourceLocation.of("example:action"))
+        assertEquals(encoded.payload, payload)
+        val normalized = CustomClickActionC2SP(encoded.id, ItemNbt.normalize(encoded.payload))
+        assertEquals(PlayOutByteBuffer(play).apply { normalized.write(this) }.toArray(), bytes)
+    }
+
+    fun `custom dialog clicks preserve nested compound lists from inline and registry NBT`() = withPlay { context, gui, play ->
+        val network = play.connection as TestNetwork
+        while (network.take() != null) Unit
+        val id = ResourceLocation.of("example:dialog")
+        val payload = mapOf("nested" to listOf(listOf(mapOf("" to mapOf("" to 1), "other" to 2), mapOf("" to mapOf("" to 3)))))
+        val expected = mapOf("nested" to listOf(listOf(mapOf("" to mapOf("" to 1), "other" to 2), mapOf("" to 3))))
+        val data = notice("Send") + ("action" to mapOf(
+            "label" to "Send",
+            "action" to mapOf("type" to "minecraft:custom", "id" to id.toString(), "payload" to payload),
+        ))
+        fun read(write: PlayOutByteBuffer.() -> Unit) = PlayInByteBuffer(PlayOutByteBuffer(play).apply(write).toArray(), play)
+
+        val configuration = ShowDialogS2CP(read { writeNBT(data) }).dialog
+        val inline = PlayShowDialogS2CP(read { writeVarInt(0); writeNBT(data) }).dialog
+        RegistriesS2CP(read {
+            writeResourceLocation(DialogRegistry.REGISTRY)
+            writeVarInt(1)
+            writeResourceLocation(id)
+            writeBoolean(true)
+            writeNBT(data)
+        }).handle(play)
+        val registered = PlayShowDialogS2CP(read { writeVarInt(1) }).dialog
+
+        for (dialog in listOf(configuration, inline, registered)) {
+            context.rendering.runOnRenderThread {
+                DialogScreens.open(gui, dialog, play)
+                (gui.gui.screens.first() as DialogScreen).buttons.single().submit()
+            }
+            val packet = network.take() as CustomClickActionC2SP
+            assertEquals(packet.id, id)
+            assertEquals(packet.payload, expected)
+            val bytes = PlayOutByteBuffer(play).apply { packet.write(this) }.toArray()
+            assertEquals(CustomClickActionC2SP(PlayInByteBuffer(bytes, play)).payload, payload)
         }
     }
 

@@ -14,9 +14,11 @@
 package org.libreblock.singleplayer.server
 
 import org.libreblock.singleplayer.PortAllocator
+import org.libreblock.singleplayer.management.ManagementSchema.Notification
 import org.libreblock.singleplayer.process.ChunkFailure
 import org.libreblock.singleplayer.process.FakeServer
 import org.libreblock.singleplayer.process.ProcessState
+import org.libreblock.singleplayer.process.RpcSignals
 import org.libreblock.singleplayer.process.ServerStartException
 import org.libreblock.singleplayer.runtime.InstalledLibrary
 import org.libreblock.singleplayer.runtime.InstalledRuntime
@@ -37,6 +39,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 @Test(groups = ["singleplayer"])
 class FabricServerTest {
@@ -74,12 +77,12 @@ class FabricServerTest {
 
     private fun command(vararg options: String) = listOf(FabricServer.java().toString(), "-cp", System.getProperty("java.class.path"), FakeServer::class.java.name, *options)
 
-    private fun server(port: Int = PortAllocator.allocate(), allowCommands: Boolean = true, vararg options: String) = FabricServer(
+    private fun server(port: Int = PortAllocator.allocate(), allowCommands: Boolean = true, vararg options: String, readyTimeout: Duration = 30.seconds) = FabricServer(
         root.resolve("world"),
         ServerConfig(port = port, managementPort = PortAllocator.allocate(excluded = setOf(port)), player = "Player", allowCommands = allowCommands),
         runtime,
         command = command(*options),
-        readyTimeout = 30.seconds,
+        readyTimeout = readyTimeout,
     )
 
     private fun failure(block: () -> Unit): ServerStartException {
@@ -231,6 +234,78 @@ class FabricServerTest {
             assertFalse(server.logTail.any { it.contains("Console: ") })
         } finally {
             server.close()
+        }
+    }
+
+    @Test(timeOut = 30_000)
+    fun `waits for readiness after a file upgrade and a silent startup phase`() {
+        val server = server(options = arrayOf("--management", "--upgrade=ok", "--startup-delay=5000"), readyTimeout = 4.seconds)
+        val events = CopyOnWriteArrayList<Notification>()
+        server.listen { Notification[it.name]?.let(events::add) }
+        try {
+            server.start()
+
+            assertTrue(server.isAlive)
+            await { Notification.SERVER_STARTED in events }
+            assertEquals(events.toList(), listOf(
+                Notification.WORLD_UPGRADE_STARTED,
+                Notification.WORLD_UPGRADE_PROGRESS,
+                Notification.WORLD_UPGRADE_FINISHED,
+                Notification.SERVER_STARTED,
+            ))
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test(timeOut = 15_000)
+    fun `management closing without started fails the start`() {
+        val server = server(options = arrayOf("--management", "--silent", "--disconnect-before-ready"), readyTimeout = 4.seconds)
+        try {
+            val error = failure { server.start() }
+
+            assertTrue(error.message!!.contains("management connection closed before becoming ready"), error.message)
+            assertTrue(server.isAlive)
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test(timeOut = 15_000)
+    fun `an acknowledged stop waits through the save and until process exit`() {
+        val server = server(options = arrayOf("--management", "--startup-delay=100", "--stop-delay=600"))
+        val events = CopyOnWriteArrayList<Notification>()
+        server.listen { Notification[it.name]?.let(events::add) }
+        try {
+            server.start()
+            server.stop()
+
+            assertFalse(server.isAlive)
+            assertEquals(server.exitCode, 0)
+            await { Notification.SERVER_SAVED in events }
+            assertEquals(events.toList(), listOf(Notification.SERVER_STARTED, Notification.SERVER_STOPPING, Notification.SERVER_SAVING, Notification.SERVER_SAVED))
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test(timeOut = 15_000)
+    fun `an acknowledged stop honours the explicit grace period even if the save hangs`() {
+        RpcSignals().use { signals ->
+            val server = server(options = arrayOf("--management", signals.option, "--gate=${FakeServer.SAVING}"))
+            try {
+                server.start()
+                val grace = 750.milliseconds
+                val start = TimeSource.Monotonic.markNow()
+                server.stop(graceful = grace)
+
+                assertTrue(signals.await(FakeServer.SAVING))
+                assertTrue(start.elapsedNow() >= grace)
+                assertFalse(server.isAlive)
+                assertTrue(server.exitCode != 0)
+            } finally {
+                server.close()
+            }
         }
     }
 

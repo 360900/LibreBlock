@@ -13,20 +13,22 @@
 
 package org.libreblock.singleplayer.process
 
+import org.libreblock.singleplayer.SingleplayerCancelledException
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 class ServerProcess(
     private val name: String,
     private val directory: Path,
     command: List<String>,
     private val ready: (String) -> Boolean = { READY in it },
-    private val readyTimeout: Duration = 5.minutes,
+    private val readyTimeout: Duration = Duration.INFINITE,
+    unkillable: () -> Boolean = { false },
     private val onLine: (String) -> Unit = {},
 ) : AutoCloseable {
     private val logFile = directory.resolve("logs").resolve("$name.log")
@@ -34,7 +36,7 @@ class ServerProcess(
     @Volatile
     var isReady = false
         private set
-    private val managed = ManagedProcess(name, command, directory, logFile, onLine = {
+    private val managed = ManagedProcess(name, command, directory, logFile, unkillable = unkillable, onLine = {
         if (!isReady && ready(it)) isReady = true
         onLine(it)
     })
@@ -53,12 +55,13 @@ class ServerProcess(
         if (await) awaitReady()
     }
 
-    fun awaitReady() = await { isReady }
+    fun awaitReady(cancelled: () -> Boolean = { false }) = await(cancelled = cancelled) { isReady }
 
-    /** Waits until [condition] holds, failing when the process ends first or the ready timeout passes. */
-    fun await(condition: () -> Boolean) {
-        val deadline = System.nanoTime() + readyTimeout.inWholeNanoseconds
-        while (System.nanoTime() < deadline) {
+    /** Waits until [condition] holds, failing when the process ends first, the ready timeout passes or the start is [cancelled]. */
+    fun await(timeout: Duration = readyTimeout, cancelled: () -> Boolean = { false }, condition: () -> Boolean) {
+        val deadline = TimeSource.Monotonic.markNow() + timeout
+        while (deadline.hasNotPassedNow()) {
+            if (cancelled()) throw SingleplayerCancelledException()
             if (condition()) return
             if (!managed.isAlive) {
                 managed.awaitOutput()
@@ -68,20 +71,26 @@ class ServerProcess(
             Thread.sleep(POLL_MILLIS)
         }
         managed.awaitOutput(100.milliseconds)
-        throw ServerStartException(name, managed.exitCode, managed.lines(), "did not become ready within $readyTimeout")
+        throw ServerStartException(name, managed.exitCode, managed.lines(), "did not become ready within $timeout")
+    }
+
+    fun startFailure(reason: String): ServerStartException {
+        managed.awaitOutput()
+        return ServerStartException(name, exitCode, logTail, reason)
     }
 
     fun writeLine(line: String) = managed.writeLine(line)
 
+    fun requestStop(input: String?) = managed.requestStop(input)
+
     fun awaitExit(timeout: Duration = 30.seconds): Boolean = managed.awaitExit(timeout)
 
     fun stop(
-        input: String? = STOP,
-        graceful: Duration = 60.seconds,
+        graceful: Duration = ServerHandle.STOP_LIMIT,
         terminate: Duration = 5.seconds,
         force: Duration = 5.seconds,
     ) {
-        managed.stop(input, graceful, terminate, force)
+        managed.stop(STOP, graceful, terminate, force)
     }
 
     override fun close() {

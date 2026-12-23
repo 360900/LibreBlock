@@ -39,6 +39,8 @@ data class ServerConfig(
     val entityRange: Int = 100,
     val syncWrites: Boolean = false,
     val nativeTransport: Boolean = true,
+    /** The save is of a version whose files the server upgrades before it starts. */
+    val upgrades: Boolean = false,
 ) {
     /** Creation keys, read by the server only when the folder holds no world (statement 69; spec ui/world-create statements 80 and 81). */
     data class Creation(

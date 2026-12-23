@@ -13,15 +13,34 @@
 
 package org.libreblock.singleplayer.runtime
 
+import org.libreblock.singleplayer.SingleplayerCancelledException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionException
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /** Runs the runtime's independent requests, downloads and checks at once. */
 object RuntimeTasks {
+    private const val POLL_MILLIS = 20L
     private val executor = Executors.newCachedThreadPool { Thread(it, "singleplayer-runtime").apply { isDaemon = true } }
 
     fun <T> async(block: () -> T): CompletableFuture<T> = CompletableFuture.supplyAsync(block, executor)
+
+    /** The result of [block], run on another thread, or what it threw. Once [cancelled] the wait ends at once; the block then ends by itself, unattended. */
+    fun <T> cancellable(cancelled: () -> Boolean, block: () -> T): T {
+        val task = async(block)
+        while (true) {
+            if (cancelled()) throw SingleplayerCancelledException()
+            try {
+                return task.get(POLL_MILLIS, TimeUnit.MILLISECONDS)
+            } catch (_: TimeoutException) {
+            } catch (error: ExecutionException) {
+                throw error.cause ?: error
+            }
+        }
+    }
 
     /** Waits until every task ended, so none outlives a failure of another. */
     fun settle(futures: Collection<CompletableFuture<*>>) {

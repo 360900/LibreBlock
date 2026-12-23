@@ -99,6 +99,11 @@ class FakeManagement(port: Int, private val secret: String, private val handler:
     companion object {
         private const val GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
+        fun disconnect(output: OutputStream) = synchronized(output) {
+            output.write(byteArrayOf(0x88.toByte(), 0x00))
+            output.flush()
+        }
+
         fun send(output: OutputStream, text: String) = synchronized(output) {
             val payload = text.encodeToByteArray()
             output.write(0x81)

@@ -35,9 +35,13 @@ data class WorldLockOwner(
     val started: Instant? = null,
 )
 
-class WorldLockedException(
+open class WorldLockedException(
     val owner: WorldLockOwner?,
-) : IOException("World is already locked" + (owner?.let { " by pid ${it.pid}" + (it.started?.let { started -> " since $started" } ?: "") } ?: ""))
+    message: String = "World is already locked" + (owner?.let { " by pid ${it.pid}" + (it.started?.let { started -> " since $started" } ?: "") } ?: ""),
+) : IOException(message)
+
+/** No client has the world open, but a [server] that a client which is gone left still rewrites or saves it. */
+class WorldInUseException(val server: RecordedProcess) : WorldLockedException(WorldLockOwner(server.pid, server.started), "The world is still in use by server process ${server.pid}")
 
 class WorldLock private constructor(
     val path: Path,

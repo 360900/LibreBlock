@@ -20,6 +20,7 @@ import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import org.libreblock.util.nbt.ItemNbt
 
 class CustomClickActionC2SP(
     val id: ResourceLocation,
@@ -30,7 +31,7 @@ class CustomClickActionC2SP(
 
     override fun write(buffer: PlayOutByteBuffer) {
         buffer.writeResourceLocation(id)
-        val data = PlayOutByteBuffer(buffer.session).apply { writeNBTTag(payload) }.toArray()
+        val data = PlayOutByteBuffer(buffer.session).apply { writeNBTTag(ItemNbt.prepare(payload)) }.toArray()
         require(data.size <= 65536) { "Invalid NBT payload length: ${data.size}" }
         buffer.writeVarInt(data.size)
         buffer.writeBareByteArray(data)

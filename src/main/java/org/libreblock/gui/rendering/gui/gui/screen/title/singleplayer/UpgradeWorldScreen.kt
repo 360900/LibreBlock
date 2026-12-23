@@ -22,9 +22,9 @@ import org.libreblock.singleplayer.process.WorldUpgrade
 /**
  * The upgrade progress screen (spec ui/world-list statement 58) over the server's file upgrade at start. The server reports one overall
  * fraction (spec protocol/server-management 68), so both bars and the percentage show it and the counts, stage and type texts are left out.
- * The server can not stop an upgrade: Cancel is remembered and takes effect once the upgrade ended.
+ * The server can not stop an upgrade: Cancel asks it to with [onCancel] and takes effect once the upgrade ended.
  */
-class UpgradeWorldScreen(guiRenderer: GUIRenderer, private val upgrade: () -> WorldUpgrade?, private val failed: () -> Boolean, private val outcome: (Outcome) -> Unit) : WorldScreen(guiRenderer), EscapeHandler {
+class UpgradeWorldScreen(guiRenderer: GUIRenderer, private val upgrade: () -> WorldUpgrade?, private val failed: () -> Boolean, private val onCancel: () -> Unit, private val outcome: (Outcome) -> Unit) : WorldScreen(guiRenderer), EscapeHandler {
     val title = tr("upgradeWorld.title")
     override val narrationTitle get() = title.plain
     override val animated get() = true
@@ -38,6 +38,7 @@ class UpgradeWorldScreen(guiRenderer: GUIRenderer, private val upgrade: () -> Wo
     private fun cancel() {
         cancelled = true
         cancel.disabled = true
+        if (!ended) onCancel()
     }
 
     override fun layout(width: Int, height: Int) = Upgrade.layout(width, height).cancel.let { move(cancel, it.x, it.y) }

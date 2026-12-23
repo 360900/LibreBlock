@@ -49,6 +49,7 @@ class ManagementClient private constructor(
     private var lastSend: CompletableFuture<*> = CompletableFuture.completedFuture(null)
 
     val isOpen get() = !closed.isDone
+    internal val notificationsFinished get() = events.isTerminated
 
     fun onClose(action: () -> Unit) {
         closed.whenComplete { _, _ -> action() }
@@ -65,6 +66,7 @@ class ManagementClient private constructor(
         val future = CompletableFuture<JsonNode>()
         pending[id] = future
         try {
+            if (!isOpen) throw ManagementClosedException()
             if (!sending.tryLock(remaining(deadline), TimeUnit.NANOSECONDS)) throw TimeoutException()
             try {
                 // the socket takes one send at a time, so a send an earlier request gave up on is waited for first

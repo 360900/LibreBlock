@@ -24,4 +24,7 @@ class SingleplayerEulaException : SingleplayerException("The singleplayer server
 
 class SingleplayerJavaException(val required: Int, val current: Int) : SingleplayerException("The singleplayer server needs Java $required, LibreBlock runs on Java $current", "Run LibreBlock with Java $required or newer.")
 
+/** A stop, Cancel or the client's exit ended the start before the world was ready. */
+class SingleplayerCancelledException : SingleplayerException("The start of the world was cancelled")
+
 class SingleplayerCrashException(val crashReport: CrashReport) : SingleplayerException(crashReport.summary, crashReport.hint, crashReport)

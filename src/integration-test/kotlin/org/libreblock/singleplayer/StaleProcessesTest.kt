@@ -15,15 +15,23 @@ package org.libreblock.singleplayer
 
 import de.bixilon.kutil.os.OSTypes
 import de.bixilon.kutil.os.PlatformInfo
+import org.libreblock.singleplayer.process.FakeManagement
 import org.libreblock.singleplayer.process.ProcessTestChild
+import org.libreblock.singleplayer.server.ServerConfig
+import org.libreblock.singleplayer.server.ServerFiles
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.AfterMethod
 import org.testng.annotations.BeforeMethod
 import org.testng.annotations.Test
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
@@ -67,6 +75,59 @@ class StaleProcessesTest {
         assertUnrelated(record(started = started - 60.seconds))
     }
 
+    fun `a record matches a start time a stepped clock moved by up to two seconds`() {
+        for ((offset, matches) in mapOf((-3).seconds to false, (-2).seconds to true, 1.seconds to true, 2.seconds to true, 3.seconds to false)) {
+            assertEquals(StaleProcesses.alive(record(started = started + offset)), matches, "$offset")
+        }
+    }
+
+    fun `a server whose api refuses connections is asked to stop once it listens`() {
+        val secret = ServerConfig.secret()
+        val port = PortAllocator.allocate()
+        ServerFiles.properties(directory, mapOf("management-server-port" to "$port", "management-server-secret" to secret))
+        val methods = LinkedBlockingQueue<String>()
+        StaleProcesses.requestStop(directory, record())
+        StaleProcesses.requestStop(directory, record())
+        Thread.sleep(1500)
+        FakeManagement(port, secret) { method, id, _, output ->
+            methods += method
+            FakeManagement.send(output, """{"jsonrpc":"2.0","id":$id,"result":true}""")
+        }
+        assertEquals(methods.poll(30, TimeUnit.SECONDS), "minecraft:server/stop")
+        assertNull(methods.poll(2, TimeUnit.SECONDS))
+        assertTrue(victim.isAlive)
+    }
+
+    fun `a server left by an earlier client gets its time to save and end`() {
+        val secret = ServerConfig.secret()
+        val port = PortAllocator.allocate()
+        ServerFiles.properties(directory, mapOf("management-server-port" to "$port", "management-server-secret" to secret))
+        FakeManagement(port, secret) { _, id, _, output ->
+            FakeManagement.send(output, """{"jsonrpc":"2.0","id":$id,"result":true}""")
+            thread { Thread.sleep(1000); victim.destroy() }
+        }
+        assertTrue(StaleProcesses.stop(directory, listOf(record()), 30.seconds).isEmpty())
+        assertFalse(victim.isAlive)
+    }
+
+    fun `a server that ignores the stop is returned after its time`() {
+        val secret = ServerConfig.secret()
+        val port = PortAllocator.allocate()
+        ServerFiles.properties(directory, mapOf("management-server-port" to "$port", "management-server-secret" to secret))
+        FakeManagement(port, secret) { _, id, _, output -> FakeManagement.send(output, """{"jsonrpc":"2.0","id":$id,"result":true}""") }
+        assertEquals(StaleProcesses.stop(directory, listOf(record()), 2.seconds), listOf(record()))
+        assertTrue(victim.isAlive)
+    }
+
+    fun `a server that can not be asked is not waited for`() {
+        for (properties in listOf(null, "management-server-port=\\u12")) {
+            properties?.let { Files.writeString(directory.resolve(ServerFiles.PROPERTIES), it) }
+            val start = System.nanoTime()
+            assertEquals(StaleProcesses.stop(directory, listOf(record()), 60.seconds), listOf(record()))
+            assertTrue(System.nanoTime() - start < 20.seconds.inWholeNanoseconds)
+        }
+    }
+
     fun `does not kill a record with a different command`() {
         assertUnrelated(record(command = "$command.impostor"))
     }
@@ -83,6 +144,17 @@ class StaleProcessesTest {
         assertTrue(StaleProcesses.read(directory).isEmpty())
         assertTrue(StaleProcesses.detect(directory).isEmpty())
         assertTrue(victim.isAlive)
+    }
+
+    fun `a server still needs its world until the recorded time`() {
+        val now = Clock.System.now()
+        val keeps = mapOf(null to false, now - 1.seconds to false, now + 60.seconds to true, Instant.DISTANT_FUTURE to true)
+        for ((keep, busy) in keeps) {
+            StaleProcesses.write(directory, listOf(record().copy(keep = keep)))
+            assertEquals(StaleProcesses.busy(directory, now)?.pid, if (busy) victim.pid() else null, "$keep")
+        }
+        victim.destroyForcibly().waitFor()
+        assertNull(StaleProcesses.busy(directory, now))
     }
 
     fun `writes both identity fields`() {

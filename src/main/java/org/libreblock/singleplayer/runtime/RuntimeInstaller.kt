@@ -161,9 +161,22 @@ object BundledServerUnpacker : ServerUnpacker {
             .redirectErrorStream(true)
             .redirectOutput((target / "unpack.log").toFile())
             .start()
-        if (!process.waitFor(TIMEOUT_MINUTES, TimeUnit.MINUTES)) {
+        // The client may exit while the server unpacks; an incomplete folder is unpacked again.
+        val hook = Thread({ process.destroyForcibly().waitFor() }, "server-unpack-shutdown")
+        try {
+            Runtime.getRuntime().addShutdownHook(hook)
+        } catch (error: IllegalStateException) {
             process.destroyForcibly()
-            throw RuntimeVerificationException("Unpacking the server took longer than $TIMEOUT_MINUTES minutes")
+            throw error
+        }
+        try {
+            if (!process.waitFor(TIMEOUT_MINUTES, TimeUnit.MINUTES)) throw RuntimeVerificationException("Unpacking the server took longer than $TIMEOUT_MINUTES minutes")
+        } finally {
+            if (process.isAlive) process.destroyForcibly()
+            try {
+                Runtime.getRuntime().removeShutdownHook(hook)
+            } catch (_: IllegalStateException) {
+            }
         }
         if (process.exitValue() != 0) throw RuntimeVerificationException("Unpacking the server failed with exit code ${process.exitValue()}")
     }
