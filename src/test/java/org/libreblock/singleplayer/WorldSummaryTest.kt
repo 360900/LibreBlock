@@ -112,6 +112,12 @@ class WorldSummaryTest {
     }
 
     @Test
+    fun `an incompatible world with an empty version name is of an unknown version`() {
+        val world = summary(data = data("Version" to mapOf("Name" to "", "Id" to 5136, "Series" to "foo")))
+        assertEquals(listOf(InfoPart("selectWorld.incompatible.info", listOf(InfoPart("selectWorld.versionUnknown")), WorldSummary.RED)), world.info())
+    }
+
+    @Test
     fun `storage version 19132 must be converted`() {
         val world = summary(data = data("version" to 19132))
         assertEquals(State.CONVERT, world.state)

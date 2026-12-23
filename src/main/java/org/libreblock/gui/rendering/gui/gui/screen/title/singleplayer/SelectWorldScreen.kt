@@ -273,7 +273,7 @@ class SelectWorldScreen(
 
     /** Statement 24 as one line with 0xFF808080 for the parts without their own colour. */
     fun info(summary: WorldSummary): ChatComponent = BaseComponent(summary.info().map { part ->
-        val text = if (part.literal) part.key else tr(part.key, *part.args.toTypedArray()).message
+        val text = if (part.literal) part.key else tr(part.key, *part.args.map { if (it is WorldSummary.InfoPart) tr(it.key).message else it }.toTypedArray()).message
         TextComponent(text, color = HudCanvas.argb(part.color ?: WorldListSpec.SECONDARY)).let { if (part.italic) it.italic() else it }
     }.toMutableList())
 

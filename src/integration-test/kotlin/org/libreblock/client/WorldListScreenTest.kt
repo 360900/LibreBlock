@@ -167,15 +167,15 @@ class WorldListScreenTest {
         }
     }
 
-    private fun world(store: WorldStore, name: String, lastPlayed: Long, gameType: Int = 0, allowCommands: Boolean = false, versionId: Int = 5136, series: String = "main"): SingleplayerWorld {
+    private fun world(store: WorldStore, name: String, lastPlayed: Long, gameType: Int = 0, allowCommands: Boolean = false, versionId: Int = 5136, series: String = "main", versionName: String = "26.4"): SingleplayerWorld {
         val world = store.create(SingleplayerWorld(name = name, allowCommands = allowCommands))
-        level(Files.createDirectories(store.saveFolder(world)), name, lastPlayed, gameType, versionId, series)
+        level(Files.createDirectories(store.saveFolder(world)), name, lastPlayed, gameType, versionId, series, versionName)
         return world
     }
 
-    private fun level(save: Path, name: String, lastPlayed: Long, gameType: Int = 0, versionId: Int = 5136, series: String = "main") {
+    private fun level(save: Path, name: String, lastPlayed: Long, gameType: Int = 0, versionId: Int = 5136, series: String = "main", versionName: String = "26.4") {
         val buffer = OutByteBuffer()
-        buffer.writeNBT(mapOf("Data" to mapOf("version" to 19133, "DataVersion" to 5136, "LevelName" to name, "LastPlayed" to lastPlayed, "GameType" to gameType, "Version" to mapOf("Name" to "26.4", "Id" to versionId, "Series" to series))), false, true)
+        buffer.writeNBT(mapOf("Data" to mapOf("version" to 19133, "DataVersion" to 5136, "LevelName" to name, "LastPlayed" to lastPlayed, "GameType" to gameType, "Version" to mapOf("Name" to versionName, "Id" to versionId, "Series" to series))), false, true)
         GZIPOutputStream(Files.newOutputStream(Files.createDirectories(save) / WorldFiles.LEVEL)).use { it.write(buffer.toArray()) }
     }
 
@@ -1315,6 +1315,25 @@ class WorldListScreenTest {
         await { screen<TitleScreen>(gui) != null }
         await { !PackService.server.world }
         assertFalse(PackService.server.world)
+    }
+
+    fun `an empty version name reads as unknown`() = run { context, gui, store ->
+        val incompatible = world(store, "Incompatible", 200, series = "foo", versionName = "")
+        val downgrade = world(store, "Downgrade", 100, versionId = 5137, versionName = "")
+        val unknown = text(context, "selectWorld.versionUnknown")
+        val list = open(context, gui, SelectWorldScreen(gui, store))
+        await { !list.model.loading }
+        assertEquals(list.info(list.model.entries.first()).message, ScreenText.tr(context, "selectWorld.incompatible.info", unknown).message)
+
+        fire(context) { QuickPlayJoin.singleplayer(gui, incompatible.directoryName, store) }
+        val alert = awaitScreen<WorldAlertScreen>(gui, ServerDownloadScreen::class, *openFailures)
+        assertEquals(alert.message.message, ScreenText.tr(context, "selectWorld.incompatible.description", unknown).message)
+        fire(context) { alert.button.onSubmit() }
+        await { screen<TitleScreen>(gui) != null }
+
+        fire(context) { QuickPlayJoin.singleplayer(gui, downgrade.directoryName, store) }
+        val backup = awaitScreen<BackupConfirmScreen>(gui, ServerDownloadScreen::class, *openFailures)
+        assertEquals(backup.message.message, ScreenText.tr(context, "selectWorld.backupWarning.downgrade", unknown, "26.4").message)
     }
 
     fun `quick play log records the world level name`() = run { context, gui, store ->

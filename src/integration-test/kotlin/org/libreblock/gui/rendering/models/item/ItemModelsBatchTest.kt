@@ -18,7 +18,9 @@ import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.textures.TextureTestUtil.png
 import org.libreblock.gui.rendering.textures.TextureTestUtil.prepare
 import org.libreblock.gui.rendering.textures.TextureTestUtil.upload
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
+import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.annotations.Test
 
@@ -46,6 +48,28 @@ class ItemModelsBatchTest {
         context.textures.static.upload(null)
         models.bake()
         assertSame(baked("apple"), apple)
+        assertNotNull(baked("stick"))
+    }
+
+    fun `malformed files break only their own item`() {
+        val context = EntityRendererTestUtil.create().context
+        fun item(name: String) = minecraft("items/$name.json") to """{"model":{"type":"minecraft:model","model":"minecraft:item/$name"}}""".toByteArray()
+        context.prepare(mapOf(
+            minecraft("items/apple.json") to "{".toByteArray(),
+            item("bowl"),
+            minecraft("models/item/bowl.json") to "{".toByteArray(),
+            item("stick"),
+            minecraft("textures/item/stick.png") to png(16, 16, 0xFFFFFFFF.toInt()),
+            minecraft("models/item/stick.json") to """{"parent":"builtin/generated","textures":{"layer0":"minecraft:item/stick"}}""".toByteArray(),
+        ), mutableMapOf())
+        val models = ItemModels(context)
+        fun baked(name: String) = (models.definition(minecraft(name))!!.model as ItemModelNode.Model).baked
+        models.load(context.requireSession().assets, listOf(minecraft("apple"), minecraft("bowl"), minecraft("stick")))
+        context.upload()
+        models.bake()
+        assertNull(models.definition(minecraft("apple")))
+        assertFalse(models.definition(minecraft("bowl"))!!.broken)
+        assertNull(baked("bowl"))
         assertNotNull(baked("stick"))
     }
 }

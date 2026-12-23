@@ -69,16 +69,15 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
     /** Loads the definitions of [ids] besides those already loaded; the next [bake] bakes only them. */
     fun load(assets: AssetsManager, ids: Collection<ResourceLocation>) {
         for (id in ids) {
-            val data = assets.getOrNull(ResourceLocation(id.namespace, "items/${id.path}.json"))?.readJsonObject() ?: continue
             val definition = try {
-                ItemDefinition.parse(data)
+                val data = assets.getOrNull(ResourceLocation(id.namespace, "items/${id.path}.json"))?.readJsonObject() ?: continue
+                ItemDefinition.parse(data).also { collect(it.model, assets) }
             } catch (error: Exception) {
                 Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Can not parse item model definition $id: $error" }
                 continue
             }
             definitions[id] = definition
             pending += definition
-            collect(definition.model, assets)
         }
     }
 
@@ -110,7 +109,14 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
         }
     }
 
-    private fun unbaked(id: ResourceLocation, assets: AssetsManager): Unbaked? {
+    private fun unbaked(id: ResourceLocation, assets: AssetsManager): Unbaked? = try {
+        read(id, assets)
+    } catch (error: Exception) {
+        Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Can not load item model $id: $error" }
+        null
+    }
+
+    private fun read(id: ResourceLocation, assets: AssetsManager): Unbaked? {
         val (model, generated) = block(id, assets, 0) ?: return null.also { Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Can not find item model $id" } }
         val textures = context.textures
         if (generated && model.elements == null) {

@@ -240,13 +240,14 @@ class WorldFlows private constructor(
     private fun read(summary: WorldSummary, world: SingleplayerWorld, lock: WorldStore.Access) {
         message("selectWorld.data_read")
         val level = level(summary, lock) ?: return recovery(summary, world, lock)
+        val version = level.versionName.ifEmpty { tr(WorldSummary.VERSION_UNKNOWN).message }
         if (!level.compatible) {
             lock.close()
-            return host.show(WorldAlertScreen(gui, tr("selectWorld.incompatible.title"), tr("selectWorld.incompatible.description", level.versionName), tr("gui.back"), WorldSummary.ERROR, ::toTitle) { host.back(true) })
+            return host.show(WorldAlertScreen(gui, tr("selectWorld.incompatible.title"), tr("selectWorld.incompatible.description", version), tr("gui.back"), WorldSummary.ERROR, ::toTitle) { host.back(true) })
         }
         val suffix = level.backupStatus.suffix ?: return resources(level, world, lock)
         val downgrade = level.backupStatus == WorldSummary.BackupStatus.DOWNGRADE
-        host.show(BackupConfirmScreen(gui, tr("selectWorld.backupQuestion.$suffix"), tr("selectWorld.backupWarning.$suffix", level.versionName, WorldSummary.VERSION_NAME), titleColor = if (downgrade) WorldListSpec.DOWNGRADE_TITLE else HudCanvas.WHITE, onCancel = { cancel(lock) }) { backup, _ ->
+        host.show(BackupConfirmScreen(gui, tr("selectWorld.backupQuestion.$suffix"), tr("selectWorld.backupWarning.$suffix", version, WorldSummary.VERSION_NAME), titleColor = if (downgrade) WorldListSpec.DOWNGRADE_TITLE else HudCanvas.WHITE, onCancel = { cancel(lock) }) { backup, _ ->
             if (backup) backup(lock, summary.folder) { resources(level, world, lock) } else resources(level, world, lock)
         })
     }

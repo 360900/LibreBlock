@@ -42,7 +42,7 @@ data class WorldSummary(
     enum class State { LOCKED, CONVERT, INCOMPATIBLE, NORMAL }
     enum class BackupStatus(val suffix: String?) { NONE(null), FILE_FIXING("file_fixing_required"), SNAPSHOT("snapshot"), DOWNGRADE("downgrade") }
 
-    /** One part of the info line (statement 24): a translation key with its arguments, an ARGB colour or null for the line's colour, and italics. */
+    /** One part of the info line: a translation key with its arguments, which may be parts themselves, an ARGB colour or null for the line's colour, and italics. */
     data class InfoPart(val key: String, val args: List<Any?> = emptyList(), val color: Int? = null, val italic: Boolean = false, val literal: Boolean = false)
 
     val displayName get() = if (fresh) world?.name ?: folder else if (kind != Kind.NORMAL) folder else levelName.ifEmpty { folder }
@@ -79,7 +79,7 @@ data class WorldSummary(
         when (state) {
             State.LOCKED -> return listOf(InfoPart("selectWorld.locked", color = RED))
             State.CONVERT -> return listOf(InfoPart("selectWorld.conversion", color = RED))
-            State.INCOMPATIBLE -> return listOf(InfoPart("selectWorld.incompatible.info", listOf(versionName), RED))
+            State.INCOMPATIBLE -> return listOf(InfoPart("selectWorld.incompatible.info", listOf(versionName.ifEmpty { InfoPart(VERSION_UNKNOWN) }), RED))
             State.NORMAL -> Unit
         }
         val parts = ArrayList<InfoPart>()
@@ -93,7 +93,7 @@ data class WorldSummary(
         val status = backupStatus
         val italic = status == BackupStatus.FILE_FIXING || status == BackupStatus.SNAPSHOT
         val color = if (status == BackupStatus.DOWNGRADE) RED else null
-        parts += if (versionName.isEmpty()) InfoPart("selectWorld.versionUnknown", color = color, italic = italic) else InfoPart(versionName, color = color, italic = italic, literal = true)
+        parts += if (versionName.isEmpty()) InfoPart(VERSION_UNKNOWN, color = color, italic = italic) else InfoPart(versionName, color = color, italic = italic, literal = true)
         return parts
     }
 
@@ -109,6 +109,7 @@ data class WorldSummary(
         const val STORAGE_CONVERT = 19132
         const val DATA_VERSION = 5136
         const val VERSION_NAME = "26.4"
+        const val VERSION_UNKNOWN = "selectWorld.versionUnknown"
         const val SERIES = "main"
         const val DEVELOPMENT = false
         const val UPGRADE_VERSION = 4899
