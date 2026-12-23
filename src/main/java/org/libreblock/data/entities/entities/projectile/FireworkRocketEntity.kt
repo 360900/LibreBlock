@@ -14,6 +14,7 @@ package org.libreblock.data.entities.entities.projectile
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.container.ItemStackUtil
+import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
@@ -22,6 +23,9 @@ import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.entities.player.Arms
+import org.libreblock.data.entities.entities.player.Arms.Companion.opposite
+import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.projectile.ProjectileMotion.BlockHit
 import org.libreblock.data.entities.event.events.FireworkExplosionEvent
 import org.libreblock.data.registries.blocks.handler.entity.EntityCollisionHandler
@@ -31,6 +35,8 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.particle.types.FireworkParticles
 import org.libreblock.physics.parts.elytra.ElytraPhysics.applyFireworkBoost
 import org.libreblock.protocol.network.session.play.PlaySession
+import kotlin.math.cos
+import kotlin.math.sin
 
 class FireworkRocketEntity(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Projectile(session, entityType, data, position, rotation) {
     /** Event 17: the explosion of rendering/particles rule 99 (entity/combat-visuals 33). */
@@ -51,18 +57,21 @@ class FireworkRocketEntity(session: PlaySession, entityType: EntityType, data: E
     override fun tick() {
         baseTickFire()
         val physics = physics
-        physics.tickFluids()
         val velocity = physics.velocity
         val id = _attachedEntity
-        var hit: Hit? = null
+        if (id != null && !resolved) {
+            attached = session.world.entities[id] as? LivingEntity
+            resolved = true
+        }
+        val unresolvedVelocity = if (id != null && attached == null) Vec3d(velocity) else null
+        physics.tickFluids()
+        val hit: Hit?
         if (id != null) {
-            if (!resolved) {
-                attached = session.world.entities[id] as? LivingEntity
-                resolved = true
-            }
             attached?.let {
-                if (it.isFlyingWithElytra) it.physics.applyFireworkBoost()
-                physics.forceTeleport(it.physics.position)
+                val gliding = it.isFlyingWithElytra
+                if (gliding) it.physics.applyFireworkBoost()
+                val position = it.physics.position
+                physics.forceTeleport(if (gliding && it is PlayerEntity) position + handOffset(it) else position)
                 velocity.put(Vec3d(it.physics.velocity.x, it.physics.velocity.y, it.physics.velocity.z))
             }
             hit = hitTest(Vec3d(velocity.x, velocity.y, velocity.z))
@@ -77,6 +86,7 @@ class FireworkRocketEntity(session: PlaySession, entityType: EntityType, data: E
             velocity.put(motion)
         }
         handleHit(hit)
+        unresolvedVelocity?.let { velocity.put(it) }
         val motion = Vec3d(velocity.x, velocity.y, velocity.z)
         physics.forceSetRotation(ProjectileMotion.ruleA(motion, physics.oldRotation))
         life++
@@ -85,6 +95,14 @@ class FireworkRocketEntity(session: PlaySession, entityType: EntityType, data: E
         particle(FIREWORK, physics.position, Vec3d(x, -motion.y * 0.5, z))
     }
 
+    private fun handOffset(player: PlayerEntity): Vec3d {
+        val equipment = player.equipment
+        val offHand = equipment[EquipmentSlots.OFF_HAND]?.item?.identifier == identifier && equipment[EquipmentSlots.MAIN_HAND]?.item?.identifier != identifier
+        val arm = if (offHand) player.mainArm.opposite else player.mainArm
+        val angle = if (arm == Arms.RIGHT) 80.0 else -80.0
+        val yaw = Math.toRadians(player.physics.rotation.yaw.toDouble() + angle)
+        return Vec3d(-0.5 * sin(yaw), 0.0, 0.5 * cos(yaw))
+    }
 
     @get:SynchronizedEntityData
     val fireworkItem: ItemStack?

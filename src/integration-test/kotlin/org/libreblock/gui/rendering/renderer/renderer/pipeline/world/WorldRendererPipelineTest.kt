@@ -876,6 +876,25 @@ class WorldRendererPipelineTest {
         scene.manager.unload()
     }
 
+    fun `sky light draws data edges then active edges and both surfaces behind terrain`() {
+        val scene = gizmoScene(minecraft("visualize_sky_light_sections")) {
+            val session = it.session!!
+            session.player.forceTeleport(Vec3d(3.5, 65.0, -2.5))
+            session.world.dimension = session.world.dimension.copy(light = true, skyLight = true)
+            session.world.light.setEmpty(0, 4, -1, false)
+            WorldDebugRenderer(session, it)
+        }
+        scene.frame(false)
+        val (lines, faces) = scene.records
+        assertEquals(lines.colors.map { RGBAColor(it).argb }, List(12) { 0xFFFFFF00.toInt() } + List(12) { 0xFF3F1F00.toInt() })
+        assertEquals(faces.colors.map { RGBAColor(it).argb }, List(6) { 0x3FFFFF00 } + List(54) { 0x1F3F1F00 })
+        assertEquals(lines.depth, DepthFunctions.GREATER_OR_EQUAL)
+        assertEquals(faces.depth, DepthFunctions.GREATER_OR_EQUAL)
+        assertFalse(faces.faceCulling)
+        assertFalse(faces.depthMask)
+        scene.manager.unload()
+    }
+
     /** One screen-space quad of 2.5 pixels per edge, in the solid phase. */
     fun `debug shape outlines are 2,5 pixels wide`() {
         lateinit var renderer: WorldDebugRenderer

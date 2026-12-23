@@ -132,6 +132,7 @@ class OpenGlVertexBuffer(
                 PrimitiveTypes.LINE -> GL_LINES
                 PrimitiveTypes.TRIANGLE -> GL_TRIANGLES
                 PrimitiveTypes.QUAD -> GL_QUADS
+                PrimitiveTypes.TRIANGLE_STRIP -> GL_TRIANGLE_STRIP
             }
     }
 }

@@ -21,12 +21,11 @@ import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.gui.rendering.chunk.breaking.BreakingOverlayLogic
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
+import org.libreblock.gui.rendering.entities.draw.EntityDrawer
 import org.libreblock.gui.rendering.entities.factory.RegisteredEntityModelFactory
 import org.libreblock.gui.rendering.entities.feature.block.BlockFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
-import kotlin.time.Duration
-import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
 /**
  * Behavior 85: the falling block, a moving block model translated −0.5 on X and Z, drawn only for the model render shape and while the world
@@ -35,20 +34,24 @@ import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 class FallingBlockEntityRenderer(renderer: EntitiesRenderer, entity: FallingBlockEntity) : EntityRenderer<FallingBlockEntity>(renderer, entity) {
     val block = BlockFeature(this, null).apply { moving = true }.register()
     override val showsName get() = block.state != null
-    override val shadowRadius: Float
-        get() {
-            val state = entity.blockState
-            return if (state != null && state == entity.session.world[entity.physics.positionInfo.position]) 0.0f else super.shadowRadius
-        }
+    private val matchesWorld get() = entity.blockState?.let { it == entity.session.world[entity.physics.positionInfo.position] } == true
+    override val shadowRadius get() = if (matchesWorld) 0.0f else super.shadowRadius
 
-    override fun update(time: ValueTimeMark, delta: Duration) {
-        super.update(time, delta)
+    override fun submitModels() {
         val state = entity.blockState
         block.state = if (drawn(state, entity.session.world[entity.physics.positionInfo.position])) state else null
-        block.tintPosition = lightPosition()
-        block.light = entity.session.world.getLight(lightPosition())
+        if (block.state == null) return
+        val lightPosition = lightPosition()
+        block.tintPosition = lightPosition
+        block.light = entity.session.world.getLight(lightPosition)
         block.seedPosition = entity.spawnPosition
         block.transform = MMat4f(matrix).apply { translateAssign(Vec3f(-0.5f, 0.0f, -0.5f)) }
+    }
+
+    override fun collect(drawer: EntityDrawer) {
+        if (block.state != null) return super.collect(drawer)
+        if (!matchesWorld && shadow.isVisible()) shadow.collect(drawer)
+        if (hitbox.isVisible()) hitbox.collect(drawer)
     }
 
     private fun lightPosition() = lightPosition(entity.physics.position, entity.physics.aabb?.max?.y)

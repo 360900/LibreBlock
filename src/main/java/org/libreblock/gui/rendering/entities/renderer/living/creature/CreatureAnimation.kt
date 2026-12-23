@@ -292,9 +292,18 @@ object CreatureAnimation {
         val crawl = min(moving, onGround)
         val body = pose["body"]
         body.yaw = rad(headYaw)
-        body.pitch += (rad(headPitch) + 0.13f * sin(0.33f * age)) * swim + (-0.15f + 0.075f * cos(0.075f * age)) * hover - 0.15f * playingDead
-        body.y += -0.45f * cos(0.33f * age) * swim - 0.15f * sin(0.075f * age) * hover
-        body.roll += 0.35f * playingDead
+        if (swim > 0.00001f) {
+            body.pitch += (rad(headPitch) + 0.13f * sin(0.33f * age)) * swim
+            body.y -= 0.45f * cos(0.33f * age) * swim
+        }
+        if (hover > 0.00001f) {
+            body.pitch += (-0.15f + 0.075f * cos(0.075f * age)) * hover
+            body.y -= 0.15f * sin(0.075f * age) * hover
+        }
+        if (playingDead > 0.00001f) {
+            body.pitch -= 0.15f * playingDead
+            body.roll += 0.35f * playingDead
+        }
 
         val leftHind = pose["left_hind_leg"]
         leftHind.pitch += 1.0995574f * crawl + 1.4137167f * playingDead

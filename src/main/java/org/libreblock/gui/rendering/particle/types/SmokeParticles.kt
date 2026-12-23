@@ -56,7 +56,7 @@ open class SmokeParticle(
 }
 
 /** `minecraft:dust_plume`, rule 63. */
-class DustPlumeParticle(session: PlaySession, x: Double, y: Double, z: Double, velocity: Vec3d, random: Random) : SmokeParticle(session, x, y + 0.15, z, velocity, random, 0.7f, 0.6f, 0.7f, 0.5f, 7, 0.5f, false, 1.0f, ParticleSprites.GENERIC) {
+class DustPlumeParticle(session: PlaySession, x: Double, y: Double, z: Double, velocity: Vec3d, random: Random) : SmokeParticle(session, x, y, z, velocity.plus(y = 0.15f.toDouble()), random, 0.7f, 0.6f, 0.7f, 0.5f, 7, 0.5f, false, 1.0f, ParticleSprites.GENERIC) {
 
     init {
         val shade = random.nextFloat() * 0.2f

@@ -123,7 +123,7 @@ class FramesBoltsAndBlocksTest {
         assertTrue(FallingBlockEntityRenderer.drawn(sand, null))
         assertTrue(FallingBlockEntityRenderer.drawn(sand, state("air")))
         assertFalse(FallingBlockEntityRenderer.drawn(sand, sand))
-        for (invisible in listOf("air", "barrier", "light", "structure_void", "moving_piston", "water", "lava")) {
+        for (invisible in listOf("air", "cave_air", "void_air", "barrier", "bubble_column", "end_gateway", "end_portal", "light", "water", "lava", "structure_void", "moving_piston")) {
             assertFalse(FallingBlockEntityRenderer.drawn(state(invisible), null))
         }
         assertFalse(FallingBlockEntityRenderer.drawn(null, null))

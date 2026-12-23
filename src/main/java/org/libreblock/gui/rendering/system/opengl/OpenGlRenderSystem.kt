@@ -102,7 +102,7 @@ class OpenGlRenderSystem(
 
     /** The improved transparency pass in one of its geometry stages: blending, the depth function and mask and the depth bias stay as the pass set them (rendering/shaders-core 9) */
     var transparency: OpenGlTransparencyTargets? = null
-    override val primitives = PrimitiveTypes.set(PrimitiveTypes.POINT, PrimitiveTypes.LINE, PrimitiveTypes.TRIANGLE)
+    override val primitives = PrimitiveTypes.set(PrimitiveTypes.POINT, PrimitiveTypes.LINE, PrimitiveTypes.TRIANGLE, PrimitiveTypes.TRIANGLE_STRIP)
 
     var blendingSource = BlendingFunctions.ONE
         private set

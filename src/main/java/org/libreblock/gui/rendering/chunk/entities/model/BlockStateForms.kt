@@ -18,7 +18,9 @@ import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.time.DateUtil
 import org.libreblock.data.colors.DyeColors
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.predicates.AdventurePredicates
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacingOrNull
 import org.libreblock.data.registries.blocks.properties.ChestTypes
@@ -26,12 +28,16 @@ import org.libreblock.gui.rendering.chunk.entities.renderer.golem.CopperGolemSta
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.item.items.block.BlockItem
+import org.libreblock.data.registries.item.items.block.legacy.PixLyzerBlockItem
+import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.chunk.mesher.TerrainSeeds
 import org.libreblock.gui.rendering.particle.ParticleLight
 import org.libreblock.gui.rendering.system.base.texture.array.StaticTextureArray
+import org.libreblock.input.interaction.InteractionComponents
 import java.util.Random
 
 /** The code-built special models of block states drawn without a placed block entity, with their per-state transforms. */
@@ -42,6 +48,12 @@ object BlockStateForms {
     data class Form(val model: SpecialModel, val matrix: Mat4f)
 
     const val MODEL_SEED = 42
+
+    fun itemState(stack: ItemStack, registries: Registries?): BlockState? = when (val item = stack.item) {
+        is BlockItem<*> -> item.block
+        is PixLyzerBlockItem -> item.block
+        else -> null
+    }?.states?.default?.let { AdventurePredicates.applyStateOverrides(it, InteractionComponents[stack, InteractionComponents.BLOCK_STATE, registries]) }
 
     /** The block model resolver's random source: the position seed for moving blocks, else the fixed block-state seed 42. */
     fun modelRandom(state: BlockState, seedPosition: BlockPosition?): Random {

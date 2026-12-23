@@ -21,6 +21,7 @@ enum class PrimitiveTypes(val vertices: Int) {
     LINE(2),
     TRIANGLE(3),
     QUAD(4),
+    TRIANGLE_STRIP(1),
     ;
 
     companion object : ValuesEnum<PrimitiveTypes> {

@@ -757,17 +757,57 @@ class GrindstoneScreen(gui: GUIRenderer, container: GrindstoneMenu) : ContainerS
 class SmithingScreen(gui: GUIRenderer, container: SmithingMenu) : ContainerScreen<SmithingMenu>(gui, container) {
     override val titleX get() = 44
     override val titleY get() = 15
-    private var ticks = 0
+    private val slotIcons = listOf(SlotIcons(TEMPLATE_ICONS), SlotIcons(), SlotIcons())
+    private val template get() = when (container.slots[0].stack?.item?.identifier) {
+        NETHERITE_TEMPLATE -> NETHERITE
+        in TRIM_TEMPLATES -> TRIM
+        else -> null
+    }
 
     override fun onTick() {
-        ticks++
+        val template = template
+        slotIcons[0].tick(TEMPLATE_ICONS)
+        slotIcons[1].tick(template?.base.orEmpty())
+        slotIcons[2].tick(template?.addition.orEmpty())
     }
 
     override fun drawBackground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
         canvas.background("smithing", left, top, 0, 0, imageWidth, imageHeight)
-        drawPlan(canvas, backgroundPlan(container, ticks, left, top))
+        drawPlan(canvas, backgroundPlan(session.ticker.timer.unfrozen()))
         if (container.error) canvas.sprite("container/smithing/error", left + 65, top + 46, 28, 21)
         drawStand(canvas)
+    }
+
+    fun backgroundPlan(partial: Float): List<Draw.Sprite> = buildList {
+        for ((index, icons) in slotIcons.withIndex()) {
+            val slot = container.slots[index]
+            if (slot.stack == null) icons.append(this, left + slot.x, top + slot.y, partial)
+        }
+    }
+
+    private class SlotIcons(private var icons: List<String> = emptyList()) {
+        private var ticks = 0L
+        private var index = 0
+
+        fun tick(next: List<String>) {
+            if (next != icons) {
+                icons = next
+                index = 0
+            }
+            if (icons.isEmpty()) return
+            ticks++
+            if (ticks % CYCLE_TICKS == 0L) index = (index + 1) % icons.size
+        }
+
+        fun append(plan: MutableList<Draw.Sprite>, x: Int, y: Int, partial: Float) {
+            if (icons.isEmpty()) return
+            val alpha = if (icons.size == 1 || ticks < CYCLE_TICKS) 1.0f else minOf(ticks % CYCLE_TICKS + partial, FADE_TICKS) / FADE_TICKS
+            if (alpha < 1.0f) plan += icon(Math.floorMod(index - 1, icons.size), x, y, 1.0f - alpha)
+            plan += icon(index, x, y, alpha)
+        }
+
+        private fun icon(index: Int, x: Int, y: Int, alpha: Float) =
+            Draw.Sprite("container/slot/${icons[index]}", x, y, 16, 16, 0xFFFFFF or ((alpha * 255.0f).toInt() shl 24))
     }
 
     /** The armour-stand preview of the result inside (121, 20) to (161, 80) at scale 25 (Smithing). */
@@ -801,24 +841,25 @@ class SmithingScreen(gui: GUIRenderer, container: SmithingMenu) : ContainerScree
         if (slot.stack != null) return null
         if (slot.index == 0) return listOf(session.language.tr("container.upgrade.missing_template_tooltip"))
         if (slot.index != 1 && slot.index != 2) return null
-        val kind = ItemRules.smithingTemplateKind(container.slots.getOrNull(0)?.stack) ?: return null
+        val kind = template?.kind ?: return null
         val key = if (slot.index == 1) "base_slot_description" else "additions_slot_description"
         return listOf(session.language.tr("item.minecraft.smithing_template.$kind.$key"))
     }
+
+    private class Template(val kind: String, val base: List<String>, val addition: List<String>)
 
     companion object {
         private const val SHOW_ARMS = 0x04
         private const val NO_BASE_PLATE = 0x08
         private val SLOTS = mapOf("head" to EquipmentSlots.HEAD, "chest" to EquipmentSlots.CHEST, "legs" to EquipmentSlots.LEGS, "feet" to EquipmentSlots.FEET)
-        private val TEMPLATE_ICONS = listOf("container/slot/smithing_template_armor_trim", "container/slot/smithing_template_netherite_upgrade")
+        private val TEMPLATE_ICONS = listOf("smithing_template_armor_trim", "smithing_template_netherite_upgrade")
+        private val NETHERITE_TEMPLATE = minecraft("netherite_upgrade_smithing_template")
+        private val TRIM_TEMPLATES = listOf("sentry", "dune", "coast", "wild", "ward", "eye", "vex", "tide", "snout", "rib", "spire", "wayfinder", "shaper", "silence", "raiser", "host", "flow", "bolt")
+            .map { minecraft("${it}_armor_trim_smithing_template") }.toSet()
+        private val TRIM = Template("armor_trim", listOf("helmet", "chestplate", "leggings", "boots"), listOf("ingot", "redstone_dust", "lapis_lazuli", "quartz", "diamond", "emerald", "amethyst_shard"))
+        private val NETHERITE = Template("netherite_upgrade", listOf("helmet", "sword", "chestplate", "pickaxe", "leggings", "axe", "boots", "hoe", "shovel", "nautilus_armor", "spear"), listOf("ingot"))
         private const val CYCLE_TICKS = 30
-
-        /** The slot backgrounds: only the empty template slot shows an icon, switching to the next template icon every 30 ticks; the base and addition slots show none. */
-        fun backgroundPlan(menu: SmithingMenu, ticks: Int, left: Int, top: Int): List<Draw.Sprite> {
-            if (menu.slots.getOrNull(0)?.stack != null) return emptyList()
-            val icon = TEMPLATE_ICONS[Math.floorMod(ticks / CYCLE_TICKS, TEMPLATE_ICONS.size)]
-            return listOf(Draw.Sprite(icon, left + 8, top + 48, 16, 16))
-        }
+        private const val FADE_TICKS = 4.0f
 
         /** Whether the error tooltip shows: the flag is set and the image-relative mouse is in the box one pixel larger than the icon, 64 ≤ x < 94 and 45 ≤ y < 68. */
         fun errorTooltip(error: Boolean, x: Int, y: Int) = error && x in 64 until 94 && y in 45 until 68

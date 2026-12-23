@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.entities.model.code
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.block.container.storage.ShulkerBoxBlockEntity
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.animal.Pig
 import org.libreblock.data.entities.entities.item.FallingBlockEntity
 import org.libreblock.data.entities.entities.monster.Shulker
@@ -24,6 +25,7 @@ import org.libreblock.data.physics.spec.MovementSpecUtil.state
 import org.libreblock.data.physics.spec.MovementSpecUtil.world
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.data.text.TextComponent
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
@@ -32,11 +34,15 @@ import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.entities.draw.EntityDrawer
 import org.libreblock.gui.rendering.entities.renderer.EntityDisplay
 import org.libreblock.gui.rendering.entities.renderer.item.FallingBlockEntityRenderer
+import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import kotlin.time.TimeSource.Monotonic
 
 /** rendering/entity-light-shadows B3 and B5 against real block states. */
 @Test(groups = ["entities"])
@@ -108,10 +114,40 @@ class EntityShadowWorldTest {
     }
 
     fun `falling block without a model still has its shadow`() {
-        val renderer = EntityRendererTestUtil.create().create(FallingBlockEntity) as FallingBlockEntityRenderer
+        val session = createSession(2, light = true)
+        session[1, 63, 1] = session.state("stone")
+        val entities = EntityRendererTestUtil.create(session)
+        (entities.context.camera.view.view as FirstPersonView).eyePosition = Vec3d(1.5, 65.5, 4.5)
+        val renderer = entities.create(FallingBlockEntity) as FallingBlockEntityRenderer
+        renderer.hitbox.enabled = false
+        val entity = renderer.entity
+        entity.forceTeleport(Vec3d(1.5, 64.4, 1.5))
+        entity.renderInfo.reset()
+        entity.setObjectData(session.registries.blockState.getId(session.state("barrier")))
+        entity.data[Entity.CUSTOM_NAME_DATA] = TextComponent("Falling barrier")
+        entity.data[Entity.CUSTOM_NAME_VISIBLE_DATA] = true
+        entity.burningTime = 100
+        entity.attachment.attached = entities.create(Pig).entity
+        renderer.updateVisibility(EntityVisibilityLevels.VISIBLE)
+        renderer.update(Monotonic.markNow())
+        assertTrue(entity.showsFire)
+        assertFalse(EntityLight.flame(entity))
+        assertFalse(renderer.showsName)
         assertEquals(renderer.shadowRadius, 0.5f)
-        assertNotNull(renderer.shadow)
         assertNull(renderer.block.state)
+        assertTrue(EntityShadowPieces.light(session.world, BlockPosition(1, 64, 1)) > 3)
+        val drawer = EntityDrawer(entities)
+        renderer.collect(drawer)
+        drawer.prepare()
+        assertEquals(drawer.size, 1)
+        assertTrue(renderer.leash.ropes.isEmpty())
+
+        drawer.clear()
+        session[1, 64, 1] = session.state("barrier")
+        renderer.update(Monotonic.markNow())
+        renderer.collect(drawer)
+        drawer.prepare()
+        assertEquals(drawer.size, 0)
     }
 
     fun `falling block equal to the block at its position has no shadow`() {

@@ -13,6 +13,8 @@
 
 package org.libreblock.gui.rendering.entities.renderer.living.creature
 
+import de.bixilon.kmath.vec.vec2.i.Vec2i
+import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.entities.entities.animation.AnimationState
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh.find
 import org.libreblock.gui.rendering.entities.model.code.KeyframeAnimation
@@ -326,6 +328,14 @@ class CreatureTest {
     @Test
     fun axolotlMeshes() {
         val adult = CreatureMeshes.axolotl()
+        val body = adult.find("body")!!
+        val fin = body.cubes[1]
+        assertEquals(Vec3f(0.0f, 19.5f, 5.0f), body.pivot)
+        assertEquals(Vec3f.EMPTY, body.rotation)
+        assertEquals(Vec2i(2, 17), fin.textureOffset)
+        assertEquals(Vec3f(0.0f, 16.5f, -3.0f), body.pivot + fin.from)
+        assertEquals(Vec3f(0.0f, 21.5f, 6.0f), body.pivot + fin.from + fin.size)
+        assertEquals(0.0f, fin.inflate)
         assertEquals(-4.0f, adult.find("left_gills")!!.pivot.x)
         assertEquals(0.001f, adult.find("head")!!.cubes[0].inflate)
         assertEquals(0.0f, adult.find("tail")!!.cubes[0].inflate)
@@ -367,5 +377,11 @@ class CreatureTest {
         assertEquals(0.0f, crawl["body"].pitch, 1e-6f)
         assertEquals(deg, crawl["body"].yaw, 1e-6f)
         assertEquals(1.4137167f * 0.25f, pose(playingDead = 0.25f)["left_hind_leg"].pitch, 1e-6f)
+
+        val belowThreshold = pose(playingDead = 0.00001f, inWater = 0.00001f, moving = 0.5f, headYaw = 30.0f, headPitch = 30.0f)["body"]
+        assertEquals(19.5f, belowThreshold.y)
+        assertEquals(0.0f, belowThreshold.pitch)
+        assertEquals(0.0f, belowThreshold.roll)
+        assertEquals(30.0f * deg, belowThreshold.yaw, 1e-6f)
     }
 }

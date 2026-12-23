@@ -47,6 +47,9 @@ object ContainerSprites {
         for (name in listOf("helmet", "chestplate", "leggings", "boots", "shield", "potion", "brewing_fuel", "lapis_lazuli", "saddle", "llama_armor", "horse_armor", "nautilus_armor_inventory", "banner", "dye", "banner_pattern", "smithing_template_armor_trim", "smithing_template_netherite_upgrade")) {
             put("container/slot/$name", Pair(16, 16))
         }
+        for (name in listOf("ingot", "redstone_dust", "quartz", "diamond", "emerald", "amethyst_shard", "sword", "pickaxe", "axe", "hoe", "shovel", "nautilus_armor", "spear")) {
+            put("container/slot/$name", Pair(16, 16))
+        }
         for (name in listOf("furnace", "blast_furnace", "smoker")) {
             put("container/$name/lit_progress", Pair(14, 14))
             put("container/$name/burn_progress", Pair(24, 16))
@@ -198,7 +201,7 @@ object ContainerSprites {
         /** Draws one step of a draw plan; items, effect icons and map images are drawn by the screen. */
         fun draw(op: Draw) {
             when (op) {
-                is Draw.Sprite -> sprite(op.path, op.x, op.y, op.width, op.height)
+                is Draw.Sprite -> sprite(op.path, op.x, op.y, op.width, op.height, op.color)
                 is Draw.Region -> sprite(op.path, op.spriteWidth, op.spriteHeight, op.u, op.v, op.x, op.y, op.width, op.height)
                 is Draw.Background -> background(op.name, op.x, op.y, op.u, op.v, op.width, op.height, op.sheetWidth, op.sheetHeight)
                 is Draw.Fill -> hud.fill(op.x0, op.y0, op.x1, op.y1, op.color)
@@ -248,7 +251,7 @@ object ContainerSprites {
 
 /** One step of a screen's draw plan, in absolute screen pixels; screens build plans with pure functions so the drawing can be tested without a renderer. */
 sealed interface Draw {
-    data class Sprite(val path: String, val x: Int, val y: Int, val width: Int, val height: Int) : Draw
+    data class Sprite(val path: String, val x: Int, val y: Int, val width: Int, val height: Int, val color: Int = HudCanvas.WHITE) : Draw
 
     /** The part of a [spriteWidth] by [spriteHeight] sprite from (u, v), one screen pixel per sprite pixel. */
     data class Region(val path: String, val spriteWidth: Int, val spriteHeight: Int, val u: Int, val v: Int, val x: Int, val y: Int, val width: Int, val height: Int) : Draw

@@ -244,35 +244,53 @@ object PetAnimations {
             when {
                 crouching -> {
                     pose["body"].pitch += 0.10471976f
-                    pose["head"].y += crouchAmount * ageScale
+                    pose["head"].y += crouchAmount * if (baby) 0.5f else ageScale
                     val w = cos(age) * 0.05f
                     pose["body"].yaw = w
                     pose["right_hind_leg"].roll = w
                     pose["left_hind_leg"].roll = w
                     pose["right_front_leg"].roll = w / 2.0f
                     pose["left_front_leg"].roll = w / 2.0f
-                    pose["body"].y += crouchAmount
+                    pose["body"].y += if (baby) crouchAmount / 6.0f else crouchAmount
                 }
                 sleeping -> {
                     pose["right_hind_leg"].visible = false
                     pose["left_hind_leg"].visible = false
                     pose["right_front_leg"].visible = false
                     pose["left_front_leg"].visible = false
-                    pose["body"].apply { roll = -HALF_PI; y += 5.0f }
-                    pose["tail"].pitch = -5.0f * PI_F / 6.0f
-                    pose["head"].apply { x += 2.0f; y += 2.99f; yaw = -2.0f * PI_F / 3.0f; roll = 0.0f }
+                    pose["body"].roll = -HALF_PI
+                    if (baby) {
+                        pose["body"].apply { x -= 1.5f; y += 1.5f; z -= 1.5f; pitch = -PI_F / 18.0f }
+                        pose["tail"].apply { x -= 0.7f; y += 0.9f; z += 0.6f; pitch = -2.1816616f }
+                        pose["head"].apply { x -= 2.0f; y += 2.8f; z -= 4.0f }
+                    } else {
+                        pose["body"].y += 5.0f
+                        pose["tail"].pitch = -5.0f * PI_F / 6.0f
+                        pose["head"].apply { x += 2.0f; y += 2.99f }
+                    }
                 }
                 sitting -> {
-                    pose["head"].apply { pitch = 0.0f; yaw = 0.0f; y -= 6.5f; z += 2.75f }
-                    pose["body"].apply { pitch = PI_F / 6.0f; y -= 7.0f; z += 3.0f }
-                    pose["tail"].apply { pitch = PI_F / 4.0f; z -= 1.0f }
+                    pose["head"].apply { pitch = 0.0f; yaw = 0.0f }
                     pose["right_front_leg"].pitch = -PI_F / 12.0f
                     pose["left_front_leg"].pitch = -PI_F / 12.0f
-                    pose["right_hind_leg"].apply { pitch = -5.0f * PI_F / 12.0f; y += 4.0f; z -= 0.25f }
-                    pose["left_hind_leg"].apply { pitch = -5.0f * PI_F / 12.0f; y += 4.0f; z -= 0.25f }
+                    if (baby) {
+                        pose["head"].y -= 0.75f
+                        pose["body"].apply { pitch = -0.959931f; y += 1.5f; z -= 2.25f }
+                        pose["tail"].apply { pitch = 0.95993114f; y -= 0.6f; z -= 1.0f }
+                        pose["right_front_leg"].apply { x += 0.01f; z -= 1.5f }
+                        pose["left_front_leg"].apply { x -= 0.01f; z -= 1.5f }
+                        pose["right_hind_leg"].apply { x += 0.01f; z -= 3.75f }
+                        pose["left_hind_leg"].apply { x -= 0.01f; z -= 3.75f }
+                    } else {
+                        pose["head"].apply { y -= 6.5f; z += 2.75f }
+                        pose["body"].apply { pitch = PI_F / 6.0f; y -= 7.0f; z += 3.0f }
+                        pose["tail"].apply { pitch = PI_F / 4.0f; z -= 1.0f }
+                        pose["right_hind_leg"].apply { pitch = -5.0f * PI_F / 12.0f; y += 4.0f; z -= 0.25f }
+                        pose["left_hind_leg"].apply { pitch = -5.0f * PI_F / 12.0f; y += 4.0f; z -= 0.25f }
+                    }
                 }
             }
-            if (pouncing) {
+            if (pouncing && !baby) {
                 pose["body"].y -= crouchAmount * 0.5f
                 pose["head"].y -= crouchAmount * 0.5f
             }

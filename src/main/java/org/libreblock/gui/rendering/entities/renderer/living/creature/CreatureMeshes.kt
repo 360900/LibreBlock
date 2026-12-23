@@ -221,11 +221,11 @@ object CreatureMeshes {
         }
     }
 
-    /** Behavior 120. The fin's cube origin is not stated; it is placed at 0,−3,−9 (one pixel above the body, down to its bottom, like the baby fin). */
+    /** Adult axolotl. */
     fun axolotl() = EntityMesh.mesh(64, 64) {
         part("body", 0, 19.5f, 5) {
             box(0, 11, -4, -2, -9, 8, 4, 10, inflate = 0.0f)
-            box(2, 17, 0, -3, -9, 0, 5, 9, inflate = 0.0f)
+            box(2, 17, 0, -3, -8, 0, 5, 9, inflate = 0.0f)
             part("head", 0, 0, -9) {
                 box(0, 1, -4, -3, -5, 8, 5, 5, inflate = 0.001f)
                 part("top_gills", 0, -3, -1) { box(3, 37, -4, -3, 0, 8, 3, 0, inflate = 0.001f) }

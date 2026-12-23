@@ -251,4 +251,51 @@ class QuadrupedVectorsTest {
         PetKeyframes.BABY_FOX_WALK.apply(baby, 0.25f, 1.0f)
         for (leg in legs) assertEquals(Vec3f(1.0f, 1.15f, 1.0f), Vec3f(baby[leg].sx, baby[leg].sy, baby[leg].sz), leg)
     }
+
+    @Test
+    fun babyFoxCrouchUsesPupOffsetsEvenWhenPouncing() {
+        val baby = ModelPose(PetMeshes.babyFox())
+        PetAnimations.Fox.animate(baby, true, 45.0f, 30.0f, 0.0f, 0.0f, 0.0f, 0.5f, 0.1f, 5.0f, crouching = true, sleeping = false, sitting = true, pouncing = true, faceplanted = false)
+        assertEquals(20.625f, baby["head"].y)
+        assertEquals(0.0f, baby["head"].yaw)
+        assertEquals(0.0f, baby["head"].pitch)
+        assertEquals(0.1f, baby["head"].roll)
+        assertEquals(20.8333f, baby["body"].y, 1e-4f)
+        assertEquals(0.05f, baby["body"].yaw)
+        for (leg in legs) assertEquals(if ("hind" in leg) 0.05f else 0.025f, baby[leg].roll, leg)
+    }
+
+    @Test
+    fun babyFoxSleepingHeadAndPosePrecedence() {
+        val baby = ModelPose(PetMeshes.babyFox())
+        PetAnimations.Fox.animate(baby, true, 45.0f, 30.0f, 0.0f, 0.0f, 0.0f, 0.5f, 0.1f, 5.0f, crouching = false, sleeping = true, sitting = true, pouncing = false, faceplanted = false)
+        assertEquals(0.0f, baby["head"].pitch)
+        assertEquals(-2.0943951f, baby["head"].yaw, 1e-6f)
+        assertEquals(0.0454545f, baby["head"].roll, 1e-6f)
+        assertEquals(Vec3f(-2.0f, 20.925f, -3.875f), baby["head"].let { Vec3f(it.x, it.y, it.z) })
+        assertEquals(Vec3f(-1.5f, 21.5f, 0.5f), baby["body"].let { Vec3f(it.x, it.y, it.z) })
+        assertEquals(-2.1816616f, baby["tail"].pitch)
+        assertTrue(legs.none { baby[it].visible })
+
+        baby.reset()
+        PetAnimations.Fox.animate(baby, true, 45.0f, 30.0f, 0.0f, 0.0f, 0.0f, 0.5f, 0.1f, 5.0f, crouching = true, sleeping = true, sitting = true, pouncing = false, faceplanted = false)
+        assertEquals(20.625f, baby["head"].y)
+        assertEquals(-2.0943951f, baby["head"].yaw, 1e-6f)
+        assertEquals(0.0454545f, baby["head"].roll, 1e-6f)
+        assertTrue(legs.all { baby[it].visible })
+    }
+
+    @Test
+    fun babyFoxSittingKeepsWalkPitchOnHindLegs() {
+        val baby = ModelPose(PetMeshes.babyFox())
+        PetAnimations.Fox.animate(baby, true, 45.0f, 30.0f, 5.0f, 0.5f, 0.0f, 0.5f, 0.0f, 0.0f, crouching = false, sleeping = false, sitting = true, pouncing = false, faceplanted = false)
+        assertEquals(-0.959931f, baby["body"].pitch)
+        assertEquals(Vec3f(0.0f, 21.5f, -0.25f), baby["body"].let { Vec3f(it.x, it.y, it.z) })
+        assertEquals(0.95993114f, baby["tail"].pitch)
+        assertEquals(45.0f * deg, baby["head"].yaw, 1e-5f)
+        assertEquals(30.0f * deg, baby["head"].pitch, 1e-5f)
+        assertEquals(35.0f * deg, baby["right_hind_leg"].pitch, 1e-5f)
+        assertEquals(-35.0f * deg, baby["left_hind_leg"].pitch, 1e-5f)
+        assertEquals(-pi / 12.0f, baby["right_front_leg"].pitch)
+    }
 }

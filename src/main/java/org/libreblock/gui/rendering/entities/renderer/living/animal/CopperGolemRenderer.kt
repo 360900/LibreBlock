@@ -14,11 +14,14 @@
 package org.libreblock.gui.rendering.entities.renderer.living.animal
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
+import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.entities.animal.CopperGolem
 import org.libreblock.data.entities.entities.animation.AnimationState as TrackerState
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.gui.rendering.chunk.entities.model.BlockStateForms
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
+import org.libreblock.gui.rendering.entities.feature.block.BlockFeature
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Factory
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Textured
@@ -106,15 +109,11 @@ object CopperGolemAnimation {
     }
 }
 
-/**
- * Copper golem with the oxidation textures, the emissive eyes layer, held items and worn heads. The spec does not name the eye textures of the
- * oxidized levels, so the eyes are drawn only at the unaffected level (copper_golem_eyes). The spec gives no transform for the antenna block,
- * so it is not drawn.
- */
 class CopperGolemRenderer(renderer: EntitiesRenderer, entity: CopperGolem) : LivingModelRenderer<CopperGolem>(renderer, entity) {
     private val pose = ModelPose(MESH)
     private val states = CopperGolemAnimation.States(entity.idle, entity.droppingItem, entity.droppingNoItem, entity.gettingItem, entity.gettingNoItem)
     private val held = HeldItems.Layer(this)
+    private val antenna = BlockFeature(this, null).register()
     private val worn = WornHead.Layer(this)
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
@@ -124,18 +123,25 @@ class CopperGolemRenderer(renderer: EntitiesRenderer, entity: CopperGolem) : Liv
         val oxidation = entity.oxidation
         val model = SKINS.getValue(oxidation)
         submitBase(model.name, MESH, pose, base)
-        if (oxidation == CopperGolem.Oxidation.UNAFFECTED) submit(EYES.name, MESH, pose, base, ChatColors.WHITE.rgb(), translucent = true, eyes = true)
+        if (!state.invisible) submit(EYES.getValue(oxidation).name, MESH, pose, base, ChatColors.WHITE.rgb(), translucent = true, eyes = true)
         val idle = entity.state == CopperGolem.States.IDLE
         held.submit(entity, state, base) { matrix, arm -> HeldItems.copperGolem(matrix, pose, arm, idle) }
+        val block = entity.equipment[EquipmentSlots.SADDLE]?.let { BlockStateForms.itemState(it, entity.session.registries) }
+        antenna.state = block
+        antenna.transform = if (block == null) null else MMat4f(base).apply {
+            HeldItems.chain(this, pose, "head")
+            translateAssign(Vec3f(0.5f, -0.75f, -0.5f))
+            scaleAssign(-1.0f, -1.0f, 1.0f)
+        }
         worn.submit(base, pose, state.baby, state.headWalkPosition)
     }
 
     companion object {
         const val SHADOW = 0.5f
         val MESH = CopperGolemMesh.standing()
-        private fun texture(oxidation: CopperGolem.Oxidation) = "copper_golem/copper_golem" + if (oxidation == CopperGolem.Oxidation.UNAFFECTED) "" else "_${oxidation.name.lowercase()}"
-        val SKINS = CopperGolem.Oxidation.entries.associateWith { Textured("copper_golem", MESH, texture(it)) }
-        val EYES = Textured("copper_golem", MESH, "copper_golem/copper_golem_eyes")
-        val FACTORY = Factory<CopperGolem>(CopperGolem.identifier, { SKINS.values + EYES }) { r, e -> CopperGolemRenderer(r, e) }
+        private fun suffix(oxidation: CopperGolem.Oxidation) = if (oxidation == CopperGolem.Oxidation.UNAFFECTED) "" else "_${oxidation.name.lowercase()}"
+        val SKINS = CopperGolem.Oxidation.entries.associateWith { Textured("copper_golem", MESH, "copper_golem/copper_golem${suffix(it)}") }
+        val EYES = CopperGolem.Oxidation.entries.associateWith { Textured("copper_golem", MESH, "copper_golem/copper_golem_eyes${suffix(it)}") }
+        val FACTORY = Factory<CopperGolem>(CopperGolem.identifier, { SKINS.values + EYES.values }) { r, e -> CopperGolemRenderer(r, e) }
     }
 }

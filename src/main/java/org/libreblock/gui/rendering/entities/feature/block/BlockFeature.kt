@@ -86,6 +86,7 @@ open class BlockFeature(
 
     override fun update(delta: Duration) {
         super.update(delta)
+        enqueueUnload()
         val state = this.state
         if (this.mesh == null) {
             createMesh(state ?: return)

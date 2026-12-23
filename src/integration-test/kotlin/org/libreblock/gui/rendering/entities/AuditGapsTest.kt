@@ -13,20 +13,26 @@
 
 package org.libreblock.gui.rendering.entities
 
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import java.util.concurrent.CompletableFuture
+import org.libreblock.data.container.creative.CreativeTestUtil
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.animal.Axolotl
+import org.libreblock.data.entities.entities.animal.CopperGolem
 import org.libreblock.data.entities.entities.animal.HappyGhast
 import org.libreblock.data.entities.entities.animal.Sniffer
 import org.libreblock.data.entities.entities.animal.Pig
 import org.libreblock.data.entities.entities.animal.Wolf
 import org.libreblock.data.entities.entities.animal.horse.Horse
+import org.libreblock.data.entities.entities.animal.water.Dolphin
 import org.libreblock.data.entities.entities.animation.BinaryAnimator
 import org.libreblock.data.entities.entities.boss.wither.WitherBoss
 import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
@@ -46,6 +52,7 @@ import org.libreblock.data.entities.entities.projectile.ThrownTrident
 import org.libreblock.data.entities.entities.vehicle.ChestMinecart
 import org.libreblock.data.entities.entities.vehicle.Minecart
 import org.libreblock.data.entities.leash.Leash
+import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.text.formatting.color.RGBColor
@@ -56,6 +63,8 @@ import org.libreblock.gui.rendering.chunk.entities.renderer.skull.ProfileSkins
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.setInvisible
 import org.libreblock.gui.rendering.entities.draw.EntityDrawer
+import org.libreblock.gui.rendering.entities.feature.block.BlockFeature
+import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
 import org.libreblock.gui.rendering.entities.feature.leash.LeashFeature
 import org.libreblock.gui.rendering.entities.model.code.EntityLight
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
@@ -64,6 +73,8 @@ import org.libreblock.gui.rendering.entities.model.code.ModelEntityRenderer
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.renderer.boss.WitherRenderer
+import org.libreblock.gui.rendering.entities.renderer.living.animal.CopperGolemRenderer
+import org.libreblock.gui.rendering.entities.renderer.living.creature.DolphinRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.EndermanRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.IllagerRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.WornHead
@@ -71,6 +82,7 @@ import org.libreblock.gui.rendering.entities.renderer.living.monster.BreezeRende
 import org.libreblock.gui.rendering.entities.renderer.living.monster.CreeperRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
+import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
 import org.libreblock.gui.rendering.system.base.texture.skin.ExpiringCache
 import org.libreblock.gui.rendering.system.base.texture.skin.PlayerSkin
@@ -79,6 +91,7 @@ import org.libreblock.gui.rendering.textures.TextureTestUtil.png
 import org.libreblock.gui.rendering.textures.TextureTestUtil.prepare
 import org.libreblock.gui.rendering.textures.TextureTestUtil.upload
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.protocol.network.session.play.tick.TickTimerTestUtil.withResidual
 import org.testng.Assert.assertEquals
@@ -114,7 +127,7 @@ class AuditGapsTest {
         val drawer = EntityDrawer(renderer)
         feature.collect(drawer)
         drawer.prepare()
-        assertEquals(drawer.size, 0)
+        assertEquals(drawer.size, 1)
         assertEquals(feature.ropes.size, 1)
         assertEquals(feature.placements.size, 1)
         assertEquals(feature.placements.single().size, 1)
@@ -147,6 +160,37 @@ class AuditGapsTest {
         displayLeash.collect(EntityDrawer(renderer))
         assertEquals(displayLeash.ropes.size, 1)
         assertEquals(displayLeash.placements.size, 1)
+    }
+
+    fun `leash of an invisible glowing entity is drawn without an outline and before its name`() {
+        val renderer = EntityRendererTestUtil.create()
+        val wolf = renderer.create(Wolf)
+        wolf.entity.attachment.attached = renderer.create(Pig).entity
+        wolf.entity.data[Entity.FLAGS_DATA] = 0x60
+        wolf.frame()
+        val drawer = EntityDrawer(renderer)
+        wolf.collect(drawer)
+        assertEquals(wolf.leash.placements.single().size, 1)
+        assertTrue(drawer.meshOutlines().none { (it.first as Any) === wolf.leash })
+        val features = wolf.features.toList()
+        assertTrue(features.indexOf(wolf.leash) < features.indexOf(wolf.score))
+        assertTrue(features.indexOf(wolf.leash) < features.indexOf(wolf.name))
+    }
+
+    fun `a moved render position shifts the whole rope without changing its shape`() {
+        val renderer = EntityRendererTestUtil.create()
+        val wolf = renderer.create(Wolf)
+        val pig = renderer.create(Pig).entity
+        pig.forceTeleport(Vec3d(3.0, 1.0, 2.0))
+        wolf.entity.attachment.attached = pig
+        wolf.frame()
+        wolf.leash.collect(EntityDrawer(renderer))
+        val (start, end) = wolf.leash.placements.single().single()
+        wolf.positionOverride = wolf.entity.renderInfo.position + Vec3d(0.0, 5.0, 0.0)
+        wolf.leash.collect(EntityDrawer(renderer))
+        val (movedStart, movedEnd) = wolf.leash.placements.single().single()
+        assertEquals(movedStart.y - start.y, 5.0f, 1e-5f)
+        assertEquals(movedEnd.y - end.y, 5.0f, 1e-5f)
     }
     fun `eyes emissive and swirl layers use full bright effective light`() {
         val renderer = EntityRendererTestUtil.create()
@@ -181,6 +225,98 @@ class AuditGapsTest {
         assertEquals(armor.effectiveLight, 0xFF)
         assertEquals(armor.tint, RGBColor(0x808080))
     }
+
+    fun `copper golem saddle draws a full sized block in the animated head frame`() {
+        val golem = EntityRendererTestUtil.create().create(CopperGolem).unsafeCast<CopperGolemRenderer>()
+        val entity = golem.entity
+        val antenna = golem.features.filterIsInstance<BlockFeature>().single()
+        entity.equipment[EquipmentSlots.SADDLE] = entity.stack("poppy")
+        golem.frame()
+        assertEquals(antenna.state?.block?.identifier, minecraft("poppy"))
+        val transform = antenna.transform!!.unsafe
+        val feet = (entity.renderInfo.position - golem.renderer.context.camera.offset.offset).y.toFloat()
+        assertEquals((transform * Vec3f(0.5f, 0.0f, 0.5f)).y - feet, 1.4385f, 1e-5f)
+        assertEquals((transform * Vec3f(0.5f, 1.0f, 0.5f)).y - feet, 2.4385f, 1e-5f)
+
+        entity.equipment[EquipmentSlots.SADDLE] = entity.stack("stick")
+        golem.frame()
+        assertNull(antenna.state)
+        assertNull(antenna.transform)
+    }
+
+    fun `invisible glowing copper golem keeps its antenna but loses its eyes`() {
+        val renderer = EntityRendererTestUtil.create(createSession().apply { registries.parent = CreativeTestUtil.vanilla })
+        val golem = renderer.create(CopperGolem).unsafeCast<CopperGolemRenderer>()
+        val entity = golem.entity
+        val component = ItemComponents(added = mapOf(minecraft("block_state") to listOf(mapOf("name" to "axis", "value" to "x"))))
+        entity.equipment[EquipmentSlots.SADDLE] = entity.stack("oak_log").copy(components = component)
+        val textures = listOf("copper_golem_eyes", "copper_golem_eyes_exposed", "copper_golem_eyes_weathered", "copper_golem_eyes_oxidized")
+        for ((oxidation, texture) in textures.withIndex()) {
+            entity.data[16] = oxidation
+            golem.frame()
+            val eyes = golem.translucent.draws.single { it.eyes }
+            val model = CopperGolemRenderer.EYES.getValue(CopperGolem.Oxidation.entries[oxidation])
+            assertEquals(eyes.name, model.name)
+            assertEquals(model.resource.texture(), minecraft("textures/entity/copper_golem/$texture.png"))
+        }
+
+        entity.data[Entity.FLAGS_DATA] = 0x60
+        golem.frame()
+        assertTrue(golem.state.glowing)
+        assertTrue(golem.draws().none { it.eyes })
+        val antenna = golem.features.filterIsInstance<BlockFeature>().single()
+        assertEquals(antenna.state?.block?.identifier, minecraft("oak_log"))
+        assertEquals(antenna.state?.getOrNull(BlockProperties.AXIS)?.name, "X")
+        val drawer = EntityDrawer(renderer)
+        golem.collect(drawer)
+        assertTrue(drawer.meshOutlines().any { it.first === antenna })
+    }
+
+    fun `adult and baby dolphin carry the main hand item from the living layer pose`() {
+        val dolphin = EntityRendererTestUtil.create().create(Dolphin).unsafeCast<DolphinRenderer>()
+        val entity = dolphin.entity
+        val carried = dolphin.features.filterIsInstance<ItemFeature>().single()
+        val stack = entity.stack("cod")
+        entity.equipment[EquipmentSlots.MAIN_HAND] = stack
+        entity.setVelocity(Vec3d(0.3, 0.0, 0.0))
+        assertEquals(carried.display, DisplayPositions.GROUND)
+        val offsets = mapOf(
+            0.0f to Vec3f(0.0f, 1.0f, -1.0f),
+            -30.0f to Vec3f(0.0f, 0.75f, -0.75f),
+            30.0f to Vec3f(0.0f, 1.4f, -0.9f),
+            -60.0f to Vec3f(0.0f, 0.5f, -0.5f),
+            60.0f to Vec3f(0.0f, 1.8f, -0.8f),
+        )
+        for (baby in listOf(false, true)) {
+            entity.isBaby = baby
+            for ((pitch, offset) in offsets) {
+                val rotation = EntityRotation(0.0f, pitch)
+                entity.forceRotate(rotation)
+                entity.physics.oldRotation = rotation
+                dolphin.frame()
+                assertEquals(dolphin.state.headPitch, pitch)
+                assertEquals(carried.stack, stack)
+                val base = dolphin.opaque.draws.single().matrix
+                val item = carried.transform!!.unsafe
+                for (point in listOf(Vec3f.EMPTY, Vec3f(1.0f, 2.0f, 3.0f))) {
+                    val expected = base * (point + offset)
+                    val actual = item * point
+                    assertEquals(actual.x, expected.x, 1e-5f)
+                    assertEquals(actual.y, expected.y, 1e-5f)
+                    assertEquals(actual.z, expected.z, 1e-5f)
+                }
+            }
+        }
+        entity.setInvisible(true)
+        dolphin.frame()
+        assertEquals(carried.stack, stack)
+        entity.equipment[EquipmentSlots.MAIN_HAND] = null
+        entity.equipment[EquipmentSlots.OFF_HAND] = stack
+        dolphin.frame()
+        assertNull(carried.stack)
+        assertNull(carried.transform)
+    }
+
     fun `invisible breeze still submits eyes and wind but no base`() {
         val renderer = EntityRendererTestUtil.create().create(Breeze).unsafeCast<BreezeRenderer>()
         renderer.entity.setInvisible(true)

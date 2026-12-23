@@ -85,6 +85,30 @@ class ParticleTypeTest {
         assertTrue(particle.removed)
     }
 
+    fun `dust plume adds lift to velocity and decays gravity and friction before moving`() {
+        val (session, _) = session()
+        val speedDraw = ((sqrt(2.0) * 0.05 / 0.06 - 1.0) / 2.0).toFloat()
+        val random = Scripted(0.0f, 0.75f, 0.5f, 0.25f, speedDraw, speedDraw, 0.0f, 0.0f, 0.0f, 0.0f)
+        val plume = create(session, "dust_plume", 2.0, 64.0, 3.0, own = random) as DustPlumeParticle
+        assertPosition(plume, 2.0, 64.0, 3.0)
+        assertEquals(plume.velocityX, 0.035, delta)
+        assertEquals(plume.velocityY, 0.21, delta)
+        assertEquals(plume.velocityZ, -0.035, delta)
+
+        plume.tick()
+        assertEquals(plume.gravity, 0.44f, 1e-6f)
+        assertEquals(plume.friction, 0.8832f, 1e-6f)
+        assertPosition(plume, 2.035, 64.1924, 2.965)
+        assertEquals(plume.velocityX, 0.030912, delta)
+        assertEquals(plume.velocityY, 0.16992768, delta)
+        assertEquals(plume.velocityZ, -0.030912, delta)
+
+        plume.tick()
+        assertEquals(plume.gravity, 0.3872f, 1e-6f)
+        assertEquals(plume.friction, 0.812544f, 1e-6f)
+        assertEquals(plume.y - plume.previousY, 0.15443968, delta)
+    }
+
     fun explosion() {
         val (session, _) = session()
         val particle = create(session, "explosion", 0.0, 64.0, 0.0, own = Scripted(0.0f, 0.5f, 0.5f, 0.75f, 0.0f, 0.0f, 0.0f, 0, 0.5f)) as ExplosionParticle

@@ -69,10 +69,10 @@ abstract class EntityRenderer<E : Entity>(
     internal var readyToCollect = false
 
     val hitbox = HitboxFeature(this).register()
+    val leash = LeashFeature(this).register()
     val name = EntityNameFeature(this).register()
     val score = EntityScoreFeature(this).register()
     val flame = FlameFeature(this).register()
-    val leash = LeashFeature(this).register()
     val shadow = ShadowFeature(this).register()
 
     /** The packed entity light of this frame (rendering/entity-light-shadows A1). */

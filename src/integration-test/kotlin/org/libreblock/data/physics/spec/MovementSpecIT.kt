@@ -303,10 +303,7 @@ class MovementSpecIT {
         val player = session.spawn(y = 100.0, velocity = Vec3d(0.0, 0.0, 1.0))
         player.id = 0
         player.glide()
-        val firework = FireworkRocketEntity(session, session.registries.entityType[FireworkRocketEntity]!!, EntityData(session), Vec3d(0.5, 100.0, 0.5), EntityRotation.EMPTY)
-        firework.init()
-        firework.data[FireworkRocketEntity.ATTACHED_ENTITY_DATA] = player.id
-        session.world.entities.add(1000, null, firework)
+        val firework = session.attachedFirework(player.id)
         firework.forceTick()
         player.velocity(0.0, 0.0, 1.35)
         assertEquals(firework.physics.velocity.z, player.physics().velocity.z)
@@ -315,6 +312,59 @@ class MovementSpecIT {
         boosted.glide()
         boosted.tick()
         player.velocity(boosted.physics().velocity.x, boosted.physics().velocity.y, boosted.physics().velocity.z, 1.0E-12)
+    }
+
+    fun `attached firework uses current yaw and the holding arm at foot height`() {
+        val session = world()
+        val player = session.spawn(y = 100.0)
+        player.id = 0
+        player.glide()
+        val firework = session.attachedFirework(player.id)
+        val stack = ItemStack(session.registries.item[FireworkRocketEntity.identifier]!!)
+
+        fun offset(yaw: Float, x: Double, z: Double) {
+            player.physics.oldRotation = EntityRotation(-110.0f, -31.0f)
+            player.physics.forceSetRotation(EntityRotation(yaw, 44.0f))
+            player.setHeadRotation(-50.0f)
+            firework.forceTick()
+            val delta = firework.physics.position - player.physics.position
+            assertEquals(delta.x, x, 1e-6)
+            assertEquals(delta.y, 0.0)
+            assertEquals(delta.z, z, 1e-6)
+        }
+
+        player.equipment[EquipmentSlots.MAIN_HAND] = stack
+        offset(0.0f, -0.492404, 0.086824)
+        player.equipment[EquipmentSlots.OFF_HAND] = stack
+        player.equipment[EquipmentSlots.MAIN_HAND] = null
+        offset(0.0f, 0.492404, 0.086824)
+        player.equipment[EquipmentSlots.MAIN_HAND] = stack
+        offset(90.0f, -0.086824, -0.492404)
+
+        assertFalse(firework.rendersAt(0.0, 1.0))
+        player.isFlyingWithElytra = false
+        firework.forceTick()
+        assertEquals(firework.physics.position, player.physics.position)
+    }
+
+    fun `an unresolved attached firework keeps its position and velocity`() {
+        val session = world()
+        val firework = session.attachedFirework(999)
+        val origin = firework.physics.position
+        val velocity = Vec3d(0.1, 0.2, 0.3)
+        firework.setVelocity(velocity)
+        firework.forceTick()
+        assertEquals(firework.physics.position, origin)
+        assertEquals(Vec3d(firework.physics.velocity), velocity)
+        assertFalse(firework.rendersAt(0.0, 1.0))
+    }
+
+    private fun PlaySession.attachedFirework(entityId: Int): FireworkRocketEntity {
+        val rocket = FireworkRocketEntity(this, registries.entityType[FireworkRocketEntity]!!, EntityData(this), Vec3d(0.5, 100.0, 0.5), EntityRotation.EMPTY)
+        rocket.init()
+        rocket.data[FireworkRocketEntity.ATTACHED_ENTITY_DATA] = entityId
+        world.entities.add(1000, null, rocket)
+        return rocket
     }
 
     fun `21 slime landing`() {

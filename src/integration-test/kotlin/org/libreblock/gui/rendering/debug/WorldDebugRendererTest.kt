@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.debug
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kmath.vec.vec3.i.Vec3i
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.container.creative.CreativeTestUtil
 import org.libreblock.data.direction.Directions
@@ -23,6 +24,7 @@ import org.libreblock.data.entities.entities.animal.Sheep
 import org.libreblock.data.physics.PhysicsTestUtil.createPlayer
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.manager.PropertyStateManager
+import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.fluid.Fluid
 import org.libreblock.data.registries.fluid.FluidStates.fluidContent
 import org.libreblock.data.registries.fluid.fluids.LavaFluid
@@ -33,6 +35,7 @@ import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.WorldTestUtil.fill
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
+import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -44,6 +47,8 @@ import java.util.*
 /** Solid faces, supporting block and water level visualizers. */
 @Test(groups = ["gui"])
 class WorldDebugRendererTest {
+
+    private val skySections = listOf(minecraft("visualize_sky_light_sections"))
 
     private fun s(name: String, vararg properties: Pair<String, String>): BlockState {
         var state = CreativeTestUtil.vanilla.block[minecraft(name)]!!.states.default
@@ -58,6 +63,65 @@ class WorldDebugRendererTest {
         assertEquals(WorldDebugRenderer.solidFaces(s("stone")), Directions.VALUES.toList())
         assertEquals(WorldDebugRenderer.solidFaces(s("oak_slab", "type" to "bottom")), listOf(Directions.DOWN))
         assertEquals(WorldDebugRenderer.solidFaces(s("oak_fence")), emptyList<Directions>())
+    }
+
+    fun `sky light surrounds one data section with a 48 block light only cube`() {
+        val engine = createSession(light = true).world.light
+        val view = SkyLightSections()
+        engine.setEmpty(2, 4, -3, false)
+        assertTrue(view.update(skySections, engine, 0) { SectionPosition(2, 4, -3) })
+        val (data, active) = view.surfaces
+        assertEquals(data.faces.size, 6)
+        assertEquals(data.faces.map { it.minimum }.toSet(), setOf(Vec3i(32, 64, -48)))
+        assertEquals(active.faces.size, 54)
+        for ((surface, size) in listOf(data to 16, active to 48)) {
+            assertEquals(surface.edges.size, 12)
+            for ((start, end) in surface.edges) {
+                val length = end - start
+                assertEquals(length.x + length.y + length.z, size)
+            }
+        }
+        assertEquals(active.edges.first().start, Vec3i(16, 48, -64))
+    }
+
+    fun `sky light keeps diagonal edges and cuts the shape at the sampling boundary`() {
+        val engine = createSession(light = true).world.light
+        val view = SkyLightSections()
+        engine.setEmpty(10, 0, 0, false)
+        engine.setEmpty(10, 1, 1, false)
+        engine.setEmpty(11, -3, -3, false)
+        view.update(skySections, engine, 0) { SectionPosition.EMPTY }
+        val (data, active) = view.surfaces
+        assertEquals(data.faces.size, 12)
+        assertTrue(SkyLightSections.Edge(Vec3i(160, 16, 16), Vec3i(176, 16, 16)) in data.edges)
+        assertTrue(data.faces.any { it.minimum.x == 160 && it.direction == Directions.EAST })
+        assertTrue(active.faces.any { it.minimum.x == 160 && it.direction == Directions.EAST })
+        assertTrue(active.edges.all { it.end.x <= 176 })
+    }
+
+    fun `sky light resamples after 500 milliseconds or when enabled entries change`() {
+        val engine = createSession(light = true).world.light
+        val view = SkyLightSections()
+        engine.setEmpty(0, 4, 0, false)
+        assertTrue(view.update(skySections, engine, 0) { SectionPosition(0, 4, 0) })
+        val initial = view.surfaces
+        engine.setEmpty(0, 4, 0, true)
+        engine.setEmpty(20, 4, 0, false)
+        assertFalse(view.update(skySections, engine, 500_000_000L) { error("Sampled too early") })
+        assertEquals(view.surfaces, initial)
+        assertTrue(view.update(skySections, engine, 500_000_001L) { SectionPosition(20, 4, 0) })
+        assertEquals(view.surfaces.first().faces.first().minimum, Vec3i(320, 64, 0))
+        engine.setEmpty(20, 4, 0, true)
+        assertTrue(view.update(skySections + minecraft("fps"), engine, 500_000_002L) { SectionPosition(20, 4, 0) })
+        assertTrue(view.surfaces.all { it.faces.isEmpty() && it.edges.isEmpty() })
+    }
+
+    fun `sky light view is empty without skylight`() {
+        val engine = createSession(dimension = DimensionProperties(skyLight = false)).world.light
+        val view = SkyLightSections()
+        engine.setEmpty(0, 4, 0, false)
+        assertFalse(view.update(skySections, engine, 0) { error("Sampled without skylight") })
+        assertTrue(view.surfaces.isEmpty())
     }
 
     fun `supporting block is the player's support with its collision shape`() {

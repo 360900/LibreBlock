@@ -29,6 +29,7 @@ import org.libreblock.data.entities.entities.animal.water.Squid
 import org.libreblock.data.entities.entities.animal.water.Tadpole
 import org.libreblock.data.entities.entities.monster.Allay
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
+import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Factory
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Textured
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
@@ -41,6 +42,8 @@ import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HeldItems
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.AgedSkin
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.PoseCache
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.VariantSkins
+import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
+import kotlin.math.abs
 import kotlin.math.sin
 
 /** Behaviors 75, 98 and 109: bat renderer with the state-driven flying and resting tables. */
@@ -166,9 +169,10 @@ class SquidRenderer<E : Squid>(renderer: EntitiesRenderer, entity: E, private va
     }
 }
 
-/** Behaviors 76 and 116: dolphin renderer; the carrying-item layer is not drawn. */
+/** Dolphin renderer and its carrying-item layer. */
 class DolphinRenderer(renderer: EntitiesRenderer, entity: Dolphin) : LivingModelRenderer<Dolphin>(renderer, entity) {
     private val poses = PoseCache()
+    private val carried = ItemFeature(this, null, DisplayPositions.GROUND, many = false).register()
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
         val model = SKIN[state.baby]
@@ -176,6 +180,12 @@ class DolphinRenderer(renderer: EntitiesRenderer, entity: Dolphin) : LivingModel
         val velocity = entity.physics.velocity
         CreatureAnimation.dolphin(pose, state.headYaw, state.headPitch, state.age, isMoving(velocity.x, velocity.z))
         submitBase(model.name, model.mesh, pose, base)
+        carried.stack = state.mainHand
+        carried.transform = if (state.mainHand == null) null else MMat4f(base).apply {
+            val pitch = state.headPitch
+            val q = abs(pitch) / 60.0f
+            translateAssign(if (pitch < 0.0f) Vec3f(0.0f, 1.0f - 0.5f * q, -1.0f + 0.5f * q) else Vec3f(0.0f, 1.0f + 0.8f * q, -1.0f + 0.2f * q))
+        }
     }
 
     companion object {

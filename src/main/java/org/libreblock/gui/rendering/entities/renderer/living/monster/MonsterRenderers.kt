@@ -61,11 +61,8 @@ import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
 import org.libreblock.gui.rendering.entities.model.code.ModelDrawFeature
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
-import org.libreblock.data.predicates.AdventurePredicates
 import org.libreblock.data.registries.registries.Registries
-import org.libreblock.input.interaction.InteractionComponents
-import org.libreblock.data.registries.item.items.block.legacy.PixLyzerBlockItem
-import org.libreblock.data.registries.item.items.block.BlockItem
+import org.libreblock.gui.rendering.chunk.entities.model.BlockStateForms
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.gui.rendering.entities.OverlayTexture
@@ -302,11 +299,7 @@ class SulfurCubeRenderer(renderer: EntitiesRenderer, entity: SulfurCube) : Livin
         fun fuse(entity: SulfurCube, partial: Float) = if (entity.fuse >= 0) entity.fuse - partial + 1.0f else 0.0f
 
         /** The default state of the item's block with its `minecraft:block_state` component applied. */
-        fun contained(stack: ItemStack, registries: Registries?) = when (val item = stack.item) {
-            is BlockItem<*> -> item.block
-            is PixLyzerBlockItem -> item.block
-            else -> null
-        }?.states?.default?.let { AdventurePredicates.applyStateOverrides(it, InteractionComponents[stack, InteractionComponents.BLOCK_STATE, registries]) }
+        fun contained(stack: ItemStack, registries: Registries?) = BlockStateForms.itemState(stack, registries)
     }
 }
 

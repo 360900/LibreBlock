@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.debug
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kmath.vec.vec3.i.Vec3i
 import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import de.bixilon.kutil.concurrent.pool.ThreadPool
 import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
@@ -120,6 +121,7 @@ class WorldDebugRenderer @JvmOverloads constructor(
         val result = CompletableFuture<Result<Mesh?>>()
         var obsolete = false
     }
+    private val skyLightSections = SkyLightSections()
 
     /** A label at the camera relative [position] of the offset its boxes were built with. */
     private class Label(val position: Vec3f, val text: String, val color: RGBColor)
@@ -229,7 +231,13 @@ class WorldDebugRenderer @JvmOverloads constructor(
         val skyLevels = debug.isEnabled(VISUALIZE_SKY_LIGHT_LEVELS)
         val showAttribute = debug.isEnabled(DebugEntries.VISUALIZE_ENVIRONMENT_ATTRIBUTE)
         val visualizedAttribute = if (showAttribute) debug.selectedEnvironmentAttribute else null
-        if (!water && !heightmap && !collision && !supporting && !solid && !skyLight && !blockLevels && !skyLevels && visualizedAttribute == null) {
+        val other = water || heightmap || collision || supporting || solid || blockLevels || skyLevels || visualizedAttribute != null
+        val world = session.world
+        val now = System.nanoTime()
+        val skyChanged = skyLightSections.update(if (skyLight) debug.enabled() else null, world.light, now) {
+            session.player.physics.positionInfo.position.sectionPosition
+        }
+        if (!other && !skyLight) {
             unload = true
             nextMesh = null
             nextLines = null
@@ -240,15 +248,13 @@ class WorldDebugRenderer @JvmOverloads constructor(
         val offset = context.camera.offset.offset
         // A rebase or another visualizer selection rebuilds at once, so no frame draws boxes or labels of the old ones.
         val key = listOf(water, heightmap, collision, supporting, solid, skyLight, blockLevels, skyLevels, visualizedAttribute, offset)
-        val now = System.nanoTime() / 1_000_000
-        if (key == lastKey && now - lastBuild < 100L) return
+        if (!skyChanged && key == lastKey && (!other || now - lastBuild < 100_000_000L)) return
         lastBuild = now
         lastKey = key
 
         val fills = LineMeshBuilder(context)
         val builder = GizmoMesh.Builder(fills)
         val lines = ScreenLineMeshBuilder(context)
-        val world = session.world
         val cameraBlock = session.camera.entity.physics.positionInfo.position
         val labels = ArrayList<Label>()
 
@@ -309,15 +315,17 @@ class WorldDebugRenderer @JvmOverloads constructor(
             }
         }
 
-        if (skyLight) {
-            val center = cameraBlock.chunkPosition
-            val chunk = world.chunks[center]
-            if (chunk != null) {
-                for (sy in chunk.sections.lowest..chunk.sections.highest) {
-                    val section = chunk[sy]
-                    val color = if (section == null || section.blocks.count == 0) argb(0xFF808080.toInt()) else argb(0xFF00FFFF.toInt())
-                    val min = Vec3d((center.x * 16).toDouble(), (sy * 16).toDouble(), (center.z * 16).toDouble())
-                    lines.addShape(AABB(min, min + Vec3d(16.0, 16.0, 16.0)), offset, color)
+        val skySurfaces = skyLightSections.surfaces
+        val skyLineWidth = SkyLightSections.LINE_WIDTH / GizmoLogic.STROKE_WIDTH
+        for (surface in skySurfaces) {
+            for ((start, end) in surface.edges) lines.addLine(relative(start, offset), relative(end, offset), skyLineWidth, surface.lineColor)
+        }
+        for (surface in skySurfaces) {
+            builder.add(surface.faceColor) { color ->
+                for ((minimum, direction) in surface.faces) {
+                    val from = relative(minimum, offset)
+                    val to = from + Vec3f(SkyLightSections.SECTION_SIZE.toFloat())
+                    drawFilledFace(direction, from, to, color)
                 }
             }
         }
@@ -406,11 +414,15 @@ class WorldDebugRenderer @JvmOverloads constructor(
     private fun LineMeshBuilder.drawFilledAABB(aabb: AABB, offset: BlockPosition, color: RGBAColor, faces: List<Directions> = Directions.VALUES.asList()) {
         val from = Vec3f(aabb.min - offset)
         val to = Vec3f(aabb.max - offset)
-        for (direction in faces) {
-            val positions = CuboidUtil.positions(direction, from, to)
-            iterate { addVertex(positions, it * Vec3f.LENGTH, color) }
-            addIndexQuad()
-        }
+        for (direction in faces) drawFilledFace(direction, from, to, color)
+    }
+
+    private fun relative(position: Vec3i, offset: BlockPosition) = Vec3f(position.x - offset.x, position.y - offset.y, position.z - offset.z)
+
+    private fun LineMeshBuilder.drawFilledFace(direction: Directions, from: Vec3f, to: Vec3f, color: RGBAColor) {
+        val positions = CuboidUtil.positions(direction, from, to)
+        iterate { addVertex(positions, it * Vec3f.LENGTH, color) }
+        addIndexQuad()
     }
 
     private fun draw() {
@@ -473,6 +485,7 @@ class WorldDebugRenderer @JvmOverloads constructor(
         texts.unload()
         labels = emptyList()
         nextLabels = emptyList()
+        lastKey = null
     }
 
     /** Blended, fogged and depth tested labels after the boxes: right after them with classic transparency, after the composite with improved transparency. */

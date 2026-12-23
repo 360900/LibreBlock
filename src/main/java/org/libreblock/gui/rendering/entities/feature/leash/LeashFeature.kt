@@ -34,10 +34,14 @@ import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.shader.types.FogShader
 import org.libreblock.gui.rendering.shader.types.LightShader
 import org.libreblock.gui.rendering.shader.types.ViewProjectionShader
+import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
+import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.util.mesh.Mesh
+import org.libreblock.gui.rendering.util.mesh.builder.MeshBuilder
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
+import kotlin.math.hypot
 
 /** The leash shader and its unbounded solid render type. */
 class LeashRegister(private val renderer: EntitiesRenderer) : FeatureRegister {
@@ -81,20 +85,29 @@ class LeashFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer) 
         ropes = pairs
         lights = pairs.map { startLight to endLight }
         val offset = context.camera.offset.offset
-        placements = renderer.copyOffsets.map { copy ->
-            pairs.map { pair ->
-                val start = pair.first + Vec3d(copy.x.toDouble(), copy.y.toDouble(), copy.z.toDouble())
-                Vec3f((start.x - offset.x).toFloat(), (start.y - offset.y).toFloat(), (start.z - offset.z).toFloat()) to
-                    Vec3f((pair.second.x - offset.x).toFloat(), (pair.second.y - offset.y).toFloat(), (pair.second.z - offset.z).toFloat())
+        val copies = renderer.copyOffsets
+        val renderShift = (renderer.positionOverride ?: entity.renderInfo.position) - Leash.position(entity, partial) + Vec3d(renderer.renderOffset)
+        val builder = object : MeshBuilder(context, LeashMeshStruct, PrimitiveTypes.TRIANGLE_STRIP, copies.size * pairs.size * LeashMesh.VERTICES) {}
+        placements = copies.map { copy ->
+            pairs.map { (start, end) ->
+                val shift = renderShift + Vec3d(copy)
+                val origin = Vec3f(start + shift - offset)
+                LeashMesh.vertices(start, end, pairs.size == 4, startLight, endLight) { point, color, light ->
+                    builder.data.add(origin.x + point.x, origin.y + point.y, origin.z + point.z, color.rgba.buffer(), light.index.buffer())
+                }
+                origin to Vec3f(end + shift - offset)
             }
         }
-        // The rope width, colour and shape are not specified: keep the pipeline ready but submit no geometry.
-        mesh = null
+        mesh = if (builder._data == null) null else builder.bake()
+        if (mesh != null) super.collect(drawer)
     }
+
     override fun draw(mesh: Mesh) {
         renderer.renderer.context.system.set(SETTINGS)
         renderer.renderer.features.leash.shader.use()
-        super.draw(mesh)
+        for (first in 0 until mesh.buffer.vertices step LeashMesh.VERTICES) {
+            mesh.buffer.draw(first, LeashMesh.VERTICES)
+        }
     }
     data class LeashMeshStruct(
         val position: Vec3f,
@@ -105,5 +118,42 @@ class LeashFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer) 
     }
     private companion object {
         val SETTINGS = RenderSettings(faceCulling = false)
+    }
+}
+
+internal object LeashMesh {
+    private const val SEGMENTS = 24
+    private const val WIDTH = 0.05f
+    const val VERTICES = (SEGMENTS + 1) * 4
+    private val LIGHT = RGBAColor(127, 102, 76)
+    private val DARK = RGBAColor(89, 71, 53)
+
+    fun vertices(start: Vec3d, end: Vec3d, taut: Boolean, startLight: LightLevel, endLight: LightLevel, emit: (Vec3f, RGBAColor, LightLevel) -> Unit) {
+        val (dx, dy, dz) = Vec3f(end - start)
+        if (dx == 0.0f && dz == 0.0f) return
+        val h = (WIDTH / 2.0f) / hypot(dx.toDouble(), dz.toDouble())
+        val sideX = (dz * h).toFloat()
+        val sideZ = (dx * h).toFloat()
+        for (pass in 0..1) {
+            for (i in 0..SEGMENTS) {
+                val k = if (pass == 0) i else SEGMENTS - i
+                val t = k.toFloat() / SEGMENTS
+                val x = dx * t
+                val z = dz * t
+                val remaining = 1.0f - t
+                val y = when {
+                    taut -> dy * t
+                    dy > 0.0f -> dy * (t * t)
+                    else -> dy - dy * (remaining * remaining)
+                }
+                val color = if (k % 2 == pass) DARK else LIGHT
+                val light = LightLevel(
+                    (startLight.block + t * (endLight.block - startLight.block)).toInt(),
+                    (startLight.sky + t * (endLight.sky - startLight.sky)).toInt(),
+                )
+                emit(Vec3f(x - sideX, y + (1 - pass) * WIDTH, z + sideZ), color, light)
+                emit(Vec3f(x + sideX, y + pass * WIDTH, z - sideZ), color, light)
+            }
+        }
     }
 }

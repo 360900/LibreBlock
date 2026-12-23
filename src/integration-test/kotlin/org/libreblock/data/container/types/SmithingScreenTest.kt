@@ -27,7 +27,9 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotEquals
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
 @Test(groups = ["container"])
@@ -59,27 +61,79 @@ class SmithingScreenTest {
         return hints.singleOrNull()?.takeIf { it.isNotEmpty() }
     }
 
-    fun `only the empty template slot shows an icon, switching between the two template icons every 30 ticks`() {
+    private fun SmithingScreen.icons(slot: Int, partial: Float = 0.0f): List<Draw.Sprite> =
+        backgroundPlan(partial).filter { it.x == left + container.slots[slot].x }
+
+    private fun SmithingScreen.icon(slot: Int, name: String, alpha: Int = 255): Draw.Sprite {
+        val position = container.slots[slot]
+        return Draw.Sprite("container/slot/$name", left + position.x, top + position.y, 16, 16, 0xFFFFFF or (alpha shl 24))
+    }
+
+    fun `template slot cycles while filled and hides its icons until empty`() {
         val s = createSession()
-        val (menu, _) = screen(s)
-        fun plan(ticks: Int) = SmithingScreen.backgroundPlan(menu, ticks, 100, 50)
-        val armorTrim = listOf(Draw.Sprite("container/slot/smithing_template_armor_trim", 108, 98, 16, 16))
-        val netheriteUpgrade = listOf(Draw.Sprite("container/slot/smithing_template_netherite_upgrade", 108, 98, 16, 16))
-
-        // Plain switch: the whole period shows one icon, with nothing blended in before the change.
-        for (tick in 0 until 30) assertEquals(plan(tick), armorTrim, "tick $tick")
-        for (tick in 30 until 60) assertEquals(plan(tick), netheriteUpgrade, "tick $tick")
-        assertEquals(plan(60), armorTrim)
-        assertEquals(plan(90), netheriteUpgrade)
-
-        // Base and addition slots never show icons, whether or not a template is present.
+        val (menu, screen) = screen(s)
+        val trim = "smithing_template_armor_trim"
+        val upgrade = "smithing_template_netherite_upgrade"
+        assertEquals(screen.backgroundPlan(0.0f), listOf(screen.icon(0, trim)))
         menu.setItem(1, s.item("diamond_chestplate"))
-        assertEquals(plan(0), armorTrim)
+        assertEquals(screen.backgroundPlan(0.0f), listOf(screen.icon(0, trim)))
         menu.setItem(1, null)
         menu.setItem(0, s.item("sentry_armor_trim_smithing_template"))
-        for (tick in listOf(0, 29, 30, 59, 120)) assertEquals(plan(tick), emptyList<Draw.Sprite>(), "tick $tick")
+        repeat(30) { screen.tick() }
+        assertTrue(screen.icons(0).isEmpty())
+        menu.setItem(0, null)
+        assertEquals(screen.icons(0), listOf(screen.icon(0, trim), screen.icon(0, upgrade, 0)))
+        repeat(4) { screen.tick() }
+        assertEquals(screen.backgroundPlan(0.0f), listOf(screen.icon(0, upgrade)))
+    }
+
+    fun `trim base cycles at ticks 30 60 and 120 and crossfades at tick 31`() {
+        val s = createSession()
+        val (menu, screen) = screen(s)
+        menu.setItem(0, s.item("sentry_armor_trim_smithing_template"))
+        repeat(29) { screen.tick() }
+        assertEquals(screen.icons(1), listOf(screen.icon(1, "helmet")))
+        screen.tick()
+        assertEquals(screen.icons(1), listOf(screen.icon(1, "helmet"), screen.icon(1, "chestplate", 0)))
+        screen.tick()
+        val fade = listOf(screen.icon(1, "helmet", 159), screen.icon(1, "chestplate", 95))
+        assertEquals(screen.icons(1, 0.5f), fade)
+
+        val left = screen.left
+        screen.guiRenderer.scaledSize = Vec2f(507, 260)
+        screen.forceSilentApply()
+        assertNotEquals(screen.left, left)
+        assertEquals(screen.icons(1, 0.5f), fade.map { it.copy(x = it.x + screen.left - left, y = screen.top + menu.slots[1].y) })
+
+        repeat(29) { screen.tick() }
+        assertEquals(screen.icons(1).last(), screen.icon(1, "leggings", 0))
+        repeat(60) { screen.tick() }
+        assertEquals(screen.icons(1).last(), screen.icon(1, "helmet", 0))
+    }
+
+    fun `netherite addition stays opaque and changing a list keeps the counter`() {
+        val s = createSession()
+        val (menu, screen) = screen(s)
+        menu.setItem(0, s.item("sentry_armor_trim_smithing_template"))
+        menu.setItem(1, s.item("diamond_chestplate"))
+        repeat(30) { screen.tick() }
+        assertTrue(screen.icons(1).isEmpty())
+        menu.setItem(1, null)
+        menu.setItem(0, s.item("dune_armor_trim_smithing_template"))
+        screen.tick()
+        assertEquals(screen.icons(1).last(), screen.icon(1, "chestplate", 63))
+        menu.setItem(0, s.item("stone"))
+        repeat(30) { screen.tick() }
+        assertTrue(screen.backgroundPlan(0.0f).isEmpty())
         menu.setItem(0, s.item("netherite_upgrade_smithing_template"))
-        for (tick in listOf(0, 29, 30, 59, 120)) assertEquals(plan(tick), emptyList<Draw.Sprite>(), "tick $tick")
+        screen.tick()
+        assertEquals(screen.icons(1), listOf(screen.icon(1, "spear", 127), screen.icon(1, "helmet", 127)))
+        assertEquals(screen.icons(2), listOf(screen.icon(2, "ingot")))
+
+        val (netherite, fresh) = screen(createSession())
+        netherite.setItem(0, netherite.session.item("netherite_upgrade_smithing_template"))
+        repeat(30) { fresh.tick() }
+        assertEquals(fresh.icons(2), listOf(fresh.icon(2, "ingot")))
     }
 
     fun `empty smithing slots show the template descriptions`() {
