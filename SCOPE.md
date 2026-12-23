@@ -130,6 +130,7 @@ Answers to questions asked during the session:
 - Zoom key vs C plus a number (2026-12-21): "stay as it is. it mustn't be hardcoded, though. it should be in keybinds just as all other keys do"
 - Open questions, 2026-12-19 (asked: debug features behind the always-on debug flag; the 145 language files; replacing the upstream test skin; the LAN host screen's Restrictions button, which opens the chat restrictions screen; a self-hosted world crash): "1. always be available. 2. it's from another agent. you can use them. 3. sure ... 5. return to menu"; Restrictions button: "leave it out"
 - Brand (2026-12-19, asked: report "libreblock" or "vanilla" to servers by default, after explaining servers almost never reject unknown brands): "keep it"
+- Default pack colours, 2026-12-23: "if we match the brightness/contrast/hue with the original textures with a script, I think our pack would be better". Asked how strongly, with a small table of colour numbers in the public repo: "Full". Publishing the pack (push and release `pack-1`), after the before and after pictures: "yes".
 
 ## Order of work
 
