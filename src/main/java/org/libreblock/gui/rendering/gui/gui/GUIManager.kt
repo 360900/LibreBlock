@@ -233,6 +233,7 @@ class GUIManager(
         orderLock.release()
 
         val due = ticks.due()
+        if (elementOrder.isEmpty() && dead) repeat(due) { context.queue += { if (elementOrder.isEmpty() && dead) openNoScreen() } } // opening a screen touches the window
         val latch = SimpleLatch(1)
         for ((index, element) in order.withIndex()) {
             if (!element.enabled) {
@@ -671,6 +672,8 @@ class GUIManager(
         narrateTop()
     }
 
+    private val dead get() = (context.session?.player as LocalPlayerEntity?)?.isDeadOrDying == true
+
     /** Opening "no screen" opens the title screen without a world, the death screen while dead, otherwise a preserved chat screen (ui/screens). */
     fun openNoScreen() {
         val session = context.session
@@ -678,7 +681,7 @@ class GUIManager(
             dropPreservedChat()
             return push(TitleScreen)
         }
-        if ((session.player as LocalPlayerEntity?)?.isDeadOrDying == true) {
+        if (dead) {
             RespawnMenu.openDead(guiRenderer, session)
             return
         }

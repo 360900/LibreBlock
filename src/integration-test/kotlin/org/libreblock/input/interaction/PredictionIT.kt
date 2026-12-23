@@ -14,6 +14,9 @@
 package org.libreblock.input.interaction
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.world.chunk.ChunkSize
+import org.libreblock.data.world.chunk.chunk.ChunkData
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.input.interaction.InteractionSpecUtil.create
 import org.libreblock.input.interaction.InteractionSpecUtil.stone
@@ -99,6 +102,30 @@ class PredictionIT {
         assertNull(session.predictions[feet])
         assertEquals(session.world[feet], stone(session))
         assertEquals(player.physics.position, Vec3d(0.5, 64.5, 0.5))
+    }
+
+    fun `a chunk packet leaves the table alone and the acknowledgement compares with its state`() {
+        for (stone in listOf(true, false)) {
+            val player = create()
+            val session = player.session
+            val feet = BlockPosition(0, 64, 0)
+            val recorded = player.physics.position
+            session.world[feet] = stone(session)
+            session.predictions.predict { session.predictions.set(feet, null) }
+            val inside = Vec3d(0.5, 64.5, 0.5)
+            player.physics.snap(inside)
+            val sections = arrayOfNulls<Array<BlockState?>>(session.world.dimension.sections)
+            if (stone) sections[4 - session.world.dimension.minSection] = arrayOfNulls<BlockState>(ChunkSize.BLOCKS_PER_SECTION).also { it[feet.inSectionPosition.index] = stone(session) }
+            session.world.chunks.update(feet.chunkPosition, ChunkData(blocks = sections), false)
+            assertEquals(session.world[feet], if (stone) stone(session) else null)
+            assertEquals(session.predictions[feet]!!.state, stone(session))
+            assertEquals(player.physics.position, inside)
+
+            session.predictions.acknowledge(1)
+            assertEquals(session.world[feet], stone(session))
+            assertNull(session.predictions[feet])
+            assertEquals(player.physics.position, if (stone) inside else recorded)
+        }
     }
 
     fun `rollback into an unloaded column writes nothing but still moves the player`() {

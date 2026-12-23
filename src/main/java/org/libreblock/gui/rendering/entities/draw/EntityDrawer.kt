@@ -115,7 +115,6 @@ class EntityDrawer(
     }
 
     private inline fun <reified F> outlined(owner: (F) -> EntityRenderer<*>, add: (F, Int) -> Unit) {
-        val scoreboard = renderer.session.scoreboard
         val localSpectator = renderer.session.player.gamemode == Gamemodes.SPECTATOR
         val outlinesKeyHeld = renderer.context.input.bindings.isDown(BindingsManager.SPECTATOR_OUTLINES)
         for (layer in EntityLayer.LAYERS) { // in draw order, the map has none
@@ -124,7 +123,7 @@ class EntityDrawer(
                 if (feature !is F) continue
                 val owner = owner(feature)
                 if (owner.pickup) continue
-                val color = EntityOutline.color(owner.entity, scoreboard, localSpectator, outlinesKeyHeld)
+                val color = EntityOutline.color(owner.entity, localSpectator, outlinesKeyHeld)
                 if (color != 0) add(feature, color)
             }
         }

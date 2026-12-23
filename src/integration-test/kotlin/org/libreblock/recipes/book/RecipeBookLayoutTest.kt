@@ -13,8 +13,12 @@
  */
 package org.libreblock.recipes.book
 
+import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.item.items.Item
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
@@ -75,6 +79,26 @@ class RecipeBookLayoutTest {
         assertEquals(RecipeBookLayout.toastPair(5500, 3, 1.0), 0)
     }
 
+    fun `three pairs share 5000 ms and the first shows again while sliding out`() {
+        val toast = RecipeToast(STACKS[0], null)
+        toast.add(STACKS[1], null)
+        toast.add(STACKS[2], null)
+        for ((time, pair) in listOf(0L to 0, 1666L to 0, 1667L to 1, 3334L to 2, 5000L to 0)) {
+            assertEquals(toast.update(time, 1.0), time < 5000L)
+            assertSame(toast.pair(time, 1.0).first, STACKS[pair])
+        }
+    }
+
+    fun `a pair added later moves the end and the pair shown then`() {
+        val toast = RecipeToast(STACKS[0], null)
+        assertTrue(toast.update(2999, 1.0))
+        toast.add(STACKS[1], null)
+        assertTrue(toast.update(3000, 1.0))
+        assertTrue(toast.update(7999, 1.0))
+        assertFalse(toast.update(8000, 1.0))
+        assertSame(toast.pair(8000, 1.0).first, STACKS[1])
+    }
+
     fun `toast append extends the timeout`() {
         val toast = RecipeToast(null, null)
         assertTrue(toast.update(3000, 1.0))
@@ -90,5 +114,9 @@ class RecipeBookLayoutTest {
         assertTrue(toast.update(4999, 1.0))
         assertFalse(toast.update(5000, 1.0))
         assertFalse(RecipeToast(null, null).update(1000, 0.2))
+    }
+
+    private companion object {
+        val STACKS = List(3) { ItemStack(object : Item(minecraft("test_$it")) {}) }
     }
 }

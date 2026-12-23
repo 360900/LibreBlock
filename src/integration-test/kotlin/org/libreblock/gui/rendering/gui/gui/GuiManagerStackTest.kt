@@ -238,14 +238,14 @@ class GuiManagerStackTest {
             session.player.healthCondition = HealthCondition(hp = 0.0f)
             val buffer = PlayOutByteBuffer(session)
             buffer.writeVarInt(session.player.id)
-            val cause = "Steve was slain".encodeToByteArray()
+            val cause = "Tester was slain".encodeToByteArray()
             buffer.writeByte(0x08); buffer.writeShort(cause.size); buffer.writeBareByteArray(cause)
             KillCombatEventS2CP(PlayInByteBuffer(buffer.toArray(), session)).handle(session)
             client.enterPlay(session)
             val gui = client.context.renderer[GUIRenderer]!!.gui
             fun death() = (gui.elementOrder.single() as LayoutedGUIElement<*>).layout as RespawnMenu
 
-            assertEquals(death().cause?.message, "Steve was slain")
+            assertEquals(death().cause?.message, "Tester was slain")
             runOnRenderThread(client.context) { gui.clear(); gui.openNoScreen() }
             assertNull(death().cause)
         } finally {
@@ -264,13 +264,13 @@ class GuiManagerStackTest {
             session.player.healthCondition = HealthCondition(hp = 0.0f)
             client.enterPlay(session)
             val gui = client.context.renderer[GUIRenderer]!!.gui
-            runOnRenderThread(client.context) { gui.clear() }
-            assertNull(gui.elementOrder.singleOrNull())
-
-            runOnRenderThread(client.context) { gui.pause() }
-            runOnRenderThread(client.context) { gui.pop() }
-
-            assertTrue((gui.elementOrder.single() as LayoutedGUIElement<*>).layout is RespawnMenu)
+            runOnRenderThread(client.context) {
+                gui.clear()
+                assertNull(gui.elementOrder.singleOrNull())
+                gui.pause()
+                gui.pop()
+                assertTrue((gui.elementOrder.single() as LayoutedGUIElement<*>).layout is RespawnMenu)
+            }
         } finally {
             client.stop()
         }
@@ -296,7 +296,7 @@ class GuiManagerStackTest {
             runOnRenderThread(client.context) { gui.clear() }
 
             session.player.healthCondition = HealthCondition(hp = 0.0f)
-            runOnRenderThread(client.context) { }
+            while (gui.elementOrder.isEmpty()) Thread.sleep(10) // the next tick opens it
             assertTrue((gui.elementOrder.single() as LayoutedGUIElement<*>).layout is RespawnMenu)
             assertTrue(breaking.destroying)
 

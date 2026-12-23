@@ -35,6 +35,11 @@ class DefaultOverlaysTest {
     }
 
     @Test
+    fun `block, water, fire and totem belong to the world picture`() {
+        assertEquals(setOf(WallOverlay, WaterOverlay, FireOverlay, TotemOverlay), DefaultOverlays.WORLD)
+    }
+
+    @Test
     fun `block, water and fire overlays stay with the hud hidden`() {
         assertEquals(listOf(WallOverlay, WaterOverlay, FireOverlay), DefaultOverlays.OVERLAYS.filter { it !in DefaultOverlays.HUD })
         assertTrue(DefaultOverlays.OVERLAYS.containsAll(DefaultOverlays.HUD))

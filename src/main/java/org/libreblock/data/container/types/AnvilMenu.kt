@@ -291,12 +291,7 @@ class AnvilMenu(session: PlaySession, type: ContainerType, title: ChatComponent?
         else -> false
     }
 
-    /** [components] with [type] set to [value], normalized against the item's defaults. */
-    private fun with(stack: ItemStack, components: ItemComponents, type: ResourceLocation, value: Any?): ItemComponents {
-        val defaults = defaults(stack)
-        if (type in defaults && ItemDefaults.equals(value, defaults[type])) return components.copy(added = components.added - type, removed = components.removed - type)
-        return components.copy(added = components.added + (type to value), removed = components.removed - type)
-    }
+    private fun with(stack: ItemStack, components: ItemComponents, type: ResourceLocation, value: Any?) = ItemRules.with(session, stack.item, components, type, value)
 
     private fun without(stack: ItemStack, components: ItemComponents, type: ResourceLocation): ItemComponents {
         val removed = if (type in defaults(stack)) components.removed + type else components.removed - type

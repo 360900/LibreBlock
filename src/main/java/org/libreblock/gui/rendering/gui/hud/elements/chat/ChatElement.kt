@@ -785,8 +785,9 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
 
     /** Statement 24: the in-bed chat opens while the player sleeps and becomes a normal chat or closes on waking. */
     private fun tickBed() {
-        val sleeping = session?.player?.isSleeping == true
-        if (sleeping && !active && guiRenderer.gui.elementOrder.isEmpty()) {
+        val player = session?.player
+        val sleeping = player?.isSleeping == true
+        if (sleeping && !player.isDeadOrDying && !active && guiRenderer.gui.elementOrder.isEmpty()) {
             bed = true
             open(false)
         } else if (!sleeping && bed && active) {

@@ -1706,13 +1706,14 @@ class MovementSpecIT {
         }
     }
 
-    fun `102 dying pose uses the fixed box and removes the player at death time 20`() {
+    fun `102 death keeps the pose and box and removes the player at death time 20`() {
         val player = world().spawn()
         player.attributes.getOrCreate(MinecraftAttributes.SCALE).base = 2.0
+        val dimensions = player.dimensions
         player.applySetHealth(0.0f, 20, 0.0f)
-        assertEquals(player.pose, Poses.DYING)
-        assertEquals(player.dimensions.x, 0.2f)
-        assertEquals(player.dimensions.y, 0.2f)
+        assertTrue(player.isDeadOrDying)
+        assertEquals(player.pose, Poses.STANDING)
+        assertEquals(player.dimensions, dimensions)
         player.tick(19)
         assertEquals(player.deathTime, 19)
         assertFalse(player.removed)
@@ -1721,14 +1722,17 @@ class MovementSpecIT {
         assertTrue(player.removed)
     }
 
-    fun `102 dying pose is forced while dead without a health packet`() {
+    fun `102 a dead player leaves the dying pose with its next tick`() {
         val player = world().spawn()
         player.attributes.getOrCreate(MinecraftAttributes.SCALE).base = 2.0
+        val dimensions = player.dimensions
         player.healthCondition = player.healthCondition.copy(hp = 0.0f)
-        player.tick()
-        assertEquals(player.pose, Poses.DYING)
+        player.pose = Poses.DYING
         assertEquals(player.dimensions.x, 0.2f)
-        assertEquals(player.dimensions.y, 0.2f)
+        player.tick()
+        assertEquals(player.deathTime, 1)
+        assertEquals(player.pose, Poses.STANDING)
+        assertEquals(player.dimensions, dimensions)
     }
 
     fun `102 spawn preparation clears the dying pose`() {
@@ -1738,7 +1742,7 @@ class MovementSpecIT {
         val width = player.dimensions.x
         val height = player.dimensions.y
         player.applySetHealth(0.0f, 20, 0.0f)
-        assertEquals(player.pose, Poses.DYING)
+        player.pose = Poses.DYING
         assertEquals(player.dimensions.x, 0.2f)
         assertEquals(player.dimensions.y, 0.2f)
         session::util.forceSet(SessionUtil(session))

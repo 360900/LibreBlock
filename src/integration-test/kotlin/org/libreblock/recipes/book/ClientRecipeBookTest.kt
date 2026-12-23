@@ -114,6 +114,15 @@ class ClientRecipeBookTest {
         assertEquals(resolver.first(toast.display.result)!!.item, session.registries.item[2])
     }
 
+    fun `only the notification flag of an entry decides about its toast`() {
+        val book = ClientRecipeBook()
+        book.add(listOf(Pair(entry(1), 0), Pair(entry(2), 2)), false)
+        assertTrue(book.toasts.isEmpty())
+        val flagged = RecipeBookCategories.entries.mapIndexed { index, category -> entry(index, category) } + entry(0)
+        book.add(flagged.map { Pair(it, 1) }, false)
+        assertEquals(book.toasts.map { it.id }, flagged.map { it.id })
+    }
+
     fun `remove packet`() {
         val session = PlayPacketTestUtil.session()
         val book = session.player.recipeBook

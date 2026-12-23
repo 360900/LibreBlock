@@ -311,6 +311,11 @@ class LocalPlayerEntity(
 
     override val lastDeathPosition: GlobalPosition? get() = lastDeathLocation
 
+    override fun die() {
+        data[LIVING_FLAGS_DATA] = 0
+        dead = true
+    }
+
     override fun tickDeath() {
         super.tickDeath()
         if (deathTime == 20) discard()

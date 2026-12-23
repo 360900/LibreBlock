@@ -30,6 +30,9 @@ object DefaultOverlays {
         NauseaOverlay,
     )
 
+    /** The overlays of the world pass, before outlines and the HUD block; the world icon shows them */
+    val WORLD: Set<OverlayFactory<*>> = setOf(WallOverlay, WaterOverlay, FireOverlay, TotemOverlay)
+
     /** The HUD block's camera overlays and the totem, hidden with the HUD (ui/hud statements 2, 3 and 5e); the others are world-space screen effects that stay (statement 5a) */
     val HUD: Set<OverlayFactory<*>> = setOf(
         EquippableOverlay,

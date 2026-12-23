@@ -39,12 +39,14 @@ class Rcon(host: String, port: Int, password: String) : AutoCloseable {
     @Synchronized
     fun command(command: String): String {
         val id = send(COMMAND, command)
-        val end = send(RESPONSE, "") // unknown request type, echoed after all fragments of the command response
+        var end = -1
         val response = StringBuilder()
         while (true) {
             val packet = read()
             if (packet.id == end) return response.toString()
-            if (packet.id == id) response.append(packet.body)
+            if (packet.id != id) continue
+            response.append(packet.body)
+            if (end < 0) end = send(RESPONSE, "") // unknown request type, echoed after all fragments of the command response; sent alone, as the connection can break when two requests arrive together
         }
     }
 

@@ -155,7 +155,7 @@ class ScreenshotTaker(
         thumbnail = file
     }
 
-    /** Reads the bound world target of [size] pixels into the thumbnail decided for this frame, before outlines, post effects and the gui. */
+    /** Reads the bound world target of [size] pixels into the thumbnail decided for this frame: with the hand and the overlays of the world pass, before glow outlines, post effects and the HUD. */
     fun captureThumbnail(size: Vec2i) {
         val file = thumbnail ?: return
         thumbnail = null

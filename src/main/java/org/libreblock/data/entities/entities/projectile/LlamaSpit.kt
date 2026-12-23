@@ -22,12 +22,18 @@ import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class LlamaSpit(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Projectile(session, entityType, data, position, rotation) {
     private fun touchesAir(aabb: AABB): Boolean {
         for (position in aabb.positions()) if (session.world[position].isAir()) return true
         return false
+    }
+
+    override fun createPhysics() = object : EntityPhysics<LlamaSpit>(this@LlamaSpit) {
+        override fun getGravity(vertical: Double) = if (hasGravity) GRAVITY else 0.0
+        override fun getVerticalDrag() = DRAG
     }
 
     /** Llama spit client tick (entity/client-entities 44). */
@@ -42,7 +48,7 @@ class LlamaSpit(session: PlaySession, entityType: EntityType, data: EntityData, 
         val aabb = physics.aabb
         if (inWater || (aabb != null && !touchesAir(aabb))) return discard()
         physics.velocity.put(motion * DRAG)
-        if (hasGravity) physics.velocity.y -= 0.06
+        if (hasGravity) physics.velocity.y -= GRAVITY
         physics.forceTeleport(next)
     }
 
@@ -59,6 +65,7 @@ class LlamaSpit(session: PlaySession, entityType: EntityType, data: EntityData, 
     companion object : EntityFactory<LlamaSpit> {
         override val identifier = minecraft("llama_spit")
         private val SPIT = minecraft("spit")
+        private const val GRAVITY = 0.06
         private val DRAG = 0.99f.toDouble()
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): LlamaSpit {

@@ -115,6 +115,7 @@ import org.libreblock.gui.rendering.models.block.state.render.property.FullBlock
 import org.libreblock.gui.rendering.models.item.ItemDefinition
 import org.libreblock.gui.rendering.models.item.ItemModelNode
 import org.libreblock.gui.rendering.particle.types.ItemPickupParticle
+import org.libreblock.gui.rendering.post.EntityOutline
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTexture
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.protocol.network.session.play.tick.TickTimerTestUtil.withResidual
@@ -283,6 +284,33 @@ class EntityTeamNamesTest {
         pig.entity.data[Entity.CUSTOM_NAME_DATA] = null
         pig.main("APig", BLUE)
         assertSame(pig.entity.team, red)
+    }
+
+    fun `a glowing tamed animal takes the colour of its resolved team`() = with(Scene()) {
+        val wolf = world("wolf", team = null)
+        val player = kai()
+        wolf.owner(player)
+        assertEquals(EntityOutline.color(wolf.entity), 0)
+        wolf.entity.data[Entity.FLAGS_DATA] = 0x40
+        assertEquals(EntityOutline.color(wolf.entity), 0xFFFF5555.toInt())
+        val plain = Team("W", TeamFormatting(TextComponent("White")))
+        board.teams["W"] = plain
+        board.join(plain, wolf.entity.uuid.toString())
+        assertEquals(EntityOutline.color(wolf.entity), 0xFFFFFFFF.toInt())
+        board.leave(plain, wolf.entity.uuid.toString())
+        session.world.entities.remove(player)
+        assertEquals(EntityOutline.color(wolf.entity), 0xFFFFFFFF.toInt())
+    }
+
+    fun `an invisible tamed animal is seen by the team of its owner`() = with(Scene()) {
+        val wolf = world("wolf", team = null)
+        wolf.entity.setInvisible(true)
+        board.join(red, session.player.additional.name)
+        assertFalse(wolf.entity.isVisibleTo(session.player))
+        wolf.owner(kai())
+        assertTrue(wolf.entity.isVisibleTo(session.player))
+        board.join(blue, wolf.entity.uuid.toString())
+        assertFalse(wolf.entity.isVisibleTo(session.player))
     }
 
     fun `ultimate player then direct membership then owner unloaded`() = with(Scene()) {

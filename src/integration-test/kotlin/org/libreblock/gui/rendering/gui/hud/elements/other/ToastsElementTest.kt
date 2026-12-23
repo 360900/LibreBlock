@@ -130,6 +130,59 @@ class ToastsElementTest {
         assertEquals(toasts.shown, 0)
     }
 
+    fun `a pair added while sliding out turns the recipe toast around and keeps its append time`() {
+        val renderer = GuiRenderTestUtil.create()
+        renderer.context.environment = RenderEnvironment.from(createSession())
+        val toasts = ToastsElement(renderer)
+        val shown = START + ToastSpec.SLIDE_MS
+        toasts.recipe(null, null)
+        for (time in listOf(START, shown, shown + 5000)) toasts.update(time)
+        toasts.recipe(null, null)
+        assertEquals(toasts.waiting, 0)
+        toasts.update(shown + 5300)
+        val back = shown + 5300 + 450
+        toasts.update(back)
+        toasts.update(back + 10299)
+        toasts.update(back + 10299 + 2 * ToastSpec.SLIDE_MS)
+        assertEquals(toasts.shown, 1)
+
+        val other = ToastsElement(renderer)
+        other.recipe(null, null)
+        for (time in listOf(START, shown, shown + 5000)) other.update(time)
+        other.recipe(null, null)
+        for (time in listOf(shown + 5300, back, back + 10300)) other.update(time)
+        assertEquals(other.shown, 1)
+        other.update(back + 10300 + ToastSpec.SLIDE_MS + 1)
+        assertEquals(other.shown, 0)
+    }
+
+    fun `a recipe toast runs on and plays its sounds with the hud hidden`() {
+        val session = createSession()
+        val sounds = mutableListOf<ResourceLocation>()
+        session.world.audio = object : AbstractAudioPlayer {
+            override fun play(sound: ResourceLocation, position: Vec3d?, volume: Float, pitch: Float, category: SoundCategories, seed: Long?) {
+                sounds += sound
+            }
+
+            override fun stopAll() = Unit
+            override fun stop(sound: ResourceLocation) = Unit
+        }
+        val renderer = GuiRenderTestUtil.create(session)
+        renderer.context.environment = RenderEnvironment.from(session)
+        val toasts = ToastsElement(renderer)
+        toasts.recipe(null, null)
+        toasts.update(START)
+        renderer.hudHidden = true
+        val consumer = RecordingGuiConsumer()
+        toasts.forceRender(Vec2f.EMPTY, consumer, null)
+        assertEquals(consumer.quads, emptyList<RecordingGuiConsumer.Quad>())
+        toasts.update(START + ToastSpec.SLIDE_MS)
+        toasts.update(START + ToastSpec.SLIDE_MS + 5000)
+        assertEquals(sounds, listOf(minecraft("ui.toast.in"), minecraft("ui.toast.out")))
+        toasts.update(START + 2 * ToastSpec.SLIDE_MS + 5001)
+        assertEquals(toasts.shown, 0)
+    }
+
     fun `advancement toast and screen item icons draw no count and no cooldown overlay`() {
         val session = createSession()
         val renderer = GuiRenderTestUtil.create(session)

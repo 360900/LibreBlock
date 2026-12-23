@@ -16,7 +16,6 @@ package org.libreblock.gui.rendering.post
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.display.DisplayEntity
 import org.libreblock.data.entities.entities.player.PlayerEntity
-import org.libreblock.data.scoreboard.ScoreboardManager
 import org.libreblock.data.scoreboard.team.Team
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
 
@@ -32,10 +31,10 @@ object EntityOutline {
         return 0xFF000000.toInt() or (rgb and 0xFFFFFF)
     }
 
-    fun color(entity: Entity, scoreboard: ScoreboardManager, localSpectator: Boolean = false, outlinesKeyHeld: Boolean = false): Int {
+    /** The colour comes from the resolved team, so a tamed animal without one takes its owner's. */
+    fun color(entity: Entity, localSpectator: Boolean = false, outlinesKeyHeld: Boolean = false): Int {
         val glowing = EntityRenderLogic.appearsGlowing(entity.hasGlowingEffect, entity is PlayerEntity, localSpectator, outlinesKeyHeld)
         if (!glowing) return 0
-        val team = if (entity is PlayerEntity) entity.team else entity.uuid?.let { scoreboard.getTeam(it.toString()) }
-        return color(true, team, (entity as? DisplayEntity)?.glowColorOverride ?: -1)
+        return color(true, entity.team, (entity as? DisplayEntity)?.glowColorOverride ?: -1)
     }
 }

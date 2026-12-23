@@ -544,9 +544,9 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
         return true
     }
 
-    /** Local death state of entity event 3 (entity/combat-visuals 30). */
+    /** Local death state of entity event 3; the local player keeps its pose and bed. */
     protected open fun die() {
-        if (this !is PlayerEntity && bedPosition != null) stopSleeping() else data[BED_POSITION_DATA] = null
+        if (bedPosition != null) stopSleeping()
         data[LIVING_FLAGS_DATA] = 0
         dead = true
         data[POSE_DATA] = Poses.DYING

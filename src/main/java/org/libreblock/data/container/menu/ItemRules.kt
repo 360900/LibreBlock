@@ -16,12 +16,14 @@ package org.libreblock.data.container.menu
 
 import org.libreblock.data.container.ItemStackUtil
 import org.libreblock.data.container.creative.CreativeTabOutput
+import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemDefaults
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.data.registries.item.behavior.PerItemPredictions
+import org.libreblock.data.registries.item.items.Item
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
@@ -45,6 +47,7 @@ object ItemRules {
     val MAX_DAMAGE = minecraft("max_damage")
     val DAMAGE = minecraft("damage")
     val UNBREAKABLE = minecraft("unbreakable")
+    val REPAIR_COST = minecraft("repair_cost")
     val BREWING_POTION_INPUTS = minecraft("brewing_potion_inputs")
     val BUCKET = minecraft("bucket")
     val PAPER = minecraft("paper")
@@ -52,6 +55,8 @@ object ItemRules {
     val FILLED_MAP = minecraft("filled_map")
     val GLASS_PANE = minecraft("glass_pane")
     val LAPIS = minecraft("lapis_lazuli")
+    val BOOK = minecraft("book")
+    val ENCHANTED_BOOK = minecraft("enchanted_book")
 
     /** Same item and same components; the count is ignored. */
     fun same(a: ItemStack?, b: ItemStack?): Boolean {
@@ -77,6 +82,13 @@ object ItemRules {
         if (type in stack.components.removed) return false
         if (type.toString() in session.registries.misc.getComponents(stack.item)) return true
         return type in ItemDefaults.of(stack.item, session.registries)
+    }
+
+    /** [components] of [item] with [type] set to [value], normalized against the item's defaults. */
+    fun with(session: PlaySession, item: Item, components: ItemComponents, type: ResourceLocation, value: Any?): ItemComponents {
+        val defaults = ItemDefaults.of(item, session.registries)
+        if (type in defaults && ItemDefaults.equals(value, defaults[type])) return components.copy(added = components.added - type, removed = components.removed - type)
+        return components.copy(added = components.added + (type to value), removed = components.removed - type)
     }
 
     /** The equipment slot name of the equippable component (feet, legs, chest, head, offhand, body, saddle, mainhand), or null. */

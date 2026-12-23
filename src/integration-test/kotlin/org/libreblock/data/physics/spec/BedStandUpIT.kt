@@ -27,6 +27,7 @@ import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.physics.spec.MovementSpecUtil.set
 import org.libreblock.data.physics.spec.MovementSpecUtil.spawn
+import org.libreblock.data.physics.spec.MovementSpecUtil.tick
 import org.libreblock.data.physics.spec.MovementSpecUtil.world
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.survival.BlockSurvival.with
@@ -206,6 +207,50 @@ class BedStandUpIT {
         player.stopSleeping()
         assertEquals(player.physics.position, Vec3d(3.0, 70.0, 3.0))
         assertNull(player.bedPosition)
+    }
+
+    fun `health 0 wakes nobody`() {
+        val session = world(state("stone"))
+        session.bed()
+        val player = session.sleeper()
+        val alive = world(state("stone")).also { it.bed() }.sleeper()
+        fun asleep() {
+            assertEquals(player.pose, Poses.SLEEPING)
+            assertEquals(player.bedPosition, bed)
+            assertEquals(player.physics.position, alive.physics.position)
+            assertEquals(session.world[bed], state("red_bed", "part" to "head", "facing" to "north", "occupied" to "true"))
+        }
+        player.applySetHealth(0.0f, 20, 5.0f)
+        asleep()
+        player.data[session.registries.getEntityDataIndex(Entity.POSE_DATA)!!] = Poses.DYING
+        fun tick(count: Int) = listOf(player, alive).forEach { it.tick(count) }
+        tick(1)
+        asleep()
+        assertEquals(player.deathTime, 1)
+        tick(18)
+        assertFalse(player.removed)
+        tick(1)
+        asleep()
+        assertTrue(player.removed)
+
+        val next = player.respawn(modifiers = false, entityData = false)
+        assertNull(next.bedPosition)
+        assertEquals(next.pose, Poses.STANDING)
+        assertFalse(next.isDeadOrDying)
+    }
+
+    fun `damage wakes the player before it dies`() {
+        val session = world(state("stone"))
+        session.bed()
+        session.world.neighborShapeUpdater = ShapeUpdates.UPDATER
+        val player = session.sleeper()
+        session.world.entities.add(5, null, player)
+        PlayPacketTestUtil.read(session, "05 00", ::EntityAnimationS2CP).handle(session)
+        player.applySetHealth(0.0f, 20, 5.0f)
+        player.assertStands(1.5, 64.0, 0.5, 90.0f)
+        assertEquals(session.world[bed], state("red_bed", "part" to "head", "facing" to "north", "occupied" to "false"))
+        player.tick(1)
+        assertEquals(player.pose, Poses.STANDING)
     }
 
     private fun PlaySession.villager(): LivingEntity {

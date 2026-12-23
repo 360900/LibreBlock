@@ -22,7 +22,9 @@ import org.libreblock.data.container.menu.SlotSection
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.container.types.CraftingMenu
+import org.libreblock.data.container.types.GrindstoneMenu
 import org.libreblock.data.container.types.LoomMenu
+import org.libreblock.data.container.types.SmithingMenu
 import org.libreblock.data.container.types.StonecutterMenu
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -256,6 +258,263 @@ class ResultTakeTest {
             assertEquals(other.filled(0..1), listOf(0 to "stone 2"), "$mode $button")
             assertEquals(other.selected, 0)
         }
+    }
+
+    private fun PlaySession.twins() = StonecutterMenu(this, ContainerTestUtil.menuType("stonecutter"), null, 5).also {
+        val id = { name: String -> registries.item.getId(registries.item[minecraft(name)]!!) }
+        val recipe = RecipesS2CP.StonecutterRecipe(Codecs.IdSet(null, intArrayOf(id("stone"))), ItemSlotDisplay(id("stone_slab")))
+        player.items.recipes.stonecutter = listOf(recipe, recipe)
+        it.setItem(0, item("stone", 3))
+        assertTrue(ContainerClicks.button(it, 0))
+        it.setItem(1, item("stone_slab", 2))
+    }
+
+    fun `a stonecutter recipe with the same result empties the slot until the server sends one`() {
+        val s = createSession()
+        val menu = s.twins()
+        assertTrue(ContainerClicks.button(menu, 1))
+        assertEquals(menu.selected, 1)
+        assertEquals(menu.filled(0..37), listOf(0 to "stone 3"))
+        assertEquals(menu.recipes().size, 2)
+        assertFalse(ContainerClicks.button(menu, 1))
+        assertEquals(menu.selected, 1)
+        assertNull(menu[1])
+
+        menu.click(1, 0, Container.PICKUP)
+        assertNull(menu.floating)
+        assertEquals(menu.filled(0..37), listOf(0 to "stone 3"))
+        menu.floating = s.item("stone_slab", 2)
+        menu.setItem(0, s.item("stone", 2))
+        assertEquals(menu.selected, 1)
+        assertNull(menu[1])
+
+        menu.setItem(1, s.item("stone_slab", 1))
+        assertEquals(menu[1].text, "stone_slab 1")
+        assertFalse(ContainerClicks.button(menu, 1))
+        assertEquals(menu[1].text, "stone_slab 1")
+    }
+
+    private fun PlaySession.smithing(templates: Int = 5, base: Int = 1, additions: Int = 5, result: ItemStack = item("netherite_sword")) = SmithingMenu(this, ContainerTestUtil.menuType("smithing"), null, 6).apply {
+        setItem(0, item("netherite_upgrade_smithing_template", templates))
+        setItem(1, item("diamond_sword", base))
+        setItem(2, item("netherite_ingot", additions))
+        setItem(3, result)
+    }
+
+    private val smithed = listOf(0 to "netherite_upgrade_smithing_template 4", 2 to "netherite_ingot 4")
+    private val smithable = listOf(0 to "netherite_upgrade_smithing_template 5", 1 to "diamond_sword 1", 2 to "netherite_ingot 5", 3 to "netherite_sword 1")
+
+    fun `every smithing take uses one of each input`() {
+        val s = createSession()
+        for (button in 0..1) {
+            val menu = s.smithing()
+            menu.click(3, button, Container.PICKUP)
+            assertEquals(menu.floating.text, "netherite_sword 1")
+            assertEquals(menu.filled(0..3), smithed)
+        }
+        for (button in 0..1) {
+            val session = createSession()
+            val menu = session.smithing(base = 3)
+            ContainerClicks.click(menu, 3, button, Container.THROW)
+            assertNotNull(session.player.swing.active)
+            assertEquals(menu.filled(0..39), listOf(smithed[0], 1 to "diamond_sword 2", smithed[1]))
+        }
+        for (button in listOf(0, Container.OFFHAND_BUTTON)) {
+            val session = createSession()
+            val menu = session.smithing()
+            menu.click(3, button, Container.SWAP)
+            assertEquals(session.player.items.inventory.getInventoryItem(button).text, "netherite_sword 1")
+            assertEquals(menu.filled(0..3), smithed)
+        }
+        val shift = createSession().smithing(base = 3)
+        shift.click(3, 0, Container.QUICK_MOVE)
+        assertEquals(shift.filled(0..39), listOf(smithed[0], 1 to "diamond_sword 2", smithed[1], 39 to "netherite_sword 1"))
+    }
+
+    fun `a carried bundle takes the smithing result with the inputs`() {
+        val s = createSession()
+        val sounds = s.sounds()
+        val menu = s.smithing()
+        menu.floating = s.bundle()
+        menu.click(3, 0, Container.PICKUP)
+        assertEquals(s.contents(menu.floating), listOf("netherite_sword 1"))
+        assertEquals(menu.filled(0..3), smithed)
+        assertEquals(sounds.played, listOf(BundleClicks.INSERT))
+    }
+
+    fun `a refused smithing take uses nothing`() {
+        val s = createSession()
+        val swap = s.smithing()
+        s.player.items.inventory.setInventoryItem(0, s.item("stone"))
+        swap.click(3, 0, Container.SWAP)
+        assertEquals(swap.filled(0..3), smithable)
+
+        val carried = createSession().smithing()
+        carried.floating = s.item("stone")
+        carried.click(3, 0, Container.PICKUP)
+        assertEquals(carried.filled(0..3), smithable)
+        carried.floating = carried[3]
+        carried.click(20, 0, Container.PICKUP_ALL)
+        assertEquals(carried.filled(0..3), smithable)
+
+        val full = createSession().smithing()
+        for (slot in 4..39) full.setItem(slot, s.item("stone", 64))
+        full.click(3, 0, Container.QUICK_MOVE)
+        assertEquals(full.filled(0..3), smithable)
+    }
+
+    fun `a changed smithing input empties the result until its own slot packet`() {
+        val s = createSession()
+        val menu = s.smithing()
+        menu.setItem(2, s.item("netherite_ingot", 3))
+        assertNull(menu[3])
+        menu.setItem(3, s.item("netherite_sword"))
+        assertEquals(menu[3].text, "netherite_sword 1")
+        menu.click(0, 0, Container.PICKUP)
+        assertEquals(menu.filled(0..3), listOf(1 to "diamond_sword 1", 2 to "netherite_ingot 3"))
+    }
+
+    fun `a partly fitting smithing result loses the rest without a drop`() {
+        val s = createSession()
+        val menu = s.smithing(result = s.item("stone", 5))
+        for (slot in 4..39) menu.setItem(slot, s.item("dirt", 64))
+        menu.setItem(20, s.item("stone", 62))
+        menu.click(3, 0, Container.QUICK_MOVE)
+        assertEquals(menu[20].text, "stone 64")
+        assertEquals(menu.filled(0..3), smithed)
+        assertNull(s.player.swing.active)
+    }
+
+    private fun PlaySession.enchanted(name: String) = item(name, 1, ItemComponents(added = mapOf((if (name == "enchanted_book") ItemRules.STORED_ENCHANTMENTS else ItemRules.ENCHANTMENTS) to mapOf(0 to 1))))
+    private fun PlaySession.damaged(damage: Int) = item("iron_sword", 1, ItemComponents(added = mapOf(ItemRules.DAMAGE to damage)))
+    private fun PlaySession.grindstone(first: ItemStack? = damaged(200), second: ItemStack? = damaged(240)) = GrindstoneMenu(this, ContainerTestUtil.menuType("grindstone"), null, 7).apply {
+        setItem(0, first)
+        setItem(1, second)
+    }
+
+    fun `the grindstone computes its result when an input changes`() {
+        val s = createSession()
+        val menu = s.grindstone(second = null)
+        assertNull(menu[2])
+        menu.setItem(1, s.damaged(240))
+        assertEquals(menu[2].text, "iron_sword 1")
+        assertEquals(menu[2]!!.components.damage, 178)
+        menu.click(0, 0, Container.PICKUP)
+        assertNull(menu[2])
+        assertEquals(s.grindstone(s.enchanted("stone"), s.enchanted("stone"))[2].text, "stone 2")
+        assertEquals(s.grindstone(s.enchanted("enchanted_book"), null)[2].text, "book 1")
+    }
+
+    fun `every grindstone take empties both inputs`() {
+        val s = createSession()
+        val click = s.grindstone()
+        click.click(2, 0, Container.PICKUP)
+        assertEquals(click.floating.text, "iron_sword 1")
+        assertEquals(click.filled(0..2), emptyList<Pair<Int, String?>>())
+        for (button in 0..1) {
+            val session = createSession()
+            val menu = session.grindstone()
+            ContainerClicks.click(menu, 2, button, Container.THROW)
+            assertNotNull(session.player.swing.active)
+            assertEquals(menu.filled(0..38), emptyList<Pair<Int, String?>>())
+        }
+        val shift = createSession().grindstone()
+        shift.click(2, 0, Container.QUICK_MOVE)
+        assertEquals(shift.filled(0..38), listOf(38 to "iron_sword 1"))
+    }
+
+    fun `a hotbar key takes the grindstone result into an empty slot only`() {
+        val s = createSession()
+        val menu = s.grindstone()
+        menu.click(2, 0, Container.SWAP)
+        assertEquals(s.player.items.inventory.getInventoryItem(0).text, "iron_sword 1")
+        assertEquals(menu.filled(0..2), emptyList<Pair<Int, String?>>())
+
+        val filled = s.grindstone()
+        filled.click(2, 0, Container.SWAP)
+        assertEquals(filled.filled(0..2), listOf(0 to "iron_sword 1", 1 to "iron_sword 1", 2 to "iron_sword 1"))
+    }
+
+    fun `a collect takes the grindstone result when all of it fits`() {
+        val s = createSession()
+        val menu = s.grindstone(s.enchanted("enchanted_book"), null)
+        menu.floating = s.item("book")
+        menu.click(20, 0, Container.PICKUP_ALL)
+        assertEquals(menu.floating.text, "book 2")
+        assertEquals(menu.filled(0..2), emptyList<Pair<Int, String?>>())
+
+        val full = s.grindstone(s.enchanted("stone"), s.enchanted("stone"))
+        full.floating = s.item("stone", 63)
+        full.click(20, 0, Container.PICKUP_ALL)
+        assertEquals(full.floating.text, "stone 63")
+        assertEquals(full[2].text, "stone 2")
+    }
+
+    fun `a partly fitting grindstone result loses the rest without a drop`() {
+        val s = createSession()
+        val menu = s.grindstone(s.enchanted("stone"), s.enchanted("stone"))
+        for (slot in 3..38) menu.setItem(slot, s.item("dirt", 64))
+        menu.click(2, 0, Container.QUICK_MOVE)
+        assertEquals(menu.filled(0..2), listOf(0 to "stone 1", 1 to "stone 1", 2 to "stone 2"))
+        menu.setItem(20, s.item("stone", 63))
+        menu.click(2, 0, Container.QUICK_MOVE)
+        assertEquals(menu[20].text, "stone 64")
+        assertEquals(menu.filled(0..2), emptyList<Pair<Int, String?>>())
+        assertNull(s.player.swing.active)
+    }
+
+    fun `a carried bundle takes the whole grindstone result or nothing`() {
+        val s = createSession()
+        val sounds = s.sounds()
+        val full = s.grindstone()
+        full.floating = s.bundle(s.item("stone"))
+        full.click(2, 0, Container.PICKUP)
+        assertEquals(s.contents(full.floating), listOf("stone 1"))
+        assertEquals(full.filled(0..2).size, 3)
+        assertEquals(sounds.played, listOf(BundleClicks.INSERT_FAIL))
+
+        sounds.played.clear()
+        val empty = s.grindstone()
+        empty.floating = s.bundle()
+        empty.click(2, 0, Container.PICKUP)
+        assertEquals(s.contents(empty.floating), listOf("iron_sword 1"))
+        assertEquals(empty.filled(0..2), emptyList<Pair<Int, String?>>())
+        assertEquals(sounds.played, listOf(BundleClicks.INSERT))
+    }
+
+    fun `a bundle on an empty result slot puts its stack back to the front`() {
+        val s = createSession()
+        val sounds = s.sounds()
+        val menu = s.grindstone(null, null)
+        val bundle = s.bundle(s.item("stone", 1), s.item("dirt", 2), s.item("cobblestone", 3))
+        fun click(selection: Int, carried: ItemStack, button: Int = 1): List<String?> {
+            menu.floating = carried
+            menu.carriedBundleSelection = selection
+            menu.click(2, button, Container.PICKUP)
+            assertNull(menu[2])
+            assertEquals(sounds.played, emptyList<ResourceLocation>())
+            return s.contents(menu.floating)
+        }
+        assertEquals(click(-1, bundle), listOf("stone 1", "dirt 2", "cobblestone 3"))
+        assertEquals(click(2, bundle), listOf("cobblestone 3", "stone 1", "dirt 2"))
+        assertEquals(menu.carriedBundleSelection, -1)
+        assertEquals(click(-1, bundle, 0), listOf("stone 1", "dirt 2", "cobblestone 3"))
+        assertEquals(click(-1, s.bundle()), emptyList<String>())
+        assertEquals(click(-1, s.bundle(s.item("shulker_box"), s.item("dirt", 2))), listOf("dirt 2"))
+        assertEquals(click(-1, s.bundle(s.item("stone", 40), s.item("dirt", 40))), listOf("stone 24", "dirt 40"))
+        assertEquals(click(-1, s.bundle(s.item("stone", 40), s.item("dirt", 64))), listOf("dirt 64"))
+    }
+
+    fun `picking a bundle up clears its selection`() {
+        val s = createSession()
+        val menu = s.grindstone(null, null)
+        menu.setItem(5, s.bundle(s.item("stone", 1), s.item("dirt", 2)).apply { bundleSelectedIndex = 1 })
+        menu.bundleSelection[5] = 1
+        menu.click(5, 0, Container.PICKUP)
+        assertEquals(menu.floating!!.bundleSelectedIndex, -1)
+        assertEquals(menu.bundleSelection, emptyMap<Int, Int>())
+        menu.click(2, 1, Container.PICKUP)
+        assertEquals(s.contents(menu.floating), listOf("stone 1", "dirt 2"))
     }
 
     private fun PlaySession.loom(dyes: Int = 2) = LoomMenu(this, ContainerTestUtil.menuType("loom"), null, 4).apply {

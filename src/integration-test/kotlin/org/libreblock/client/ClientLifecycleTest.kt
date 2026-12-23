@@ -65,6 +65,9 @@ import org.libreblock.gui.rendering.events.WindowCloseEvent
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.font.renderer.component.DummyComponentConsumer
 import org.libreblock.gui.rendering.frame.LostFocusPause
+import org.libreblock.gui.rendering.framebuffer.world.WorldFramebuffer
+import org.libreblock.gui.rendering.framebuffer.world.overlay.Overlay
+import org.libreblock.gui.rendering.framebuffer.world.overlay.OverlayManager
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.items.RawItemElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
@@ -119,6 +122,9 @@ import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.recipes.book.RecipeBookTypes
 import org.libreblock.singleplayer.SingleplayerManager
 import org.libreblock.singleplayer.SingleplayerSessions
+import org.libreblock.singleplayer.SingleplayerState
+import org.libreblock.singleplayer.WorldStore
+import org.libreblock.singleplayer.server.ServerConfig
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
@@ -355,6 +361,20 @@ class ClientLifecycleTest {
         }
     }
 
+    /** The death screen opens on the tick after the death. */
+    private fun awaitDeathScreen(context: RenderContext): RespawnMenu {
+        val start = TimeSource.Monotonic.markNow()
+        while (true) {
+            var menu: RespawnMenu? = null
+            context.rendering.runOnRenderThread {
+                menu = (context.renderer[GUIRenderer]!!.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout as? RespawnMenu
+            }
+            menu?.let { return it }
+            check(start.elapsedNow() < 10.seconds) { "No death screen" }
+            Thread.sleep(10)
+        }
+    }
+
     fun `death opens the respawn screen in a session attached after the title`() {
         LibreBlockSIT.setup()
         LibreBlockPropertiesLoader.load()
@@ -374,14 +394,10 @@ class ClientLifecycleTest {
             HealthS2CP(PlayInByteBuffer(out.toArray(), session)).handle(session)
             assertEquals(session.state, PlaySessionStates.DEAD)
 
-            var menu: RespawnMenu? = null
-            context.rendering.runOnRenderThread {
-                menu = (gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout as? RespawnMenu
-            }
-            assertNotNull(menu)
+            val menu = awaitDeathScreen(context)
 
-            context.rendering.runOnRenderThread { menu!!.respawn() }
-            assertTrue(menu!!.respawnButton.disabled)
+            context.rendering.runOnRenderThread { menu.respawn() }
+            assertTrue(menu.respawnButton.disabled)
             val network = session.connection as TestNetwork
             val sent = generateSequence { network.take() }.filterIsInstance<ClientActionC2SP>().map { it.action }.toList()
             assertEquals(sent, listOf(ClientActionC2SP.ClientActions.PERFORM_RESPAWN))
@@ -685,13 +701,9 @@ class ClientLifecycleTest {
             out.writeFloat(5.0f)
             HealthS2CP(PlayInByteBuffer(out.toArray(), session)).handle(session)
 
-            var menu: RespawnMenu? = null
-            context.rendering.runOnRenderThread {
-                menu = (gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout as? RespawnMenu
-            }
-            assertNotNull(menu)
+            val menu = awaitDeathScreen(context)
             var rendered: String? = null
-            context.rendering.runOnRenderThread { rendered = menu!!.scoreText().message }
+            context.rendering.runOnRenderThread { rendered = menu.scoreText().message }
             assertEquals(rendered, "Score: 1234")
         } finally {
             client.stop()
@@ -834,6 +846,10 @@ class ClientLifecycleTest {
             client.enterPlay(createPlaySession())
             val events = mutableListOf<String>()
             val manager = context.framebuffer
+            fun overlay(name: String) = object : Overlay {
+                override val render get() = true
+                override fun draw() { events += name }
+            }
             fun Framebuffer.recording(name: String) = object : Framebuffer by this {
                 override fun bindTexture() {
                     events += name
@@ -853,9 +869,14 @@ class ClientLifecycleTest {
                     })
                     manager.world.framebuffer = world.recording("world")
                     manager.gui.framebuffer = gui.recording("gui")
+                    val overlays = WorldFramebuffer::class.java.getDeclaredField("overlay").apply { isAccessible = true }.get(manager.world)
+                    @Suppress("UNCHECKED_CAST")
+                    fun add(field: String, overlay: Overlay) = (OverlayManager::class.java.getDeclaredField(field).apply { isAccessible = true }.get(overlays) as MutableCollection<Overlay>).add(overlay)
+                    overlay("hud overlay").let { add("overlays", it) }
+                    overlay("world overlay").let { add("overlays", it); add("world", it) }
                     ScreenshotTaker::class.java.getDeclaredField("thumbnail").apply { isAccessible = true }.set(context.screenshotTaker, dir.resolve("icon.png").toFile())
                     manager.draw()
-                    assertEquals(events, listOf("read", "world", "gui"))
+                    assertEquals(events, listOf("world overlay", "read", "hud overlay", "world", "gui"))
                 } finally {
                     context.screenshotTaker.cancel()
                     manager.world.framebuffer = world
@@ -864,6 +885,39 @@ class ClientLifecycleTest {
                 }
             }
         } finally {
+            client.stop()
+            dir.toFile().deleteRecursively()
+        }
+    }
+
+    fun `a world icon deleted after it was found is not taken again in the session`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        val dir = Files.createTempDirectory("libreblock-thumbnail")
+        val session = createPlaySession()
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            client.enterPlay(session)
+            val manager = SingleplayerManager(WorldStore(dir))
+            SingleplayerManager::class.java.getDeclaredField("directory").apply { isAccessible = true }.set(manager, dir)
+            SingleplayerManager::class.java.getDeclaredMethod("setState", SingleplayerState::class.java).apply { isAccessible = true }.invoke(manager, SingleplayerState.RUNNING)
+            SingleplayerSessions.attach(session, manager)
+            val icon = Files.createDirectories(dir.resolve(ServerConfig.WORLD)).resolve(ScreenshotTaker.ICON_FILE)
+            Files.write(icon, byteArrayOf(1))
+            val done = ScreenshotTaker::class.java.getDeclaredField("thumbnailDone").apply { isAccessible = true }
+            context.rendering.runOnRenderThread {
+                val now = System.currentTimeMillis() + 60_000L
+                context.screenshotTaker.tickThumbnail(now)
+                assertTrue(done.getBoolean(context.screenshotTaker))
+                Files.delete(icon)
+                session.world.name = minecraft("the_nether")
+                context.screenshotTaker.tickThumbnail(now + 60_000L)
+                assertTrue(done.getBoolean(context.screenshotTaker))
+            }
+        } finally {
+            SingleplayerSessions.detach(session)
             client.stop()
             dir.toFile().deleteRecursively()
         }

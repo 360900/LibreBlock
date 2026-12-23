@@ -197,15 +197,15 @@ abstract class Container(
         return stack
     }
 
-    /** One quick-move step from result [index] that takes the result as crafted; a partial move keeps the remainder until the server's update and swings the main hand. */
-    protected fun moveResult(index: Int, start: Int, end: Int): ItemStack? {
+    /** One quick-move step from result [index] that takes the result as crafted; with [keep] a partial move keeps the remainder until the server's update and swings the main hand, else the remainder vanishes. */
+    protected fun moveResult(index: Int, start: Int, end: Int, keep: Boolean = true): ItemStack? {
         val slot = slots[index]
         val stack = slot.stack ?: return null
         val left = moveTo(stack, start, end, true)
         if (left?.count == stack.count) return null
         slot.stack = null
         slot.onTake(stack)
-        if (left != null) {
+        if (left != null && keep) {
             slot.stack = left
             drop(left)
         }

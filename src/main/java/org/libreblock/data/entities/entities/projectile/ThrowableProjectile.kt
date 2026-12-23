@@ -28,6 +28,7 @@ abstract class ThrowableProjectile(session: PlaySession, entityType: EntityType,
 
     override fun createPhysics() = object : EntityPhysics<ThrowableProjectile>(this@ThrowableProjectile) {
         override fun getGravity(vertical: Double) = if (hasGravity) gravity else 0.0
+        override fun getVerticalDrag() = AIR_DRAG
     }
 
     /** Throwable client tick (entity/client-entities 40). */

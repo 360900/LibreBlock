@@ -122,4 +122,12 @@ class EntityRenderLogicTest {
         assertEquals(0.0f, EntityRenderLogic.ridingBodyRotation(0.0f, 10.0f), 1.0E-4f)
         assertEquals(100.0f - 85.0f + 85.0f * 0.2f, EntityRenderLogic.ridingBodyRotation(0.0f, 100.0f), 1.0E-4f)
     }
+
+    @Test
+    fun `a dead sleeper keeps the bed offset and gets the death roll instead of the bed rotation`() {
+        val placement = EntityRenderLogic.Placement(bodyRotation = 30.0f, deathTime = 10.0f, sleeping = true, bedStep = Vec3f(0.0f, 0.0f, -1.0f), bedAngle = 270.0f, sleepingEyeHeight = 1.62f)
+        assertMatrix(MMat4f().apply { rotateZAssign(EntityRenderLogic.rad(EntityRenderLogic.deathFall(10.0f))) }, MMat4f().also { EntityRenderLogic.rotations(it, placement) })
+        val none: (MMat4f) -> Unit = {}
+        assertMatrix(EntityRenderLogic.placement(placement.copy(deathTime = 0.0f), none), EntityRenderLogic.placement(placement, none))
+    }
 }

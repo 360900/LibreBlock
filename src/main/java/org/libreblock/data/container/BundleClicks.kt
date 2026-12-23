@@ -57,7 +57,8 @@ object BundleClicks {
             val removed = contents[index]
             val left = slot.safeInsert(removed)
             val rest = contents.filterIndexed { i, _ -> i != index }
-            container.floating = ItemRules.withBundleContents(session, bundle, if (left == null) rest else ItemRules.inserted(session, rest, left))
+            val space = if (left == null) 0 else ItemRules.bundleSpace(session, rest, left)
+            container.floating = ItemRules.withBundleContents(session, bundle, if (space == 0) rest else ItemRules.inserted(session, rest, left!!.with(count = space)!!))
             container.carriedBundleSelection = -1
             if (left == null) sound(container, REMOVE_ONE)
             return true

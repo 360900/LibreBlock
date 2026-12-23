@@ -432,10 +432,6 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
     }
 
     private fun updatePose() {
-        if (entity.isDeadOrDying) {
-            entity.pose = Poses.DYING
-            return
-        }
         if (wouldPoseCollide(Poses.SWIMMING)) return
 
         entity.pose = calculatePose()

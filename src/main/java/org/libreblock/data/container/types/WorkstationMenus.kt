@@ -15,13 +15,16 @@
 package org.libreblock.data.container.types
 
 import org.libreblock.data.container.Container
+import org.libreblock.data.container.ItemStackUtil
 import org.libreblock.data.container.ResultSlot
 import org.libreblock.data.container.menu.ItemRules
 import org.libreblock.data.container.menu.MenuSlot
 import org.libreblock.data.container.menu.SlotSection
+import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.containers.ContainerType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.item.items.map.MapItem
 import org.libreblock.data.text.ChatComponent
@@ -47,17 +50,28 @@ class CraftingMenu(session: PlaySession, type: ContainerType, title: ChatCompone
 /** smithing: template, base, addition, result and the recipe-error data slot. */
 class SmithingMenu(session: PlaySession, type: ContainerType, title: ChatComponent?, id: Int) : Container(session, type, title, id, 1) {
     init {
-        for ((index, set) in SETS.withIndex()) own(index, 8 + index * 18, 48, SlotSection.INPUT) { ItemRules.inPropertySet(session, set, it) }
-        result(3, 98, 48)
+        for ((index, set) in SETS.withIndex()) add(Input(index, 8 + index * 18) { ItemRules.inPropertySet(session, set, it) })
+        result(3, 98, 48) { for (index in 0 until 3) slots[index].let { slot -> slot.stack = slot.stack?.let { it.with(count = it.count - 1) } } }
         playerBlock(8, 84)
     }
 
     val error get() = data[0] > 0
 
+    /** Any change empties the result until the server sends its slot. */
+    private inner class Input(index: Int, x: Int, place: (ItemStack) -> Boolean) : MenuSlot(items, index, x, 48, SlotSection.INPUT, place = place) {
+        override var stack: ItemStack?
+            get() = super.stack
+            set(value) {
+                val changed = value != super.stack
+                super.stack = value
+                if (changed) items[3] = null
+            }
+    }
+
     override fun quickMove(index: Int): ItemStack? {
         val stack = slots[index].stack ?: return null
         return when {
-            index == 3 -> move(index, 4, 40, true)
+            index == 3 -> moveResult(index, 4, 40, keep = false)
             index < 3 -> move(index, 4, 40, false)
             (0 until 3).any { slots[it].stack == null && ItemRules.inPropertySet(session, SETS[it], stack) } -> move(index, 0, 3, false)
             index in 4 until 31 -> move(index, 31, 40, false)
@@ -72,22 +86,68 @@ class SmithingMenu(session: PlaySession, type: ContainerType, title: ChatCompone
     }
 }
 
-/** grindstone: two inputs that take damageable or enchanted items, and the result. */
+/** grindstone: two inputs that take damageable or enchanted items, and the result, which the client evaluates itself. */
 class GrindstoneMenu(session: PlaySession, type: ContainerType, title: ChatComponent?, id: Int) : Container(session, type, title, id) {
     init {
-        own(0, 49, 19, SlotSection.INPUT) { accepts(it) }
-        own(1, 49, 40, SlotSection.INPUT) { accepts(it) }
-        result(2, 129, 34)
+        add(Input(0, 19))
+        add(Input(1, 40))
+        result(2, 129, 34) { for (index in 0 until 2) slots[index].stack = null }
         playerBlock(8, 84)
+    }
+
+    private inner class Input(index: Int, y: Int) : MenuSlot(items, index, 49, y, SlotSection.INPUT, place = { accepts(it) }) {
+        override var stack: ItemStack?
+            get() = super.stack
+            set(value) {
+                super.stack = value
+                items[2] = compute()
+            }
     }
 
     private fun accepts(stack: ItemStack) = ItemRules.damageable(session, stack) || ItemRules.enchanted(session, stack)
 
+    private fun compute(): ItemStack? {
+        val first = items[0]
+        val second = items[1]
+        val input = first ?: second ?: return null
+        if (input.count > 1 || (second?.count ?: 0) > 1) return null
+        if (first == null || second == null) return if (ItemRules.enchanted(session, input)) strip(input, input.components, enchantments(input), 1) else null
+        if (first.item != second.item) return null
+        if (!ItemRules.damageable(session, first)) return if (ItemRules.maxStackSize(first) > 1 && ItemRules.same(first, second)) strip(first, first.components, enchantments(first), 2) else null
+        val max = maxOf(int(first, ItemRules.MAX_DAMAGE), int(second, ItemRules.MAX_DAMAGE))
+        val damage = max - (durability(first) + durability(second) + max * 5 / 100)
+        val components = ItemRules.with(session, first.item, ItemRules.with(session, first.item, first.components, ItemRules.MAX_DAMAGE, max), ItemRules.DAMAGE, maxOf(damage, 0))
+        return strip(first, components, enchantments(second) + enchantments(first), 1)
+    }
+
+    /** [stack] with [components], only the curses of [enchantments] and the repair cost of as many anvil uses; a book left without any becomes a plain one. */
+    private fun strip(stack: ItemStack, components: ItemComponents, enchantments: Map<Int, Int>, count: Int): ItemStack? {
+        val curses = enchantments.filterKeys { session.tags.isIn(ENCHANTMENT, CURSE, session.registries.enchantment.getOrNull(it)) }
+        val list = listType(stack)
+        val plain = list == ItemRules.STORED_ENCHANTMENTS && curses.isEmpty()
+        val item = if (plain) session.registries.item[ItemRules.BOOK]!! else stack.item
+        val next = if (plain) (components.added - list).entries.fold(components.copy(added = emptyMap())) { next, (type, value) -> ItemRules.with(session, item, next, type, value) } else ItemRules.with(session, item, components, list, curses)
+        return ItemStackUtil.of(item, count, session, ItemRules.with(session, item, next, ItemRules.REPAIR_COST, (1 shl minOf(curses.size, 31)) - 1))
+    }
+
+    private fun listType(stack: ItemStack) = if (ItemRules.isItem(stack, ItemRules.ENCHANTED_BOOK)) ItemRules.STORED_ENCHANTMENTS else ItemRules.ENCHANTMENTS
+
+    @Suppress("UNCHECKED_CAST")
+    private fun enchantments(stack: ItemStack) = ItemRules.component(session, stack, listType(stack)) as? Map<Int, Int> ?: emptyMap()
+
+    private fun int(stack: ItemStack, type: ResourceLocation) = (ItemRules.component(session, stack, type) as? Number)?.toInt() ?: 0
+    private fun durability(stack: ItemStack) = maxOf(int(stack, ItemRules.MAX_DAMAGE), 0).let { it - int(stack, ItemRules.DAMAGE).coerceIn(0, it) }
+
     override fun quickMove(index: Int): ItemStack? = when {
-        index == 2 -> move(index, 3, 39, true)
+        index == 2 -> moveResult(index, 3, 39, keep = false)
         index == 0 || index == 1 -> move(index, 3, 39, false)
         slots[0].stack != null && slots[1].stack != null -> if (index in 3 until 30) move(index, 30, 39, false) else move(index, 3, 30, false)
         else -> move(index, 0, 2, false)
+    }
+
+    companion object {
+        private val ENCHANTMENT = minecraft("enchantment")
+        private val CURSE = minecraft("curse")
     }
 }
 
