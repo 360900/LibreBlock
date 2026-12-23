@@ -69,10 +69,22 @@ open class EditTextInput(
     init {
         cursor.color = properties.fallbackColor
         if (multiline) {
+            keepsSize = true
             textElement.properties = textElement.properties.copy(wordWrap = true)
             textElement.highlight = false
         }
     }
+
+    /** A multi-line text wraps at the box's width and keeps all its lines, also past the window. */
+    override var prefMaxSize: Vec2f
+        get() = super.prefMaxSize
+        set(value) {
+            super.prefMaxSize = value
+            if (!multiline) return
+            textElement.prefMaxSize = Vec2f(value.x, 1.0E9f)
+            textElement.forceSilentApply()
+            forceSilentApply()
+        }
 
     val selectionStart get() = if (textElement.marked) textElement.markStartPosition else _pointer
     val selectionEnd get() = if (textElement.marked) textElement.markEndPosition else _pointer
@@ -131,10 +143,6 @@ open class EditTextInput(
     }
 
     override fun forceSilentApply() {
-        if (multiline && prefMaxSize.x > 0.0f) {
-            textElement.ignoreDisplaySize = true
-            textElement.prefMaxSize = Vec2f(prefMaxSize.x, -1.0f)
-        }
         super.forceSilentApply()
         if (multiline) {
             val text = value

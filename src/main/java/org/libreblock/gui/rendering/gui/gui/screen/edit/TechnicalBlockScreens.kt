@@ -395,8 +395,7 @@ class TestInstanceScreen(guiRenderer: GUIRenderer, val entity: TestInstanceBlock
         button(translate("gui.done"), row(3, 1, 210)) { action(SET, true) }
         button(translate("gui.cancel"), row(3, 2, 210)) { close() }
         if (lastInputKeyboard) focus(idBox)
-        update()
-        action(INIT, false)
+        request(INIT)
     }
 
     private fun test(): ResourceLocation? = EditScreenSpec.parseIdentifier(id.value)
@@ -407,16 +406,19 @@ class TestInstanceScreen(guiRenderer: GUIRenderer, val entity: TestInstanceBlock
         export?.disabled = save.disabled
         rotation.select(rotationValue)
         entities.select(include)
-        if (!valid) {
-            status = TextComponent(translate("test_instance.description.invalid_id").message).color(ChatColors.RED)
-        }
         cacheUpToDate = false
     }
 
     private fun query() {
         if (!::save.isInitialized) return
+        request(QUERY)
+    }
+
+    /** Asks the server for the status of the test id; one that does not parse is reported right away. */
+    private fun request(action: Int) {
         update()
-        action(QUERY, false)
+        if (test() == null) status = TextComponent(translate("test_instance.description.invalid_id").message).color(ChatColors.RED)
+        action(action, false)
     }
 
     private fun action(action: Int, close: Boolean) {

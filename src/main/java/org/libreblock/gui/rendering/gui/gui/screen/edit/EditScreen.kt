@@ -76,6 +76,8 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
     private var hovered: Widget? = null
     private var capturing: Widget? = null
     private var tooltipPopper: TextPopper? = null
+    private var tooltipWidget: Widget? = null
+    private var tooltipKeyboard = false
     var focused: Widget? = null
         private set
     override val capturesTextInput: Boolean get() = focused?.takeIf { it.visible }?.element?.capturesTextInput == true
@@ -153,20 +155,22 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
         tooltipPopper = null
     }
 
-    private fun updateTooltip(widget: Widget?, position: Vec2f, absolute: Vec2f) {
-        val text = widget?.tooltip
-        if (text == null) {
-            clearTooltip()
-            return
-        }
+    /** Shows the tooltip of the focused widget in a keyboard mode, else of the hovered one, with the mouse at [mouse] when it moved. */
+    private fun updateTooltip(mouse: Vec2f? = null) {
+        val keyboard = lastInputKeyboard
+        val widget = (if (keyboard) focused else hovered)?.takeIf { it.visible }
+        val text = widget?.tooltip ?: return clearTooltip()
         val existing = tooltipPopper
-        if (existing != null) {
-            existing.position = absolute
+        if (existing != null && tooltipWidget === widget && tooltipKeyboard == keyboard) {
+            mouse?.let { existing.position = it }
             return
         }
+        clearTooltip()
         val rect = widget.rect
-        val popper = TextPopper(guiRenderer, absolute, text, widget = WidgetRect(rect.x + (absolute.x - position.x).toInt(), rect.y + (absolute.y - position.y).toInt(), rect.width, rect.height))
+        val popper = TextPopper(guiRenderer, mouse ?: guiRenderer.currentMousePosition, text, widget = WidgetRect(rect.x, rect.y, rect.width, rect.height))
         tooltipPopper = popper
+        tooltipWidget = widget
+        tooltipKeyboard = keyboard
         guiRenderer.popper += popper
     }
 
@@ -187,6 +191,7 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
         (widget?.element as? TextInputElement)?.showCursor()
         widget?.focusChange(true)
         onFocus(previous, widget)
+        updateTooltip()
         cacheUpToDate = false
     }
 
@@ -296,14 +301,13 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
         val widget = widgetAt(position)
         if (widget !== hovered) {
             hovered?.element?.onMouseLeave()
-            clearTooltip()
             hovered = widget
             cacheUpToDate = false
             widget?.element?.onMouseEnter(local(widget, position), absolute)
         } else {
             widget?.element?.onMouseMove(local(widget, position), absolute)
         }
-        updateTooltip(widget, position, absolute)
+        updateTooltip(absolute)
         onMouse(position, absolute)
         return true
     }
@@ -311,9 +315,9 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
     protected open fun onMouse(position: Vec2f, absolute: Vec2f) = Unit
 
     override fun onMouseLeave(): Boolean {
-        clearTooltip()
         hovered?.element?.onMouseLeave()
         hovered = null
+        if (!tooltipKeyboard) clearTooltip()
         cacheUpToDate = false
         return true
     }
@@ -406,9 +410,9 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
 
     /** Another screen opened over this one: a focused widget capturing text input loses focus (spec ui/gaps A1). */
     override fun onHide() {
-        clearTooltip()
         super.onHide()
         if (capturesTextInput) focus(null)
+        clearTooltip()
     }
 
     override fun onClose() {
@@ -435,6 +439,7 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
 
     override fun tick() {
         (focused?.element as? TextInputElement)?.tick()
+        updateTooltip()
         super.tick()
     }
 

@@ -215,27 +215,21 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
         cacheUpToDate = false
     }
 
-    private fun applySuggestion(suggestion: SuggestionItem, keepOpen: Boolean) {
+    private fun applySuggestion(suggestion: SuggestionItem) {
         speakSuggestion()
         val input = command.value
         val start = suggestion.start.coerceIn(0, input.length)
         val end = suggestion.end.coerceIn(start, input.length)
         val updated = input.substring(0, start) + suggestion.text + input.substring(end)
-        cycling = keepOpen
+        cycling = true
         try {
             command.replace(updated, start + suggestion.text.length)
         } finally {
             cycling = false
         }
-        if (keepOpen) {
-            val newEnd = start + suggestion.text.length
-            suggestions = suggestions.map { it.copy(end = newEnd) }
-            tabCycles = true
-        } else {
-            suggestions = emptyList()
-            tabCycles = false
-            spoken = -1
-        }
+        val newEnd = start + suggestion.text.length
+        suggestions = suggestions.map { it.copy(end = newEnd) }
+        tabCycles = true
         cacheUpToDate = false
     }
 
@@ -306,7 +300,7 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
         if (index in suggestions.indices) {
             current = index
             speakSuggestion()
-            applySuggestion(suggestions[index], keepOpen = false)
+            applySuggestion(suggestions[index])
             return true
         }
         return false
@@ -332,9 +326,8 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
             KeyCodes.KEY_UP -> cycle(-1)
             KeyCodes.KEY_DOWN -> cycle(1)
             KeyCodes.KEY_TAB -> {
-                val shift = guiRenderer.isKeyDown(ModifierKeys.SHIFT)
-                if (tabCycles) cycle(if (shift) -1 else 1) else if (shift) cycle(-1)
-                applySuggestion(suggestions[current], keepOpen = true)
+                if (tabCycles) cycle(if (guiRenderer.isKeyDown(ModifierKeys.SHIFT)) -1 else 1)
+                applySuggestion(suggestions[current])
             }
 
             KeyCodes.KEY_ESCAPE -> {
@@ -390,7 +383,7 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
     }
 
     private fun drawUsage(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-        if (usage.isEmpty()) return
+        if (usage.isEmpty() || controller.suggestions.isNotEmpty()) return
         val widest = usage.maxOf { textWidth(it) }
         val x = EditScreenSpec.clampSuggestionX(width, EditScreenSpec.suggestionX(width, usageStart, command.value) { textWidth(it) }, widest)
         for ((index, line) in usage.withIndex()) {

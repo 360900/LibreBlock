@@ -286,6 +286,19 @@ class TestInstanceScreenTest {
         assertFalse(freshSave.disabled)
     }
 
+    fun `cycle buttons keep the status the server sent for an invalid id`() {
+        val session = SessionTestUtil.createSession()
+        val screen = screen(GuiRenderTestUtil.create(session), session)
+        val entries = screen.narratables()
+        (entries[0].element as EditTextInput).replace("Bad Id")
+        assertEquals(speak(entries[1]), screen.translate("test_instance.description.invalid_id").message)
+        screen.status(TextComponent("S"), null)
+        for (button in screen.buttons().filterIsInstance<EditCycleButton<*>>()) {
+            button.press()
+            assertEquals(speak(entries[1]), "S")
+        }
+    }
+
     private companion object {
         const val FIELD = "widget/text_field"
         const val HIGHLIGHTED = "widget/text_field_highlighted"

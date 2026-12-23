@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.gui.gui.screen.edit
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.commands.arguments.CommandDispatcher
 import org.libreblock.commands.arguments.CommandNode26
@@ -36,9 +37,11 @@ import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
 import org.libreblock.gui.rendering.gui.gui.GUIManager
 import org.libreblock.gui.rendering.gui.gui.PreeditLayer
+import org.libreblock.gui.rendering.gui.gui.popper.PopperManager
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
+import org.libreblock.gui.rendering.gui.widgets.InputType
 import org.libreblock.gui.rendering.input.key.manager.InputManager
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes.PRESS
 import org.libreblock.protocol.network.network.client.test.TestNetwork
@@ -267,6 +270,31 @@ class TechnicalBlockCycleTest {
         val generate = sent[1] as GenerateStructureC2SP
         assertEquals(generate.levels, 19)
         assertFalse(generate.keepJigsaw)
+    }
+
+    fun `jigsaw priority boxes show their tooltip on keyboard focus`() {
+        renderer::popper.forceSet(PopperManager(renderer))
+        renderer::currentMousePosition.forceSet(DataObserver(Vec2f.EMPTY))
+        renderer.widgetInput.setType(InputType.KEYBOARD_TAB)
+        val screen = jigsaw()
+        repeat(3) { screen.onKey(KeyCodes.KEY_TAB, PRESS) }
+        assertTrue(renderer.popper.shown.isEmpty())
+        for (box in listOf(EditScreenSpec.jigsawSelectionPriority(screen.width), EditScreenSpec.jigsawPlacementPriority(screen.width))) {
+            screen.onKey(KeyCodes.KEY_TAB, PRESS)
+            assertEquals(renderer.popper.shown.single().layoutOffset, Vec2f(box.x + 3, box.y + box.height + 4))
+        }
+
+        renderer.widgetInput.setType(InputType.MOUSE)
+        screen.tick()
+        assertTrue(renderer.popper.shown.isEmpty())
+        val box = EditScreenSpec.jigsawSelectionPriority(screen.width)
+        val mouse = Vec2f(box.x + 5, box.y + 5)
+        screen.onMouseMove(mouse, mouse)
+        assertEquals(renderer.popper.shown.single().position, mouse)
+        renderer.widgetInput.setType(InputType.KEYBOARD_TAB)
+        screen.onClose()
+        screen.onMouseLeave()
+        assertTrue(renderer.popper.shown.isEmpty())
     }
 
     fun `test block mode steps back with shift`() {

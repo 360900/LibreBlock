@@ -11,6 +11,7 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.edit
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.concurrent.queue.Queue
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.commands.arguments.CommandDispatcher
@@ -29,11 +30,16 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.GUIManager
 import org.libreblock.gui.rendering.gui.gui.PreeditLayer
 import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
+import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
+import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
+import org.libreblock.gui.rendering.input.key.manager.InputManager
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
@@ -99,5 +105,55 @@ class CommandBlockSuggestionReplyTest {
         renderer.context.queue.work()
         assertEquals(screen.shown(), listOf("Bob"))
         assertEquals(screen.text(), "give ")
+    }
+
+    private fun hold(vararg keys: KeyCodes) {
+        @Suppress("UNCHECKED_CAST")
+        val pressed = InputManager::class.java.getDeclaredField("pressed").apply { isAccessible = true }.get(renderer.context.input) as MutableSet<KeyCodes>
+        pressed.clear()
+        pressed += keys
+    }
+
+    fun `the first Shift Tab inserts the selected suggestion and the next one the previous`() {
+        val screen = screen("all", "alpha", "amber")
+        screen.type("give ")
+        hold(KeyCodes.KEY_LEFT_SHIFT)
+        screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
+        assertEquals(screen.text(), "give all")
+        screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
+        assertEquals(screen.text(), "give amber")
+    }
+
+    fun `a clicked suggestion is inserted and Tab goes on from it`() {
+        val screen = screen("all", "alpha", "amber")
+        screen.type("give ")
+        val position = Vec2f(EditScreenSpec.commandBox(screen.width).x + screen.textWidth("give ") + 2, 71 + EditScreenSpec.SUGGESTION_HEIGHT + 2)
+        screen.onMouseAction(position, MouseButtons.LEFT, MouseActions.PRESS, 1)
+        assertEquals(screen.text(), "give alpha")
+        assertEquals(screen.shown(), listOf("all", "alpha", "amber"))
+        screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
+        assertEquals(screen.text(), "give amber")
+    }
+
+    /** Whether text is drawn in the first usage line. */
+    private fun AbstractCommandScreen.drawsUsage() = RecordingGuiConsumer().also { forceRender(Vec2f.EMPTY, it, null) }.chars.any { it.start.y >= 72.0f && it.end.y <= 84.0f }
+
+    fun `usage hints are drawn only when there is nothing to suggest`() {
+        fun reply(vararg names: String) {
+            assertTrue(session.serverSuggestions.onResponse(pending(), 5, 0, names.map { SuggestionItem(5, 5, it) }))
+            renderer.context.queue.work()
+        }
+        val hidden = screen()
+        hidden.type("give ")
+        reply("Bob")
+        assertEquals(hidden.shown(), listOf("Bob"))
+        hidden.onKey(KeyCodes.KEY_ESCAPE, KeyChangeTypes.PRESS)
+        assertEquals(hidden.shown(), emptyList<String>())
+        assertFalse(hidden.drawsUsage())
+
+        val empty = screen()
+        empty.type("give ")
+        reply()
+        assertTrue(empty.drawsUsage())
     }
 }
