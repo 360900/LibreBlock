@@ -283,6 +283,7 @@ class RenderLoop(
         animator.tick(ticks)
         repeat(minOf(ticks, TickTimer.MAX_TICKS)) { context.input.debugCrash.tick() }
         ClientCrashes.ticks += ticks
+        if (context.preparing?.ticker?.driving == true) return // the session being attached already ticks the audio player
         context.rendering.audioPlayer?.let { audio -> repeat(minOf(ticks, TickTimer.MAX_TICKS)) { audio.clientTick(context.paused) } }
     }
 

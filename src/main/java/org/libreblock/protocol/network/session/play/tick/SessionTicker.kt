@@ -52,7 +52,13 @@ class SessionTicker(private val session: PlaySession) {
     private val frame = ReentrantLock()
     private val driver = RepeatedTask(POLL, priority = ThreadPool.Priorities.HIGH) { run() }
     private var registered = false
+    /** The timer of everything drawn: of the session once it is attached, of the menus before. */
     val timer get() = TickTimer.GAME
+    /** The session's time while it is not drawn and the menus use [timer]; each goes on where the other stopped. */
+    private val own = TickTimer()
+    @Volatile
+    private var separate = false
+    private val drawn get() = Rendering.current?.session === session
     val driving get() = registered
 
 
@@ -138,25 +144,55 @@ class SessionTicker(private val session: PlaySession) {
 
     /** The driver for a session no render loop draws; a drawn session is ticked by the main loop through [frame]. */
     private fun run() {
-        if (Rendering.current?.session === session) return
-        frame(TickTimer.millis(), wait = true) ?: return
-        timer.frozen = session.world.loaded && !session.world.runsNormally
+        background(TickTimer.millis())
+    }
+
+    /** Advances the session, not drawn, to [now] and runs the due ticks; null once it is drawn. */
+    fun background(now: Long): Int? {
+        if (drawn) return null
+        return locked(wait = true) {
+            if (drawn) return@locked null // attached while waiting: the main loop counts this time
+            if (!separate && Rendering.current != null) separate = true // detached: the menus have the timer now
+            val timer = if (separate) own else timer
+            val ticks = timer.advance(if (separate) maxOf(now, own.last) else now, target())
+            run(ticks, counted = Rendering.current == null)
+            timer.frozen = session.world.loaded && !session.world.runsNormally
+            ticks
+        }
     }
 
     /**
-     * Advances the timer to [now], calls [due] with the ticks to do, then runs at most 10 of them, all under the tick lock; null while another frame runs.
-     * Without [wait], also null while a packet holds the lock: the render thread must not block on it, as a packet may wait for the render thread, and the time carries over to the next frame.
+     * Advances the timer to [now], calls [due] with the ticks to do, then runs at most 10 of them, all under the tick lock; null while another frame runs or a packet holds the lock:
+     * the render thread must not block on it, as a packet may wait for the render thread, and the time carries over to the next frame.
+     * The first frame of a session that was not drawn before ends the menus' time with their due ticks and goes on with the session's.
      */
-    fun frame(now: Long, wait: Boolean = false, due: (Int) -> Unit = {}): Int? {
+    fun frame(now: Long, due: (Int) -> Unit = {}): Int? = locked(wait = false) {
+        val ticks: Int
+        if (separate) {
+            val menu = timer.advance(now, TickTimer.BASE)
+            ticks = own.advance(maxOf(now, own.last), target())
+            timer.follow(own)
+            separate = false
+            due(menu)
+            ClientCrashes.ticks += menu
+            run(ticks, counted = false)
+        } else {
+            ticks = timer.advance(now, target())
+            due(ticks)
+            run(ticks, counted = true)
+        }
+        own.follow(timer)
+        ticks
+    }
+
+    private fun target() = TickTimer.target(session.world.loaded, session.world.runsNormally, session.world.ticks.millisPerTick)
+
+    private fun <T> locked(wait: Boolean, block: () -> T?): T? {
         if (!running.compareAndSet(false, true)) return null
         try {
             if (wait) frame.lock() else if (!frame.tryLock()) return null
             try {
-                val world = session.world
-                val ticks = timer.advance(now, TickTimer.target(world.loaded, world.runsNormally, world.ticks.millisPerTick))
-                due(ticks)
-                for (i in 0 until minOf(TickTimer.MAX_TICKS, ticks)) tick()
-                return ticks
+                return block()
             } finally {
                 frame.unlock()
             }
@@ -165,8 +201,15 @@ class SessionTicker(private val session: PlaySession) {
         }
     }
 
+    /** Runs the [due] ticks, at most 10; [counted] as the client's unless the menus' ticks of the same time are. */
+    private fun run(due: Int, counted: Boolean) {
+        for (i in 0 until minOf(TickTimer.MAX_TICKS, due)) {
+            if (counted) ClientCrashes.ticks++
+            tick()
+        }
+    }
+
     private fun tick() {
-        ClientCrashes.ticks++
         val paused = timer.paused
         if (!paused && session.world.loaded) session.world.ticks.tick()
         for (task in tasks) {
@@ -199,6 +242,8 @@ class SessionTicker(private val session: PlaySession) {
             return
         }
 
+        own.restart(TickTimer.millis())
+        separate = !drawn
         TaskScheduler += driver
 
         registered = true

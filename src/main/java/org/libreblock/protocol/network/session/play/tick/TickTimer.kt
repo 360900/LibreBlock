@@ -27,7 +27,8 @@ class TickTimer {
     @Volatile
     var frozen = false
     @Volatile
-    private var last = 0L
+    var last = 0L
+        private set
     var delta = 0.0f
         private set
     val interval get() = target.toDouble().milliseconds
@@ -54,6 +55,22 @@ class TickTimer {
         this.residual = residual - ticks
         last = now
         return ticks
+    }
+
+    /** Counts from [now], without a remainder. */
+    @Synchronized
+    fun restart(now: Long) {
+        residual = 0.0f
+        last = now
+    }
+
+    /** Goes on where [other] stands, with its remainder. */
+    @Synchronized
+    fun follow(other: TickTimer) {
+        target = other.target
+        delta = other.delta
+        residual = other.residual
+        last = other.last
     }
 
     fun advanceReal(now: Long) {
