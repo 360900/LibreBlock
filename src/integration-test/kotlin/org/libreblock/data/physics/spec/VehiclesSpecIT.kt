@@ -25,10 +25,12 @@ import org.libreblock.data.container.types.HorseMenu
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Cushion
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.Mob
+import org.libreblock.data.entities.entities.TamableAnimal
 import org.libreblock.data.entities.entities.animal.HappyGhast
 import org.libreblock.data.entities.entities.animal.Pig
 import org.libreblock.data.entities.entities.animal.Strider
@@ -1458,6 +1460,17 @@ class VehiclesSpecIT {
         assertFalse(camel.dashing)
         assertEquals(camel.physics().velocity.x, 0.0)
         assertEquals(camel.physics().velocity.z, 0.0)
+    }
+
+    fun `a negative jump charge counts as zero for a nautilus`() {
+        val session = world()
+        session.world.time = WorldTime(age = 100L)
+        val nautilus = session.spawnEntity("nautilus", Vec3d(0.0, 64.0, 0.0), id = 163) as Nautilus
+        nautilus.equipment[EquipmentSlots.SADDLE] = session.saddleStack()
+        nautilus.data[TamableAnimal::class.java.getDeclaredField("FLAGS_DATA").apply { isAccessible = true }.get(null) as EntityDataField] = 0x04.toByte()
+        session.spawn().attachment.vehicle = nautilus
+        nautilus.onPlayerJump(-80)
+        assertEquals(nautilus.physics().dashPending, 0.4f)
     }
 
     fun `a horse jump released in the air is performed after landing`() {
