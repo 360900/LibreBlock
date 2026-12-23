@@ -281,13 +281,13 @@ class DebugShortcuts(
             val fog = context.environment.profiles.rendering.fog
             fog.enabled = !fog.enabled
         }
-        chord("debug_smart_culling", KeyCodes.KEY_L, shift = true) {
+        chord("debug_smart_culling", KeyCodes.KEY_K) {
             val performance = context.environment.profiles.rendering.performance
             performance.smartCulling = !performance.smartCulling
             message("Smart culling: ${performance.smartCulling.format()}")
         }
         chord("debug_chunk_section_octree", KeyCodes.KEY_O) { context.debug.toggle(DebugEntries.CHUNK_SECTION_OCTREE) }
-        chord("debug_chunk_section_visibility", KeyCodes.KEY_V, shift = true) { context.debug.toggle(DebugEntries.CHUNK_SECTION_VISIBILITY) }
+        chord("debug_chunk_section_visibility", KeyCodes.KEY_J) { context.debug.toggle(DebugEntries.CHUNK_SECTION_VISIBILITY) }
         chord("debug_wireframe", KeyCodes.KEY_W) { context.framebuffer.world.toggleWireframe() }
     }
 
@@ -466,9 +466,8 @@ class DebugShortcuts(
 
     private fun blocked() = context.reducedDebugInfo
 
-    private fun chord(name: String, key: KeyCodes, ignoreConsumer: Boolean = false, condition: (() -> Boolean)? = null, shift: Boolean = false, action: () -> Unit) {
-        val modifiers = if (shift) setOf(KeyCodes.KEY_F3, KeyCodes.KEY_LEFT_SHIFT) else setOf(KeyCodes.KEY_F3)
-        context.input.bindings.register(libreblock(name), KeyBinding(KeyActions.MODIFIER to modifiers, KeyActions.PRESS to setOf(key), ignoreConsumer = ignoreConsumer), debugAction = condition) {
+    private fun chord(name: String, key: KeyCodes, ignoreConsumer: Boolean = false, condition: (() -> Boolean)? = null, action: () -> Unit) {
+        context.input.bindings.register(libreblock(name), KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(key), ignoreConsumer = ignoreConsumer), debugAction = condition) {
             if (context.input.debugCrash.suppressing()) return@register
             action()
         }

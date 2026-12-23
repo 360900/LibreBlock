@@ -597,15 +597,18 @@ class RenderingSessionTest {
             assertEquals(rendering.performance.smartCulling, oldCulling)
             context.debugShortcuts?.cancelProfiling()
 
-            chord(KeyCodes.KEY_L, KeyCodes.KEY_LEFT_SHIFT)
+            for (shift in listOf(KeyCodes.KEY_LEFT_SHIFT, KeyCodes.KEY_RIGHT_SHIFT)) {
+                chord(KeyCodes.KEY_L, shift)
+                assertEquals(rendering.performance.smartCulling, oldCulling)
+                assertNotNull(context.debugShortcuts?.capture)
+                context.debugShortcuts?.cancelProfiling()
+            }
+            chord(KeyCodes.KEY_K)
             assertEquals(rendering.performance.smartCulling, !oldCulling)
-            assertNotNull(context.debugShortcuts?.capture)
-            context.debugShortcuts?.cancelProfiling()
             spoken.clear()
-            chord(KeyCodes.KEY_L, KeyCodes.KEY_RIGHT_SHIFT)
+            chord(KeyCodes.KEY_K)
             assertEquals(rendering.performance.smartCulling, oldCulling)
-            assertNotNull(context.debugShortcuts?.capture)
-            context.debugShortcuts?.cancelProfiling()
+            assertNull(context.debugShortcuts?.capture)
             assertTrue(spoken.any { "Smart culling: " in it && "$oldCulling" in it }, spoken.toString())
 
             debug[visibility] = DebugEntryStatus.NEVER
@@ -615,8 +618,12 @@ class RenderingSessionTest {
             assertTrue(spoken.any { "protocol ${session.version.protocolId}" in it }, spoken.toString())
             spoken.clear()
             chord(KeyCodes.KEY_V, KeyCodes.KEY_RIGHT_SHIFT)
-            assertEquals(debug[visibility], if (overlay) DebugEntryStatus.IN_OVERLAY else DebugEntryStatus.ALWAYS_ON)
+            assertEquals(debug[visibility], DebugEntryStatus.NEVER)
             assertTrue(spoken.any { "protocol ${session.version.protocolId}" in it }, spoken.toString())
+            spoken.clear()
+            chord(KeyCodes.KEY_J)
+            assertEquals(debug[visibility], if (overlay) DebugEntryStatus.IN_OVERLAY else DebugEntryStatus.ALWAYS_ON)
+            assertTrue(spoken.none { "protocol ${session.version.protocolId}" in it }, spoken.toString())
 
             chord(KeyCodes.KEY_W)
             assertEquals(if (oldPolygon == PolygonModes.LINE) PolygonModes.FILL else PolygonModes.LINE, context.framebuffer.world.polygonMode)
@@ -643,9 +650,9 @@ class RenderingSessionTest {
             bindings[debugModifier] = KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_F7))
             debug[visibility] = DebugEntryStatus.NEVER
             spoken.clear()
-            chord(KeyCodes.KEY_V, KeyCodes.KEY_LEFT_SHIFT, modifier = KeyCodes.KEY_F7)
+            chord(KeyCodes.KEY_J, modifier = KeyCodes.KEY_F7)
             assertEquals(debug[visibility], if (overlay) DebugEntryStatus.IN_OVERLAY else DebugEntryStatus.ALWAYS_ON)
-            assertTrue(spoken.any { "protocol ${session.version.protocolId}" in it }, spoken.toString())
+            assertTrue(spoken.none { "protocol ${session.version.protocolId}" in it }, spoken.toString())
         } finally {
             if (oldModifier == null) bindings.remove(debugModifier) else bindings[debugModifier] = oldModifier
             debug.read(debugProfile)

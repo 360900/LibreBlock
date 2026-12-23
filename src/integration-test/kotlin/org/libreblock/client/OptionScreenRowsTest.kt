@@ -603,6 +603,37 @@ class OptionScreenRowsTest {
         assertFalse(next.showAutosaveIndicator.value)
     }
 
+    /** Only one graphics API exists: the row shows the stored value, but no click, wheel or key changes it. */
+    fun `the graphics API row is disabled and keeps its stored value`() = run { _ ->
+        options.preferredGraphicsBackend.set("vulkan")
+        val screen = open { VideoSettingsMenu(gui) }
+        val shown = choice("options.graphicsApi", "options.graphicsApi.vulkanNonExperimental")
+        val button = button(screen, shown)
+        val at = screen.position(button)!! + Vec2f(10.0f, 10.0f)
+        assertTrue(screen.getAt(at)?.first === button)
+        fire {
+            screen.onMouseAction(at, MouseButtons.LEFT, MouseActions.PRESS, 1)
+            screen.onMouseAction(at, MouseButtons.LEFT, MouseActions.RELEASE, 1)
+            screen.onScroll(at, Vec2f(0.0f, 1.0f))
+            screen.onScroll(at, Vec2f(0.0f, -1.0f))
+            screen.onScroll(at, Vec2f(0.0f, -1.0f))
+        }
+        assertEquals(options.preferredGraphicsBackend.value, "vulkan")
+        assertFalse(screen.focusedElement === button)
+        for (key in listOf(KeyCodes.KEY_ENTER, KeyCodes.KEY_SPACE, KeyCodes.KEY_KP_ENTER)) {
+            fire { button.onKey(key, KeyChangeTypes.PRESS) }
+            assertEquals(options.preferredGraphicsBackend.value, "vulkan", "$key")
+        }
+        assertTrue(button.disabled)
+        assertFalse(button.canFocus)
+
+        press(screen, on("options.autosaveIndicator", true))
+        assertTrue(button.disabled)
+        assertEquals(label(button), shown)
+        assertTrue("preferredGraphicsBackend:\"vulkan\"" in saved())
+        assertEquals(reloaded().preferredGraphicsBackend.value, "vulkan")
+    }
+
     /** Video settings: off values read `options.off` or the fade key, and Fabulous picks RGSS on a GPU with anisotropy quirks. */
     fun `video settings off labels and fabulous with an anisotropy quirk`() = run { _ ->
         options.renderClouds.set("false")

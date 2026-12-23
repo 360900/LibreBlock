@@ -55,26 +55,22 @@ class BindingsManager(
         profile::bindings.observeMap(this) {
             for ((key, _) in it.removes) {
                 val binding = bindings[key] ?: continue
-                binding.binding = runtimeBinding(key, binding.default, binding.default)
+                binding.binding = runtimeBinding(key, binding.default)
             }
             for ((key, value) in it.adds) { // a replaced entry is reported as removed and added
                 val binding = bindings[key] ?: continue
-                binding.binding = runtimeBinding(key, value, binding.default)
+                binding.binding = runtimeBinding(key, value)
             }
             if (it.removes.any { (key, _) -> key == DEBUG_MODIFIER } || it.adds.any { (key, _) -> key == DEBUG_MODIFIER }) updateDebugModifier()
         }
     }
 
-    /** A runtime copy of a profile binding, with the current debug modifier and any modifiers required by the chord. */
-    private fun runtimeBinding(name: ResourceLocation, binding: KeyBinding, default: KeyBinding): KeyBinding {
+    /** A runtime copy of a profile binding; a debug chord gets the current debug modifier and keeps its own Shift, Control, Alt or Super. */
+    private fun runtimeBinding(name: ResourceLocation, binding: KeyBinding): KeyBinding {
         val runtime = KeyBinding(binding)
         if (name !in debugChords) return runtime
-        val extra = default.action[KeyActions.MODIFIER].orEmpty() - KeyCodes.KEY_F3
-        // If Shift itself is the debug modifier, the Shift variants cannot be distinguished from the ordinary chords.
-        val modifier = debugModifier?.takeUnless { debug ->
-            extra.any { it == debug || ModifierKeys.of(it)?.codes?.contains(debug) == true }
-        }
-        runtime.action[KeyActions.MODIFIER] = linkedSetOf(modifier ?: KeyCodes.UNKNOWN).apply { addAll(extra) }
+        val extra = binding.action[KeyActions.MODIFIER].orEmpty().filter { ModifierKeys.of(it) != null }
+        runtime.action[KeyActions.MODIFIER] = linkedSetOf(debugModifier ?: KeyCodes.UNKNOWN).apply { addAll(extra) }
         return runtime
     }
 
@@ -101,13 +97,13 @@ class BindingsManager(
         debugModifier = debugModifierKey()
         for (name in debugChords) {
             val state = bindings[name] ?: continue
-            state.binding = runtimeBinding(name, profile.bindings[name] ?: state.default, state.default)
+            state.binding = runtimeBinding(name, profile.bindings[name] ?: state.default)
         }
     }
 
     private fun trackDebugChord(name: ResourceLocation, default: KeyBinding) {
         if (name == DEBUG_MODIFIER || default.action[KeyActions.MODIFIER]?.contains(KeyCodes.KEY_F3) != true) return
-        if (debugChords.add(name)) bindings[name]?.let { it.binding = runtimeBinding(name, profile.bindings[name] ?: default, default) }
+        if (debugChords.add(name)) bindings[name]?.let { it.binding = runtimeBinding(name, profile.bindings[name] ?: default) }
     }
 
     fun isToggle(name: ResourceLocation) = when (name) {
@@ -430,7 +426,7 @@ class BindingsManager(
         val keyBinding = profile.bindings.getOrPut(name) { default }
         if (GameOptionsManager.syncKey(name, keyBinding)) profile.storage?.invalidate()
         if (name == DEBUG_MODIFIER) updateDebugModifier() else trackDebugChord(name, default)
-        val callbackPair = bindings.synchronizedGetOrPut(name) { KeyBindingState(runtimeBinding(name, keyBinding, default), default, pressed) }
+        val callbackPair = bindings.synchronizedGetOrPut(name) { KeyBindingState(runtimeBinding(name, keyBinding), default, pressed) }
         callbackPair.callback += callback
         debugAction?.let { callbackPair.debugAction = it }
 
@@ -443,7 +439,7 @@ class BindingsManager(
         for ((name, binding) in checks) {
             val keyBinding = profile.bindings.getOrPut(name) { binding }.also { if (GameOptionsManager.syncKey(name, it)) profile.storage?.invalidate() }
             if (name == DEBUG_MODIFIER) updateDebugModifier() else trackDebugChord(name, binding)
-            bindings.synchronizedGetOrPut(name) { KeyBindingState(runtimeBinding(name, keyBinding, binding), binding) }
+            bindings.synchronizedGetOrPut(name) { KeyBindingState(runtimeBinding(name, keyBinding), binding) }
         }
     }
 

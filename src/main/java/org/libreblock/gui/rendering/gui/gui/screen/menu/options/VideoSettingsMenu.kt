@@ -68,7 +68,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
             toggle("options.fullscreen", options.fullscreen) { window.fullscreen = it; options.fullscreen.set(window.fullscreen) },
             toggle("options.exclusiveFullscreen", options.exclusiveFullscreen) { options.exclusiveFullscreen.set(it); window.refreshFullscreen() },
             tr("options.gamma").message.let { caption -> slider(caption, 0.0, 1.0, options.gamma.value, { OptionsSpec.brightness(it, optionLabels) }) { changed(null) { options.gamma.set(it) } } },
-            cycle("options.graphicsApi", options.preferredGraphicsBackend, listOf("default", "opengl", "vulkan")) { tr("options.graphicsApi.${if (it == "vulkan") "vulkanNonExperimental" else it}").message },
+            cycle("options.graphicsApi", options.preferredGraphicsBackend, listOf("default", "opengl", "vulkan")) { tr("options.graphicsApi.${if (it == "vulkan") "vulkanNonExperimental" else it}").message }.apply { disabled = true }, // only one graphics API exists
             *(if (PlatformInfo.OS == OSTypes.WINDOWS) arrayOf(toggle("options.preferDXGIPresent.experimental", options.preferDXGIPresent)) else emptyArray()),
             *(if (PlatformInfo.OS == OSTypes.MAC) arrayOf(toggle("options.macFullscreenMenuVisibility", options.macFullscreenMenuVisibility)) else emptyArray()),
         )

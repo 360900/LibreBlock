@@ -19,6 +19,8 @@ import org.libreblock.util.json.Jackson
 object ControlsProfileMigration {
     private val STICKY_DEBUG_TOGGLE = Jackson.MAPPER.valueToTree<ObjectNode>(mapOf("action" to mapOf("STICKY" to listOf("KEY_F3"))))
     private val RELEASE_SPECTATOR_EFFECTS = Jackson.MAPPER.valueToTree<ObjectNode>(mapOf("action" to mapOf("RELEASE" to listOf("KEY_F4"))))
+    private val SHIFT_CHORDS = mapOf("libreblock:debug_smart_culling" to "KEY_L", "libreblock:debug_chunk_section_visibility" to "KEY_V")
+        .mapValues { (_, key) -> Jackson.MAPPER.valueToTree<ObjectNode>(mapOf("action" to mapOf("MODIFIER" to listOf("KEY_F3", "KEY_LEFT_SHIFT"), "PRESS" to listOf(key)))) }
 
     /**
      * The debug overlay toggle moved from pressing F3 (sticky) to releasing it; drop the stored old default
@@ -43,5 +45,13 @@ object ControlsProfileMigration {
         val bindings = data["bindings"]?.nullCast<ObjectNode>() ?: return
         if (bindings["libreblock:toggle_spectator_shader_effects"] != RELEASE_SPECTATOR_EFFECTS) return
         bindings.remove("libreblock:toggle_spectator_shader_effects")
+    }
+
+    /**
+     * The smart culling and section visibility chords moved from F3 + Shift + L and V to F3 + K and J; drop the stored old defaults
+     */
+    fun migrate4(data: ObjectNode) {
+        val bindings = data["bindings"]?.nullCast<ObjectNode>() ?: return
+        for ((name, old) in SHIFT_CHORDS) if (bindings[name] == old) bindings.remove(name)
     }
 }

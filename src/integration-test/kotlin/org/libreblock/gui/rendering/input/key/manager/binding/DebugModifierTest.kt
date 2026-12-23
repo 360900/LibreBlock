@@ -110,7 +110,7 @@ class DebugModifierTest {
         var shifted = 0
         input.bindings.register(BindingsManager.DEBUG_MODIFIER, KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_F3))) {}
         input.bindings.register(libreblock("debug_profiling"), KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_L))) { plain++ }
-        input.bindings.register(libreblock("debug_smart_culling"), KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3, KeyCodes.KEY_LEFT_SHIFT), KeyActions.PRESS to setOf(KeyCodes.KEY_L))) { shifted++ }
+        input.bindings.register(libreblock("shifted"), KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3, KeyCodes.KEY_LEFT_SHIFT), KeyActions.PRESS to setOf(KeyCodes.KEY_L))) { shifted++ }
         input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
         input.tap(KeyCodes.KEY_L)
         assertEquals(plain to shifted, 1 to 0)
@@ -120,6 +120,21 @@ class DebugModifierTest {
         input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
         input.tap(KeyCodes.KEY_L)
         assertEquals(plain to shifted, 2 to 1)
+    }
+
+    fun `a saved chord keeps its Shift when the default has none`() {
+        val input = create()
+        val name = libreblock("debug_smart_culling")
+        var runs = 0
+        input.controlsProfile().bindings[name] = KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3, KeyCodes.KEY_LEFT_SHIFT), KeyActions.PRESS to setOf(KeyCodes.KEY_P))
+        input.bindings.register(BindingsManager.DEBUG_MODIFIER, KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_F3))) {}
+        input.bindings.register(name, KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_K))) { runs++ }
+        input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
+        input.tap(KeyCodes.KEY_P)
+        assertEquals(runs, 0)
+        input.simulate(KeyCodes.KEY_RIGHT_SHIFT, KeyChangeTypes.PRESS)
+        input.tap(KeyCodes.KEY_P)
+        assertEquals(runs, 1)
     }
 
     fun `a split overlay key toggles on press and not on repeat`() {

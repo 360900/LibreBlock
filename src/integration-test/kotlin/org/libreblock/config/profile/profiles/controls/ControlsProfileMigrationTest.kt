@@ -62,4 +62,23 @@ class ControlsProfileMigrationTest {
         ControlsProfileMigration.migrate3(kept)
         assertEquals(Jackson.MAPPER.convertValue(kept, Jackson.JSON_MAP_TYPE), custom)
     }
+
+    private fun migrate4(culling: Map<String, Any>, visibility: Map<String, Any>): Any? {
+        val tree = Jackson.MAPPER.valueToTree<ObjectNode>(mapOf("version" to 4, "bindings" to mapOf("libreblock:debug_smart_culling" to culling, "libreblock:debug_chunk_section_visibility" to visibility)))
+        ControlsProfileManager.migrate(tree)
+        val migrated: JsonObject = Jackson.MAPPER.convertValue(tree, Jackson.JSON_MAP_TYPE)
+        return migrated["bindings"]
+    }
+
+    private fun chord(key: String, vararg modifiers: String) = mapOf("action" to mapOf("MODIFIER" to modifiers.toList(), "PRESS" to listOf(key)))
+
+    fun `m4 drops the old Shift defaults of the culling and visibility chords`() {
+        assertEquals(migrate4(chord("KEY_L", "KEY_F3", "KEY_LEFT_SHIFT"), chord("KEY_V", "KEY_F3", "KEY_LEFT_SHIFT")), emptyMap<String, Any>())
+    }
+
+    fun `m4 keeps chosen keys of the culling and visibility chords`() {
+        val culling = chord("KEY_P", "KEY_F3", "KEY_LEFT_SHIFT")
+        val visibility = chord("KEY_V", "KEY_F3")
+        assertEquals(migrate4(culling, visibility), mapOf("libreblock:debug_smart_culling" to culling, "libreblock:debug_chunk_section_visibility" to visibility))
+    }
 }
