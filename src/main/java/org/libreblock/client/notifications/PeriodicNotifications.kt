@@ -15,6 +15,7 @@
 package org.libreblock.client.notifications
 
 import com.fasterxml.jackson.core.JsonParser
+import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.libreblock.assets.AssetsManager
@@ -84,7 +85,10 @@ class PeriodicNotifications(
 
     companion object {
         val RESOURCE = minecraft("regional_compliancies.json")
-        private val STRICT = ObjectMapper().apply { configure(JsonParser.Feature.STRICT_DUPLICATE_DETECTION, true) }
+        private val STRICT = ObjectMapper().apply {
+            configure(JsonParser.Feature.STRICT_DUPLICATE_DETECTION, true)
+            configure(DeserializationFeature.FAIL_ON_TRAILING_TOKENS, true)
+        }
 
         /** D and P of statement 23.2. */
         fun schedule(list: List<Notification>): Pair<Long, Long> {

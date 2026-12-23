@@ -61,14 +61,17 @@ abstract class LivingModelRenderer<E : LivingEntity>(renderer: EntitiesRenderer,
     /** Renderer-specific changes to the freshly extracted [state]. */
     protected open fun extract(state: LivingRenderState) = Unit
 
+    protected val renderRotation get() = if (portrait != null) entity.physics.rotation else info.rotation
+
     override fun submitModels() {
-        val partial = entity.renderInfo.partial()
+        val partial = if (portrait != null) 1.0f else info.partial()
         val session = renderer.context.requireSession()
         state.extract(
             entity, partial, entity.walk.position(partial), entity.walk.speed(partial), entity.isFlipped(),
             localSpectator = session.player.gamemode == Gamemodes.SPECTATOR,
             outlinesKeyHeld = renderer.context.input.bindings.isDown(BindingsManager.SPECTATOR_OUTLINES),
             invisible = isInvisible,
+            rotation = renderRotation,
         )
         extract(state)
         portrait?.let { state.portrait(it) }

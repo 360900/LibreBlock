@@ -14,7 +14,6 @@
 package org.libreblock.data.accounts
 
 import org.libreblock.data.accounts.AccountProperties.Ban
-import java.time.Instant
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicInteger
@@ -62,17 +61,25 @@ class MultiplayerGateTest {
     fun `property set of the documented reply`() {
         val reply = mapOf(
             "privileges" to mapOf("onlineChat" to mapOf("enabled" to true), "multiplayerServer" to mapOf("enabled" to true)),
-            "banStatus" to mapOf("bannedScopes" to mapOf("MULTIPLAYER" to mapOf("banId" to "0", "expires" to "2020-01-01T00:00:00Z", "reason" to "r"))),
+            "banStatus" to mapOf("bannedScopes" to mapOf("MULTIPLAYER" to mapOf("banId" to "0", "expires" to "9999-01-01T00:00:00Z", "reason" to "r"))),
         )
-        assertEquals(temporary, AccountProperties.of(reply, Instant.parse("2019-12-31T23:59:59Z")))
-        assertEquals(allowed, AccountProperties.of(reply, Instant.parse("2020-01-01T00:00:01Z")))
-        assertNull(MultiplayerGate.tooltip(false, AccountProperties.of(reply), false))
+        assertEquals(temporary, AccountProperties.of(reply))
         assertEquals(permanent, AccountProperties.of(mapOf("privileges" to mapOf("multiplayerServer" to mapOf("enable" to true)), "banStatus" to mapOf("bannedScopes" to mapOf("MULTIPLAYER" to mapOf("banId" to "0"))))))
         assertEquals(allowed, AccountProperties.of(mapOf("privileges" to mapOf("multiplayerServer" to mapOf("enabled" to true)), "banStatus" to mapOf("bannedScopes" to emptyMap<String, Any>()))))
         assertFalse(AccountProperties.of(mapOf("privileges" to mapOf("multiplayerServer" to mapOf("enabled" to false)))).serversAllowed)
         assertFalse(AccountProperties.of(emptyMap()).serversAllowed)
         assertTrue(AccountProperties.OFFLINE.serversAllowed)
         assertTrue(AccountProperties.OFFLINE.bans.isEmpty())
+    }
+
+    @Test
+    fun `an expired ban in the reply still disables multiplayer`() {
+        val reply = mapOf(
+            "privileges" to mapOf("multiplayerServer" to mapOf("enabled" to true)),
+            "banStatus" to mapOf("bannedScopes" to mapOf("MULTIPLAYER" to mapOf("banId" to "0", "expires" to "2020-01-01T00:00:00Z"))),
+        )
+        val access = AccountAccess({ AccountProperties.of(reply) }, { emptySet() }, Runnable::run)
+        assertEquals(MultiplayerGate.BANNED_TEMPORARY, access.tooltip(false))
     }
 
     /** Statements 35 and 36: one request, whose ban still counts after its expiry passed. */

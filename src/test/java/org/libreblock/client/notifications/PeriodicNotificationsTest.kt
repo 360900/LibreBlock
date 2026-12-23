@@ -118,6 +118,13 @@ class PeriodicNotificationsTest {
     }
 
     @Test
+    fun `trailing JSON invalidates the whole map`() {
+        val root = """{"KOR": []}"""
+        assertEquals(setOf("KOR"), PeriodicNotifications.parse("$root \n").keys)
+        assertTrue(PeriodicNotifications.parse("""$root {"USA": []}""").isEmpty())
+    }
+
+    @Test
     fun `timer starts at the second reload`() {
         notifications.reload(emptyList())
         assertFalse(notifications.running)

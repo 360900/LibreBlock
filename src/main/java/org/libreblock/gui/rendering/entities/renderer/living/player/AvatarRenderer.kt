@@ -109,7 +109,7 @@ abstract class AvatarRenderer<E : Avatar>(renderer: EntitiesRenderer, entity: E)
         if (state.fallFlying) {
             if (placement.autoSpin) return
             val vel = entity.physics.velocity
-            val front = entity.renderInfo.rotation.front
+            val front = renderRotation.front
             PlayerMeshes.fallFlying(matrix, PlayerMeshes.flyingScale(entity.fallFlyTicks + state.partial), state.headPitch, PlayerMeshes.flyingYaw(vel.x.toFloat(), vel.z.toFloat(), front.x, front.z))
         } else {
             if (state.swimAmount > 0.0f) matrix.rotateXAssign(EntityRenderLogic.rad(PlayerMeshes.swimPitch(state.swimAmount, state.headPitch, entity.inWater)))
@@ -195,7 +195,8 @@ abstract class AvatarRenderer<E : Avatar>(renderer: EntitiesRenderer, entity: E)
         val partial = state.partial
         val walk = interpolateLinear(partial, entity.physics.walkDistance0, entity.physics.walkDistance)
         val bob = (entity.physics as? PlayerPhysics<*>)?.let { interpolateLinear(partial, it.bob0, it.bob) } ?: 0.0f
-        val angles = AvatarCloak.angles(entity.cloak.offset(partial, info.previousPosition, info.currentPosition), state.bodyRotation, entity.cloak.fallFlyingTicks, partial, walk, bob)
+        val position = if (portrait != null) entity.physics.position else info.currentPosition
+        val angles = AvatarCloak.angles(entity.cloak.offset(partial, info.previousPosition, position), state.bodyRotation, entity.cloak.fallFlyingTicks, partial, walk, bob)
         val cape = pose["cape"]
         val rotation = PlayerMeshes.capeRotation(angles.pitch, angles.roll, angles.yaw)
         cape.rotation(rotation.x, rotation.y, rotation.z)

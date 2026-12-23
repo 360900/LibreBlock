@@ -167,7 +167,7 @@ abstract class EntityRenderer<E : Entity>(
 
     open fun updateRenderInfo() {
         distance2 = Vec3dUtil.distance2(renderer.context.camera.view.view.eyePosition, entity.physics.position)
-        entity.draw()
+        if (portrait == null) entity.draw()
     }
 
     /** A2 to A8 at the entity's partial tick. */

@@ -13,8 +13,6 @@
 
 package org.libreblock.data.accounts
 
-import java.time.Instant
-
 /**
  * The account property set the title screen reads, see spec `other/gaps-5` statement 33: the servers-allowed flag and the banned scopes,
  * each with whether it carries an expiry time.
@@ -32,16 +30,14 @@ data class AccountProperties(
         /** LibreBlock's offline property set, also used without an account service: servers are allowed and nothing is banned. */
         val OFFLINE = AccountProperties(serversAllowed = true)
 
-        private fun expired(expires: Any?, now: Instant) = expires?.toString()?.let { runCatching { Instant.parse(it) }.getOrNull() }?.isBefore(now) == true
-
-        /** The reply of the account services' player attributes request, as the public API documentation describes it. LibreBlock drops bans whose expiry passed before [now]. */
-        fun of(reply: Map<String, Any?>, now: Instant = Instant.now()): AccountProperties {
+        /** Decodes the player attributes reply, keeping whether each ban carries an expiry. */
+        fun of(reply: Map<String, Any?>): AccountProperties {
             val server = (reply["privileges"] as? Map<*, *>)?.get("multiplayerServer") as? Map<*, *>
             val scopes = (reply["banStatus"] as? Map<*, *>)?.get("bannedScopes") as? Map<*, *>
-            val bans = scopes?.entries?.mapNotNull { (scope, ban) ->
+            val bans = scopes?.entries?.associate { (scope, ban) ->
                 val expires = (ban as? Map<*, *>)?.get("expires")
-                if (expired(expires, now)) null else scope.toString() to Ban(expires != null)
-            }?.toMap()
+                scope.toString() to Ban(expires != null)
+            }
             return AccountProperties((server?.get("enabled") ?: server?.get("enable")) == true, bans ?: emptyMap())
         }
     }

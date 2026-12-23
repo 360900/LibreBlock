@@ -92,7 +92,7 @@ class ArmorStandRenderer(renderer: EntitiesRenderer, entity: ArmorStand) : Livin
             entity.headRotation, entity.bodyRotation,
             entity.leftArmRotation, entity.rightArmRotation,
             entity.leftLegRotation, entity.rightLegRotation,
-            entity.hasArms, !entity.hasNoBasePlate, entity.renderInfo.rotation.yaw,
+            entity.hasArms, !entity.hasNoBasePlate, renderRotation.yaw,
         )
         if (!entity.isMarker || !state.invisible || state.ghost) submitBase(model.name, model.mesh, pose, base)
         armor.submit(this, base, pose, isSmall)

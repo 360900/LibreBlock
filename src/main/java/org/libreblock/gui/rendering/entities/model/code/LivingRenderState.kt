@@ -18,6 +18,7 @@ import de.bixilon.kmath.mat.mat4.f.MMat4f
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.Mob
@@ -90,10 +91,10 @@ class LivingRenderState {
         localSpectator: Boolean = false,
         outlinesKeyHeld: Boolean = false,
         invisible: Boolean = entity.isInvisible,
+        rotation: EntityRotation = entity.renderInfo.rotation,
     ) {
         this.partial = partial
         age = entity.age + partial
-        val rotation = entity.renderInfo.rotation
         val vehicle = entity.attachment.vehicle
         passenger = vehicle != null
         val head = EntityRenderLogic.rotLerpDegrees(partial, entity.oldHeadYaw, entity.physics.headYaw)
