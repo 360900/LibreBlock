@@ -237,6 +237,7 @@ class DialogWarningButton(guiRenderer: GUIRenderer, private val tooltip: ChatCom
             field = value
             cacheUpToDate = false
         }
+    private var focused = false
     private val popper = DialogTooltip(guiRenderer)
     override val canFocus get() = true
 
@@ -244,12 +245,19 @@ class DialogWarningButton(guiRenderer: GUIRenderer, private val tooltip: ChatCom
         _size = Vec2f(DialogLogic.WARNING_SIZE, DialogLogic.WARNING_SIZE)
     }
 
+    override fun onFocusChange(focused: Boolean) {
+        if (this.focused == focused) return
+        this.focused = focused
+        cacheUpToDate = false
+    }
+
     override fun forceSilentApply() {
         cacheUpToDate = false
     }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-        val sprite = DialogSprites[guiRenderer, if (hovered) "dialog/warning_button_highlighted" else "dialog/warning_button"] ?: return
+        val highlighted = guiRenderer.widgetInput.isHighlighted(hovered, focused)
+        val sprite = DialogSprites[guiRenderer, if (highlighted) "dialog/warning_button_highlighted" else "dialog/warning_button"] ?: return
         AtlasImageElement(guiRenderer, sprite, size).render(offset, consumer, options)
     }
 
@@ -298,12 +306,19 @@ class DialogCheckbox(guiRenderer: GUIRenderer, private val content: ChatComponen
             field = value
             cacheUpToDate = false
         }
+    private var focused = false
     var checked = checked
         private set(value) {
             field = value
             cacheUpToDate = false
         }
     override val canFocus get() = true
+
+    override fun onFocusChange(focused: Boolean) {
+        if (this.focused == focused) return
+        this.focused = focused
+        cacheUpToDate = false
+    }
 
     override fun narrate(output: NarrationOutput, focused: Boolean) = WidgetNarration.checkbox(output, content.plain, checked, true, focused)
 
@@ -331,7 +346,8 @@ class DialogCheckbox(guiRenderer: GUIRenderer, private val content: ChatComponen
     private fun labelOffset() = Vec2f(CheckboxLayout.BOX + CheckboxLayout.GAP, CheckboxLayout.labelTop(lines))
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-        val name = (if (checked) "widget/checkbox_selected" else "widget/checkbox") + if (hovered) "_highlighted" else ""
+        val highlighted = guiRenderer.widgetInput.isHighlighted(hovered, focused)
+        val name = (if (checked) "widget/checkbox_selected" else "widget/checkbox") + if (highlighted) "_highlighted" else ""
         DialogSprites[guiRenderer, name]?.let { AtlasImageElement(guiRenderer, it, Vec2f(CheckboxLayout.BOX, CheckboxLayout.BOX)).render(offset, consumer, options) }
         label.render(offset + labelOffset(), consumer, options)
     }

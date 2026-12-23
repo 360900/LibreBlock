@@ -30,6 +30,7 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.InputType
 import org.libreblock.gui.rendering.gui.widgets.ScrollingLabel
 import org.libreblock.gui.rendering.gui.widgets.SliderModel
 import org.libreblock.gui.rendering.gui.widgets.WidgetKeys
@@ -144,7 +145,8 @@ class SliderElement(
         track.size = size
         track.render(offset, consumer, options)
 
-        val handle = AtlasImageElement(guiRenderer, atlas?.get(if (model.handleSprite(active, isHovered, input) == SliderModel.HANDLE_SPRITE) "handle" else "handle_highlighted") ?: guiRenderer.context.textures.whiteTexture)
+        val hovered = isHovered && input == InputType.MOUSE
+        val handle = AtlasImageElement(guiRenderer, atlas?.get(if (model.handleSprite(active, hovered, input) == SliderModel.HANDLE_SPRITE) "handle" else "handle_highlighted") ?: guiRenderer.context.textures.whiteTexture)
         handle.size = Vec2f(SliderModel.HANDLE.toFloat(), size.y)
         handle.render(offset + Vec2f(model.handleX, 0), consumer, options)
 
@@ -152,11 +154,13 @@ class SliderElement(
     }
 
     private fun updateCursor() {
-        if (isHovered) guiRenderer.requestCursor(this) { CursorRequestTracker.sliderCursor(isHovered, !disabled, model.dragging) } else guiRenderer.releaseCursor(this)
+        if (!isHovered) return guiRenderer.releaseCursor(this)
+        // asked every frame: the input can switch between keyboard and mouse while the pointer stays inside
+        guiRenderer.requestCursor(this) { CursorRequestTracker.sliderCursor(guiRenderer.widgetInput.inputType == InputType.MOUSE, !disabled, model.dragging) }
     }
 
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
-        if (disabled || button != MouseButtons.LEFT) return true
+        if (disabled || button != MouseButtons.LEFT) return false
         model.width = size.x.toInt()
         when (action) {
             MouseActions.PRESS -> model.press(position.x.toDouble())

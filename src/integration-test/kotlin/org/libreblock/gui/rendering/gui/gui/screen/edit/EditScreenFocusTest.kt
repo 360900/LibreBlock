@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.edit
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.assets.MemoryAssetsManager
 import org.libreblock.commands.arguments.CommandDispatcher
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.entities.block.redstone.command.CommandBlockEditor
@@ -45,12 +46,14 @@ import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
 import org.libreblock.gui.rendering.gui.test.ScreenSpriteTestUtil
 import org.libreblock.gui.rendering.gui.widgets.InputType
 import org.libreblock.gui.rendering.gui.widgets.ScrollArea
+import org.libreblock.gui.rendering.textures.TextureTestUtil.png
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -93,6 +96,7 @@ class EditScreenFocusTest {
         val off = add(ButtonElement(guiRenderer, "Off", disabled = true) {}, Rect(10, 40, 100, 20))
         val on = add(ButtonElement(guiRenderer, "On") {}, Rect(120, 40, 100, 20))
         val slider = add(SliderElement(guiRenderer, "S", 0.0, 1.0, 0.5) {}, Rect(10, 70, 100, 20))
+        val disabledSlider = add(SliderElement(guiRenderer, "D", 0.0, 1.0, 0.5) {}.apply { disabled = true }, Rect(120, 70, 100, 20))
         override fun layout(width: Int, height: Int, resize: Boolean) = Unit
     }
 
@@ -151,7 +155,7 @@ class EditScreenFocusTest {
         assertSame(screen.focused, screen.box)
     }
 
-    /** Only a handled left press focuses: an inactive button and other mouse buttons leave focus alone. */
+    /** Only a handled left press focuses: an inactive button and slider and other mouse buttons leave focus alone. */
     fun `inactive button and other mouse buttons do not take focus`() {
         val renderer = renderer()
         val screen = ClickScreen(renderer)
@@ -159,10 +163,75 @@ class EditScreenFocusTest {
         screen.focus(screen.box)
         screen.onMouseAction(Vec2f(20.0f, 45.0f), MouseButtons.LEFT, MouseActions.PRESS, 1)
         assertSame(screen.focused, screen.box)
+        screen.onMouseAction(Vec2f(130.0f, 75.0f), MouseButtons.LEFT, MouseActions.PRESS, 1)
+        assertSame(screen.focused, screen.box)
+        screen.onMouseAction(Vec2f(130.0f, 75.0f), MouseButtons.RIGHT, MouseActions.PRESS, 1)
+        assertSame(screen.focused, screen.box)
         screen.onMouseAction(Vec2f(130.0f, 45.0f), MouseButtons.RIGHT, MouseActions.PRESS, 1)
         assertSame(screen.focused, screen.box)
         screen.onMouseAction(Vec2f(130.0f, 45.0f), MouseButtons.LEFT, MouseActions.PRESS, 1)
         assertSame(screen.focused, screen.on)
+    }
+
+    private fun loadSliderAtlas(renderer: GUIRenderer) {
+        val session = renderer.context.requireSession()
+        val names = mapOf("track" to Pair("slider", 200), "track_highlighted" to Pair("slider_highlighted", 200), "handle" to Pair("slider_handle", 8), "handle_highlighted" to Pair("slider_handle_highlighted", 8))
+        val assets = MemoryAssetsManager()
+        names.values.forEachIndexed { index, (name, _) -> assets.push(minecraft("textures/gui/sprites/widget/$name.png"), png(1, 1, 0xFF000000.toInt() or (index + 1) * 0x404040)) }
+        session.assets += assets
+        val data = hashMapOf<String, Any>()
+        for ((key, value) in names) data[key] = mapOf("0" to mapOf("texture" to "gui/sprites/widget/${value.first}", "resolution" to listOf(value.second, 20)))
+        renderer.atlas.load(SliderElement.ATLAS, data)
+        renderer.atlas.load()
+    }
+
+    private fun sliderSprite(renderer: GUIRenderer, recording: RecordingGuiConsumer, key: String): Boolean {
+        val element = renderer.atlas[SliderElement.ATLAS]!![key]!!
+        return recording.quads.any { quad ->
+            quad.texture === element.texture && quad.uvStart.x >= element.uvStart.x - 1e-6f && quad.uvStart.x <= element.uvEnd.x + 1e-6f &&
+                quad.uvStart.y >= element.uvStart.y - 1e-6f && quad.uvStart.y <= element.uvEnd.y + 1e-6f
+        }
+    }
+
+    /** Keyboard focus from arrow navigation highlights the track, but not the handle until adjust mode is entered. */
+    fun `a slider focused by arrow navigation highlights its handle only in adjust mode`() {
+        val renderer = renderer()
+        loadSliderAtlas(renderer)
+        renderer.widgetInput.setType(InputType.KEYBOARD_ARROW)
+        val slider = SliderElement(renderer, "S", 0.0, 1.0, 0.5) {}
+        slider.size = Vec2f(100.0f, 20.0f)
+        slider.onFocusChange(true)
+        slider.onMouseEnter(Vec2f.EMPTY, Vec2f.EMPTY)
+        val focused = RecordingGuiConsumer().also { slider.forceRender(Vec2f.EMPTY, it, null) }
+        assertTrue(sliderSprite(renderer, focused, "track_highlighted"))
+        assertTrue(sliderSprite(renderer, focused, "handle"))
+        assertFalse(sliderSprite(renderer, focused, "handle_highlighted"))
+        slider.onKey(KeyCodes.KEY_ENTER, KeyChangeTypes.PRESS)
+        val adjusting = RecordingGuiConsumer().also { slider.forceRender(Vec2f.EMPTY, it, null) }
+        assertTrue(sliderSprite(renderer, adjusting, "handle_highlighted"))
+        assertFalse(sliderSprite(renderer, adjusting, "track_highlighted"))
+    }
+
+    fun `a slider entered during keyboard input shows its cursor once the mouse is used`() {
+        val renderer = renderer()
+        renderer.widgetInput.setType(InputType.KEYBOARD_ARROW)
+        val slider = SliderElement(renderer, "S", 0.0, 1.0, 0.5) {}
+        slider.size = Vec2f(100.0f, 20.0f)
+        slider.onMouseEnter(Vec2f.EMPTY, Vec2f.EMPTY)
+        renderer.updateCursor()
+        assertNotSame(renderer.context.window.cursorShape, CursorShapes.HAND)
+        renderer.widgetInput.setType(InputType.MOUSE)
+        renderer.updateCursor()
+        assertSame(renderer.context.window.cursorShape, CursorShapes.HAND)
+    }
+
+    fun `a 15 by 15 icon is placed at three three in a 20 by 20 button`() {
+        val renderer = renderer()
+        ScreenSpriteTestUtil.load(renderer.context.requireSession(), renderer, "icon/language")
+        val recording = RecordingGuiConsumer().also { IconButtonElement(renderer, "icon/language", 15, 15, disabled = true) {}.forceRender(Vec2f.EMPTY, it, null) }
+        val quad = ScreenSpriteTestUtil.drawn(renderer, recording, "icon/language").single().second
+        assertEquals(quad.start, Vec2f(3.0f, 3.0f))
+        assertEquals(quad.end, Vec2f(18.0f, 18.0f))
     }
 
     /** A left press focuses edit boxes, active buttons and sliders. */
@@ -430,5 +499,23 @@ class EditScreenFocusTest {
         screen.onMouseAction(position, MouseButtons.LEFT, MouseActions.RELEASE, 1)
         renderer.updateCursor()
         assertSame(renderer.context.window.cursorShape, CursorShapes.HAND)
+    }
+
+    fun `a book page with more lines than the window is laid out to its end`() {
+        val renderer = renderer()
+        for (text in listOf(List(60) { "k" }.joinToString("\n"), "k".repeat(EditScreenSpec.PAGE_LENGTH))) {
+            val opened = BookEditScreen(renderer, Hands.MAIN, listOf(text))
+            opened.forceSilentApply()
+            assertEquals((opened.narratables().first().element as EditTextInput).scrollArea().contentHeight, 9 * opened.wrappedLines(text, EditScreenSpec.PAGE_WIDTH) + 8)
+        }
+        val screen = BookEditScreen(renderer, Hands.MAIN, listOf("short", List(60) { "k" }.joinToString("\n")))
+        screen.forceSilentApply()
+        screen.onKey(KeyCodes.KEY_PAGE_DOWN, KeyChangeTypes.PRESS)
+        val page = screen.narratables().first().element as EditTextInput
+        val scroll = page.scrollArea()
+        assertEquals(scroll.contentHeight, 9 * 60 + 8)
+        assertEquals(scroll.amount, scroll.maxScroll.toDouble())
+        page.onKey(KeyCodes.KEY_UP, KeyChangeTypes.PRESS)
+        assertEquals(page._pointer, page.value.length - 2)
     }
 }

@@ -15,24 +15,36 @@
 package org.libreblock.gui.rendering.gui.gui.screen.menu.dialog
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.assets.MemoryAssetsManager
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.dialog.DialogCodec
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.color.RGBArray
+import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.GUIManager
 import org.libreblock.gui.rendering.gui.gui.PreeditLayer
 import org.libreblock.gui.rendering.gui.gui.dragged.DraggedManager
 import org.libreblock.gui.rendering.gui.gui.popper.PopperManager
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
 import org.libreblock.gui.rendering.gui.test.ScreenSpriteTestUtil
 import org.libreblock.gui.rendering.gui.widgets.InputType
 import org.libreblock.gui.rendering.gui.widgets.Rect
+import org.libreblock.gui.rendering.models.item.ItemRender
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.gui.rendering.textures.TextureTestUtil.png
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -71,6 +83,82 @@ class DialogFocusTest {
         recording.clear()
         screen.forceRender(Vec2f.EMPTY, recording, null)
         assertEquals(ScreenSpriteTestUtil.button(renderer, recording), "normal")
+    }
+
+    private fun loadDialogSprites(renderer: GUIRenderer) {
+        val names = listOf("dialog/warning_button", "dialog/warning_button_highlighted", "widget/checkbox", "widget/checkbox_highlighted", "widget/checkbox_selected", "widget/checkbox_selected_highlighted")
+        val assets = MemoryAssetsManager()
+        names.forEachIndexed { index, name -> assets.push(minecraft("textures/gui/sprites/$name.png"), png(1, 1, 0xFF000000.toInt() or (index + 1) * 0x404040)) }
+        renderer.context.requireSession().assets += assets
+        DialogSprites.register(renderer)
+        renderer.atlas.load()
+    }
+
+    private fun drew(renderer: GUIRenderer, recording: RecordingGuiConsumer, path: String): Boolean {
+        val element = DialogSprites[renderer, path] ?: return false
+        return recording.quads.any { quad ->
+            quad.texture === element.texture && quad.uvStart.x >= element.uvStart.x - 1e-6f && quad.uvStart.x <= element.uvEnd.x + 1e-6f &&
+                quad.uvStart.y >= element.uvStart.y - 1e-6f && quad.uvStart.y <= element.uvEnd.y + 1e-6f
+        }
+    }
+
+    fun `keyboard focus highlights only the focused dialog checkbox and warning button`() {
+        val session = SessionTestUtil.createSession()
+        val renderer = renderer(session)
+        loadDialogSprites(renderer)
+        renderer.widgetInput.setType(InputType.KEYBOARD_TAB)
+        val a = DialogCheckbox(renderer, TextComponent("a"), false)
+        val b = DialogCheckbox(renderer, TextComponent("b"), false)
+        a.onMouseEnter(Vec2f.EMPTY, Vec2f.EMPTY)
+        b.onFocusChange(true)
+        val ra = RecordingGuiConsumer().also { a.forceRender(Vec2f.EMPTY, it, null) }
+        val rb = RecordingGuiConsumer().also { b.forceRender(Vec2f.EMPTY, it, null) }
+        assertTrue(drew(renderer, ra, "widget/checkbox"))
+        assertFalse(drew(renderer, ra, "widget/checkbox_highlighted"))
+        assertTrue(drew(renderer, rb, "widget/checkbox_highlighted"))
+
+        val warning = DialogWarningButton(renderer, TextComponent("tip")) {}
+        warning.onFocusChange(true)
+        val rw = RecordingGuiConsumer().also { warning.forceRender(Vec2f.EMPTY, it, null) }
+        assertTrue(drew(renderer, rw, "dialog/warning_button_highlighted"))
+    }
+
+    fun `a bundle in a server dialog shows its contents in the item tooltip`() {
+        val session = SessionTestUtil.createSession()
+        val renderer = renderer(session)
+        val dialog = DialogCodec.decode(mapOf(
+            "type" to "minecraft:notice", "title" to "t", "pause" to 0.toByte(), "after_action" to "none",
+            "body" to listOf(mapOf(
+                "type" to "minecraft:item",
+                "item" to mapOf(
+                    "id" to "minecraft:bundle",
+                    "components" to mapOf("minecraft:bundle_contents" to listOf(mapOf("id" to "minecraft:diamond", "count" to 1))),
+                ),
+            )),
+        ), session.registries, session.languageView)
+        val screen = DialogScreen(renderer, dialog, session)
+        screen.forceSilentApply()
+        renderer.widgetInput.setType(InputType.KEYBOARD_TAB)
+        repeat(2) { screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS) }
+        val popper = renderer.popper.shown.single { !it.dead }
+        assertEquals(popper.size.y, 55.0f)
+        val recording = RecordingGuiConsumer()
+        val diamond = session.registries.item[minecraft("diamond")]!!
+        val previous = diamond.model
+        val drawn = ArrayList<Pair<Vec2f, Vec2f>>()
+        diamond.model = object : ItemRender {
+            override fun render(gui: GUIRenderer, offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?, size: Vec2f, stack: ItemStack, tints: RGBArray?) {
+                drawn += Pair(offset, size)
+            }
+
+            override fun render(offset: Vec3f, consumer: BlockVertexConsumer, stack: ItemStack, tints: RGBArray?) = Unit
+        }
+        try {
+            popper.forceRender(Vec2f.EMPTY, recording, null)
+        } finally {
+            diamond.model = previous
+        }
+        assertEquals(drawn, listOf(Pair(Vec2f(4.0f, 16.0f), Vec2f(16.0f, 16.0f))))
     }
 
     fun `waiting screen button is focused and pressed by keyboard once active`() {

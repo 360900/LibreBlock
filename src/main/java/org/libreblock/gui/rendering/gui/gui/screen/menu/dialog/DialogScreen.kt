@@ -15,6 +15,10 @@ package org.libreblock.gui.rendering.gui.gui.screen.menu.dialog
 import org.libreblock.gui.rendering.gui.widgets.Composition
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.container.ItemStackUtil
+import org.libreblock.data.container.creative.ComponentDataFormReader
+import org.libreblock.data.container.stack.ItemComponents
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.dialog.Dialog
 import org.libreblock.data.dialog.DialogAction
 import org.libreblock.data.dialog.DialogAfterAction
@@ -25,7 +29,6 @@ import org.libreblock.data.dialog.DialogInput
 import org.libreblock.data.dialog.DialogInputControl
 import org.libreblock.data.dialog.DialogLogic
 import org.libreblock.data.dialog.DialogType
-import org.libreblock.data.entities.block.BlockEntityNbt
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.events.click.ChangePageClickEvent
 import org.libreblock.data.text.events.click.ClickEvent
@@ -157,9 +160,19 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
         return blocks
     }
 
+    private fun itemStack(body: DialogBody.Item, session: PlaySession): ItemStack? {
+        val item = session.registries.item[body.item] ?: return null
+        val components = body.components?.let { raw ->
+            @Suppress("UNCHECKED_CAST")
+            val patch = (raw as? Map<*, *>)?.mapKeys { it.key.toString() } as? Map<String, Any> ?: throw IllegalArgumentException("Invalid item components")
+            ComponentDataFormReader.patch(patch, session.registries)
+        } ?: ItemComponents.EMPTY
+        return ItemStackUtil.of(item, body.count, session, components)
+    }
+
     private fun item(body: DialogBody.Item): Block {
         val stack = try {
-            session?.let { BlockEntityNbt.itemStack(it, mapOf("id" to body.item.toString(), "count" to body.count, "components" to body.components)) }
+            session?.let { itemStack(body, it) }
         } catch (error: Throwable) {
             Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Invalid dialog item ${body.item}: $error" }
             null

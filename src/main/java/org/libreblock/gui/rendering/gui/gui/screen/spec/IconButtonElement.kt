@@ -23,6 +23,7 @@ import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.ButtonWidgets
 
 /** A button showing a centred sprite instead of a label, as the title and pause screen icon rows (statements 15 and 22). */
 class IconButtonElement(
@@ -63,7 +64,8 @@ class IconButtonElement(
         super.forceRender(offset, consumer, options)
         val canvas = HudCanvas(guiRenderer, offset, consumer, options)
         val size = size
-        canvas.sprite(ScreenSprites[guiRenderer, sprite], ScreenSpec.alignX(size.x.toInt(), iconWidth).toFloat(), ScreenSpec.alignX(size.y.toInt(), iconHeight).toFloat(), iconWidth.toFloat(), iconHeight.toFloat())
+        val (x, y) = ButtonWidgets.iconOnly(0, 0, size.x.toInt(), size.y.toInt(), iconWidth, iconHeight)
+        canvas.sprite(ScreenSprites[guiRenderer, sprite], x.toFloat(), y.toFloat(), iconWidth.toFloat(), iconHeight.toFloat())
     }
 
     companion object {
