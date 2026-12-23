@@ -29,6 +29,7 @@ import org.libreblock.gui.rendering.system.base.texture.loader.SpriteTextureLoad
 import org.libreblock.gui.rendering.system.base.texture.skin.SkinManager
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
+import org.libreblock.gui.rendering.textures.atlas.BuiltTextureAtlas
 import org.libreblock.gui.rendering.textures.atlas.MissingTexture
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
@@ -41,6 +42,10 @@ abstract class TextureManager {
 
     @Volatile
     var atlases: TextureAtlasRegistry? = null
+
+    /** The GUI atlas the widgets use, one of its own on the menus, where [atlases] are not built */
+    @Volatile
+    var gui: BuiltTextureAtlas? = null
     lateinit var debugTexture: Texture
         private set
     lateinit var whiteTexture: CodeTexturePart

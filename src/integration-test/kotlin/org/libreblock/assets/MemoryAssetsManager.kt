@@ -42,6 +42,8 @@ class MemoryAssetsManager : AssetsManager {
 
     override fun list(directory: String) = entries.keys.filter { it.path.startsWith("$directory/") }
 
+    override fun listAssets(prefix: String, suffix: String) = entries.keys.filterTo(linkedSetOf()) { it.path.startsWith(prefix) && it.path.endsWith(suffix) }
+
     override fun getAssetsManager(path: ResourceLocation): AssetsManager? {
         return if (path in entries) this else null
     }

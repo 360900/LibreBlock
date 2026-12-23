@@ -27,12 +27,13 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.animator.SpriteAnimator
-import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayLayout.Companion.MAX_RESOLUTION
+import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.loader.SpriteTextureLoader
 import org.libreblock.gui.rendering.system.base.texture.loader.TextureLoader
 import org.libreblock.gui.rendering.system.base.texture.loader.file.PNGTextureLoader
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.atlas.MissingTexture
+import org.libreblock.gui.rendering.textures.atlas.AtlasStitcher
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.util.logging.Log
@@ -49,6 +50,8 @@ abstract class StaticTextureArray(
         private set
     protected val layout = TextureArrayLayout(context.system.textureUnits)
     protected abstract val maxLayers: Int
+    /** The largest texture side the device and a layer take */
+    open val maxResolution: Int by lazy { minOf(TextureArrayLayout.MAX_RESOLUTION, AtlasStitcher.computeMaxAtlasSide(context.system.maxTextureSize, context.system.maxSingleAllocationBytes)) }
     /** Keyed by name, [Standalone] file or [SpriteTextureLoader]: one file can be an atlas sprite and a standalone image at once. */
     protected val named: MutableMap<Any, Texture> = mutableMapOf()
     /** The [model] textures by id and by file, so [get] finds them without allocating. */
@@ -257,10 +260,10 @@ abstract class StaticTextureArray(
 
     /** Takes [textures] out of [pending]; those too large for any array are dropped and stay pending for a later reload. */
     private fun fitting(textures: Collection<Texture>): List<Texture> {
-        val (oversized, fitting) = textures.partition { it.state == TextureStates.LOADED && TextureArrayLayout.resolution(it.size) < 0 }
+        val (oversized, fitting) = textures.partition { it.state == TextureStates.LOADED && TextureArrayLayout.resolution(it.size, maxResolution) < 0 }
         animator.remove(oversized.toSet())
         for (texture in oversized) {
-            Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Texture $texture exceeds max resolution ($MAX_RESOLUTION): ${texture.size}" }
+            Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Texture $texture exceeds max resolution ($maxResolution): ${texture.size}" }
             texture.drop()
         }
         lock.locked {
@@ -326,6 +329,14 @@ abstract class StaticTextureArray(
     /** Uploads [slots] again, the arrays rebuilt with the current [mipmaps] */
     protected abstract fun reupload(slots: List<TextureArrayLayout.Slot>)
 
+    protected fun levels(array: TextureArrayLayout.LayeredArray) = if (array.levels > 0) array.levels else mipmaps
+
+    /** The images [texture] fills the levels of its layer in [array] with */
+    fun images(texture: Texture, array: TextureArrayLayout.LayeredArray): List<TextureBuffer> {
+        val padding = texture.sprite?.padding ?: 0
+        return texture.data.collect().take(levels(array) + 1).mapIndexed { level, image -> texture.sampler.fill(image, array.resolution shr level, padding shr level) }
+    }
+
     /** The mipmap levels of the arrays for [requested] levels: no more than the blocks atlas of [atlases] has. */
     fun levels(requested: Int, atlases: TextureAtlasRegistry?) = minOf(requested, atlases?.get(TextureAtlasType.BLOCKS)?.mipLevel ?: requested)
 
@@ -368,7 +379,7 @@ abstract class StaticTextureArray(
             for (texture in textures) if (texture.uploaded) texture.animation?.let(animator::add)
             throw error
         }
-        val (fits, oversized) = uploaded.filter { it.state == TextureStates.LOADED }.partition { TextureArrayLayout.resolution(it.size) > 0 }
+        val (fits, oversized) = uploaded.filter { it.state == TextureStates.LOADED }.partition { TextureArrayLayout.resolution(it.size, maxResolution) > 0 }
         unload(oversized)
         lock.locked { pending += oversized }
         layout.refit(fits.associateWith { it.size }, maxLayers)

@@ -37,7 +37,9 @@ class SpriteAnimator(val context: RenderContext) : ObserverOwner {
         val world = context.session?.world
         if (!steps(ticks, world?.loaded == true, world?.runsNormally != false) || !enabled) return
         var redrawn = 0
-        for (atlas in context.textures.atlases?.atlases?.values ?: emptyList()) redrawn += atlas.stepAnimations()
+        val atlases = context.textures.atlases?.atlases?.values ?: emptyList()
+        for (atlas in atlases) redrawn += atlas.stepAnimations()
+        context.textures.gui?.takeIf { it !in atlases }?.let { redrawn += it.stepAnimations() }
         if (redrawn == 0) return
         val static = context.textures.static
         synchronized(this) {

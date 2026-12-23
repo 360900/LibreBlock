@@ -85,6 +85,14 @@ class TextureSamplerTest {
         assertSame(full, TextureSampler.STANDALONE.fill(full, 4))
     }
 
+    @Test
+    fun `padding repeats the edge texels of a sprite up to the layer edge`() {
+        val padded = TextureSampler.SPRITE.fill(image(), 8, 1) as RGBA8Buffer
+        assertEquals(Vec2i(3, 2), padded.size)
+        for (y in 0 until 2) assertEquals(listOf("r", "b128", "b128"), padded.row(y))
+        assertEquals(Vec2i(4, 4), TextureSampler.SPRITE.fill(image(), 4, 16).size)
+    }
+
     private fun strip(width: Int) = RGBA8Buffer(Vec2i(width, 1)).apply { for (x in 0 until width) setRGBA(x, 0, x + 1, 0, 0, 255) }
 
     @Test

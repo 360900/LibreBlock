@@ -22,7 +22,11 @@ import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.textures.TextureUtil.readTexture
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 import java.io.ByteArrayInputStream
+import java.io.FileNotFoundException
 import java.io.IOException
 
 object TextureAssetAccess {
@@ -75,6 +79,16 @@ object TextureAssetAccess {
     fun decodePngRgba(bytes: ByteArray): RGBA8Buffer {
         val buf = ByteArrayInputStream(bytes).readTexture(RGBA8Buffer)
         return buf as? RGBA8Buffer ?: throw IOException("Expected RGBA8Buffer")
+    }
+
+    /** The image of the standalone texture [file], the missing image when the file or its metadata can not be read. */
+    fun standalone(assets: AssetsManager, file: ResourceLocation): RGBA8Buffer = try {
+        val resource = getTopWithMeta(assets, file) ?: throw FileNotFoundException(file.toString())
+        TextureMetadataParser.parseTextureOnly(resource.meta)
+        decodePngRgba(resource.data)
+    } catch (error: Exception) {
+        Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not load texture $file: $error" }
+        MissingTexture.createImage()
     }
 
     /** Copies of [path] ordered bottom-to-top, respecting pack filters (rule 3). */

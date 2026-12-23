@@ -19,7 +19,6 @@ import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.texture.array.StaticTextureArray
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayLayout
-import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayLayout.Companion.MAX_RESOLUTION
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayLayout.Companion.RESOLUTIONS
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayLayout.LayeredArray
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayStates
@@ -64,18 +63,16 @@ class OpenGlTextureArray(
     }
 
     override fun findResolution(size: Vec2i): Vec2i {
-        if (size.x >= MAX_RESOLUTION || size.y >= MAX_RESOLUTION) return Vec2i(MAX_RESOLUTION)
+        if (size.x >= maxResolution || size.y >= maxResolution) return Vec2i(maxResolution)
         val resolution = TextureArrayLayout.resolution(size)
         if (resolution < 0) return Vec2i(0, 0)
         return Vec2i(resolution)
     }
 
-    private fun glUpload(texture: Texture, resolution: Int) {
+    private fun glUpload(texture: Texture, array: LayeredArray) {
         val data = texture.renderData.cast<OpenGlTextureData>()
 
-        for ((level, image) in texture.data.collect().withIndex()) {
-            if (level > this.mipmaps) break
-            val buffer = texture.sampler.fill(image, resolution shr level)
+        for ((level, buffer) in images(texture, array).withIndex()) {
             buffer.data.position(0)
             buffer.data.limit(buffer.data.capacity())
             gl { glTexSubImage3D(GL_TEXTURE_2D_ARRAY, level, 0, 0, data.index, buffer.size.x, buffer.size.y, 1, buffer.glFormat, buffer.glType, buffer.data) }
@@ -93,6 +90,7 @@ class OpenGlTextureArray(
         val previous = allocated[array] ?: 0
         if (previous >= array.layers) return
         val resolution = array.resolution
+        val mipmaps = levels(array)
         system.log { "Allocating ${array.layers} layers of ${resolution}x${resolution} static textures" }
         if (array !in handles) handles[array] = OpenGlTextureUtil.createTextureArray(array.unit, mipmaps) else bind(array)
 
@@ -116,7 +114,7 @@ class OpenGlTextureArray(
         val data = texture.renderData.cast<OpenGlTextureData>()
         val array = layout[texture]?.array ?: error("Texture array ${data.array} is not uploaded!")
         bind(array)
-        glUpload(texture, array.resolution)
+        glUpload(texture, array)
     }
 
 
@@ -157,13 +155,13 @@ class OpenGlTextureArray(
             for (slot in added) {
                 val texture = slot.texture
                 texture.renderData = OpenGlTextureData.of(slot)
-                if (placing) unfilled += array to texture else fill(texture, array.resolution)
+                if (placing) unfilled += array to texture else fill(texture, array)
             }
         }
     }
 
-    private fun fill(texture: Texture, resolution: Int) {
-        glUpload(texture, resolution)
+    private fun fill(texture: Texture, array: LayeredArray) {
+        glUpload(texture, array)
         if (texture.animation == null) {
             texture.data = TextureData.NULL
         }
@@ -179,7 +177,7 @@ class OpenGlTextureArray(
     }
 
     override fun uploads(): List<() -> Unit> {
-        val uploads = unfilled.map { (array, texture) -> { bind(array); fill(texture, array.resolution) } }
+        val uploads = unfilled.map { (array, texture) -> { bind(array); fill(texture, array) } }
         unfilled.clear()
         return uploads
     }

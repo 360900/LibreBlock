@@ -47,6 +47,7 @@ import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
+import org.libreblock.gui.rendering.textures.atlas.TextureAssetAccess
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.test.ITUtil.allocate
@@ -101,6 +102,20 @@ class TextureLoadingTest {
             minecraft("textures/gui/sprites/widget/plain.png.mcmeta") to """{"texture":{"blur":true}}""".toByteArray(),
         ))
         return context(assets, atlases)
+    }
+
+    /** Also for the textures of post effects */
+    fun `an absent, broken or invalid standalone image is the missing image`() {
+        val good = minecraft("textures/effect/good.png")
+        val broken = minecraft("textures/effect/broken.png")
+        val invalid = minecraft("textures/effect/invalid.png")
+        val assets = Pack(mapOf(good to png(4, 4, 0xFFFF0000.toInt()), broken to byteArrayOf(1), invalid to png(4, 4, 0xFFFF0000.toInt()), minecraft("textures/effect/invalid.png.mcmeta") to "{".toByteArray()))
+        assertEquals(TextureAssetAccess.standalone(assets, good).getR(0, 0), 0xFF)
+        for (file in listOf(broken, invalid, minecraft("textures/effect/absent.png"))) {
+            val image = TextureAssetAccess.standalone(assets, file)
+            assertEquals(image.size, Vec2i(16, 16))
+            assertEquals(image.getR(8, 0), 0xF8)
+        }
     }
 
     private fun context(assets: SessionAssetsManager, atlases: Boolean): RenderContext {

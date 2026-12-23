@@ -35,18 +35,20 @@ data class TextureSampler(
     fun flags(width: Int, height: Int, size: Int) = if (wraps(width, height, size)) flags or ShaderTextureIds.WRAP else flags
 
     /**
-     * The [size] by [size] layer holding [image] at its origin, the texels around it continued by the addressing, so layer-wide wrapping and filtering match the texture's own.
+     * The [size] by [size] layer holding [image] at its origin, the texels around it continued by the addressing, so layer-wide wrapping and filtering match the texture's own; a sprite only gets its edge texels repeated [padding] times.
      * Where they can not ([wraps]) the last texel holds the texture's width and height, two bytes each, and the shaders wrap at them.
      */
-    fun fill(image: TextureBuffer, size: Int): TextureBuffer {
+    fun fill(image: TextureBuffer, size: Int, padding: Int = 0): TextureBuffer {
         val width = image.size.x
         val height = image.size.y
-        if (addressing == Addressing.SPRITE || (width == size && height == size) || width > size || height > size) return image
-        val layer = image.create(Vec2i(size, size))
-        for (y in 0 until size) {
-            val sourceY = if (addressing == Addressing.CLAMP) min(y, height - 1) else y % height
-            for (x in 0 until size) {
-                val sourceX = if (addressing == Addressing.CLAMP) min(x, width - 1) else x % width
+        if (width > size || height > size) return image
+        val filled = if (addressing == Addressing.SPRITE) Vec2i(min(size, width + padding), min(size, height + padding)) else Vec2i(size, size)
+        if (filled == image.size) return image
+        val layer = image.create(filled)
+        for (y in 0 until filled.y) {
+            val sourceY = if (addressing == Addressing.REPEAT) y % height else min(y, height - 1)
+            for (x in 0 until filled.x) {
+                val sourceX = if (addressing == Addressing.REPEAT) x % width else min(x, width - 1)
                 layer.setRGBA(x, y, image.getR(sourceX, sourceY), image.getG(sourceX, sourceY), image.getB(sourceX, sourceY), image.getA(sourceX, sourceY))
             }
         }
@@ -55,7 +57,7 @@ data class TextureSampler(
     }
 
     enum class Addressing {
-        /** Atlas sprite: never sampled outside its rectangle */
+        /** Atlas sprite: never sampled outside its rectangle and padding */
         SPRITE,
         REPEAT,
         CLAMP,

@@ -43,8 +43,8 @@ import org.libreblock.gui.rendering.gui.mesh.DummyGuiVertexConsumer
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
-import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayLayout
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.system.dummy.texture.DummyStaticTextureArray
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
 import org.libreblock.gui.rendering.textures.TextureTestUtil.Pack
 import org.libreblock.gui.rendering.textures.TextureTestUtil.png
@@ -64,7 +64,7 @@ import org.testng.annotations.Test
 class DroppedTextureTest {
     private val red = 0xFFFF0000.toInt()
     private val blue = 0xFF0000FF.toInt()
-    private val oversized = TextureArrayLayout.MAX_RESOLUTION + 16
+    private val oversized = DummyStaticTextureArray.MAX_RESOLUTION + 16
 
     /** rendering/entity-light-shadows B11: no shadow is drawn while its texture is dropped. */
     fun `dropped shadow is skipped until a reload restores it`() {

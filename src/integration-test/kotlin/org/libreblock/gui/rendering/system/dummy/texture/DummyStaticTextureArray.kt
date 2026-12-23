@@ -28,6 +28,10 @@ class DummyStaticTextureArray(context: RenderContext, override val maxLayers: In
 
     val textureIndices: Set<Int> get() = layout.indices.toSet()
 
+    /** The device limit, null for the one of the render system */
+    var limit: Int? = MAX_RESOLUTION
+    override val maxResolution get() = limit ?: super.maxResolution
+
     fun slot(texture: Texture) = layout[texture]
 
     override fun upload(textures: Collection<Texture>) {
@@ -68,4 +72,8 @@ class DummyStaticTextureArray(context: RenderContext, override val maxLayers: In
     override fun update(texture: Texture) = Unit
 
     override fun findResolution(size: Vec2i) = size
+
+    companion object {
+        const val MAX_RESOLUTION = 2048
+    }
 }

@@ -18,14 +18,21 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerSprites
+import org.libreblock.gui.rendering.gui.gui.screen.container.recipe.RecipeBookSprites
+import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreenSprites
+import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogSprites
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
+import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.ServerListSprites
 import org.libreblock.gui.rendering.gui.hud.HudSprites
 import org.libreblock.gui.rendering.textures.TextureTestUtil.argb
 import org.libreblock.gui.rendering.textures.TextureTestUtil.png
 import org.libreblock.gui.rendering.textures.TextureTestUtil.prepare
+import org.libreblock.gui.rendering.textures.TextureTestUtil.upload
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType.GUI
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.libreblock.test.ITUtil.allocate
 import org.testng.annotations.Test
@@ -57,5 +64,69 @@ class GuiAtlasSpritesTest {
         assertSame(HudSprites[gui, "hud/crosshair"]!!.texture.sprite, atlas.missingSprite)
         assertSame(ScreenSprites[gui, "widget/absent"]!!.texture.sprite, atlas.missingSprite)
         assertSame(ContainerSprites[gui, "container/slot"]!!.texture.sprite, atlas.missingSprite)
+    }
+
+    private val animation = """{"animation":{"frametime":1}}""".toByteArray()
+
+    private fun sheets(vararg paths: String) = paths.flatMap { listOf(minecraft("textures/gui/sprites/$it.png") to png(8, 16, red, blue), minecraft("textures/gui/sprites/$it.png.mcmeta") to animation) }.toMap()
+
+    private fun widgets(gui: GUIRenderer) = listOf(
+        gui.atlas[ButtonElement.ATLAS]!!["normal"]!!,
+        RecipeBookSprites[gui, "recipe_book/tab"]!!,
+        ServerListSprites[gui, "server_list/join"]!!,
+        DialogSprites[gui, "widget/checkbox"]!!,
+        EditScreenSprites[gui, "page_forward"]!!,
+    )
+
+    private fun load(gui: GUIRenderer) {
+        gui::atlas.forceSet(AtlasManager(gui.context))
+        gui.atlas.load(ButtonElement.ATLAS, mapOf("normal" to mapOf("0" to mapOf("texture" to "minecraft:gui/sprites/widget/button", "resolution" to listOf(200, 20)))))
+        RecipeBookSprites.register(gui)
+        ServerListSprites.register(gui)
+        DialogSprites.register(gui)
+        EditScreenSprites.register(gui)
+        gui.atlas.load()
+        gui.context.upload()
+    }
+
+    fun `widget sprites show the current frame, also while only the menus are drawn`() {
+        for (menu in listOf(false, true)) {
+            val context = EntityRendererTestUtil.createContext()
+            context.prepare(emptyMap(), sheets("widget/button", "recipe_book/tab", "server_list/join", "widget/checkbox", "widget/page_forward"))
+            if (menu) context.textures.atlases = null
+            val gui = GUIRenderer::class.java.allocate().apply { this::context.forceSet(context) }
+            load(gui)
+            for ((ticks, color) in listOf(0 to red, 1 to blue, 1 to red)) {
+                context.textures.static.animator.tick(ticks)
+                for (sprite in widgets(gui)) {
+                    assertEquals(sprite.texture.size, Vec2i(8, 8))
+                    assertEquals(sprite.texture.argb(0, 0), color)
+                }
+            }
+            assertEquals(widgets(gui)[0].size, Vec2i(200, 20))
+        }
+    }
+
+    fun `widget sprites follow the atlas definition`() {
+        val context = EntityRendererTestUtil.createContext()
+        val definition = """{"sources":[{"type":"single","resource":"misc/blue","sprite":"recipe_book/tab"},{"type":"filter","pattern":{"path":"^widget/button$"}}]}"""
+        context.prepare(mapOf(minecraft("textures/misc/blue.png") to png(8, 8, blue)), sheets("widget/button") + (GUI.definitionPath to definition.toByteArray()))
+        val gui = GUIRenderer::class.java.allocate().apply { this::context.forceSet(context) }
+        load(gui)
+        assertEquals(RecipeBookSprites[gui, "recipe_book/tab"]!!.texture.argb(0, 0), blue)
+        assertSame(gui.atlas[ButtonElement.ATLAS]!!["normal"]!!.texture.sprite, context.textures.atlases!![GUI]!!.missingSprite)
+        assertNull(ServerListSprites[gui, "server_list/join"])
+    }
+
+    fun `widgets keep their files when the menu atlas can not be built`() {
+        val context = EntityRendererTestUtil.createContext()
+        context.prepare(emptyMap(), mapOf(
+            minecraft("textures/gui/sprites/widget/button.png") to png(8, 8, blue),
+            minecraft("textures/gui/sprites/widget/bad.png") to png(8, 24, red),
+            minecraft("textures/gui/sprites/widget/bad.png.mcmeta") to """{"animation":{"frames":[0]}}""".toByteArray(),
+        ), atlases = false)
+        val gui = GUIRenderer::class.java.allocate().apply { this::context.forceSet(context) }
+        load(gui)
+        assertEquals(gui.atlas[ButtonElement.ATLAS]!!["normal"]!!.texture.argb(0, 0), blue)
     }
 }

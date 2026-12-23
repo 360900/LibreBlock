@@ -68,6 +68,9 @@ class Texture(
 
     override val shaderId get() = renderData.shaderTextureId
 
+    /** The mipmap levels the texture has whatever the video option, 0 when it follows the option */
+    val ownLevels: Int get() = if (loader is FileTextureLoader && loader.file == WORLD_BORDER) MipmapGenerator.level(size.x, size.y, 4) else 0
+
     /** Whether the texture holds a layer of its array, so [shaderId] and the uv transforms can be used */
     val uploaded: Boolean
         get() {
@@ -181,7 +184,7 @@ class Texture(
         }
         val image = buffer as RGBA8Buffer
         val chain: Array<out TextureBuffer> = if (loader.file == WORLD_BORDER) {
-            MipmapGenerator.generate(loader.file, image, MipmapGenerator.level(image.size.x, image.size.y, 4), MipmapStrategy.AUTO)
+            MipmapGenerator.generate(loader.file, image, ownLevels, MipmapStrategy.AUTO)
         } else {
             arrayOf(image)
         }

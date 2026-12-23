@@ -46,9 +46,9 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.models.fluid.FluidModel
 import org.libreblock.gui.rendering.renderer.renderer.RendererManager
 import org.libreblock.gui.rendering.sky.weather.WeatherRenderer
-import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayLayout
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
+import org.libreblock.gui.rendering.system.dummy.texture.DummyStaticTextureArray
 import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.gui.rendering.textures.TextureTestUtil.png
 import org.libreblock.gui.rendering.textures.TextureTestUtil.prepare
@@ -68,7 +68,7 @@ import org.testng.annotations.Test
 class DroppedStaticConsumerTest {
     private val red = 0xFFFF0000.toInt()
     private val blue = 0xFF0000FF.toInt()
-    private val oversized = TextureArrayLayout.MAX_RESOLUTION + 16
+    private val oversized = DummyStaticTextureArray.MAX_RESOLUTION + 16
 
     private class TestSimpleOverlay(context: RenderContext, override val texture: Texture) : SimpleOverlay(context) {
         override val render = true

@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.gui.atlas
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.json.JsonObject
@@ -37,6 +38,9 @@ class RawAtlasElement(
 ) {
 
     fun load(textures: AtlasTextureManager): AtlasElement {
+        if (start == START && end == resolution) textures.gui(texture)?.let { (texture, sprite) ->
+            return AtlasElement(texture, Vec2f.EMPTY, Vec2f.ONE, end - start, slots, areas, GuiSpriteScaling.of(sprite.metadata.gui.scaling), sprite.metadata.animation?.frameTime)
+        }
         val sprite = textures.sprite(texture, assets)
         val part = textures.add(sprite, texture, start, end, resolution)
         val metadata = sprite?.metadata?.takeUnless { texture == MissingTexture.TEXTURE }

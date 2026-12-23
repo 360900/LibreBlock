@@ -108,6 +108,15 @@ class TextureArrayLayoutTest {
     }
 
     @Test
+    fun `an array takes no more layers than one buffer holds`() {
+        val layout = TextureArrayLayout(units())
+        val textures = textures(3)
+        layout.add(16384, textures, MAX_LAYERS)
+        assertEquals(listOf(0, 0, 0), textures.map { layout[it]!!.layer })
+        assertEquals(3, layout.size)
+    }
+
+    @Test
     fun `too many arrays overflow the texture units`() {
         val units = units()
         val layout = TextureArrayLayout(units)
@@ -215,9 +224,11 @@ class TextureArrayLayoutTest {
     @Test
     fun `textures are sorted into the smallest fitting resolution`() {
         assertEquals(16, TextureArrayLayout.resolution(Vec2i(12, 12)))
+        assertEquals(-1, TextureArrayLayout.resolution(Vec2i(16384, 16)))
         assertEquals(32, TextureArrayLayout.resolution(Vec2i(16, 17)))
         assertEquals(1024, TextureArrayLayout.resolution(Vec2i(1024, 512)))
-        assertEquals(-1, TextureArrayLayout.resolution(Vec2i(4096, 16)))
+        assertEquals(4096, TextureArrayLayout.resolution(Vec2i(4096, 16)))
+        assertEquals(-1, TextureArrayLayout.resolution(Vec2i(4096, 16), 2048))
     }
 
     private companion object {

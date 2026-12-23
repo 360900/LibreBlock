@@ -19,22 +19,28 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.system.base.texture.TextureSampler
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
+import org.libreblock.gui.rendering.system.base.texture.loader.SpriteTextureLoader
+import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+import org.libreblock.gui.rendering.textures.atlas.AtlasSprite
+import org.libreblock.gui.rendering.textures.atlas.BuiltTextureAtlas
 import org.libreblock.gui.rendering.textures.atlas.LoadedSprite
 import org.libreblock.gui.rendering.textures.atlas.MissingTexture
 import org.libreblock.gui.rendering.textures.atlas.PendingSprite
 import org.libreblock.gui.rendering.textures.atlas.SpriteLoader
 import org.libreblock.gui.rendering.textures.atlas.SpriteMetadata
 import org.libreblock.gui.rendering.textures.atlas.TextureAssetAccess
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.gui.rendering.textures.atlas.TextureMetadataParser
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
-class AtlasTextureManager(private val context: RenderContext) {
+class AtlasTextureManager(private val context: RenderContext, private val atlas: (() -> BuiltTextureAtlas?)? = null) {
     // null: no sprite, drawn as the missing sprite
     private val cache: MutableMap<ResourceLocation, LoadedSprite?> = HashMap()
     private val textures: MutableList<AtlasTexture> = mutableListOf()
     private val missing: MutableMap<TextureSampler, CodeTexturePart> = HashMap()
+    private val sprites: MutableMap<ResourceLocation, Pair<Texture, AtlasSprite>> = HashMap()
 
     private fun missingSprite(sampler: TextureSampler): CodeTexturePart {
         missing[sampler]?.let { return it }
@@ -48,8 +54,15 @@ class AtlasTextureManager(private val context: RenderContext) {
         return cache[texture]
     }
 
+    /** The GUI atlas sprite the file [texture] names, showing its current frame; null when it names none */
+    fun gui(texture: ResourceLocation): Pair<Texture, AtlasSprite>? {
+        val id = spriteId(texture) ?: return null
+        val sprite = atlas?.invoke()?.get(id) ?: return null
+        return sprites.getOrPut(id) { Pair(Texture(SpriteTextureLoader(TextureAtlasType.GUI, sprite.id, sprite), 0), sprite) }
+    }
+
     /** GUI atlas sprite files; everything else is a standalone texture */
-    private fun isGuiSprite(texture: ResourceLocation) = texture.path.startsWith("textures/gui/sprites/") || texture.path.startsWith("textures/mob_effect/")
+    private fun isGuiSprite(texture: ResourceLocation) = spriteId(texture) != null
 
     /** A standalone texture reads only its metadata's texture section */
     private fun standalone(texture: ResourceLocation, assets: AssetsManager): LoadedSprite? {
@@ -100,12 +113,26 @@ class AtlasTextureManager(private val context: RenderContext) {
         for (texture in textures) {
             context.textures.static.pushAtlas(texture.texture)
         }
+        for ((texture, _) in sprites.values) context.textures.static.pushAtlas(texture)
+        this.sprites.clear()
         this.cache.clear()
         this.missing.clear()
         this.textures.clear()
     }
 
     companion object {
+        private const val SPRITES = "textures/gui/sprites/"
+        private const val EFFECTS = "textures/mob_effect/"
+
+        /** The id the GUI atlas gives the file [texture], null for a standalone texture */
+        fun spriteId(texture: ResourceLocation): ResourceLocation? {
+            val path = texture.path.removeSuffix(".png")
+            return when {
+                path.startsWith(SPRITES) -> ResourceLocation(texture.namespace, path.removePrefix(SPRITES))
+                path.startsWith(EFFECTS) -> ResourceLocation(texture.namespace, path.removePrefix("textures/"))
+                else -> null
+            }
+        }
 
         /** The start and size in a [texture] sized image of the part [start] to [end] of an image declared as [resolution], in proportion, so an image smaller than declared still maps to whole pixels. */
         fun region(texture: Vec2i, start: Vec2i, end: Vec2i, resolution: Vec2i): Pair<Vec2i, Vec2i> {

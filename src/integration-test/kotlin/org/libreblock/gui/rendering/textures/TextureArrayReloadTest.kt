@@ -20,9 +20,9 @@ import org.libreblock.gui.rendering.RenderLoader.reloadTextures
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.feature.shadow.ShadowRegister
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
-import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayLayout.Companion.MAX_RESOLUTION
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.dummy.texture.DummyStaticTextureArray
+import org.libreblock.gui.rendering.system.dummy.texture.DummyStaticTextureArray.Companion.MAX_RESOLUTION
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.gui.rendering.textures.TextureTestUtil.argb
 import org.libreblock.gui.rendering.textures.TextureTestUtil.png
@@ -142,6 +142,58 @@ class TextureArrayReloadTest {
         assertTrue(texture.uploaded)
         assertEquals(texture.size, Vec2i(16, 16))
         assertEquals(static.animator.size, 1)
+    }
+
+    /** Only the device and the memory of a square layer limit the size of a texture. */
+    fun `a texture larger than 2048 is placed when the device takes it`() {
+        val file = minecraft("textures/misc/large.png")
+        val context = context(mutableMapOf(file to png(16, 4096, red), icon to png(16, 4096, blue)))
+        context.static.limit = null
+        val texture = context.textures.static.create(file)
+        val sprite = context.textures.static.model(iconId)
+        context.upload()
+        for (large in listOf(texture, sprite)) {
+            assertTrue(large.uploaded)
+            assertEquals(context.resolution(large), 4096)
+        }
+    }
+
+    /** The padding repeats the edge texels of a sprite that does not fill its layer, on every level. */
+    fun `a sprite smaller than its layer is padded with its edge texels`() {
+        val context = context(mutableMapOf(icon to png(24, 24, red, blue)))
+        val sprite = context.textures.static.model(iconId)
+        context.reloadTextures()
+        context.upload()
+        val array = context.static.slot(sprite)!!.array
+        assertEquals(array.resolution, 32)
+        val images = context.static.images(sprite, array)
+        assertEquals(images.map { it.size }, listOf(Vec2i(32), Vec2i(16), Vec2i(8), Vec2i(4)))
+        for ((level, image) in images.withIndex()) {
+            val edge = 24 shr level
+            assertEquals(image.getRGBA(edge, 0), image.getRGBA(edge - 1, 0))
+            assertEquals(image.getRGBA(edge, edge), image.getRGBA(edge - 1, edge - 1))
+            assertEquals(image.getA(edge, edge), 0xFF)
+        }
+    }
+
+    /** The world border keeps its own mipmap levels, other textures those of the option. */
+    fun `the world border keeps its levels with mipmaps off`() {
+        val context = context(mutableMapOf(Texture.WORLD_BORDER to png(32, 32, red), icon to png(32, 32, blue)))
+        context.profile.textures.mipmaps = 0
+        try {
+            val border = context.textures.static.create(Texture.WORLD_BORDER)
+            val sprite = context.textures.static.model(iconId)
+            context.upload()
+            repeat(2) {
+                val (borderSlot, spriteSlot) = listOf(border, sprite).map { context.static.slot(it)!! }
+                assertEquals(context.static.images(border, borderSlot.array).size, 5)
+                assertEquals(context.static.images(sprite, spriteSlot.array).size, 1)
+                assertNotEquals(borderSlot.array.unit, spriteSlot.array.unit)
+                context.reloadTextures()
+            }
+        } finally {
+            context.profile.textures.mipmaps = 4
+        }
     }
 
     /** rendering/textures rules 21 and 52: standalone and non-mipmapped textures have one level, atlas sprites the requested ones. */

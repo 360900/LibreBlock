@@ -42,8 +42,8 @@ import org.libreblock.gui.rendering.particle.types.BillboardParticle
 import org.libreblock.gui.rendering.particle.types.TerrainParticle
 import org.libreblock.gui.rendering.system.base.texture.TextureSampler
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
-import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayLayout
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+import org.libreblock.gui.rendering.system.dummy.texture.DummyStaticTextureArray
 import org.libreblock.gui.rendering.textures.TextureTestUtil.argb
 import org.libreblock.gui.rendering.textures.TextureTestUtil.draw
 import org.libreblock.gui.rendering.textures.TextureTestUtil.png
@@ -148,7 +148,7 @@ class AtlasOwnershipTest {
         val id = ObjectComponent.AtlasSprite(BLOCKS.atlasId, minecraft("block/alias"))
         val upper = mutableMapOf(BLOCKS.definitionPath to alias("misc/tall", id.sprite.path))
         context.prepare(mapOf(
-            minecraft("textures/misc/tall.png") to png(16, TextureArrayLayout.MAX_RESOLUTION + 16, red),
+            minecraft("textures/misc/tall.png") to png(16, DummyStaticTextureArray.MAX_RESOLUTION + 16, red),
             minecraft("textures/misc/small.png") to png(8, 8, blue),
         ), upper)
         val provider = ObjectCodePointRenderer.Provider(context)

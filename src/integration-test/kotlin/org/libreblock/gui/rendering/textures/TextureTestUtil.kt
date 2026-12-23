@@ -64,14 +64,14 @@ internal object TextureTestUtil {
     }
 
     /** Play textures are registered after the initial upload, so their named entries survive a reload. */
-    fun RenderContext.prepare(lower: Map<ResourceLocation, ByteArray>, upper: Map<ResourceLocation, ByteArray>) {
+    fun RenderContext.prepare(lower: Map<ResourceLocation, ByteArray>, upper: Map<ResourceLocation, ByteArray>, atlases: Boolean = true) {
         this::queue.forceSet(Queue(runner = Runnable::run))
         profile = environment.profiles.rendering
         environment.assets += Pack(upper)
         environment.assets += Pack(lower)
         textures.loadDefaultTextures()
         upload()
-        textures.atlases = TextureAtlasRegistry.build(environment.assets, 4, TextureFiltering.NONE, 2, 16384)
+        if (atlases) textures.atlases = TextureAtlasRegistry.build(environment.assets, 4, TextureFiltering.NONE, 2, 16384)
     }
 
     fun CodePointRenderer.draw(): Texture {

@@ -22,19 +22,36 @@ import org.libreblock.data.registries.identified.ResourceLocationUtil.extend
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.atlas.textures.AtlasTextureManager
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
+import org.libreblock.gui.rendering.textures.atlas.AtlasStitcher
+import org.libreblock.gui.rendering.textures.atlas.BuiltTextureAtlas
 import org.libreblock.gui.rendering.textures.atlas.MissingTexture
 import org.libreblock.gui.rendering.textures.atlas.TextureAssetAccess
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.util.KUtil.toResourceLocation
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 
 class AtlasLoader(val context: RenderContext) {
     private val raw: MutableMap<ResourceLocation, Map<String, RawAtlasElement>> = HashMap()
 
+    /** The GUI atlas of the current assets; null when it can not be built, the sprite files are then drawn as they are */
+    private val gui: BuiltTextureAtlas? by lazy {
+        val assets = context.environment.assets
+        val atlas = context.textures.atlases?.takeIf { it.assets === assets }?.get(TextureAtlasType.GUI) ?: try {
+            BuiltTextureAtlas.build(TextureAtlasType.GUI, assets, maxSide = AtlasStitcher.computeMaxAtlasSide(context.system.maxTextureSize, context.system.maxSingleAllocationBytes), base = TextureAtlasType.GUI.vanillaSources, composite = false)
+        } catch (error: Exception) {
+            Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Can not build the GUI atlas: $error" }
+            null
+        }
+        atlas.also { context.textures.gui = it }
+    }
 
     fun loadElement(data: JsonObject): RawAtlasElement? {
         val textureName = data["texture"]?.toResourceLocation()?.texture() ?: throw IllegalArgumentException("Missing texture!")
 
         val assets = context.environment.assets
-        if (textureName != MissingTexture.TEXTURE && !TextureAssetAccess.existsTop(assets, textureName)) return null
+        if (textureName != MissingTexture.TEXTURE && !TextureAssetAccess.existsTop(assets, textureName) && AtlasTextureManager.spriteId(textureName)?.let { gui?.contains(it) } != true) return null
 
         return RawAtlasElement.deserialize(textureName, assets, data)
     }
@@ -76,7 +93,7 @@ class AtlasLoader(val context: RenderContext) {
 
     fun load(): Map<ResourceLocation, Atlas> {
         val map: MutableMap<ResourceLocation, Atlas> = HashMap()
-        val textures = AtlasTextureManager(context)
+        val textures = AtlasTextureManager(context) { gui }
 
         for ((atlasName, atlas) in this.raw) {
             val data: MutableMap<String, AtlasElement> = HashMap()

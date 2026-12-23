@@ -20,8 +20,8 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
-/** The twelve sprite atlases of one resource load. */
-class TextureAtlasRegistry(val atlases: Map<TextureAtlasType, BuiltTextureAtlas>) {
+/** The twelve sprite atlases of one resource load, built from [assets]. */
+class TextureAtlasRegistry(val atlases: Map<TextureAtlasType, BuiltTextureAtlas>, val assets: AssetsManager? = null) {
     val missing: AtlasSprite? get() = atlases[TextureAtlasType.BLOCKS]?.missingSprite
 
     operator fun get(type: TextureAtlasType): BuiltTextureAtlas? = atlases[type]
@@ -54,7 +54,7 @@ class TextureAtlasRegistry(val atlases: Map<TextureAtlasType, BuiltTextureAtlas>
                 }
             }.toList().toMap()
             Log.log(LogMessageType.LOADING, LogLevels.INFO) { "Built ${atlases.size} texture atlases with ${atlases.values.sumOf { it.sprites.size }} sprites in ${(System.nanoTime() - start) / 1_000_000} ms" }
-            return TextureAtlasRegistry(atlases)
+            return TextureAtlasRegistry(atlases, assets)
         }
     }
 }
