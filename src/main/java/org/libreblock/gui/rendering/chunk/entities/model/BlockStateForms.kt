@@ -32,9 +32,7 @@ import org.libreblock.data.registries.item.items.block.BlockItem
 import org.libreblock.data.registries.item.items.block.legacy.PixLyzerBlockItem
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.world.chunk.light.types.LightLevel
-import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
-import org.libreblock.gui.rendering.chunk.mesher.TerrainSeeds
 import org.libreblock.gui.rendering.particle.ParticleLight
 import org.libreblock.gui.rendering.system.base.texture.array.StaticTextureArray
 import org.libreblock.input.interaction.InteractionComponents
@@ -55,11 +53,8 @@ object BlockStateForms {
         else -> null
     }?.states?.default?.let { AdventurePredicates.applyStateOverrides(it, InteractionComponents[stack, InteractionComponents.BLOCK_STATE, registries]) }
 
-    /** The block model resolver's random source: the position seed for moving blocks, else the fixed block-state seed 42. */
-    fun modelRandom(state: BlockState, seedPosition: BlockPosition?): Random {
-        val seed = seedPosition?.let { TerrainSeeds.seedPosition(state, it).hash } ?: MODEL_SEED
-        return Random(seed.toLong())
-    }
+    /** The block model resolver's random source of blocks that do not move. */
+    fun modelRandom() = Random(MODEL_SEED.toLong())
 
     /** Whether [state] is a mob skull or head; skull overlay and render type rules follow its block-state form. */
     fun skull(state: BlockState): Boolean {

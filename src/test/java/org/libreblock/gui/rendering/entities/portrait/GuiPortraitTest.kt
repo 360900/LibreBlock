@@ -36,6 +36,7 @@ import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
+import org.libreblock.gui.rendering.system.base.texture.shader.TextureSurface
 import org.libreblock.gui.rendering.system.base.texture.texture.VisibleTexels
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
@@ -160,6 +161,15 @@ class GuiPortraitTest {
         assertFalse(EntityPortrait.blank(texture(image, TextureSampler(linear = true)), uv(0.5f, 1.0f)))
         assertFalse(EntityPortrait.blank(texture(null), uv(0.5f, 1.0f)))
         assertFalse(EntityPortrait.blank(TEXTURE, uv(0.5f, 1.0f)))
+
+        fun opaque(texture: ShaderTexture, uv: PackedUVArray) = EntityPortrait.opaque(EntityPortrait.Quad(FloatArray(12), uv, texture, -1))
+        val blended = TextureSurface.BLENDED.texture(texture(image))
+        assertTrue(EntityPortrait.blank(blended, uv(0.5f, 1.0f)))
+        assertTrue(opaque(blended, uv(0.0f, 0.5f)))
+        assertFalse(opaque(blended, uv(0.25f, 0.75f)))
+        val solid = TextureSurface.OPAQUE.texture(texture(image))
+        assertFalse(EntityPortrait.blank(solid, uv(0.5f, 1.0f)))
+        assertTrue(opaque(solid, uv(0.5f, 1.0f)))
     }
 
     @Test

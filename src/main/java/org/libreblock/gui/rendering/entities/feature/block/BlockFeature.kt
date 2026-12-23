@@ -95,7 +95,7 @@ open class BlockFeature(
 
         mesh.shaded = false
         mesh.diffuse = true
-        model?.render(mesh, state, context.tints.getStandaloneBlockTint(state), null, null, BlockStateForms.modelRandom(state, null))
+        model?.render(mesh, state, context.tints.getStandaloneBlockTint(state), null, null, BlockStateForms.modelRandom())
         form?.let { it.model.emit(context.textures.static, it.matrix, mesh, shade = false) }
 
         this.mesh = mesh.bake()
