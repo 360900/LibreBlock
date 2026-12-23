@@ -214,8 +214,6 @@ class GUIManager(
         orderLock.release()
 
         val due = ticks.due()
-        // the crash hold reports and fires with the client ticks, with or without a world
-        repeat(due) { context.input.debugCrash.tick() }
         val latch = SimpleLatch(1)
         for ((index, element) in order.withIndex()) {
             if (!element.enabled) {

@@ -38,6 +38,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.input.key.KeyDisplayNames
 import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.sound.AudioPlayer
+import org.libreblock.gui.rendering.system.window.WindowCreationException
 import org.libreblock.modding.event.listener.EventListener
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.util.Cleanup
@@ -147,7 +148,7 @@ class Rendering(
             if (started.count > 0) {
                 started.dec()
             }
-            exception.printStackTrace()
+            if (loop != null || WindowCreationException.find(exception) == null) exception.printStackTrace()
             try {
                 context.events.fire(WindowCloseEvent(context, window = context.window))
             } catch (_: Throwable) {

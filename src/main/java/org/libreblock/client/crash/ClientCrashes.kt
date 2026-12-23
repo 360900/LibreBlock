@@ -31,6 +31,7 @@ import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.system.opengl.GlDebugMessages
 import org.libreblock.gui.rendering.system.window.SurfaceState
+import org.libreblock.gui.rendering.system.window.WindowCreationException
 import org.libreblock.modding.loader.ModLoader
 import org.libreblock.properties.LibreBlockP
 import org.libreblock.properties.LibreBlockProperties
@@ -42,6 +43,7 @@ import org.libreblock.terminal.RunConfiguration
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import org.libreblock.util.logging.LogOptions
 import org.lwjgl.Version
 import java.io.File
 import java.io.PrintStream
@@ -590,6 +592,14 @@ object ClientCrashes {
 
     /** A failure while starting up, in the stage [stage]. */
     fun startup(stage: String, error: Throwable): Nothing = closing(-1) { startupReport(stage, error) }
+
+    /** Warns when window creation failed during startup, before the process exits without a report. */
+    internal fun warnWindowFailure(error: Throwable): Boolean {
+        val window = WindowCreationException.find(error) ?: return false
+        LogOptions.async = false
+        Log.log(LogMessageType.RENDERING, LogLevels.WARN) { window.message }
+        return true
+    }
 
     /** A native library or one of its folders failed at startup. */
     fun natives(error: Throwable): Nothing = closing(NativeLibraries.EXIT) { startupReport(NativeLibraries.TITLE, error) }

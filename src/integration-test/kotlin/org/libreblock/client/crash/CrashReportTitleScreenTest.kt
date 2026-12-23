@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.sound.OpenALBackend
 import org.libreblock.gui.rendering.sound.SoundBackend
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.nio.ByteBuffer
@@ -67,6 +68,32 @@ class CrashReportTitleScreenTest {
             client.stop()
             audio?.exit()
         }
+    }
+
+    private fun startupFailure(mode: String, code: Int, verify: (String) -> Unit) {
+        val home = Files.createTempDirectory("libreblock-startup-$mode")
+        try {
+            val (exit, output) = ClientProcessChild.run(mode, home)
+            assertEquals(exit, code, output)
+            assertFalse(Files.exists(home.resolve("crash-reports")), output)
+            verify(output)
+        } finally {
+            home.toFile().deleteRecursively()
+        }
+    }
+
+    fun `window creation failure during startup warns once and exits`() = startupFailure("window", 0) { output ->
+        assertEquals(output.lineSequence().count { ClientProcessChild.WINDOW_FAILURE in it }, 1, output)
+        assertFalse("WindowCreationException" in output, output)
+    }
+
+    fun `version loading failure prints a stack trace and exits with minus seven`() = startupFailure("versions", 249) { output ->
+        assertTrue("at org.libreblock.protocol.versions.VersionLoader.load(" in output, output)
+    }
+
+    fun `terminal connect warns once when window creation fails`() = startupFailure("terminal-window", 0) { output ->
+        assertEquals(output.lineSequence().count { ClientProcessChild.WINDOW_FAILURE in it }, 1, output)
+        assertFalse("WindowCreationException" in output, output)
     }
 
     /** The crash sequence ends the process, so it runs in a child: sounds stop after the report was written and before the shutdown. */

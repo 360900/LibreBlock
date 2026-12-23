@@ -34,8 +34,10 @@ import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.tutorial.Tutorial
 import org.libreblock.data.world.environment.EnvColor
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.RenderLoop
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.GUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugCrash
@@ -57,7 +59,9 @@ import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.tick.FrameTicks
 import org.libreblock.protocol.network.session.play.tick.SessionTicker
+import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.packets.c2s.play.block.BlockNbtC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.EntityNbtC2SP
@@ -379,6 +383,65 @@ class RenderingSessionTest {
             assertEquals((error as ReportedException).report.title, "Manually triggered debug crash")
         } finally {
             context.environment.profiles.gui.hud.reducedDebugInfo = reduced
+        }
+    }
+
+    fun `the debug crash hold advances with game ticks, not the GUI draw, at most ten per frame`() = crashHold(KeyCodes.KEY_C, KeyCodes.KEY_F3) { install ->
+        val context = RenderTestUtil.context
+        val input = context.input
+        val ticker = context.session!!.ticker
+        var calls = 0
+        var now = 10_000L
+        val crash = install {
+            calls++
+            now
+        }
+        input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_C, KeyChangeTypes.PRESS)
+        now += 101
+        assertTrue(crash.suppressing())
+        calls = 0
+        val gui = context.renderer[GUIRenderer]!!.gui
+        val guiTicks = GUIManager::class.java.getDeclaredField("ticks").apply { isAccessible = true }
+        val previousGuiTicks = guiTicks.get(gui)
+        try {
+            // A fresh GUI timer is due for one tick on its first draw.
+            guiTicks.set(gui, FrameTicks())
+            gui.drawAsync()
+        } finally {
+            guiTicks.set(gui, previousGuiTicks)
+        }
+        assertEquals(calls, 0, "the GUI draw ticked the crash hold")
+
+        val tickGame = RenderLoop::class.java.getDeclaredMethod("tickGame", Long::class.javaPrimitiveType).apply { isAccessible = true }
+        val registered = SessionTicker::class.java.getDeclaredField("registered").apply { isAccessible = true }
+        val timer = TickTimer.GAME
+        val last = TickTimer::class.java.getDeclaredField("last").apply { isAccessible = true }
+        val residual = TickTimer::class.java.getDeclaredField("residual").apply { isAccessible = true }
+        val target = TickTimer::class.java.getDeclaredField("target").apply { isAccessible = true }
+        val delta = TickTimer::class.java.getDeclaredField("delta").apply { isAccessible = true }
+        val previousRegistered = ticker.driving
+        val previousTime = last.getLong(timer)
+        val previousResidual = timer.residual
+        val previousTarget = timer.target
+        val previousDelta = timer.delta
+        val previousTicks = ClientCrashes.ticks
+        try {
+            for (driving in listOf(false, true)) {
+                registered.setBoolean(ticker, driving)
+                last.setLong(timer, 0L)
+                residual.setFloat(timer, 0f)
+                calls = 0
+                tickGame.invoke(context.rendering.loop!!, 1_000L)
+                assertEquals(calls, 10, "driving=$driving game ticks")
+            }
+        } finally {
+            registered.setBoolean(ticker, previousRegistered)
+            last.setLong(timer, previousTime)
+            residual.setFloat(timer, previousResidual)
+            target.setFloat(timer, previousTarget)
+            delta.setFloat(timer, previousDelta)
+            ClientCrashes.ticks = previousTicks
         }
     }
 

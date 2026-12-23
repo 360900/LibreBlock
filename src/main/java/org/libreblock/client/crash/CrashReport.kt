@@ -41,15 +41,6 @@ class CrashReportSection(val title: String) {
 
     operator fun get(key: String) = entries.firstOrNull { it.first == key }?.second
 
-    fun write(builder: StringBuilder) {
-        builder.append("-- ").append(title).append(" --\nDetails:")
-        for ((key, value) in entries) builder.append("\n\t").append(key).append(": ").append(value)
-        if (frames.isNotEmpty()) {
-            builder.append("\nStacktrace:")
-            for (frame in frames) builder.append("\n\tat ").append(frame)
-        }
-    }
-
     companion object {
         const val NULL = "~~NULL~~"
 
@@ -84,28 +75,32 @@ class CrashReport(val title: String, val error: Throwable) {
     fun headFrames(): Array<StackTraceElement> = head ?: sections.firstOrNull()?.frames?.take(1)?.toTypedArray() ?: emptyArray()
 
     fun text(time: LocalDateTime = LocalDateTime.now(), comment: String = comment(System.nanoTime())): String {
-        val builder = StringBuilder()
-        builder.append("---- ").append(PRODUCT).append(" Crash Report ----\n")
-        builder.append("// ").append(comment).append("\n\n")
-        builder.append("Time: ").append(TIME.format(time)).append('\n')
-        builder.append("Description: ").append(title).append("\n\n")
-        builder.append(stackTrace(error, title))
-        builder.append("\n\nA detailed walkthrough of the error, its code path and all known details is as follows:\n")
-        builder.append("-".repeat(87)).append("\n\n")
+        val timestamp = TIME.format(time)
+        val primaryTrace = stackTrace(error, title)
+        val errorType = error.javaClass.name.takeIf { primaryTrace.startsWith(it) }.orEmpty()
         val head = headFrames()
-        if (head.isNotEmpty()) {
-            builder.append("-- Head --\nThread: ").append(Thread.currentThread().name).append("\nStacktrace:\n")
-            for (frame in head) builder.append("\tat ").append(frame).append('\n')
-            builder.append('\n')
+        val thread = Thread.currentThread().name
+        return ReportText().build {
+            heading("---- $PRODUCT Crash Report ----\n// ")
+            detail(comment)
+            heading("\n\nTime: ", timestamp, "\nDescription: ")
+            detail(title)
+            heading("\n\n", errorType)
+            trace { limit -> appendWithin(limit, primaryTrace, errorType.length) }
+            heading("\n\nA detailed walkthrough of the error, its code path and all known details is as follows:\n", SEPARATOR, "\n\n")
+            if (head.isNotEmpty()) {
+                heading("-- Head --\nThread: ")
+                detail(thread)
+                heading("\nStacktrace:")
+                frames(head)
+                heading("\n\n")
+            }
+            for (entry in sections) {
+                section(entry)
+                heading("\n\n")
+            }
+            section(system)
         }
-        for (section in sections) {
-            if (builder.length > MAX_TEXT) break
-            section.write(builder)
-            builder.append("\n\n")
-        }
-        system.write(builder)
-        if (builder.length > MAX_TEXT) builder.setLength(MAX_TEXT)
-        return builder.toString()
     }
 
     companion object {
@@ -113,10 +108,11 @@ class CrashReport(val title: String, val error: Throwable) {
         const val UNKNOWN = "Unknown"
         /** The version entries every report's system section starts with. */
         const val VERSION_ENTRIES = 2
-        /** Bounds of the report text in chars, so a report made when memory ran out stays small. */
+        /** Bounds in UTF-16 code units, so the report can be saved after running out of memory. */
         const val MAX_TRACE = 256 * 1024
         const val MAX_TEXT = 1024 * 1024
         private val TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+        private val SEPARATOR = "-".repeat(87)
 
         /** The version pair, recorded when the bootstrap step starts (statement 6.1). */
         @Volatile var version: Pair<String, String>? = null
@@ -178,12 +174,22 @@ class CrashReport(val title: String, val error: Throwable) {
         }
 
         fun stackTrace(error: Throwable, title: String, limit: Int = MAX_TRACE): String {
-            val writer = BoundedWriter(limit)
-            error.printStackTrace(PrintWriter(writer))
-            var text = writer.toString()
+            val size = limit.coerceIn(0, MAX_TRACE)
+            if (size == 0) return ""
+            val writer = BoundedWriter(size)
+            try {
+                error.printStackTrace(PrintWriter(writer))
+            } catch (_: TraceLimitReached) {
+            }
+            val text = writer.toString()
             if (error.message == null && (error is NullPointerException || error is StackOverflowError || error is OutOfMemoryError)) {
                 val name = error.toString()
-                if (text.startsWith(name)) text = "$name: $title" + text.substring(name.length)
+                if (text.startsWith(name)) return buildString {
+                    append(name)
+                    appendWithin(size, ": ")
+                    appendWithin(size, title)
+                    appendWithin(size, text, name.length)
+                }
             }
             return text
         }
@@ -198,18 +204,90 @@ class CrashReport(val title: String, val error: Throwable) {
     }
 }
 
-/** Keeps the first [limit] chars written and drops the rest. */
+/** Measures headings and details first. Traces use the space neither needs, at least [CrashReport.MAX_TRACE] for the main one. */
+private class ReportText {
+    private val builder = StringBuilder()
+    private var measuring = true
+    private var headings = 0
+    private var details = 0
+    private var traces = 0
+
+    fun build(write: ReportText.() -> Unit): String {
+        write()
+        val room = CrashReport.MAX_TEXT - headings
+        details = minOf(details, maxOf(room - CrashReport.MAX_TRACE, 0))
+        traces = room - details
+        measuring = false
+        write()
+        return builder.toString()
+    }
+
+    fun heading(vararg parts: String) {
+        for (part in parts) {
+            if (measuring) headings += minOf(part.length, CrashReport.MAX_TEXT - headings)
+            else builder.appendWithin(CrashReport.MAX_TEXT, part)
+        }
+    }
+
+    fun detail(vararg parts: String) {
+        for (part in parts) {
+            if (measuring) details += minOf(part.length, CrashReport.MAX_TEXT - details)
+            else details -= builder.appendWithin(builder.length + details, part)
+        }
+    }
+
+    fun trace(write: StringBuilder.(Int) -> Unit) {
+        if (measuring || traces == 0) return
+        val start = builder.length
+        builder.write(start + minOf(traces, CrashReport.MAX_TRACE))
+        traces -= builder.length - start
+    }
+
+    fun frames(frames: Array<StackTraceElement>, header: String = "") {
+        if (frames.isEmpty()) return
+        trace { limit ->
+            appendWithin(limit, header)
+            for (frame in frames) {
+                if (length == limit) break
+                appendWithin(limit, "\n\tat ")
+                appendWithin(limit, frame.toString())
+            }
+        }
+    }
+
+    fun section(section: CrashReportSection) {
+        heading("-- ", section.title, " --\nDetails:")
+        for ((key, value) in section.entries) detail("\n\t", key, ": ", value)
+        frames(section.frames, "\nStacktrace:")
+    }
+}
+
+/** Appends at most [limit] total characters without leaving half of a surrogate pair at the cut. */
+private fun StringBuilder.appendWithin(limit: Int, text: String, offset: Int = 0): Int {
+    var end = offset + minOf(limit - length, text.length - offset)
+    if (end > offset && end < text.length && text[end - 1].isHighSurrogate()) end--
+    append(text, offset, end)
+    return end - offset
+}
+
+/** Stops formatting once the trace fills its budget. */
+private object TraceLimitReached : RuntimeException(null, null, false, false)
+
 private class BoundedWriter(private val limit: Int) : Writer() {
     private val builder = StringBuilder()
 
-    override fun write(buffer: CharArray, offset: Int, length: Int) {
-        val room = limit - builder.length
-        if (room > 0) builder.appendRange(buffer, offset, offset + minOf(room, length))
+    private inline fun write(length: Int, append: (Int) -> Unit) {
+        val count = minOf(length, limit - builder.length)
+        append(count)
+        if (count < length) throw TraceLimitReached
     }
+
+    override fun write(buffer: CharArray, offset: Int, length: Int) = write(length) { builder.appendRange(buffer, offset, offset + it) }
+    override fun write(text: String, offset: Int, length: Int) = write(length) { builder.append(text, offset, offset + it) }
 
     override fun flush() = Unit
     override fun close() = Unit
-    override fun toString() = builder.toString()
+    override fun toString() = if (builder.lastOrNull()?.isHighSurrogate() == true) builder.substring(0, builder.length - 1) else builder.toString()
 }
 
 /** An error carrying its own report (spec other/gaps-9 statement 1). */

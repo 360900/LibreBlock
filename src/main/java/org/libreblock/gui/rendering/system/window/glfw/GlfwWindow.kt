@@ -47,6 +47,7 @@ import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.system.window.KeymapWatcher
 import org.libreblock.gui.rendering.system.window.Window
+import org.libreblock.gui.rendering.system.window.WindowCreationException
 import org.libreblock.gui.rendering.system.window.Window.Companion.DEFAULT_MAXIMUM_WINDOW_SIZE
 import org.libreblock.gui.rendering.system.window.Window.Companion.DEFAULT_MINIMUM_WINDOW_SIZE
 import org.libreblock.gui.rendering.system.window.Window.Companion.DEFAULT_WINDOW_SIZE
@@ -325,7 +326,7 @@ class GlfwWindow(
                 destroy()
             } catch (_: Throwable) {
             }
-            throw IllegalStateException("Failed to create the GLFW window. Check the console for details. BEFORE opening any issue check that your GPU supports OpenGL 3.3+ and the most recent drivers are installed!")
+            throw WindowCreationException("Failed to create the GLFW window. Check the console for details. BEFORE opening any issue check that your GPU supports OpenGL 3.3+ and the most recent drivers are installed!")
         }
 
         log { "Created window (window=$window)" }

@@ -17,6 +17,7 @@ package org.libreblock.gui.rendering.profiling
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
+import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.LocalDateTime
@@ -125,6 +126,21 @@ class ProfilingCaptureTest {
         val stopped = ProfilingCapture(0)
         stopped.stopRequested = true
         assertTrue(stopped.endFrame(1, null))
+    }
+
+    @Test
+    fun `a failed deviation and profiling dump are logged and left empty`() {
+        val failures = ArrayList<String>()
+        val now = LocalDateTime.of(2026, 12, 12, 9, 5, 7, 123_000_000)
+        val capture = ProfilingCapture(0, clock = { now }, log = { name, _ -> failures += name }, render = { throw IllegalStateException("broken dump") })
+        capture.startFrame(0)
+        capture.endFrame(10_000_000, null)
+        capture.startFrame(10_000_000)
+        capture.endFrame(40_000_000, null)
+        val deviation = "client/deviations/ticktime/2@2026-12-12_09.05.07.123.txt"
+        assertEquals(listOf(deviation to ""), capture.deviations)
+        assertEquals("", String(capture.entries(40_000_000).toMap()["client/profiling.txt"]!!, StandardCharsets.UTF_8))
+        assertEquals(listOf(deviation, "client/profiling.txt"), failures)
     }
 
     @Test

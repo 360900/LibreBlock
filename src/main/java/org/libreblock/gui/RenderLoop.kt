@@ -273,11 +273,15 @@ class RenderLoop(
         val animator = context.textures.static.animator
         val ticker = context.session?.ticker?.takeIf { it.driving }
         if (ticker != null) {
-            ticker.frame(nowMs, due = animator::tick)
+            ticker.frame(nowMs) { ticks ->
+                animator.tick(ticks)
+                repeat(minOf(ticks, TickTimer.MAX_TICKS)) { context.input.debugCrash.tick() }
+            }
             return
         }
         val ticks = TickTimer.GAME.advance(nowMs, TickTimer.BASE)
         animator.tick(ticks)
+        repeat(minOf(ticks, TickTimer.MAX_TICKS)) { context.input.debugCrash.tick() }
         ClientCrashes.ticks += ticks
         context.rendering.audioPlayer?.let { audio -> repeat(minOf(ticks, TickTimer.MAX_TICKS)) { audio.clientTick(context.paused) } }
     }

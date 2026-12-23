@@ -28,13 +28,23 @@ import org.libreblock.modding.loader.phase.DefaultModPhases
 import org.libreblock.protocol.versions.VersionLoader
 import org.libreblock.terminal.cli.CLI
 import org.libreblock.updater.UpdateKey
+import org.libreblock.util.logging.LogOptions
 import org.libreblock.util.yggdrasil.YggdrasilUtil
+import kotlin.system.exitProcess
 
 object LibreBlockBoot {
     val LATCH = CallbackLatch(1)
 
     fun register(tree: TaskTreeBuilder) {
-        tree += TreeTask(identifier = BootTasks.VERSIONS, priority = ThreadPool.Priorities.HIGHER, executor = VersionLoader::load)
+        tree += TreeTask(identifier = BootTasks.VERSIONS, priority = ThreadPool.Priorities.HIGHER, executor = { latch ->
+            try {
+                VersionLoader.load(latch)
+            } catch (error: Throwable) {
+                LogOptions.async = false
+                error.printStackTrace()
+                exitProcess(-7)
+            }
+        })
         tree += TreeTask(identifier = BootTasks.PROFILES, dependencies = arrayOf(BootTasks.VERSIONS), priority = ThreadPool.Priorities.HIGHEST, executor = ProfileManagers::load) // servers might have a version set
 
         tree += TreeTask(identifier = BootTasks.ASSETS_PROPERTIES, dependencies = arrayOf(BootTasks.VERSIONS), executor = AssetsVersionProperties::load)

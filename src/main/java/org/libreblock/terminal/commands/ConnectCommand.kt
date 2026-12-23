@@ -16,6 +16,7 @@ package org.libreblock.terminal.commands
 import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import org.libreblock.client.Client
+import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.client.server.ServerData
 import org.libreblock.commands.nodes.ArgumentNode
 import org.libreblock.commands.nodes.LiteralNode
@@ -66,8 +67,15 @@ object ConnectCommand : Command {
         } // TODO: native network
         if (RenderingOptions.disabled) {
             create().connect()
-        } else {
-            Client.obtain(SelectedProfiles()).connect(create)
+            return
         }
+
+        val client = try {
+            Client.obtain(SelectedProfiles())
+        } catch (error: Throwable) {
+            if (!ClientCrashes.warnWindowFailure(error)) throw error
+            return
+        }
+        client.connect(create)
     }
 }

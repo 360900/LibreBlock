@@ -19,6 +19,7 @@ import org.junit.jupiter.api.io.TempDir
 import org.libreblock.client.crash.NativeLibraries.Library
 import org.libreblock.client.crash.NativeLibraries.LoaderLog
 import org.libreblock.properties.LibreBlockPropertiesLoader
+import org.libreblock.util.logging.LogOptions
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.PrintStream
@@ -32,6 +33,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.system.exitProcess
 
 /** The native library loading stage: crash report titles, sections, folder checks and which libraries are loaded. */
 class NativeLibrariesTest {
@@ -245,6 +247,29 @@ class NativeLibrariesTest {
         assertEquals(listOf("GLFW", "OpenGL"), NativeLibraries.libraries(true) { it !in optional }.map { it.name })
     }
 
+    @Test
+    fun `Vulkan is probed only when rendering and present`() {
+        val lookedUp = mutableListOf<String>()
+        val initialized = mutableListOf<String>()
+        val present: (String) -> Boolean = { lookedUp += it; true }
+        val initialize: (String) -> Unit = { initialized += it }
+        NativeLibraries.probeVulkan(false, present, initialize)
+        assertTrue(lookedUp.isEmpty())
+        NativeLibraries.probeVulkan(true, { false }, initialize)
+        assertTrue(initialized.isEmpty())
+        NativeLibraries.probeVulkan(true, present, initialize)
+        assertEquals(listOf("org.lwjgl.vulkan.VK"), lookedUp)
+        assertEquals(lookedUp, initialized)
+    }
+
+    @Test
+    fun `Vulkan loader probe failure is logged and loading continues`() {
+        val output = probe("-Dlibreblock.test.vulkanProbe=true")
+        val warning = output.indexOf("Vulkan loader probe failed: java.lang.UnsatisfiedLinkError: no Vulkan")
+        assertTrue(warning >= 0, output)
+        assertTrue(output.indexOf("OpenGL loaded") > warning, output)
+    }
+
     /** Loads the native library stage from a class loader that has no class of [missing] */
     private class Without(private vararg val missing: String) : ClassLoader(NativeLibrariesTest::class.java.classLoader) {
         override fun loadClass(name: String, resolve: Boolean): Class<*> = synchronized(getClassLoadingLock(name)) {
@@ -285,7 +310,7 @@ class NativeLibrariesTest {
     /** Rendering without the optional sound, image and font libraries in the build: they are not loaded */
     @Test
     fun `rendering without the optional libraries`() {
-        val loader = Without("org.lwjgl.openal.", "org.lwjgl.stb.", "org.lwjgl.util.freetype.")
+        val loader = Without("org.lwjgl.openal.", "org.lwjgl.stb.", "org.lwjgl.util.freetype.", "org.lwjgl.util.shaderc.")
         val present = loader.stage.declaredMethods.single { it.name.startsWith("present") && it.parameterCount == 1 }.apply { isAccessible = true }
         val instance = loader.stage.getField("INSTANCE").get(null)
         val names = (loader.call("libraries", true, { type: String -> present.invoke(instance, type) as Boolean }) as List<*>).map { it!!.javaClass.getMethod("getName").invoke(it) }
@@ -304,6 +329,14 @@ object LoaderCaptureProbe {
 
     @JvmStatic
     fun main(args: Array<String>) {
+        if (java.lang.Boolean.getBoolean("libreblock.test.vulkanProbe")) {
+            LogOptions.async = false
+            NativeLibraries.sequence(NativeLibraries.SYSTEM, {
+                NativeLibraries.probeVulkan(rendering = true, present = { true }) { throw UnsatisfiedLinkError("no Vulkan") }
+                listOf(Library("OpenGL") { println("OpenGL loaded") })
+            })
+            exitProcess(0)
+        }
         try {
             NativeLibraries.sequence(NativeLibraries.SYSTEM, { listOf(Library("broken") { throw UnsatisfiedLinkError("broken") }) })
         } catch (error: ReportedException) {
@@ -311,5 +344,6 @@ object LoaderCaptureProbe {
         }
         org.lwjgl.system.MemoryUtil.memAlloc(16).let { org.lwjgl.system.MemoryUtil.memFree(it) }
         println(CHECKS + org.lwjgl.system.Checks.DEBUG)
+        exitProcess(0)
     }
 }

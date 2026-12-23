@@ -148,8 +148,7 @@ object LibreBlock {
         try {
             TreeWorker(builder.build(), forcePool = true).work(LibreBlockBoot.LATCH)
         } catch (error: Throwable) {
-            error.printStackTrace()
-            ClientCrashes.startup(stage, error)
+            failStartup(error)
         }
 
         LibreBlockBoot.LATCH.dec() // initial count
@@ -214,9 +213,14 @@ object LibreBlock {
         try {
             _main(args)
         } catch (error: Throwable) {
-            error.printStackTrace()
-            ClientCrashes.startup(stage, error)
+            failStartup(error)
         }
+    }
+
+    private fun failStartup(error: Throwable): Nothing {
+        if (ClientCrashes.warnWindowFailure(error)) exitProcess(0)
+        error.printStackTrace()
+        ClientCrashes.startup(stage, error)
     }
 
     private fun loadLanguageFiles(latch: AbstractLatch?) {

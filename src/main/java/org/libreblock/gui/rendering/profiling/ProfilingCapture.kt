@@ -37,6 +37,8 @@ class ProfilingCapture(
     private val system: () -> List<Pair<String, String>> = { emptyList() },
     private val options: List<Pair<String, String>> = emptyList(),
     private val clock: () -> LocalDateTime = LocalDateTime::now,
+    private val log: (String, Throwable) -> Unit = { name, error -> Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not write $name: $error" } },
+    private val render: (ProfileDump) -> String = { it.text() },
 ) {
     class Sampler(val name: String, val category: String) {
         val values: MutableMap<Int, Double> = LinkedHashMap()
@@ -78,8 +80,11 @@ class ProfilingCapture(
             sample(TICKTIME, TICKING, ticktime.toDouble())
             segment?.let { profile.add(it) }
             if (frame > 1 && deviates(previousTicktime, ticktime)) {
-                val single = segment?.let { ProfileNode.of(it) } ?: ProfileNode(ProfileNode.ROOT)
-                deviations += "client/deviations/${sanitize(TICKTIME)}/$frame@${DEVIATION_TIME.format(clock())}.txt" to runCatching { ProfileDump(single, 1, ticktime, VERSION).text() }.getOrDefault("")
+                val name = "client/deviations/${sanitize(TICKTIME)}/$frame@${DEVIATION_TIME.format(clock())}.txt"
+                deviations += name to dump(name) {
+                    val single = segment?.let { ProfileNode.of(it) } ?: ProfileNode(ProfileNode.ROOT)
+                    render(ProfileDump(single, 1, ticktime, VERSION))
+                }
             }
             previousTicktime = ticktime
         }
@@ -98,8 +103,13 @@ class ProfilingCapture(
         entries += "client/options.txt" to options.sortedBy { it.first }.joinToString(System.lineSeparator()) { "${it.first}: ${it.second}" }.toByteArray(StandardCharsets.UTF_8)
         for ((name, text) in metrics()) entries += name to text.toByteArray(StandardCharsets.UTF_8)
         for ((name, text) in deviations) entries += name to text.toByteArray(StandardCharsets.UTF_8)
-        entries += "client/profiling.txt" to runCatching { profile(nanos).text() }.getOrDefault("").toByteArray(StandardCharsets.UTF_8)
+        entries += "client/profiling.txt" to dump("client/profiling.txt") { render(profile(nanos)) }.toByteArray(StandardCharsets.UTF_8)
         return entries
+    }
+
+    private fun dump(name: String, build: () -> String) = runCatching(build).getOrElse {
+        log(name, it)
+        ""
     }
 
     companion object {

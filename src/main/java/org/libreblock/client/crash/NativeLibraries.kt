@@ -17,6 +17,9 @@ package org.libreblock.client.crash
 import de.bixilon.kutil.os.OSTypes
 import de.bixilon.kutil.os.PlatformInfo
 import org.lwjgl.system.Configuration
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.OutputStream
@@ -75,6 +78,21 @@ object NativeLibraries {
         )
     }
 
+    /** Probes the Vulkan loader; its failure is only logged, so rendering keeps its OpenGL fallback. */
+    internal fun probeVulkan(
+        rendering: Boolean,
+        present: (String) -> Boolean = ::present,
+        initialize: (String) -> Unit = { Class.forName(it, true, NativeLibraries::class.java.classLoader) },
+    ) {
+        if (!rendering) return
+        val type = "org.lwjgl.vulkan.VK"
+        try {
+            if (present(type)) initialize(type)
+        } catch (error: Throwable) {
+            Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Vulkan loader probe failed: $error" }
+        }
+    }
+
     /** The native library stage; a failure ends the process with a startup report. */
     fun load(rendering: Boolean, nativeMemory: Boolean) {
         try {
@@ -92,7 +110,10 @@ object NativeLibraries {
         jna(load = jna)
         if (lwjgl) folder(System.getProperty(EXTRACT_FOLDER))
         folder(System.getProperty(NETTY_FOLDER))
-        if (lwjgl) sequence(SYSTEM, { libraries(rendering) })
+        if (lwjgl) sequence(SYSTEM, {
+            probeVulkan(rendering)
+            libraries(rendering)
+        })
     }
 
     /** Creates the folder [path] when set and checks that a file in it can be written, locked, read back and deleted. */

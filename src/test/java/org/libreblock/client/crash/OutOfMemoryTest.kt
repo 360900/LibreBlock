@@ -98,12 +98,49 @@ class OutOfMemoryTest {
     }
 
     @Test
-    fun `report text is bounded`() {
+    fun `report text is bounded and keeps every section heading`(@TempDir folder: File) {
         val error = OutOfMemoryError("x".repeat(CrashReport.MAX_TRACE * 2))
         val report = CrashReport("Unexpected error", error)
-        repeat(64) { report.section("Big $it")["Value"] = "y".repeat(64 * 1024) }
+        val value = "😀".repeat(32 * 1024)
+        repeat(64) { report.section("Big $it")["Value"] = value }
         assertTrue(CrashReport.stackTrace(error, "Unexpected error").length <= CrashReport.MAX_TRACE)
-        assertTrue(report.text().length <= CrashReport.MAX_TEXT)
+        val text = report.text()
+        assertTrue(text.length <= CrashReport.MAX_TEXT)
+        assertTrue("java.lang.OutOfMemoryError" in text)
+        for (index in 0 until 64) assertTrue("-- Big $index --\nDetails:" in text)
+        assertTrue("-- System Details --\nDetails:" in text)
+        assertTrue(ClientCrashes.save(report, folder)?.isFile == true)
+    }
+
+    @Test
+    fun `details that fill the report leave room for the main trace`() {
+        val error = OutOfMemoryError("Java heap space")
+        val report = CrashReport("Unexpected error", error)
+        repeat(64) { report.section("Big $it")["Value"] = "x".repeat(32 * 1024) }
+        val text = report.text()
+        assertTrue(text.length <= CrashReport.MAX_TEXT)
+        for (frame in error.stackTrace) assertTrue("\tat $frame" in text)
+        for (index in 0 until 64) assertTrue("-- Big $index --\nDetails:" in text)
+    }
+
+    @Test
+    fun `long traces are shortened before later section details are lost`() {
+        val error = OutOfMemoryError("Java heap space")
+        val report = CrashReport("Unexpected error", error)
+        val frame = StackTraceElement("LongClass".repeat(1024), "method", "File.kt", 42)
+        val frames = Array(128) { frame }
+        error.stackTrace = frames
+        repeat(8) { index ->
+            report.section("Section $index").apply {
+                this.frames = frames
+                this["Value"] = "Section detail $index"
+            }
+        }
+        val text = report.text()
+        assertTrue(text.length <= CrashReport.MAX_TEXT)
+        assertTrue("java.lang.OutOfMemoryError: Java heap space" in text)
+        for (index in 0 until 8) assertTrue("-- Section $index --\nDetails:\n\tValue: Section detail $index" in text)
+        assertTrue(text.endsWith("-- System Details --\nDetails:\n\tLibreBlock Version: ${report.system["LibreBlock Version"]}\n\tLibreBlock Version ID: ${report.system["LibreBlock Version ID"]}"))
     }
 
     @Test
@@ -257,5 +294,16 @@ class OutOfMemoryTest {
         ClientCrashes.relayWorker(Thread("Worker#0"), first)
         repeat(20) { ClientCrashes.relayWorker(Thread("Worker#1"), OutOfMemoryError("$it")) }
         assertEquals(ClientCrashes.MAX_SUPPRESSED, first.suppressed.size)
+        assertEquals((0 until ClientCrashes.MAX_SUPPRESSED).map { "$it" }, first.suppressed.map { it.message })
+    }
+
+    @Test
+    fun `relaying the same error twice keeps it once`() = enabled {
+        val error = OutOfMemoryError("same")
+        ClientCrashes.relay(CrashReport("first", error))
+        ClientCrashes.relay(CrashReport("second", error))
+        val report = (thrown() as ReportedException).report
+        assertSame(error, report.error)
+        assertTrue(error.suppressed.isEmpty())
     }
 }
