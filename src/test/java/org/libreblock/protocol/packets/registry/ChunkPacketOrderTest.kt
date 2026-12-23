@@ -35,6 +35,18 @@ class ChunkPacketOrderTest {
         }
     }
 
+    /** Each finds what an earlier packet created or replaced: a menu, an entity, a block entity, a held item, a sound or a waypoint. */
+    @Test
+    fun `packets that build on earlier packets are handled in packet order`() {
+        val play = DefaultPackets.S2C[ProtocolStates.PLAY]!!
+        val ordered = listOf(
+            "merchant_offers", "place_ghost_recipe", "update_recipes", "recipe",
+            "animate", "hurt_animation", "damage_event", "swing_animation", "projectile_power",
+            "sound", "sound_entity", "stop_sound", "open_sign_editor", "open_book", "waypoint", "block_destruction", "post_effects",
+        )
+        assertEquals(emptyList(), ordered.filter { assertNotNull(play[it], it).threadSafe })
+    }
+
     @Test
     fun `chunk packets are queued behind batch packets handled on arrival`() {
         val play = DefaultPackets.S2C[ProtocolStates.PLAY]!!

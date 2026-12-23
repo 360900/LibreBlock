@@ -137,6 +137,28 @@ class LanguageListTest {
         }
     }
 
+    private fun bundled(): Map<String, Map<String, String>> {
+        val dir = Path.of(IntegratedAssets::class.java.classLoader.getResource("assets_defaults/minecraft/lang")!!.toURI())
+        val files = Files.list(dir).use { files -> files.filter { it.extension == "json" }.toList() }
+        return files.associate { file -> file.nameWithoutExtension to Jackson.MAPPER.readTree(file.toFile()).properties().associate { (key, value) -> key to value.asText() } }
+    }
+
+    /** The team name already has brackets. */
+    @Test
+    fun `bundled team messages add no brackets or colon`() {
+        val wrong = bundled().filter { (code, texts) -> texts["chat.type.team.text"] != if (code == "en_ud") "%3\$s <%2\$s> %1\$s" else "%1\$s <%2\$s> %3\$s" }.keys
+        assertEquals(emptySet<String>(), wrong)
+    }
+
+    /** The argument is whether the player is online, not why they are muted. */
+    @Test
+    fun `bundled muted and blocked status wrap the presence`() {
+        for ((status, word) in listOf("gui.player_options.status.muted" to "gui.player_interactions.tab_muted", "gui.player_options.status.blocked" to "gui.socialInteractions.status_blocked")) {
+            val wrong = bundled().filter { (_, texts) -> texts[word]!! !in texts[status]!! || "(%1\$s)" !in texts[status]!! }.keys
+            assertEquals(emptySet<String>(), wrong, status)
+        }
+    }
+
     private companion object {
         val FLIP = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,!?'\"()[]{}<>&_;".zip("ɐqɔpǝɟᵷɥᴉɾʞꞁɯuodbɹsʇnʌʍxʎzⱯᗺƆᗡƎℲ⅁HIՐꞰꞀWNOԀῸᴚSⱵ∩ΛMX⅄Z0ƖᄅƐㄣϛ9ㄥ86˙'¡¿,„)(][}{><⅋‾;").associate { (from, to) -> from.code to to.toString() }
         val TOKEN = Regex("%(?:\\d+\\$)?[sd]|%%|\n")

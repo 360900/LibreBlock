@@ -136,6 +136,20 @@ class PacketReceiverOrderTest {
         assertEquals(events, listOf("ticks", "set_entity_data", "update_attributes"))
     }
 
+    fun `merchant offers wait for the screen they belong to`() {
+        val receiver = receiver()
+        assertEquals(duringFrame(receiver, names = arrayOf("open_screen", "merchant_offers")), emptyList<String>())
+        awaitEvents(3)
+        assertEquals(events.toList(), listOf("ticks", "open_screen", "merchant_offers"))
+    }
+
+    fun `entity events wait for the entity they belong to`() {
+        val receiver = receiver()
+        assertEquals(duringFrame(receiver, names = arrayOf("add_entity", "damage_event", "sound_entity")), emptyList<String>())
+        awaitEvents(4)
+        assertEquals(events.toList(), listOf("ticks", "add_entity", "damage_event", "sound_entity"))
+    }
+
     fun `chunk batch packets do not wait for the ticks of a running frame`() {
         val receiver = receiver()
         assertEquals(duringFrame(receiver, names = arrayOf("chunk_batch_start", "chunk_batch_finished")), listOf("chunk_batch_start", "chunk_batch_finished"))
