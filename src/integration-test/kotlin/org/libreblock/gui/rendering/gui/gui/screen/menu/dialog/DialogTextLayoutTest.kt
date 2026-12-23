@@ -22,6 +22,7 @@ import org.libreblock.data.dialog.DialogCodec
 import org.libreblock.data.dialog.DialogLogic
 import org.libreblock.data.language.lang.LanguageFile
 import org.libreblock.data.registries.identified.Namespaces
+import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.FormattingCodes
@@ -38,6 +39,7 @@ import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.elements.text.mark.MarkTextElement
 import org.libreblock.gui.rendering.gui.gui.GUIManager
 import org.libreblock.gui.rendering.gui.gui.PreeditLayer
+import org.libreblock.gui.rendering.gui.gui.dragged.DraggedManager
 import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
 import org.libreblock.gui.rendering.gui.gui.popper.PopperManager
 import org.libreblock.gui.rendering.gui.gui.screen.spec.WorldListSpec
@@ -48,9 +50,12 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
 import org.libreblock.gui.rendering.gui.widgets.ScrollArea
+import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil
+import org.libreblock.protocol.packets.c2s.play.chat.CustomClickActionC2SP
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
@@ -75,6 +80,7 @@ class DialogTextLayoutTest {
         renderer::gui.forceSet(GUIManager(renderer))
         renderer::preedit.forceSet(PreeditLayer(renderer))
         renderer::popper.forceSet(PopperManager(renderer))
+        renderer::dragged.forceSet(DraggedManager(renderer))
         renderer::currentMousePosition.forceSet(DataObserver(Vec2f.EMPTY))
         return renderer
     }
@@ -210,6 +216,51 @@ class DialogTextLayoutTest {
         assertNull(activeText(screen)?.hoverEvent)
         screen.onScroll(point, Vec2f(0.0f, 1.0f))
         assertNotNull(activeText(screen)?.hoverEvent)
+    }
+
+    fun `wheel scrolls only inside the viewport including both side reserves`() {
+        val session = SessionTestUtil.createSession()
+        val screen = DialogScreen(renderer(session), hoverDialog(session), session)
+        val down = Vec2f(0, -1)
+        fun offset() = field(screen, DialogScreen::class.java, "scroll")
+
+        for (point in listOf(Vec2f(198, 16), Vec2f(219, 16), Vec2f(213, 219), Vec2f(102.5f, 100.0f), Vec2f(323, 100), Vec2f(213, 207))) {
+            screen.onScroll(point, down)
+            assertEquals(offset(), 0.0, "wheel at $point")
+        }
+        for ((index, point) in listOf(Vec2f(103, 33), Vec2f(213, 80), Vec2f(320, 100)).withIndex()) {
+            assertTrue(screen.onScroll(point, down))
+            assertEquals(offset(), (index + 1) * 10.0, "wheel at $point")
+        }
+    }
+
+    fun `only body text click events run through the dialog`() {
+        val session = SessionTestUtil.createSession()
+        val renderer = renderer(session)
+        val network = session.connection as TestNetwork
+        val link = mapOf("text" to "Link", "click_event" to mapOf("action" to "custom", "id" to "libreblock:dialog_test"))
+        val input = mapOf("type" to "minecraft:text", "key" to "text", "label" to link)
+        val message = mapOf("type" to "minecraft:plain_message", "contents" to link)
+        val item = mapOf("type" to "minecraft:item", "item" to "minecraft:stone", "description" to link)
+
+        for ((body, point) in listOf(message to Vec2f(213, 71), item to Vec2f(222, 71))) {
+            DialogScreens.open(renderer, dialog(session, "body" to body, "inputs" to listOf(input), "after_action" to "wait_for_response"))
+            val screen = renderer.gui.screens.single() as DialogScreen
+            val label = Vec2f(115, 94)
+            screen.onMouseMove(label, label)
+            renderer.updateCursor()
+            screen.onMouseAction(label, MouseButtons.LEFT, MouseActions.PRESS, 1)
+            assertNull(network.take(), "input label sent a click action")
+            assertEquals(renderer.gui.screens, listOf(screen))
+            assertEquals(renderer.context.window.cursorShape, CursorShapes.ARROW)
+
+            screen.onMouseMove(point, point)
+            renderer.updateCursor()
+            assertEquals(renderer.context.window.cursorShape, CursorShapes.HAND)
+            screen.onMouseAction(point, MouseButtons.LEFT, MouseActions.PRESS, 1)
+            assertEquals((network.take() as CustomClickActionC2SP).id, libreblock("dialog_test"))
+            assertTrue(renderer.gui.screens.single() is WaitingScreen)
+        }
     }
 
     fun `text hover follows keyboard scrolling and relayout under a still pointer`() {

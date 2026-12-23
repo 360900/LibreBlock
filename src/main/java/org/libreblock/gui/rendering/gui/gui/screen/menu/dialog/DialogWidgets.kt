@@ -85,8 +85,10 @@ class DialogText(guiRenderer: GUIRenderer, text: ChatComponent, wrap: Int, prope
 
     val lines: Int get() = if (chatComponent.message.isEmpty()) 0 else info.lines.size
 
+    override val showsClickCursor get() = click != null
+
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
-        val click = click ?: return super.onMouseAction(position, button, action, count)
+        val click = click ?: return false
         if (action != MouseActions.PRESS || button != MouseButtons.LEFT) return true
         getTextComponentAt(position) { it.clickEvent != null }?.first?.clickEvent?.let(click)
         return true

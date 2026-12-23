@@ -327,7 +327,9 @@ open class TextElement private constructor(
     /** The last hit style with a hover event, else the last hit style */
     private fun hoveredAt(position: Vec2f) = getTextComponentAt(position) { it.hoverEvent != null } ?: getTextComponentAt(position)
 
-    private fun updateCursor(position: Vec2f) = guiRenderer.requestClickableText(this, getTextComponentAt(position) { it.clickEvent != null } != null)
+    protected open val showsClickCursor get() = true
+
+    private fun updateCursor(position: Vec2f) = guiRenderer.requestClickableText(this, showsClickCursor && getTextComponentAt(position) { it.clickEvent != null } != null)
 
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
         val pair = hoveredAt(position) ?: return false

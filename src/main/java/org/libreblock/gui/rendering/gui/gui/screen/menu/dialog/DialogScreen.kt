@@ -312,13 +312,14 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
         return top < viewTop + layout.view && bottom > viewTop
     }
 
+    private val bodyViewport get() = Rect(bodyX - DialogLogic.SCROLL_RESERVE, layout.contentY, bodyWidth + 2 * DialogLogic.SCROLL_RESERVE, layout.view)
     private val scrollbarX get() = bodyX + bodyWidth + DialogLogic.SCROLLBAR_GAP
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         super.forceRender(offset, consumer, options)
         title.render(offset + position(title), consumer, options)
-        val left = offset.x + bodyX - DialogLogic.SCROLL_RESERVE
-        val clipped = consumer.scissor(left, offset.y + layout.contentY, left + bodyWidth + 2 * DialogLogic.SCROLL_RESERVE, offset.y + layout.contentY + layout.view)
+        val view = bodyViewport
+        val clipped = consumer.scissor(offset.x + view.left, offset.y + view.top, offset.x + view.right, offset.y + view.bottom)
         for (element in body) {
             if (visible(element)) element.render(offset + position(element), clipped, options)
         }
@@ -464,6 +465,7 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
     }
 
     override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
+        if (!bodyViewport.contains(position.x.toDouble(), position.y.toDouble())) return true
         val hit = at(position)
         if (hit != null && hit.first is DialogCycleButton) return hit.first.onScroll(hit.second, scrollOffset)
         if (hit != null && hit.first is DialogEditBox && hit.first.onScroll(hit.second, scrollOffset)) return true
