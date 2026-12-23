@@ -1748,6 +1748,59 @@ class SingleplayerManagerTest {
         assertTrue(StaleProcesses.read(store.directory(world)).isEmpty())
     }
 
+    fun `a world another process holds fails the start although the api listened, and starts once it is free`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Held"))
+        val runtime = TestRuntime { fake("--management", "--session-lock") }
+        val manager = manager(store, runtime, retries = RetryPolicy(maxRestarts = 1, delays = listOf(Duration.ZERO)))
+        val save = Files.createDirectories(store.saveFolder(world))
+        try {
+            FileChannel.open(save.resolve(WorldFiles.SESSION_LOCK), StandardOpenOption.CREATE, StandardOpenOption.WRITE).use {
+                assertNotNull(it.tryLock())
+                expectThrows(SingleplayerCrashException::class.java) { manager.start(world, "Player") }
+                assertTrue(runtime.server!!.logTail.any { it.contains("Json-RPC Management connection listening on") })
+            }
+            assertEquals(SingleplayerState.CRASHED, manager.state)
+            assertFalse(WorldLock.held(store.directory(world).resolve(WorldLock.FILE)))
+
+            manager.start(world, "Player")
+            assertEquals(SingleplayerState.CONNECTING, manager.state)
+            assertEquals(WorldFiles.probe(save.resolve(WorldFiles.SESSION_LOCK)), true)
+        } finally {
+            manager.stop()
+        }
+        assertEquals(WorldFiles.probe(save.resolve(WorldFiles.SESSION_LOCK)), false)
+    }
+
+    fun `a start that shuts down normally before it is ready is a failed start`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Ban file"))
+        val manager = manager(store, TestRuntime { fake("--management", "--ban-failure") }, retries = RetryPolicy(maxRestarts = 1, delays = listOf(Duration.ZERO)))
+        expectThrows(SingleplayerCrashException::class.java) { manager.start(world, "Player") }
+        assertEquals(SingleplayerState.CRASHED, manager.state)
+        WorldLock.acquire(store.directory(world)).close()
+    }
+
+    fun `a new debug world starts as a spectator at normal difficulty, whatever was chosen`() {
+        val state = WorldCreation("Debug", null) { 99L }
+        state.difficulty = "hard"
+        state.selectWorldType(WorldCreation.DEBUG)
+        assertEquals("hard", state.effectiveDifficulty)
+        val store = store()
+        val world = store.create(state.world("Debug"))
+        assertEquals(listOf("Spectator", "Peaceful"), listOf(world.gameMode, world.difficulty))
+        val manager = manager(store, TestRuntime { fake("--management") })
+        try {
+            manager.start(world, "Player")
+            val properties = ServerFiles.read(store.directory(world))
+            assertEquals("spectator", properties["gamemode"])
+            assertEquals("normal", properties["difficulty"])
+            assertEquals("minecraft:debug_all_block_states", properties["level-type"])
+        } finally {
+            manager.stop()
+        }
+    }
+
     fun `detects a crash after readiness`() {
         val store = store()
         val world = store.create(SingleplayerWorld(name = "Crash later"))

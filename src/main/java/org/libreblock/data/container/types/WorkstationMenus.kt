@@ -21,6 +21,7 @@ import org.libreblock.data.container.menu.ItemRules
 import org.libreblock.data.container.menu.MenuSlot
 import org.libreblock.data.container.menu.SlotSection
 import org.libreblock.data.container.stack.ItemComponents
+import org.libreblock.data.container.stack.ItemDefaults
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.containers.ContainerType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -117,23 +118,27 @@ class GrindstoneMenu(session: PlaySession, type: ContainerType, title: ChatCompo
         val max = maxOf(int(first, ItemRules.MAX_DAMAGE), int(second, ItemRules.MAX_DAMAGE))
         val damage = max - (durability(first) + durability(second) + max * 5 / 100)
         val components = ItemRules.with(session, first.item, ItemRules.with(session, first.item, first.components, ItemRules.MAX_DAMAGE, max), ItemRules.DAMAGE, maxOf(damage, 0))
-        return strip(first, components, enchantments(second) + enchantments(first), 1)
+        return strip(first, components, enchantments(first)?.let { enchantments(second).orEmpty() + it }, 1)
     }
 
-    /** [stack] with [components], only the curses of [enchantments] and the repair cost of as many anvil uses; a book left without any becomes a plain one. */
-    private fun strip(stack: ItemStack, components: ItemComponents, enchantments: Map<Int, Int>, count: Int): ItemStack? {
-        val curses = enchantments.filterKeys { session.tags.isIn(ENCHANTMENT, CURSE, session.registries.enchantment.getOrNull(it)) }
+    /** [stack] with [components], only the curses of [enchantments] and the repair cost of as many anvil uses; a book left without any becomes a plain one. A removed list (null) stays removed. */
+    private fun strip(stack: ItemStack, components: ItemComponents, enchantments: Map<Int, Int>?, count: Int): ItemStack? {
+        val curses = enchantments?.filterKeys { session.tags.isIn(ENCHANTMENT, CURSE, session.registries.enchantment.getOrNull(it)) }
         val list = listType(stack)
-        val plain = list == ItemRules.STORED_ENCHANTMENTS && curses.isEmpty()
+        val plain = list == ItemRules.STORED_ENCHANTMENTS && curses.isNullOrEmpty()
         val item = if (plain) session.registries.item[ItemRules.BOOK]!! else stack.item
-        val next = if (plain) (components.added - list).entries.fold(components.copy(added = emptyMap())) { next, (type, value) -> ItemRules.with(session, item, next, type, value) } else ItemRules.with(session, item, components, list, curses)
-        return ItemStackUtil.of(item, count, session, ItemRules.with(session, item, next, ItemRules.REPAIR_COST, (1 shl minOf(curses.size, 31)) - 1))
+        val next = when {
+            plain -> (components.added - list).entries.fold(ItemComponents(removed = ItemDefaults.of(item, session.registries).keys.intersect(components.removed))) { next, (type, value) -> ItemRules.with(session, item, next, type, value) }
+            curses == null -> components
+            else -> ItemRules.with(session, item, components, list, curses)
+        }
+        return ItemStackUtil.of(item, count, session, ItemRules.with(session, item, next, ItemRules.REPAIR_COST, (1 shl minOf(curses?.size ?: 0, 31)) - 1))
     }
 
     private fun listType(stack: ItemStack) = if (ItemRules.isItem(stack, ItemRules.ENCHANTED_BOOK)) ItemRules.STORED_ENCHANTMENTS else ItemRules.ENCHANTMENTS
 
     @Suppress("UNCHECKED_CAST")
-    private fun enchantments(stack: ItemStack) = ItemRules.component(session, stack, listType(stack)) as? Map<Int, Int> ?: emptyMap()
+    private fun enchantments(stack: ItemStack) = ItemRules.component(session, stack, listType(stack)) as? Map<Int, Int>
 
     private fun int(stack: ItemStack, type: ResourceLocation) = (ItemRules.component(session, stack, type) as? Number)?.toInt() ?: 0
     private fun durability(stack: ItemStack) = maxOf(int(stack, ItemRules.MAX_DAMAGE), 0).let { it - int(stack, ItemRules.DAMAGE).coerceIn(0, it) }

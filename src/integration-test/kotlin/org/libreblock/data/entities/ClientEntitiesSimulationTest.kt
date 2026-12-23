@@ -384,6 +384,26 @@ class ClientEntitiesSimulationTest {
         assertEquals(zombie.pose, Poses.DYING)
     }
 
+    fun `a dying remote player keeps the pose of its metadata`() {
+        val (session, _) = session()
+        val player = player(session)
+        player.data[Entity.POSE_DATA] = Poses.SNEAKING
+        player.refreshDimensions()
+        val dimensions = player.dimensions
+        assertTrue(player.handleEvent(3))
+        player.tick()
+        assertEquals(player.pose, Poses.SNEAKING)
+        assertEquals(player.dimensions, dimensions)
+        assertEquals(player.eyeHeight, 1.27f)
+        player.data[Entity.POSE_DATA] = Poses.DYING
+        player.refreshDimensions()
+        player.tick()
+        assertEquals(player.pose, Poses.DYING)
+        assertEquals(player.dimensions.x, 0.2f)
+        assertEquals(player.dimensions.y, 0.2f)
+        assertEquals(player.eyeHeight, 1.62f)
+    }
+
     fun `dead mob still runs its movement step`() {
         val (session, _) = session()
         val zombie = spawn<LivingEntity>(session, "zombie")

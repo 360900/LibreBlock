@@ -61,6 +61,20 @@ class CommandSuggestionParityTest {
         "/data modify entity @s x set value \"", "/data modify entity @s x set value -", "/data modify entity @s x set value {a:-", "/data modify entity @s x set value [I;1,", "/data modify entity @s x set value true", "/data modify entity @s x set value 0", "/data modify entity @s x set value 0x", "/data modify entity @s x set value \"\\", "/data modify entity @s x set value 1e",
         "/tellraw @s ", "/tellraw @s {text:", "/give @s stone[damage=", "/data modify entity @s x set value ", "/data modify entity @s x set value {a:", "/data modify entity @s x set value [", "/data modify entity @s x set value [1b,",
         "/data modify entity @s x set value bool(", "/data modify entity @s x set value bool(true,", "/data modify entity @s x set value 1_", "/data modify entity @s x set value +", "/data modify entity @s x set value 0b", "/data modify entity @s x set value 01", "/data modify entity @s x set value tr ",
+        "/data modify entity @s x set value t", "/data modify entity @s x set value true", "/data modify entity @s x set value true ", "/data modify entity @s x set value 1abc", "/data modify entity @s x set value 99999999999", "/data modify entity @s x set value 300b",
+        "/data modify entity @s x set value 1s", "/data modify entity @s x set value 1u", "/data modify entity @s x set value 1S", "/data modify entity @s x set value 1sb", "/data modify entity @s x set value 1i", "/data modify entity @s x set value 1f",
+        "/data modify entity @s x set value 1.", "/data modify entity @s x set value 0x1", "/data modify entity @s x set value 0b1", "/data modify entity @s x set value 0x1b", "/data modify entity @s x set value bool(1)", "/data modify entity @s x set value bool(1,",
+        "/data modify entity @s x set value {a:1b", "/data modify entity @s x set value {a:1s", "/data modify entity @s x set value {a:1u", "/data modify entity @s x set value {a:01", "/data modify entity @s x set value {a:300b", "/data modify entity @s x set value {a:true",
+        "/data modify entity @s x set value [1,", "/data modify entity @s x set value [B", "/data modify entity @s x set value [B;-", "/data modify entity @s x set value [B;1", "/data modify entity @s x set value [B;0", "/data modify entity @s x set value [B;1s",
+        "/data modify entity @s x set value [B;300b", "/data modify entity @s x set value [B;1,", "/data modify entity @s x set value \"\\N", "/data modify entity @s x set value \"\\N{", "/data modify entity @s x set value \"\\N{SPACE", "/data modify entity @s x set value \"\\x4",
+        "/setblock ~ ~ ~ oak_log", "/setblock ~ ~ ~ chest", "/setblock ~ ~ ~ oak_log[ ", "/setblock ~ ~ ~ oak_log[a", "/setblock ~ ~ ~ oak_log[axis", "/setblock ~ ~ ~ oak_log[axis=q",
+        "/setblock ~ ~ ~ oak_log[axis=z", "/setblock ~ ~ ~ redstone_wire[power=1", "/setblock ~ ~ ~ chest[facing=north,", "/setblock ~ ~ ~ chest[facing=north,facing", "/setblock ~ ~ ~ chest[facing=north]", "/setblock ~ ~ ~ chest[facing=north]{",
+        "/setblock ~ ~ ~ oak_log[axis=x q", "/execute if block ~ ~ ~ #minecraft:lo", "/execute if block ~ ~ ~ #logs", "/execute if block ~ ~ ~ #logs[axis", "/execute if block ~ ~ ~ #logs[axis=", "/execute if block ~ ~ ~ #logs[axis=x",
+        "/execute if block ~ ~ ~ #logs[axis=x ", "/execute if block ~ ~ ~ #logs[axis=x q", "/execute if block ~ ~ ~ #logs[axis=q", "/execute if block ~ ~ ~ #logs[axis=x,", "/execute if block ~ ~ ~ #stairs[facing=east", "/execute if block ~ ~ ~ #stairs[facing=east,",
+        "/execute if block ~ ~ ~ #shulker_boxes[", "/execute if block ~ ~ ~ #shulker_boxes", "/execute if block ~ ~ ~ #all_signs[waterlogged=true", "/give @s stone[dam", "/give @s stone[damage=1 ", "/give @s stone[max_stack_size=100",
+        "/give @s stone[damage=1,damage", "/give @s stone[!damage,damage", "/give @s stone[damage=1,!damage", "/give @s stone[damage=1]", "/give @s stone[ ", "/give @s stone[damage=1, ", "/give @s stone[ damage", "/give @s stone[damage ", "/give @s stone[damage =", "/give @s stone[damage= ", "/give @s stone[! ", "/give @s stone[! damage", "/give @s stone[!damage ", "/give @s stone[damage=1 , ", "/give @s stone[damage=1, dam", "/give @s stone[damage=1,dam",
+        "/clear @s *", "/clear @s stone[!", "/clear @s stone[damage=", "/clear @s stone[damage=1", "/clear @s stone[damage=1,", "/clear @s stone[damage=1|",
+        "/clear @s stone[map_post_processing", "/clear @s stone[damage=1]", "/clear @s stone[count", "/clear @s stone[dam", "/clear @s stone[enchantments", "/clear @s stone[count=1",
     ).map { arrayOf(it) }.toTypedArray()
 
     @Test(dataProvider = "inputs")
@@ -74,7 +88,7 @@ class CommandSuggestionParityTest {
         assertEquals(describe(result.local), describe(remote))
     }
 
-    private fun describe(result: SuggestionResult.Local) = result.items.take(SERVER_LIMIT).map { it.text }.toString()
+    private fun describe(result: SuggestionResult.Local) = result.items.take(SERVER_LIMIT).let { items -> if (items.isEmpty()) "nothing" else "${items.first().start}..${items.first().end} ${items.map { it.text }}" }
 
     private companion object {
         const val TIMEOUT = 10_000L

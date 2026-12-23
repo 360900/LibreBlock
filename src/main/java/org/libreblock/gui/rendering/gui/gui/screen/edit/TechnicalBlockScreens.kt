@@ -175,31 +175,29 @@ class StructureBlockScreen(guiRenderer: GUIRenderer, val entity: StructureBlockE
         toggles.clear()
         entity.capture()
         val center = width / 2
-        nameBox = add(name, Rect(center - 152, 40, 300, 20), bordered = true).modes(SAVE, LOAD, CORNER)
-        for (index in 0 until 3) {
-            add(position[index], Rect(EditScreenSpec.structureColumnX(width, index), 80, 80, 20), bordered = true).modes(SAVE, LOAD)
-            add(sizes[index], Rect(EditScreenSpec.structureColumnX(width, index), 120, 80, 20), bordered = true).modes(SAVE)
-        }
-        add(integrity, Rect(center - 152, 120, 80, 20), bordered = true).modes(LOAD)
-        add(seed, Rect(center - 72, 120, 80, 20), bordered = true).modes(LOAD)
-        add(data, Rect(center - 152, 120, 240, 20), bordered = true).modes(DATA)
-        toggle(Rect(center + 104, 80, 50, 20), "structure_block.show_air", { entity.showAir }) { entity.showAir = it }.modes(SAVE)
-        toggle(Rect(center + 104, 80, 50, 20), "structure_block.show_boundingbox", { entity.showBoundingBox }) { entity.showBoundingBox = it }.modes(LOAD)
-        button(translate("structure_block.button.detect_size"), Rect(center + 104, 120, 50, 20)) { send(StructureBlockC2SP.StructureBlockActions.DETECT_SIZE) }.modes(SAVE)
-        toggle(Rect(center + 104, 120, 50, 20), "structure_block.strict", { entity.strict }) { entity.strict = it }.modes(LOAD)
-        toggle(Rect(center + 104, 160, 50, 20), "structure_block.include_entities", { !entity.ignoreEntities }) { entity.ignoreEntities = !it }.modes(SAVE, LOAD)
+        button(translate("gui.done"), EditScreenSpec.technicalDone(width)) { send(StructureBlockC2SP.StructureBlockActions.UPDATE) }
+        button(translate("gui.cancel"), EditScreenSpec.technicalCancel(width)) { close() }
         button(translate("structure_block.button.save"), Rect(center + 104, 185, 50, 20)) { send(StructureBlockC2SP.StructureBlockActions.SAVE) }.modes(SAVE)
         button(translate("structure_block.button.load"), Rect(center + 104, 185, 50, 20)) { send(StructureBlockC2SP.StructureBlockActions.LOAD) }.modes(LOAD)
+        mode = cycle(EditScreenSpec.technicalModeButton(width), null, MODES, entity.mode, MODES + DATA, display = { translate("structure_block.mode.${it.name.lowercase()}") }) { entity.changeMode(it); update() }.second
+        button(translate("structure_block.button.detect_size"), Rect(center + 104, 120, 50, 20)) { send(StructureBlockC2SP.StructureBlockActions.DETECT_SIZE) }.modes(SAVE)
+        toggle(Rect(center + 104, 160, 50, 20), "structure_block.include_entities", { !entity.ignoreEntities }) { entity.ignoreEntities = !it }.modes(SAVE, LOAD)
+        toggle(Rect(center + 104, 120, 50, 20), "structure_block.strict", { entity.strict }) { entity.strict = it }.modes(LOAD)
+        val (mirrorWidget, mirror) = cycle(Rect(center - 20, 185, 40, 20), null, StructureBlockEntity.Mirror.entries, entity.mirror, display = { translate("mirror.${it.name.lowercase()}") }) { entity.mirror = it; update() }
+        mirrorWidget.modes(LOAD)
+        this.mirror = mirror
+        toggle(Rect(center + 104, 80, 50, 20), "structure_block.show_air", { entity.showAir }) { entity.showAir = it }.modes(SAVE)
+        toggle(Rect(center + 104, 80, 50, 20), "structure_block.show_boundingbox", { entity.showBoundingBox }) { entity.showBoundingBox = it }.modes(LOAD)
         for ((index, label) in ROTATIONS.withIndex()) {
             val widget = button(label, Rect(EditScreenSpec.structureRotationX(width, index), 185, 40, 20)) { entity.rotation = StructureBlockEntity.Rotation.entries[index]; update() }.modes(LOAD)
             rotations += widget.element as ButtonElement
         }
-        val (mirrorWidget, mirror) = cycle(Rect(center - 20, 185, 40, 20), null, StructureBlockEntity.Mirror.entries, entity.mirror, display = { translate("mirror.${it.name.lowercase()}") }) { entity.mirror = it; update() }
-        mirrorWidget.modes(LOAD)
-        this.mirror = mirror
-        mode = cycle(EditScreenSpec.technicalModeButton(width), null, MODES, entity.mode, MODES + DATA, display = { translate("structure_block.mode.${it.name.lowercase()}") }) { entity.changeMode(it); update() }.second
-        button(translate("gui.done"), EditScreenSpec.technicalDone(width)) { send(StructureBlockC2SP.StructureBlockActions.UPDATE) }
-        button(translate("gui.cancel"), EditScreenSpec.technicalCancel(width)) { close() }
+        nameBox = add(name, Rect(center - 152, 40, 300, 20), bordered = true).modes(SAVE, LOAD, CORNER)
+        for (index in 0 until 3) add(position[index], Rect(EditScreenSpec.structureColumnX(width, index), 80, 80, 20), bordered = true).modes(SAVE, LOAD)
+        for (index in 0 until 3) add(sizes[index], Rect(EditScreenSpec.structureColumnX(width, index), 120, 80, 20), bordered = true).modes(SAVE)
+        add(integrity, Rect(center - 152, 120, 80, 20), bordered = true).modes(LOAD)
+        add(seed, Rect(center - 72, 120, 80, 20), bordered = true).modes(LOAD)
+        add(data, Rect(center - 152, 120, 240, 20), bordered = true).modes(DATA)
         update()
         if (nameBox.visible) focus(nameBox)
     }

@@ -134,7 +134,7 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
 
     protected open fun updateButtons() {
         track.select(trackOutput)
-        outputBox.visible = previousOutput.value.isNotEmpty()
+        outputBox.drawn = previousOutput.value.isNotEmpty()
         cacheUpToDate = false
     }
 
@@ -361,7 +361,7 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
     override fun drawForeground(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         drawCentered(translate("advMode.setCommand"), width / 2, 20, EditScreenSpec.TITLE_COLOR, consumer, options, offset)
         drawText(translate("advMode.command"), width / 2 - 149, 40, EditScreenSpec.LABEL_COLOR, consumer, options, offset, shadow = true)
-        if (outputBox.visible) drawText(translate("advMode.previousOutput"), width / 2 - 149, outputBox.rect.y - 10, EditScreenSpec.LABEL_COLOR, consumer, options, offset, shadow = true)
+        if (outputBox.drawn) drawText(translate("advMode.previousOutput"), width / 2 - 149, outputBox.rect.y - 10, EditScreenSpec.LABEL_COLOR, consumer, options, offset, shadow = true)
         drawSuggestions(offset, consumer, options)
     }
 

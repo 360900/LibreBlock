@@ -372,15 +372,16 @@ class EditScreenFocusTest {
         renderer.scaledSize = renderer.scaledSize + Vec2f(10.0f, 0.0f)
         screen.forceSilentApply()
         val elements = screen.narratables().map { it.element as Element }
-        assertEquals(elements.size, 7)
+        assertEquals(elements.size, 8)
         assertTrue(elements[0] is EditTextInput)
-        assertTrue(elements[1] is EditCycleButton<*>)
-        assertEquals((elements[1] as AbstractButtonElement).textElement.chatComponent.message, "O")
+        assertTrue(elements[1] is EditTextInput)
         assertTrue(elements[2] is EditCycleButton<*>)
+        assertEquals((elements[2] as AbstractButtonElement).textElement.chatComponent.message, "O")
         assertTrue(elements[3] is EditCycleButton<*>)
         assertTrue(elements[4] is EditCycleButton<*>)
-        assertEquals((elements[5] as AbstractButtonElement).textElement.chatComponent.message, screen.translate("gui.done").plain)
-        assertEquals((elements[6] as AbstractButtonElement).textElement.chatComponent.message, screen.translate("gui.cancel").plain)
+        assertTrue(elements[5] is EditCycleButton<*>)
+        assertEquals((elements[6] as AbstractButtonElement).textElement.chatComponent.message, screen.translate("gui.done").plain)
+        assertEquals((elements[7] as AbstractButtonElement).textElement.chatComponent.message, screen.translate("gui.cancel").plain)
         tabThrough(screen, elements)
     }
 

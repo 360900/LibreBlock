@@ -18,8 +18,6 @@ import java.util.UUID
 /** Rules 65 to 74: 26.4 SNBT grammar built on the packrat grammar engine. */
 object SnbtGrammar {
     private const val RULE_VALUE = 1
-    private const val RULE_FLOAT = 2
-    private const val RULE_INTEGER = 3
     private const val RULE_QUOTED = 4
     private const val RULE_COMPOUND = 5
     private const val RULE_LIST_OR_ARRAY = 6
@@ -81,10 +79,11 @@ object SnbtGrammar {
             }
 
             next == '+' || next == '-' || next == '.' || next in '0'..'9' -> {
+                var number = false
                 state.choice(
-                    { parseFloat(state) },
-                    { parseInteger(state, defaultType = IntType.INT) },
-                    { parseUnquotedOrBuiltin(state) },
+                    { parseFloatLiteral(state)?.let { number = true; convertFloat(state, it) } },
+                    { parseIntegerLiteral(state)?.let { number = true; convertInteger(state, it, IntType.INT) } },
+                    { if (number) null else parseUnquotedOrBuiltin(state) },
                 )
             }
 
@@ -104,11 +103,6 @@ object SnbtGrammar {
         val type: IntType?,
     )
 
-    private fun parseInteger(state: GrammarState, defaultType: IntType): Number? {
-        val parsed = parseIntegerLiteral(state) ?: return null
-        return convertInteger(state, parsed, defaultType)
-    }
-
     private fun parseIntegerLiteral(state: GrammarState): ParsedIntLiteral? {
         val reader = state.reader
         val start = reader.cursor
@@ -121,20 +115,13 @@ object SnbtGrammar {
         }
         val negative = signChar == '-'
 
-        reader.skipWhitespace()
         var base = 10
         var digits: String? = null
-        var leadingZeroError = false
 
-        if (reader.canRead() && reader.peek() == '0') {
-            val zeroPos = reader.cursor
-            reader.skip()
+        if (state.terminalChar('0') != null) {
             val afterZero = reader.cursor
-            reader.skipWhitespace()
-            val next = reader.peekOrNull()
             when {
-                next == 'x' || next == 'X' -> {
-                    reader.skip()
+                state.terminalChar('x', 'X') != null -> {
                     base = 16
                     digits = readDigitRun(state, 16)
                     if (digits == null) {
@@ -143,8 +130,7 @@ object SnbtGrammar {
                     }
                 }
 
-                next == 'b' || next == 'B' -> {
-                    reader.skip()
+                state.terminalChar('b', 'B') != null -> {
                     base = 2
                     digits = readDigitRun(state, 2)
                     if (digits == null) {
@@ -154,31 +140,18 @@ object SnbtGrammar {
                     }
                 }
 
-                next != null && (next in '0'..'9' || next == '_') -> {
-                    val run = readDigitRun(state, 10)
-                    if (run != null) {
-                        leadingZeroError = true
-                    } else {
-                        reader.cursor = start
-                        return null
-                    }
+                reader.peekOrNull().let { it != null && (it in '0'..'9' || it == '_') } -> {
+                    if (readDigitRun(state, 10) != null) state.recordError(reader.cursor, "snbt.parser.leading_zero_not_allowed")
+                    reader.cursor = start
+                    return null
                 }
 
                 else -> {
-                    state.terminalChar('x', 'X')
-                    state.terminalChar('b', 'B')
                     reader.cursor = afterZero
-                    base = 10
                     digits = "0"
                 }
             }
-            if (leadingZeroError) {
-                state.recordError(reader.cursor, "snbt.parser.leading_zero_not_allowed")
-                reader.cursor = start
-                return null
-            }
         } else {
-            state.terminalChar('0')
             digits = readDigitRun(state, 10)
             if (digits == null) {
                 reader.cursor = start
@@ -189,16 +162,10 @@ object SnbtGrammar {
         val suffix = state.optional {
             state.choice(
                 {
-                    val signPos = reader.cursor
                     val signC = state.choice(
                         { state.terminalChar('u', 'U') },
                         { state.terminalChar('s', 'S') },
                     ) ?: return@choice null
-                    val hasTypeNext = state.lookahead { readIntTypeChar(state) }
-                    if (!hasTypeNext) {
-                        reader.cursor = signPos
-                        return@choice null
-                    }
                     val typeC = readIntTypeChar(state) ?: return@choice null
                     val s = if (signC == 'u' || signC == 'U') Signedness.UNSIGNED else Signedness.SIGNED
                     s to typeC
@@ -300,7 +267,7 @@ object SnbtGrammar {
     }
 
 
-    private fun parseFloat(state: GrammarState): Number? = state.memoize(RULE_FLOAT) {
+    private fun parseFloatLiteral(state: GrammarState): FloatParts? {
         val reader = state.reader
         val start = reader.cursor
         val sign = state.optional {
@@ -310,7 +277,7 @@ object SnbtGrammar {
             )
         }
 
-        val parsed = state.choice(
+        return state.choice(
             {
                 val whole = readDigitRun(state, 10) ?: return@choice null
                 state.terminalChar('.') ?: return@choice null
@@ -340,9 +307,12 @@ object SnbtGrammar {
             },
         ) ?: run {
             reader.cursor = start
-            return@memoize null
+            null
         }
+    }
 
+    private fun convertFloat(state: GrammarState, parsed: FloatParts): Number? {
+        val reader = state.reader
         val numStr = buildString {
             if (parsed.sign != null) append(parsed.sign)
             append(parsed.whole)
@@ -356,18 +326,16 @@ object SnbtGrammar {
             }
         }
         val isFloat = parsed.suffix == 'f' || parsed.suffix == 'F'
-        if (isFloat) {
+        return if (isFloat) {
             val f = try {
                 numStr.toFloat()
             } catch (e: NumberFormatException) {
                 state.recordError(reader.cursor, "snbt.parser.number_parse_failure", e.message ?: numStr)
-                reader.cursor = start
-                return@memoize null
+                return null
             }
             if (!f.isFinite()) {
                 state.recordError(reader.cursor, "snbt.parser.infinity_not_allowed")
-                reader.cursor = start
-                return@memoize null
+                return null
             }
             f
         } else {
@@ -375,13 +343,11 @@ object SnbtGrammar {
                 numStr.toDouble()
             } catch (e: NumberFormatException) {
                 state.recordError(reader.cursor, "snbt.parser.number_parse_failure", e.message ?: numStr)
-                reader.cursor = start
-                return@memoize null
+                return null
             }
             if (!d.isFinite()) {
                 state.recordError(reader.cursor, "snbt.parser.infinity_not_allowed")
-                reader.cursor = start
-                return@memoize null
+                return null
             }
             d
         }
@@ -526,11 +492,11 @@ object SnbtGrammar {
             }
         }
         val name = reader.input.substring(nameStart, reader.cursor)
-        state.terminalChar('}') ?: return null
         if (name.isEmpty()) {
-            state.recordError(reader.cursor, "snbt.parser.invalid_character_name")
+            state.recordError(nameStart, "snbt.parser.invalid_character_name")
             return null
         }
+        state.terminalChar('}') ?: return null
         return try {
             val cp = Character.codePointOf(name)
             String(Character.toChars(cp))
@@ -760,42 +726,35 @@ object SnbtGrammar {
             'I' -> IntType.INT
             else -> IntType.LONG
         }
-        val elements = mutableListOf<Number>()
+        val literals = mutableListOf<ParsedIntLiteral>()
         reader.skipWhitespace()
         if (reader.peekOrNull() != ']') {
             while (true) {
-                val lit = parseIntegerLiteral(state) ?: run {
+                literals += parseIntegerLiteral(state) ?: run {
                     state.terminalChar(']')
                     reader.cursor = start
                     return null
                 }
-                val validType = when (kind) {
-                    'B' -> lit.type == null || lit.type == IntType.BYTE
-                    'I' -> lit.type == null || lit.type == IntType.BYTE || lit.type == IntType.SHORT || lit.type == IntType.INT
-                    else -> lit.type == null || lit.type == IntType.BYTE || lit.type == IntType.SHORT || lit.type == IntType.INT || lit.type == IntType.LONG
-                }
-                if (!validType) {
-                    state.recordError(reader.cursor, "snbt.parser.invalid_array_element_type")
-                    reader.cursor = start
-                    return null
-                }
-                val number = convertInteger(state, lit, defaultType) ?: run {
-                    reader.cursor = start
-                    return null
-                }
-                elements += number
+                if (state.terminalChar(',') == null) break
                 reader.skipWhitespace()
-                if (state.terminalChar(',') != null) {
-                    reader.skipWhitespace()
-                    if (reader.peekOrNull() == ']') break
-                } else {
-                    break
-                }
+                if (reader.peekOrNull() == ']') break
             }
         }
         state.terminalChar(']') ?: run {
             reader.cursor = start
             return null
+        }
+        val elements = literals.map {
+            val validType = when (kind) {
+                'B' -> it.type == null || it.type == IntType.BYTE
+                'I' -> it.type != IntType.LONG
+                else -> true
+            }
+            if (!validType) state.recordError(reader.cursor, "snbt.parser.invalid_array_element_type")
+            (if (validType) convertInteger(state, it, defaultType) else null) ?: run {
+                reader.cursor = start
+                return null
+            }
         }
         return when (kind) {
             'B' -> ByteArray(elements.size) { elements[it].toByte() }

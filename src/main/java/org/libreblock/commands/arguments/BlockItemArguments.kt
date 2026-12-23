@@ -105,9 +105,9 @@ class BlockArgumentType(
 
         private fun readConcreteProperties() {
             reader.skip()
+            reader.skipWhitespace()
             val afterOpen = reader.cursor
             suggester = { suggestConcretePropertyNames(it.createOffset(afterOpen), allowClose = true) }
-            reader.skipWhitespace()
             while (reader.canRead() && reader.peek() != ']') {
                 reader.skipWhitespace()
                 val keyStart = reader.cursor
@@ -127,7 +127,7 @@ class BlockArgumentType(
                 reader.skip()
                 reader.skipWhitespace()
                 val valStart = reader.cursor
-                suggester = { suggestPropertyValues(it.createOffset(valStart), allowedValues) }
+                suggester = { it.createOffset(valStart).suggestAll(allowedValues).build() }
                 val value = reader.readString()
                 if (value !in allowedValues) {
                     CommandSyntaxError.resetAndThrow(reader, valStart, "argument.block.property.invalid", blockId.toString(), value, key)
@@ -159,9 +159,9 @@ class BlockArgumentType(
 
         private fun readTagProperties() {
             reader.skip()
+            reader.skipWhitespace()
             val afterOpen = reader.cursor
             suggester = { suggestTagPropertyNames(it.createOffset(afterOpen), allowClose = true) }
-            reader.skipWhitespace()
             while (reader.canRead() && reader.peek() != ']') {
                 reader.skipWhitespace()
                 val keyStart = reader.cursor
@@ -171,8 +171,6 @@ class BlockArgumentType(
                     CommandSyntaxError.resetAndThrow(reader, keyStart, "argument.block.property.duplicate", key, "minecraft:")
                 }
                 reader.skipWhitespace()
-                val eqPos = reader.cursor
-                suggester = { suggestStructural(it.createOffset(eqPos), "=") }
                 if (!reader.canRead() || reader.peek() != '=') {
                     CommandSyntaxError.resetAndThrow(reader, keyStart, "argument.block.property.novalue", key, "minecraft:")
                 }
@@ -187,7 +185,7 @@ class BlockArgumentType(
                     CommandSyntaxError.resetAndThrow(reader, valStart, "argument.block.property.unclosed")
                 }
                 val afterVal = reader.cursor
-                suggester = { suggestNextTagProp(it.createOffset(afterVal)) }
+                suggester = { suggestTagPropertyValues(it.createOffset(afterVal), key) }
                 when (reader.peek()) {
                     ',' -> {
                         reader.skip()
@@ -279,16 +277,7 @@ class BlockArgumentType(
             return builder.build()
         }
 
-        private fun suggestPropertyValues(builder: SuggestionCollector, values: List<String>): SuggestionResult.Local {
-            val typed = builder.remainingLowercase
-            for (v in values) {
-                if (v.lowercase().startsWith(typed)) builder.suggest(v)
-            }
-            return builder.build()
-        }
-
         private fun suggestTagPropertyValues(builder: SuggestionCollector, key: String): SuggestionResult.Local {
-            val typed = builder.remainingLowercase
             val values = LinkedHashSet<String>()
             var hasUnused = false
             for (b in tagBlocks()) {
@@ -296,9 +285,7 @@ class BlockArgumentType(
                 props[key]?.let { values.addAll(it) }
                 if (props.keys.any { it != key && it !in parsedProps }) hasUnused = true
             }
-            for (v in values) {
-                if (v.lowercase().startsWith(typed)) builder.suggest(v)
-            }
+            builder.suggestAll(values)
             if (hasUnused) builder.suggest(",")
             builder.suggest("]")
             return builder.build()
@@ -307,17 +294,6 @@ class BlockArgumentType(
         private fun suggestNextConcreteProp(builder: SuggestionCollector): SuggestionResult.Local {
             if (builder.remaining.isEmpty()) {
                 if (knownProps.keys.any { it !in parsedProps }) builder.suggest(",")
-                builder.suggest("]")
-            }
-            return builder.build()
-        }
-
-        private fun suggestNextTagProp(builder: SuggestionCollector): SuggestionResult.Local {
-            if (builder.remaining.isEmpty()) {
-                val hasUnused = tagBlocks().any { b ->
-                    context.registries.blockProperties(b)?.keys?.any { it !in parsedProps } == true
-                }
-                if (hasUnused) builder.suggest(",")
                 builder.suggest("]")
             }
             return builder.build()
@@ -387,6 +363,7 @@ object ItemStackArgumentType : CommandArgumentType<ParsedItemStack> {
 
         private fun parseComponents() {
             reader.skip()
+            reader.skipWhitespace()
             val afterOpen = reader.cursor
             suggester = { suggestComponentStart(it.createOffset(afterOpen)) }
             if (reader.canRead() && reader.peek() == ']') {
@@ -399,12 +376,13 @@ object ItemStackArgumentType : CommandArgumentType<ParsedItemStack> {
                     val typeStart = reader.cursor
                     suggester = { suggestRemovedType(it.createOffset(typeStart)) }
                     val compId = readNonTransientComponentId(typeStart)
-                    checkNotRepeated(compId)
+                    checkNotRepeated(compId, ::suggestRemovedType)
                     removed += compId
                 } else {
                     suggester = { suggestComponentStart(it.createOffset(entryStart)) }
                     val compId = readNonTransientComponentId(entryStart)
-                    checkNotRepeated(compId)
+                    checkNotRepeated(compId, ::suggestComponentStart)
+                    reader.skipWhitespace()
                     val eqPos = reader.cursor
                     suggester = { b ->
                         val ob = b.createOffset(eqPos)
@@ -413,11 +391,12 @@ object ItemStackArgumentType : CommandArgumentType<ParsedItemStack> {
                     }
                     reader.expect('=')
                     val valStart = reader.cursor
-                    suggester = { SnbtGrammar.suggest(it.createOffset(valStart)) }
+                    suggester = { SuggestionResult.EMPTY }
                     val value = SnbtGrammar.parseValue(reader)
                     validateComponentValue(compId, value, valStart)
                     added[compId] = value
                 }
+                reader.skipWhitespace()
                 val afterEntry = reader.cursor
                 suggester = { b ->
                     val ob = b.createOffset(afterEntry)
@@ -431,6 +410,7 @@ object ItemStackArgumentType : CommandArgumentType<ParsedItemStack> {
                 when (reader.peek()) {
                     ',' -> {
                         reader.skip()
+                        reader.skipWhitespace()
                         val afterComma = reader.cursor
                         suggester = { suggestComponentStart(it.createOffset(afterComma)) }
                         if (!reader.canRead()) {
@@ -462,8 +442,10 @@ object ItemStackArgumentType : CommandArgumentType<ParsedItemStack> {
             return id
         }
 
-        private fun checkNotRepeated(id: ResourceLocation) {
+        private fun checkNotRepeated(id: ResourceLocation, suggest: (SuggestionCollector) -> SuggestionResult.Local) {
             if (!seen.add(id)) {
+                val afterType = reader.cursor
+                suggester = { suggest(it.createOffset(afterType)) }
                 throw CommandSyntaxError.withoutPosition("arguments.item.component.repeated", id.toString())
             }
         }
@@ -589,7 +571,7 @@ object ItemPredicateArgumentType : CommandArgumentType<ParsedItemPredicate> {
     override fun listSuggestions(context: CommandParseContext, builder: SuggestionCollector): SuggestionResult {
         val reader = BrigadierReader(builder.input, builder.start)
         val state = GrammarState(reader)
-        if (parseInternal(state, context) != null && state.furthestErrorPos <= reader.cursor) return SuggestionResult.EMPTY
+        if (parseInternal(state, context) != null && state.furthestErrorPos < reader.cursor) return SuggestionResult.EMPTY
         return state.collectSuggestions(builder)
     }
 
@@ -597,8 +579,7 @@ object ItemPredicateArgumentType : CommandArgumentType<ParsedItemPredicate> {
         val reader = state.reader
         val target = parseTarget(state, context) ?: return null
         val saved = reader.cursor
-        reader.skipWhitespace()
-        val conditions = if (reader.peekOrNull() == '[') {
+        val conditions = if (state.terminalChar('[') != null) {
             parseConditions(state, context) ?: return null
         } else {
             reader.cursor = saved
@@ -651,8 +632,6 @@ object ItemPredicateArgumentType : CommandArgumentType<ParsedItemPredicate> {
 
     private fun parseConditions(state: GrammarState, context: CommandParseContext): List<List<ItemPredicateAlternative>>? {
         val reader = state.reader
-        state.terminalChar('[') ?: return null
-        state.cut()
         val conditions = mutableListOf<List<ItemPredicateAlternative>>()
         val conditionsStart = reader.cursor
         reader.skipWhitespace()
@@ -726,14 +705,14 @@ object ItemPredicateArgumentType : CommandArgumentType<ParsedItemPredicate> {
         val hasCompReg = context.registries.hasLookupRegistry(CommandRegistryView.DATA_COMPONENT_TYPE_REGISTRY)
         val isAnyComp = !hasCompReg || id in context.registries.allComponentTypes()
         val validComponent = isValidComponentForExactOrPresence(id, context)
-        val known = if (next == '~') isCount || isPred || isAnyComp else validComponent
-        if (!known) {
+        if (!validComponent && !isCount && !isPred && !isAnyComp) {
             val key = if (next == '~') "arguments.item.predicate.unknown" else "arguments.item.component.unknown"
             state.recordError(nameStart, key, id.toString(), identifiers = { testNames(context) })
             return null
         }
         return state.choice(
             {
+                if (!validComponent) return@choice null
                 state.terminalChar('=') ?: return@choice null
                 state.cut()
                 val valStart = reader.cursor
@@ -773,7 +752,7 @@ object ItemPredicateArgumentType : CommandArgumentType<ParsedItemPredicate> {
                 }
                 ItemPredicateTest.SubPredicate(id, value)
             },
-            { ItemPredicateTest.Presence(id) },
+            { if (validComponent) ItemPredicateTest.Presence(id) else null },
         )
     }
 

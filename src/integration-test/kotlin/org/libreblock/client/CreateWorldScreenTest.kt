@@ -223,6 +223,8 @@ class CreateWorldScreenTest {
         assertTrue(screen.structures.disabled)
         assertTrue(screen.customize.disabled)
         assertFalse(screen.difficulty.disabled)
+        fire { screen.state.difficulty = "hard"; screen.refresh() }
+        assertEquals(screen.difficulty.textElement.chatComponent.message, screen.trText("options.generic_value", screen.trText("options.difficulty"), screen.trText("options.difficulty.hard")))
     }
 
     fun `enter and space on an edit box focused by arrow navigation`() = run {

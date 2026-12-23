@@ -70,7 +70,10 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
         var bordered: Boolean = false,
         var centered: Boolean = false,
         var tooltip: ChatComponent? = null,
-    )
+    ) {
+        /** Whether a visible widget is drawn and takes the mouse; keyboard focus reaches it either way. */
+        var drawn = true
+    }
 
     protected val widgets: MutableList<Widget> = mutableListOf()
     private var hovered: Widget? = null
@@ -249,7 +252,7 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
         drawBackground(offset, consumer, options)
         guiRenderer.hud?.drawBackgroundCaptions(offset, consumer, options)
         for (widget in widgets) {
-            if (!widget.visible) continue
+            if (!widget.visible || !widget.drawn) continue
             val rect = widget.rect
             val element = widget.element
             if (element !is TextInputElement) {
@@ -276,7 +279,7 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
 
     private fun widgetAt(position: Vec2f): Widget? {
         for (widget in widgets.asReversed()) {
-            if (!widget.visible) continue
+            if (!widget.visible || !widget.drawn) continue
             val rect = widget.rect
             val right = rect.x + rect.width + if (widget.element is EditTextInput && widget.element.multiline) ScrollArea.BAR_WIDTH + 1 else 0
             if (position.x >= rect.x && position.y >= rect.y && position.x < right && position.y < rect.y + rect.height) return widget
@@ -333,8 +336,9 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
         if (action == MouseActions.PRESS && clickBefore(position.x.toInt(), position.y.toInt(), button)) return true
         val widget = widgetAt(position) ?: return true
         if (widget.element is AbstractButtonElement && (widget.element as AbstractButtonElement).disabled) return true
+        val focusable = widget.focusable && widget.focusOnClick && widget.element.canFocus
         val handled = widget.element.onMouseAction(local(widget, position), button, action, count)
-        if (action == MouseActions.PRESS && button == MouseButtons.LEFT && handled && widget.focusable && widget.focusOnClick && widget.element.canFocus) focus(widget)
+        if (action == MouseActions.PRESS && button == MouseButtons.LEFT && handled && focusable && widget.visible) focus(widget)
         val element = widget.element
         if (element is MouseCapturing && element.isCapturingMouse) capturing = widget
         cacheUpToDate = false
@@ -348,7 +352,7 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
     }
 
     private fun navigate(event: FocusNavigationEvent) {
-        val nodes = widgets.filter { it.visible && it.focusable && it.element.canFocus }
+        val nodes = widgets.filter { it.visible && it.focusable && (it.element.canFocus || it === focused) }
             .map { ElementFocusNode(it, it.element, WidgetRect(it.rect.x, it.rect.y, it.rect.width, it.rect.height)) }
         navigateFocus(WidgetRect(0, 0, width, height), nodes, focused, focused?.element, event) { focus(it) }
     }
@@ -368,8 +372,8 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
         val element = focused?.element
         val confirm = key == KeyCodes.KEY_ENTER || key == KeyCodes.KEY_KP_ENTER
         val handled = when {
-            element is AbstractButtonElement && (confirm || key == KeyCodes.KEY_SPACE) -> {
-                if (!element.disabled) element.onMouseAction(Vec2f.EMPTY, MouseButtons.LEFT, MouseActions.PRESS, 1)
+            element is AbstractButtonElement && !element.disabled && (confirm || key == KeyCodes.KEY_SPACE) -> {
+                element.onMouseAction(Vec2f.EMPTY, MouseButtons.LEFT, MouseActions.PRESS, 1)
                 true
             }
 

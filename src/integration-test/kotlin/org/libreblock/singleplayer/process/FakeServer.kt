@@ -47,6 +47,8 @@ import kotlin.system.exitProcess
  * `--rewrite` writes `server.properties` anew without its comments, like the server; `--cut-off` leaves that and the mods' files half written.
  * `--initialize` marks level data written before the start as set up, before any `--crash`, and sets its difficulty to peaceful, like a server that changed the world.
  * `--stop-failure` logs a chunk save failure before exiting on stop, like a failed final save.
+ * `--session-lock` takes the world's `session.lock` once the management API listens and ends without a notification when another process holds it.
+ * `--ban-failure` ends the start like an unreadable ban file: the shutdown notifications, never `server/started`.
  * The management API keeps operators (from `ops.json`, written back after each change), forced game mode (from `server.properties`)
  * and the default game mode; `--operators=stall|malformed`, `--default-level=N|error` and
  * `--game-mode=error` make those calls misbehave. `Native:` lines log the players the server itself puts in a game mode.
@@ -58,6 +60,7 @@ object FakeServer {
     private var started = false
     @Volatile
     private var upgrading = false
+    private var session: FileChannel? = null
     const val UPGRADED = "upgraded"
     const val GUEST = "00000000-0000-0000-0000-000000000002"
     const val OPERATOR = "00000000-0000-0000-0000-000000000003"
@@ -89,6 +92,21 @@ object FakeServer {
         }
 
         val management = options.firstOrNull { it == "--management" || it.startsWith("--management=") }?.let { management(it == "--management=reject", "--slow-save" in options, options) }
+
+        if ("--session-lock" in options) {
+            management?.awaitClient()
+            val channel = FileChannel.open(Files.createDirectories(Path.of("world")).resolve(WorldFiles.SESSION_LOCK), CREATE, WRITE)
+            if (channel.tryLock() == null) {
+                println("[00:00:01] [main/ERROR]: The world is locked")
+                exitProcess(1)
+            }
+            session = channel
+        }
+        if ("--ban-failure" in options) {
+            management?.awaitClient()
+            for (event in listOf("stopping", "saving", "saved")) management?.push("""{"jsonrpc":"2.0","method":"minecraft:notification/server/$event"}""")
+            exitProcess(1)
+        }
 
         option(options, "--upgrade")?.let { upgrade(management, it == "fail", it == "hold") }
         option(options, "--startup-delay")?.let {
@@ -172,8 +190,6 @@ object FakeServer {
         Files.write(config.resolve("other.properties"), ByteArray(0))
         Files.write(Files.createDirectories(Path.of(LaunchFiles.MOD_CACHE)).resolve("mod.jar"), ByteArray(10))
     }
-
-    private var session: FileChannel? = null
 
     /** The marker is written once the lock is held. */
     private fun openSession() {

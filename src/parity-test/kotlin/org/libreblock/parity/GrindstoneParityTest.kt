@@ -96,6 +96,7 @@ class GrindstoneParityTest {
         assertResult("stone[enchantments={sharpness:1}]", null, "stone")
         assertResult("stone[enchantments={sharpness:1}] 2", null, null)
         assertResult("stone[stored_enchantments={smite:1,vanishing_curse:1}]", null, "stone[stored_enchantments={smite:1,vanishing_curse:1}]")
+        assertResult("stone[!enchantments,stored_enchantments={smite:1}]", null, "stone[!enchantments,stored_enchantments={smite:1}]")
     }
 
     @Test
@@ -105,6 +106,7 @@ class GrindstoneParityTest {
         assertResult("enchanted_book[stored_enchantments={sharpness:3}]", "enchanted_book[stored_enchantments={sharpness:3}]", null)
         assertResult("enchanted_book[stored_enchantments={sharpness:3},rarity=common,max_stack_size=64]", null, "book")
         assertResult("enchanted_book[stored_enchantments={sharpness:3},!rarity]", null, "book[!rarity]")
+        assertResult("enchanted_book[stored_enchantments={sharpness:3},!enchantment_glint_override]", null, "book")
     }
 
     @Test
@@ -126,6 +128,7 @@ class GrindstoneParityTest {
         assertResult("iron_sword[enchantments={vanishing_curse:1}]", "iron_sword[enchantments={binding_curse:1}]", "iron_sword[enchantments={vanishing_curse:1,binding_curse:1},repair_cost=3]")
         assertResult("iron_sword", "iron_sword[enchantments={sharpness:2,vanishing_curse:3}]", "iron_sword[enchantments={vanishing_curse:3},repair_cost=1]")
         assertResult("iron_sword[enchantments={vanishing_curse:1}]", "iron_sword[enchantments={vanishing_curse:3}]", "iron_sword[enchantments={vanishing_curse:1},repair_cost=1]")
+        assertResult("iron_sword[!enchantments]", "iron_sword[enchantments={vanishing_curse:3}]", "iron_sword[!enchantments]")
         assertResult("iron_sword[enchantments={vanishing_curse:3}]", "iron_sword[enchantments={vanishing_curse:2}]", "iron_sword[enchantments={vanishing_curse:3},repair_cost=1]")
     }
 

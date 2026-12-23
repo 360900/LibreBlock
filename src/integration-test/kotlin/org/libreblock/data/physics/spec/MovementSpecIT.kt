@@ -27,6 +27,7 @@ import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.StatusEffectInstance
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.TamableAnimal
 import org.libreblock.data.entities.entities.animal.horse.Camel
@@ -1733,6 +1734,23 @@ class MovementSpecIT {
         assertEquals(player.deathTime, 1)
         assertEquals(player.pose, Poses.STANDING)
         assertEquals(player.dimensions, dimensions)
+    }
+
+    fun `a dead player still follows the pose rules`() {
+        val player = world().spawn()
+        player.applySetHealth(0.0f, 20, 0.0f)
+        player.input = PlayerMovementInput(sneak = true)
+        player.tick(2)
+        assertEquals(player.pose, Poses.SNEAKING)
+        assertEquals(player.eyeHeight, 1.27f)
+    }
+
+    fun `the dying pose of a server stays where not even swimming fits`() {
+        val player = world().apply { this[0, 64, 0] = IT.BLOCK_1 }.spawn()
+        player.data[Entity.POSE_DATA] = Poses.DYING
+        player.refreshDimensions()
+        player.tick()
+        assertEquals(player.pose, Poses.DYING)
     }
 
     fun `102 spawn preparation clears the dying pose`() {
