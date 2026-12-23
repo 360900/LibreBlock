@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.entities.feature.block
 
+import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
@@ -33,7 +34,8 @@ class MovingBlockFeature(renderer: EntityRenderer<*>) : BlockFeature(renderer, n
         val state = this.state ?: return
         val lookup = this.lookup ?: return
         if (mesh == null) baked.forget()
-        val mesh = baked.prepare(state, lookup, renderer.renderer.context.session?.world?.biomes?.lookup(lookup), seedPosition ?: lookup)
+        val biome = if (BlockStateFlags.TINTED in state.flags) renderer.renderer.context.session?.world?.biomes?.lookup(lookup) else null
+        val mesh = baked.prepare(state, lookup, biome, seedPosition ?: lookup)
         if (mesh !== this.mesh) this.mesh = mesh
     }
 

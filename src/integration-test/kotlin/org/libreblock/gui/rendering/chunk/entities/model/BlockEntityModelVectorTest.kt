@@ -17,6 +17,7 @@ import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kutil.enums.inline.enums.IntInlineEnumSet
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.time.DateUtil
 import org.libreblock.data.builtin.CorePackTable
@@ -31,9 +32,13 @@ import org.libreblock.data.entities.block.DecoratedPotBlockEntity
 import org.libreblock.data.entities.block.banner.BannerBlockEntity
 import org.libreblock.data.entities.block.container.storage.StorageBlockEntity
 import org.libreblock.data.entities.entities.item.FallingBlockEntity
+import org.libreblock.data.registries.biomes.Biome
+import org.libreblock.data.registries.blocks.settings.BlockSettings
+import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.ChestTypes
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
@@ -78,6 +83,9 @@ import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureRenderData
 import org.libreblock.gui.rendering.textures.atlas.MissingTexture
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.gui.rendering.tint.TintManager
+import org.libreblock.gui.rendering.tint.TintProvider
+import org.libreblock.gui.rendering.tint.TintProviderFlags
+import org.libreblock.gui.rendering.tint.TintedBlock
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.gui.rendering.util.mesh.uv.array.UnpackedUVArray
@@ -86,6 +94,7 @@ import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 import org.libreblock.test.IT
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
@@ -255,6 +264,52 @@ class BlockEntityModelVectorTest {
             }
         } finally {
             state.block.model = previous
+        }
+    }
+
+    fun `a falling block keeps its mesh between cells with equal light and tint`() {
+        val renderer = EntityRendererTestUtil.create(createSession(1, light = true)).create(FallingBlockEntity)
+        val context = renderer.renderer.context.apply { this::tints.forceSet(TintManager(this)); profile = RenderingProfile() }
+        val world = renderer.renderer.session.world
+        world[BlockPosition(3, 20, 3)] = state("glowstone")
+        world.light.run()
+        val block = object : Block(minecraft("moving_tint"), BlockSettings.of(IT.VERSION, IT.REGISTRIES, emptyMap())), TintedBlock {
+            override val tintProvider = object : TintProvider {
+                override val flags = IntInlineEnumSet<TintProviderFlags>()
+                override fun getBlockTint(state: BlockState, biome: Biome?, position: BlockPosition, tintIndex: Int) = RGBColor(position.x)
+            }
+        }
+        val state = BlockState(block, emptyMap(), BlockStateFlags.of(block))
+        val faces = Array(Directions.SIZE) {
+            val direction = Directions[it]
+            arrayOf(BakedFace(CuboidUtil.positions(direction, Vec3f.EMPTY, Vec3f(1.0f)), UnpackedUVArray(FloatArray(8)), direction.shade, 0, null, DummyTexture(), direction = direction))
+        }
+        block.model = BakedModel(faces, arrayOfNulls(Directions.SIZE), null, null)
+
+        val field = MeshedFeature::class.java.getDeclaredField("mesh").apply { isAccessible = true }
+        fun MovingBlockFeature.bake(position: BlockPosition): Mesh {
+            this.state = state
+            lookup = position
+            seedPosition = BlockPosition(3, 90, 3)
+            update(Duration.ZERO)
+            return field.get(this) as Mesh
+        }
+        fun Mesh.data() = (buffer as DummyVertexBuffer).data.toList()
+
+        for (smooth in listOf(false, true)) {
+            context.profile.light.ambientOcclusion = smooth
+            val feature = MovingBlockFeature(renderer)
+            val meshes = (60 downTo 21).map { y ->
+                val position = BlockPosition(3, y, 3)
+                feature.bake(position).also { assertEquals(it.data(), MovingBlockFeature(renderer).bake(position).data(), "$smooth $y") }
+            }
+            for (index in 1..20) assertSame(meshes[index], meshes[0])
+            assertEquals(meshes.takeLast(10).distinct().size, 10)
+
+            val moved = feature.bake(BlockPosition(3, 60, 3))
+            val tinted = feature.bake(BlockPosition(4, 60, 3))
+            assertNotSame(tinted, moved)
+            assertEquals(tinted.data(), MovingBlockFeature(renderer).bake(BlockPosition(4, 60, 3)).data())
         }
     }
 

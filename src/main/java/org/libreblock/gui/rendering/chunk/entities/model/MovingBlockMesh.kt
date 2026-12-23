@@ -70,9 +70,10 @@ internal class MovingBlockMesh(private val context: RenderContext) {
     private fun bake(state: BlockState, lookup: BlockPosition, biome: Biome?, seedPosition: BlockPosition = lookup): Cached? {
         val model = state.block.model ?: state.model ?: return null.also { cached = null }
         val world = context.requireSession().world
-        val key = Key(state, model, lookup, seedPosition, biome, world.dimension.cardinalLight, context.profile.light.ambientOcclusion, context.textures.static.revision)
+        val tint = context.tints.getMovingBlockTint(state, lookup, biome)
+        val key = Key(state, model, seedPosition, tint?.array?.asList(), world.dimension.cardinalLight, context.profile.light.ambientOcclusion, context.textures.static.revision)
         val previous = cached
-        if (previous != null && previous.key == key && previous.access.matches(world)) return previous
+        if (previous != null && previous.key == key && previous.matches(world, lookup)) return previous
 
         val access = LightAccess(world, state, lookup)
         val lighting = TerrainLighting(access, key.cardinal)
@@ -87,7 +88,7 @@ internal class MovingBlockMesh(private val context: RenderContext) {
             access.light(position.x, position.y, position.z).toByte()
         }
         val props = WorldRenderProps(Vec3f.EMPTY, builder, random, arrayOfNulls(Directions.SIZE), lights, IntInlineSet(0), lighting, tags = world.session.tags)
-        model.render(props, lookup, state, null, context.tints.getMovingBlockTint(state, lookup, biome))
+        model.render(props, lookup, state, null, tint)
         val mesh = if ((builder._data?.size ?: 0) > 0) builder.bake(model.translucent) else null.also { builder.drop() }
         return Cached(key, access, mesh).also { cached = it }
     }
@@ -97,8 +98,15 @@ internal class MovingBlockMesh(private val context: RenderContext) {
         cached = null
     }
 
-    private data class Key(val state: BlockState, val model: BlockRender, val lookup: BlockPosition, val seed: BlockPosition, val biome: Biome?, val cardinal: CardinalLight, val smooth: Boolean, val textures: Int)
-    private class Cached(val key: Key, val access: LightAccess, val mesh: Mesh?)
+    private data class Key(val state: BlockState, val model: BlockRender, val seed: BlockPosition, val tint: List<Int>?, val cardinal: CardinalLight, val smooth: Boolean, val textures: Int)
+
+    private class Cached(val key: Key, private var access: LightAccess, val mesh: Mesh?) {
+
+        fun matches(world: World, lookup: BlockPosition): Boolean {
+            access = access.at(world, lookup) ?: return false
+            return true
+        }
+    }
 
     private class LightAccess(private val world: World, private val state: BlockState, private val lookup: BlockPosition) : TerrainLightAccess {
         private val sections = HashMap<SectionPosition, SectionSamples>()
@@ -112,7 +120,16 @@ internal class MovingBlockMesh(private val context: RenderContext) {
             return section(position).light(position.inSectionPosition)
         }
 
-        fun matches(world: World) = this.world === world && sections.values.all { it.matches(world) }
+        /** The access at [lookup] if every cell sampled so far has the same light there, else null. */
+        fun at(world: World, lookup: BlockPosition): LightAccess? {
+            if (this.world !== world) return null
+            if (this.lookup == lookup) return takeIf { sections.values.all { it.matches(world) } }
+            val moved = LightAccess(world, state, lookup)
+            val x = lookup.x - this.lookup.x
+            val y = lookup.y - this.lookup.y
+            val z = lookup.z - this.lookup.z
+            return moved.takeIf { sections.values.all { section -> section.all { position, light -> moved.light(position.x + x, position.y + y, position.z + z) == light } } }
+        }
     }
 
     /** Recheck just the sampled cells when their section's published light layers change. */
@@ -122,6 +139,8 @@ internal class MovingBlockMesh(private val context: RenderContext) {
         private val lights = HashMap<InSectionPosition, Int>()
 
         fun light(position: InSectionPosition) = lights.getOrPut(position) { snapshot[position].index }
+
+        inline fun all(predicate: (BlockPosition, Int) -> Boolean) = lights.all { (cell, light) -> predicate(BlockPosition.of(position, cell), light) }
 
         fun matches(world: World): Boolean {
             val currentLight = sectionLight?.snapshot() ?: SectionLight.snapshot(world.light, position)

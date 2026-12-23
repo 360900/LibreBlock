@@ -53,7 +53,7 @@ object BlockStateForms {
         else -> null
     }?.states?.default?.let { AdventurePredicates.applyStateOverrides(it, InteractionComponents[stack, InteractionComponents.BLOCK_STATE, registries]) }
 
-    /** The block model resolver's random source of blocks that do not move. */
+    /** The block model resolver's random source, with its fixed seed. */
     fun modelRandom() = Random(MODEL_SEED.toLong())
 
     /** Whether [state] is a mob skull or head; skull overlay and render type rules follow its block-state form. */
