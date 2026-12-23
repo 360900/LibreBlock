@@ -39,6 +39,8 @@ import org.libreblock.data.text.*
 import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.container.*
 import org.libreblock.gui.rendering.gui.gui.screen.container.recipe.RecipeBookElement
@@ -52,18 +54,24 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.GuiMeshCache
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
+import org.libreblock.gui.rendering.input.interaction.InteractionManagerKeys
 import org.libreblock.gui.rendering.input.key.manager.InputManager
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.system.window.CursorModes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
+import org.libreblock.input.interaction.InteractionSpecUtil
+import org.libreblock.input.interaction.InteractionSpecUtil.packets
 import org.libreblock.protocol.network.session.play.PacketTestUtil.assertNoPacket
 import org.libreblock.protocol.network.session.play.PacketTestUtil.assertPacket
 import org.libreblock.protocol.network.session.play.PacketTestUtil.test
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.packets.c2s.play.TradeC2SP
+import org.libreblock.protocol.packets.c2s.play.block.BlockInteractC2SP
 import org.libreblock.protocol.packets.c2s.play.container.CloseContainerC2SP
 import org.libreblock.protocol.packets.c2s.play.container.ContainerButtonC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.player.PunchC2SP
 import org.libreblock.protocol.packets.c2s.play.recipe.RecipeBookC2SP
 import org.libreblock.protocol.packets.s2c.play.container.CloseContainerS2CP
 import org.libreblock.protocol.packets.s2c.play.container.OpenContainerS2CP
@@ -616,6 +624,31 @@ class ContainerFocusAndClickFixesTest {
     private fun PlaySession.serverClose(id: Int) {
         val out = PlayOutByteBuffer(this).apply { writeVarInt(id) }
         CloseContainerS2CP(PlayInByteBuffer(out.toArray(), this)).handle(this)
+    }
+
+    fun `a click before the inventory key acts in the tick that opens the screen`() {
+        for ((button, packet) in listOf(KeyCodes.MOUSE_BUTTON_LEFT to PunchC2SP::class, KeyCodes.MOUSE_BUTTON_RIGHT to BlockInteractC2SP::class)) {
+            val s = InteractionSpecUtil.create().session
+            s.world[BlockPosition(0, 65, 2)] = InteractionSpecUtil.stone(s)
+            val interactions = s.camera.interactions
+            s.withGui {
+                gui.initPlay()
+                InteractionManagerKeys(context.input, interactions).register()
+                context.window.cursorMode = CursorModes.DISABLED
+                context.queue.work()
+                for (key in listOf(button, KeyCodes.KEY_E)) {
+                    context.events.fire(KeyInputEvent(context, key, KeyChangeTypes.PRESS))
+                    context.events.fire(KeyInputEvent(context, key, KeyChangeTypes.RELEASE))
+                }
+                context.queue.work()
+                interactions.tick()
+
+                assertTrue(s.packets().any { it::class == packet }, "click $button must act in the opening tick")
+                assertTrue(gui.screens.single() is PlayerInventoryScreen)
+                interactions.tick()
+                assertTrue(s.packets().isEmpty(), "the click must not be replayed")
+            }
+        }
     }
 
     fun `a server close for any window id closes the current chest without replying`() {

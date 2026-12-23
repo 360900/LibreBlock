@@ -363,7 +363,7 @@ class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstra
         fun open(guiRenderer: GUIRenderer) = guiRenderer.gui.push(AdvancementsScreen(guiRenderer))
 
         fun register(guiRenderer: GUIRenderer) {
-            guiRenderer.context.input.bindings.register(KEY_BINDING, KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_L))) { open(guiRenderer) }
+            guiRenderer.context.input.bindings.registerCheck(KEY_BINDING to KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_L)))
         }
     }
 }

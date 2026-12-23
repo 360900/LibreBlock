@@ -335,6 +335,7 @@ class InputManagerTest {
         var chord = 0
         var plain = 0
         var take = false
+        input.bindings.registerCheck(BindingsManager.DEBUG_MODIFIER to KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_F3)))
         input.bindings.register(InputTestUtil.dummy, KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_H))) { chord++ }
         input.bindings.register(InputTestUtil.dummy2, KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_J))) { plain++ }
         input.handler.handler = object : InputHandler {

@@ -233,9 +233,17 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         }
         context.events.listen<ChatConfigurationEvent> { configure(it.phase) }
 
-        context.input.bindings.register(libreblock("open_chat"), KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_T))) { open(false) }
-        context.input.bindings.register(libreblock("open_command_chat"), KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_SLASH))) { open(true) }
+        context.input.bindings.registerCheck(
+            ContainerGUIManager.CHAT to KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_T)),
+            COMMAND to KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_SLASH)),
+        )
         internal.postInit()
+    }
+
+    fun openFromKeys() {
+        val bindings = context.input.bindings
+        while (bindings.consumePress(ContainerGUIManager.CHAT)) open(false)
+        if (guiRenderer.gui.elementOrder.isEmpty() && !context.overlayActive && bindings.consumePress(COMMAND)) open(true)
     }
 
     private fun open(command: Boolean) {
@@ -822,6 +830,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
 
     companion object : HUDBuilder<LayoutedGUIElement<ChatElement>>, GUIBuilder<LayoutedGUIElement<ChatElement>> {
         override val identifier = libreblock("chat_hud")
+        private val COMMAND = libreblock("open_command_chat")
         val EXPAND_QUEUE = minecraft("internal/expand_chat_queue")
         const val CHAT_INPUT_MARGIN = 2.0f
         private const val TAG_TOOLTIP_WIDTH = 210

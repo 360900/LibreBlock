@@ -53,6 +53,8 @@ class InteractionManager(val camera: SessionCamera) {
     var takePress: (Keys) -> Boolean = { false }
     /** Creative hotbar save or load for a hotbar key; true when it acted. */
     var saveOrLoad: (Int) -> Boolean = { false }
+    var earlyScreenKeys: () -> Unit = {}
+    var lateScreenKeys: () -> Unit = {}
 
     var missTime = 0
 
@@ -87,7 +89,9 @@ class InteractionManager(val camera: SessionCamera) {
     }
 
     private fun handleKeys() {
+        earlyScreenKeys()
         for (slot in hotbarPresses.indices) if (takeHotbar(slot)) hotbar.key(slot)
+        lateScreenKeys()
         val keys = ArrayList<Keys>()
         while (true) keys += queue.poll() ?: break
         for (key in BOUND) while (takePress(key)) keys += if (key == Keys.DROP && control()) Keys.DROP_STACK else key

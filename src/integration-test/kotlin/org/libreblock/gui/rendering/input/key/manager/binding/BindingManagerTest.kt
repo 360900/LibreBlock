@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.input.key.manager.InputTestUtil
 import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.controlsProfile
 import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.create
 import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.dummy
+import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.dummy2
 import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.simulate
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
@@ -277,6 +278,7 @@ class BindingManagerTest {
     fun `key repeat reaches debug combinations that ignore the screen`() {
         val input = create()
         var actions = 0
+        input.bindings.registerCheck(BindingsManager.DEBUG_MODIFIER to KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_F3)))
         input.bindings.register(dummy, KeyBinding(mapOf(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_1)), ignoreConsumer = true)) { actions++ }
         input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
         input.simulate(KeyCodes.KEY_1, KeyChangeTypes.PRESS)
@@ -373,21 +375,27 @@ class BindingManagerTest {
         assertEquals(cycles, 1)
     }
 
-    fun `the layout narrator chord takes priority over a plain binding on the same physical key`() {
+    fun `the layout narrator chord leaves press and held bindings on the same physical key active`() {
         val input = create()
         var cycles = 0
         var plain = 0
         input.bindings.register(dummy, KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_N))) { if (it) plain++ }
+        input.bindings.registerCheck(dummy2 to KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_N)))
         input.bindings.register(NarratorHotkey.BINDING, NarratorHotkey.binding(OSTypes.LINUX)) { if (it) cycles++ }
         (input.context.window as DummyWindow).layout = mapOf(KeyCodes.KEY_N to "b", KeyCodes.KEY_B to "x")
         input.simulate(KeyCodes.KEY_LEFT_CONTROL, KeyChangeTypes.PRESS)
-        input.tap(KeyCodes.KEY_N)
-        assertEquals(cycles, 1)
-        assertEquals(plain, 0)
+        input.simulate(KeyCodes.KEY_N, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_N, KeyChangeTypes.REPEAT)
+        assertTrue(dummy2 in input.bindings)
+        assertEquals(input.bindings.presses(dummy2), 2)
+        assertEquals(cycles, 2)
+        assertEquals(plain, 2)
+        input.simulate(KeyCodes.KEY_N, KeyChangeTypes.RELEASE)
+        assertFalse(dummy2 in input.bindings)
         input.simulate(KeyCodes.KEY_LEFT_CONTROL, KeyChangeTypes.RELEASE)
         input.tap(KeyCodes.KEY_N)
-        assertEquals(cycles, 1)
-        assertEquals(plain, 1)
+        assertEquals(cycles, 2)
+        assertEquals(plain, 3)
     }
 
     fun `narrator hotkey is one saved binding and no controls screen entry`() {

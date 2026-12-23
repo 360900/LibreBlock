@@ -21,8 +21,10 @@ import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.RenderingOptions
 import org.libreblock.gui.rendering.camera.MatrixHandler
 import org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.simple.SpyglassOverlay
+import org.libreblock.gui.rendering.system.window.CursorModes
 import org.libreblock.input.camera.MovementInputActions
 import org.libreblock.input.camera.PlayerMovementInput
 import org.libreblock.input.controls.MouseTurn
@@ -123,11 +125,12 @@ class CameraInput(
     /**
      * Applies the pointer motion accumulated since the previous frame; [time] is the frame time in seconds
      */
-    fun updateMouse(time: Double, captured: Boolean) {
+    fun updateMouse(time: Double) {
         val dx = this.dx
         val dy = this.dy
         this.dx = 0.0
         this.dy = 0.0
+        val captured = context.window.cursorMode == CursorModes.DISABLED || !RenderingOptions.cursorCatch && context.input.handler.handler == null
         if (!context.window.focused || !captured) return
         val session = context.session ?: return
         val mouse = controlsProfile.mouse

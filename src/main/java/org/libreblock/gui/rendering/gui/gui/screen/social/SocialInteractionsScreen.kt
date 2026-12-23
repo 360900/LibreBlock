@@ -493,9 +493,7 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val background
         }
 
         fun register(guiRenderer: GUIRenderer) {
-            guiRenderer.context.input.bindings.register(BINDING, KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_P))) {
-                if (guiRenderer.context.session != null && guiRenderer.gui.elementOrder.isEmpty()) guiRenderer.context.queue += { open(guiRenderer, true) }
-            }
+            guiRenderer.context.input.bindings.registerCheck(BINDING to KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_P)))
         }
     }
 }

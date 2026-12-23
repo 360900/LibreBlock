@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.camera.view.person
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.mat.mat4.f.Mat4f
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.abilities.Gamemodes
@@ -146,6 +147,26 @@ class CameraPartialTickTest {
             assertEquals(frozenPosition.x, 1.0)
             assertEquals(frozenRotation.pitch, 40.0f)
         }
+    }
+
+    fun `mouse motion turns the local player while spectating a mob`() {
+        val session = createSession()
+        val context = EntityRendererTestUtil.createContext(session)
+        session.player.init()
+        session.player.testEntryGamemode(Gamemodes.SPECTATOR)
+        session.camera.entity = zombie(session)
+        val physics = session.player.physics
+        physics.forceSetRotation(EntityRotation.EMPTY)
+        physics.resetOld()
+        val view = FirstPersonView(context.camera)
+        view.onAttach(null)
+        val mobView = view.rotation
+
+        view.onMouse(Vec2f(100.0f, 0.0f))
+
+        assertEquals(physics.rotation.yaw, 15.0f, 0.0001f)
+        assertEquals(physics.oldRotation.yaw, 15.0f, 0.0001f)
+        assertEquals(view.rotation, mobView)
     }
 
     fun `field of view of a frozen camera entity`() {

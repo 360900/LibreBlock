@@ -18,8 +18,6 @@ import de.bixilon.kmath.vec.vec2.f.UnsafeVec2f
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
 import de.bixilon.kutil.unsafe.UnsafeUtil.setUnsafeAccessible
-import org.libreblock.config.key.KeyActions
-import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.profiles.controls.ControlsProfile
 import org.libreblock.data.registries.identified.Namespaces
@@ -50,7 +48,6 @@ object InputTestUtil {
     private val reloadOverlay = ResourceReloadManager::class.java.getFieldOrNull("overlay")!!
     private val onKey = InputManager::class.java.getDeclaredMethod("onKey", KeyCodes::class.java, KeyChangeTypes::class.java).apply { setUnsafeAccessible() }
     private val onChar = InputManager::class.java.getDeclaredMethod("onChar", Int::class.java).apply { setUnsafeAccessible() }
-    private val updateDebugModifier = BindingsManager::class.java.getDeclaredMethod("updateDebugModifier").apply { setUnsafeAccessible() }
     private val onScroll = InputManager::class.java.declaredMethods.single { it.name.startsWith("scroll") }.apply { setUnsafeAccessible() }
     private val times = InputManager::class.java.getFieldOrNull("times")!!
 
@@ -105,11 +102,6 @@ object InputTestUtil {
     }
 
     fun InputManager.controlsProfile(): ControlsProfile = profile[this.bindings] as ControlsProfile
-
-    fun InputManager.rebindDebugModifier(code: KeyCodes) {
-        controlsProfile().bindings[BindingsManager.DEBUG_MODIFIER] = KeyBinding(KeyActions.CHANGE to setOf(code))
-        updateDebugModifier.invoke(this.bindings)
-    }
 
     object Handler : InputHandler
 

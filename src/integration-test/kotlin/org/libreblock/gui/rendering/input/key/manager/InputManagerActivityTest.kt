@@ -26,6 +26,7 @@ import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderEnvironment
+import org.libreblock.gui.rendering.RenderingOptions
 import org.libreblock.gui.rendering.events.input.FileDropEvent
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.events.input.MouseMoveEvent
@@ -35,6 +36,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.reload.ResourceReloadManager
+import org.libreblock.gui.rendering.system.window.CursorModes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.modding.event.events.Event
@@ -169,6 +171,42 @@ class InputManagerActivityTest {
         playing()
         awaitFocusDelay(context)
         assertTrue(screens.isEmpty())
+    }
+
+    fun `mouse look requires capture unless the cursor is never caught`() = client {
+        playing()
+        assertTrue(context.rendering.runOnRenderThread {
+            val player = session!!.player
+            val input = context.input
+            val cursorCatch = RenderingOptions.cursorCatch
+            try {
+                window.focused = false
+                input.handler.handler = InputTestUtil.Handler
+                input.handler.handler = null
+                window.focused = true
+                assertEquals(window.cursorMode, CursorModes.NORMAL)
+                val yaw = player.physics.rotation.yaw
+                fun move() {
+                    context.events.fire(MouseMoveEvent(context, Vec2f(100.0f, 0.0f), Vec2f(100.0f, 0.0f)))
+                    input.draw()
+                }
+                move()
+                assertEquals(player.physics.rotation.yaw, yaw)
+                RenderingOptions.cursorCatch = false
+                input.handler.handler = InputTestUtil.Handler
+                move()
+                assertEquals(player.physics.rotation.yaw, yaw)
+                input.handler.handler = null
+                assertEquals(window.cursorMode, CursorModes.NORMAL)
+                move()
+                assertEquals(player.physics.rotation.yaw, yaw + 15.0f, 0.0001f)
+                input.handler.toggleCursor()
+                move()
+                assertEquals(player.physics.rotation.yaw, yaw + 30.0f, 0.0001f)
+            } finally {
+                RenderingOptions.cursorCatch = cursorCatch
+            }
+        })
     }
 
     fun `the lost focus pause runs on frames without a session`() = client {

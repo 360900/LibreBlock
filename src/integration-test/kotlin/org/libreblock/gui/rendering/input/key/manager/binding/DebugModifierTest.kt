@@ -18,16 +18,18 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.input.InputHandler
 import org.libreblock.gui.rendering.input.key.DefaultKeyBindings
 import org.libreblock.gui.rendering.input.key.manager.InputManager
 import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.controlsProfile
 import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.create
-import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.rebindDebugModifier
 import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.simulate
 import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.stubOverlay
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.*
 import org.testng.annotations.Test
 
@@ -40,6 +42,7 @@ class DebugModifierTest {
     private fun input(): InputManager {
         overlay = 0; hitboxes = 0; drops = 0
         val input = create()
+        input.bindings.registerCheck(BindingsManager.DEBUG_MODIFIER to KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_F3)))
         input.bindings.register(BindingsManager.DEBUG_OVERLAY, KeyBinding(KeyActions.RELEASE to setOf(KeyCodes.KEY_F3))) { overlay++ }
         input.bindings.register(libreblock("toggle_hitboxes"), KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.STICKY to setOf(KeyCodes.KEY_B))) { hitboxes++ }
         input.bindings.register(libreblock("drop_item"), KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_Q))) { drops++ }
@@ -136,14 +139,16 @@ class DebugModifierTest {
     }
 
     fun `rebinding the debug modifier does not rewrite the saved chords`() {
-        val input = create()
+        val session = createSession()
+        session::profiles.forceSet(createProfiles())
+        val input = GuiRenderTestUtil.create(session).context.input
         val chord = libreblock("toggle_hitboxes")
         var hitboxes = 0
         input.bindings.register(BindingsManager.DEBUG_MODIFIER, KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_F3))) {}
         input.bindings.register(chord, KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_B))) { hitboxes++ }
         val profile = input.controlsProfile()
         assertEquals(profile.bindings[chord]?.action?.get(KeyActions.MODIFIER), setOf(KeyCodes.KEY_F3))
-        input.rebindDebugModifier(KeyCodes.KEY_F4)
+        profile.bindings[BindingsManager.DEBUG_MODIFIER] = KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_F4))
         assertEquals(profile.bindings[chord]?.action?.get(KeyActions.MODIFIER), setOf(KeyCodes.KEY_F3))
         input.simulate(KeyCodes.KEY_F4, KeyChangeTypes.PRESS)
         input.simulate(KeyCodes.KEY_B, KeyChangeTypes.PRESS)
@@ -193,6 +198,7 @@ class DebugModifierTest {
         input.context::input.forceSet(input)
         input.context::queue.forceSet(Queue())
         DefaultKeyBindings.register(input.context)
+        input.bindings.registerCheck(BindingsManager.DEBUG_MODIFIER to KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_F3)))
         var other = 0
         var screen = 0
         input.bindings.register(libreblock("on_f2"), KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_F2), ignoreConsumer = true)) { other++ }
@@ -208,6 +214,29 @@ class DebugModifierTest {
         input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
         input.tap(KeyCodes.KEY_F2)
         assertEquals(other, 1)
+    }
+
+    fun `a screen opened by F3 and F4 releases the debug modifier for chords and global keys`() {
+        val input = input()
+        input.context::input.forceSet(input)
+        input.context::queue.forceSet(Queue())
+        DefaultKeyBindings.register(input.context)
+        input.bindings.register(libreblock("debug_switch_gamemode"), KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_F4))) {
+            input.handler.handler = screen({ _, _ -> false })
+        }
+
+        input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
+        input.tap(KeyCodes.KEY_F4)
+        assertNotNull(input.handler.handler)
+        assertTrue(input.isKeyDown(KeyCodes.KEY_F3))
+        input.tap(KeyCodes.KEY_B)
+        assertEquals(hitboxes, 0)
+        input.tap(KeyCodes.KEY_F2)
+        assertTrue(input.globalKeyHandled)
+
+        input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.REPEAT)
+        input.tap(KeyCodes.KEY_B)
+        assertEquals(hitboxes, 1)
     }
 
     private fun screen(takes: (KeyCodes, KeyChangeTypes) -> Boolean, seen: MutableList<Pair<KeyCodes, KeyChangeTypes>> = mutableListOf()) = object : InputHandler {

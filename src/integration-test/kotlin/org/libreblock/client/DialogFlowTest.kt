@@ -453,11 +453,15 @@ class DialogFlowTest {
         assertEquals(narratable!!.narratables().size, 1)
     }
     fun `quick actions pressed under the loading overlay open once it ends and skip the F3 chord`() = withPlay { context, gui, play ->
+        play.world.loaded = true
         val id = minecraft("qa")
         play.dialogs.entries = listOf(id to mapOf("type" to "minecraft:notice", "title" to "qa", "pause" to 0.toByte()))
         play.dialogs.tags = mapOf(DialogRegistry.QUICK_ACTIONS_TAG to intArrayOf(0))
         val overlay = field(context.reloadManager, "overlay")
         overlay.set(context.reloadManager, LoadingOverlayState(false))
+        fun tick() {
+            assertTrue(context.rendering.runOnRenderThread { play.camera.interactions.tick() })
+        }
         fun pressG(f3: Boolean = false) {
             context.rendering.runOnRenderThread {
                 if (f3) context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F3, KeyChangeTypes.PRESS))
@@ -465,12 +469,12 @@ class DialogFlowTest {
                 context.events.fire(KeyInputEvent(context, KeyCodes.KEY_G, KeyChangeTypes.RELEASE))
                 if (f3) context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F3, KeyChangeTypes.RELEASE))
             }
-            awaitFrames(context, 1)
+            tick()
         }
         pressG()
         assertTrue(gui.gui.screens.isEmpty())
         overlay.set(context.reloadManager, null)
-        awaitFrames(context, 2)
+        tick()
         assertTrue(gui.gui.screens.single() is DialogScreen)
         context.rendering.runOnRenderThread { gui.gui.clear() }
         awaitFrames(context, 1)

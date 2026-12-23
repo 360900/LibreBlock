@@ -126,6 +126,23 @@ class GUIManager(
         CreditsRollScreen.register(guiRenderer)
         DialogScreens.register(guiRenderer)
         AdvancementsScreen.register(guiRenderer)
+        val session = context.requireSession()
+        val interactions = session.camera.interactions
+        interactions.earlyScreenKeys = { if (context.session === session) openEarlyScreens() }
+        interactions.lateScreenKeys = { if (context.session === session) openLateScreens() }
+    }
+
+    private fun openEarlyScreens() {
+        val bindings = context.input.bindings
+        while (bindings.consumePress(AdvancementsScreen.KEY_BINDING)) AdvancementsScreen.open(guiRenderer)
+        while (bindings.consumePress(SocialInteractionsScreen.BINDING)) SocialInteractionsScreen.open(guiRenderer, keybind = true)
+        guiRenderer.hud?.get(ChatElement)?.layout?.openFromKeys()
+    }
+
+    private fun openLateScreens() {
+        val bindings = context.input.bindings
+        while (bindings.consumePress(ContainerGUIManager.INVENTORY)) ContainerGUIManager.openFromKey(guiRenderer)
+        while (bindings.consumePress(DialogScreens.QUICK_ACTIONS)) DialogScreens.openQuickActions(guiRenderer)
     }
 
     fun clearHover() {
@@ -461,6 +478,8 @@ class GUIManager(
             context.input.handler.handler = guiRenderer
             guiRenderer.widgetInput.onScreenOpened(replacing)
             if (!replacing) (context.session?.camera?.interactions as InteractionManager?)?.screenOpened(!noScreen)
+        } else {
+            context.input.clear()
         }
         orderLock.acquire()
         val copy = elementOrder.toList()

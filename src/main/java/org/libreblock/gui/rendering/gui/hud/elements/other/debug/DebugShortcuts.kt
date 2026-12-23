@@ -116,10 +116,11 @@ class DebugCrash(private val input: InputManager, private val clock: () -> Long 
 
     private fun key() = input.bindings.key(BindingsManager.DEBUG_CRASH)
 
-    /** Whether F3 and the crash key are physically held at [code]'s event, counting the event's own change; true when the hold starts at this event. */
+    /** Updates the hold for the event, before the bindings see the key. */
     fun onKeyEvent(code: KeyCodes, change: KeyChangeTypes): Boolean {
         fun held(key: KeyCodes?) = key != null && key != KeyCodes.UNKNOWN && if (key == code) change != KeyChangeTypes.RELEASE else input.isKeyDown(key)
-        if (!held(key()) || !held(input.bindings.debugModifierKey())) {
+        val modifierDown = if (input.isDebugModifierKey(code)) change != KeyChangeTypes.RELEASE else input.isDebugModifierDown()
+        if (!held(key()) || !modifierDown) {
             hold.release()
             return false
         }

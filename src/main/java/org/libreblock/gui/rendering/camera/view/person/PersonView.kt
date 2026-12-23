@@ -75,11 +75,10 @@ interface PersonView : CameraView {
     }
 
     fun handleMouse(delta: Vec2f): EntityRotation? {
-        val entity = camera.context.requireSession().camera.entity
-        if (entity !is LocalPlayerEntity) {
-            return null
-        }
-        return turn(entity, delta.x.toDouble(), delta.y.toDouble())
+        val session = camera.context.requireSession()
+        val player = session.player
+        val rotation = turn(player, delta.x.toDouble(), delta.y.toDouble())
+        return rotation.takeIf { session.camera.entity === player }
     }
 
     companion object {

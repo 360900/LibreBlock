@@ -30,6 +30,7 @@ import org.libreblock.gui.rendering.input.key.DebugKeyBindings
 import org.libreblock.gui.rendering.input.key.manager.InputTestUtil
 import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.simulate
 import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.stubOverlay
+import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.gui.rendering.light.RenderLight
 import org.libreblock.gui.rendering.system.base.IntegratedBufferTypes
 import org.libreblock.gui.rendering.system.base.PolygonModes
@@ -195,6 +196,7 @@ class PostEffectManagerIT {
         val session = createSession()
         context.session = session
         PostEffectManager(context).init()
+        input.bindings.registerCheck(BindingsManager.DEBUG_MODIFIER to KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_F3)))
         input.bindings.register(InputTestUtil.dummy, KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_F4))) {}
         val effect = session.camera.effect
         effect.choose(minecraft("creeper"))

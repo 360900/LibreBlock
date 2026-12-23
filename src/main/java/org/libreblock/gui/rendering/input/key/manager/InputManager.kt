@@ -211,27 +211,24 @@ class InputManager(
             }
             if (MouseButtons[code] != null && this.handler.capture() && this::interaction.isInitialized) interaction.draw()
         }
+        val time = now()
+        val layoutKey = context.window.layoutKey(code)
+        val pressed = change != KeyChangeTypes.RELEASE
+        val repeat = change == KeyChangeTypes.REPEAT
+        if (!pressed) this.pressed -= code
+        bindings.onKey(code, pressed, handler, time, repeat, only = NARRATOR_BINDING, layoutKey = layoutKey)
         val consumed = this.handler.onKey(code, change)
-
-        val pressed = when (change) {
-            KeyChangeTypes.PRESS -> true
-            KeyChangeTypes.RELEASE -> false
-            KeyChangeTypes.REPEAT -> {
-                bindings.onKey(code, true, handler, now(), repeat = true, layoutKey = context.window.layoutKey(code))
-                if (handler != null) screenChords(code, true, consumed, now(), repeat = true)
-                if (!consumed) navigateProfiler(code)
-                notifyDebugActions()
-                return
-            }
+        if (repeat) {
+            bindings.onKey(code, true, handler, time, repeat = true, except = EARLY_BINDINGS, layoutKey = layoutKey)
+            if (handler != null) screenChords(code, true, consumed, time, repeat = true)
+            if (!consumed) navigateProfiler(code)
+            notifyDebugActions()
+            return
         }
 
-        val time = now()
-        if (pressed && code == bindings.debugModifierKey()) debugModifierUsed = false
-
         if (pressed) {
+            if (isDebugModifierKey(code)) debugModifierUsed = false
             this.pressed += code
-        } else {
-            this.pressed -= code
         }
 
         // the overlay toggles first, so chords on the same key see the new visibility
@@ -239,7 +236,7 @@ class InputManager(
         debugOverlay.toggleKey = bindings.debugOverlayKey()
         if (!consumed && debugOverlay.onKey(code, pressed)) onDebugOverlayToggle?.invoke()
 
-        bindings.onKey(code, pressed, handler, time, except = DefaultKeyBindings.HOTKEYS, layoutKey = context.window.layoutKey(code))
+        bindings.onKey(code, pressed, handler, time, except = EARLY_BINDINGS, layoutKey = layoutKey)
         if (handler != null) screenChords(code, pressed, consumed, time)
         if (pressed && !consumed) navigateProfiler(code)
         notifyDebugActions()
@@ -266,6 +263,9 @@ class InputManager(
     private fun screenChords(code: KeyCodes, pressed: Boolean, consumed: Boolean, time: ValueTimeMark, repeat: Boolean = false) {
         if (pressed && consumed) return
         bindings.onKey(code, pressed, null, time, repeat = repeat, only = bindings.screenChords())
+        if (!consumed && isDebugModifierKey(code) && (!pressed || MouseButtons[code] == null)) {
+            bindings.onKey(code, pressed && !debugActionRan, null, time, repeat = repeat, only = DEBUG_MODIFIER_BINDING)
+        }
     }
 
     private fun onChar(char: Int) {
@@ -339,7 +339,7 @@ class InputManager(
         val delta = now - this.time
         this.time = now
         cameraInput.updateInput(delta)
-        cameraInput.updateMouse(delta.toDouble(DurationUnit.SECONDS), handler.handler == null)
+        cameraInput.updateMouse(delta.toDouble(DurationUnit.SECONDS))
         interaction.draw()
     }
 
@@ -357,5 +357,11 @@ class InputManager(
         }
         val since = times[code] ?: return false
         return times.any { (key, value) -> key !in codes && value > since }
+    }
+
+    private companion object {
+        val NARRATOR_BINDING = setOf(BindingsManager.NARRATOR)
+        val EARLY_BINDINGS = DefaultKeyBindings.HOTKEYS + NARRATOR_BINDING
+        val DEBUG_MODIFIER_BINDING = setOf(BindingsManager.DEBUG_MODIFIER)
     }
 }

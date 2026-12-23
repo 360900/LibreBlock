@@ -125,11 +125,12 @@ object DialogScreens {
     }
 
     fun register(guiRenderer: GUIRenderer) {
-        guiRenderer.context.input.bindings.register(QUICK_ACTIONS, KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_G))) {
-            if (guiRenderer.gui.elementOrder.isNotEmpty() || guiRenderer.context.loadingOverlay != null || guiRenderer.overlay != null) return@register
-            val session = guiRenderer.context.session ?: return@register
-            open(guiRenderer, session.dialogs.quickActionsDialog() ?: return@register)
-        }
+        guiRenderer.context.input.bindings.registerCheck(QUICK_ACTIONS to KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_G)))
+    }
+
+    fun openQuickActions(guiRenderer: GUIRenderer) {
+        val session = guiRenderer.context.requireSession()
+        open(guiRenderer, session.dialogs.quickActionsDialog() ?: return)
     }
 
     val QUICK_ACTIONS = libreblock("quick_actions")

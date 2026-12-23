@@ -62,15 +62,12 @@ object ContainerGUIManager {
     /** The swap click button of [key]: 40 for the swap-offhand key, checked first, else 0 to 8 for hotbar keys 1 to 9. */
     fun swapButton(guiRenderer: GUIRenderer, key: KeyCodes): Int? = if (bound(guiRenderer, SWAP_OFFHAND, key)) Container.OFFHAND_BUTTON else (0 until 9).firstOrNull { bound(guiRenderer, CreativeScreen.hotbarKey(it), key) }
 
-    private fun registerLocalContainerEvent(guiRenderer: GUIRenderer) {
-        guiRenderer.context.input.bindings.register(libreblock("local_inventory"), KeyBinding(
-            KeyActions.PRESS to setOf(KeyCodes.KEY_E),
-        )) {
-            val session = guiRenderer.context.session ?: return@register
-            if (session.player.physics().openVehicleInventory()) return@register
-            Tutorial.instance.openInventory()
-            openInventory(session)
-        }
+    fun openFromKey(guiRenderer: GUIRenderer) {
+        val session = guiRenderer.context.requireSession()
+        if (session.player.physics().openVehicleInventory()) return
+        Tutorial.instance.openInventory()
+        openInventory(session)
+        setContainer(guiRenderer)
     }
 
     /** Shows the player inventory menu: the creative screen with infinite materials, else the survival screen. */
@@ -123,7 +120,7 @@ object ContainerGUIManager {
     }
 
     fun register(guiRenderer: GUIRenderer) {
-        registerLocalContainerEvent(guiRenderer)
+        guiRenderer.context.input.bindings.registerCheck(INVENTORY to KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_E)))
         val queue = guiRenderer.context.queue
         val session = guiRenderer.context.requireSession()
         fun observePlayer() {

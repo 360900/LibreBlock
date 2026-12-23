@@ -86,13 +86,12 @@ class BindingsManager(
 
     fun debugOverlayKey(): KeyCodes? = keyOf(profile.bindings[DEBUG_OVERLAY])
 
-    fun isDebugModifierDown(): Boolean {
-        if (isDown(DEBUG_MODIFIER)) return true
-        val key = debugModifierKey() ?: return false
-        return input.isKeyDown(key)
-    }
+    fun isDebugModifierDown() = isDown(DEBUG_MODIFIER)
 
     fun isDebugModifierKey(code: KeyCodes) = debugModifierKey() == code
+
+    private fun modifiersDown(name: ResourceLocation, keys: Set<KeyCodes>) =
+        if (name in debugChords) isDebugModifierDown() else input.areModifiersDown(keys)
 
     /** The debug chords an open screen holds back; they get the keys it does not take. */
     fun screenChords() = debugChords.filterTo(HashSet()) { bindings[it]?.binding?.ignoreConsumer == false }
@@ -206,6 +205,7 @@ class BindingsManager(
         }
 
         for ((action, keys) in binding.action) {
+            if (action == KeyActions.MODIFIER && name in debugChords) continue
             val filter = action.filter()
             filter.check(filterState, keys, input, name, state, code, pressed, time)
         }
@@ -219,8 +219,8 @@ class BindingsManager(
         }
 
         // an F3 combination the running crash hold swallows is no debug action
-        if (pressed && debugModifier != null && binding.action[KeyActions.MODIFIER]?.contains(debugModifier) == true && !input.debugCrash.suppressing() && state.debugAction()) input.markDebugUsed()
-        if (pressed) binding.action[KeyActions.MODIFIER]?.let { markModifiersUsed(it) }
+        if (pressed && name in debugChords && !input.debugCrash.suppressing() && state.debugAction()) input.markDebugUsed()
+        if (pressed && name != NARRATOR) binding.action[KeyActions.MODIFIER]?.let { markModifiersUsed(it) }
         notify(name, state, filterState.result)
 
         state.lastChange = time
@@ -251,7 +251,7 @@ class BindingsManager(
         deferred?.remove(name)
         if (usedModifiers?.contains(code) == true) return
         val modifiers = state.binding.action[KeyActions.MODIFIER]
-        if (modifiers != null && !input.areModifiersDown(modifiers)) return
+        if (modifiers != null && !modifiersDown(name, modifiers)) return
         synchronized(state) { state.presses++ }
         notify(name, state, true)
         state.lastChange = time
@@ -322,7 +322,7 @@ class BindingsManager(
                 }
                 
                 // Check if all modifier keys are currently pressed (if any); either side of a modifier key counts
-                if (modifierKeys.isNotEmpty() && !input.areModifiersDown(modifierKeys)) continue
+                if (modifierKeys.isNotEmpty() && !modifiersDown(name, modifierKeys)) continue
                 
                 // Check if this binding uses the current key (in any action that's not MODIFIER)
                 val usesCurrentKey = binding.action.entries.any { (action, keys) ->
@@ -354,6 +354,7 @@ class BindingsManager(
         } else entries
         for ((name, state) in dispatch) {
             if (only != null && name !in only || name in except) continue
+            if (pressed && name in debugChords && name !in satisfiedBindings) continue
             if (handler != null && !state.binding.ignoreConsumer) {
                 continue
             }
