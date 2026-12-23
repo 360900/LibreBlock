@@ -20,6 +20,7 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import com.sun.management.ThreadMXBean
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.BlockEntity
@@ -42,6 +43,7 @@ import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.lang.management.ManagementFactory
 
 @Test(groups = ["rendering"])
 class ItemMeshSortingTest {
@@ -174,6 +176,29 @@ class ItemMeshSortingTest {
         } finally {
             BlockEntityRenderSystem.unload(context)
         }
+    }
+
+    @Test
+    fun `sorting a moving item does not allocate`() {
+        val context = EntityRendererTestUtil.createContext()
+        context.camera.offset::offset.forceSet(DataObserver(BlockPosition()))
+        (context.camera.view.view as FirstPersonView).eyePosition = Vec3d(0.5, 0.5, -10.0)
+        val state = ItemRenderState(DisplayContext.NONE)
+        for (z in 0 until 256) state.add(ItemRenderState.Layer(quads = listOf(plane(z.toFloat())), renderType = ItemLayerRenderType.TRANSLUCENT))
+        val mesh = build(context, state)
+        val views = Array(2) { MMat4f().apply { translateAssign(Vec3f(0.0f, 0.1f * it, 0.0f)) }.unsafe }
+        fun draw(count: Int) {
+            for (index in 0 until count) ItemStackDrawer.drawMesh(mesh, context, views[index and 1])
+        }
+        draw(100)
+        assertEquals(mesh.drawnZ().first(), 255.0f - 0.5f)
+
+        val threads = ManagementFactory.getThreadMXBean() as ThreadMXBean
+        val thread = Thread.currentThread().threadId()
+        val start = threads.getThreadAllocatedBytes(thread)
+        draw(1000)
+        val perDraw = (threads.getThreadAllocatedBytes(thread) - start) / 1000
+        assertTrue(perDraw < 64, "$perDraw bytes per draw")
     }
 
     @Test

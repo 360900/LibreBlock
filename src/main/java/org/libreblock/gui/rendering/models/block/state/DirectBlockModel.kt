@@ -35,23 +35,18 @@ interface DirectBlockModel {
 
     companion object {
 
-        fun deserialize(loader: BlockLoader, block: Block, data: JsonObject): DirectBlockModel = deserialize(loader, block, listOf(data))
-
-        /** Packs in application order: a later file replaces the model of every state it assigns. */
-        fun deserialize(loader: BlockLoader, block: Block, files: List<JsonObject>): DirectBlockModel {
-            val models = ArrayList<DirectBlockModel>(files.size)
-            for (file in files) {
-                val variants = file["variants"]?.toJsonObject()?.let { VariantBlockModel.deserialize(loader, block, it) }
-                val multipart = file["multipart"]?.asAnyList()?.let { BuilderBlockModel.deserialize(loader, block, it.unsafeCast()) }
-                if (variants == null && multipart == null) throw IllegalArgumentException("Block state of $block has neither variants nor multipart")
-                models += when {
-                    variants == null -> multipart!!
-                    multipart == null -> variants
-                    else -> CombinedBlockModel(variants, multipart)
-                }
+        fun deserialize(loader: BlockLoader, block: Block, data: JsonObject): DirectBlockModel {
+            val variants = data["variants"]?.toJsonObject()?.let { VariantBlockModel.deserialize(loader, block, it) }
+            val multipart = data["multipart"]?.asAnyList()?.let { BuilderBlockModel.deserialize(loader, block, it.unsafeCast()) }
+            return when {
+                variants == null -> multipart ?: throw IllegalArgumentException("Block state of $block has neither variants nor multipart")
+                multipart == null -> variants
+                else -> CombinedBlockModel(variants, multipart)
             }
-            return if (models.size == 1) models[0] else MergedBlockModel(models)
         }
+
+        /** The [models] of each pack in application order: a later one replaces the model of every state it assigns. */
+        fun merge(models: List<DirectBlockModel>): DirectBlockModel = models.singleOrNull() ?: MergedBlockModel(models)
     }
 }
 

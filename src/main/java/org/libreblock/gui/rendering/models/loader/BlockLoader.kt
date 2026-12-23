@@ -51,19 +51,21 @@ class BlockLoader(private val loader: ModelLoader) {
     fun loadBlock(name: ResourceLocation): BlockModel? {
         val file = name.blockModel()
         cache[file]?.let { return if (it === FAILED_MODEL) null else it }
-        val data = assets.getOrNull(file)?.readJsonObject()
-        if (data == null) {
+        val stream = assets.getOrNull(file)
+        if (stream == null) {
             Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Can not find block model $name" }
             return BlockModel.MISSING
         }
         val loading = LOADING.get()
         if (!loading.add(file)) {
+            stream.close()
             Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Block model $name has a parent loop" }
             cache[file] = FAILED_MODEL
             return null
         }
 
         val model = try {
+            val data = stream.readJsonObject()
             val parentName = data["parent"]?.toString()?.toResourceLocation()
             val parent = if (parentName == null) null else loadBlock(parentName)
             if (parentName != null && parent == null) {
@@ -71,6 +73,10 @@ class BlockLoader(private val loader: ModelLoader) {
                 return null
             }
             BlockModel.deserialize(parent, data)
+        } catch (error: Exception) {
+            // like a missing file: only what uses this model is affected, not the whole block
+            Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Can not read block model $name: $error" }
+            BlockModel.MISSING.copy()
         } finally {
             loading.remove(file)
         }
@@ -78,9 +84,19 @@ class BlockLoader(private val loader: ModelLoader) {
         return model
     }
 
+    /** Merges [file] of all packs, the lowest first; an unreadable copy is skipped, the other packs still apply. */
     fun loadState(block: Block, file: ResourceLocation): BlockModelPrototype? {
-        val data = assets.getAllOrNull(file)?.map { it.readJsonObject() } ?: return null
-        return DirectBlockModel.deserialize(this, block, data.asReversed()).load(loader.context.textures)
+        val streams = assets.getAllOrNull(file) ?: return null
+        val models = ArrayList<DirectBlockModel>(streams.size)
+        for (stream in streams.asReversed()) {
+            try {
+                models += DirectBlockModel.deserialize(this, block, stream.readJsonObject())
+            } catch (error: Exception) {
+                Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Skipping a copy of block state $file: $error" }
+            }
+        }
+        if (models.isEmpty()) return BlockModelPrototype(MissingBlockModel)
+        return DirectBlockModel.merge(models).load(loader.context.textures)
     }
 
     fun loadState(block: Block): BlockModelPrototype? {

@@ -27,14 +27,23 @@ object TranslucentSorting {
      * @return the quads, farthest from the camera first; equal distances keep their order
      */
     fun order(centres: FloatArray, x: Float, y: Float, z: Float): IntArray {
-        val count = centres.size / 3
-        val keys = FloatArray(count) {
-            val dx = centres[it * 3 + 0] - x
-            val dy = centres[it * 3 + 1] - y
-            val dz = centres[it * 3 + 2] - z
-            dx * dx + dy * dy + dz * dz
+        val order = IntArray(centres.size / 3)
+        order(centres, x, y, z, LongArray(order.size), order)
+        return order
+    }
+
+    /** Like the other [order], but writes the quads to [order]; [keys] is scratch space of the same size, so nothing is allocated. */
+    fun order(centres: FloatArray, x: Float, y: Float, z: Float, keys: LongArray, order: IntArray) {
+        for (index in order.indices) {
+            val dx = centres[index * 3 + 0] - x
+            val dy = centres[index * 3 + 1] - y
+            val dz = centres[index * 3 + 2] - z
+            // The bits of floats that are not negative sort like their values; the index in the low half keeps ties in order.
+            val distance = (dx * dx + dy * dy + dz * dz).toBits()
+            keys[index] = ((Int.MAX_VALUE - distance).toLong() shl Int.SIZE_BITS) or index.toLong()
         }
-        return (0 until count).sortedByDescending { keys[it] }.toIntArray()
+        keys.sort(0, order.size)
+        for (index in order.indices) order[index] = keys[index].toInt()
     }
 
     fun pointOfView(camera: SectionPosition, section: SectionPosition) = SectionPosition(

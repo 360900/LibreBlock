@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.chunk.sorting
 import org.junit.jupiter.api.Test
 import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.gui.rendering.chunk.mesh.TerrainPacking
+import kotlin.random.Random
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -32,6 +33,15 @@ class TranslucentSortingTest {
     fun `equal distances keep their order`() {
         val centres = floatArrayOf(1.0f, 0.0f, 0.0f, -1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f)
         assertEquals(listOf(0, 1, 2), TranslucentSorting.order(centres, 0.0f, 0.0f, 0.0f).toList())
+    }
+
+    @Test
+    fun `many quads match a stable descending sort`() {
+        val random = Random(42)
+        // whole coordinates make many equal distances
+        val centres = FloatArray(500 * 3) { random.nextInt(-4, 5).toFloat() }
+        val distances = List(500) { centres[it * 3] * centres[it * 3] + centres[it * 3 + 1] * centres[it * 3 + 1] + centres[it * 3 + 2] * centres[it * 3 + 2] }
+        assertEquals(distances.indices.sortedByDescending { distances[it] }, TranslucentSorting.order(centres, 0.0f, 0.0f, 0.0f).toList())
     }
 
     @Test

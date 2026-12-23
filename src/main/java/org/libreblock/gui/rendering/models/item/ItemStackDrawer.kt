@@ -209,9 +209,18 @@ object ItemStackDrawer {
     fun clip(positions: FloatArray, uv: PackedUVArray, bounds: FloatArray, emit: (FloatArray, PackedUVArray) -> Unit) =
         clip(positions, uv, null, bounds) { positions, uv, _ -> emit(positions, uv) }
 
+    private fun inside(positions: FloatArray, bounds: FloatArray): Boolean {
+        for (vertex in 0 until 4) {
+            val x = positions[vertex * 2]
+            val y = positions[vertex * 2 + 1]
+            if (!(x >= bounds[0] && x <= bounds[2] && y >= bounds[1] && y <= bounds[3])) return false
+        }
+        return true
+    }
+
     /** Rules 39 and 40: clips a projected quad to the item cell [bounds] (min x, min y, max x, max y), emitting the rest as quads. */
     fun clip(positions: FloatArray, uv: PackedUVArray, glintUV: FloatArray?, bounds: FloatArray, emit: (FloatArray, PackedUVArray, FloatArray?) -> Unit) {
-        if ((0 until 4).all { positions[it * 2] in bounds[0]..bounds[2] && positions[it * 2 + 1] in bounds[1]..bounds[3] }) return emit(positions, uv, glintUV)
+        if (inside(positions, bounds)) return emit(positions, uv, glintUV)
         val width = if (glintUV != null) 6 else 4
         var polygon = List(4) { floatArrayOf(positions[it * 2], positions[it * 2 + 1], uv[it].u, uv[it].v, glintUV?.get(it * 2) ?: 0.0f, glintUV?.get(it * 2 + 1) ?: 0.0f) }
         for (edge in 0 until 4) {
@@ -272,22 +281,10 @@ object ItemStackDrawer {
 
     /** Draws a world [mesh] at [matrix], sorting from the camera eye rather than the camera's coarse world offset. */
     fun drawMesh(mesh: Mesh, context: RenderContext, matrix: Mat4f) {
-        if (mesh is SortedItemMesh) mesh.draw(cameraRelative(context, matrix)) else mesh.draw()
-    }
-
-    /** [matrix] translated by the camera eye relative to the camera's world offset. */
-    fun cameraRelative(context: RenderContext, matrix: Mat4f): Mat4f {
-        val camera = context.camera
-        val eye = camera.view.view.eyePosition - camera.offset.offset
-        val x = eye.x.toFloat()
-        val y = eye.y.toFloat()
-        val z = eye.z.toFloat()
-        if (x == 0.0f && y == 0.0f && z == 0.0f) return matrix
-        return MMat4f(matrix).apply {
-            this[0, 3] -= x
-            this[1, 3] -= y
-            this[2, 3] -= z
-        }.unsafe
+        if (mesh !is SortedItemMesh) return mesh.draw()
+        val eye = context.camera.view.view.eyePosition
+        val offset = context.camera.offset.offset
+        mesh.draw(matrix, (eye.x - offset.x).toFloat(), (eye.y - offset.y).toFloat(), (eye.z - offset.z).toFloat())
     }
 
     /** Whether a special item is a patterned shield with foil and so needs the separate final glint pass. */

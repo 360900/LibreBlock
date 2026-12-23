@@ -20,6 +20,7 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.BlockEntity
+import org.libreblock.data.entities.block.EndPortalBlockEntity
 import org.libreblock.data.registries.blocks.settings.BlockSettings
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
@@ -64,6 +65,7 @@ import org.libreblock.test.IT
 import org.libreblock.test.ITUtil.allocate
 import org.libreblock.modding.event.master.EventMaster
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertSame
 import org.testng.annotations.Test
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.chunk.mesh.TerrainPacking
@@ -132,6 +134,34 @@ class SolidSectionMesherTest {
 
         assertEquals(meshes.min, InSectionPosition(2, 2, 2))
         assertEquals(meshes.max, InSectionPosition(2, 2, 2))
+    }
+
+    fun `only model render shapes mesh resource pack models`() {
+        val session = createSession(emptyMap())
+        val section = session.world.chunks[0, 0]!!.sections.create(0)!!
+        val queue = TestQueue()
+        val model = TestModel(queue, null)
+        val invisible = listOf("barrier", "light", "structure_void", "moving_piston", "end_gateway", "bubble_column")
+        val visible = listOf("stone", "oak_sign", "chest", "ender_chest", "conduit", "decorated_pot")
+        val blocks = (invisible + visible).mapIndexed { x, id ->
+            val position = BlockPosition(x + 1, 2, 2)
+            val block = object : Block(minecraft(id), BlockSettings(TestVersions.TEST, null)) {}
+            val state = BlockState(block, emptyMap(), BlockStateFlags.of(block)).apply { this.model = model }
+            section.blocks[position.inSectionPosition] = state
+            TestQueue.RenderedBlock(position, state)
+        }
+        val portalPosition = BlockPosition(14, 2, 2)
+        val portal = object : Block(minecraft("end_portal"), BlockSettings(TestVersions.TEST, null)) {}
+        portal.model = model
+        val state = BlockState(portal, emptyMap(), BlockStateFlags.of(portal))
+        val portalEntity = EndPortalBlockEntity(session, portalPosition, state)
+        section.blocks[portalPosition.inSectionPosition] = state
+        section.entities[portalPosition.inSectionPosition] = portalEntity
+
+        val meshes = session.mesh()!!
+
+        queue.assert(*blocks.drop(invisible.size).toTypedArray())
+        assertSame(meshes.entities!!.single().entity, portalEntity)
     }
 
     fun `tinted and untinted block`() {

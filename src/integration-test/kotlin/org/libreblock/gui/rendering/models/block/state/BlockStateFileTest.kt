@@ -24,6 +24,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.models.ModelTestUtil
 import org.libreblock.gui.rendering.models.ModelTestUtil.createAssets
+import org.libreblock.gui.rendering.models.block.BlockModel
 import org.libreblock.gui.rendering.models.block.state.apply.SingleBlockStateApply
 import org.libreblock.gui.rendering.models.block.state.builder.BuilderApply
 import org.libreblock.gui.rendering.models.block.state.builder.condition.AndCondition
@@ -142,6 +143,57 @@ class BlockStateFileTest {
         }
         assertEquals(ambient("north"), true)
         assertEquals(ambient("south"), false)
+    }
+
+    /** The furnace with [files] as blockstate file of each pack, the highest first; model `a` has no ambient occlusion, `b` has. */
+    private fun packs(vararg files: String, models: Map<String, String> = emptyMap()): DirectBlockModel {
+        val context = EntityRendererTestUtil.createContext()
+        context.textures.loadDefaultTextures()
+        val packs = files.map { file -> MemoryAssetsManager().apply { push(minecraft("blockstates/furnace.json"), file) } }
+        packs.last().push(minecraft("models/block/a.json"), """{"ambientocclusion":false}""")
+        packs.last().push(minecraft("models/block/b.json"), """{"ambientocclusion":true}""")
+        for ((name, model) in models) packs.last().push(minecraft("models/block/$name.json"), model)
+        context.models.block::assets.forceSet(PriorityAssetsManager(*packs.toTypedArray()))
+        return context.models.block.loadState(furnace, minecraft("blockstates/furnace.json"))!!.model
+    }
+
+    fun `an unreadable blockstate file leaves the other packs alone`() {
+        val north = """{"variants":{"facing=north":{"model":"block/b"}}}"""
+        val all = """{"variants":{"":{"model":"block/a"}}}"""
+        val broken = listOf(
+            """{"variants":""",
+            """{}""",
+            """{"variants":{}}""",
+            """{"variants":{"":{"model":"block/b","x":45}}}""",
+            """{"variants":{"":{"model":"block/b"}},"multipart":[{"when":{"color":"red"},"apply":{"model":"block/b"}}]}""",
+        )
+        for (file in broken) {
+            for (packs in listOf(arrayOf(file, north, all), arrayOf(north, file, all), arrayOf(north, all, file))) {
+                val model = packs(*packs)
+                assertEquals(model.model(furnace.state("north", false)), true, file)
+                assertEquals(model.model(furnace.state("south", false)), false, file)
+            }
+        }
+    }
+
+    fun `only unreadable blockstate files give the missing model`() {
+        val model = packs("""{"variants":""", """{}""")
+        for (state in furnace.states) assertNull(model.choose(state.properties))
+    }
+
+    fun `an unreadable model file only affects the states that use it`() {
+        val lower = """{"variants":{"":{"model":"block/a"}}}"""
+        val upper = """{"variants":{"facing=north":{"model":"block/broken"},"facing=south":{"model":"block/b"},"facing=east":{"model":"block/child"}}}"""
+        for (broken in listOf("""{"elements":""", """{"elements":[{"from":[0,0,0],"to":[48,16,16],"faces":{"up":{"texture":"#all"}}}]}""")) {
+            val model = packs(upper, lower, models = mapOf("broken" to broken, "child" to """{"parent":"block/broken","ambientocclusion":false}"""))
+            fun of(facing: String) = (model.choose(furnace.state(facing, false).properties) as SingleBlockStateApply).model
+            assertEquals(of("north").elements, BlockModel.MISSING.elements)
+            assertEquals(of("east").elements, BlockModel.MISSING.elements)
+            assertNull(of("south").elements)
+            assertTrue(of("south").ambientOcclusion)
+            assertNull(of("west").elements)
+            assertFalse(of("west").ambientOcclusion)
+        }
     }
 
     fun `multipart only assigns states without variant`() {

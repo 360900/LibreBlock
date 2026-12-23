@@ -29,10 +29,12 @@ class SortedItemMesh(
     private val perQuad = baseIndices.size / count
     private val slots: IntArray
     private val centres: FloatArray
+    private val keys: LongArray
+    private val sorted: IntArray
     private val indices = IntArray(baseIndices.size)
     private val order = IntArray(count) { it }
     private val uploadedOrder = IntArray(count) { it }
-    private val lastView = FloatArray(16)
+    private val lastView = FloatArray(12)
     private var hasView = false
     private var cameraX = 0.0f
     private var cameraY = 0.0f
@@ -46,6 +48,8 @@ class SortedItemMesh(
         for (index in 0 until count) if (translucent[index]) slotCount++
         slots = IntArray(slotCount)
         this.centres = FloatArray(slotCount * 3)
+        keys = LongArray(slotCount)
+        sorted = IntArray(slotCount)
         var slot = 0
         for (index in 0 until count) {
             if (!translucent[index]) continue
@@ -57,41 +61,42 @@ class SortedItemMesh(
         }
     }
 
-    /** Orders the translucent quads for [view] and draws the mesh; [view] maps item space into camera space. */
-    fun draw(view: Mat4f) {
+    /**
+     * Orders the translucent quads for [view] and draws the mesh; [view] maps item space into a space where the camera is at ([x], [y], [z]).
+     * Moving items have another view each frame, so this must not allocate.
+     */
+    fun draw(view: Mat4f, x: Float = 0.0f, y: Float = 0.0f, z: Float = 0.0f) {
         check(state == MeshStates.LOADED) { "Invalid mesh state: $state" }
-        if (slots.isNotEmpty() && (!hasView || !sameView(view))) {
-            saveView(view)
-            hasView = true
-            if (cameraInItemSpace(view)) sort()
-        }
+        if (slots.isNotEmpty() && updateView(view, x, y, z) && cameraInItemSpace()) sort()
         inner.draw()
     }
 
-    private fun sameView(view: Mat4f): Boolean {
+    /** Stores the rows of the affine [view] relative to the camera, returns whether it changed. */
+    private fun updateView(view: Mat4f, x: Float, y: Float, z: Float): Boolean {
+        var changed = !hasView
+        hasView = true
         var index = 0
-        for (row in 0 until 4) {
+        for (row in 0 until 3) {
             for (column in 0 until 4) {
-                if (lastView[index++] != view[row, column]) return false
+                var value = view[row, column]
+                if (column == 3) value -= when (row) {
+                    0 -> x
+                    1 -> y
+                    else -> z
+                }
+                if (lastView[index] != value) changed = true
+                lastView[index++] = value
             }
         }
-        return true
+        return changed
     }
 
-    private fun saveView(view: Mat4f) {
-        var index = 0
-        for (row in 0 until 4) {
-            for (column in 0 until 4) {
-                lastView[index++] = view[row, column]
-            }
-        }
-    }
-
-    /** Solves the affine [view] for the camera origin in item space, returning false for a singular transform. */
-    private fun cameraInItemSpace(view: Mat4f): Boolean {
-        val a00 = view[0, 0]; val a01 = view[0, 1]; val a02 = view[0, 2]; val tx = view[0, 3]
-        val a10 = view[1, 0]; val a11 = view[1, 1]; val a12 = view[1, 2]; val ty = view[1, 3]
-        val a20 = view[2, 0]; val a21 = view[2, 1]; val a22 = view[2, 2]; val tz = view[2, 3]
+    /** Solves [lastView] for the camera origin in item space, returning false for a singular transform. */
+    private fun cameraInItemSpace(): Boolean {
+        val view = lastView
+        val a00 = view[0]; val a01 = view[1]; val a02 = view[2]; val tx = view[3]
+        val a10 = view[4]; val a11 = view[5]; val a12 = view[6]; val ty = view[7]
+        val a20 = view[8]; val a21 = view[9]; val a22 = view[10]; val tz = view[11]
         val determinant = a00 * (a11 * a22 - a12 * a21) - a01 * (a10 * a22 - a12 * a20) + a02 * (a10 * a21 - a11 * a20)
         if (determinant == 0.0f) return false
         val inverse = 1.0f / determinant
@@ -111,7 +116,7 @@ class SortedItemMesh(
     }
 
     private fun sort() {
-        val sorted = TranslucentSorting.order(centres, cameraX, cameraY, cameraZ)
+        TranslucentSorting.order(centres, cameraX, cameraY, cameraZ, keys, sorted)
         for (index in 0 until count) order[index] = index
         for (slot in slots.indices) order[slots[slot]] = slots[sorted[slot]]
         if (order.contentEquals(uploadedOrder)) return
