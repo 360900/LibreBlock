@@ -1370,12 +1370,12 @@ class MerchantScreen(gui: GUIRenderer, container: MerchantMenu) : ContainerScree
 
     override fun widgetPosition(focused: Any) = (focused as? TradeFocus)?.let { Pair(left + 5, top + buttonY(it.index, scrollAmount)) } ?: super.widgetPosition(focused)
 
-    override fun onScreenKey(key: KeyCodes, repeat: Boolean, mods: ContainerInput.Modifiers): Boolean {
-        if (!repeat && OptionKeys.matches(guiRenderer.context.environment.profiles.controls, "key.repeatRecipeOrTrade", key) && container.selected in container.offers.indices) {
-            container.selectTrade(container.selected)
-            return true
-        }
-        return false
+    override fun onScreenKey(key: KeyCodes, repeat: Boolean, mods: ContainerInput.Modifiers) = !repeat && repeatPressed(key)
+
+    override fun repeatPressed(code: KeyCodes): Boolean {
+        if (!OptionKeys.matches(guiRenderer.context.environment.profiles.controls, "key.repeatRecipeOrTrade", code) || container.selected !in container.offers.indices) return false
+        container.selectTrade(container.selected)
+        return true
     }
 
     data class TradeFocus(val index: Int)

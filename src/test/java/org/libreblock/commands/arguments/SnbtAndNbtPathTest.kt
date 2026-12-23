@@ -85,6 +85,18 @@ class SnbtAndNbtPathTest {
             assertEquals("snbt.parser.underscore_not_allowed", it.key)
             assertEquals(3, it.position)
         }
+        for (input in listOf("0xzz", "0x_1")) fail(input).let {
+            assertEquals("argument.literal.incorrect", it.key, input)
+            assertEquals(listOf("("), it.args, input)
+            assertEquals(4, it.position, input)
+        }
+        for (input in listOf("0b_1", "0b1_")) {
+            val reader = BrigadierReader(input)
+            assertEquals(0.toByte(), SnbtGrammar.parseValue(reader), input)
+            assertEquals(2, reader.cursor, input)
+        }
+        for (input in listOf("[0b_1]", "[I;0b_1]")) assertEquals("snbt.parser.underscore_not_allowed", fail(input).key, input)
+        assertEquals("snbt.parser.expected_binary_numeral", fail("[0bq]").key)
 
         assertEquals("snbt.parser.number_parse_failure", fail("300b").key)
         assertEquals((-1).toShort(), parse("65535us"))

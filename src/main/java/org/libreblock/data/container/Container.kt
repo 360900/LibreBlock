@@ -244,8 +244,8 @@ abstract class Container(
         val slot = slots.getOrNull(slotIndex) ?: return
         if (mode == QUICK_MOVE) {
             if (!slot.mayPickup()) return
+            slot.stack?.let { lastQuickMoved = it }
             var moved = quickMove(slotIndex)
-            if (moved != null) lastQuickMoved = moved
             while (moved != null && ItemRules.sameItem(slot.stack, moved)) moved = quickMove(slotIndex)
             return
         }
@@ -272,7 +272,7 @@ abstract class Container(
         }
     }
 
-    /** The last stack a shift click moved, for the Shift double-click collect (click rule 14). */
+    /** The last shift-clicked stack, for the Shift double-click collect. */
     var lastQuickMoved: ItemStack? = null
 
     private fun swap(slotIndex: Int, button: Int) {

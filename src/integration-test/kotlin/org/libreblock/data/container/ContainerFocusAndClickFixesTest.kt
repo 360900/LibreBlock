@@ -17,7 +17,10 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.config.key.KeyActions
+import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.config.options.OptionKeys
 import org.libreblock.data.Trade
 import org.libreblock.data.container.creative.CreativeTabs
 import org.libreblock.data.container.creative.CreativeTestUtil
@@ -58,6 +61,7 @@ import org.libreblock.protocol.network.session.play.PacketTestUtil.assertPacket
 import org.libreblock.protocol.network.session.play.PacketTestUtil.test
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.packets.c2s.play.TradeC2SP
 import org.libreblock.protocol.packets.c2s.play.container.CloseContainerC2SP
 import org.libreblock.protocol.packets.c2s.play.container.ContainerButtonC2SP
 import org.libreblock.protocol.packets.c2s.play.recipe.RecipeBookC2SP
@@ -150,6 +154,42 @@ class ContainerFocusAndClickFixesTest {
         sent.clear()
         input.release(0, inv.slots[9], false, shift)
         assertEquals(sent.map { it.first }, listOf(9, 10))
+    }
+
+    fun `shift double-click collects the brewing fuel that was just shift-clicked`() {
+        val s = createSession()
+        s.registries.misc.rawUpdate(mapOf("item_components" to mapOf("minecraft:blaze_powder" to mapOf("minecraft:brewing_fuel" to mapOf("uses" to 1)))), s.registries)
+        val menu = BrewingStandMenu(s, ContainerTestUtil.menuType("brewing_stand"), null, 1)
+        for (slot in listOf(5, 6)) menu.setItem(slot, s.item("blaze_powder"))
+        val input = ContainerInput(menu)
+        val shift = ContainerInput.Modifiers(shift = true)
+        for (time in listOf(0L, 10L)) {
+            input.press(0, menu.slots[5], false, shift, time)
+            assertEquals(menu[4]?.count, 1)
+            input.release(0, menu.slots[5], false, shift)
+        }
+        assertEquals(menu[4]?.count, 2)
+        assertNull(menu[6])
+    }
+
+    fun `the repeat trade key works on a mouse button`() {
+        val s = createSession()
+        val menu = MerchantMenu(s, ContainerTestUtil.menuType("merchant"), null, 6).also { s.player.items.containers[6] = it }
+        menu.update(List(2) { Trade(s.item("emerald"), s.item("bread"), null, true, 0, 12, 1, 0, 0.0f, 0) }, 1, 0, true, false)
+        menu.selectTrade(1)
+        s.test().take()
+        val gui = gui(s)
+        val screen = MerchantScreen(gui, menu).apply { onOpen() }
+        val bindings = gui.context.environment.profiles.controls.bindings
+        val name = OptionKeys.BINDINGS["key.repeatRecipeOrTrade"]!!
+        val saved = bindings[name]
+        try {
+            bindings[name] = KeyBinding(KeyActions.PRESS to setOf(KeyCodes.MOUSE_BUTTON_4))
+            screen.onMouseAction(Vec2f.EMPTY, MouseButtons[KeyCodes.MOUSE_BUTTON_4]!!, MouseActions.PRESS, 1)
+            assertEquals((s.test().take() as TradeC2SP).id, 1)
+        } finally {
+            if (saved == null) bindings.remove(name) else bindings[name] = saved
+        }
     }
 
     fun `a one-slot drag previews its placed count while the carried stack stays whole`() {

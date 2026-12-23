@@ -697,7 +697,7 @@ abstract class ContainerScreen<C : Container>(
         if (action == MouseActions.PRESS) {
             pressCount = count
             val book = recipeBook
-            if (book != null && book.repeatPressed(code)) {
+            if (repeatPressed(code)) {
                 cacheUpToDate = false
                 return true
             }
@@ -747,6 +747,9 @@ abstract class ContainerScreen<C : Container>(
     protected open fun onSlotRelease(button: Int, slot: MenuSlot?, outside: Boolean, mods: ContainerInput.Modifiers, pickItem: Boolean) {
         input.release(button, slot, outside, mods, pickItem)
     }
+
+    /** Handles the repeat-recipe-or-trade key bound to the mouse button [code]. */
+    protected open fun repeatPressed(code: KeyCodes): Boolean = recipeBook?.repeatPressed(code) == true
 
     protected open fun onScreenMousePress(x: Double, y: Double, button: Int, mods: ContainerInput.Modifiers): Boolean = false
     protected open fun onScreenMouseRelease(x: Double, y: Double, button: Int) = Unit

@@ -134,7 +134,6 @@ object SnbtGrammar {
             when {
                 next == 'x' || next == 'X' -> {
                     reader.skip()
-                    state.cut()
                     base = 16
                     digits = readDigitRun(state, 16)
                     if (digits == null) {
@@ -144,20 +143,11 @@ object SnbtGrammar {
                 }
 
                 next == 'b' || next == 'B' -> {
-                    val savedAfterZero = afterZero
                     reader.skip()
-                    reader.skipWhitespace()
-                    val peekBin = reader.peekOrNull()
-                    if (peekBin != null && (peekBin == '0' || peekBin == '1' || peekBin == '_')) {
-                        state.cut()
-                        base = 2
-                        digits = readDigitRun(state, 2)
-                        if (digits == null) {
-                            reader.cursor = start
-                            return null
-                        }
-                    } else {
-                        reader.cursor = savedAfterZero
+                    base = 2
+                    digits = readDigitRun(state, 2)
+                    if (digits == null) {
+                        reader.cursor = afterZero
                         base = 10
                         digits = "0"
                     }
