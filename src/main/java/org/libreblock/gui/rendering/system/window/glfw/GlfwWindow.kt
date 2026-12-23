@@ -625,7 +625,7 @@ class GlfwWindow(
         if (window != this.window) return
 
         this._size = Vec2i(width, height)
-        if (!fullscreen && width > 0 && height > 0) {
+        if (!fullscreen && !refreshing && width > 0 && height > 0) {
             windowedSize = WindowStartup.clampSize(width, height)
         }
 

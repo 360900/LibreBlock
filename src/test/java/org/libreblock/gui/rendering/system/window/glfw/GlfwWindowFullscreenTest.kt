@@ -65,8 +65,17 @@ class GlfwWindowFullscreenTest {
                 deliverResize()
                 assertNotEquals(window.windowSize, size)
 
+                val fullscreenSize = geometry(::glfwGetWindowSize)
+                var delayed = 0
+                glfwSetWindowSizeCallback(handle) { _, width, height ->
+                    if (Vec2i(width, height) != size) return@glfwSetWindowSizeCallback
+                    delayed++
+                    glfwSetWindowSize(handle, fullscreenSize.x, fullscreenSize.y)
+                }
                 exclusive.set(false)
                 window.refreshFullscreen()
+                glfwSetWindowSizeCallback(handle, null)?.free()
+                assertEquals(1, delayed)
                 deliverResize()
                 window.fullscreen = false
 
