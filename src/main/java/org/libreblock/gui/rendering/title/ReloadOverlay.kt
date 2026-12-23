@@ -41,6 +41,9 @@ class ReloadOverlay(
     private var hidden = false
     private val ticks = FrameTicks()
 
+    /** The reload is done and the fade-out has started. */
+    val finished get() = state.fadeOutStart >= 0
+
     /** If the screen below is not drawn this frame. */
     val hidesScreen get() = !state.frame(TitleSpec.millis()).screen
 

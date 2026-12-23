@@ -85,10 +85,12 @@ object SyncedSchemas {
         "attributes", "crossbow_charge_time", "crossbow_charging_sounds", "damage_immunity", "mob_experience", "prevent_armor_change",
         "prevent_equipment_drop", "trident_sound", "trident_spin_attack_strength",
     )
-    private val ENTITY_EFFECT_TYPES = setOf(
-        "all_of", "ignite", "apply_mob_effect", "summon_entity", "play_sound", "attribute", "change_item_damage", "spawn_particles",
-        "replace_disk", "explode", "damage_entity", "apply_exhaustion", "apply_impulse",
+    private val NUMBER_PROVIDERS = setOf(
+        "abs", "negate", "avg", "max", "min", "mul", "add", "sub", "div", "mod", "pow", "conditional", "constant", "environment_attribute",
+        "number_dispatcher", "storage", "uniform", "weighted_list",
     )
+    private val INT_PROVIDERS = NUMBER_PROVIDERS + setOf("from_float", "floor_div", "floor_mod", "binomial", "score")
+    private val FLOAT_PROVIDERS = NUMBER_PROVIDERS + setOf("ceil", "floor", "round", "truncate", "sin", "cos", "sqrt", "from_int", "length", "enchantment_level")
 
     /** Validates [data] and returns its decoded network form with schema defaults materialized and dropped fields removed. */
     fun decode(registry: ResourceLocation, data: Any?, references: SyncedReferences = SyncedReferences(), registries: Registries? = null): Any? {
@@ -792,21 +794,20 @@ object SyncedSchemas {
         map["requirements"]?.let { lootCondition(it, references) }
     }
 
+    /** The list of entity effect types is not specified: an unknown one is kept as it is, without validation. */
     private fun entityEffect(effect: Map<*, *>, references: SyncedReferences) {
-        val type = effect.string("type").removePrefix("minecraft:")
-        require(type in ENTITY_EFFECT_TYPES) { "Unknown enchantment entity effect ${effect["type"]}" }
-        when (type) {
+        when (effect.string("type").removePrefix("minecraft:")) {
             "all_of" -> for (child in effect["effects"] as? List<*> ?: throw IllegalArgumentException("Missing effects")) entityEffect(child.compound(), references)
             "ignite" -> levelBased(effect["duration"] ?: throw IllegalArgumentException("Missing duration"))
             "apply_mob_effect" -> {
-                references.element(MOB_EFFECT, identifier(effect["to_apply"] ?: throw IllegalArgumentException("Missing mob effect"), "to_apply"))
+                holderSet(MOB_EFFECT, effect["to_apply"], references)
                 levelBased(effect["min_duration"] ?: throw IllegalArgumentException("Missing min_duration"))
                 levelBased(effect["max_duration"] ?: throw IllegalArgumentException("Missing max_duration"))
                 levelBased(effect["min_amplifier"] ?: throw IllegalArgumentException("Missing min_amplifier"))
                 levelBased(effect["max_amplifier"] ?: throw IllegalArgumentException("Missing max_amplifier"))
             }
 
-            "summon_entity" -> references.element(ENTITY_TYPE, identifier(effect["entity"] ?: throw IllegalArgumentException("Missing entity"), "entity"))
+            "summon_entity" -> holderSet(ENTITY_TYPE, effect["entity"], references)
             "play_sound" -> {
                 val sound = effect["sound"] ?: throw IllegalArgumentException("Missing sound")
                 if (sound is List<*>) sound.forEach { soundHolder(it, references) } else soundHolder(sound, references)
@@ -845,9 +846,9 @@ object SyncedSchemas {
             }
 
             "explode" -> {
-                require(effect.string("block_interaction") in setOf("trigger", "destroy", "none")) { "Unknown block interaction" }
+                effect.string("block_interaction")
                 effect["immune_blocks"]?.let { holderSet(BLOCK, it, references) }
-                levelBased(effect["knockback_multiplier"] ?: throw IllegalArgumentException("Missing knockback_multiplier"))
+                effect["knockback_multiplier"]?.let(::levelBased)
                 levelBased(effect["radius"] ?: throw IllegalArgumentException("Missing radius"))
                 for (key in arrayOf("small_particle", "large_particle")) effect[key]?.let { particle ->
                     val map = particle.compound()
@@ -873,36 +874,122 @@ object SyncedSchemas {
         require(list.size == 3 && list.all { it is Number }) { "Invalid $field" }
     }
 
+    /** An id, a tag, a list or one bare inline element; the client has none of the registries the ids name. */
+    private fun holders(value: Any?, inline: (Any?) -> Unit) = when (value) {
+        is String -> requireIdentifier(value.removePrefix("#"))
+        is List<*> -> value.forEach(inline)
+        else -> inline(value)
+    }
+
+    /** The list of types is not known to be complete: an unknown one is kept as it is, without validation. */
     private fun lootCondition(value: Any?, references: SyncedReferences) {
+        if (value is String) return requireIdentifier(value)
         val map = value.compound()
-        val type = map.string("type").removePrefix("minecraft:")
-        when (type) {
-            "all_of", "any_of" -> for (term in map["terms"] as? List<*> ?: throw IllegalArgumentException("Missing terms")) lootCondition(term, references)
-            "inverted" -> lootCondition(map["term"] ?: throw IllegalArgumentException("Missing term"), references)
+        when (map.string("type").removePrefix("minecraft:")) {
+            "all_of", "any_of" -> holders(map["terms"]) { lootCondition(it, references) }
+            "inverted" -> lootCondition(map["term"], references)
             "entity_properties" -> {
                 map.string("entity")
-                entityPredicate(map["predicate"] ?: throw IllegalArgumentException("Missing entity predicate"), references)
+                map["predicate"]?.let { entityPredicate(it, references) }
             }
 
-            "damage_source_properties" -> damagePredicate(map["predicate"] ?: throw IllegalArgumentException("Missing damage predicate"), references)
-            "match_tool" -> itemPredicate(map["predicate"] ?: throw IllegalArgumentException("Missing tool predicate"), references)
+            "entity_scores" -> {
+                map.string("entity")
+                map["scores"].compound().values.forEach { numberTest(it, false, references) }
+            }
+
+            "damage_source_properties" -> map["predicate"]?.let { damagePredicate(it, references) }
+            "match_tool" -> map["predicate"]?.let { itemPredicate(it, references) }
+            "match_block" -> map["blocks"]?.let { holderSet(BLOCK, it, references) }
             "weather_check" -> {
                 map["thundering"]?.let { boolValue(it) }
                 map["raining"]?.let { boolValue(it) }
             }
 
-            "location_check" -> locationPredicate(map["predicate"] ?: throw IllegalArgumentException("Missing location predicate"), references)
-            "random_chance" -> lootNumber(map["chance"] ?: throw IllegalArgumentException("Missing chance"))
-            "enchantment_active_check" -> boolValue(map["active"] ?: throw IllegalArgumentException("Missing active"))
-            else -> throw IllegalArgumentException("Unknown loot condition type ${map["type"]}")
+            "time_check" -> {
+                references.element(WORLD_CLOCK, identifier(map["clock"], "clock"))
+                numberTest(map["value"], false, references)
+            }
+
+            "location_check" -> map["predicate"]?.let { locationPredicate(it, references) }
+            "random_chance" -> numberProvider(map["chance"], true, references)
+            "random_chance_with_enchanted_bonus" -> {
+                require(map.float("unenchanted_chance") in 0.0f..1.0f) { "Chance out of range" }
+                levelBased(map["enchanted_chance"])
+                references.element(ENCHANTMENT, identifier(map["enchantment"], "enchantment"))
+            }
+
+            "table_bonus" -> {
+                references.element(ENCHANTMENT, identifier(map["enchantment"], "enchantment"))
+                require((map["chances"] as? List<*>)?.let { it.isNotEmpty() && it.all { chance -> chance is Number } } == true) { "Invalid chances" }
+            }
+
+            "int_value_check", "float_value_check" -> {
+                val float = map.string("type").endsWith("float_value_check")
+                numberProvider(map["value"], float, references)
+                numberTest(map["test"], float, references)
+            }
+
+            "environment_attribute_check" -> {
+                identifier(map["attribute"], "attribute")
+                map.required("value")
+            }
+
+            "enchantment_active_check" -> map.bool("active")
+            "killed_by_player", "survives_explosion" -> Unit
+            else -> requireIdentifier(map.string("type"))
         }
     }
 
-    private fun lootNumber(value: Any?) {
-        val map = value as? Map<*, *>
-        if (map != null && map.string("type").removePrefix("minecraft:") == "enchantment_level") {
-            levelBased(map["amount"] ?: throw IllegalArgumentException("Missing enchantment level amount"))
-        } else levelBased(value)
+    /** One number provider, or inclusive bounds of them. */
+    private fun numberTest(value: Any?, float: Boolean, references: SyncedReferences) {
+        if (value !is Map<*, *> || "type" in value) return numberProvider(value, float, references)
+        for (key in arrayOf("min", "max")) value[key]?.let { numberProvider(it, float, references) }
+    }
+
+    private fun numberProvider(value: Any?, float: Boolean, references: SyncedReferences) {
+        if (value is Number) return
+        if (value is String) return requireIdentifier(value)
+        val map = value.compound()
+        val type = map.string("type").removePrefix("minecraft:")
+        if (type !in FLOAT_PROVIDERS && type !in INT_PROVIDERS) return requireIdentifier(map.string("type")) // kept as it is, like unknown loot conditions
+        require(type in if (float) FLOAT_PROVIDERS else INT_PROVIDERS) { "Number provider type ${map["type"]} has the wrong number kind" }
+        fun provider(value: Any?) = numberProvider(value, float, references)
+        when (type) {
+            "constant" -> map.number("value")
+            "from_int", "from_float" -> numberProvider(map["input"], type == "from_float", references)
+            "avg", "max", "min", "mul", "add", "length" -> holders(map["inputs"], ::provider)
+            "sub", "div", "mod", "floor_div", "floor_mod" -> { provider(map["left"]); provider(map["right"]) }
+            "pow" -> { provider(map["base"]); provider(map["exponent"]) }
+            "binomial" -> { provider(map["n"]); numberProvider(map["p"], true, references) }
+            "conditional" -> {
+                lootCondition(map["condition"], references)
+                provider(map["on_true"])
+                map["on_false"]?.let(::provider)
+            }
+
+            "number_dispatcher" -> {
+                for (case in map["cases"] as? List<*> ?: throw IllegalArgumentException("Missing cases")) {
+                    lootCondition(case.compound()["condition"], references)
+                    provider(case.compound()["value"])
+                }
+                map["default"]?.let(::provider)
+            }
+
+            "enchantment_level" -> levelBased(map["amount"])
+            "environment_attribute" -> identifier(map["attribute"], "attribute")
+            "score" -> { map.required("target"); map.string("score"); map["fallback"]?.let(::provider) }
+            "storage" -> { identifier(map["storage"], "storage"); map.string("path"); map["fallback"]?.let(::provider) }
+            "uniform" -> { provider(map["min"]); provider(map["max"]) }
+            "weighted_list" -> {
+                val entries = (map["distribution"] as? List<*> ?: throw IllegalArgumentException("Missing distribution")).map { it.compound() }
+                entries.forEach { provider(it["data"]) }
+                val weights = entries.map { it.int("weight") }
+                require(weights.all { it >= 0 } && weights.any { it > 0 }) { "Invalid weights" }
+            }
+
+            else -> provider(map["input"])
+        }
     }
 
     private fun entityPredicate(predicate: Any?, references: SyncedReferences) {
@@ -918,14 +1005,16 @@ object SyncedSchemas {
             }
             "vehicle" -> entityPredicate(value, references)
             "type_specific/player" -> value.compound().let { player ->
-                player["food"]?.compound()?.let { food -> food["level"]?.compound()?.let { level -> checkRangeBounds(level) } }
+                player["food"]?.compound()?.let { food -> food["level"]?.let(::checkRangeBounds) }
             }
 
             "periodic_tick" -> require(value is Number) { "Invalid periodic tick" }
         }
     }
 
-    private fun checkRangeBounds(map: Map<*, *>) {
+    private fun checkRangeBounds(bounds: Any) {
+        if (bounds is Number) return
+        val map = bounds.compound()
         map["min"]?.let { require(it is Number) { "Invalid bound" } }
         map["max"]?.let { require(it is Number) { "Invalid bound" } }
     }
@@ -935,8 +1024,7 @@ object SyncedSchemas {
         for ((key, value) in map) when (key.toString()) {
             "tags" -> for (entry in value as? List<*> ?: throw IllegalArgumentException("Invalid tags")) {
                 val record = entry.compound()
-                val id = record.string("id")
-                if (id.startsWith("#")) references.tag(DAMAGE_TYPE, id.substring(1)) else references.element(DAMAGE_TYPE, id)
+                holderSet(DAMAGE_TYPE, record["id"], references)
                 record["expected"]?.let { boolValue(it) }
             }
 
@@ -948,7 +1036,7 @@ object SyncedSchemas {
     private fun itemPredicate(predicate: Any?, references: SyncedReferences) {
         val map = predicate.compound()
         map["items"]?.let { holderSet(ITEM, it, references) }
-        map["count"]?.compound()?.let(::checkRangeBounds)
+        map["count"]?.let(::checkRangeBounds)
         map["components"]?.let { require(it is Map<*, *>) { "Invalid item predicate components" } }
         map["predicates"]?.let { require(it is Map<*, *>) { "Invalid item predicate predicates" } }
     }

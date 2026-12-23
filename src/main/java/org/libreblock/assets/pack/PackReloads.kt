@@ -28,7 +28,7 @@ interface ReloadHooks {
     /** Waits until no loading overlay of an earlier reload shows, before a reload that is not a recovery rescans the packs */
     fun awaitOverlay() = Unit
 
-    /** A reload starts and the loading overlay comes up, without fade-in for a [recovery]; the result is called once the reload is over */
+    /** A reload starts and the loading overlay comes up, without fade-in for a [recovery]; the result is called once the work is over and returns when the overlay finishes */
     fun started(recovery: Boolean): () -> Unit = {}
 
     /** Opens [packs] and rebuilds every asset cache; throws on failure */
@@ -55,59 +55,8 @@ interface ReloadHooks {
     fun crash(error: Throwable): Unit = throw error
 }
 
-/**
- * Actual progress of the running reload.
- * The pack lookups are rebuilt first, which prepares every reload listener at once; then each listener applies in its own main-thread step.
- */
+/** Actual progress of the running reload: its tasks, the listeners that prepared and their steps on the main thread */
 class ReloadProgress {
-    @Volatile
-    private var listeners = 0
-
-    @Volatile
-    private var prepared = 0
-
-    @Volatile
-    private var startedSteps = 0
-
-    @Volatile
-    private var finishedSteps = 0
-
-    val actual: Double
-        get() {
-            val listeners = listeners
-            val startedSteps = startedSteps
-            if (listeners == 0 && startedSteps == 0) return 0.0
-            return PackReloads.actualProgress(0, finishedSteps, prepared, 0, startedSteps, listeners)
-        }
-
-    fun reset() {
-        listeners = 0
-        prepared = 0
-        startedSteps = 0
-        finishedSteps = 0
-    }
-
-    /** Runs [preparation] (the pack lookup rebuilds), then every one of [listeners] as one main-thread step */
-    fun run(preparation: List<() -> Unit>, listeners: List<() -> Unit>) {
-        reset()
-        this.listeners = listeners.size
-        for (step in preparation) step()
-        prepared = listeners.size
-        for (listener in listeners) {
-            startedSteps++
-            listener()
-            finishedSteps++
-        }
-    }
-}
-
-/** Pack reloads with recovery: a failed reload drops the user's packs and retries */
-class PackReloads(private val repository: PackRepository, private val hooks: ReloadHooks) {
-    private val progressLock = Any()
-
-    @Volatile
-    var progress = 0.0
-        private set
     private var startedTasks = 0
     private var finishedTasks = 0
     private var startedSteps = 0
@@ -115,58 +64,60 @@ class PackReloads(private val repository: PackRepository, private val hooks: Rel
     private var prepared = 0
     private var listeners = 0
 
-    private fun reportLocked() {
-        val denominator = 2 * startedTasks + 2 * startedSteps + listeners
-        progress = if (denominator == 0) 0.0 else actualProgress(finishedTasks, finishedSteps, prepared, startedTasks, startedSteps, listeners)
+    val actual: Double
+        @Synchronized get() {
+            if (startedTasks + startedSteps + listeners == 0) return 0.0
+            return PackReloads.actualProgress(finishedTasks, finishedSteps, prepared, startedTasks, startedSteps, listeners)
+        }
+
+    @Synchronized
+    fun start(listeners: Int) {
+        this.listeners = listeners
+        startedTasks = 0
+        finishedTasks = 0
+        startedSteps = 0
+        finishedSteps = 0
+        prepared = 0
     }
 
-    private fun startTask() {
-        val listeners = hooks.listeners()
-        synchronized(progressLock) {
-            startedTasks = 1
-            finishedTasks = 0
-            startedSteps = 0
-            finishedSteps = 0
-            prepared = 0
-            this.listeners = listeners
-            reportLocked()
-        }
+    fun task(action: () -> Unit) {
+        synchronized(this) { startedTasks++ }
+        action()
+        synchronized(this) { finishedTasks++ }
     }
 
-    fun listenerFinished() {
-        synchronized(progressLock) {
-            if (prepared < listeners) prepared++
-            reportLocked()
-        }
+    @Synchronized
+    fun prepared() {
+        if (prepared < listeners) prepared++
+    }
+
+    fun step(action: () -> Unit) {
+        synchronized(this) { startedSteps++ }
+        action()
+        synchronized(this) { finishedSteps++ }
+    }
+}
+
+/** Pack reloads with recovery: a failed reload drops the user's packs and retries */
+class PackReloads(private val repository: PackRepository, private val hooks: ReloadHooks) {
+    val steps = ReloadProgress()
+    val progress get() = steps.actual
+
+    private fun refresh() {
+        steps.start(hooks.listeners())
+        steps.task(repository::refresh)
     }
 
     @Synchronized
     fun reload(startup: Boolean = false, manual: Boolean = false) {
         if (!hooks.active()) return
         hooks.awaitOverlay()
-        startTask()
-        if (!startup) repository.refresh()
-        synchronized(progressLock) {
-            finishedTasks = 1
-            reportLocked()
-        }
+        if (startup) steps.start(hooks.listeners()) else refresh()
         run(null, manual)
     }
 
     private fun run(recovery: Throwable?, manual: Boolean = false, message: String? = null) {
         val recovered = recovery != null || message != null
-        val listeners = hooks.listeners()
-        synchronized(progressLock) {
-            if (startedTasks == 0) {
-                startedTasks = 1
-                finishedTasks = 1
-            }
-            startedSteps = 1
-            finishedSteps = 0
-            prepared = 0
-            this.listeners = listeners
-            reportLocked()
-        }
         hooks.reloading(manual, repository.selected, recovery)
         val finished = hooks.started(recovered)
         // The overlay can take a while to cover the screen.
@@ -176,10 +127,6 @@ class PackReloads(private val repository: PackRepository, private val hooks: Rel
         } catch (error: Throwable) {
             error
         } finally {
-            synchronized(progressLock) {
-                finishedSteps = 1
-                reportLocked()
-            }
             finished()
         }
         if (failure is InterruptedException) {
@@ -235,7 +182,7 @@ class PackReloads(private val repository: PackRepository, private val hooks: Rel
         repository.select(emptyList())
         hooks.clearOptions()
         // Recovery is a non-startup reload: the server source may have dropped a failed activation (data/resource-packs 35, 40, 68).
-        repository.refresh()
+        refresh()
         run(failure, message = message)
     }
 

@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test
 import java.util.Collections
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 class ReloadPipelineTest {
     @Test
@@ -66,6 +67,18 @@ class ReloadPipelineTest {
         pipeline.prepare(failingApply)
         assertThrows(IllegalStateException::class.java) { pipeline.apply(failingApply) }
         assertEquals(0, applied)
+    }
+
+    @Test
+    fun `every prepared and applied step is reported`() {
+        val pipeline = ReloadPipeline()
+        val prepared = AtomicInteger()
+        val events = mutableListOf<String>()
+        val steps = List(3) { index -> pipeline.step({ index }) { events += "apply $it" } }
+        pipeline.prepare(steps) { prepared.incrementAndGet() }
+        assertEquals(3, prepared.get())
+        pipeline.apply(steps) { events += "start"; it(); events += "end" }
+        assertEquals(List(3) { listOf("start", "apply $it", "end") }.flatten(), events)
     }
 
     private class Resource(private val name: String, private val closed: MutableList<String>) : AutoCloseable {

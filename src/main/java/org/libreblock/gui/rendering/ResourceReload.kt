@@ -45,16 +45,21 @@ class ResourceReload internal constructor(
     private val steps: List<ReloadPipeline.Step>,
     private val release: () -> Unit,
 ) : AutoCloseable {
-    fun prepare() = pipeline.prepare(steps)
+    fun prepare(prepared: () -> Unit = {}) = pipeline.prepare(steps, prepared)
 
-    fun apply() {
-        pipeline.apply(steps)
+    fun apply(run: (() -> Unit) -> Unit = { it() }) {
+        pipeline.apply(steps, run)
         context.renderer[ChunkRenderer]?.sections?.requestReset()
     }
 
     override fun close() {
         pipeline.discard(steps)
         release()
+    }
+
+    companion object {
+        /** The number of steps of every reload */
+        const val LISTENERS = 22
     }
 }
 

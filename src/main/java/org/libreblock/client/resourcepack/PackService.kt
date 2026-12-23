@@ -23,7 +23,6 @@ import org.libreblock.assets.pack.PackSourceProvider
 import org.libreblock.assets.pack.PackSources
 import org.libreblock.assets.pack.PackStackAssetsManager
 import org.libreblock.assets.pack.ReloadHooks
-import org.libreblock.assets.pack.ReloadProgress
 import org.libreblock.assets.pack.SymlinkAllowList
 import org.libreblock.assets.pack.server.DownloadProgress
 import org.libreblock.assets.pack.server.PackPrompt
@@ -129,27 +128,23 @@ object PackService {
 
     private val downloader = ServerPackDownloader(downloads, { headers() }, { progress() })
 
-    val reloadProgress = ReloadProgress()
+    /** See [ReloadHooks.listeners] */
+    var listeners = 0
+
     private val pendingReload = AtomicReference<Any>()
 
     val reloads: PackReloads = PackReloads(repository, object : ReloadHooks {
         // A reload a pack task was queued for by a client that is gone does nothing (data/resource-packs 40-42).
         override fun active() = Thread.currentThread() !== thread || owner === ui
         override fun awaitOverlay() = this@PackService.awaitOverlay()
-        override fun started(recovery: Boolean): () -> Unit {
-            reloadProgress.reset()
-            return overlay(recovery).also { if (!recovery) pendingReload.set(null) }
-        }
+        override fun started(recovery: Boolean) = overlay(recovery).also { if (!recovery) pendingReload.set(null) }
 
-        override fun listeners() = managers.count { it.loaded } + reloadListeners.size
+        override fun listeners() = this@PackService.listeners
 
         override fun apply(packs: List<Pack>) = fence {
             val managers = managers.toList().filter { it.loaded }
-            val listeners = reloadListeners.toList()
-            reloadProgress.run(
-                managers.map { manager -> { manager.reload(packs); reloads.listenerFinished() } },
-                listeners.map { listener -> { listener(); reloads.listenerFinished() } },
-            )
+            for (manager in managers) reloads.steps.task { manager.reload(packs) }
+            for (listener in reloadListeners.toList()) listener()
         }
 
         override fun reloading(manual: Boolean, packs: List<Pack>, recovery: Throwable?) = ClientCrashes.reloadStarted(if (manual) "manual" else "unknown", packs.map(Pack::id), recovery)

@@ -52,8 +52,9 @@ class ReloadPipeline(private val executor: ExecutorService = EXECUTOR) {
         }
     }
 
-    fun prepare(steps: List<Step>) {
-        val futures = steps.map { step -> executor.submit { step.prepare() } }
+    /** Prepares every step in parallel, each one runs [prepared] when it is done. */
+    fun prepare(steps: List<Step>, prepared: () -> Unit = {}) {
+        val futures = steps.map { step -> executor.submit { step.prepare(); prepared() } }
         var failure: Throwable? = null
         for (future in futures) {
             try {
@@ -72,10 +73,11 @@ class ReloadPipeline(private val executor: ExecutorService = EXECUTOR) {
         }
     }
 
-    fun apply(steps: List<Step>) {
+    /** Applies the steps in order, each one through [run]. */
+    fun apply(steps: List<Step>, run: (() -> Unit) -> Unit = { it() }) {
         for ((index, step) in steps.withIndex()) {
             try {
-                step.apply()
+                run(step::apply)
             } catch (error: Throwable) {
                 for (remaining in index until steps.size) steps[remaining].discard()
                 throw error

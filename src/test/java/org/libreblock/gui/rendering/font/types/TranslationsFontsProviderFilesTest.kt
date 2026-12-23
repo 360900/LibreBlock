@@ -24,8 +24,13 @@ import org.libreblock.gui.rendering.font.manager.FontBuild
 import org.libreblock.gui.rendering.font.types.bitmap.BitmapFontType
 import org.libreblock.gui.rendering.font.types.factory.FontTypeFactory
 import org.libreblock.gui.rendering.font.types.truetype.TrueTypeFontType
+import org.libreblock.gui.rendering.font.types.unicode.unihex.UnihexFontType
+import java.io.ByteArrayOutputStream
 import java.io.FileNotFoundException
+import java.io.IOException
 import java.io.InputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 class TranslationsFontsProviderFilesTest {
     private fun bitmap(file: String) = mapOf("file" to file, "ascent" to 7, "chars" to listOf("A"))
@@ -59,6 +64,25 @@ class TranslationsFontsProviderFilesTest {
     @Test
     fun `ttf always prepends font`() {
         assertFile(TrueTypeFontType, mapOf("file" to "x:font/a.ttf"), "x:font/font/a.ttf")
+    }
+
+    private fun unihex(file: ByteArray): UnihexFontType {
+        val assets = object : AssetsManager by MemoryPack(emptyMap()) {
+            override fun get(path: ResourceLocation) = file.inputStream()
+        }
+        return FontBuild(assets, TestGlyphAtlas.array()).use { UnihexFontType.build(it, mapOf("hex_file" to "x:a.zip")) }
+    }
+
+    private fun zip(vararg entries: Pair<String, String>) = ByteArrayOutputStream().also { out ->
+        ZipOutputStream(out).use { zip -> for ((name, data) in entries) { zip.putNextEntry(ZipEntry(name)); zip.write(data.toByteArray()) } }
+    }.toByteArray()
+
+    @Test
+    fun `a unihex file that is no archive fails the provider`() {
+        val line = "0041:0000000018242442427E424242420000"
+        assertEquals(setOf('A'.code), unihex(zip("a.hex" to line, "b.txt" to "x")).codePoints)
+        assertEquals(emptySet<Int>(), unihex(zip()).codePoints)
+        for (file in arrayOf(line, "", "PK")) assertThrows(IOException::class.java) { unihex(file.toByteArray()) }
     }
 
     @Test

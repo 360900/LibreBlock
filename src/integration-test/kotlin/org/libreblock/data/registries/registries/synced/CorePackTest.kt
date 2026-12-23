@@ -13,6 +13,7 @@
 
 package org.libreblock.data.registries.registries.synced
 
+import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.builtin.BlockStateTable
 import org.libreblock.data.builtin.BuiltinRegistries
@@ -46,11 +47,17 @@ import org.libreblock.data.world.environment.AttributeModifier
 import org.libreblock.data.world.environment.EnvColor
 import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.data.world.environment.SkyBox
+import org.libreblock.protocol.address.ServerAddress
+import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.network.client.test.TestNetwork
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.network.session.play.util.SessionUtil
 import org.libreblock.protocol.packets.c2s.configuration.KnownPacksC2SP
 import org.libreblock.protocol.packets.s2c.configuration.KnownPacksS2CP
 import org.libreblock.protocol.packets.s2c.configuration.KnownPacksS2CP.KnownPack
+import org.libreblock.protocol.packets.s2c.configuration.ReadyS2CP
+import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.tags.TagManager
@@ -141,6 +148,38 @@ class CorePackTest {
         assertEquals(reply(pack("redstone_experiments")), listOf(pack("redstone_experiments")))
         assertEquals(reply(pack("bundle")), emptyList<KnownPack>())
         assertEquals(reply(pack("core", "26.3"), pack("minecart_improvements"), core), listOf(pack("minecart_improvements"), core))
+    }
+
+    fun `finish configuration keeps enchantment effects, conditions and numbers of unknown types`() {
+        fun finish(vararg effects: Map<String, Any>): PlaySession {
+            val session = createSession()
+            session::version.forceSet(CreativeTestUtil.VERSION)
+            session::registries.forceSet(registries())
+            session::connection.forceSet(NetworkConnection(ServerAddress("h"), false))
+            session::util.forceSet(SessionUtil(session))
+            session::error.forceSet(DataObserver(null))
+            val requirements = mapOf("type" to "minecraft:all_of", "terms" to listOf(
+                mapOf("type" to "minecraft:killed_by_player"), mapOf("type" to "lb:own"),
+                mapOf("type" to "minecraft:random_chance", "chance" to mapOf("type" to "lb:own")),
+            ))
+            val component = mapOf("minecraft:tick" to effects.map { mapOf("effect" to it, "requirements" to requirements) })
+            val required = SyncedRegistries.REQUIRED_TAGS.entries.associate { (registry, names) -> registry.path to names.map { it.path } }
+            session.configuration = server(tags = (tags.keys + required.keys).associateWith { tags[it].orEmpty() + required[it].orEmpty() }).apply { addEntries(rl("enchantment"), listOf(rl("custom") to resolved.data("enchantment", "sharpness").map() + ("effects" to component))) }
+            ReadyS2CP(PlayInByteBuffer(ByteArray(0), session)).handle(session)
+            assertEquals(session.registries.data("enchantment", "custom").map()["effects"], component)
+            return session
+        }
+        val function = mapOf("type" to "minecraft:run_function", "function" to "lb:tick")
+        val levels = listOf("min_duration", "max_duration", "min_amplifier", "max_amplifier").associateWith { 1.0f }
+        val session = finish(
+            function, mapOf("type" to "lb:own"), mapOf("type" to "minecraft:all_of", "effects" to listOf(function)),
+            mapOf("type" to "minecraft:summon_entity", "entity" to listOf("minecraft:pig", "minecraft:cow")),
+            mapOf("type" to "minecraft:apply_mob_effect", "to_apply" to listOf("minecraft:slowness")) + levels,
+        )
+        assertNull(session.error)
+        assertEquals((session.connection as NetworkConnection).state, ProtocolStates.PLAY)
+        assertThrows { finish(mapOf("type" to "minecraft:ignite")) }
+        assertThrows { finish(mapOf("type" to "minecraft:summon_entity", "entity" to "minecraft:missing")) }
     }
 
     fun `a feature pack alone holds no entry`() {

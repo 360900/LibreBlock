@@ -32,6 +32,7 @@ import org.libreblock.gui.rendering.font.types.factory.FontCodecException.Compan
 import org.libreblock.gui.rendering.font.types.factory.FontCodecException.Companion.location
 import org.libreblock.gui.rendering.font.types.factory.FontTypeFactory
 import java.io.IOException
+import java.io.InputStream
 import java.util.zip.ZipInputStream
 
 class UnihexFontType(
@@ -66,6 +67,9 @@ class UnihexFontType(
         const val OFFSET = 0.5f
         private val LENGTHS = intArrayOf(32, 64, 96, 128)
 
+        /** The first bytes of an archive with entries and of an empty one. */
+        private val ZIP_HEADERS = arrayOf("PK\u0003\u0004".toByteArray(), "PK\u0005\u0006".toByteArray())
+
         fun parseOverrides(data: JsonObject): List<SizeOverride> {
             val overrides = data["size_overrides"] ?: return emptyList()
             if (overrides !is List<*>) throw FontCodecException("Invalid size_overrides: $overrides")
@@ -90,7 +94,7 @@ class UnihexFontType(
         override fun build(build: FontBuild, data: JsonObject): UnihexFontType {
             val overrides = parseOverrides(data)
             val glyphs = Int2ObjectOpenHashMap<HexGlyph>()
-            ZipInputStream(build.assets[data.location("hex_file")]).use {
+            ZipInputStream(archive(build.assets[data.location("hex_file")])).use {
                 while (true) {
                     val entry = it.nextEntry ?: break
                     if (!entry.name.endsWith(".hex")) continue
@@ -98,6 +102,19 @@ class UnihexFontType(
                 }
             }
             return load(glyphs, overrides, GlyphAtlas(build), build.missingGlyph)
+        }
+
+        /** [ZipInputStream] reads a file that is no ZIP archive as an empty one. */
+        private fun archive(stream: InputStream): InputStream {
+            val archive = stream.buffered()
+            archive.mark(Int.SIZE_BYTES)
+            val header = archive.readNBytes(Int.SIZE_BYTES)
+            archive.reset()
+            if (ZIP_HEADERS.none { it.contentEquals(header) }) {
+                archive.close()
+                throw IOException("Not a ZIP archive")
+            }
+            return archive
         }
 
         private fun Byte.hex(): Int = when (val char = toInt()) {

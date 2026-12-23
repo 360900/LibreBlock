@@ -28,6 +28,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.menu.session.ResourcePackScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.mods.PackTexts
 import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
+import org.libreblock.gui.rendering.ResourceReload
 import org.libreblock.gui.rendering.prepareReload
 import org.libreblock.gui.rendering.title.ReloadOverlay
 import org.libreblock.modding.event.events.KickEvent
@@ -47,6 +48,7 @@ class ClientPacks(private val client: Client) : ServerPackUi {
     fun install() {
         PackService.ui = this
         PackService.reloadListeners += reloadListener
+        PackService.listeners = ResourceReload.LISTENERS
         PackService.abort = {
             if (active) {
                 client.rendering.runOnRenderThread { client.context.renderer[GUIRenderer]?.hideReload() }
@@ -65,6 +67,7 @@ class ClientPacks(private val client: Client) : ServerPackUi {
         PackService.reloadListeners -= reloadListener
         if (PackService.ui === this) {
             PackService.ui = PackService.NOOP_UI
+            PackService.listeners = 0
             PackService.abort = {}
             PackService.awaitOverlay = {}
             PackService.overlay = { {} }
@@ -101,10 +104,10 @@ class ClientPacks(private val client: Client) : ServerPackUi {
         if (!active) return
         val reload = client.context.prepareReload()
         try {
-            reload.prepare()
+            reload.prepare(PackService.reloads.steps::prepared)
             if (!client.rendering.runOnRenderThread {
                 if (!active) return@runOnRenderThread
-                reload.apply()
+                reload.apply(PackService.reloads.steps::step)
             }) return
         } finally {
             reload.close()
@@ -117,14 +120,17 @@ class ClientPacks(private val client: Client) : ServerPackUi {
         while (gui.overlay != null && active) Thread.sleep(OVERLAY_POLL)
     }
 
-    /** The loading overlay of a pack reload: only a recovery comes up without fade-in, and the reload goes on once the overlay covers the screen. */
+    /** The loading overlay of a pack reload: only a recovery comes up without fade-in, the reload goes on once the overlay covers the screen, and its result is handled once the overlay finishes. */
     private fun overlay(recovery: Boolean): () -> Unit {
         val gui = client.context.renderer[GUIRenderer] ?: return {}
         val done = AtomicBoolean()
         var overlay: ReloadOverlay? = null
         if (!client.rendering.runOnRenderThread { if (active) { gui.showReload(!recovery, done::get, progress = { PackService.reloads.progress.toFloat() }); overlay = gui.overlay } }) return {}
         while (gui.overlay === overlay && overlay?.hidesScreen == false && active) Thread.sleep(OVERLAY_POLL)
-        return { done.set(true) }
+        return {
+            done.set(true)
+            while (gui.overlay === overlay && overlay?.finished == false && active) Thread.sleep(OVERLAY_POLL)
+        }
     }
 
     private fun close() {

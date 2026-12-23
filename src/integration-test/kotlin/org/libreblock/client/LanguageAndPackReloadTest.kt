@@ -292,6 +292,23 @@ class LanguageAndPackReloadTest {
         }
     }
 
+    fun `a pack reload reports every listener`() = run { _, _ ->
+        val progress = mutableListOf<Double>()
+        val sample: () -> Unit = { progress += PackService.reloads.progress }
+        PackService.reloadListeners.add(0, sample)
+        PackService.reloadListeners += sample
+        PackService.reloads.reload()
+        assertEquals(progress.size, 2)
+        assertTrue(progress.first() < 0.5, "Progress before the listeners: ${progress.first()}")
+        assertEquals(progress.last(), 1.0)
+    }
+
+    fun `the result of a pack reload waits for the overlay`() = run { _, gui ->
+        PackService.reloads.reload()
+        val state = gui.overlay!!.state
+        assertTrue(state.fadeOutStart - state.fadeInStart >= 1000L, "Handled after ${state.fadeOutStart - state.fadeInStart} ms")
+    }
+
     private fun click(context: RenderContext, gui: GUIRenderer, screen: SpecScreen, element: Element) {
         val local = screen.position(element)!! + element.size / 2.0f
         val size = Vec2f(context.window.size)

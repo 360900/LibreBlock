@@ -940,16 +940,48 @@ class SyncedRegistriesTest {
         ))
         invalid(mapOf("minecraft:unknown" to emptyList<Any>()))
         invalid(mapOf("minecraft:damage" to listOf(mapOf("requirements" to mapOf("type" to "minecraft:weather_check", "raining" to true)))))
-        invalid(mapOf("minecraft:damage" to listOf(mapOf("effect" to simpleValue, "requirements" to mapOf("type" to "minecraft:nope")))))
+        valid(mapOf("minecraft:damage" to listOf(mapOf("effect" to simpleValue, "requirements" to mapOf("type" to "minecraft:nope")))))
+        invalid(mapOf("minecraft:damage" to listOf(mapOf("effect" to simpleValue, "requirements" to mapOf("type" to "Not An Id")))))
         invalid(mapOf("minecraft:damage" to listOf(mapOf("effect" to mapOf("type" to "minecraft:unknown")))))
         invalid(mapOf("minecraft:damage" to listOf(mapOf("effect" to mapOf("type" to "minecraft:add", "value" to mapOf("type" to "minecraft:linear", "base" to 1.0f))))))
         invalid(mapOf("minecraft:post_attack" to listOf(mapOf("effect" to mapOf("type" to "minecraft:ignite")))))
         invalid(mapOf("minecraft:post_attack" to listOf(mapOf("effect" to mapOf("type" to "minecraft:play_sound", "sound" to "minecraft:ui.button.click", "volume" to mapOf("type" to "minecraft:uniform", "min_inclusive" to 1.0f), "pitch" to 1.0f)))))
         invalid(mapOf("minecraft:post_attack" to listOf(mapOf("effect" to mapOf("type" to "minecraft:attribute", "id" to "minecraft:a", "attribute" to "minecraft:movement_speed", "amount" to 1.0f, "operation" to "bad")))))
-        invalid(mapOf("minecraft:post_attack" to listOf(mapOf("effect" to mapOf("type" to "minecraft:explode", "block_interaction" to "bad", "knockback_multiplier" to 1.0f, "radius" to 1.0f)))))
+        valid(mapOf("minecraft:post_attack" to listOf(mapOf("effect" to mapOf("type" to "minecraft:explode", "block_interaction" to "other", "radius" to 1.0f)))))
+        invalid(mapOf("minecraft:post_attack" to listOf(mapOf("effect" to mapOf("type" to "minecraft:explode", "knockback_multiplier" to 1.0f, "radius" to 1.0f)))))
         invalid(mapOf("minecraft:post_attack" to listOf(mapOf("effect" to mapOf("type" to "minecraft:spawn_particles", "particle" to mapOf("type" to "minecraft:soul"), "horizontal_position" to emptyMap<String, Any>(), "vertical_position" to emptyMap<String, Any>(), "horizontal_velocity" to emptyMap<String, Any>(), "vertical_velocity" to emptyMap<String, Any>(), "speed" to 1.0f)))))
         invalid(mapOf("minecraft:location_changed" to listOf(mapOf("effect" to mapOf("type" to "minecraft:replace_disk", "block_state" to mapOf("id" to "minecraft:stone"), "radius" to 1.0f, "height" to 1.0f, "predicate" to mapOf("type" to "minecraft:true"))))))
         invalid(mapOf("minecraft:damage" to listOf(mapOf("effect" to simpleValue, "requirements" to mapOf("type" to "minecraft:damage_source_properties", "predicate" to mapOf("tags" to listOf(mapOf("expected" to true))))))))
+    }
+
+    fun `loot conditions and number providers of enchantments follow their registries`() {
+        val references = SyncedReferences()
+        fun decode(requirements: Any) = SyncedSchemas.decode(enchantment, sharpness + ("effects" to mapOf("minecraft:damage" to listOf(mapOf("effect" to mapOf("type" to "minecraft:add", "value" to 1.0f), "requirements" to requirements)))), references)
+        fun chance(chance: Any) = mapOf("type" to "minecraft:random_chance", "chance" to chance)
+        val killed = mapOf("type" to "minecraft:killed_by_player")
+        for (valid in listOf(
+            mapOf("type" to "any_of", "terms" to killed), "lb:predicate", mapOf("type" to "survives_explosion"), mapOf("type" to "inverted", "term" to "lb:predicate"),
+            mapOf("type" to "entity_properties", "entity" to "this"), mapOf("type" to "match_tool"), mapOf("type" to "location_check"), mapOf("type" to "damage_source_properties"),
+            mapOf("type" to "match_tool", "predicate" to mapOf("count" to 3)),
+            mapOf("type" to "damage_source_properties", "predicate" to mapOf("tags" to listOf(mapOf("id" to listOf("minecraft:arrow"), "expected" to true)))),
+            mapOf("type" to "entity_scores", "entity" to "this", "scores" to mapOf("a" to mapOf("min" to 1), "b" to 2)),
+            mapOf("type" to "match_block", "blocks" to "minecraft:stone"),
+            mapOf("type" to "time_check", "clock" to "minecraft:overworld", "period" to 24000L, "value" to mapOf("min" to 0, "max" to mapOf("type" to "from_float", "input" to 2.5f))),
+            mapOf("type" to "random_chance_with_enchanted_bonus", "unenchanted_chance" to 0.5f, "enchanted_chance" to 1.0f, "enchantment" to "minecraft:sharpness"),
+            mapOf("type" to "table_bonus", "enchantment" to "minecraft:sharpness", "chances" to listOf(0.1f)),
+            mapOf("type" to "int_value_check", "value" to mapOf("type" to "score", "target" to "this", "score" to "a"), "test" to 1),
+            mapOf("type" to "float_value_check", "value" to mapOf("type" to "sqrt", "input" to 2.0f), "test" to mapOf("max" to 2.0f)),
+            mapOf("type" to "environment_attribute_check", "attribute" to "minecraft:a", "value" to 1),
+            chance(mapOf("type" to "uniform", "min" to 0.0f, "max" to mapOf("type" to "conditional", "condition" to killed, "on_true" to 1.0f))),
+            chance(mapOf("type" to "weighted_list", "distribution" to listOf(mapOf("data" to 1.0f, "weight" to 0), mapOf("data" to 2.0f, "weight" to 1)))),
+            mapOf("type" to "nope", "anything" to 1), mapOf("type" to "inverted", "term" to mapOf("type" to "nope")), chance(mapOf("type" to "nope")),
+        )) decode(valid)
+        for (invalid in listOf(
+            mapOf("type" to "any_of"), mapOf("type" to "inverted"), mapOf("type" to "table_bonus", "enchantment" to "minecraft:sharpness", "chances" to emptyList<Float>()),
+            chance(mapOf("type" to "score", "target" to "this", "score" to "a")), chance(mapOf("type" to "uniform", "min" to 0.0f)), chance(mapOf("type" to "Not An Id")),
+            chance(mapOf("type" to "weighted_list", "distribution" to listOf(mapOf("data" to 1.0f, "weight" to 0)))),
+            mapOf("type" to "int_value_check", "value" to mapOf("type" to "sqrt", "input" to 1), "test" to 1),
+        )) assertThrows { decode(invalid) }
     }
 
     fun `block predicate tag names are not resolved on decode`() {

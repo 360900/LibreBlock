@@ -264,9 +264,9 @@ class PackReloadsTest {
             override fun listeners() = 2
             override fun apply(packs: List<Pack>) {
                 seen += reloads.progress
-                reloads.listenerFinished()
+                reloads.steps.prepared()
                 seen += reloads.progress
-                reloads.listenerFinished()
+                reloads.steps.prepared()
             }
         })
         reloads.reload()
@@ -306,15 +306,19 @@ class PackReloadsTest {
     fun `reload progress counts prepared listeners and main-thread steps`() {
         val progress = ReloadProgress()
         val seen = mutableListOf<Double>()
-        progress.run(List(2) { { seen += progress.actual } }, List(4) { { seen += progress.actual } })
+        progress.start(4)
+        repeat(2) { seen += progress.actual }
+        repeat(4) { progress.prepared() }
+        repeat(4) { progress.step { seen += progress.actual } }
         // Preparing: nothing prepared of 4 listeners. Then step i of 4 runs: (2 i + 4) / (2 (i + 1) + 4).
         val expected = listOf(0.0, 0.0, 4.0 / 6.0, 6.0 / 8.0, 8.0 / 10.0, 10.0 / 12.0)
         assertEquals(expected.size, seen.size)
         for ((index, value) in expected.withIndex()) assertEquals(value, seen[index], 1.0E-9)
         assertEquals(1.0, progress.actual, 1.0E-9)
-        progress.reset()
+        progress.start(0)
         assertEquals(0.0, progress.actual)
-        progress.run(List(1) { {} }, emptyList())
-        assertEquals(0.0, progress.actual)
+        progress.start(2)
+        progress.task { assertEquals(0.0, progress.actual) }
+        assertEquals(0.5, progress.actual)
     }
 }
