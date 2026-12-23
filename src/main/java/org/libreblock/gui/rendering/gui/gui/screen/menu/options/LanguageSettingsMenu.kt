@@ -41,6 +41,7 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer.Companion.scissor
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.FocusNavigationEvent
 import org.libreblock.gui.rendering.gui.widgets.ScrollArea
 import org.libreblock.gui.rendering.gui.widgets.SelectionList
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
@@ -163,6 +164,7 @@ class LanguageSettingsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
         private var focused = false
         private var hovered: Int? = null
         override val canFocus get() = entries.isNotEmpty()
+        override val dropsFocusOnArrowExit get() = true
         override val narratable get() = true
         override val bar = ListScrollBar(guiRenderer, ::area) { scroll = it }
         private fun area() = ScrollArea(0, 0, size.x.toInt(), height, ScreenRelayout.LANGUAGE_ROW * entries.size + ScreenRelayout.PADDING, barX = rowLeft + ROW_WIDTH + 8).also { it.amount = scroll }
@@ -193,8 +195,12 @@ class LanguageSettingsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
 
         override fun onFocusChange(focused: Boolean) {
             this.focused = focused
-            if (focused && selected == null && entries.isNotEmpty()) select(0, true)
             cacheUpToDate = false
+        }
+
+        /** Entering with no selection picks the first row, or the last when moving up or back; a kept selection scrolls into view. */
+        override fun onFocusNavigation(event: FocusNavigationEvent) {
+            if (entries.isNotEmpty()) select(selected ?: SelectionList.entered(event, entries.size), true)
         }
 
         private fun indexAt(position: Vec2f): Int? {
@@ -237,16 +243,25 @@ class LanguageSettingsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
             return true
         }
 
+        /** Up and Down select the neighbouring row; past either end and on Left or Right the selection drops and the screen moves focus on. */
         override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
             if (type == KeyChangeTypes.RELEASE || entries.isEmpty()) return false
-            val index = selected
-            when (key) {
-                KeyCodes.KEY_ENTER, KeyCodes.KEY_KP_ENTER, KeyCodes.KEY_SPACE -> choose()
-                KeyCodes.KEY_UP -> if (index != null && index > 0) select(index - 1, true) else return false
-                KeyCodes.KEY_DOWN -> if (index != null && index < entries.lastIndex) select(index + 1, true) else return false
+            val next = when (key) {
+                KeyCodes.KEY_ENTER, KeyCodes.KEY_KP_ENTER, KeyCodes.KEY_SPACE -> {
+                    choose()
+                    return true
+                }
+                KeyCodes.KEY_UP -> (selected ?: entries.size) - 1
+                KeyCodes.KEY_DOWN -> (selected ?: -1) + 1
+                KeyCodes.KEY_LEFT, KeyCodes.KEY_RIGHT -> -1
                 else -> return false
             }
-            return true
+            if (next in entries.indices) {
+                select(next, true)
+                return true
+            }
+            chosen = null
+            return false
         }
 
         override fun forceSilentApply() {

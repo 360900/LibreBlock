@@ -368,6 +368,8 @@ class EditScreenSpecTest {
     fun `word boundaries, scrolling and book narration helpers`() {
         assertEquals(0, EditScreenSpec.wordBoundaryLeft("hello world", 5))
         assertEquals(6, EditScreenSpec.wordBoundaryLeft("hello world", 11))
+        assertEquals(0, EditScreenSpec.wordBoundaryLeft("foo b", 5))
+        assertEquals(0, EditScreenSpec.wordBoundaryLeft("", 0))
         assertEquals(6, EditScreenSpec.wordBoundaryRight("hello world", 0))
         assertEquals(11, EditScreenSpec.wordBoundaryRight("hello world", 6))
         assertEquals("Edit Book. Page 1 of 2", EditScreenSpec.bookNarration("Edit Book", "Page 1 of 2"))

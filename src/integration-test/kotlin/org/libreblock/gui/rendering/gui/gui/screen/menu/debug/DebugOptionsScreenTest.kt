@@ -18,6 +18,7 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.container.creative.withGui
 import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
 import org.libreblock.gui.rendering.gui.elements.layout.ScrollListElement
 import org.libreblock.gui.rendering.gui.elements.layout.WidgetRow
@@ -35,6 +36,8 @@ import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotEquals
+import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
@@ -124,6 +127,28 @@ class DebugOptionsScreenTest {
         assertEquals(context.debug[entry], DebugEntryStatus.IN_OVERLAY)
         assertEquals(list.focusedWidget, buttons[1])
         assertEquals(buttons.map { it.canFocus }, listOf(true, false, true))
+    }
+
+    fun `arrows leave the entry list past its first and last row`() = createSession().withGui {
+        context::debug.forceSet(DebugEntryOptions())
+        val screen = DebugOptionsScreen(this)
+        gui.push(screen)
+        val list = list(screen)
+        fun focused() = screen.narratables().single { it.focused }.element
+        screen.focus(slider(screen))
+        screen.onKey(KeyCodes.KEY_DOWN, KeyChangeTypes.PRESS)
+        assertSame(focused(), list)
+        screen.onKey(KeyCodes.KEY_UP, KeyChangeTypes.PRESS)
+        assertSame(focused(), slider(screen))
+        assertNull(list.focusedWidget)
+
+        val presses = (1..list.items.size + 1).first {
+            screen.onKey(KeyCodes.KEY_DOWN, KeyChangeTypes.PRESS)
+            focused() !== list
+        }
+        assertTrue(presses > 1)
+        assertTrue(focused() is ButtonElement)
+        assertNull(list.focusedWidget)
     }
 
     fun `an overflowing debug entry name scrolls inside its label area`() = createSession().withGui {

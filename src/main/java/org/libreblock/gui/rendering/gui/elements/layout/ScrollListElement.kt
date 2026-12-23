@@ -347,7 +347,7 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float, private 
         if (onSelect != null && type != KeyChangeTypes.RELEASE) selectionKey(key)?.let { return it }
         if (widgetRows && type != KeyChangeTypes.RELEASE) {
             if (focusedWidget?.onKey(key, type) == true) return true
-            if (widgetKey(key)) return true
+            widgetKey(key)?.let { return it }
         }
         if (type != KeyChangeTypes.RELEASE) when (key) {
             KeyCodes.KEY_UP -> scrollBy(rowHeight.toDouble())
@@ -359,10 +359,11 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float, private 
         return true
     }
 
-    private fun widgetKey(key: KeyCodes): Boolean {
+    /** Null when [key] is no arrow; false past the first or last row, where the screen moves focus on. */
+    private fun widgetKey(key: KeyCodes): Boolean? {
         val rowIndex = rowOf(focusedWidget)
         if (rowIndex < 0) {
-            if (key != KeyCodes.KEY_UP && key != KeyCodes.KEY_DOWN && key != KeyCodes.KEY_LEFT && key != KeyCodes.KEY_RIGHT) return false
+            if (key != KeyCodes.KEY_UP && key != KeyCodes.KEY_DOWN && key != KeyCodes.KEY_LEFT && key != KeyCodes.KEY_RIGHT) return null
             focusWidget(defaultWidget(0, false))
             return true
         }
@@ -389,13 +390,13 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float, private 
                     val candidate = row?.let { it.widgets.getOrNull(column) ?: it.widgets.lastOrNull() }
                     if (candidate != null && candidate.canFocus) {
                         focusWidget(candidate)
-                        break
+                        return true
                     }
                     index += step
                 }
-                return true
+                return false
             }
-            else -> return false
+            else -> return null
         }
     }
 

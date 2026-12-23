@@ -99,7 +99,7 @@ object EditScreenSpec {
     fun bookViewNarration(title: String, indicator: String, pageText: String) = "$title\n$indicator\n$pageText"
 
     fun wordBoundaryLeft(text: String, cursor: Int): Int {
-        var i = cursor.coerceIn(0, text.length)
+        var i = cursor.coerceAtMost(text.length - 1).coerceAtLeast(0)
         while (i > 0 && Character.isWhitespace(text[i - 1])) i--
         while (i > 0 && !Character.isWhitespace(text[i - 1])) i--
         return i
