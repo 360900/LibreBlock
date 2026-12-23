@@ -21,7 +21,6 @@ import org.libreblock.gui.rendering.entities.model.code.EntityMesh
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh.find
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh.replace
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.Lcg48
-import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.lerp
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.rad
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.wrapDegrees
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
@@ -33,7 +32,6 @@ import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.min
-import kotlin.math.pow
 import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -194,17 +192,6 @@ object PlayerMeshes {
 
     /** Behavior 33: cape sideways lean. */
     fun capeLean2(sideways: Float) = (100.0f * sideways).coerceIn(-20.0f, 20.0f)
-
-    /** Behavior 33: left elytra target (pitch, yaw, roll) in radians. */
-    fun elytraTarget(fallFlying: Boolean, crouching: Boolean, normalizedY: Float): Vec3f = when {
-        fallFlying -> {
-            val r = if (normalizedY < 0.0f) 1.0f - (-normalizedY).pow(1.5f) else 1.0f
-            Vec3f(lerp(r, PI_F / 12.0f, PI_F / 9.0f), 0.0f, lerp(r, -PI_F / 12.0f, -PI_F / 2.0f))
-        }
-
-        crouching -> Vec3f(2.0f * PI_F / 9.0f, 0.08726646f, -PI_F / 4.0f)
-        else -> Vec3f(PI_F / 12.0f, 0.0f, -PI_F / 12.0f)
-    }
 
     /** Behavior 33: player elytra texture selection (skin elytra -> cape while cape part shown -> null). */
     fun <T> elytraTexture(skinElytra: T?, skinCape: T?, capeShown: Boolean): T? = skinElytra ?: if (capeShown) skinCape else null

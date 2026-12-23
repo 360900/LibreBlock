@@ -60,11 +60,6 @@ class EquipmentAndHumanoidTest {
     @Test
     fun `player cape, elytra, stuck arrows and stingers`() {
         assertEquals(76.0f, PlayerMeshes.capePitch(100.0f, 20.0f), 1.0E-5f)
-        val r = 1.0f - Math.pow(0.5, 1.5).toFloat()
-        assertEquals(0.646447f, r, 1.0E-5f)
-        val target = PlayerMeshes.elytraTarget(fallFlying = true, crouching = false, normalizedY = -0.5f)
-        assertEquals(EntityRenderLogic.lerp(r, pi / 12.0f, pi / 9.0f), target.x, 1.0E-5f)
-        assertEquals(EntityRenderLogic.lerp(r, -pi / 12.0f, -pi / 2.0f), target.z, 1.0E-5f)
         assertEquals("cape_tex", PlayerMeshes.elytraTexture<String>(null, "cape_tex", true))
         assertEquals(null, PlayerMeshes.elytraTexture<String>(null, "cape_tex", false))
         assertEquals(0.5f, PlayerMeshes.BABY_ELYTRA.find("root")!!.scale.x, 1.0E-5f)

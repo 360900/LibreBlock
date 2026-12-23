@@ -42,16 +42,6 @@ class AvatarCloakTest {
     }
 
     @Test
-    fun `fall flying ticks count while gliding`() {
-        val cloak = AvatarCloak()
-        cloak.tick(Vec3d.EMPTY, true)
-        cloak.tick(Vec3d.EMPTY, true)
-        assertEquals(2, cloak.fallFlyingTicks)
-        cloak.tick(Vec3d.EMPTY, false)
-        assertEquals(0, cloak.fallFlyingTicks)
-    }
-
-    @Test
     fun `bob ground, air and riding ticks`() {
         var bob = PlayerPhysics.nextBob(0.0f, true, 0.2)
         assertEquals(0.04f, bob, 1.0E-7f)

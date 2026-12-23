@@ -51,6 +51,7 @@ import org.libreblock.gui.rendering.entities.model.human.PlayerModel
 import org.libreblock.gui.rendering.entities.renderer.living.monster.BreezeRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment
 import org.libreblock.gui.rendering.entities.renderer.living.player.AvatarRenderer
+import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerMeshes
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerModelMeshBuilder
 import org.libreblock.gui.rendering.entities.renderer.projectile.ArrowRenderer
@@ -73,6 +74,7 @@ import org.testng.annotations.Test
 import java.lang.reflect.Modifier
 import java.util.concurrent.CompletableFuture
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.time.Duration
 import kotlin.time.TimeSource
@@ -330,6 +332,45 @@ class LivingPipelineGapsTest {
         assertEquals(pass.mask, PlayerModelMeshBuilder.WINGS_BIT)
         assertEquals(pass.alpha, 1.0f)
         assertSame(pass.settings, PlayerModel.BODY)
+    }
+
+    fun `wings are drawn with the ticked elytra state`() {
+        val zombie = EntityRendererTestUtil.create().create(Zombie).unsafeCast<LivingModelRenderer<Zombie>>()
+        zombie.entity.equipment[EquipmentSlots.CHEST] = ItemStack(
+            object : Item(minecraft("elytra")) {},
+            components = ItemComponents(added = mapOf(minecraft("equippable") to mapOf("slot" to "chest", "asset_id" to "minecraft:elytra"))),
+        )
+        MountEquipment.applyReload(MountEquipment.Reloaded(mapOf(minecraft("elytra") to mapOf("wings" to listOf(MountEquipment.Layer(minecraft("elytra"), false, null)))), emptyMap()))
+        fun pitch() = zombie.frame().draws().first { it.name == MountEquipment.name("elytra", "wings", minecraft("elytra")) }.part("left_wing").rotation?.x ?: 0.0f
+        try {
+            assertEquals(pitch(), 0.0f)
+            zombie.entity.forceTick()
+            assertEquals(abs(pitch()), 0.07853982f * partial, 1.0E-6f)
+            zombie.entity.isFlyingWithElytra = true
+            repeat(40) { zombie.entity.forceTick() }
+            assertEquals(abs(pitch()), abs(zombie.entity.elytra.x(partial)), 1.0E-6f)
+            assertNotEquals(zombie.entity.elytra.x, (PI / 12.0).toFloat(), 1.0E-3f)
+        } finally {
+            MountEquipment.applyReload(MountEquipment.Reloaded(emptyMap(), emptyMap()))
+        }
+    }
+
+    fun `cape lean is damped by the fall flying ticks of the entity`() {
+        val player = EntityRendererTestUtil.create().create(RemotePlayerEntity).unsafeCast<AvatarRenderer<*>>()
+        val entity = player.entity
+        entity.forceTeleport(Vec3d(0.0, 0.0, 4.0))
+        entity.preTick()
+        entity.isFlyingWithElytra = true
+        repeat(10) { entity.tick() }
+        assertEquals(entity.fallFlyTicks, 10)
+        entity.renderInfo.sync()
+        player.state.partial = 1.0f
+        val pose = ModelPose(PlayerRenderer.AVATAR_WIDE)
+        AvatarRenderer::class.java.getDeclaredMethod("cape", LivingRenderState::class.java, ModelPose::class.java, Boolean::class.java).apply { isAccessible = true }.invoke(player, player.state, pose, false)
+        assertEquals(pose["cape"].pitch, PlayerMeshes.capeRotation(6.0f, 0.0f, 180.0f).x, 1.0E-5f)
+        entity.isFlyingWithElytra = false
+        entity.tick()
+        assertEquals(entity.fallFlyTicks, 0)
     }
 
     fun `invisible player does not draw player textured wings directly`() {

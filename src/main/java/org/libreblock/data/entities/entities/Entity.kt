@@ -228,6 +228,7 @@ abstract class Entity(
         interpolator?.let { return it.moveTo(path, yaw, pitch) }
         if (path != null) physics.forceTeleport(path.end)
         if (yaw != null && pitch != null) physics.setRotation(yaw, pitch)
+        if (renderInfo != null) renderInfo.sync()
     }
 
     /** Sets position and rotation together with their old values; [keepTickOldPosition] leaves the tick-start position alone. */

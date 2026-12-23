@@ -160,7 +160,7 @@ abstract class PlayerEntity(
 
     override fun createPhysics(): PlayerPhysics<*> = PlayerPhysics(this)
 
-    protected fun tickCloak() = cloak.tick(physics.position, isFlyingWithElytra)
+    protected fun tickCloak() = cloak.tick(physics.position)
 
     fun stopSleepingWithoutWakeUpdate() {
         data[BED_POSITION_DATA] = null

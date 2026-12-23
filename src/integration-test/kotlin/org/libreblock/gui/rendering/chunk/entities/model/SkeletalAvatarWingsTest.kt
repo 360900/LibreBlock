@@ -56,12 +56,12 @@ class SkeletalAvatarWingsTest {
 
     private val models = listOf(PlayerMeshes.ELYTRA, PlayerRenderer.AVATAR_WIDE, PlayerRenderer.AVATAR_SLIM)
 
-    private class State(val fallFlying: Boolean, val crouching: Boolean, val normalizedY: Float = 0.0f)
+    private class State(val angles: Vec3f, val crouching: Boolean = false)
 
-    private val states = listOf(State(false, false), State(false, true), State(true, false, -0.5f), State(true, false))
+    private val states = listOf(State(Vec3f(0.2617994f, 0.0f, -0.2617994f)), State(Vec3f(0.6981317f, 0.08726646f, -0.7853982f), true), State(Vec3f(0.3182136f, 0.0f, -1.108045f)), State(Vec3f(0.34906584f, 0.0f, -1.5707964f)))
 
     private fun pose(avatar: BlockEntityModel, state: State) = ModelPose(avatar).apply {
-        Wings.pose(this, Wings.target(state.fallFlying, state.crouching, state.normalizedY), state.crouching && !state.fallFlying)
+        Wings.pose(this, state.angles, state.crouching)
     }
 
     private fun skeletal(avatar: BlockEntityModel, pose: ModelPose): List<Face> {

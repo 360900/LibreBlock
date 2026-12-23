@@ -113,6 +113,7 @@ import org.libreblock.util.math.ApproxMath
 import org.testng.Assert.*
 import org.testng.annotations.Test
 import java.util.*
+import kotlin.math.PI
 import kotlin.math.sqrt
 
 /** entity/mob-client-ticks test vectors and behaviors. */
@@ -572,6 +573,30 @@ class MobClientTicksTest {
         assertEquals(elytra.x(0.0f), 0.0f)
         pig.tick()
         assertEquals(pig.elytra.x, 0.07853982f, 1.0E-7f)
+    }
+
+    fun `elytra crouching and fall flying targets`() {
+        val (session, _) = session()
+        val pig = spawn<LivingEntity>(session, "pig")
+        fun assertTarget(x: Float, y: Float, z: Float) {
+            val elytra = ElytraAnimation()
+            elytra.tick(pig)
+            assertEquals(elytra.x, x * 0.3f, 1.0E-6f)
+            assertEquals(elytra.y, y * 0.3f, 1.0E-6f)
+            assertEquals(elytra.z, z * 0.3f, 1.0E-6f)
+            elytra.tick(pig)
+            assertEquals(elytra.x, x * 0.51f, 1.0E-6f)
+            assertEquals(elytra.x(0.5f), x * 0.405f, 1.0E-6f)
+        }
+        val pi = PI.toFloat()
+        pig.pose = Poses.SNEAKING
+        assertTarget(2.0f * pi / 9.0f, 0.08726646f, -pi / 4.0f)
+        pig.isFlyingWithElytra = true
+        pig.physics.velocity.put(Vec3d(0.1, 0.3, 0.0))
+        assertTarget(pi / 9.0f, 0.0f, -pi / 2.0f)
+        pig.physics.velocity.put(Vec3d(sqrt(0.75), -0.5, 0.0))
+        val ratio = 0.646447f
+        assertTarget(pi / 12.0f + ratio * (pi / 9.0f - pi / 12.0f), 0.0f, -pi / 12.0f + ratio * (pi / 12.0f - pi / 2.0f))
     }
 
     fun `ambient sound timer`() {

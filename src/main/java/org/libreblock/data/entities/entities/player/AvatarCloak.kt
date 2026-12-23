@@ -24,11 +24,8 @@ class AvatarCloak {
         private set
     var position0 = Vec3d.EMPTY
         private set
-    var fallFlyingTicks = 0
-        private set
 
-    fun tick(target: Vec3d, fallFlying: Boolean = false) {
-        fallFlyingTicks = if (fallFlying) fallFlyingTicks + 1 else 0
+    fun tick(target: Vec3d) {
         val previous = position
         val x = axis(previous.x, target.x)
         val y = axis(previous.y, target.y)

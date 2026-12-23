@@ -22,7 +22,6 @@ import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerMeshes
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerModelMeshBuilder
 import org.libreblock.gui.rendering.glint.ItemGlint
 import kotlin.math.PI
-import kotlin.math.pow
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
@@ -51,31 +50,8 @@ class WingsTest {
     }
 
     @Test
-    fun anglesMoveThreeTenthsOfTheWayEachTick() {
-        val state = Wings.State()
-        val rest = Vec3f(pi / 12, 0.0f, -pi / 12)
-        assertEquals(rest, state.angles(0.0f))
-        val r = 1.0f - 0.5f.pow(1.5f)
-        assertEquals(0.646447f, r, 1e-6f)
-        val target = Wings.target(fallFlying = true, crouching = false, normalizedY = -0.5f)
-        assertEquals(pi / 12 + r * (pi / 9 - pi / 12), target.x, 1e-6f)
-        assertEquals(-pi / 12 + r * (-pi / 2 + pi / 12), target.z, 1e-6f)
-        state.tick(target)
-        val once = rest.x + (target.x - rest.x) * 0.3f
-        assertEquals(once, state.angles(1.0f).x, 1e-6f)
-        assertEquals(rest.x + 0.5f * (once - rest.x), state.angles(0.5f).x, 1e-6f)
-        state.tick(target)
-        assertEquals(once + (target.x - once) * 0.3f, state.angles(1.0f).x, 1e-6f)
-        assertEquals(once, state.angles(0.0f).x, 1e-6f)
-    }
-
-    @Test
-    fun crouchTargetsAndPose() {
-        val crouch = Wings.target(fallFlying = false, crouching = true, normalizedY = 0.0f)
-        assertEquals(Vec3f(2.0f * pi / 9.0f, 0.08726646f, -pi / 4.0f), crouch)
-        assertEquals(Vec3f(pi / 12, 0.0f, -pi / 12), Wings.target(fallFlying = false, crouching = false, normalizedY = 0.0f))
-        val rising = Wings.target(fallFlying = true, crouching = true, normalizedY = 0.3f)
-        assertEquals(pi / 9, rising.x, 1e-6f); assertEquals(0.0f, rising.y); assertEquals(-pi / 2, rising.z, 1e-6f)
+    fun crouchingLowersTheWings() {
+        val crouch = Vec3f(2.0f * pi / 9.0f, 0.08726646f, -pi / 4.0f)
         val pose = ModelPose(PlayerMeshes.ELYTRA)
         Wings.pose(pose, crouch, crouching = true)
         assertEquals(crouch.x, pose["left_wing"].pitch); assertEquals(crouch.y, pose["left_wing"].yaw); assertEquals(crouch.z, pose["left_wing"].roll)

@@ -170,7 +170,7 @@ abstract class AvatarRenderer<E : Avatar>(renderer: EntitiesRenderer, entity: E)
         val override = skin?.wingsTexture(SkinParts.CAPE in parts)
         val kept = if (spectator) emptyList() else this.wings.submit(this, base, state.baby, state.partial, state.crouching, override != null)
         val wings = kept.isNotEmpty()
-        if (wings) Wings.pose(pose, this.wings.state.angles(state.partial), state.crouching)
+        if (wings) Wings.pose(pose, Wings.angles(entity, state.partial), state.crouching)
         model.mask = PlayerModel.mask(parts.pack(), spectator, state.invisible, skin?.cape != null, layers, ears, wings)
         if (model.mask and SkinParts.CAPE.bitmask != 0) cape(state, pose, EquipmentLayers.HUMANOID in layers)
         model.set(if (mode != null || wings) pose.poses() else null, MMat4f(base).unsafe, lightColor, packedOverlay, mode == ModelDrawFeature.Mode.OUTLINE, override.takeIf { wings }, Wings.glint(kept), if (mode == null) 0.0f else EntityRenderLogic.baseAlpha(state.ghost))
@@ -196,7 +196,7 @@ abstract class AvatarRenderer<E : Avatar>(renderer: EntitiesRenderer, entity: E)
         val walk = interpolateLinear(partial, entity.physics.walkDistance0, entity.physics.walkDistance)
         val bob = (entity.physics as? PlayerPhysics<*>)?.let { interpolateLinear(partial, it.bob0, it.bob) } ?: 0.0f
         val position = if (portrait != null) entity.physics.position else info.currentPosition
-        val angles = AvatarCloak.angles(entity.cloak.offset(partial, info.previousPosition, position), state.bodyRotation, entity.cloak.fallFlyingTicks, partial, walk, bob)
+        val angles = AvatarCloak.angles(entity.cloak.offset(partial, info.previousPosition, position), state.bodyRotation, entity.fallFlyTicks, partial, walk, bob)
         val cape = pose["cape"]
         val rotation = PlayerMeshes.capeRotation(angles.pitch, angles.roll, angles.yaw)
         cape.rotation(rotation.x, rotation.y, rotation.z)

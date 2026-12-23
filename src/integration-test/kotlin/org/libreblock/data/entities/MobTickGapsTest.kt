@@ -36,6 +36,7 @@ import org.libreblock.data.entities.entities.player.RemotePlayerEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.local.Abilities
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.entities.entities.projectile.AbstractArrow
 import org.libreblock.data.physics.PhysicsTestUtil.createPlayer
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
@@ -503,6 +504,25 @@ class MobTickGapsTest {
             projectile.physics.forceTeleport(Vec3d(0.5, 61.0, 0.5))
             projectile.tick()
             assertEquals(setup.particles.of("splash").size, Entity.splashCount(projectile.dimensions.x), name)
+        }
+    }
+
+    fun `arrows in ground skip the fluid update`() {
+        for (name in listOf("arrow", "trident")) {
+            val setup = setup()
+            val session = setup.session
+            session.world.fill(BlockPosition(-3, 60, -3), BlockPosition(3, 62, 3), session.water())
+            val arrow = session.spawn<AbstractArrow>(name, Vec3d(0.5, 70.0, 0.5))
+            arrow.tick()
+            arrow.physics.forceTeleport(Vec3d(0.5, 61.0, 0.5))
+            arrow.inGround = true
+            arrow.tick()
+            assertEquals(arrow.inGroundTime, 1, name)
+            assertTrue(setup.particles.of("splash").isEmpty(), name)
+            assertTrue(arrow.physics.submersion.heights.isEmpty(), name)
+            arrow.inGround = false
+            arrow.tick()
+            assertEquals(setup.particles.of("splash").size, Entity.splashCount(arrow.dimensions.x), name)
         }
     }
 

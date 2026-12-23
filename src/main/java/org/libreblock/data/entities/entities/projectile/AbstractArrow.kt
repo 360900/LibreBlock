@@ -143,8 +143,8 @@ abstract class AbstractArrow(session: PlaySession, entityType: EntityType, data:
             if (!water) velocity *= AIR_DRAG
             if (!noPhysics && !inGround && hasGravity) velocity.y -= GRAVITY
             baseTickFire()
+            physics.tickFluids()
         }
-        physics.tickFluids()
         ticked = true
     }
 

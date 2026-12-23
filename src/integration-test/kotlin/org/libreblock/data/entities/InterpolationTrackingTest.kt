@@ -501,6 +501,20 @@ class InterpolationTrackingTest {
         return entity.renderInfo.position.x
     }
 
+    fun `a packet move without a handler is drawn before the next tick`() {
+        val session = createSession()
+        for (name in listOf("item", "arrow", "tnt", "falling_block")) {
+            val entity = spawn<Entity>(session, name, Vec3d(0.0, 64.0, 0.0))
+            assertNull(entity.interpolator, name)
+            entity.age = 1
+            entity.renderInfo.sync()
+            entity.moveOrInterpolate(InterpolationPath.linear(Vec3d(1.0, 64.0, 0.0)), 40.0f, 20.0f)
+            session.ticker.timer.withResidual(0.25f) { entity.renderInfo.draw() }
+            assertEquals(entity.renderInfo.position, Vec3d(0.25, 64.0, 0.0), name)
+            assertEquals(entity.renderInfo.rotation, EntityRotation(10.0f, 5.0f), name)
+        }
+    }
+
     fun `frame of a frozen entity`() {
         val session = createSession()
         session.world.ticks.state(20.0f, true)

@@ -88,7 +88,7 @@ class Mannequin(session: PlaySession, entityType: EntityType, data: EntityData, 
     override fun tick() {
         super.tick()
         applyLookup()
-        cloak.tick(physics.position, isFlyingWithElytra)
+        cloak.tick(physics.position)
     }
 
     override val dimensions: Vec2f
