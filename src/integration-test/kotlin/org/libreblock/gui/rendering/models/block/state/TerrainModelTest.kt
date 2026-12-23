@@ -107,6 +107,16 @@ class TerrainModelTest {
         }
     }
 
+    fun `the texture of an element that leaves the block is not stretched`() {
+        val model = load(mapOf("block/wide" to """{"textures":{"all":"block/dirt"},"elements":[{"from":[-10,0,0],"to":[26,16,16],"faces":{"south":{"texture":"#all"}}}]}"""), "block/wide")
+        val faces = SingleBlockStateApply(model).bake(createTextureManager("block/dirt"))!!.faces[Directions.O_SOUTH]
+        assertEquals(faces.minOf { face -> (0 until 4).minOf { face.positions[it * 3] } }, -0.625f)
+        assertEquals(faces.maxOf { face -> (0 until 4).maxOf { face.positions[it * 3] } }, 1.625f)
+        for (face in faces) {
+            for (index in 0 until 4) assertEquals(face.uv.raw[index * 2], face.positions[index * 3].coerceIn(0.0f, 1.0f), 0.0001f)
+        }
+    }
+
     private fun stairs(json: String, properties: Map<String, String>): SingleBlockStateApply {
         val block = IT.REGISTRIES.block[minecraft("oak_stairs")]!!
         val loader = ModelTestUtil.createLoader()
@@ -184,4 +194,5 @@ class TerrainModelTest {
         assertEquals(face.direction, Directions.NORTH)
         assertTrue(face.texture !== textures.debugTexture)
     }
+
 }

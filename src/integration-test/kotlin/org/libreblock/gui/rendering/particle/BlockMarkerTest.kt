@@ -155,9 +155,11 @@ class BlockMarkerTest {
         assertEquals(ItemPieceParticle(session, 0.5, 64.5, 0.5, random, null).layer, ParticleLayers.BY_SPRITE)
     }
 
-    fun `texture-only model without a particle bakes nothing`() {
-        val model = BlockModel.deserialize(null, emptyMap())
-        assertEquals(SingleBlockStateApply(model).apply { load(context().textures) }.bake(), null)
+    fun `model without a particle has the missing texture as particle`() {
+        val textures = context().textures.apply { loadDefaultTextures() }
+        val baked = SingleBlockStateApply(BlockModel.deserialize(null, emptyMap())).apply { load(textures) }.bake()!!
+        assertTrue(baked.faces.all { it.isEmpty() })
+        assertSame(baked.getParticleTexture(null, BlockPosition.EMPTY), textures.debugTexture)
     }
 
     private fun spawns(gamemode: Gamemodes, main: String?, block: String, off: String? = null, level: Int? = null): List<LevelEventTestUtil.Spawn> {

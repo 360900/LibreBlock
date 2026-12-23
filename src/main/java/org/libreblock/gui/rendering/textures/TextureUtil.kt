@@ -37,6 +37,9 @@ object TextureUtil {
         return this.extend(prefix = "textures/", suffix = ".png")
     }
 
+    /** The sprite id of this texture file. */
+    fun ResourceLocation.sprite() = ResourceLocation(namespace, path.removePrefix("textures/").removeSuffix(".png"))
+
     private fun InputStream.readTexture1(factory: TextureBufferFactory<*>?): TextureBuffer {
         val decoder = PNGDecoder(this)
         val size = Vec2i(decoder.width, decoder.height)

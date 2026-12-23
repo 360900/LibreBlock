@@ -44,9 +44,16 @@ class BlockLoader(private val loader: ModelLoader) {
     private val cache: MutableMap<ResourceLocation, BlockModel> = LockMap(HashMap())
     private val prototypes = ConcurrentHashMap<Block, BlockModelPrototype>()
     private var baked: Set<Block> = emptySet()
+    /** The models that block states use directly, by id. */
+    private val used = ConcurrentHashMap<ResourceLocation, BlockModel>()
     var assets: AssetsManager = loader.context.environment.assets
     lateinit var version: Version
     val missing by lazy { SingleBlockStateApply(BlockModel.MISSING).apply { load(loader.context.textures) }.bake() }
+
+    fun loadUsed(name: ResourceLocation) = loadBlock(name)?.also { model -> model.id?.let { used[it] = model } }
+
+    /** What the used models ask for and do not find. */
+    fun problems() = used.mapValues { (_, model) -> ModelTextureProblems.of(model, model.bakedTextures, loader.context.textures.atlases) }
 
     fun loadBlock(name: ResourceLocation): BlockModel? {
         val file = name.blockModel()
@@ -72,10 +79,10 @@ class BlockLoader(private val loader: ModelLoader) {
                 cache[file] = FAILED_MODEL
                 return null
             }
-            BlockModel.deserialize(parent, data)
+            BlockModel.deserialize(parent, data).apply { id = name.blockId() }
         } catch (error: Exception) {
             // like a missing file: only what uses this model is affected, not the whole block
-            Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Can not read block model $name: $error" }
+            Log.log(LogMessageType.LOADING, LogLevels.ERROR) { "Can not read block model $name: $error" }
             BlockModel.MISSING.copy()
         } finally {
             loading.remove(file)
@@ -152,6 +159,7 @@ class BlockLoader(private val loader: ModelLoader) {
 
     fun cleanup() {
         cache.clear()
+        used.clear()
         prototypes.clear()
     }
 
@@ -159,9 +167,9 @@ class BlockLoader(private val loader: ModelLoader) {
         return ResourceLocation(name.namespace, name.path.fixPrefix(loader.packFormat, MinecraftPackFormat.FLATTENING, "blocks/", "block/"))
     }
 
-    private fun ResourceLocation.blockModel(): ResourceLocation {
-        return this.prefix("block/").model()
-    }
+    private fun ResourceLocation.blockId() = if (path.startsWith("block/") || loader.packFormat >= MinecraftPackFormat.FLATTENING) this else prefix("block/")
+
+    private fun ResourceLocation.blockModel() = blockId().model()
 
 
     companion object {

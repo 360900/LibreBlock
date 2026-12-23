@@ -25,6 +25,7 @@ class DebugEntityValueS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val update = buffer.readDebugSubscriptionUpdate()
 
     override fun handle(session: PlaySession) {
+        if (session.world.entities[entityId] == null) return
         session.debugSubscriber.entity(update.type, entityId, update.data)
     }
 

@@ -41,6 +41,7 @@ import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.glint.GlintVertexConsumer.Companion.glint
 import org.libreblock.gui.rendering.light.CardinalLights
 import org.libreblock.gui.rendering.map.MapGeometry
+import org.libreblock.gui.rendering.models.block.BlockModel
 import org.libreblock.gui.rendering.models.block.state.baked.BakedModel
 import org.libreblock.gui.rendering.models.block.state.apply.SingleBlockStateApply
 import org.libreblock.gui.rendering.models.item.DisplayContext
@@ -290,15 +291,15 @@ class ItemFrameRenderer<E : ItemFrame>(
         private var glowFrameMap: SingleBlockStateApply? = null
 
         override fun register(loader: ModelLoader) {
-            regularFrame = loadModel(loader, "item_frame")
-            regularFrameMap = loadModel(loader, "item_frame_map")
-            glowFrame = loadModel(loader, "glow_item_frame")
-            glowFrameMap = loadModel(loader, "glow_item_frame_map")
+            regularFrame = loadModel(loader, "block/item_frame")
+            regularFrameMap = loadModel(loader, "block/item_frame_map")
+            glowFrame = loadModel(loader, "block/glow_item_frame")
+            glowFrameMap = loadModel(loader, "block/glow_item_frame_map")
         }
 
         private fun loadModel(loader: ModelLoader, name: String): SingleBlockStateApply? {
-            val model = loader.block.loadBlock(minecraft(name)) ?: return null
-            return SingleBlockStateApply(model).apply { load(loader.context.textures) }
+            val model = loader.block.loadUsed(minecraft(name)) ?: return null
+            return SingleBlockStateApply(if (model.nameless) BlockModel.MISSING.copy() else model).apply { load(loader.context.textures) }
         }
 
         fun getFrameModel(isGlow: Boolean, mapVariant: Boolean): BakedModel? {

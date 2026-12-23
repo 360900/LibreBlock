@@ -106,7 +106,7 @@ class DialogFocusTest {
         val assets = MemoryAssetsManager()
         names.forEachIndexed { index, name -> assets.push(minecraft("textures/gui/sprites/$name.png"), png(1, 1, 0xFF000000.toInt() or (index + 1) * 0x404040)) }
         renderer.context.requireSession().assets += assets
-        DialogSprites.register(renderer)
+        DialogSprites.register(renderer.atlas)
         renderer.atlas.load()
     }
 
@@ -174,7 +174,7 @@ class DialogFocusTest {
         } finally {
             diamond.model = previous
         }
-        assertEquals(drawn, listOf(Pair(Vec2f(4.0f, 16.0f), Vec2f(16.0f, 16.0f))))
+        assertEquals(drawn, listOf(Pair(Vec2f(78.0f, 16.0f), Vec2f(16.0f, 16.0f))))
     }
 
     fun `waiting screen button is focused and pressed by keyboard once active`() {

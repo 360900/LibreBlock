@@ -30,6 +30,7 @@ object ProfileTestUtil {
 
     private fun createResources(): ResourcesProfile {
         val profile = ResourcesProfile()
+        profile.assets.defaultResourcePack = false // a download: the tests must not depend on it
         profile.verify = false  // this just slows down the process, the pipeline will fail no matter what if anything is corrupted
         return profile
     }

@@ -889,4 +889,36 @@ class ContainerFocusAndClickFixesTest {
         override fun addQuad(start: Vec2f, end: Vec2f, tint: RGBAColor, options: GUIVertexOptions?) = Unit
         override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) = Unit
     }
+
+    private class DrawnSprites : GuiVertexConsumer by NoVertices {
+        val quads = ArrayList<Pair<Float, Float>>()
+        override fun addQuad(startX: Float, startY: Float, endX: Float, endY: Float, texture: ShaderTexture, uvStartX: Float, uvStartY: Float, uvEndX: Float, uvEndY: Float, tint: RGBAColor, options: GUIVertexOptions?) { quads += Pair(startX, startY) }
+    }
+
+    fun `bundle preview draws each stack in its cell and sums the hidden counts`() {
+        val s = createSession()
+        val canvas = ContainerSprites.Canvas(HudCanvas(gui(s), Vec2f.EMPTY, NoVertices, null))
+        fun preview(contents: List<ItemStack>) = ContainerTooltips.bundlePreview(s, s.item("bundle", 1, ItemComponents(added = mapOf(ItemRules.BUNDLE_CONTENTS to contents))))!!
+        fun items(contents: List<ItemStack>) = ArrayList<Pair<Int, Int>>().also { out -> ContainerTooltips.drawBundlePreview(canvas, s, preview(contents), 0, 0, -1, emptyList()) { _, x, y -> out += Pair(x, y) } }
+        assertEquals(items(List(3) { s.item("stone") }), listOf(Pair(28, 4), Pair(52, 4), Pair(76, 4)))
+        assertEquals(items(List(13) { s.item("stone") }).first(), Pair(76, 4))
+        assertEquals(preview(List(13) { s.item("stone") }).hidden, 5)
+        assertEquals(preview(List(12) { s.item("stone") } + s.item("stone", 10)).hidden, 14)
+        assertEquals(preview(List(14) { s.item("stone") }).hidden, 5)
+        assertEquals(preview(List(16) { s.item("stone") }).hidden, 5)
+        assertEquals(preview(List(17) { s.item("stone") }).hidden, 9)
+    }
+
+    fun `a bundle preview with an invalid weight draws nothing but keeps its size`() {
+        val s = createSession()
+        val sink = DrawnSprites()
+        val canvas = ContainerSprites.Canvas(HudCanvas(gui(s), Vec2f.EMPTY, sink, null))
+        val preview = ContainerTooltips.BundlePreview(List(5) { s.item("stone") }, null, 5, 2, 0)
+        var drawn = 0
+        ContainerTooltips.drawBundlePreview(canvas, s, preview, 0, 0, 0, emptyList()) { _, _, _ -> drawn++ }
+        assertEquals(drawn, 0)
+        assertTrue(sink.quads.isEmpty())
+        assertEquals(ContainerTooltips.bundlePreviewHeight(preview, emptyList()), 2 * 24 + 13 + 8)
+    }
+
 }

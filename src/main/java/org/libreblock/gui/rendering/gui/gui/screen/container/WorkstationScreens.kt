@@ -38,6 +38,7 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.item.behavior.ItemTooltipGenerator
 import org.libreblock.data.registries.registries.synced.SyncedData
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
@@ -1035,7 +1036,7 @@ class LoomScreen(gui: GUIRenderer, container: LoomMenu) : ContainerScreen<LoomMe
         fun patternTooltip(menu: LoomMenu, i: Int): ChatComponent? {
             val id = menu.selectable.getOrNull(i) ?: return null
             val key = SyncedData.entry(menu.session.registries, LoomMenu.BANNER_PATTERN, id)?.get("translation_key") ?: return null
-            return menu.session.language.tr("$key.${menu.color.name.lowercase()}")
+            return ItemTooltipGenerator.bannerPatternName(key.toString(), menu.color.name.lowercase(), menu.session.language)
         }
 
         private val PATTERN_GRAY = BlockEntityRenderLogic.dyeTint(DyeColors.GRAY)

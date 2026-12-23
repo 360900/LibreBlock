@@ -301,4 +301,36 @@ class ContainerFormulasTest {
         assertTrue(words.size in 3..4)
         assertTrue(words.all { it in ContainerFormulas.ENCHANT_WORDS })
     }
+
+    private fun bundleCells(size: Int): List<Pair<Int, Int>> {
+        val shown = ContainerFormulas.bundleShown(size)
+        val rows = (minOf(size, 12) + 3) / 4
+        return (0 until shown).map { ContainerFormulas.bundleCell(ContainerFormulas.bundleCellNumber(it, shown, size > shown), rows) }
+    }
+
+    @Test
+    fun `bundle cells fill from the bottom right`() {
+        assertEquals(listOf(Pair(72, 0)), bundleCells(1))
+        assertEquals(listOf(Pair(24, 0), Pair(48, 0), Pair(72, 0)), bundleCells(3))
+        assertEquals(listOf(Pair(72, 0), Pair(0, 24), Pair(24, 24), Pair(48, 24), Pair(72, 24)), bundleCells(5))
+        assertEquals(Pair(0, 0), bundleCells(12)[0])
+        assertEquals(Pair(72, 48), bundleCells(12)[11])
+        val thirteen = listOf(Pair(72, 0), Pair(0, 24), Pair(24, 24), Pair(48, 24), Pair(72, 24), Pair(0, 48), Pair(24, 48), Pair(48, 48))
+        assertEquals(thirteen, bundleCells(13))
+        assertEquals(thirteen, bundleCells(17))
+        assertEquals(listOf(Pair(48, 0), Pair(72, 0)), bundleCells(14).take(2))
+        assertEquals(9, bundleCells(14).size)
+        assertEquals(10, bundleCells(15).size)
+        assertEquals(Pair(0, 0), bundleCells(16)[0])
+        assertEquals(Pair(48, 48), bundleCells(16)[10])
+    }
+
+    @Test
+    fun `bundle preview is centred and the selected name sits above it`() {
+        assertEquals(22, ContainerFormulas.bundleLeft(10, 121))
+        assertEquals(10, ContainerFormulas.bundleLeft(10, 96))
+        val (x, y) = ContainerFormulas.bundleNameMouse(100, 96, 200, 30)
+        assertEquals(Pair(133, 173), ContainerFormulas.tooltipAtMouse(x, y, 30, 8, 1000, 1000))
+    }
+
 }

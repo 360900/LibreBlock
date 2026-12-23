@@ -23,7 +23,6 @@ import kotlin.jvm.internal.Reflection
 import kotlin.reflect.KClass
 
 open class PacketRegistry(
-    val threadSafe: Boolean = true,
     val extra: PacketExtraHandler? = null,
 ) {
     private val name: MutableMap<String, PacketType> = hashMapOf()
@@ -31,7 +30,7 @@ open class PacketRegistry(
     val names: Set<String> get() = name.keys
 
 
-    fun register(name: String, clazz: KClass<out Packet>? = null, factory: PacketFactory? = null, threadSafe: Boolean = this.threadSafe, lowPriority: Boolean = false, extra: PacketExtraHandler? = this.extra, world: Boolean = false, immediate: Boolean = false, barrier: Boolean = false): PacketRegistry {
+    fun register(name: String, clazz: KClass<out Packet>? = null, factory: PacketFactory? = null, extra: PacketExtraHandler? = this.extra, world: Boolean = false, immediate: Boolean = false, barrier: Boolean = false): PacketRegistry {
         /*
         3 cases:
          - packet not registered before -> create packet type
@@ -39,7 +38,7 @@ open class PacketRegistry(
          - packet is registered before (set factory)
          */
         val nameType = this.name[name]
-        val type = clazz?.let { register(clazz) { nameType ?: PacketType(name, threadSafe, lowPriority, extra, null, world, immediate, barrier) } } ?: PacketType(name, threadSafe, lowPriority, extra, null, world, immediate, barrier)
+        val type = clazz?.let { register(clazz) { nameType ?: PacketType(name, extra, null, world, immediate, barrier) } } ?: PacketType(name, extra, null, world, immediate, barrier)
 
         if (factory != null) {
             if (type.factory != null) throw IllegalStateException("Ambiguous packet factory: $name")
@@ -53,8 +52,8 @@ open class PacketRegistry(
         return this
     }
 
-    fun registerPlay(name: String, factory: PlayPacketFactory? = null, clazz: KClass<out Packet>? = null, threadSafe: Boolean = this.threadSafe, lowPriority: Boolean = false, extra: PacketExtraHandler? = this.extra, world: Boolean = false, immediate: Boolean = false, barrier: Boolean = false): PacketRegistry {
-        return register(name, clazz, factory, threadSafe, lowPriority, extra, world, immediate, barrier)
+    fun registerPlay(name: String, factory: PlayPacketFactory? = null, clazz: KClass<out Packet>? = null, extra: PacketExtraHandler? = this.extra, world: Boolean = false, immediate: Boolean = false, barrier: Boolean = false): PacketRegistry {
+        return register(name, clazz, factory, extra, world, immediate, barrier)
     }
 
     private fun register(clazz: KClass<*>, type: () -> PacketType): PacketType {

@@ -91,7 +91,7 @@ class PacketDecoderTest {
 
     fun `non critical send failures keep the connection`() {
         val client = client()
-        client.handleError(EncoderException(PacketNotAvailableException(PacketType("test", false, false, null, null), ProtocolStates.PLAY, null)))
+        client.handleError(EncoderException(PacketNotAvailableException(PacketType("test", null, null), ProtocolStates.PLAY, null)))
         assertNull(client.session.error)
         assertEquals(client.connection.state, ProtocolStates.PLAY)
     }

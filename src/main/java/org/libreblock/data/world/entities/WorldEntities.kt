@@ -34,6 +34,7 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.util.*
+import java.util.concurrent.ConcurrentHashMap
 
 class WorldEntities : Iterable<Entity> {
     private val idEntityMap: Int2ObjectOpenHashMap<Entity> = Int2ObjectOpenHashMap()
@@ -55,6 +56,11 @@ class WorldEntities : Iterable<Entity> {
 
     /** Id of the removed vehicle that carried the local player (entity/interpolation-tracking 11a). */
     var formerVehicle: Int? = null
+
+    /** Entities the running packet bundle added; they are not drawn before the rest of it is applied. */
+    private val unfinished: MutableSet<Entity> = ConcurrentHashMap.newKeySet()
+    @Volatile
+    private var bundled = false
 
     val size: Int
         get() = lock.acquired { entities.size }
@@ -95,11 +101,25 @@ class WorldEntities : Iterable<Entity> {
                     entityUUIDMap[entity] = entityUUID
                 }
             }
+            if (bundled) unfinished += entity
             entities += entity
             cached = null
             if (entity is EnderDragon) dragonParts = dragonParts - entity.parts.toSet() + entity.parts
         }
     }
+
+    /** Applies the packets of a bundle. */
+    fun bundle(apply: () -> Unit) {
+        bundled = true
+        try {
+            apply()
+        } finally {
+            bundled = false
+            unfinished.clear()
+        }
+    }
+
+    fun isUnfinished(entity: Entity) = bundled && entity in unfinished
 
     operator fun get(id: Int?): Entity? {
         if (id == null) return null

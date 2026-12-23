@@ -201,7 +201,7 @@ object ContainerTooltips {
         if (!ItemRules.bundle(session, stack)) return null
         if (!ItemTooltipGenerator.hasBundleTooltipImage(stack, session.registries)) return null
         val contents = ItemRules.bundleContents(session, stack)
-        val weight = ItemRules.bundleWeight(session, contents) ?: return null
+        val weight = ItemRules.bundleWeight(session, contents)
         val shown = ContainerFormulas.bundleShown(contents.size)
         val rows = if (contents.isEmpty()) 0 else (minOf(contents.size, 12) + 3) / 4
         val hidden = if (contents.size > 12) contents.drop(shown).sumOf { it.count } else 0
@@ -210,14 +210,15 @@ object ContainerTooltips {
 
     data class BundlePreview(
         val contents: List<ItemStack>,
-        val weight: ItemRules.Fraction,
+        /** Null when it overflows: the preview then keeps its size, but draws nothing. */
+        val weight: ItemRules.Fraction?,
         val shown: Int,
         val rows: Int,
         val hidden: Int,
     ) {
-        val full get() = weight >= ItemRules.Fraction.ONE
+        val full get() = weight != null && weight >= ItemRules.Fraction.ONE
         val empty get() = contents.isEmpty()
-        val fillWidth get() = (weight.toFloat() * 94.0f).toInt().coerceIn(0, 94)
+        val fillWidth get() = ((weight?.toFloat() ?: 0.0f) * 94.0f).toInt().coerceIn(0, 94)
         val fillSprite get() = if (full) "container/bundle/bundle_progressbar_full" else "container/bundle/bundle_progressbar_fill"
         val barKey: String?
             get() = when {
@@ -339,9 +340,6 @@ object ContainerTooltips {
             heights += 10
         }
         val emptyDesc = if (preview != null && preview.empty && session != null) emptyDescription(session, measure) else emptyList()
-        val selectedName = if (preview != null && !preview.empty && selectedIndex in 0 until preview.shown && session != null) {
-            hoverName(session, preview.contents[selectedIndex])
-        } else null
         val previewHeight = if (preview != null) bundlePreviewHeight(preview, emptyDesc) else 0
         if (preview != null) {
             widths += 96
@@ -376,10 +374,16 @@ object ContainerTooltips {
         }
 
         if (preview != null && session != null) {
-            drawBundlePreview(canvas, session, preview, x, previewY, selectedIndex, selectedName, emptyDesc, drawItem)
+            drawBundlePreview(canvas, session, preview, ContainerFormulas.bundleLeft(x, w), previewY, selectedIndex, emptyDesc, drawItem)
+            if (preview.weight == null || selectedIndex !in 0 until preview.shown) return
+            val selected = preview.contents[selectedIndex]
+            val name = hoverName(session, selected)
+            val (nameX, nameY) = ContainerFormulas.bundleNameMouse(x, w, previewY, measure(name))
+            drawTooltip(canvas, listOf(name), emptyList(), 1, null, -1, null, styleSprites(session, selected), nameX, nameY, null, null)
         }
     }
 
+    /** Draws [preview] with its left edge at [x] and its top at [y]. */
     fun drawBundlePreview(
         canvas: ContainerSprites.Canvas,
         session: PlaySession,
@@ -387,10 +391,10 @@ object ContainerTooltips {
         x: Int,
         y: Int,
         selectedIndex: Int,
-        selectedName: ChatComponent?,
         emptyDesc: List<ChatComponent>,
         drawItem: ((ItemStack, Int, Int) -> Unit)?,
     ) {
+        if (preview.weight == null) return
         val hud = canvas.hud
         var cy = y
         if (preview.empty) {
@@ -399,22 +403,18 @@ object ContainerTooltips {
                 cy += 10
             }
         } else {
-            if (selectedName != null) hud.text(selectedName, x + (96 - hud.width(selectedName)) / 2, cy - 12)
-            for (slot in 0 until preview.rows * 4) {
-                val col = slot % 4
-                val row = slot / 4
-                val cx = x + col * 24
-                val ry = cy + row * 24
-                val isLastMore = preview.hidden > 0 && slot == preview.rows * 4 - 1
-                if (isLastMore) {
-                    val more = TextComponent("+${preview.hidden}")
-                    hud.text(more, cx + (24 - hud.width(more)) / 2, ry + 8)
-                } else if (slot < preview.shown) {
-                    val selected = slot == selectedIndex
-                    canvas.sprite(if (selected) "container/bundle/slot_highlight_back" else "container/bundle/slot_background", cx, ry, 24, 24)
-                    drawItem?.invoke(preview.contents[slot], cx + 4, ry + 4)
-                    if (selected) canvas.sprite("container/bundle/slot_highlight_front", cx, ry, 24, 24)
-                }
+            val more = preview.contents.size > preview.shown
+            if (more) {
+                val (cx, ry) = ContainerFormulas.bundleCell(0, preview.rows)
+                val count = TextComponent("+${preview.hidden}")
+                hud.text(count, x + cx + 12 - hud.width(count) / 2, y + ry + 10, wrap = false)
+            }
+            for (index in 0 until preview.shown) {
+                val (cx, ry) = ContainerFormulas.bundleCell(ContainerFormulas.bundleCellNumber(index, preview.shown, more), preview.rows)
+                val selected = index == selectedIndex
+                canvas.sprite(if (selected) "container/bundle/slot_highlight_back" else "container/bundle/slot_background", x + cx, y + ry, 24, 24)
+                drawItem?.invoke(preview.contents[index], x + cx + 4, y + ry + 4)
+                if (selected) canvas.sprite("container/bundle/slot_highlight_front", x + cx, y + ry, 24, 24)
             }
             cy += preview.rows * 24
         }

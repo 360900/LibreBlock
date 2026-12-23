@@ -31,7 +31,7 @@ class ChunkPacketOrderTest {
         )
         for (name in ordered) {
             val type = assertNotNull(play[name], name)
-            assertEquals(false, type.threadSafe, "$name must not be handled out of packet order")
+            assertEquals(name.startsWith("chunk_batch"), type.immediate, name)
         }
     }
 
@@ -44,7 +44,7 @@ class ChunkPacketOrderTest {
             "animate", "hurt_animation", "damage_event", "swing_animation", "projectile_power",
             "sound", "sound_entity", "stop_sound", "open_sign_editor", "open_book", "waypoint", "block_destruction", "post_effects",
         )
-        assertEquals(emptyList(), ordered.filter { assertNotNull(play[it], it).threadSafe })
+        assertEquals(emptyList(), ordered.filter { assertNotNull(play[it], it).immediate })
     }
 
     @Test

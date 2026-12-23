@@ -101,6 +101,7 @@ class EntitiesRenderer(
 
     private fun update(renderer: EntityRenderer<*>, time: ValueTimeMark): Boolean {
         try {
+            if (session.world.entities.isUnfinished(renderer.entity)) return false
             if (invalid) renderer.invalidate()
             renderer.updateVisibility(visibility.getVisibilityLevel(renderer))
             renderer.enqueueUnload()

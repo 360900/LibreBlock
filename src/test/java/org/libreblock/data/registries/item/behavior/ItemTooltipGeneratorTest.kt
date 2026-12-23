@@ -13,6 +13,8 @@
 
 package org.libreblock.data.registries.item.behavior
 
+import org.libreblock.data.language.lang.LanguageFile
+import org.libreblock.data.language.LanguageUtil.applyDeprecations
 import org.junit.jupiter.api.Test
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
@@ -494,4 +496,61 @@ class ItemTooltipGeneratorTest {
         assertEquals(ChatColors.LIGHT_PURPLE, colorOf(name))
         assertTrue(isItalic(name))
     }
+
+    private fun banner(layers: List<Map<String, Any?>>, translations: Map<String, String>? = null, id: String = "white_banner"): List<ChatComponent> {
+        val stack = ItemStack(TestItem(id), components = ItemComponents(added = mapOf(minecraft("banner_patterns") to layers)))
+        val translator = translations?.let { LanguageFile("en_us", "minecraft", it.toMutableMap()) }
+        return ItemTooltipGenerator.generate(stack, ItemTooltipGenerator.TooltipContext(translator = translator)).drop(1)
+    }
+
+    private fun layer(key: String, color: Int) = mapOf("pattern" to mapOf("asset_id" to "minecraft:creeper", "translation_key" to key), "color" to color)
+
+    @Test
+    fun `banner layers are gray lines named by pattern and colour`() {
+        val creeper = mapOf("pattern" to "minecraft:creeper", "color" to 14)
+        for (id in listOf("white_banner", "shield")) {
+            val line = banner(listOf(creeper), id = id).single()
+            assertEquals("block.minecraft.banner.creeper.red", line.message)
+            assertEquals(ChatColors.GRAY, colorOf(line))
+        }
+        val names = banner(List(8) { layer("layer$it", 0) }).map { it.message }
+        assertEquals(List(6) { "layer$it.white" }, names)
+    }
+
+    @Test
+    fun `a banner pattern key without translation is shown with its colour`() {
+        for (translations in listOf(emptyMap(), mapOf("mod.star" to "Star"))) {
+            val line = banner(listOf(layer("mod.star", 3)), translations).single()
+            assertEquals("mod.star.light_blue", line.message)
+            assertEquals(ChatColors.GRAY, colorOf(line))
+        }
+        assertEquals("Star!", banner(listOf(layer("mod.star", 3)), mapOf("mod.star.light_blue" to "Star!")).single().message)
+        assertEquals(".red", banner(listOf(layer("", 14)), emptyMap()).single().message)
+        assertEquals("My Pattern: Star.red", banner(listOf(layer("My Pattern: Star", 14)), emptyMap()).single().message)
+    }
+
+    @Test
+    fun `the coloured shield name replaces the item name but not the custom name`() {
+        val name = minecraft("item_name") to TextComponent("A")
+        fun shield(vararg components: Pair<ResourceLocation, Any?>) = ItemTooltipGenerator.generate(ItemStack(TestItem("shield"), components = ItemComponents(added = mapOf(*components))), ItemTooltipGenerator.TooltipContext()).first().message
+        assertEquals("item.minecraft.shield.red", shield(minecraft("base_color") to 14, name))
+        assertEquals("B", shield(minecraft("base_color") to 14, name, minecraft("custom_name") to TextComponent("B")))
+        assertEquals("item.minecraft.shield", shield())
+    }
+
+    @Test
+    fun `banner pattern items have only their name`() {
+        val item = TestItem("creeper_banner_pattern", mapOf("minecraft:rarity" to "uncommon"))
+        val stack = ItemStack(item, components = ItemComponents(added = mapOf(minecraft("provides_banner_patterns") to "#minecraft:pattern_item/creeper")))
+        val translations = mutableMapOf(
+            "item.minecraft.creeper_banner_pattern" to "Banner Pattern",
+            "item.minecraft.creeper_banner_pattern.desc" to "Creeper Charge",
+            "item.minecraft.creeper_banner_pattern.new" to "Creeper Charge Banner Pattern",
+        )
+        translations.applyDeprecations("""{"removed":["item.minecraft.creeper_banner_pattern.desc"],"renamed":{"item.minecraft.creeper_banner_pattern.new":"item.minecraft.creeper_banner_pattern"}}""".toByteArray())
+        val line = ItemTooltipGenerator.generate(stack, ItemTooltipGenerator.TooltipContext(translator = LanguageFile("en_us", "minecraft", translations))).single()
+        assertEquals("Creeper Charge Banner Pattern", line.message)
+        assertEquals(ChatColors.YELLOW, colorOf(line))
+    }
+
 }

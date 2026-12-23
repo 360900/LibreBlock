@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.entities.renderer.living
 
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.animal.Mooshroom
@@ -28,6 +29,7 @@ import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.ModelDrawFeature
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.SheepRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
+import org.libreblock.gui.rendering.tint.TintManager
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.protocol.network.session.play.tick.TickTimerTestUtil.withResidual
 import org.testng.Assert.assertEquals
@@ -43,7 +45,9 @@ import kotlin.time.TimeSource
 class FarmInvisibleGlowTest {
 
     private fun <E : LivingEntity> render(factory: org.libreblock.data.registries.entities.EntityFactory<E>): LivingModelRenderer<E> {
-        val renderer = create().create(factory).unsafeCast<LivingModelRenderer<E>>()
+        val entities = create()
+        entities.context::tints.forceSet(TintManager(entities.context))
+        val renderer = entities.create(factory).unsafeCast<LivingModelRenderer<E>>()
         val entity = renderer.entity
         entity.isInvisible = true
         entity.data[Entity.FLAGS_DATA] = entity.data.get(Entity.FLAGS_DATA, 0x00) or 0x40

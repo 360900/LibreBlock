@@ -17,9 +17,9 @@ package org.libreblock.protocol.network.network.client.netty.packet.receiver
 import org.libreblock.protocol.packets.registry.PacketType
 import org.libreblock.protocol.packets.s2c.S2CPacket
 
-/** Groups the packets framed by two bundle delimiters and applies them in order when the group closes. */
+/** Groups the packets framed by two bundle delimiters and applies them as one unit when the group closes. */
 class PlayPacketBundles(
-    private val apply: (QueuedS2CP<S2CPacket>) -> Unit,
+    private val apply: (List<QueuedS2CP<S2CPacket>>) -> Unit,
     private val close: () -> Unit,
 ) {
     private var group: MutableList<QueuedS2CP<S2CPacket>>? = null
@@ -32,7 +32,7 @@ class PlayPacketBundles(
                 this.group = ArrayList()
             } else {
                 this.group = null
-                group.forEach(apply)
+                if (group.isNotEmpty()) apply(group)
             }
             return true
         }

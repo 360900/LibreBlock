@@ -30,8 +30,6 @@ import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 
 class PacketType(
     val name: String,
-    val threadSafe: Boolean,
-    val lowPriority: Boolean,
     val extra: PacketExtraHandler?,
     var factory: PacketFactory?,
     val world: Boolean = false,

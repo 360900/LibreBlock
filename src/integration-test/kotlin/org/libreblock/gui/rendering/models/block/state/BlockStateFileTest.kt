@@ -113,6 +113,7 @@ class BlockStateFileTest {
 
     fun `multiple packs merge blockstate assignments in pack order`() {
         val context = EntityRendererTestUtil.createContext()
+        context.textures.loadDefaultTextures()
         val lower = MemoryAssetsManager()
         lower.push(minecraft("blockstates/furnace.json"), """{"variants":{"facing=north":{"model":"block/a"},"facing=south":{"model":"block/a"}}}""")
         lower.push(minecraft("models/block/a.json"), """{"ambientocclusion":false}""")
@@ -128,6 +129,7 @@ class BlockStateFileTest {
 
     fun `multiple packs merge multipart assignments in pack order`() {
         val context = EntityRendererTestUtil.createContext()
+        context.textures.loadDefaultTextures()
         val lower = MemoryAssetsManager()
         lower.push(minecraft("blockstates/furnace.json"), """{"multipart":[{"apply":{"model":"block/a"}}]}""")
         lower.push(minecraft("models/block/a.json"), """{"ambientocclusion":false}""")

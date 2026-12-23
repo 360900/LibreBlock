@@ -34,9 +34,11 @@ import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureLoader
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureRenderData
 import org.libreblock.test.ITUtil.allocate
 import org.libreblock.util.KUtil.toResourceLocation
+import java.util.concurrent.ConcurrentHashMap
 
 object ModelTestUtil {
     private val cache = BlockLoader::class.java.getFieldOrNull("cache")!!.field
+    private val used = BlockLoader::class.java.getFieldOrNull("used")!!.field
     private val named = DummyStaticTextureArray::class.java.getFieldOrNull("named")!!.field
     private val context = RenderContext::class.java.allocate()
 
@@ -44,6 +46,7 @@ object ModelTestUtil {
         val instance = ModelLoader::class.java.allocate()
         instance::block.forceSet(BlockLoader::class.java.allocate())
         cache[instance.block] = HashMap<Any, Any>()
+        used[instance.block] = ConcurrentHashMap<Any, Any>()
 
 
         return instance

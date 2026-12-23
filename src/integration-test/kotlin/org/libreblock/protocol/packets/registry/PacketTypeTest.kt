@@ -37,7 +37,7 @@ class PacketTypeTest {
         }
     }
 
-    private val type = PacketType("test", false, false, null, factory)
+    private val type = PacketType("test", null, factory)
 
     private fun session(): PlaySession {
         val session = createSession()

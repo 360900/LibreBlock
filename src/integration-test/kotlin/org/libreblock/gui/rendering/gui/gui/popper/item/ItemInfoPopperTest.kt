@@ -21,6 +21,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerFormulas
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerSprites
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
@@ -91,7 +92,28 @@ class ItemInfoPopperTest {
         assertEquals(popper.size, Vec2f(96.0f, 55.0f))
         val recording = RecordingGuiConsumer()
         popper.forceRender(Vec2f.EMPTY, recording, null)
-        assertTrue(recording.quads.any { it.start == Vec2f(4.0f, 16.0f) && it.end == Vec2f(20.0f, 32.0f) }, recording.quads.toString())
+        assertTrue(recording.quads.any { it.start == Vec2f(76.0f, 16.0f) && it.end == Vec2f(92.0f, 32.0f) }, recording.quads.toString())
+    }
+
+    /** The label of a full bundle lies 3 below the top of its bar. */
+    fun `the bundle bar follows the grid and the hidden count is centred in the last cell`() {
+        val session = createSession()
+        val gui = GuiRenderTestUtil.create(session)
+        gui.context.font = GuiRenderTestUtil.font()
+        val stone = ItemStack(session.registries.item[minecraft("stone")]!!)
+        for ((size, bar) in listOf(1 to 28, 5 to 52, 13 to 76)) {
+            val recording = RecordingGuiConsumer()
+            val hud = HudCanvas(gui, Vec2f.EMPTY, recording, null)
+            val shown = ContainerFormulas.bundleShown(size)
+            val preview = ContainerTooltips.BundlePreview(List(size) { stone }, ItemRules.Fraction.ONE, shown, (minOf(size, 12) + 3) / 4, size - shown)
+            ContainerTooltips.drawBundlePreview(ContainerSprites.Canvas(hud), session, preview, 0, 0, -1, emptyList(), null)
+            val (label, count) = recording.chars.partition { it.start.y >= bar }
+            assertEquals(label.minOf { it.start.y }, bar + 3.0f)
+            assertEquals(count.isEmpty(), size <= 12)
+            if (count.isEmpty()) continue
+            assertEquals(count.minOf { it.start.y }, 58.0f)
+            assertEquals(count.minOf { it.start.x }, 84.0f - hud.width(TextComponent("+5")) / 2)
+        }
     }
 
     fun `an empty bundle tooltip reserves the description height`() {

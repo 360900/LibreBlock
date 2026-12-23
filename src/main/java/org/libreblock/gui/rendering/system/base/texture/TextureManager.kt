@@ -28,6 +28,7 @@ import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureAr
 import org.libreblock.gui.rendering.system.base.texture.loader.SpriteTextureLoader
 import org.libreblock.gui.rendering.system.base.texture.skin.SkinManager
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+import org.libreblock.gui.rendering.textures.TextureUtil.sprite
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.textures.atlas.BuiltTextureAtlas
 import org.libreblock.gui.rendering.textures.atlas.MissingTexture
@@ -67,8 +68,9 @@ abstract class TextureManager {
 
     /** Rule 42: a block or item model texture, from the items atlas, else the blocks atlas, else the missing texture. */
     fun model(file: ResourceLocation): Texture {
+        val id = file.sprite()
+        if (id == MissingTexture.ID) return debugTexture
         val atlases = atlases ?: return static.create(file)
-        val id = ResourceLocation(file.namespace, file.path.removePrefix("textures/").removeSuffix(".png"))
         if (atlases.model(id) == null) return debugTexture
         return static.model(id)
     }

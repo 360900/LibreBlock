@@ -23,7 +23,7 @@ class CameraS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val entityId: Int = buffer.readVarInt()
 
     override fun handle(session: PlaySession) {
-        session.camera.set(session.world.entities[entityId] ?: session.player)
+        session.camera.set(session.world.entities[entityId] ?: return)
     }
 
     override fun log(reducedLog: Boolean) {

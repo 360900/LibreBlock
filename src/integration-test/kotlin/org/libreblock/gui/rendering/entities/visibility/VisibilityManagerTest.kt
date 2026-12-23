@@ -24,6 +24,8 @@ import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.renderer.renderer.RendererManager
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
 @Test(groups = ["entities", "rendering"])
@@ -56,5 +58,12 @@ class VisibilityManagerTest {
         assertEquals(visibility.getVisibilityLevel(pig), EntityVisibilityLevels.OUT_OF_VIEW_DISTANCE)
         renderer.session.player.attachment.vehicle = pig.entity
         assertEquals(visibility.getVisibilityLevel(pig), EntityVisibilityLevels.VISIBLE)
+    }
+
+    fun `only a compiled and faded in section shows entities inside the build height`() {
+        assertFalse(VisibilityManager.sectionGate(outsideBuildHeight = false, compiled = false, fade = 1.0f))
+        assertFalse(VisibilityManager.sectionGate(outsideBuildHeight = false, compiled = true, fade = 0.29f))
+        assertTrue(VisibilityManager.sectionGate(outsideBuildHeight = false, compiled = true, fade = 0.3f))
+        assertTrue(VisibilityManager.sectionGate(outsideBuildHeight = true, compiled = false, fade = 0.0f))
     }
 }

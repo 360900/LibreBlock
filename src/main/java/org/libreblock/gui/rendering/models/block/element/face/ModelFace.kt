@@ -39,7 +39,7 @@ data class ModelFace(
     companion object {
 
         fun deserialize(data: JsonObject): ModelFace {
-            val texture = data["texture"]?.toString() ?: throw IllegalArgumentException("Face without texture")
+            val texture = data["texture"]?.takeIf { it is String || it is Number || it is Boolean }?.toString() ?: throw IllegalArgumentException("Face without texture")
 
             val uv = data["uv"]?.listCast<Number>()?.let { FaceUV(it[0].toFloat() / BLOCK_SIZE, it[1].toFloat() / BLOCK_SIZE, it[2].toFloat() / BLOCK_SIZE, it[3].toFloat() / BLOCK_SIZE) }
 

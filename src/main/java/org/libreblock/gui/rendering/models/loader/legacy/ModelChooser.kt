@@ -29,6 +29,7 @@ interface ModelChooser : StatedBlock {
     companion object {
 
         fun fallback(model: DirectBlockModel, block: StatedBlock, context: RenderContext? = null) {
+            var failed = false
             for (state in block.states) {
                 val apply = model.choose(state.properties)
                 if (apply == null) {
@@ -36,7 +37,13 @@ interface ModelChooser : StatedBlock {
                     state.model = context?.models?.block?.missing
                     continue
                 }
-                state.model = apply.bake()
+                state.model = try {
+                    apply.bake()
+                } catch (error: IllegalArgumentException) {
+                    if (!failed) Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Can not bake block state model for $state: $error" }
+                    failed = true
+                    context?.models?.block?.missing
+                }
             }
         }
     }

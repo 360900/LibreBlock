@@ -51,7 +51,6 @@ class FireworkRocketEntity(session: PlaySession, entityType: EntityType, data: E
     var life = 0
         private set
     private var attached: LivingEntity? = null
-    private var resolved = false
 
     /** Firework rocket client tick (entity/client-entities 45). */
     override fun tick() {
@@ -59,10 +58,7 @@ class FireworkRocketEntity(session: PlaySession, entityType: EntityType, data: E
         val physics = physics
         val velocity = physics.velocity
         val id = _attachedEntity
-        if (id != null && !resolved) {
-            attached = session.world.entities[id] as? LivingEntity
-            resolved = true
-        }
+        if (id != null && attached == null) attached = session.world.entities[id] as? LivingEntity
         val unresolvedVelocity = if (id != null && attached == null) Vec3d(velocity) else null
         physics.tickFluids()
         val hit: Hit?

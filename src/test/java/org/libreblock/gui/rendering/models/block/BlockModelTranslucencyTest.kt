@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.models.block
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 
 class BlockModelTranslucencyTest {
@@ -32,11 +33,8 @@ class BlockModelTranslucencyTest {
     }
 
     @Test
-    fun `force translucent follows an object sprite reference`() {
-        val model = model("""{"textures":{"base":{"sprite":"block/stone","force_translucent":true},"all":{"sprite":"#base"}}}""")
-
-        assertTrue(model.isForcedTranslucent("#base"))
-        assertTrue(model.isForcedTranslucent("#all"))
+    fun `an object sprite is a texture id, never a reference`() {
+        assertThrows<IllegalArgumentException> { model("""{"textures":{"base":{"sprite":"block/stone","force_translucent":true},"all":{"sprite":"#base"}}}""") }
     }
 
     @Test

@@ -22,9 +22,9 @@ import org.testng.annotations.Test
 
 @Test(groups = ["protocol"])
 class BundleTest {
-    private val delimiter = PacketType(PlayPacketBundles.DELIMITER, false, false, null, null)
-    private val packetType = PacketType("chunk_batch_start", false, false, null, null)
-    private val startConfiguration = PacketType(PlayPacketBundles.START_CONFIGURATION, false, false, null, null)
+    private val delimiter = PacketType(PlayPacketBundles.DELIMITER, null, null)
+    private val packetType = PacketType("chunk_batch_start", null, null)
+    private val startConfiguration = PacketType(PlayPacketBundles.START_CONFIGURATION, null, null)
     private val packet = object : PlayS2CPacket {
         override fun log(reducedLog: Boolean) = Unit
     }
@@ -32,7 +32,7 @@ class BundleTest {
     fun `bundle delimits packets`() {
         var applied = 0
         var closed = 0
-        val bundles = PlayPacketBundles(apply = { applied++ }, close = { closed++ })
+        val bundles = PlayPacketBundles(apply = { applied += it.size }, close = { closed++ })
         bundles.receive(delimiter, packet)
         repeat(4096) { bundles.receive(packetType, packet) }
         assertEquals(applied, 0)
@@ -44,7 +44,7 @@ class BundleTest {
     fun `bundle limit`() {
         var applied = 0
         var closed = 0
-        val bundles = PlayPacketBundles(apply = { applied++ }, close = { closed++ })
+        val bundles = PlayPacketBundles(apply = { applied += it.size }, close = { closed++ })
         bundles.receive(delimiter, packet)
         repeat(4097) { bundles.receive(packetType, packet) }
         assertEquals(applied, 0)
@@ -54,7 +54,7 @@ class BundleTest {
     fun `start configuration in bundle`() {
         var applied = 0
         var closed = 0
-        val bundles = PlayPacketBundles(apply = { applied++ }, close = { closed++ })
+        val bundles = PlayPacketBundles(apply = { applied += it.size }, close = { closed++ })
         bundles.receive(delimiter, packet)
         bundles.receive(startConfiguration, packet)
         assertEquals(applied, 0)
@@ -63,7 +63,7 @@ class BundleTest {
 
     fun `empty bundle`() {
         var applied = 0
-        val bundles = PlayPacketBundles(apply = { applied++ }, close = {})
+        val bundles = PlayPacketBundles(apply = { applied += it.size }, close = {})
         bundles.receive(delimiter, packet)
         bundles.receive(delimiter, packet)
         assertEquals(applied, 0)

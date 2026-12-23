@@ -32,7 +32,8 @@ import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureRenderData
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.testng.Assert.assertEquals
-import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.*
 
@@ -111,8 +112,14 @@ class WeightedModelTest {
 
     fun `only empty models`() {
         val model = WeightedBlockStateApply(listOf(WeightedBlockStateApply.WeightedApply(1, EMPTY), WeightedBlockStateApply.WeightedApply(1, EMPTY)))
-        model.load(createTextureManager())
-        assertNull(model.bake())
+        val textures = createTextureManager()
+        model.load(textures)
+        val baked = model.bake()!!
+        for (x in 0 until 8) {
+            val entry = baked.getModel(Random(BlockPosition(x, -61, 12).hash))
+            assertTrue(entry.faces.all { it.isEmpty() })
+            assertSame(entry.particle, textures.debugTexture)
+        }
     }
 
     fun `side is only full if all entries have it`() {

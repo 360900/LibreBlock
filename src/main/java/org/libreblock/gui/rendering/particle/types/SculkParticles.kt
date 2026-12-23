@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.particle.types
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.registries.particle.data.SculkChargeParticleData
 import org.libreblock.data.registries.particle.data.ShriekParticleData
 import org.libreblock.data.registries.particle.data.VibrationParticleData
@@ -172,6 +173,7 @@ class VibrationParticle(session: PlaySession, x: Double, y: Double, z: Double, r
     var previousYaw = 0.0f
     var previousPitch = 0.0f
     override val layer get() = ParticleLayers.TRANSLUCENT
+    private var entity: Entity? = null
 
     init {
         quadSize = 0.3f
@@ -181,9 +183,10 @@ class VibrationParticle(session: PlaySession, x: Double, y: Double, z: Double, r
         previousPitch = pitch
     }
 
+    /** The target position; an entity is looked up until it is found, then kept. */
     fun resolve(): Vec3d? = when (target) {
         is BlockSource -> Vec3d(target.position.x + 0.5, target.position.y + 0.5, target.position.z + 0.5)
-        is EntitySource -> session.world.entities[target.entityId]?.physics?.position?.let { Vec3d(it.x, it.y + target.yOffset, it.z) }
+        is EntitySource -> (entity ?: session.world.entities[target.entityId]?.also { entity = it })?.physics?.position?.let { Vec3d(it.x, it.y + target.yOffset, it.z) }
         else -> null
     }
 

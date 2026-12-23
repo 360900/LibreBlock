@@ -21,6 +21,9 @@ import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 import java.util.*
 
 class RemotePlayerEntity(
@@ -68,7 +71,11 @@ class RemotePlayerEntity(
         }
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation, uuid: UUID?): RemotePlayerEntity? {
-            val entry = session.tabList.uuid[uuid] ?: return null
+            val entry = session.tabList.uuid[uuid]
+            if (entry == null) {
+                Log.log(LogMessageType.NETWORK_IN, LogLevels.WARN) { "Player $uuid is not in the player list" }
+                return null
+            }
             val additional = PlayerAdditional(entry.name, ping = entry.ping, displayName = entry.displayName)
 
             return RemotePlayerEntity(session, entityType, data, position, rotation, additional)

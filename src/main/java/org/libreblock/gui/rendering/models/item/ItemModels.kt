@@ -32,13 +32,14 @@ import org.libreblock.gui.rendering.models.block.element.face.FaceUV
 import org.libreblock.gui.rendering.models.block.state.apply.SingleBlockStateApply
 import org.libreblock.gui.rendering.models.item.special.SpecialItemModels
 import org.libreblock.gui.rendering.models.loader.ModelLoader.Companion.model
-import org.libreblock.gui.rendering.models.block.element.FaceBaker
+import org.libreblock.gui.rendering.models.loader.ModelTextureProblems
 import org.libreblock.gui.rendering.models.raw.light.GUILights
 import org.libreblock.gui.rendering.models.util.CuboidUtil
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+import org.libreblock.gui.rendering.textures.TextureUtil.sprite
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -56,9 +57,14 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
     override var missing = BakedItemModel(emptyList(), null, GUILights.SIDE, null)
         private set
 
+    /** What the models of the last [bake] ask for and do not find. */
+    var problems: Map<ResourceLocation, ModelTextureProblems> = emptyMap()
+
     val loaded get() = definitions.isNotEmpty()
 
-    private class Unbaked(val model: BlockModel, val generated: Boolean, val layers: List<Texture>, val apply: SingleBlockStateApply?, val particle: Texture?, val faces: List<List<GeneratedItemModel.Face>> = emptyList(), val translucent: Boolean = false)
+    private class Unbaked(val model: BlockModel, val generated: Boolean, val layers: List<Texture>, val apply: SingleBlockStateApply?, val particle: Texture?, val faces: List<List<GeneratedItemModel.Face>> = emptyList(), val translucent: Boolean = false) {
+        val names get() = if (generated) GeneratedItemModel.SLOTS.take(layers.size) else model.bakedTextures
+    }
 
     fun load(assets: AssetsManager, registries: Registries) {
         val ids = registries.item.mapTo(linkedSetOf()) { it.identifier }
@@ -112,7 +118,7 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
     private fun unbaked(id: ResourceLocation, assets: AssetsManager): Unbaked? = try {
         read(id, assets)
     } catch (error: Exception) {
-        Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Can not load item model $id: $error" }
+        Log.log(LogMessageType.LOADING, LogLevels.ERROR) { "Can not load item model $id: $error" }
         null
     }
 
@@ -120,18 +126,18 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
         val (model, generated) = block(id, assets, 0) ?: return null.also { Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Can not find item model $id" } }
         val textures = context.textures
         if (generated && model.elements == null) {
-            val layers = GeneratedItemModel.SLOTS.asSequence().map { model.getOrNullTexture("#$it", textures) }.takeWhile { it != null }.filterNotNull().toList()
+            val layers = GeneratedItemModel.SLOTS.asSequence().map { model.getOrNullTexture(it, textures) }.takeWhile { it != null }.filterNotNull().toList()
             val frames = layers.map { texture -> texture.load(context); GeneratedItemModel.frames(texture) }
             val faces = layers.mapIndexed { index, texture -> GeneratedItemModel.faces(index, texture.size.x, texture.size.y, frames[index]) }
             val translucent = layers.withIndex().any { (index, texture) -> GeneratedItemModel.translucent(texture.size.x, texture.size.y, frames[index]) }
-            return Unbaked(model, true, layers, null, model.getOrNullTexture("#particle", textures) ?: layers.firstOrNull(), faces, translucent)
+            return Unbaked(model, true, layers, null, model.getTexture(BlockModel.PARTICLE, textures), faces, translucent)
         }
         val apply = SingleBlockStateApply(model, blockAtlasOnly = false).apply { load(textures) }
-        return Unbaked(model, false, emptyList(), apply, model.getOrNullTexture("#particle", textures))
+        return Unbaked(model, false, emptyList(), apply, model.getTexture(BlockModel.PARTICLE, textures))
     }
 
     private fun block(id: ResourceLocation, assets: AssetsManager, depth: Int): Pair<BlockModel, Boolean>? {
-        if (id == GENERATED) return Pair(BlockModel(GUILights.FRONT, null, null, null), true)
+        if (id == GENERATED) return Pair(BlockModel(GUILights.FRONT, null, null, mapOf(BlockModel.PARTICLE to GeneratedItemModel.SLOTS[0])), true)
         if (depth > MAX_DEPTH) return null
         val data = assets.getOrNull(id.model())?.readJsonObject() ?: return null
         val parent = data["parent"]?.let { block(ResourceLocation.of(it.toString()), assets, depth + 1) ?: return null }
@@ -142,6 +148,7 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
         missing = bakeMissing()
         val baked = HashMap<ResourceLocation, BakedItemModel?>()
         for (definition in pending) definition.bake { baked.getOrPut(it) { bake(it) } }
+        problems = models.entries.mapNotNull { (id, unbaked) -> unbaked?.let { id to ModelTextureProblems.of(it.model, it.names, context.textures.atlases) } }.toMap()
         pending.clear()
         models.clear()
     }
@@ -158,7 +165,7 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
     }
 
     private fun generated(id: ResourceLocation, unbaked: Unbaked): BakedItemModel {
-        val baked = unbaked.layers.indices.filter { unbaked.faces[it].isNotEmpty() }.map { "#${GeneratedItemModel.SLOTS[it]}" }
+        val baked = unbaked.layers.indices.filter { unbaked.faces[it].isNotEmpty() }.map { GeneratedItemModel.SLOTS[it] }
         checkAtlases(id, unbaked.model, baked)
         val quads = ArrayList<ItemQuad>()
         for ((index, texture) in unbaked.layers.withIndex()) {
@@ -182,7 +189,7 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
     }
 
     private fun elements(id: ResourceLocation, unbaked: Unbaked): BakedItemModel {
-        unbaked.apply?.model?.let { checkAtlases(id, it, bakedTextures(it)) }
+        unbaked.apply?.model?.let { checkAtlases(id, it, it.bakedTextures) }
         val baked = unbaked.apply?.bake()
         val quads = ArrayList<ItemQuad>()
         var translucent = false
@@ -249,15 +256,12 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
         val GENERATED = minecraft("builtin/generated")
         private const val MAX_DEPTH = 32
 
-        /** The texture references of the faces of [model] that bake: every face of an element that is not flat on two axes, and only the faces along the flat axis of a plane. */
-        fun bakedTextures(model: BlockModel): List<String> = model.elements.orEmpty().flatMap { element -> element.faces.filterKeys { FaceBaker.shouldBake(element, it) }.values.map { it.texture } }
-
         /**
          * Whether the [textures] of [model] sample both the items and the blocks atlas.
          * A texture is looked up in the items atlas first, else in the blocks atlas; one that resolves nowhere is the blocks atlas missing sprite.
          */
         fun mixedAtlases(model: BlockModel, textures: List<String>, inItems: (ResourceLocation) -> Boolean): Boolean {
-            return textures.map { name -> (model.resolve(name) as? ResourceLocation)?.let { inItems(ResourceLocation(it.namespace, it.path.removePrefix("textures/").removeSuffix(".png"))) } ?: false }.distinct().size > 1
+            return textures.map { name -> model.resolve(name)?.let { inItems(it.sprite()) } ?: false }.distinct().size > 1
         }
     }
 }

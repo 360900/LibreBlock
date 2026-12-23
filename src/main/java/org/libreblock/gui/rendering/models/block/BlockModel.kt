@@ -22,6 +22,8 @@ import de.bixilon.kutil.json.JsonUtil.toJsonObject
 import de.bixilon.kutil.primitive.BooleanUtil.toBoolean
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.identified.ResourceLocationUtil.identifier
+import org.libreblock.gui.rendering.models.block.element.FaceBaker
 import org.libreblock.gui.rendering.models.block.element.ModelElement
 import org.libreblock.gui.rendering.models.block.element.face.FaceUV
 import org.libreblock.gui.rendering.models.block.element.face.ModelFace
@@ -31,7 +33,7 @@ import org.libreblock.gui.rendering.models.raw.light.GUILights
 import org.libreblock.gui.rendering.system.base.texture.TextureManager
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
-import org.libreblock.util.KUtil.toResourceLocation
+import org.libreblock.gui.rendering.textures.atlas.MissingTexture
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -47,53 +49,34 @@ data class BlockModel(
 ) {
     val loadedTextures: HashMap<String, Texture> = hashMapOf()
 
+    /** The id of the file, null for the missing model. */
+    var id: ResourceLocation? = null
+
+    /** The texture names of the faces that bake: every face of an element that is not flat on two axes, and only the faces along the flat axis of a plane. */
+    val bakedTextures: List<String> by lazy(LazyThreadSafetyMode.PUBLICATION) { elements.orEmpty().flatMap { element -> element.faces.filterKeys { FaceBaker.shouldBake(element, it) }.values.map { it.texture } } }
+
+    /** Whether a face that bakes has an empty texture name: what uses this model can not be built. */
+    val nameless: Boolean by lazy(LazyThreadSafetyMode.PUBLICATION) { bakedTextures.any { it.isEmpty() } }
+
     data class Slot(val reference: String?, val forcedTranslucent: Boolean)
 
-    fun resolve(name: String): Any? {
-        if (!name.startsWith("#")) return name.toResourceLocation()
-        return resolve(textures, name.substring(1))
-    }
+    /** The texture file of the slot [name], null if it is undefined. One leading # is optional. */
+    fun resolve(name: String) = resolve(textures, name.removePrefix("#"))
 
     fun isForcedTranslucent(name: String): Boolean {
-        if (!name.startsWith("#")) return false
-        var slot = name.substring(1)
-        for (i in 0 until MAX_REFERENCES) {
-            val value = slots[slot] ?: return false
-            if (value.forcedTranslucent) return true
-            slot = value.reference ?: return false
-        }
-        return false
+        val slot = follow(textures, name.removePrefix("#")) ?: return false
+        return slots[slot]?.forcedTranslucent == true
     }
 
-    fun createTexture(name: String, textures: TextureManager): Texture? {
-        return when (val texture = resolve(name)) {
-            is ResourceLocation -> textures.model(texture)
-            MISSING_SLOT -> textures.debugTexture
-            else -> null
-        }
+    /** The texture of the slot [name], the missing texture if it is undefined or no atlas has it. */
+    fun getTexture(name: String, textures: TextureManager): Texture {
+        return getOrNullTexture(name, textures) ?: textures.debugTexture.also { this.loadedTextures[name] = it }
     }
 
     fun getOrNullTexture(name: String, textures: TextureManager): Texture? {
         this.loadedTextures[name]?.let { return it }
-        if (name == "#missing") {
-            this.loadedTextures[name] = textures.debugTexture
-            return textures.debugTexture
-        }
-
-        val texture = createTexture(name, textures) ?: return null
-
+        val texture = textures.model(resolve(name) ?: return null)
         this.loadedTextures[name] = texture
-        return texture
-    }
-
-    fun getTexture(name: String, textures: TextureManager): Texture {
-        val texture = getOrNullTexture(name, textures)
-        if (texture == null) {
-            Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Can not find mapped texture ${name}, please check for broken resource packs!" }
-            this.loadedTextures[name] = textures.debugTexture
-            return textures.debugTexture
-        }
-
         return texture
     }
 
@@ -103,21 +86,26 @@ data class BlockModel(
 
     companion object {
 
-        private const val MAX_REFERENCES = 32
-        const val MISSING_SLOT = "missing"
+        const val PARTICLE = "particle"
+        private const val MISSING_SLOT = "missing"
         val MISSING = BlockModel(
             elements = listOf(ModelElement(Vec3f.EMPTY, Vec3f(1.0f), Directions.VALUES.associateWithTo(EnumMap(Directions::class.java)) { ModelFace("#$MISSING_SLOT", FaceUV(0.0f, 0.0f, 1.0f, 1.0f), 0, cull = it) })),
-            textures = mapOf("particle" to MISSING_SLOT),
+            textures = mapOf(MISSING_SLOT to MissingTexture.ID.texture(), PARTICLE to MISSING_SLOT),
         )
 
-        fun resolve(textures: Map<String, Any>?, slot: String): Any? {
+        /** The slot that [slot] ends in, null for a loop or an undefined slot. */
+        private fun follow(textures: Map<String, Any>?, slot: String): String? {
             var slot = slot
-            for (i in 0 until MAX_REFERENCES) {
-                val value = textures?.get(slot) ?: return if (slot == MISSING_SLOT) MISSING_SLOT else null
-                if (value !is String) return value
+            for (i in 0..(textures?.size ?: return null)) {
+                val value = textures[slot] ?: return null
+                if (value !is String) return slot
                 slot = value
             }
             return null
+        }
+
+        fun resolve(textures: Map<String, Any>?, slot: String): ResourceLocation? {
+            return follow(textures, slot)?.let { textures?.get(it) as? ResourceLocation }
         }
 
         private val unknownPositions = Collections.synchronizedSet(HashSet<String>())
@@ -154,20 +142,21 @@ data class BlockModel(
             return elements
         }
 
+        /** A slot name for a reference, else the texture file. */
+        private fun textureValue(value: Any?): Any {
+            if (value is String && value.startsWith('#')) return value.substring(1)
+            val sprite = if (value is Map<*, *>) value["sprite"] else value
+            if (sprite !is String || sprite.isEmpty()) throw IllegalArgumentException("Invalid texture: $value")
+            if (value is Map<*, *> && "force_translucent" in value && value["force_translucent"] !is Boolean) throw IllegalArgumentException("Invalid force_translucent: $value")
+            return identifier(sprite).texture()
+        }
+
         fun textures(data: JsonObject, parent: Map<String, Any>?): Map<String, Any>? {
             if (data.isEmpty()) return parent
 
             val textures: MutableMap<String, Any> = parent?.toMutableMap() ?: mutableMapOf()
-
             for ((name, value) in data) {
-                val raw = (value as? Map<*, *>)?.get("sprite") ?: value
-                val string = raw.toString()
-                if (!string.startsWith('#')) {
-                    // not a variable
-                    textures[name] = string.toResourceLocation().texture()
-                } else {
-                    textures[name] = string.substring(1)
-                }
+                textures[name] = textureValue(value)
             }
 
             return textures
@@ -177,11 +166,7 @@ data class BlockModel(
             if (data == null) return parent
             val slots = parent.toMutableMap()
             for ((name, value) in data) {
-                val raw = (value as? Map<*, *>)?.get("sprite") ?: value
-                val string = raw.toString()
-                val reference = if (string.startsWith('#')) string.substring(1) else null
-                val forced = (value as? Map<*, *>)?.get("force_translucent")?.toBoolean() == true
-                slots[name] = Slot(reference, forced)
+                slots[name] = Slot(textureValue(value) as? String, (value as? Map<*, *>)?.get("force_translucent") == true)
             }
             return slots
         }

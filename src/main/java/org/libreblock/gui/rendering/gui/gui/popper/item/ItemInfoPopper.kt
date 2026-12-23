@@ -30,6 +30,7 @@ import org.libreblock.gui.rendering.gui.elements.items.RawItemElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.popper.MouseTrackedPopper
 import org.libreblock.gui.rendering.gui.gui.popper.Popper
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerFormulas
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerSprites
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
@@ -68,7 +69,7 @@ class ItemInfoPopper(
         val preview = preview ?: return
         val session = session ?: return
         val canvas = ContainerSprites.Canvas(HudCanvas(guiRenderer, offset, consumer, options))
-        ContainerTooltips.drawBundlePreview(canvas, session, preview, 0, previewY, -1, null, emptyDescription) { stack, x, y ->
+        ContainerTooltips.drawBundlePreview(canvas, session, preview, ContainerFormulas.bundleLeft(0, maxOf(tooltip?.width ?: 0, 96)), previewY, -1, emptyDescription) { stack, x, y ->
             val item = previewItems.getOrPut(stack) { RawItemElement(guiRenderer, RawItemElement.DEFAULT_SIZE, stack, null) }
             item.render(offset + Vec2f(x.toFloat(), y.toFloat()), consumer, options)
         }

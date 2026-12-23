@@ -25,7 +25,7 @@ import org.objenesis.ObjenesisStd
 import org.testng.SkipException
 
 object ITUtil {
-    private val profile = ResourcesProfile()
+    private val profile = ResourcesProfile().apply { assets.defaultResourcePack = false }
     val registries: MutableMap<Version, Registries> = mutableMapOf()
     private val objenesis = ObjenesisStd()
 

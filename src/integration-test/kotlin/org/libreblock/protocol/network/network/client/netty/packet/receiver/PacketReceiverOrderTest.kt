@@ -37,6 +37,7 @@ import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertTrue
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
@@ -150,6 +151,59 @@ class PacketReceiverOrderTest {
         assertEquals(events.toList(), listOf("ticks", "add_entity", "damage_event", "sound_entity"))
     }
 
+    fun `entity, sound, animation and particle packets keep their order`() {
+        val receiver = receiver()
+        val names = arrayOf("sound_entity", "swing_animation", "add_entity", "hurt_animation", "animate", "damage_event", "sound_entity", "projectile_power", "set_entity_data", "level_particles", "sound", "explode", "level_event", "block_destruction", "remove_entities")
+        receiver.receive("level_chunk_with_light") { Thread.sleep(20); events += "chunk" }
+        for (name in names) receiver.receive(name)
+        awaitEvents(names.size + 1)
+        assertEquals(events, listOf("chunk", *names))
+    }
+
+    fun `a bundle is applied between the ticks of two frames`() {
+        val receiver = receiver()
+        val entered = CountDownLatch(1)
+        val waiting = CountDownLatch(1)
+        receiver.delimiter()
+        receiver.receive("add_entity") { events += "add_entity"; entered.countDown(); waiting.await(10, TimeUnit.SECONDS) }
+        receiver.receive("set_entity_data")
+        assertEquals(events, emptyList<String>())
+        receiver.delimiter()
+        assertTrue(entered.await(10, TimeUnit.SECONDS))
+        val frame = thread { session.ticker.exclusive { events += "ticks" } }
+        frame.join(50)
+        waiting.countDown()
+        frame.join(10_000)
+        assertEquals(events, listOf("add_entity", "set_entity_data", "ticks"))
+    }
+
+    fun `an error in a bundle skips the rest of it and disconnects`() {
+        val receiver = receiver()
+        receiver.delimiter()
+        receiver.receive("add_entity")
+        receiver.receive("update_attributes") { events += "update_attributes"; error("not living") }
+        receiver.receive("set_entity_data")
+        receiver.delimiter()
+        awaitEvents(2)
+        Thread.sleep(50)
+        assertEquals(events, listOf("add_entity", "update_attributes"))
+        assertNotNull(session.error)
+    }
+
+    fun `a bundle held back while paused is applied as a whole`() {
+        val receiver = receiver()
+        receiver.paused = true
+        receiver.receive("set_time")
+        receiver.delimiter()
+        receiver.receive("add_entity")
+        receiver.receive("set_entity_data")
+        receiver.delimiter()
+        assertEquals(events, emptyList<String>())
+        receiver.paused = false
+        awaitEvents(3)
+        assertEquals(events, listOf("set_time", "add_entity", "set_entity_data"))
+    }
+
     fun `chunk batch packets do not wait for the ticks of a running frame`() {
         val receiver = receiver()
         assertEquals(duringFrame(receiver, names = arrayOf("chunk_batch_start", "chunk_batch_finished")), listOf("chunk_batch_start", "chunk_batch_finished"))
@@ -244,7 +298,7 @@ class PacketReceiverOrderTest {
         val worldStarted = CountDownLatch(1)
         val worldRelease = CountDownLatch(1)
         val worldDone = CountDownLatch(1)
-        val worldType = PacketType("test_world", threadSafe = false, lowPriority = false, extra = null, factory = null, world = true)
+        val worldType = PacketType("test_world", extra = null, factory = null, world = true)
         var keepAlive: Thread? = null
         try {
             assertTrue(frameStarted.await(10, TimeUnit.SECONDS))

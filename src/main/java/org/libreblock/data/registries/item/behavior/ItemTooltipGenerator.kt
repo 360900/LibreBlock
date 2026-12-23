@@ -547,8 +547,14 @@ object ItemTooltipGenerator {
                 ?: (patternRaw as? String)?.let { "block.minecraft.banner.${it.removePrefix("minecraft:")}" }
                 ?: continue
             val color = dyeName(layer["color"]) ?: continue
-            lines += styled(ctx.translate("$key.$color"), ChatColors.GRAY)
+            lines += styled(bannerPatternName(key, color, ctx.translator), ChatColors.GRAY)
         }
+    }
+
+    /** The name of a banner pattern in a colour; a [key] that is plain text also gets the suffix. */
+    fun bannerPatternName(key: String, color: String, translator: Translator?): ChatComponent {
+        val name = "$key.$color"
+        return translator?.forceTranslate(minecraft(name)) ?: TextComponent(name)
     }
 
     private fun appendPotDecorations(stack: ItemStack, ctx: TooltipContext, lines: MutableList<ChatComponent>) {

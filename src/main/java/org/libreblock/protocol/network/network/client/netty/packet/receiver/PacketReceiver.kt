@@ -13,9 +13,6 @@
 
 package org.libreblock.protocol.network.network.client.netty.packet.receiver
 
-import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
-import de.bixilon.kutil.concurrent.pool.ThreadPool
-import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
 import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.client.crash.ReportedException
@@ -36,9 +33,9 @@ class PacketReceiver(
     val session: Session,
 ) {
     private val listener: MutableList<C2SPacketListener> = ArrayList()
-    private val queue: ArrayDeque<QueuedS2CP<*>> = ArrayDeque(0)
+    private val queue: ArrayDeque<List<QueuedS2CP<*>>> = ArrayDeque(0)
     private val world = WorldPacketQueue()
-    private val bundles = PlayPacketBundles(apply = { deliver(it.type, it.packet, async = false) }, close = ::reject)
+    private val bundles = PlayPacketBundles(apply = ::deliverBundle, close = ::reject)
 
     /** Holds received packets back. They are handled in order on the receiving thread once resumed, behind anything already arriving there. */
     @Volatile
@@ -76,17 +73,20 @@ class PacketReceiver(
         return transfer == TransferStates.PENDING && (packet is StoreCookieS2CP || packet is TransferS2CP)
     }
 
-    private fun tryHandle(type: PacketType, packet: S2CPacket) {
-        if (!eligible(packet)) return
+    /** Whether [packet] left no handling error. */
+    private fun tryHandle(type: PacketType, packet: S2CPacket): Boolean {
+        if (!eligible(packet)) return true
 
         try {
             handle(packet)
+            return true
         } catch (exception: PacketHandleException) {
             handleError(type, exception)
         } catch (error: Throwable) {
-            if (ClientCrashes.enabled && crash(type, error)) return
+            if (ClientCrashes.enabled && crash(type, error)) return false
             handleError(type, PacketHandleException(error))
         }
+        return false
     }
 
     /** Statements 1.8.2 and 1.8.3 of spec other/gaps-9: an out-of-memory report or a fatal error crashes the client instead of disconnecting. */
@@ -99,19 +99,8 @@ class PacketReceiver(
         return (session as? PlaySession)?.closed != true && ClientCrashes.forward(error)
     }
 
-    private fun PacketType.handleAsync(): Boolean {
-        if (!threadSafe) return false
-        if (lowPriority) return true
-        if (DefaultThreadPool.queueSize >= (DefaultThreadPool.threadCount - 1)) return false // might backlog a bit
-        return true
-    }
-
     private fun tryHandle2(type: PacketType, packet: S2CPacket) {
-        when {
-            type.handleAsync() -> DefaultThreadPool += ThreadPoolRunnable(forcePool = true, priority = if (type.lowPriority) ThreadPool.Priorities.NORMAL else ThreadPool.Priorities.HIGH) { tryHandle(type, packet) }
-            type.world -> world += { tryHandle(type, packet) }
-            else -> handleInline(type, packet)
-        }
+        if (type.world) world += { tryHandle(type, packet) } else handleInline(type, packet)
     }
 
     /**
@@ -119,15 +108,40 @@ class PacketReceiver(
      * A barrier, and any packet outside play, waits on the receiving thread instead, since later packets decode in the state it leaves.
      */
     private fun handleInline(type: PacketType, packet: S2CPacket) {
-        if (type.immediate) return tryHandle(type, packet)
+        if (type.immediate) {
+            tryHandle(type, packet)
+            return
+        }
         val ticker = (session as? PlaySession)?.ticker
         if (ticker != null && !type.barrier && network.connection.state == ProtocolStates.PLAY) {
             world += { ticker.exclusive { tryHandle(type, packet) } }
             return
         }
-        if (!type.threadSafe) world.drain()
-        if (ticker == null) return tryHandle(type, packet)
+        world.drain()
+        if (ticker == null) {
+            tryHandle(type, packet)
+            return
+        }
         ticker.exclusive { tryHandle(type, packet) }
+    }
+
+    private fun handleInline(unit: List<QueuedS2CP<*>>) {
+        unit.singleOrNull()?.let { return handleInline(it.type, it.packet) }
+        val (immediate, packets) = unit.partition { it.type.immediate }
+        for ((type, packet) in immediate) tryHandle(type, packet)
+        if (packets.isNotEmpty()) handleBundle(packets)
+    }
+
+    /** Runs [packets] in order between the ticks of two frames; an error skips the rest. */
+    private fun handleBundle(packets: List<QueuedS2CP<*>>) {
+        val play = session as? PlaySession ?: return packets.forEach { handleInline(it.type, it.packet) }
+        val run = { play.ticker.exclusive { play.world.entities.bundle { packets.all { tryHandle(it.type, it.packet) } } } }
+        if (network.connection.state == ProtocolStates.PLAY && packets.none { it.type.barrier }) {
+            world += { run() }
+            return
+        }
+        world.drain()
+        run()
     }
 
     private fun notify(packet: S2CPacket): Boolean {
@@ -154,29 +168,35 @@ class PacketReceiver(
         network.disconnect()
     }
 
-    private fun deliver(type: PacketType, packet: S2CPacket, async: Boolean = true) {
-        val discard = notify(packet)
-        if (discard) return
+    /** Whether [packet] goes on to its handler. */
+    private fun accept(packet: S2CPacket): Boolean {
+        if (notify(packet)) return false
         // Marked on arrival, before it waits for its turn, so a server hanging up meanwhile cannot drop it.
         if (packet is TransferS2CP) (session as? PlaySession)?.markTransfer()
+        return true
+    }
 
-        synchronized(queue) {
-            if (paused || queue.isNotEmpty()) {
-                queue += QueuedS2CP(type, packet)
-                return
-            }
-        }
-        if (async) {
-            tryHandle2(type, packet)
-        } else {
-            handleInline(type, packet)
-        }
+    /** Holds [unit] back while packets are paused. */
+    private fun hold(unit: List<QueuedS2CP<*>>) = synchronized(queue) {
+        if (!paused && queue.isEmpty()) return@synchronized false
+        queue += unit
+        true
+    }
+
+    private fun deliver(type: PacketType, packet: S2CPacket) {
+        if (!accept(packet) || hold(listOf(QueuedS2CP(type, packet)))) return
+        tryHandle2(type, packet)
+    }
+
+    private fun deliverBundle(packets: List<QueuedS2CP<S2CPacket>>) {
+        val unit = packets.filter { accept(it.packet) }
+        if (unit.isEmpty() || hold(unit)) return
+        handleInline(unit)
     }
 
     private fun process() {
         while (true) {
-            val (type, packet) = synchronized(queue) { if (paused) null else queue.removeFirstOrNull() } ?: return
-            handleInline(type, packet)
+            handleInline(synchronized(queue) { if (paused) null else queue.removeFirstOrNull() } ?: return)
         }
     }
 

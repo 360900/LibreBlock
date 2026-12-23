@@ -56,6 +56,8 @@ class ItemLoader(private val loader: ModelLoader) {
     @Volatile
     var tints: Map<ResourceLocation, List<ItemTintSource>> = emptyMap()
         private set
+    var problems: Map<ResourceLocation, ModelTextureProblems> = emptyMap()
+        private set
     var assets = loader.context.environment.assets
     val version get() = loader.context.requireSession().version
 
@@ -71,7 +73,12 @@ class ItemLoader(private val loader: ModelLoader) {
 
         val parent = data["parent"]?.toString()?.let { loadItem(it.toResourceLocation()) }
 
-        val model = ItemModel.deserialize(parent, data)
+        val model = try {
+            ItemModel.deserialize(parent, data)
+        } catch (error: Exception) {
+            Log.log(LogMessageType.LOADING, LogLevels.ERROR) { "Can not read item model $name: $error" }
+            return null
+        }
         cache[file] = model
         return model
     }
@@ -130,6 +137,8 @@ class ItemLoader(private val loader: ModelLoader) {
             item.model = loaded.renders[item]?.let { if (it is ItemModelPrototype) it.bake() else it }
         }
         models = loaded.models
+        problems = loaded.models.problems
+        loaded.models.problems = emptyMap()
         tints = loaded.tints
     }
 
@@ -141,6 +150,7 @@ class ItemLoader(private val loader: ModelLoader) {
     fun cleanup() {
         cache.clear()
         loaded = null
+        problems = emptyMap()
     }
 
     fun fixTexturePath(name: ResourceLocation): ResourceLocation {

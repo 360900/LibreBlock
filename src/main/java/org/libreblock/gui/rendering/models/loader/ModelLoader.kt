@@ -81,6 +81,7 @@ class ModelLoader(
         block.bake(latch)
         item.bake(latch)
         skeletal.bake(latch)
+        ModelTextureProblems.log(block.problems(), item.problems)
 
         val time = now() - start
 
@@ -102,6 +103,7 @@ class ModelLoader(
             context.textures.static.upload(null)
             block.bake(null)
             item.bake(null)
+            ModelTextureProblems.log(block.problems(), item.problems)
         } finally {
             cleanupRegistry()
         }

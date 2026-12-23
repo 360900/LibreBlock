@@ -65,7 +65,7 @@ class EntityObjectSpawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val audio = session.world.audio ?: return
         when (entity) {
             is AbstractMinecart -> audio.play(MinecartRollingSound(entity))
-            is Bee -> audio.queueTicking(BeeSound(entity, entity.isAngry(session.world.time.age)))
+            is Bee -> audio.queueTicking(BeeSound(entity, aggressive = false))
         }
     }
 

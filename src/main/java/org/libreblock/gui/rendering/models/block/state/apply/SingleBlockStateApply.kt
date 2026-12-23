@@ -18,9 +18,9 @@ import de.bixilon.kutil.json.JsonObject
 import de.bixilon.kutil.primitive.BooleanUtil.toBoolean
 import de.bixilon.kutil.primitive.IntUtil.toInt
 import org.libreblock.data.direction.Directions
-import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.models.block.BlockModel
 import org.libreblock.gui.rendering.models.block.element.FaceBaker
+import org.libreblock.gui.rendering.models.block.element.FaceCutter
 import org.libreblock.gui.rendering.models.block.element.ModelElement
 import org.libreblock.gui.rendering.models.block.element.face.ModelFace
 import org.libreblock.gui.rendering.models.block.state.baked.BakedFace
@@ -34,6 +34,7 @@ import org.libreblock.gui.rendering.models.loader.BlockLoader
 import org.libreblock.gui.rendering.system.base.texture.TextureManager
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+import org.libreblock.gui.rendering.textures.TextureUtil.sprite
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.gui.rendering.textures.atlas.TextureLookups
 import org.libreblock.gui.rendering.util.mesh.uv.array.UnpackedUVArray
@@ -52,10 +53,11 @@ data class SingleBlockStateApply(
     val rotation = BlockRotation(x, y, z)
 
     override fun load(textures: TextureManager) {
+        if (model.nameless) return
         if (blockAtlasOnly && usesItemsAtlas(textures)) {
             model = BlockModel.MISSING.copy()
         }
-        particle = model.getOrNullTexture("#particle", textures)
+        particle = model.getTexture(BlockModel.PARTICLE, textures)
         if (model.elements == null) return
 
         for (element in model.elements) {
@@ -68,20 +70,12 @@ data class SingleBlockStateApply(
         val atlases = textures.atlases ?: return false
         val items = atlases[TextureAtlasType.ITEMS] ?: return false
         val blocks = atlases[TextureAtlasType.BLOCKS] ?: return false
-        val elements = model.elements ?: return false
-        for (element in elements) {
-            for ((direction, face) in element.faces) {
-                if (!FaceBaker.shouldBake(element, direction)) continue
-                val file = model.resolve(face.texture) as? ResourceLocation ?: continue
-                val id = ResourceLocation(file.namespace, file.path.removePrefix("textures/").removeSuffix(".png"))
-                if (TextureLookups.resolveModelTexture(items, blocks, id).atlas == TextureAtlasType.ITEMS) return true
-            }
-        }
-        return false
+        return model.bakedTextures.any { name -> model.resolve(name)?.let { TextureLookups.resolveModelTexture(items, blocks, it.sprite()).atlas == TextureAtlasType.ITEMS } == true }
     }
 
     override fun bake(): BakedModel? {
         cache?.let { return it }
+        if (model.nameless) throw IllegalArgumentException("A face of model ${model.id} has an empty texture name")
         if (model.elements == null) return particleOnly()
 
         val bakedFaces: Array<MutableList<BakedFace>> = Array(Directions.SIZE) { mutableListOf() }
@@ -91,10 +85,11 @@ data class SingleBlockStateApply(
         for (element in model.elements) {
             for ((direction, face) in element.faces) {
                 if (!FaceBaker.shouldBake(element, direction)) continue
-                val baked = bake(element, direction, face) ?: continue
+                val baked = bake(element, direction, face)
                 quads += baked
-                bakedFaces[baked.direction.ordinal] += baked
-                properties[baked.direction.ordinal] += baked.properties ?: continue
+                val first = baked.firstOrNull() ?: continue
+                bakedFaces[first.direction.ordinal] += baked
+                properties[first.direction.ordinal] += first.properties ?: continue
             }
         }
 
@@ -111,26 +106,27 @@ data class SingleBlockStateApply(
 
     fun empty() = BakedModel(Array(Directions.SIZE) { emptyArray() }, arrayOfNulls(Directions.SIZE), model.display, particle, model.ambientOcclusion, emptyArray())
 
-    private fun bake(element: ModelElement, direction: Directions, face: ModelFace): BakedFace? {
-        val texture = model.getTexture(face.texture) ?: return null
+    private fun bake(element: ModelElement, direction: Directions, face: ModelFace): List<BakedFace> {
+        val texture = model.getTexture(face.texture) ?: return emptyList()
         val quad = FaceBaker.bake(element, direction, face, rotation, uvLock)
-
-        val positions = FloatArray(12)
-        val uv = FloatArray(8)
-        for (index in 0 until 4) {
-            val corner = BakedFace.corner(index)
-            quad.positions.copyInto(positions, index * 3, corner * 3, corner * 3 + 3)
-            val transformed = texture.transformUV(Vec2f(quad.uv[corner * 2], quad.uv[corner * 2 + 1]))
-            uv[index * 2 + 0] = transformed.x
-            uv[index * 2 + 1] = transformed.y
-        }
 
         val rect = face.uv ?: ModelFace.fallbackUV(direction, element.from, element.to)
         val transparency = if (model.isForcedTranslucent(face.texture)) TextureTransparencies.TRANSLUCENT else texture.getTransparency(rect.start.x, rect.start.y, rect.end.x, rect.end.y)
-        val properties = if (element.rotation == null) positions.properties(quad.direction, transparency) else null
+        val properties = if (element.rotation == null) quad.positions.properties(quad.direction, transparency) else null
         val shade = element.shadeDirection ?: quad.direction
 
-        return BakedFace(BakedFaceArrays.intern(positions), UnpackedUVArray(BakedFaceArrays.intern(uv)), shade.shade, face.tintIndex, quad.cull, texture, properties, quad.direction, shade, element.lightEmission, transparency)
+        return FaceCutter.cut(quad.positions, quad.uv).map { part ->
+            val positions = FloatArray(12)
+            val uv = FloatArray(8)
+            for (index in 0 until 4) {
+                val corner = BakedFace.corner(index)
+                part.positions.copyInto(positions, index * 3, corner * 3, corner * 3 + 3)
+                val transformed = texture.transformUV(Vec2f(part.uv[corner * 2], part.uv[corner * 2 + 1]))
+                uv[index * 2 + 0] = transformed.x
+                uv[index * 2 + 1] = transformed.y
+            }
+            BakedFace(BakedFaceArrays.intern(positions), UnpackedUVArray(BakedFaceArrays.intern(uv)), shade.shade, face.tintIndex, quad.cull, texture, properties, quad.direction, shade, element.lightEmission, transparency, part.cut)
+        }
     }
 
     private fun FloatArray.properties(direction: Directions, transparency: TextureTransparencies): FaceProperties? {
@@ -162,7 +158,7 @@ data class SingleBlockStateApply(
         }
 
         fun deserialize(loader: BlockLoader, data: JsonObject): SingleBlockStateApply? {
-            val model = loader.loadBlock(data["model"].toString().toResourceLocation()) ?: return null
+            val model = loader.loadUsed(data["model"].toString().toResourceLocation()) ?: return null
 
             return deserialize(model, data)
         }

@@ -49,7 +49,7 @@ class ItemModel(
     /** A reference slot resolves through the slots; one that resolves to nothing, or to the missing slot, gives the missing texture. */
     private fun texture(value: Any, textures: TextureManager): Texture {
         val resolved = if (value is String) BlockModel.resolve(this.textures, value) else value
-        if (resolved == null || resolved == BlockModel.MISSING_SLOT) return textures.debugTexture
+        if (resolved == null) return textures.debugTexture
         return textures.model(resolved.toResourceLocation().texture())
     }
 

@@ -17,7 +17,7 @@ package org.libreblock.protocol.network.network.client.netty.packet.receiver
 // TODO
 @Test(groups = ["network"])
 class PacketReceiverTest {
-    val type = PacketType("test", false, false, null, null)
+    val type = PacketType("test", null, null)
 
 
     private fun create(): PacketReceiver {

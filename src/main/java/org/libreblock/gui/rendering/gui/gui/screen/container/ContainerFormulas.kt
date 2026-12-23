@@ -235,6 +235,18 @@ object ContainerFormulas {
         return minOf(size, (if (size > 12) 11 else 12) - empty)
     }
 
+    /** The left edge of the bundle preview, centred in a tooltip at [x] with the content [width]. */
+    fun bundleLeft(x: Int, width: Int) = x + Math.floorDiv(width - 96, 2)
+
+    /** The cell of shown stack [index]: cells are numbered from the bottom right, leftward and then up; with [more] stacks than shown, cell 0 holds their count. */
+    fun bundleCellNumber(index: Int, shown: Int, more: Boolean) = shown - 1 - index + if (more) 1 else 0
+
+    /** The position of [cell] in the bundle grid. */
+    fun bundleCell(cell: Int, rows: Int) = Pair(72 - 24 * (cell % 4), 24 * (rows - 1 - cell / 4))
+
+    /** The mouse position that the tooltip with the selected stack's name is placed at, for a preview at [top]. */
+    fun bundleNameMouse(x: Int, width: Int, top: Int, nameWidth: Int) = Pair(x + width / 2 - 12 - nameWidth / 2, top - 15)
+
     /** One scroll event over a bundle slot with [shown] items (tooltip rule 8.2 to 8.5): (taken, new selected index); n = 0 does not take it. */
     fun bundleScroll(tracker: BundleScroll, current: Int, shown: Int, dx: Double, dy: Double): Pair<Boolean, Int> {
         if (shown <= 0) return Pair(false, current)

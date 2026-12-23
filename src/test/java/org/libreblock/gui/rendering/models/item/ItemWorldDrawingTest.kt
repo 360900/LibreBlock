@@ -213,15 +213,15 @@ class ItemWorldDrawingTest {
     @Test
     fun `a model sampling both atlases fails`() {
         fun cube(second: String) = model("""{"textures":{"a":"minecraft:item/stick","b":"$second"},"elements":[{"from":[0,0,0],"to":[16,16,16],"faces":{"up":{"texture":"#a"},"down":{"texture":"#b"}}}]}""")
-        assertTrue(cube("minecraft:block/stone").let { ItemModels.mixedAtlases(it, ItemModels.bakedTextures(it), items) })
-        assertFalse(cube("minecraft:item/apple").let { ItemModels.mixedAtlases(it, ItemModels.bakedTextures(it), items) })
+        assertTrue(cube("minecraft:block/stone").let { ItemModels.mixedAtlases(it, it.bakedTextures, items) })
+        assertFalse(cube("minecraft:item/apple").let { ItemModels.mixedAtlases(it, it.bakedTextures, items) })
     }
 
     @Test
     fun `only baked faces count towards the atlases`() {
         val plane = model("""{"textures":{"a":"minecraft:item/stick","b":"minecraft:block/stone"},"elements":[{"from":[0,0,8],"to":[16,16,8],"faces":{"north":{"texture":"#a"},"south":{"texture":"#a"},"up":{"texture":"#b"}}}]}""")
-        assertEquals(listOf("#a", "#a"), ItemModels.bakedTextures(plane))
-        assertFalse(ItemModels.mixedAtlases(plane, ItemModels.bakedTextures(plane), items))
+        assertEquals(listOf("#a", "#a"), plane.bakedTextures)
+        assertFalse(ItemModels.mixedAtlases(plane, plane.bakedTextures, items))
         assertTrue(ItemModels.mixedAtlases(plane, listOf("#a", "#b"), items))
     }
 
@@ -235,7 +235,7 @@ class ItemWorldDrawingTest {
     @Test
     fun `an unresolved texture samples the blocks atlas missing sprite`() {
         val model = model("""{"textures":{"a":"minecraft:item/stick"},"elements":[{"from":[0,0,0],"to":[16,16,16],"faces":{"up":{"texture":"#a"},"down":{"texture":"#nothing"}}}]}""")
-        assertTrue(ItemModels.mixedAtlases(model, ItemModels.bakedTextures(model), items))
+        assertTrue(ItemModels.mixedAtlases(model, model.bakedTextures, items))
     }
 
     @Test
