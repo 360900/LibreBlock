@@ -39,7 +39,6 @@ import org.libreblock.data.registries.item.behavior.ItemBarCalculator
 import org.libreblock.gui.narrator.NarratableEntry
 import org.libreblock.gui.narrator.NarratableScreen
 import org.libreblock.gui.narrator.NarrationOutput
-import org.libreblock.gui.narrator.NarrationTriggers
 import org.libreblock.gui.narrator.SlotNarration
 import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips.tr
@@ -407,7 +406,7 @@ abstract class ContainerScreen<C : Container>(
 
     /** The candidate of a non-slot stop; every available stop counts even when it narrates nothing. */
     protected open fun stopNarratable(id: Any, rank: Int): NarratableEntry? {
-        val focused = keyboardInput && tabOrder.focused === id
+        val focused = tabOrder.focused === id
         return recipeBook?.narratable(id, rank, focused, keyboardInput, mouseX.toInt(), mouseY.toInt()) ?: NarratableEntry(id, focused, false, rank) {}
     }
 
@@ -417,10 +416,10 @@ abstract class ContainerScreen<C : Container>(
      */
     protected fun groupNarratable(id: Any, rank: Int, count: Int, hovered: Int?, focused: Int?, position: (NarrationOutput, Int) -> String?, usage: (NarrationOutput) -> String?, child: (NarrationOutput, Int, Boolean) -> Unit): NarratableEntry {
         val pointed = hovered?.takeIf { !keyboardInput && it in 0 until count }
-        val selected = focused?.takeIf { keyboardInput && it in 0 until count }
+        val selected = focused?.takeIf { it in 0 until count }
         return NarratableEntry(id, selected != null, pointed != null, rank) { output ->
             val index = WidgetNarration.narratedRow(output.trigger, pointed, selected) ?: return@NarratableEntry
-            WidgetNarration.group(output, { child(it, index, index == selected && (output.trigger == NarrationTriggers.KEYBOARD || pointed == null)) }, position(output, index), usage(output), selected != null)
+            WidgetNarration.group(output, { child(it, index, index == selected) }, position(output, index), usage(output), selected != null)
         }
     }
 

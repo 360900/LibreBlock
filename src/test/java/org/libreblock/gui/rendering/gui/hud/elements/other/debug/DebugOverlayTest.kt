@@ -550,9 +550,6 @@ class DebugOverlayTest {
         assertEquals(49, org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen.visibleEntries(restricted = false, query = "").size)
         assertEquals(51, org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen.visibleEntries(restricted = true, query = "").size)
         assertTrue(org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen.visibleEntries(restricted = false, query = "fps").contains(DebugEntries.FPS))
-        assertEquals(DebugEntryStatus.IN_OVERLAY, org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen.cycleStatus(null))
-        assertEquals(DebugEntryStatus.ALWAYS_ON, org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen.cycleStatus(DebugEntryStatus.IN_OVERLAY))
-        assertEquals(DebugEntryStatus.NEVER, org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen.cycleStatus(DebugEntryStatus.ALWAYS_ON))
         assertFalse(org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen.isDimmed(DebugEntries.FPS, reduced = true))
         assertTrue(org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen.isDimmed(DebugEntries.PLAYER_POSITION, reduced = true))
     }

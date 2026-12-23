@@ -187,9 +187,9 @@ class WorldOptionsScreensTest {
 
     private fun difficulty(name: String) = "${t("options.difficulty")}: ${t("options.difficulty.$name")}"
 
-    private class Recorder : NarrationOutput {
+    private class Recorder(private val mode: NarrationTriggers = NarrationTriggers.KEYBOARD) : NarrationOutput {
         val parts = mutableListOf<String>()
-        override val trigger get() = NarrationTriggers.KEYBOARD
+        override val trigger get() = mode
         override fun tr(key: String, vararg data: Any?) = if (data.isEmpty()) key else "$key(${data.joinToString()})"
         override fun add(type: NarrationElements, vararg text: String) { parts += "$type ${text.joinToString()}" }
         override fun nest() = this
@@ -440,6 +440,45 @@ class WorldOptionsScreensTest {
         assertSame(hovered(), screen.rows[first])
         fire { screen.onScroll(pointer, Vec2f(0, -2)) }
         assertSame(hovered(), screen.rows[first + 1], "the wheel moved the next rule under the still pointer")
+    }
+
+    fun `game rules narrate as one widget-row list with hovered rows and margins`() = run {
+        val screen = rules()
+        fire { GameRulesScreen.receive(gui, mapOf(minecraft("keep_inventory") to "false", minecraft("random_tick_speed") to "3")) }
+        val rows = screen.rows
+        assertEquals(rows.size, 4)
+        val candidates = screen.narratables()
+        assertEquals(candidates.size, 4)
+        assertFalse(candidates.first().hovered)
+        val header = rows.indexOfFirst { it is GameRulesScreen.Row.Header }
+        val rule = rows.indexOfFirst { it is GameRulesScreen.Row.Rule }
+        val headerElement = (rows[header] as GameRulesScreen.Row.Header).element
+        val control = rows[rule].element
+        val controlAt = pos(screen, control)
+        val left = 427 / 2 - GameRulesScreen.ROW_WIDTH / 2
+        fun point(x: Float, y: Float) { val p = Vec2f(x, y); fire { screen.onMouseMove(p, p) } }
+        fun hovered() = screen.narratables().single { it.hovered }
+        fun parts(): List<String> {
+            val recorder = Recorder(NarrationTriggers.MOUSE)
+            fire { hovered().narrate(recorder) }
+            return recorder.parts
+        }
+
+        point(controlAt.x + 5, controlAt.y + 5)
+        val controlParts = parts()
+        assertTrue(controlParts.any { it.startsWith("TITLE gui.narrate.button(options.generic_value(") }, controlParts.toString())
+        assertTrue("USAGE narration.cycle_button.usage.hovered(${t("options.on")})" in controlParts, controlParts.toString())
+        assertTrue("POSITION narrator.position.list(${rule + 1}, ${rows.size})" in controlParts, controlParts.toString())
+        assertTrue(controlParts.none { it.startsWith("POSITION narrator.position.object_list") }, controlParts.toString())
+
+        point(left + 5.0f, GameRulesScreen.HEADER + 2 + GameRulesScreen.ENTRY_HEIGHT * rule + 5.0f)
+        assertEquals(parts(), listOf("POSITION narrator.position.list(${rule + 1}, ${rows.size})"))
+
+        val headerAt = pos(screen, headerElement)
+        point(headerAt.x + headerElement.size.x / 2, headerAt.y + 5)
+        val headerParts = parts()
+        assertEquals(headerParts.first(), "TITLE ${headerElement.text.plain}")
+        assertTrue("POSITION narrator.position.list(${header + 1}, ${rows.size})" in headerParts, headerParts.toString())
     }
 
     private fun row(screen: GameRulesScreen, path: String) = screen.rows.first { it is GameRulesScreen.Row.Rule && it.rule.id == path }.element

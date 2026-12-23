@@ -1381,6 +1381,8 @@ class WorldListScreenTest {
         fire(context) { screen.search.value = "zzz" }
         awaitFrames(context, 2)
         assertTrue(screen.model.entries.isEmpty())
+        assertFalse(screen.list.canFocus)
+        assertTrue(screen.narratables().any { it.element === screen.list })
         assertTrue(gui.popper.shown.isEmpty())
         assertEquals(context.window.cursorShape, CursorShapes.ARROW)
     }

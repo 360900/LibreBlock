@@ -36,11 +36,18 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.GuiAnimation
 import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer.Companion.scissor
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.FocusDirection
 import org.libreblock.gui.rendering.gui.widgets.FocusNavigationEvent
 import org.libreblock.gui.rendering.gui.widgets.ScrollArea
 import org.libreblock.gui.rendering.gui.widgets.SelectionList
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import kotlin.math.floor
+
+interface WidgetRow {
+    val widgets: List<Element>
+    fun widgetAt(position: Vec2f): Element?
+    val rowKey: Any? get() = null
+}
 
 /**
  * Vertical list of [items] in rows of [rowHeight] with a scrollbar; menus give it the height left over via [fit].
@@ -59,11 +66,29 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float, private 
     private var overBar = false
     private var mouse: Pair<Vec2f, Vec2f>? = null
 
+    private val widgetRows get() = items.isNotEmpty() && items.all { it is WidgetRow }
+
     var items: List<Element> = emptyList()
         set(value) {
             onMouseLeave()
+            val old = focusedWidget
+            val oldRow = rowOf(old)
+            val oldData = items.getOrNull(oldRow) as? WidgetRow
+            val oldKey = oldData?.rowKey
+            val oldColumn = oldData?.widgets?.indexOf(old) ?: -1
+            val kept = old != null && value.any { it is WidgetRow && old in it.widgets }
             field = value
             for (item in value) item.parent = this
+            if (old != null && !kept) {
+                old.onFocusChange(false)
+                focusedWidget = null
+                if (focused && widgetRows) {
+                    val row = if (oldKey != null) value.indexOfFirst { it is WidgetRow && it.rowKey == oldKey } else oldRow
+                    val widgets = (value.getOrNull(row) as? WidgetRow)?.widgets
+                    val column = if (oldColumn >= 0 && widgets != null) oldColumn.coerceAtMost(widgets.lastIndex) else -1
+                    if (column >= 0) focusWidget(widgets?.getOrNull(column), reveal = false)
+                }
+            }
             scroll = scroll
             forceSilentApply()
         }
@@ -80,11 +105,14 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float, private 
     private val itemWidth get() = rowWidth?.toFloat() ?: maxOf(0.0f, size.x - SCROLLBAR_WIDTH - SCROLLBAR_MARGIN)
 
     override val isCapturingMouse get() = grab != null
-    override val canFocus get() = items.isNotEmpty() && items.all { it is NarratableRow }
+    override val canFocus get() = items.isNotEmpty() && items.all { it is NarratableRow || it is WidgetRow }
 
     /** Selects a row or none; set by lists of selectable rows, which Up and Down then move through */
     var onSelect: ((Element?) -> Unit)? = null
     var focused = false
+        private set
+
+    var focusedWidget: Element? = null
         private set
 
     fun fit(height: Float) {
@@ -116,15 +144,46 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float, private 
 
     override fun onFocusChange(focused: Boolean) {
         this.focused = focused
+        if (widgetRows && !focused) focusWidget(null)
         for (item in items) item.cacheUpToDate = false
         cacheUpToDate = false
     }
 
     /** Entering with no selection picks the first row, or the last when moving up or back; a kept selection is scrolled into view. */
     override fun onFocusNavigation(event: FocusNavigationEvent) {
-        if (onSelect == null) return
-        selectedIndex?.let { return reveal(items[it], true) }
-        select(items[SelectionList.entered(event, items.size)])
+        if (onSelect != null) {
+            selectedIndex?.let { return reveal(items[it], true) }
+            select(items[SelectionList.entered(event, items.size)])
+            return
+        }
+        if (!widgetRows) return
+        val (row, last) = when (event) {
+            is FocusNavigationEvent.Tab -> if (event.forward) 0 to false else items.lastIndex to true
+            is FocusNavigationEvent.Arrow -> when (event.direction) {
+                FocusDirection.UP -> items.lastIndex to true
+                FocusDirection.DOWN -> 0 to false
+                FocusDirection.LEFT -> 0 to true
+                FocusDirection.RIGHT -> 0 to false
+            }
+            FocusNavigationEvent.Initial -> 0 to false
+        }
+        focusWidget(defaultWidget(row, last))
+    }
+
+    private fun rowOf(widget: Element?): Int = if (widget == null) -1 else items.indexOfFirst { it is WidgetRow && widget in it.widgets }
+
+    private fun defaultWidget(row: Int, last: Boolean): Element? {
+        val widgets = (items.getOrNull(row) as? WidgetRow)?.widgets ?: return null
+        val active = widgets.filter { it.canFocus }
+        return if (last) active.lastOrNull() else active.firstOrNull()
+    }
+
+    private fun focusWidget(widget: Element?, reveal: Boolean = true) {
+        if (focusedWidget === widget) return
+        focusedWidget?.onFocusChange(false)
+        focusedWidget = widget
+        widget?.onFocusChange(true)
+        if (reveal) rowOf(widget).takeIf { it >= 0 }?.let { this.reveal(items[it], true) }
     }
 
     fun scrollTo(item: Element) {
@@ -233,7 +292,12 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float, private 
             updateCursor(position)
             return true
         }
-        return super<AbstractLayout>.onMouseAction(position, button, action, count)
+        val row = if (widgetRows) getAt(position) else null
+        val target = row?.let { (item, local) -> (item as? WidgetRow)?.widgetAt(local) }
+        val focusable = target?.canFocus == true
+        val handled = super<AbstractLayout>.onMouseAction(position, button, action, count)
+        if (handled && button == MouseButtons.LEFT && action == MouseActions.PRESS && focusable) focusWidget(target)
+        return handled
     }
 
     override fun onMouseActionOutside(position: Vec2f, button: MouseButtons, action: MouseActions): Boolean {
@@ -277,6 +341,10 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float, private 
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
         if (onSelect != null && type != KeyChangeTypes.RELEASE) selectionKey(key)?.let { return it }
+        if (widgetRows && type != KeyChangeTypes.RELEASE) {
+            if (focusedWidget?.onKey(key, type) == true) return true
+            if (widgetKey(key)) return true
+        }
         if (type != KeyChangeTypes.RELEASE) when (key) {
             KeyCodes.KEY_UP -> scrollBy(rowHeight.toDouble())
             KeyCodes.KEY_DOWN -> scrollBy(-rowHeight.toDouble())
@@ -285,6 +353,46 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float, private 
             else -> return super<AbstractLayout>.onKey(key, type)
         } else return super<AbstractLayout>.onKey(key, type)
         return true
+    }
+
+    private fun widgetKey(key: KeyCodes): Boolean {
+        val rowIndex = rowOf(focusedWidget)
+        if (rowIndex < 0) {
+            if (key != KeyCodes.KEY_UP && key != KeyCodes.KEY_DOWN && key != KeyCodes.KEY_LEFT && key != KeyCodes.KEY_RIGHT) return false
+            focusWidget(defaultWidget(0, false))
+            return true
+        }
+        val widgets = (items[rowIndex] as WidgetRow).widgets
+        val column = widgets.indexOf(focusedWidget)
+        when (key) {
+            KeyCodes.KEY_LEFT, KeyCodes.KEY_RIGHT -> {
+                val step = if (key == KeyCodes.KEY_RIGHT) 1 else -1
+                var index = column + step
+                while (index in widgets.indices) {
+                    if (widgets[index].canFocus) {
+                        focusWidget(widgets[index])
+                        break
+                    }
+                    index += step
+                }
+                return true
+            }
+            KeyCodes.KEY_UP, KeyCodes.KEY_DOWN -> {
+                val step = if (key == KeyCodes.KEY_DOWN) 1 else -1
+                var index = rowIndex + step
+                while (index in items.indices) {
+                    val row = items[index] as? WidgetRow
+                    val candidate = row?.let { it.widgets.getOrNull(column) ?: it.widgets.lastOrNull() }
+                    if (candidate != null && candidate.canFocus) {
+                        focusWidget(candidate)
+                        break
+                    }
+                    index += step
+                }
+                return true
+            }
+            else -> return false
+        }
     }
 
     /** Up and Down select the neighbouring row; past either end and on Left or Right the selection drops and the screen moves focus on. */

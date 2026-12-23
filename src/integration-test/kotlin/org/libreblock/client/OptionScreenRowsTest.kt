@@ -690,6 +690,8 @@ class OptionScreenRowsTest {
         screen.search.value = "  English"
         awaitFrames(1)
         assertTrue(screen.list.entries.isEmpty())
+        assertFalse(screen.list.canFocus)
+        assertTrue(screen.narratables().any { it.element === screen.list })
     }
 
     /** ui/widgets statement 40: a delayed slider shows its own value until it is written, also when another delayed slider is written first, and is re-synced after its write. */

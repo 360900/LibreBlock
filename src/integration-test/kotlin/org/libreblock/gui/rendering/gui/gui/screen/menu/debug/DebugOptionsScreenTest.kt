@@ -17,20 +17,33 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.container.creative.withGui
+import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
+import org.libreblock.gui.rendering.gui.elements.layout.ScrollListElement
+import org.libreblock.gui.rendering.gui.elements.layout.WidgetRow
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntryOptions
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntryStatus
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.gui.rendering.gui.mesh.GuiAnimation
+import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
+import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
+import org.libreblock.gui.rendering.gui.widgets.ScrollingLabel
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNotEquals
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
-/** Debug GUI scale slider: whole-value steps and snapping on release. */
 @Test(groups = ["gui"])
 class DebugOptionsScreenTest {
 
     private fun slider(screen: DebugOptionsScreen) = DebugOptionsScreen::class.java.getDeclaredField("scaleSlider").apply { isAccessible = true }.get(screen) as SliderElement
+
+    private fun list(screen: DebugOptionsScreen) = DebugOptionsScreen::class.java.getDeclaredField("list").apply { isAccessible = true }.get(screen) as ScrollListElement
 
     fun `debug GUI scale slider steps whole values and snaps back on release`() = createSession().withGui {
         context::debug.forceSet(DebugEntryOptions())
@@ -84,5 +97,62 @@ class DebugOptionsScreenTest {
         slider.onKey(KeyCodes.KEY_RIGHT, KeyChangeTypes.PRESS)
         assertEquals(hud.debugScale, 0)
         assertEquals(label(), "Debug GUI Scale: Auto")
+    }
+
+    fun `the Off and In Overlay buttons set the entry status with the mouse`() = createSession().withGui {
+        context::debug.forceSet(DebugEntryOptions())
+        val entry = DebugOptionsScreen.visibleEntries(context.debug.restricted, "").first()
+        context.debug[entry] = DebugEntryStatus.ALWAYS_ON
+        val screen = DebugOptionsScreen(this)
+        gui.push(screen)
+        val list = list(screen)
+        val origin = screen.position(list)!!
+        val row = list.items.first()
+        val buttons = (row as WidgetRow).widgets
+        fun clickAt(distanceFromRight: Float) {
+            val point = origin + Vec2f(row.size.x - distanceFromRight, list.entryTop(0) + 10.0f)
+            assertTrue(screen.onMouseAction(point, MouseButtons.LEFT, MouseActions.PRESS, 1))
+            screen.onMouseAction(point, MouseButtons.LEFT, MouseActions.RELEASE, 1)
+        }
+
+        clickAt(144.0f)
+        assertEquals(context.debug[entry], DebugEntryStatus.NEVER)
+        assertEquals(list.focusedWidget, buttons[0])
+        assertEquals(buttons.map { it.canFocus }, listOf(false, true, true))
+
+        clickAt(86.0f)
+        assertEquals(context.debug[entry], DebugEntryStatus.IN_OVERLAY)
+        assertEquals(list.focusedWidget, buttons[1])
+        assertEquals(buttons.map { it.canFocus }, listOf(true, false, true))
+    }
+
+    fun `an overflowing debug entry name scrolls inside its label area`() = createSession().withGui {
+        context::debug.forceSet(DebugEntryOptions())
+        context.font = GuiRenderTestUtil.font()
+        val screen = DebugOptionsScreen(this)
+        gui.push(screen)
+        val entries = DebugOptionsScreen.visibleEntries(context.debug.restricted, "")
+        val row = list(screen).items[entries.indexOf(DebugEntries.CHUNK_GENERATION_STATS)]
+        val left = 4.0f
+        val right = row.size.x.toInt() - 174.0f // three buttons, two gaps, and 2 px of label padding
+        fun glyphs() = RecordingGuiConsumer().also { row.forceRender(Vec2f.EMPTY, it, null) }.chars.filter { it.start.x < right + 2.0f }
+
+        val previousClock = ScrollingLabel.clock
+        try {
+            ScrollingLabel.clock = { 0L }
+            val outer = GuiAnimation.enter()
+            val end = glyphs()
+            assertTrue(GuiAnimation.leave(outer))
+            assertEquals(end.maxOf { it.end.x }, right)
+
+            val overflow = HudCanvas.width(this, TextComponent(DebugEntries.CHUNK_GENERATION_STATS.path)) - (right - left).toInt()
+            ScrollingLabel.clock = { (ScrollingLabel.period(overflow) * 500).toLong() }
+            val start = glyphs()
+            assertEquals(start.minOf { it.start.x }, left)
+            assertNotEquals(start.map { it.start.x }, end.map { it.start.x })
+            assertTrue((start + end).all { it.start.x >= left && it.end.x <= right })
+        } finally {
+            ScrollingLabel.clock = previousClock
+        }
     }
 }

@@ -166,6 +166,7 @@ class RowList(guiRenderer: GUIRenderer, var rowWidth: Int, private val count: ()
     private var focused = false
     private var hovered: Int? = null
     override val canFocus get() = count() > 0
+    override val narratable get() = true
     override val dropsFocusOnArrowExit get() = true
 
     override fun narrate(output: NarrationOutput, focused: Boolean) {

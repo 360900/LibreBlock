@@ -294,6 +294,7 @@ class SelectWorldScreen(
         val hoveredRow: Int?
             get() = if (model.loading) null else mouse?.first?.let { model.rowAt(it.x.toInt(), it.y.toInt(), rowLeft) }
         override val canFocus get() = model.rows > 0
+        override val narratable get() = true
         override val isCapturingMouse get() = grab != null
 
         private val rowLeft get() = size.x.toInt() / 2 - WorldListSpec.ROW_WIDTH / 2

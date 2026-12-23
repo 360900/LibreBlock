@@ -449,7 +449,7 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
         if (id !== TOP_BAR_STOP && id !== BOTTOM_BAR_STOP) return super.stopNarratable(id, rank)
         val top = id === TOP_BAR_STOP
         val tabs = visibleTabs().filter { it.top == top }
-        val focused = keyboardInput && tabOrder.focused === container.tab
+        val focused = tabOrder.focused === container.tab
         val hovered = if (keyboardInput) null else tabAt(mouseX, mouseY)?.takeIf { it in tabs }
         return NarratableEntry(id, focused, hovered != null, rank) { output ->
             val tab = WidgetNarration.narratedRow(output.trigger, hovered, container.tab.takeIf { it in tabs }) ?: return@NarratableEntry

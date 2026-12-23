@@ -328,7 +328,7 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
         }
     }
 
-    override fun narratables() = placed.filter { it.visible && it.element.canFocus }.map { NarratableEntry.widget(it.element, it.element === focused, hovered(it.element), narrationRank(it.element)) }
+    override fun narratables() = placed.filter { it.visible && it.element.narratable }.map { NarratableEntry.widget(it.element, it.element === focused, hovered(it.element), narrationRank(it.element)) }
 
     override fun onCharPress(char: Int): Boolean {
         (focused ?: activeElement)?.onCharPress(char)

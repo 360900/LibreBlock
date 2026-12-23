@@ -260,6 +260,45 @@ class ContainerNarrationInputTest {
         assertNull(screen.hovered(), "one pixel left of the next page button, as a click there")
     }
 
+    fun `a focused recipe grid button narrates as focused while hovered`() {
+        val session = createSession()
+        val menu = session.crafting()
+        val screen = CraftingScreen(GuiRenderTestUtil.create(session, Vec2f(427, 240)), menu).apply { onOpen() }
+        repeat(4) { screen.press(KeyCodes.KEY_TAB) }
+        val widget = screen.book.widget
+        screen.onMouseMove(Vec2f(widget.buttonX(0) + 1.0f, widget.buttonY(0) + 1.0f), Vec2f(widget.buttonX(0) + 1.0f, widget.buttonY(0) + 1.0f))
+        val parts = narrate(screen.focused()!!, NarrationTriggers.MOUSE)
+        assertTrue(parts.first().startsWith("TITLE narration.recipe("), parts.toString())
+        assertTrue(parts.any { it.startsWith("USAGE narration.button.usage.focused") }, parts.toString())
+        assertTrue(parts.none { it.startsWith("USAGE narration.button.usage.hovered") }, parts.toString())
+        assertTrue(parts.any { it.startsWith("USAGE narration.group_navigation.usage.recipe(") }, parts.toString())
+    }
+
+    fun `a recipe overlay opened by mouse holds keyboard focus while the mouse is the last input`() {
+        val session = createSession()
+        val menu = session.crafting()
+        val screen = CraftingScreen(GuiRenderTestUtil.create(session, Vec2f(427, 240)), menu).apply { onOpen() }
+        val widget = screen.book.widget
+        val opener = Vec2f(widget.buttonX(0) + 1.0f, widget.buttonY(0) + 1.0f)
+        screen.onMouseAction(opener, MouseButtons.RIGHT, MouseActions.PRESS, 1)
+        val overlay = widget.overlay!!
+        assertFalse(screen.keyboardInput)
+        assertEquals(overlay.focus, 0)
+        val entry = screen.focused()
+        assertNotNull(entry, "the overlay holds keyboard focus after the right-click that opened it")
+        val parts = narrate(entry!!, NarrationTriggers.MOUSE)
+        assertTrue(parts.first().startsWith("TITLE narration.recipe("), parts.toString())
+        assertTrue(parts.any { it.startsWith("USAGE narration.button.usage.focused") }, parts.toString())
+        assertTrue(parts.any { it.contains("narration.recipe.usage.close") }, parts.toString())
+        val x = overlay.buttonX(0) + 1.0f
+        val y = overlay.buttonY(0) + 1.0f
+        screen.onMouseMove(Vec2f(x, y), Vec2f(x, y))
+        val hovered = narrate(screen.focused()!!, NarrationTriggers.MOUSE)
+        assertTrue(hovered.first().startsWith("TITLE narration.recipe("), hovered.toString())
+        assertTrue(hovered.any { it.startsWith("USAGE narration.button.usage.focused") }, hovered.toString())
+        assertTrue(hovered.none { it.startsWith("USAGE narration.button.usage.hovered") }, hovered.toString())
+    }
+
     fun `the recipe search narrates as focused while typing away from the pointer`() {
         val session = createSession()
         val menu = session.crafting()

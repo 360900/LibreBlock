@@ -884,6 +884,9 @@ class CreateWorldScreenTest {
         val biome = open(SingleBiomeScreen(gui, minecraft("desert")) {})
         biome.list.select(0)
         assertTrue(narrate { biome.list.narrate(it, false) }.contains(biome.shown[0].name.message))
+        val emptyBiome = open(SingleBiomeScreen(gui, minecraft("plains"), emptyList()) {})
+        assertFalse(emptyBiome.list.canFocus)
+        assertTrue(emptyBiome.narratables().any { it.element === emptyBiome.list })
         val rules = GameRules.enabled(setOf(minecraft("vanilla"))).associateWith { it.default }
         val game = open(GameRulesScreen(gui, GameRulesScreen.Creation(rules) {}))
         val boolRow = game.rows.first { it is GameRulesScreen.Row.Rule && it.rule.default is Boolean }

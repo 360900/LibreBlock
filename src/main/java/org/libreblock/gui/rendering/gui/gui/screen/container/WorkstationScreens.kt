@@ -135,10 +135,12 @@ class AnvilField(val menu: AnvilMenu, glyphs: GlyphWidths = GlyphWidths { 6f }) 
             focused = false
             return Press.SLOT
         }
-        if (x < BOX_X || x >= BOX_X + BOX_WIDTH || y < BOX_Y || y >= BOX_Y + BOX_HEIGHT) return Press.NONE
+        if (!contains(x, y)) return Press.NONE
         focused = true
         return Press.FIELD
     }
+
+    fun contains(x: Double, y: Double) = x >= BOX_X && x < BOX_X + BOX_WIDTH && y >= BOX_Y && y < BOX_Y + BOX_HEIGHT
 
     /**
      * A rebuild on resize: while editable the field is set to the empty string and back to the text it held, both through the change handler;
@@ -176,6 +178,13 @@ class AnvilScreen(gui: GUIRenderer, container: AnvilMenu) : ContainerScreen<Anvi
 
     override fun addExtraTabStops() {
         tabOrder.add(RENAME_STOP, 0) { if (field.editable) RENAME_STOP else null }
+    }
+
+    override fun stopNarratable(id: Any, rank: Int): NarratableEntry? {
+        if (id !== RENAME_STOP) return super.stopNarratable(id, rank)
+        val focused = tabOrder.focused === RENAME_STOP
+        val hovered = !keyboardInput && field.editable && field.contains(mouseX - left, mouseY - top)
+        return NarratableEntry(id, focused, hovered, rank) { WidgetNarration.editBox(it, it.tr("container.repair"), field.text) }
     }
 
     override fun onOpen() {
@@ -449,7 +458,7 @@ class BeaconScreen(gui: GUIRenderer, container: BeaconMenu) : ContainerScreen<Be
     /** Effect and upgrade buttons are titled by the effect name alone; confirm and cancel are plain buttons with their tooltip as hint. */
     override fun stopNarratable(id: Any, rank: Int): NarratableEntry? {
         val button = state.buttons().firstOrNull { it.id == id } ?: return super.stopNarratable(id, rank)
-        val focused = keyboardInput && tabOrder.focused == id
+        val focused = tabOrder.focused == id
         val hovered = !keyboardInput && state.buttonAt(mouseX.toInt() - left, mouseY.toInt() - top)?.id == id
         return NarratableEntry(id, focused, hovered, rank) { output ->
             val name = state.tooltip(button)?.plain ?: return@NarratableEntry

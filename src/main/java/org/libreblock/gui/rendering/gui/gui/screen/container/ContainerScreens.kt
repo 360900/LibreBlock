@@ -113,6 +113,7 @@ class CrafterScreen(gui: GUIRenderer, container: CrafterMenu) : ContainerScreen<
     }
 
     override fun slotUsage(output: NarrationOutput, slot: MenuSlot, focused: Boolean): String? {
+        if (container.spectator) return null
         if (slot.index !in 0 until 9) return super.slotUsage(output, slot, focused)
         return SlotNarration.crafterUsage(output, focused, container.disabled(slot.index), slot.stack == null, container.floating != null) ?: super.slotUsage(output, slot, focused)
     }

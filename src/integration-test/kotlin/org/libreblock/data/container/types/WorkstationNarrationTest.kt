@@ -23,9 +23,12 @@ import org.libreblock.gui.narrator.NarratableEntry
 import org.libreblock.gui.narrator.NarrationElements
 import org.libreblock.gui.narrator.NarrationOutput
 import org.libreblock.gui.narrator.NarrationTriggers
+import org.libreblock.gui.rendering.gui.gui.screen.container.AnvilScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.BeaconScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerScreen
+import org.libreblock.gui.rendering.gui.gui.screen.container.CrafterScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips.tr
 import org.libreblock.gui.rendering.gui.gui.screen.container.EnchantmentScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.LoomScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.MerchantScreen
@@ -44,6 +47,8 @@ import org.libreblock.data.container.creative.CreativeTabs
 import org.libreblock.data.container.creative.CreativeTestUtil
 import org.libreblock.data.container.creative.withGui
 import org.libreblock.gui.rendering.gui.gui.screen.container.CreativeScreen
+import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.test.testGamemode
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -79,6 +84,14 @@ class WorkstationNarrationTest {
         return narrate(narratables().single { it.focused }, NarrationTriggers.KEYBOARD)
     }
 
+    /** Moves the pointer onto ([x], [y]) and presses the right button, keeping the keyboard focus on the group child there. */
+    private fun ContainerScreen<*>.mouseOn(x: Int, y: Int): List<String> {
+        val position = Vec2f(left + x, top + y)
+        onMouseMove(position, position)
+        onMouseAction(position, MouseButtons.RIGHT, MouseActions.PRESS, 1)
+        return narrate(narratables().single { it.hovered }, NarrationTriggers.MOUSE)
+    }
+
     fun `merchant trades narrate their trade text, list position and trade usage`() {
         val session = createSession()
         val menu = MerchantMenu(session, ContainerTestUtil.menuType("merchant"), null, 6)
@@ -90,6 +103,10 @@ class WorkstationNarrationTest {
 
         assertEquals(screen.hover(10, 18 + 20 + 5), listOf("TITLE ${trade[1]}", "USAGE narration.button.usage.hovered", "POSITION narrator.position.list(2, 2)"))
         assertEquals(screen.keyboard(MerchantScreen.TradeFocus(0)), listOf(
+            "TITLE ${trade[0]}", "USAGE narration.button.usage.focused", "POSITION narrator.position.list(1, 2)",
+            "USAGE narration.group_navigation.usage.trade(narration.group_navigation.usage.direction.vertical)",
+        ))
+        assertEquals(screen.mouseOn(10, 18 + 5), listOf(
             "TITLE ${trade[0]}", "USAGE narration.button.usage.focused", "POSITION narrator.position.list(1, 2)",
             "USAGE narration.group_navigation.usage.trade(narration.group_navigation.usage.direction.vertical)",
         ))
@@ -114,6 +131,10 @@ class WorkstationNarrationTest {
             "TITLE narration.recipe(gui.narrate.button($name))", "USAGE narration.button.usage.focused", "POSITION narrator.position.grid(1, 4, 1, 1)",
             "USAGE narration.group_navigation.usage.recipe(narration.group_navigation.usage.direction.any)",
         ))
+        assertEquals(screen.mouseOn(52 + 4, 15 + 4), listOf(
+            "TITLE narration.recipe(gui.narrate.button($name))", "USAGE narration.button.usage.focused", "POSITION narrator.position.grid(1, 4, 1, 1)",
+            "USAGE narration.group_navigation.usage.recipe(narration.group_navigation.usage.direction.any)",
+        ))
     }
 
     fun `loom patterns narrate in a grid of four with the pattern usage`() {
@@ -131,6 +152,10 @@ class WorkstationNarrationTest {
             "TITLE gui.narrate.button()", "USAGE narration.button.usage.focused", "POSITION narrator.position.grid(1, 4, 1, 2)",
             "USAGE narration.group_navigation.usage.pattern(narration.group_navigation.usage.direction.any)",
         ))
+        assertEquals(screen.mouseOn(60 + 2, 13 + 2), listOf(
+            "TITLE gui.narrate.button()", "USAGE narration.button.usage.focused", "POSITION narrator.position.grid(1, 4, 1, 2)",
+            "USAGE narration.group_navigation.usage.pattern(narration.group_navigation.usage.direction.any)",
+        ))
     }
 
     fun `enchanting options without a clue narrate an empty title and hint`() {
@@ -144,6 +169,14 @@ class WorkstationNarrationTest {
 
         assertEquals(screen.hover(60 + 4, 14 + 4), listOf("TITLE gui.narrate.button()", "HINT ", "USAGE narration.button.usage.hovered", "POSITION narrator.position.list(1, 3)"))
         assertEquals(screen.hover(60 + 4, 14 + 19 + 4), listOf("TITLE gui.narrate.button()", "HINT ", "POSITION narrator.position.list(2, 3)"))
+        assertEquals(screen.keyboard(EnchantmentScreen.OptionFocus(0)), listOf(
+            "TITLE gui.narrate.button()", "HINT ", "USAGE narration.button.usage.focused", "POSITION narrator.position.list(1, 3)",
+            "USAGE narration.group_navigation.usage.enchantment(narration.group_navigation.usage.direction.vertical)",
+        ))
+        assertEquals(screen.mouseOn(60 + 4, 14 + 4), listOf(
+            "TITLE gui.narrate.button()", "HINT ", "USAGE narration.button.usage.focused", "POSITION narrator.position.list(1, 3)",
+            "USAGE narration.group_navigation.usage.enchantment(narration.group_navigation.usage.direction.vertical)",
+        ))
     }
 
     fun `beacon effect buttons are titled by the effect, cancel is a plain button with its hint`() {
@@ -158,6 +191,34 @@ class WorkstationNarrationTest {
 
         assertEquals(screen.hover(speed.x + 4, speed.y + 4), listOf("TITLE $effect", "USAGE narration.button.usage.hovered"))
         assertEquals(screen.hover(cancel.x + 4, cancel.y + 4), listOf("TITLE gui.narrate.button($label)", "HINT $label", "USAGE narration.button.usage.hovered"))
+    }
+
+    fun `anvil rename field narrates its name and full text`() {
+        val session = createSession()
+        val menu = AnvilMenu(session, ContainerTestUtil.menuType("anvil"), null, 2)
+        session.player.items.containers[2] = menu
+        menu.setItem(0, session.stack("stone"))
+        val screen = AnvilScreen(GuiRenderTestUtil.create(session), menu).apply { onOpen() }
+        val field = Vec2f(screen.left + 62 + 4.0f, screen.top + 24 + 4.0f)
+        screen.onMouseAction(field, MouseButtons.LEFT, MouseActions.PRESS, 1)
+
+        assertEquals(narrate(screen.narratables().single { it.focused }, NarrationTriggers.MOUSE), listOf(
+            "TITLE gui.narrate.editBox(container.repair, ${screen.fieldText})",
+        ))
+    }
+
+    fun `a spectator's crafter slot narrates its title without usage`() {
+        val session = createSession()
+        val menu = CrafterMenu(session, ContainerTestUtil.menuType("crafter_3x3"), session.language.tr("container.crafter"), 7)
+        session.player.items.containers[7] = menu
+        session.player.testGamemode(Gamemodes.SPECTATOR)
+        menu.setData(4, 1)
+        val screen = CrafterScreen(GuiRenderTestUtil.create(session), menu).apply { onOpen() }
+        val slot = menu.slots[4]
+
+        assertEquals(screen.hover(slot.x + 4, slot.y + 4), listOf(
+            "TITLE narration.slot.title.named.located(narration.crafter_slot.disabled, narration.slot_group.input, narrator.position.grid(2, 3, 2, 3))",
+        ))
     }
 
     fun `creative bar without the current tab and the search box are candidates while hovered`() {

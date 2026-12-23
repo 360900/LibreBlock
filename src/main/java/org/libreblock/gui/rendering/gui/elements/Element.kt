@@ -80,6 +80,7 @@ abstract class Element(val guiRenderer: GUIRenderer, estimate: Int = 32) : Input
     protected open var _prefSize: Vec2f = Vec2f.EMPTY
 
     open val canFocus: Boolean get() = false
+    open val narratable: Boolean get() = canFocus
     open val capturesTextInput: Boolean get() = false
 
     /**

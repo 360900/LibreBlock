@@ -163,6 +163,7 @@ class LanguageSettingsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
         private var focused = false
         private var hovered: Int? = null
         override val canFocus get() = entries.isNotEmpty()
+        override val narratable get() = true
         override val bar = ListScrollBar(guiRenderer, ::area) { scroll = it }
         private fun area() = ScrollArea(0, 0, size.x.toInt(), height, ScreenRelayout.LANGUAGE_ROW * entries.size + ScreenRelayout.PADDING, barX = rowLeft + ROW_WIDTH + 8).also { it.amount = scroll }
 

@@ -21,7 +21,10 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.world.gamerule.GameRules
 import org.libreblock.gui.narrator.CycleNarration
+import org.libreblock.gui.narrator.NarratableEntry
 import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.NarrationSelector
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.narrator.WorldNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
@@ -69,8 +72,10 @@ class GameRulesScreen(guiRenderer: GUIRenderer, private val creation: Creation? 
         private set
     private var requested = false
     private var opened = false
+    private var hoveredRow: Int? = null
     private var hovered: Row.Rule? = null
     private var tooltip: TextPopper? = null
+    private val rowSelector = NarrationSelector<Element>()
 
     override val keepsState get() = true
     override val narrationTitle get() = tr("editGamerule.title").plain
@@ -110,6 +115,7 @@ class GameRulesScreen(guiRenderer: GUIRenderer, private val creation: Creation? 
         }
         scroll = 0.0
         forceSilentApply()
+        refreshHover()
     }
 
     /** Statement 17 step 5. */
@@ -217,6 +223,12 @@ class GameRulesScreen(guiRenderer: GUIRenderer, private val creation: Creation? 
         refreshHover()
     }
 
+    override fun narratables(): List<NarratableEntry> {
+        if (!edits.received) return super.narratables()
+        val listed = rows.map { it.element }.toSet()
+        return listOf(widgetRowList(rows, rows.map { listOf(it.element) }, hoveredRow, rowSelector)) + super.narratables().filter { it.element !in listed }
+    }
+
     override val focusRows get() = rows.map { listOf(it.element) }
 
     /** List widgets, scrolled out or not, come before the footer. */
@@ -240,12 +252,12 @@ class GameRulesScreen(guiRenderer: GUIRenderer, private val creation: Creation? 
     override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
         super.onMouseMove(position, absolute)
         val left = width / 2 - ROW_WIDTH / 2
-        val y = position.y.toInt()
-        val inside = position.x >= left && position.x < left + ROW_WIDTH && y >= HEADER && y < HEADER + listHeight(height)
-        val index = Math.floorDiv(y - HEADER - 2 + scroll.toInt(), ENTRY_HEIGHT)
-        val row = if (inside) rows.getOrNull(index) as? Row.Rule else null
-        if (row === hovered) return true
+        val rects = rows.indices.map { intArrayOf(left, entryTop(it), ROW_WIDTH, ENTRY_HEIGHT) }
+        val index = WidgetNarration.hoveredRow(intArrayOf(0, HEADER, width, listHeight(height)), rects, position.x.toDouble(), position.y.toDouble(), true, !guiRenderer.widgetInput.inputType.isKeyboard)
+        val row = index?.let { rows.getOrNull(it) } as? Row.Rule
+        if (index == hoveredRow && row === hovered) return true
         hide()
+        hoveredRow = index
         hovered = row
         if (row != null) tooltip = TextPopper(guiRenderer, absolute, tooltip(row.rule)).apply { show() }
         return true
@@ -265,6 +277,7 @@ class GameRulesScreen(guiRenderer: GUIRenderer, private val creation: Creation? 
         tooltip?.let { guiRenderer.popper -= it }
         tooltip = null
         hovered = null
+        hoveredRow = null
     }
 
     fun tooltip(rule: GameRules.Rule): ChatComponent {
