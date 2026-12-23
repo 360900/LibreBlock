@@ -16,7 +16,9 @@ package org.libreblock.data.world.positions
 import org.libreblock.config.DebugOptions
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import java.lang.management.ManagementFactory
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class BlockPositionTest {
 
@@ -213,5 +215,19 @@ class BlockPositionTest {
         assertEquals(position.x, 2)
         assertEquals(position.y, 2)
         assertEquals(position.z, 2)
+    }
+
+    @Test
+    fun `stepping a position allocates nothing`() {
+        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+        val thread = Thread.currentThread().threadId()
+        var position = BlockPosition(0, 0, 0)
+        fun step() = repeat(1000) { position = position.plusX().plusY().plusZ().minusX().minusY().minusZ() }
+        step()
+        val start = threads.getThreadAllocatedBytes(thread)
+        repeat(10) { step() }
+        val bytes = threads.getThreadAllocatedBytes(thread) - start
+        assertEquals(BlockPosition(0, 0, 0), position)
+        assertTrue(bytes < 10_000 * 30, "$bytes bytes for 60000 steps") // the captured variable may box
     }
 }

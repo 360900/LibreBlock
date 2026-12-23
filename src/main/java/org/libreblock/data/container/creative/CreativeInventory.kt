@@ -28,9 +28,7 @@ class CreativeInventory(val player: LocalPlayerEntity) {
     val search = CreativeSearch()
     val sync = CreativeInventorySync(player)
 
-    init {
-        player.session.events.listen<LanguageChangeEvent> { search.reload(it.session) }
-    }
+    private val languageListener = player.session.events.listen<LanguageChangeEvent> { search.reload(it.session) }
 
     val infiniteMaterials get() = player.abilities.infiniteMaterials
 
@@ -93,6 +91,11 @@ class CreativeInventory(val player: LocalPlayerEntity) {
     /** Rule 37: the tag tree rebuilds from the current search contents. */
     fun onTags() {
         search.rebuildTags(player.session)
+    }
+
+    /** Another player took over: the session's events must not hold this one and the world around it. */
+    fun unload() {
+        player.session.events.unregister(languageListener)
     }
 
     companion object {

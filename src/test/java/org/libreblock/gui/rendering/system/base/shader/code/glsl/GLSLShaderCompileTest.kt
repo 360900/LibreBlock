@@ -175,6 +175,35 @@ class GLSLShaderCompileTest {
         }
     }
 
+    /** The sampler switches a driver that inlines every function compiles for main of [code] */
+    private fun samplerSwitches(code: String): Int {
+        val bodies = HashMap<String, MutableList<String>>() // overloads are counted as their sum
+        for (function in Regex("""\b\w+\s+(\w+)\s*\([^()]*\)\s*\{""").findAll(code)) {
+            if (function.groupValues[1] in KEYWORDS) continue
+            var depth = 1
+            var end = function.range.last + 1
+            while (depth > 0) when (code[end++]) { '{' -> depth++; '}' -> depth-- }
+            bodies.getOrPut(function.groupValues[1]) { ArrayList() } += code.substring(function.range.last + 1, end)
+        }
+        val counts = HashMap<String, Int>()
+        fun count(name: String): Int = counts.getOrPut(name) {
+            bodies.getValue(name).sumOf { body -> Regex("""\b(\w+)\s*\(""").findAll(body).sumOf { call -> call.groupValues[1].let { if (it == "switch") 1 else if (it != name && it in bodies) count(it) else 0 } } }
+        }
+        return count("main")
+    }
+
+    @Test
+    fun `sampling a texture inlines few sampler switches`() {
+        fun count(path: String): Int {
+            val file = ResourceLocation("libreblock", "rendering/shader/$path")
+            return samplerSwitches(preprocess(file, assets[file].readAsString()))
+        }
+        val texture = count("generic/texture/texture.fsh")
+        assertTrue(texture in 1..12, "texture: $texture")
+        val glint = count("skeletal/lightmap/lightmap.fsh")
+        assertTrue(glint in texture..28, "texture and glint: $glint")
+    }
+
     /** The world item shader: the held item vertex stage with the block fragment stage and the item defines, in every transparency stage. */
     @TestFactory
     fun `item shader compiles with its defines`(): List<DynamicTest> {
@@ -560,6 +589,7 @@ class GLSLShaderCompileTest {
     }
 
     private companion object {
+        val KEYWORDS = setOf("if", "for", "while", "switch", "return")
         val STAGES = setOf("vsh", "gsh", "fsh")
         const val BOUNDS_UNIT = 14
         const val BINS_UNIT = 15

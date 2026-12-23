@@ -52,6 +52,7 @@ class HappyGhast(session: PlaySession, entityType: EntityType, data: EntityData,
             return attachment.firstPassenger as? PlayerEntity
         }
 
+    override val canBeSolid: Boolean get() = true
     override fun isCollidableWith(other: Entity?): Boolean {
         if (isBaby || removed || health <= 0.0) return false
         if (staysStill) return true

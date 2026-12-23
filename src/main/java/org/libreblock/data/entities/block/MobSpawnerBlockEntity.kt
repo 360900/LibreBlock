@@ -141,14 +141,10 @@ class MobSpawnerBlockEntity(session: PlaySession, position: BlockPosition, state
         if (!lock.acquire(10.milliseconds)) return false
         try {
             val range = requiredPlayerRange
-            if (range < 0) return session.world.entities.entities.any(WorldEntities.CHECK_CLOSEST_PLAYER)
+            if (range < 0) return session.world.entities.players.any(WorldEntities.CHECK_CLOSEST_PLAYER)
             val center = position.center
             val distance2 = range.toDouble() * range
-            for (entity in session.world.entities.getInRadius(center, range.toDouble(), WorldEntities.CHECK_CLOSEST_PLAYER)) {
-                if (Vec3dUtil.distance2(entity.physics.position, center) >= distance2) continue
-                return true
-            }
-            return false
+            return session.world.entities.players.any { WorldEntities.CHECK_CLOSEST_PLAYER(it) && Vec3dUtil.distance2(it.physics.position, center) < distance2 }
         } finally {
             lock.release()
         }

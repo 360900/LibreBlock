@@ -46,7 +46,7 @@ class WorldEntities : Iterable<Entity> {
     val lock = RWLock.rwlock()
 
     @Volatile
-    private var cached: List<Entity>? = null
+    private var cached: Snapshot? = null
 
     /** The sub-parts of the tracked ender dragons (entity/interpolation-tracking 5). */
     @Volatile
@@ -60,7 +60,20 @@ class WorldEntities : Iterable<Entity> {
         get() = lock.acquired { entities.size }
 
     /** An immutable copy, shared until the next change: every write clears it under the write lock. */
-    fun snapshot(): List<Entity> = cached ?: lock.acquired { cached ?: Collections.unmodifiableList(entities.toList()).also { cached = it } }
+    fun snapshot(): List<Entity> = cached().all
+
+    /** The entities of [snapshot] that another one can collide with, see [Entity.canBeSolid] */
+    val solid: List<Entity> get() = cached().solid
+
+    /** The players of [snapshot] */
+    val players: List<PlayerEntity> get() = cached().players
+
+    private fun cached() = cached ?: lock.acquired { cached ?: Snapshot(Collections.unmodifiableList(entities.toList())).also { cached = it } }
+
+    private class Snapshot(val all: List<Entity>) {
+        val solid = all.filter { it.canBeSolid }
+        val players = all.filterIsInstance<PlayerEntity>()
+    }
 
     /** entity/interpolation-tracking 2 and 3: the same id replaces, a tracked uuid keeps the newcomer out of the lookups. */
     fun add(entityId: Int?, entityUUID: UUID?, entity: Entity) {

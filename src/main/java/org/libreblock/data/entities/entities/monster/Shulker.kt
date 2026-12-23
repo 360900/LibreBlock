@@ -55,6 +55,7 @@ class Shulker(session: PlaySession, entityType: EntityType, data: EntityData, po
 
     override fun setVelocity(velocity: Vec3d) = Unit
 
+    override val canBeSolid: Boolean get() = true
     override fun isCollidableWith(other: Entity?) = !removed && health > 0.0
 
     @get:SynchronizedEntityData

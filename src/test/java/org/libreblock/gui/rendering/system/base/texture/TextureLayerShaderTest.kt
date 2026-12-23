@@ -42,9 +42,11 @@ class TextureLayerShaderTest {
     fun `manual wrapping and filtering round the layer`() {
         val texture = source("includes/texture.glsl")
         assertFalse("int(uv.z)" in texture)
-        for (function in listOf("lowp vec4 texture_wrapped(", "lowp vec4 texture_linear(")) {
+        val texels = texture.substring(texture.indexOf("lowp vec4 texture_texels(")).substringBefore("\n}\n")
+        assertTrue("int layer = texture_layer_index(uv.z);" in texels, texels)
+        for (function in listOf("lowp vec4 getTexture(uint handle, vec3 uv, uint mipmapLevel) {", "lowp vec4 getTexture(uint handle, vec3 uv) {")) {
             val body = texture.substring(texture.indexOf(function)).substringBefore("\n}\n")
-            assertTrue("int layer = texture_layer_index(uv.z);" in body, function)
+            assertTrue("if ((handle & (TEXTURE_LINEAR | TEXTURE_WRAP)) != 0u) return texture_texels(handle, uv);" in body, function)
         }
         assertTrue("return int(floor(layer + 0.5f));" in texture.substring(texture.indexOf("int texture_layer_index(")).substringBefore("\n}\n"))
     }

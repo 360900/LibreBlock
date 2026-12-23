@@ -61,7 +61,7 @@ in vec2 finGlintSpecialUV;
 
 vec4 glint_fetch(vec2 texel, uint tex, vec2 uvEnd, vec2 size) {
     vec2 uv = (mod(texel, size) + 0.5f) / size * uvEnd;
-    return getTexture(tex >> 27u, vec3(uv, texture_layer(tex)), 0u);
+    return texture_lod(tex >> 27u, vec3(uv, texture_layer(tex)), 0.0f);
 }
 
 // linear filtering with repeat wrapping
@@ -73,9 +73,9 @@ vec4 glint_texel(vec2 uv) {
     vec2 position = uv * size - 0.5f;
     vec2 base = floor(position);
     vec2 f = position - base;
-    vec4 top = mix(glint_fetch(base, tex, uvEnd, size), glint_fetch(base + vec2(1.0f, 0.0f), tex, uvEnd, size), f.x);
-    vec4 bottom = mix(glint_fetch(base + vec2(0.0f, 1.0f), tex, uvEnd, size), glint_fetch(base + vec2(1.0f, 1.0f), tex, uvEnd, size), f.x);
-    return mix(top, bottom, f.y);
+    vec4 texels[4];
+    for (int i = 0; i < 4; i++) texels[i] = glint_fetch(base + vec2(float(i & 1), float(i >> 1)), tex, uvEnd, size);
+    return mix(mix(texels[0], texels[1], f.x), mix(texels[2], texels[3], f.x), f.y);
 }
 
 // the glint source uv of the drawn texture: its atlas uv for an atlas sprite, else its own uv (table of GlintManager, static textures only)

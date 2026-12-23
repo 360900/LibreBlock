@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.gui.widgets
 
 import org.libreblock.config.key.KeyCodes
+import java.lang.ref.WeakReference
 
 object WidgetKeys {
     const val SC_ENTER = 40
@@ -189,7 +190,8 @@ class WidgetInputTracker(
         private set
 
     private var lastClickMs: Long = Long.MIN_VALUE
-    private var lastClickScreen: Any? = null
+    /** Weak: a closed screen can hold a whole world */
+    private var lastClickScreen = WeakReference<Any>(null)
     private var lastClickButton: Int = -1
 
     fun setType(type: InputType) {
@@ -241,11 +243,11 @@ class WidgetInputTracker(
     }
 
     /** A press less than 250 ms after the last accepted press on the same screen with the same button (ui/controls statement 20). */
-    fun isDoubleClick(screen: Any, button: Int) = lastClickScreen === screen && lastClickButton == button && (clockMs() - lastClickMs) < DOUBLE_CLICK_WINDOW_MS
+    fun isDoubleClick(screen: Any, button: Int) = lastClickScreen.refersTo(screen) && lastClickButton == button && (clockMs() - lastClickMs) < DOUBLE_CLICK_WINDOW_MS
 
     fun recordClick(screen: Any, button: Int) {
         lastClickMs = clockMs()
-        lastClickScreen = screen
+        lastClickScreen = WeakReference(screen)
         lastClickButton = button
     }
 

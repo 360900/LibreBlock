@@ -19,6 +19,7 @@ import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.input.controls.ScrollInput
 import org.junit.jupiter.api.Test
 import kotlin.test.*
+import java.lang.ref.WeakReference
 
 class WidgetInputFocusTest {
 
@@ -265,5 +266,25 @@ class WidgetInputFocusTest {
         assertFalse(tracker.isDoubleClick(screen, WidgetKeys.MOUSE_RIGHT))
         now = 1250L
         assertFalse(tracker.isDoubleClick(screen, WidgetKeys.MOUSE_LEFT))
+    }
+
+    /** Own function: a local of the test would keep the screen itself */
+    private fun clickNewScreen(tracker: WidgetInputTracker): WeakReference<Any> {
+        val screen = Any()
+        tracker.recordClick(screen, WidgetKeys.MOUSE_LEFT)
+        assertTrue(tracker.isDoubleClick(screen, WidgetKeys.MOUSE_LEFT))
+        return WeakReference(screen)
+    }
+
+    @Test
+    fun `the last clicked screen is not kept in memory`() {
+        val tracker = WidgetInputTracker { 1000L }
+        val closed = clickNewScreen(tracker)
+        for (attempt in 0 until 50) {
+            if (closed.refersTo(null)) break
+            System.gc()
+            Thread.sleep(10)
+        }
+        assertTrue(closed.refersTo(null))
     }
 }

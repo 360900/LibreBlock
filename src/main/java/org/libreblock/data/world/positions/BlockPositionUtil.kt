@@ -29,9 +29,10 @@ object BlockPositionUtil {
         assert(condition) { "Position assert failed!" }
     }
 
-    inline fun assertPosition(condition: Boolean, message: String) {
+    /** [message] is built only when [condition] fails: positions are stepped millions of times */
+    inline fun assertPosition(condition: Boolean, message: () -> String) {
         if (!DebugOptions.VERIFY_COORDINATES) return
-        assert(condition) { "Position assert failed: $message" }
+        assert(condition) { "Position assert failed: ${message()}" }
     }
 
     inline fun assertPosition(value: Int, min: Int, max: Int) {

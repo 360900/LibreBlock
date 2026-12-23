@@ -136,6 +136,8 @@ abstract class Entity(
     open val providesMenu: Boolean get() = false
 
     open fun isCollidableWith(other: Entity?): Boolean = false
+    /** False for a type whose [isCollidableWith] is never true; does not change */
+    open val canBeSolid: Boolean get() = false
 
     open val dimensions = Vec2f(type.width, type.height)
     open val defaultAABB: AABB? = null

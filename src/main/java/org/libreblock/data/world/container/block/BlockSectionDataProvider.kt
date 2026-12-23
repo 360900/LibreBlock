@@ -30,7 +30,8 @@ class BlockSectionDataProvider(
     lock: Lock? = null,
     val section: ChunkSection,
 ) : SectionDataProvider<BlockState>(lock, true) {
-    val fullOpaque = ArrayBitSet(ChunkSize.BLOCKS_PER_SECTION)
+    var fullOpaque = ArrayBitSet(ChunkSize.BLOCKS_PER_SECTION)
+        private set
     private var emptyOverride = false
     private var invalid: BitSet? = null
     /** Version of the block states visible to readers. */
@@ -114,6 +115,19 @@ class BlockSectionDataProvider(
         this.entityCount = entities
         this.luminantCount = luminant
         this.fullOpaqueCount = opaque
+    }
+
+    /** A copy of [source] as it is now, without looking at its blocks one by one */
+    fun copy(source: BlockSectionDataProvider) {
+        copyData(source)
+        fullOpaque = source.fullOpaque.clone()
+        emptyOverride = source.emptyOverride
+        invalid = source.invalid
+        fluidCount = source.fluidCount
+        entityCount = source.entityCount
+        luminantCount = source.luminantCount
+        fullOpaqueCount = source.fullOpaqueCount
+        revision++
     }
 
     override fun resetState() {

@@ -29,6 +29,7 @@ import org.libreblock.data.world.container.SectionDataProvider
 import org.libreblock.data.world.container.palette.ArraySectionStorage
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.InSectionPosition
+import java.util.stream.IntStream
 
 class BlockEntityDataProvider(
     lock: Lock? = null,
@@ -100,5 +101,41 @@ class BlockEntityDataProvider(
         return { for (entity in removed) entity.onRemoved() }
     }
 
-    override fun tick() = forEach { _, entity -> section.chunk.world.chunks.ticker.tick(entity) }
+    /** A copy of [source] as it is now */
+    fun copy(source: BlockEntityDataProvider) = copyData(source)
+
+    private val occupiedLock = Any()
+    private var changes = 0
+    @Volatile
+    private var occupied: IntArray? = null
+
+    override fun entriesChanged() = synchronized(occupiedLock) {
+        changes++
+        occupied = null
+    }
+
+    /** The indices that hold an entity, ascending; kept until an entry changes, so a tick does not walk the whole section */
+    private fun occupied(): IntArray {
+        occupied?.let { return it }
+        val before = synchronized(occupiedLock) { changes }
+        val data = data
+        val indices = if (data == null) IntArray(0) else IntStream.range(0, ChunkSize.BLOCKS_PER_SECTION).filter { data[it] != null }.toArray()
+        synchronized(occupiedLock) { if (changes == before) occupied = indices }
+        return indices
+    }
+
+    override fun tick() {
+        if (isEmpty) return
+        var indices = occupied()
+        var next = 0
+        while (next < indices.size) {
+            val index = indices[next++]
+            section.chunk.world.chunks.ticker.tick(this[InSectionPosition(index)] ?: continue)
+            val current = occupied()
+            if (current === indices) continue
+            // the tick changed the section: go on behind this entry
+            indices = current
+            next = current.binarySearch(index + 1).let { if (it < 0) -it - 1 else it }
+        }
+    }
 }

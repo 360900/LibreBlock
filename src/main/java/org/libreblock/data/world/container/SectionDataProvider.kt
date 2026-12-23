@@ -36,10 +36,14 @@ abstract class SectionDataProvider<T>(
         count = value
     }
     val isEmpty get() = count == 0
-    var minPosition = InSectionPosition(ChunkSize.SECTION_MAX_X, ChunkSize.SECTION_MAX_Y, ChunkSize.SECTION_MAX_Z)
-        private set
-    var maxPosition = InSectionPosition(0, 0, 0)
-        private set
+
+    /** Bounds of the present entries. Removing one at their edge only marks them [stale]: the next read recounts, so clearing many entries does not scan the section for each. */
+    @Volatile
+    private var stale = false
+    private var min = MIN
+    private var max = MAX
+    val minPosition: InSectionPosition get() = synchronized(this) { refreshBounds(); min }
+    val maxPosition: InSectionPosition get() = synchronized(this) { refreshBounds(); max }
 
 
     /** Whether the storage keeps its entries when the count drops to 0. */
@@ -57,17 +61,33 @@ abstract class SectionDataProvider<T>(
     open operator fun get(x: Int, y: Int, z: Int) = this[InSectionPosition(x, y, z)]
 
 
-    protected fun resetBounds() {
-        minPosition = InSectionPosition(ChunkSize.SECTION_MAX_X, ChunkSize.SECTION_MAX_Y, ChunkSize.SECTION_MAX_Z)
-        maxPosition = InSectionPosition(0, 0, 0)
+    protected fun resetBounds() = synchronized(this) {
+        min = MIN
+        max = MAX
+        stale = false
+    }
+
+    private fun refreshBounds() {
+        if (!stale) return
+        stale = false
+        scan()
     }
 
     protected open fun recalculateSize() {
-        val data = data
         if (data == null) {
             count = 0
             return
         }
+        val count = synchronized(this) { stale = false; scan() }
+        this.count = count
+        if (count == 0 && !keepsContent) {
+            store(null)
+        }
+    }
+
+    /** Counts the present entries and finds their bounds */
+    private fun scan(): Int {
+        val data = data
         var count = 0
 
         var minX = ChunkSize.SECTION_MAX_X
@@ -79,7 +99,7 @@ abstract class SectionDataProvider<T>(
         var maxZ = 0
 
         for (index in 0 until ChunkSize.BLOCKS_PER_SECTION) {
-            if (!isPresent(data[index])) continue
+            if (data == null || !isPresent(data[index])) continue
             count++
             if (!checkSize) {
                 continue
@@ -107,12 +127,9 @@ abstract class SectionDataProvider<T>(
             }
         }
 
-        this.minPosition = InSectionPosition(minX, minY, minZ)
-        this.maxPosition = InSectionPosition(maxX, maxY, maxZ)
-        this.count = count
-        if (count == 0 && !keepsContent) {
-            this.data = null
-        }
+        this.min = InSectionPosition(minX, minY, minZ)
+        this.max = InSectionPosition(maxX, maxY, maxZ)
+        return count
     }
 
     protected open fun recalculate() {
@@ -132,29 +149,25 @@ abstract class SectionDataProvider<T>(
             count += if (nowPresent) 1 else -1
         }
         if (value == null && count == 0 && !keepsContent) {
-            this.data = null
+            store(null)
             if (checkSize) resetBounds()
             return previous.unsafeCast()
         }
         if (data == null) data = create()
-        this.data = data.with(position.index, value)
+        store(data.with(position.index, value))
 
-        if (checkSize) {
+        if (checkSize && (nowPresent || wasPresent)) synchronized(this) {
             if (nowPresent) {
-                if (minPosition.x > position.x) minPosition = minPosition.with(x = position.x)
-                if (minPosition.y > position.y) minPosition = minPosition.with(y = position.y)
-                if (minPosition.z > position.z) minPosition = minPosition.with(z = position.z)
+                if (min.x > position.x) min = min.with(x = position.x)
+                if (min.y > position.y) min = min.with(y = position.y)
+                if (min.z > position.z) min = min.with(z = position.z)
 
-                if (maxPosition.x < position.x) maxPosition = maxPosition.with(x = position.x)
-                if (maxPosition.y < position.y) maxPosition = maxPosition.with(y = position.y)
-                if (maxPosition.z < position.z) maxPosition = maxPosition.with(z = position.z)
-            } else if (wasPresent) {
-                val min = minPosition
-                val max = maxPosition
-                if (position.x == min.x || position.y == min.y || position.z == min.z ||
-                    position.x == max.x || position.y == max.y || position.z == max.z) {
-                    recalculateSize()
-                }
+                if (max.x < position.x) max = max.with(x = position.x)
+                if (max.y < position.y) max = max.with(y = position.y)
+                if (max.z < position.z) max = max.with(z = position.z)
+            } else if (position.x == min.x || position.y == min.y || position.z == min.z ||
+                position.x == max.x || position.y == max.y || position.z == max.z) {
+                stale = true
             }
         }
         return previous.unsafeCast()
@@ -173,7 +186,7 @@ abstract class SectionDataProvider<T>(
         lock?.lock()
         assert(data.size == ChunkSize.BLOCKS_PER_SECTION) { "Size does not match!" }
         resetState()
-        this.data = wrap(data)
+        store(wrap(data))
         recalculate()
         lock?.unlock()
     }
@@ -182,7 +195,7 @@ abstract class SectionDataProvider<T>(
     fun setData(data: SectionStorage<T>) {
         lock?.lock()
         resetState()
-        this.data = data
+        store(data)
         recalculate()
         lock?.unlock()
     }
@@ -191,12 +204,38 @@ abstract class SectionDataProvider<T>(
     fun setEmpty() {
         lock?.lock()
         resetState()
-        this.data = null
+        store(null)
         resetBounds()
         recalculate()
         lock?.unlock()
     }
 
+
+    private fun store(data: SectionStorage<T>?) {
+        this.data = data
+        entriesChanged()
+    }
+
+    /** Called after every change of the entries, also one in place */
+    protected open fun entriesChanged() = Unit
+
+    /** Takes over the entries, counts and bounds of [source], which later changes to it do not reach */
+    protected fun copyData(source: SectionDataProvider<T>) {
+        store(source.data?.copy())
+        count = source.count
+        val min: InSectionPosition
+        val max: InSectionPosition
+        synchronized(source) {
+            source.refreshBounds()
+            min = source.min
+            max = source.max
+        }
+        synchronized(this) {
+            this.min = min
+            this.max = max
+            stale = false
+        }
+    }
 
     /** Resets subclass state tied to the data that is about to be replaced or cleared. */
     protected open fun resetState() = Unit
@@ -209,7 +248,7 @@ abstract class SectionDataProvider<T>(
         lock?.lock()
         val after = beforeClear()
         resetState()
-        this.data = null
+        store(null)
         resetBounds()
         recalculate()
         lock?.unlock()
@@ -234,5 +273,10 @@ abstract class SectionDataProvider<T>(
                 }
             }
         }
+    }
+
+    private companion object {
+        val MIN = InSectionPosition(ChunkSize.SECTION_MAX_X, ChunkSize.SECTION_MAX_Y, ChunkSize.SECTION_MAX_Z)
+        val MAX = InSectionPosition(0, 0, 0)
     }
 }

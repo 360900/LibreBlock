@@ -143,6 +143,7 @@ open class Boat(session: PlaySession, entityType: EntityType, data: EntityData, 
 
     override fun physics(): BoatPhysics = super.physics().unsafeCast()
 
+    override val canBeSolid: Boolean get() = true
     override fun isCollidableWith(other: Entity?) = true
 
     fun setPaddleState(left: Boolean, right: Boolean) {

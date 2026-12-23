@@ -20,6 +20,9 @@ interface SectionStorage<T> {
     operator fun get(index: Int): T?
 
     fun with(index: Int, value: T?): SectionStorage<T>
+
+    /** A storage of the same entries that later changes to this one do not reach */
+    fun copy(): SectionStorage<T>
 }
 
 class ArraySectionStorage<T>(val array: Array<T?>) : SectionStorage<T> {
@@ -29,6 +32,8 @@ class ArraySectionStorage<T>(val array: Array<T?>) : SectionStorage<T> {
         array[index] = value
         return this
     }
+
+    override fun copy() = ArraySectionStorage(array.copyOf())
 }
 
 /**
@@ -101,6 +106,8 @@ class PalettedArray<T> private constructor(
         if (result.data != null) for (entry in 0 until size) result.write(entry, if (entry == index) added else ids[id(entry)])
         return result
     }
+
+    override fun copy() = PalettedArray<T>(palette, bits, data?.copyOf(), size)
 
     private constructor(palette: Array<Any?>, bits: Int, size: Int) : this(palette, bits, if (bits == 0) null else LongArray((size shl Integer.numberOfTrailingZeros(bits)) ushr 6), size)
 

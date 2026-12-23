@@ -12,6 +12,7 @@
  */
 package org.libreblock.data.entities.entities.player.local
 
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.world.audio.PlayerSounds
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
@@ -99,6 +100,8 @@ class LocalPlayerEntity(
     var using: ItemUsing? by observed(null)
     override var reducedDebugInfo by observed(false)
     var showDeathScreen = true
+    /** The cause of death no death screen has shown yet. */
+    @Volatile var unshownDeath: ChatComponent? = null
     /** Set by game event 12 and the login packet; nothing reads it (other/gaps-7 statement 45). */
     var limitedCrafting = false
     var lastDeathLocation: GlobalPosition? = null
@@ -262,7 +265,7 @@ class LocalPlayerEntity(
         val oldInput = physics.sender.inputFlags; val oldSprinting = isSprinting
         val oldId = id.takeIf { it >= 0 } ?: session.world.entities.getId(old); val oldUuid = session.world.entities.getUUID(old) ?: uuid
         val inWorld = old in session.world.entities.entities
-        old.items.opened?.close(force = true); old.sounds.removed = true; session.world.entities.remove(old)
+        old.items.opened?.close(force = true); old.items.creative.unload(); old.sounds.removed = true; session.world.entities.remove(old)
 
         val entry = additional
         val nextProfile = PlayerAdditional(profile.name, ping = 0, displayName = entry.displayName, properties = entry.properties, scoreboard = session.scoreboard)
@@ -298,7 +301,7 @@ class LocalPlayerEntity(
     }
 
     fun login(): LocalPlayerEntity {
-        items.opened?.close(force = true); items.reset(); sounds.removed = true; session.world.entities.remove(this)
+        items.opened?.close(force = true); items.reset(); items.creative.unload(); sounds.removed = true; session.world.entities.remove(this)
         val nextProfile = PlayerAdditional(profile.name, ping = 0, properties = profile.properties, scoreboard = session.scoreboard)
         val next = LocalPlayerEntity(session.account, session, keyManagement, nextProfile)
         next.random = random; next.startInit()

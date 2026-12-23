@@ -124,4 +124,19 @@ class PalettedArrayTest {
             assertSameEntries(array, paletted)
         }
     }
+
+    @Test
+    fun `a copy and its source do not see each other's writes`() {
+        for (distinct in listOf(1, 3, 40)) {
+            val array = Array<Value?>(size) { values[it % distinct] }
+            val paletted = PalettedArray.of(array)
+            val copy = paletted.copy()
+            assertEquals(paletted.bits, copy.bits)
+            paletted.with(5, values[0])
+            assertSameEntries(array, copy)
+            val source = Array(size) { paletted[it] }
+            copy.with(6, values[0])
+            assertSameEntries(source, paletted)
+        }
+    }
 }

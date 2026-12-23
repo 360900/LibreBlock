@@ -97,38 +97,32 @@ int texture_layer_index(float layer) {
     return int(floor(layer + 0.5f));
 }
 
-lowp vec4 texture_wrapped(uint handle, vec3 uv) {
-    uint array = handle & TEXTURE_ARRAY_MASK;
-    ivec2 size = texture_size(array);
-    int layer = texture_layer_index(uv.z);
-    return texture_fetch(array, ivec3(texture_address(handle, ivec2(floor(uv.xy * vec2(size))), texture_period(handle, layer, size)), layer));
-}
-
 vec3 texture_clamp(uint handle, vec3 uv) {
     if ((handle & TEXTURE_CLAMP) == 0u) return uv;
     vec2 edge = 0.5f / vec2(texture_size(handle & TEXTURE_ARRAY_MASK));
     return vec3(clamp(uv.xy, edge, 1.0f - edge), uv.z);
 }
 
-lowp vec4 texture_linear(uint handle, vec3 uv) {
+// level 0 without the hardware's filtering: the texel at uv, or with TEXTURE_LINEAR the four around it mixed
+lowp vec4 texture_texels(uint handle, vec3 uv) {
     uint array = handle & TEXTURE_ARRAY_MASK;
+    bool linear = (handle & TEXTURE_LINEAR) != 0u;
     ivec2 size = texture_size(array);
-    vec2 position = uv.xy * vec2(size) - 0.5f;
+    vec2 position = linear ? uv.xy * vec2(size) - 0.5f : uv.xy * vec2(size);
     vec2 base = floor(position);
     vec2 f = position - base;
-    ivec2 corner = ivec2(base);
     int layer = texture_layer_index(uv.z);
     ivec2 period = texture_period(handle, layer, size);
-    vec4 a = texture_fetch(array, ivec3(texture_address(handle, corner, period), layer));
-    vec4 b = texture_fetch(array, ivec3(texture_address(handle, corner + ivec2(1, 0), period), layer));
-    vec4 c = texture_fetch(array, ivec3(texture_address(handle, corner + ivec2(0, 1), period), layer));
-    vec4 d = texture_fetch(array, ivec3(texture_address(handle, corner + ivec2(1, 1), period), layer));
-    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+    vec4 texels[4];
+    // one fetch in a loop: every texture call inlines a sampler switch, slow to compile on llvmpipe
+    int count = linear ? 4 : 1;
+    for (int i = 0; i < count; i++) texels[i] = texture_fetch(array, ivec3(texture_address(handle, ivec2(base) + ivec2(i & 1, i >> 1), period), layer));
+    if (!linear) return texels[0];
+    return mix(mix(texels[0], texels[1], f.x), mix(texels[2], texels[3], f.x), f.y);
 }
 
 lowp vec4 getTexture(uint handle, vec3 uv, uint mipmapLevel) {
-    if ((handle & TEXTURE_LINEAR) != 0u) return texture_linear(handle, uv);
-    if ((handle & TEXTURE_WRAP) != 0u) return texture_wrapped(handle, uv);
+    if ((handle & (TEXTURE_LINEAR | TEXTURE_WRAP)) != 0u) return texture_texels(handle, uv);
     return texture_lod(handle & TEXTURE_ARRAY_MASK, texture_clamp(handle, uv), float(mipmapLevel));
 }
 
@@ -140,9 +134,8 @@ lowp vec4 getTexture(uint handle, vec3 uv) {
     #ifdef FIXED_MIPMAP_LEVEL
     return getTexture(handle, uv, FIXED_MIPMAP_LEVEL);
     #else
-    if ((handle & TEXTURE_LINEAR) != 0u) return texture_linear(handle, uv);
-    if ((handle & TEXTURE_WRAP) != 0u) return texture_wrapped(handle, uv);
-    // the fetch paths above read level 0 anyway; every extra texture call inlines a sampler switch, slow to compile on llvmpipe
+    if ((handle & (TEXTURE_LINEAR | TEXTURE_WRAP)) != 0u) return texture_texels(handle, uv);
+    // the fetch path above reads level 0 anyway
     uint array = handle & TEXTURE_ARRAY_MASK;
     vec3 clamped = texture_clamp(handle, uv);
     return (handle & TEXTURE_SINGLE_LEVEL) != 0u ? texture_lod(array, clamped, 0.0f) : texture_sample(array, clamped);

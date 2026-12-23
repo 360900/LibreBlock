@@ -28,7 +28,7 @@ import org.libreblock.gui.rendering.textures.TextureUtil.texture
 class EquippableOverlay(private val context: RenderContext) : Overlay {
     private val config = context.environment.profiles.rendering.overlay
     private val session = context.requireSession()
-    private val player = session.player
+    private val player get() = session.player // a respawn replaces it
     private val pumpkinOverlay = session.registries.item[MinecraftBlocks.CARVED_PUMPKIN]?.let { ItemData.equippable(ItemStack(it))?.cameraOverlay }
     private val overlays = HashMap<ResourceLocation, SimpleOverlay>()
     private var framePaths: List<ResourceLocation> = emptyList()

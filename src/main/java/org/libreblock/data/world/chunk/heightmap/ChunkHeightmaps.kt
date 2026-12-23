@@ -20,6 +20,7 @@ import org.libreblock.data.registries.blocks.state.isAir
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
+import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.world.chunk.ChunkSize.SECTION_MAX_Y
 import org.libreblock.data.world.chunk.ChunkSize.SECTION_WIDTH_X
 import org.libreblock.data.world.chunk.ChunkSize.SECTION_WIDTH_Z
@@ -27,6 +28,7 @@ import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.positions.InChunkPosition
 import org.libreblock.data.world.positions.InSectionPosition
 import org.libreblock.tags.MinecraftTagTypes
+import org.libreblock.tags.Tag
 
 /** The six client heightmaps of a chunk, stored as height above min_y (h = first free Y - min_y). */
 class ChunkHeightmaps(
@@ -101,7 +103,13 @@ class ChunkHeightmaps(
     /** Scans down from the top of the highest section with non-air blocks; empty and missing sections below it read as air. */
     private fun recomputeColumn(type: Int, x: Int, z: Int, map: IntArray, keepEmpty: Boolean) {
         val air = if (type == 0 || type == 1 || chunk.world.session.tags == null) null else (chunk.world.session.registries as Registries?)?.block?.get(AIR)
-        val airOccupies = occupied(type, null, air)
+        // looked up once for the column
+        val tag = when (type) {
+            2, 3, 4 -> tag(TAG_MOTION)
+            5 -> tag(TAG_MOTION_NO_LEAVES)
+            else -> null
+        }
+        val airOccupies = occupied(type, null, air, tag)
         var top = chunk.sections.highest
         while (top >= chunk.sections.lowest && chunk[top]?.blocks?.isEmpty != false) top--
         if (top < chunk.sections.lowest) top = Int.MIN_VALUE
@@ -110,7 +118,7 @@ class ChunkHeightmaps(
             val blocks = chunk[sectionHeight]?.blocks?.takeUnless { it.isEmpty }
             if (blocks == null && !airOccupies) continue
             for (y in SECTION_MAX_Y downTo 0) {
-                if (!occupied(type, blocks?.get(InSectionPosition(x, y, z)), air)) continue
+                if (!occupied(type, blocks?.get(InSectionPosition(x, y, z)), air, tag)) continue
                 map[(z shl 4) or x] = sectionHeight * 16 + y - minY + 1
                 return
             }
@@ -121,21 +129,17 @@ class ChunkHeightmaps(
     }
 
     /** Surface maps skip every air block; the motion maps test the block's tags, canonical air ([air]) for a missing state. */
-    private fun occupied(type: Int, state: BlockState?, air: Block?): Boolean {
+    private fun occupied(type: Int, state: BlockState?, air: Block?, tag: Tag<RegistryItem>?): Boolean {
         if (type == 0 || type == 1) return !state.isAir()
         val block = state?.block ?: air ?: return false
         return when (type) {
-            2, 3 -> inTag(TAG_MOTION, block)
-            4 -> inTag(TAG_MOTION, block) || state.hasFluid()
-            5 -> inTag(TAG_MOTION_NO_LEAVES, block) || state.hasFluid()
+            2, 3 -> tag != null && block in tag
+            4, 5 -> (tag != null && block in tag) || state.hasFluid()
             else -> false
         }
     }
 
-    private fun inTag(tag: ResourceLocation, block: Block): Boolean {
-        val tags = chunk.world.session.tags ?: return false
-        return tags.isIn(MinecraftTagTypes.BLOCK, tag, block)
-    }
+    private fun tag(tag: ResourceLocation): Tag<RegistryItem>? = chunk.world.session.tags?.get(MinecraftTagTypes.BLOCK)?.get(tag)
 
     private fun BlockState?.hasFluid() = this != null && BlockStateFlags.FLUID in flags
 
