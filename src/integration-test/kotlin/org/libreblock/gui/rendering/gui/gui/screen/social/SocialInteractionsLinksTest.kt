@@ -37,6 +37,7 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.system.base.texture.skin.SkinManager
 import org.libreblock.gui.rendering.system.base.texture.skin.vanilla.DefaultSkinProvider
+import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.modding.event.events.TabListEntryChangeEvent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
@@ -210,5 +211,30 @@ class SocialInteractionsLinksTest {
         } finally {
             muted -= uuid
         }
+    }
+
+    fun `the scroll bar shows its cursor and drags the list`() = withScreen {
+        it.tab(Tabs.ALL)
+        for (id in 1..20) it.join(UUID(0, 100L + id), "Player$id")
+        val list = SocialInteractionsScreen.rects(427, 240).list
+        val x = list.x + list.width + 3.0f
+        fun shape(x: Float, y: Float): CursorShapes {
+            it.screen.onMouseMove(Vec2f(x, y), Vec2f(x, y))
+            it.renderer.updateCursor()
+            return it.renderer.context.window.cursorShape
+        }
+        fun top() = it.screen.position(it.screen.widgets.filterIsInstance<SocialEntryElement>().first())!!.y
+        val top = top()
+        assertEquals(shape(x, list.y + 5.0f), CursorShapes.HAND)
+        it.screen.onMouseAction(Vec2f(x, list.y + 5.0f), MouseButtons.LEFT, MouseActions.PRESS, 1)
+        assertEquals(shape(x, list.y + 25.0f), CursorShapes.VERTICAL_RESIZE)
+        assertTrue(top() < top)
+        val outside = list.y + list.height + 5.0f
+        assertEquals(shape(x, outside), CursorShapes.ARROW)
+        val bottom = top()
+        assertEquals(bottom, top - (SocialInteractionsScreen.ENTRY_SPACER + 20 * SocialEntryElement.HEIGHT.toInt() - list.height))
+        it.screen.onMouseAction(Vec2f(x, outside), MouseButtons.LEFT, MouseActions.RELEASE, 1)
+        assertEquals(shape(x, list.y + 5.0f), CursorShapes.HAND)
+        assertEquals(top(), bottom)
     }
 }

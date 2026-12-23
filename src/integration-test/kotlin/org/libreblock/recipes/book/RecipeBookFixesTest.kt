@@ -176,6 +176,24 @@ class RecipeBookFixesTest {
         assertEquals(widget.tabSqueeze[1], RecipeBookLayout.SQUEEZE)
         assertEquals(widget.buttonSqueeze[0], RecipeBookLayout.SQUEEZE)
     }
+    fun `the wheel turns pages silently and the page buttons click`() {
+        val s = createSession()
+        val sounds = Sounds().also { s.world.audio = it }
+        s.player.recipeBook.setOpen(RecipeBookTypes.CRAFTING, true)
+        s.player.recipeBook.add((1..21).map { Pair(RecipeBookTestUtil.entry(it), 0) }, false)
+        val (screen, _) = openCrafting(s)
+        val panel = panel(screen)
+        val widget = panel.widget
+        val pointer = Vec2f(widget.panelX + 70, widget.panelY + 80)
+        screen.onScroll(pointer, Vec2f(0, -1))
+        assertEquals(widget.page, 1)
+        screen.onScroll(pointer, Vec2f(0, 1))
+        assertEquals(widget.page, 0)
+        assertEquals(sounds.played, 0)
+        panel.element.press(widget.panelX + 98, widget.panelY + 145, MouseButtons.LEFT)
+        assertEquals(widget.page, 1)
+        assertEquals(sounds.played, 1)
+    }
     fun `keyboard navigates the tab strip`() {
         val s = createSession()
         val sounds = Sounds().also { s.world.audio = it }

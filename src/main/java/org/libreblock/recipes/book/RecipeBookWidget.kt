@@ -284,10 +284,10 @@ class RecipeBookWidget(
         }
     }
 
-    fun changePage(delta: Int) {
+    fun changePage(delta: Int, click: Boolean = true) {
         val next = page + delta
         if (next < 0 || next >= pages) return
-        sound()
+        if (click) sound()
         page = next
         showPage()
     }

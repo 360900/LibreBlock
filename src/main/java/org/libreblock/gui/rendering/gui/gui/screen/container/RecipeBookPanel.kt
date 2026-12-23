@@ -354,7 +354,7 @@ class RecipeBookPanel(
     fun onScroll(x: Double, y: Double, dy: Double): Boolean {
         if (!visible || overlayOpen || widget.pages <= 1) return false
         if (x < widget.panelX || x >= widget.panelX + RecipeBookLayout.WIDTH || y < widget.panelY || y >= widget.panelY + RecipeBookLayout.HEIGHT) return false
-        widget.changePage(if (dy < 0) 1 else -1)
+        widget.changePage(if (dy < 0) 1 else -1, click = false)
         return true
     }
 
