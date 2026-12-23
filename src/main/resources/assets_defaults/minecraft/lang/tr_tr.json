@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "%1$s için test bloğu bulunamadı",
   "test_block.error.too_many": "%1$s için birden fazla test bloğu bulundu",
   "test_block.invalid_timeout": "Geçersiz zaman aşımı: %1$s",
-  "test_block.message": "Test Bloğu",
+  "test_block.message": "Mesaj",
   "test_block.mode.accept": "Kabul Et",
   "test_block.mode.fail": "Başarısız",
   "test_block.mode.log": "Kaydet",

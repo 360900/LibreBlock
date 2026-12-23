@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Không tìm thấy khối kiểm tra cho %1$s",
   "test_block.error.too_many": "Tìm thấy nhiều hơn một khối kiểm tra cho %1$s",
   "test_block.invalid_timeout": "Thời gian chờ không hợp lệ: %1$s",
-  "test_block.message": "Khối kiểm tra",
+  "test_block.message": "Thông báo",
   "test_block.mode.accept": "Chấp nhận",
   "test_block.mode.fail": "Thất bại",
   "test_block.mode.log": "Ghi log",

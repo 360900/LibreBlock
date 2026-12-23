@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Qayb tijaabo lama helin %1$s",
   "test_block.error.too_many": "In ka badan hal qayb tijaabo ayaa la helay %1$s",
   "test_block.invalid_timeout": "Waqti xaddidid aan sax ahayn: %1$s",
-  "test_block.message": "Qayb Tijaabo",
+  "test_block.message": "Fariin",
   "test_block.mode.accept": "Aqbal",
   "test_block.mode.fail": "Fashil",
   "test_block.mode.log": "Diiwaan",

@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "ไม่พบบล็อกทดสอบสำหรับ %1$s",
   "test_block.error.too_many": "พบบล็อกทดสอบมากกว่าหนึ่งสำหรับ %1$s",
   "test_block.invalid_timeout": "เวลาหมดอายุไม่ถูกต้อง: %1$s",
-  "test_block.message": "บล็อกทดสอบ",
+  "test_block.message": "ข้อความ",
   "test_block.mode.accept": "ยอมรับ",
   "test_block.mode.fail": "ล้มเหลว",
   "test_block.mode.log": "บันทึก",

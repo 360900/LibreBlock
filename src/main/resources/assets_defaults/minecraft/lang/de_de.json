@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Kein Testblock für %1$s gefunden",
   "test_block.error.too_many": "Mehr als ein Testblock für %1$s gefunden",
   "test_block.invalid_timeout": "Ungültige Zeitüberschreitung: %1$s",
-  "test_block.message": "Testblock",
+  "test_block.message": "Nachricht",
   "test_block.mode.accept": "Annehmen",
   "test_block.mode.fail": "Fehlschlagen",
   "test_block.mode.log": "Protokollieren",

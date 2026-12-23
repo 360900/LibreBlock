@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Neniu testa bloko trovita por %1$s",
   "test_block.error.too_many": "Pli ol unu testa bloko trovita por %1$s",
   "test_block.invalid_timeout": "Nevalida tempolimo: %1$s",
-  "test_block.message": "Testa bloko",
+  "test_block.message": "Mesaĝo",
   "test_block.mode.accept": "Akcepti",
   "test_block.mode.fail": "Malsukcesigi",
   "test_block.mode.log": "Registri",

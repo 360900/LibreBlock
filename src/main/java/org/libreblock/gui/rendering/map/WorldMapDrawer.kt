@@ -51,6 +51,7 @@ class WorldMapDrawer(
             val entry = session.world.maps.textures.extract(mapId, record)
             GpuMapTextureBackend.textureOf(entry)?.takeIf { it.state == DynamicTextureState.LOADED }
         } else null
+        if (mapTexture == null && !handBackground) return // the texture is not uploaded yet: nothing to draw
 
         val builder = MapMeshBuilder(context)
         builder.addMapContent(record, mapTexture, atlas, frameOnly, handBackground)

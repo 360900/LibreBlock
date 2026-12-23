@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Fant ingen testblokk for %1$s",
   "test_block.error.too_many": "Fant mer enn én testblokk for %1$s",
   "test_block.invalid_timeout": "Ugyldig tidsavbrudd: %1$s",
-  "test_block.message": "Testblokk",
+  "test_block.message": "Melding",
   "test_block.mode.accept": "Godta",
   "test_block.mode.fail": "Mislykkes",
   "test_block.mode.log": "Logg",

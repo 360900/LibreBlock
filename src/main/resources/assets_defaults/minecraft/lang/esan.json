@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "No se encontró ningún bloque de prueba pa %1$s",
   "test_block.error.too_many": "Se encontró máh de un bloque de prueba pa %1$s",
   "test_block.invalid_timeout": "Tiempo de êppera inválío: %1$s",
-  "test_block.message": "Bloque de prueba",
+  "test_block.message": "Mensahe",
   "test_block.mode.accept": "Açeptá",
   "test_block.mode.fail": "Fallá",
   "test_block.mode.log": "Anotá",

@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Ahụghị blọk nnwale maka %1$s",
   "test_block.error.too_many": "Ahụrụ ihe karịrị otu blọk nnwale maka %1$s",
   "test_block.invalid_timeout": "Oge nkwụsị ezighi ezi: %1$s",
-  "test_block.message": "Blọk Nnwale",
+  "test_block.message": "Ozi",
   "test_block.mode.accept": "Nabata",
   "test_block.mode.fail": "Daa",
   "test_block.mode.log": "Dekọọ",

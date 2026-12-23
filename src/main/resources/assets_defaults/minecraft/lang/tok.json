@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "leko sona pi %1$s li lon ala",
   "test_block.error.too_many": "leko sona pi %1$s li mute",
   "test_block.invalid_timeout": "tenpo ike: %1$s",
-  "test_block.message": "leko sona",
+  "test_block.message": "toki",
   "test_block.mode.accept": "pona",
   "test_block.mode.fail": "pakala",
   "test_block.mode.log": "lipu",

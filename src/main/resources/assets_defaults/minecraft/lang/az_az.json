@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "%1$s üçün test bloku tapılmadı",
   "test_block.error.too_many": "%1$s üçün birdən çox test bloku tapıldı",
   "test_block.invalid_timeout": "Yanlış gözləmə müddəti: %1$s",
-  "test_block.message": "Test bloku",
+  "test_block.message": "Mesaj",
   "test_block.mode.accept": "Qəbul et",
   "test_block.mode.fail": "Uğursuz et",
   "test_block.mode.log": "Qeyd et",

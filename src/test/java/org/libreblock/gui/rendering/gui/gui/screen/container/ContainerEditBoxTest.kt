@@ -14,7 +14,11 @@
 package org.libreblock.gui.rendering.gui.gui.screen.container
 
 import org.junit.jupiter.api.Test
+import org.libreblock.config.key.KeyCodes
 import org.libreblock.gui.rendering.gui.widgets.GlyphWidths
+import org.libreblock.util.system.SystemAPI
+import org.libreblock.util.system.SystemUtil
+import java.io.File
 import kotlin.test.assertEquals
 
 class ContainerEditBoxTest {
@@ -26,6 +30,40 @@ class ContainerEditBoxTest {
         val box = box("ab cd ef")
         box.press(26.0, shift = false, count = 2)
         assertEquals(Pair(3, 6), Pair(box.model.anchor, box.model.cursor))
+    }
+
+    @Test
+    fun `copy, cut and paste use the system clipboard`() {
+        var clipboard: String? = "new"
+        val previous = SystemUtil.api
+        SystemUtil.api = object : SystemAPI {
+            override fun openFile(file: File) = Unit
+            override fun openURL(url: String) = Unit
+            override fun getClipboard() = clipboard
+            override fun setClipboard(data: String) { clipboard = data }
+        }
+        try {
+            val box = box("old")
+            val control = ContainerInput.Modifiers(control = true)
+            fun key(key: KeyCodes) = box.key(key, false, control, key, false)
+            box.model.setFocused(true)
+            key(KeyCodes.KEY_A)
+            key(KeyCodes.KEY_V)
+            assertEquals("new", box.value)
+            key(KeyCodes.KEY_A)
+            key(KeyCodes.KEY_C)
+            key(KeyCodes.KEY_V)
+            key(KeyCodes.KEY_V)
+            assertEquals("newnew", box.value)
+            key(KeyCodes.KEY_A)
+            key(KeyCodes.KEY_X)
+            assertEquals(Pair("", "newnew"), Pair(box.value, clipboard))
+            clipboard = null
+            key(KeyCodes.KEY_V)
+            assertEquals("", box.value)
+        } finally {
+            SystemUtil.api = previous
+        }
     }
 
     @Test

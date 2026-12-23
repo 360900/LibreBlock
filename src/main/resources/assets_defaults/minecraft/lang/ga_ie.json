@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Níor aimsíodh aon bhloc tástála do %1$s",
   "test_block.error.too_many": "Aimsíodh níos mó ná bloc tástála amháin do %1$s",
   "test_block.invalid_timeout": "Teorainn ama neamhbhailí: %1$s",
-  "test_block.message": "Bloc Tástála",
+  "test_block.message": "Teachtaireacht",
   "test_block.mode.accept": "Glac",
   "test_block.mode.fail": "Teip",
   "test_block.mode.log": "Logáil",

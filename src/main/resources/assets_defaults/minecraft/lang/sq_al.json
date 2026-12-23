@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Nuk u gjet bllok prove për %1$s",
   "test_block.error.too_many": "U gjet më shumë se një bllok prove për %1$s",
   "test_block.invalid_timeout": "Kohëzgjatje e pavlefshme: %1$s",
-  "test_block.message": "Bllok prove",
+  "test_block.message": "Mesazhi",
   "test_block.mode.accept": "Prano",
   "test_block.mode.fail": "Dështo",
   "test_block.mode.log": "Regjistro",

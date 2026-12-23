@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "%1$s uchun sinov bloki topilmadi",
   "test_block.error.too_many": "%1$s uchun bir nechta sinov bloki topildi",
   "test_block.invalid_timeout": "Yaroqsiz kutish vaqti: %1$s",
-  "test_block.message": "Sinov bloki",
+  "test_block.message": "Xabar",
   "test_block.mode.accept": "Qabul qilish",
   "test_block.mode.fail": "Muvaffaqiyatsiz",
   "test_block.mode.log": "Jurnal",

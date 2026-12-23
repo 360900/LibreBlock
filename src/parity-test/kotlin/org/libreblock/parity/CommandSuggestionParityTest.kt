@@ -1,0 +1,83 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.parity
+
+import java.util.concurrent.TimeUnit
+import org.libreblock.commands.arguments.SuggestionResult
+import org.libreblock.parity.ParityUtil.await
+import org.libreblock.protocol.versions.VersionLoader
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
+import org.testng.annotations.AfterClass
+import org.testng.annotations.BeforeClass
+import org.testng.annotations.DataProvider
+import org.testng.annotations.Test
+
+/** The client completes a command itself with the same texts, range and order as the server's reply for that input. */
+class CommandSuggestionParityTest {
+    private lateinit var server: VanillaServer
+    private lateinit var client: ParityClient
+
+    @BeforeClass
+    fun setup() {
+        server = VanillaServer(ParityUtil.release(VersionLoader.VANILLA))
+        client = ParityClient(server)
+        for (team in listOf("beta", "Alpha", "Gamma", "delta")) server.command("team add $team")
+        server.command("op Parity")
+        await(TIMEOUT, { "No operator commands" }) { client.session.commandDispatcher.root.children.any { it.usageText == "give" } }
+    }
+
+    @AfterClass(alwaysRun = true)
+    fun teardown() {
+        if (::client.isInitialized) client.close()
+        if (::server.isInitialized) server.close()
+    }
+
+    @DataProvider
+    fun inputs() = arrayOf(
+        "/", "/ga", "/gamemode ", "/give @s ston", "/give @s minecraft:oak_", "/setblock ~ ~ ~ oak_stairs[", "/setblock ~ ~ ~ oak_stairs[facing=", "/setblock ~ ~ ~ oak_stairs[facing=east",
+        "/setblock ~ ~ ~ oak_stairs[facing=east,", "/setblock ~ ~ ~ ston", "/setblock ~ ~ ~ stone ", "/give @s stone", "/give @s stone[", "/give @s stone[!", "/give @s stone[damage", "/give @s stone[damage=1", "/give @s stone[damage=1,",
+        "/kill ", "/kill @", "/kill @e[", "/kill @e[l", "/kill @e[limit=1", "/kill @e[limit=1,", "/kill @e[sort=", "/kill @e[type=", "/kill @e[type=!", "/kill @e[type=pig]", "/kill @e[gamemode=", "/kill @e[team=",
+        "/effect give @s ", "/execute ", "/execute as @s ", "/execute anchored ", "/execute align ", "/scoreboard objectives setdisplay ", "/team join ", "/team modify beta color ", "/summon ", "/summon pi",
+        "/tp ", "/tp @s ", "/tp @s ~", "/tp @s ~ ~ ~ ", "/tp @s ~ ~ ~ facing entity ", "/teleport @s ", "/data get entity ", "/fill ~ ~ ~ ", "/particle ", "/particle flame ",
+        "/tellraw @s {", "/tellraw @s t", "/data merge entity @s ", "/data merge entity @s {", "/data merge entity @s {a:", "/data merge entity @s {a:1",
+        "/summon pig ~ ~ ~ {", "/give @s stone[damage=1,!", "/give @s stone[!damage,", "/give @s stone[!damage", "/give @s stone[damage=1b", "/clear @s stone[",
+        "/clear @s stone[damage", "/clear @s ", "/clear @s #", "/execute if block ~ ~ ~ ", "/execute if block ~ ~ ~ #minecraft:stairs[", "/data modify entity @s x set value t",
+        "/data modify entity @s x set value tr", "/data modify entity @s x set value 1", "/data modify entity @s x set value 1b", "/data modify entity @s x set value 1.5", "/data modify entity @s x set value {", "/data modify entity @s x set value {a",
+        "/data modify entity @s x set value {a:1", "/data modify entity @s x set value {a:1}", "/data modify entity @s x set value {a:1,", "/data modify entity @s x set value {a:t", "/data modify entity @s x set value [1", "/data modify entity @s x set value [1b",
+        "/data modify entity @s x set value [B;", "/data modify entity @s x set value [B;1b", "/data modify entity @s x set value bool(1", "/data modify entity @s x set value \"a\"", "/data modify entity @s x set value \"a",
+        "/data modify entity @s x set value {\"a\"",
+        "/data modify entity @s x set value \"", "/data modify entity @s x set value -", "/data modify entity @s x set value {a:-", "/data modify entity @s x set value [I;1,", "/data modify entity @s x set value true", "/data modify entity @s x set value 0", "/data modify entity @s x set value 0x", "/data modify entity @s x set value \"\\", "/data modify entity @s x set value 1e",
+        "/tellraw @s ", "/tellraw @s {text:", "/give @s stone[damage=", "/data modify entity @s x set value ", "/data modify entity @s x set value {a:", "/data modify entity @s x set value [", "/data modify entity @s x set value [1b,",
+        "/data modify entity @s x set value bool(", "/data modify entity @s x set value bool(true,", "/data modify entity @s x set value 1_", "/data modify entity @s x set value +", "/data modify entity @s x set value 0b", "/data modify entity @s x set value 01", "/data modify entity @s x set value tr ",
+    ).map { arrayOf(it) }.toTypedArray()
+
+    @Test(dataProvider = "inputs")
+    fun completionsEqualServer(input: String) {
+        val session = client.session
+        val remote = session.serverSuggestions.request(input).get(TIMEOUT, TimeUnit.MILLISECONDS)
+        val context = session.createCommandContext()
+        val dispatcher = session.commandDispatcher
+        val result = dispatcher.getCompletionSuggestions(dispatcher.parse(input, context, 1), input.length, context)
+        assertFalse(result.askServer, "Client asks the server")
+        assertEquals(describe(result.local), describe(remote))
+    }
+
+    private fun describe(result: SuggestionResult.Local) = result.items.take(SERVER_LIMIT).map { it.text }.toString()
+
+    private companion object {
+        const val TIMEOUT = 10_000L
+        const val SERVER_LIMIT = 1000 // entries in one reply
+    }
+}

@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "%1$s jaoks ei leitud testplokki",
   "test_block.error.too_many": "%1$s jaoks leiti rohkem kui üks testplokk",
   "test_block.invalid_timeout": "Kehtetu aegumisaeg: %1$s",
-  "test_block.message": "Testplokk",
+  "test_block.message": "Teade",
   "test_block.mode.accept": "Nõustu",
   "test_block.mode.fail": "Ebaõnnestu",
   "test_block.mode.log": "Logi",

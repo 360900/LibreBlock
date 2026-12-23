@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Geen toetsblok vir %1$s gevind nie",
   "test_block.error.too_many": "Meer as een toetsblok vir %1$s gevind",
   "test_block.invalid_timeout": "Ongeldige tydsduur: %1$s",
-  "test_block.message": "Toetsblok",
+  "test_block.message": "Boodskap",
   "test_block.mode.accept": "Aanvaar",
   "test_block.mode.fail": "Misluk",
   "test_block.mode.log": "Log",

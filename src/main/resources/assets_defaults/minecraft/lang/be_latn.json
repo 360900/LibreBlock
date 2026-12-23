@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Nie znojdziena testavaha bloka dla %1$s",
   "test_block.error.too_many": "Znojdziena bolej za adzin testavy blok dla %1$s",
   "test_block.invalid_timeout": "Niapravilny čas čakańnia: %1$s",
-  "test_block.message": "Testavy blok",
+  "test_block.message": "Paviedamlenie",
   "test_block.mode.accept": "Pryniać",
   "test_block.mode.fail": "Prawał",
   "test_block.mode.log": "Žurnal",

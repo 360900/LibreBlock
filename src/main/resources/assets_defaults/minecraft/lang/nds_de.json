@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Keen Testblock för %1$s funnen",
   "test_block.error.too_many": "Mehr as een Testblock för %1$s funnen",
   "test_block.invalid_timeout": "Ungülltige Tietgrenz: %1$s",
-  "test_block.message": "Testblock",
+  "test_block.message": "Naricht",
   "test_block.mode.accept": "Annehmen",
   "test_block.mode.fail": "Fehl",
   "test_block.mode.log": "Log",

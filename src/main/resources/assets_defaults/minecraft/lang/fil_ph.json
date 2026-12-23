@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Walang natagpuang test block para sa %1$s",
   "test_block.error.too_many": "Mahigit sa isang test block ang natagpuan para sa %1$s",
   "test_block.invalid_timeout": "Di-wastong timeout: %1$s",
-  "test_block.message": "Bloke ng Pagsubok",
+  "test_block.message": "Mensahe",
   "test_block.mode.accept": "Tanggapin",
   "test_block.mode.fail": "Pabiguin",
   "test_block.mode.log": "I-log",

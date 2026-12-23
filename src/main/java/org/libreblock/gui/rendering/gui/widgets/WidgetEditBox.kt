@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.gui.widgets
 
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.util.system.SystemUtil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -174,8 +175,8 @@ class EditBoxModel(
     var maxPixelWidth: Int? = null
     var suggestion: String? = null
     var listener: (String) -> Unit = {}
-    var clipboard: () -> String = { "" }
-    var setClipboard: (String) -> Unit = {}
+    var clipboard: () -> String = { SystemUtil.api?.getClipboard() ?: "" }
+    var setClipboard: (String) -> Unit = { if (it.isNotEmpty()) SystemUtil.api?.setClipboard(it) }
     private var focusTime = 0L
     private var extending = false
 

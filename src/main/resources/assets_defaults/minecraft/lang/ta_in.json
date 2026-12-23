@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "%1$s க்கான சோதனைத் தொகுதி கிடைக்கவில்லை",
   "test_block.error.too_many": "%1$s க்கு ஒன்றுக்கு மேற்பட்ட சோதனைத் தொகுதிகள் கிடைத்தன",
   "test_block.invalid_timeout": "தவறான நேர வரம்பு: %1$s",
-  "test_block.message": "சோதனைத் தொகுதி",
+  "test_block.message": "செய்தி",
   "test_block.mode.accept": "ஏற்றுக்கொள்",
   "test_block.mode.fail": "தோல்வி",
   "test_block.mode.log": "பதிவு",

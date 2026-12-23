@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Nije nađen test blok za %1$s",
   "test_block.error.too_many": "Nađeno je više od jednog test bloka za %1$s",
   "test_block.invalid_timeout": "Nevažeće vreme isteka: %1$s",
-  "test_block.message": "Test blok",
+  "test_block.message": "Poruka",
   "test_block.mode.accept": "Prihvati",
   "test_block.mode.fail": "Neuspeh",
   "test_block.mode.log": "Zapis",

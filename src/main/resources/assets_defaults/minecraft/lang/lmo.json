@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Nissun bloch de test trovad per %1$s",
   "test_block.error.too_many": "Trovad pù de un bloch de test per %1$s",
   "test_block.invalid_timeout": "Timeout minga valid: %1$s",
-  "test_block.message": "Bloch de test",
+  "test_block.message": "Messagg",
   "test_block.mode.accept": "Aceta",
   "test_block.mode.fail": "Faliss",
   "test_block.mode.log": "Log",

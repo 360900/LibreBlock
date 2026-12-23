@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Nie znaleziono bloku testowego dla %1$s",
   "test_block.error.too_many": "Znaleziono więcej niż jeden blok testowy dla %1$s",
   "test_block.invalid_timeout": "Nieprawidłowy limit czasu: %1$s",
-  "test_block.message": "Blok testowy",
+  "test_block.message": "Komunikat",
   "test_block.mode.accept": "Akceptuj",
   "test_block.mode.fail": "Odrzuć",
   "test_block.mode.log": "Zapisz w logu",

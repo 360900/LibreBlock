@@ -306,11 +306,15 @@ class BlockItemAndSmallTypesTest {
             ItemPredicateArgumentType.parse(BrigadierReader("*[count=1,]"), c)
         }
 
-        // the optional condition list: "]" is expected right after "[", not after a ','
         fun stackSuggestions(text: String) = (ItemStackArgumentType.listSuggestions(c, SuggestionCollector(text, 0)) as SuggestionResult.Local).items.map { it.text }
-        assertTrue(stackSuggestions("stone[").containsAll(listOf("!", "]", "minecraft:custom_name=")))
+        assertTrue(stackSuggestions("stone[").containsAll(listOf("!", "minecraft:custom_name=")))
+        assertFalse("]" in stackSuggestions("stone["))
         assertEquals(listOf("!", "minecraft:custom_name="), stackSuggestions("stone[custom_n"))
         assertEquals(listOf("!", "minecraft:custom_name="), stackSuggestions("stone[damage=1,custom_n"))
+        // used types stay on offer
+        assertTrue("minecraft:damage=" in stackSuggestions("stone[damage=1,"))
+        assertTrue("minecraft:damage" in stackSuggestions("stone[damage=1,!"))
+        // the optional condition list: "]" is expected right after "[", not after a ','
         fun predicateSuggestions(text: String) = (ItemPredicateArgumentType.listSuggestions(c, SuggestionCollector(text, 0)) as SuggestionResult.Local).items.map { it.text }
         assertTrue(predicateSuggestions("*[").containsAll(listOf("!", "]", "minecraft:count", "minecraft:enchantments", "minecraft:custom_name")))
         assertFalse("]" in predicateSuggestions("*[damage,"))

@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Nenhum bloco de teste encontrado para %1$s",
   "test_block.error.too_many": "Mais de um bloco de teste encontrado para %1$s",
   "test_block.invalid_timeout": "Tempo limite inválido: %1$s",
-  "test_block.message": "Bloco de Teste",
+  "test_block.message": "Mensagem",
   "test_block.mode.accept": "Aceitar",
   "test_block.mode.fail": "Falhar",
   "test_block.mode.log": "Registrar",

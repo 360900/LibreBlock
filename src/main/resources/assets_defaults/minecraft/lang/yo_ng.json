@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "A kò rí búlọ́ọ̀kù ìdánwò fún %1$s",
   "test_block.error.too_many": "A rí búlọ́ọ̀kù ìdánwò tó ju ọ̀kan lọ fún %1$s",
   "test_block.invalid_timeout": "Àkókò àìtọ́: %1$s",
-  "test_block.message": "Búlọ́ọ̀kù ìdánwò",
+  "test_block.message": "Ìfiránṣẹ́",
   "test_block.mode.accept": "Gbà",
   "test_block.mode.fail": "Kùnà",
   "test_block.mode.log": "Kọ sílẹ̀",

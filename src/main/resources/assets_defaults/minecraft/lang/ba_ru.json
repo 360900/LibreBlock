@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "%1$s өсөн һынау блогы табылманы",
   "test_block.error.too_many": "%1$s өсөн берҙән артыҡ һынау блогы табылды",
   "test_block.invalid_timeout": "Дөрөҫ булмаған ваҡыт сиге: %1$s",
-  "test_block.message": "Һынау блогы",
+  "test_block.message": "Хәбәр",
   "test_block.mode.accept": "Ҡабул итеү",
   "test_block.mode.fail": "Уңышһыҙлыҡ",
   "test_block.mode.log": "Яҙма",

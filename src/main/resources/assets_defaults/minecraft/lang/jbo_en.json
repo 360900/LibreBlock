@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "no cipra bliku cu zvati %1$s",
   "test_block.error.too_many": "za'u pa cipra bliku cu zvati %1$s",
   "test_block.invalid_timeout": "lo denpa %1$s cu na drani",
-  "test_block.message": "lo cipra bliku",
+  "test_block.message": "lo notci",
   "test_block.mode.accept": "tugni",
   "test_block.mode.fail": "fliba",
   "test_block.mode.log": "notci",

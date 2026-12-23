@@ -13,10 +13,12 @@
 
 package org.libreblock.gui.rendering.map
 
+import de.bixilon.kmath.mat.mat4.f.Mat4f
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.world.map.MapPin
 import org.libreblock.data.world.map.MapPinTypes
 import org.libreblock.data.world.map.MapRecord
+import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
@@ -33,6 +35,13 @@ class MapDrawingTest {
         assertEquals(q[1], MapGeometry.QuadVertex(128f, 128f, -0.01f, 1f, 1f))
         assertEquals(q[2], MapGeometry.QuadVertex(128f, 0f, -0.01f, 1f, 0f))
         assertEquals(q[3], MapGeometry.QuadVertex(0f, 0f, -0.01f, 0f, 0f))
+    }
+
+    @Test
+    fun `nothing is drawn while the map texture is missing`() {
+        val drawer = WorldMapDrawer::class.java.allocate()
+        WorldMapDrawer::class.java.getDeclaredField("loaded").apply { isAccessible = true }.setBoolean(drawer, true)
+        drawer.draw(Mat4f(), null, 0, null, MapRecord(1, 0, false), frameOnly = true, handBackground = false) // no shader, no context: any mesh fails
     }
 
     @Test

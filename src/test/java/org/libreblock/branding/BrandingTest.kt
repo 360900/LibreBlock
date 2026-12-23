@@ -30,6 +30,7 @@ import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugFormat
 import org.libreblock.terminal.commands.AccountManageCommand
 import org.libreblock.terminal.commands.HelpCommand
 import org.libreblock.terminal.commands.QuitCommand
+import java.io.File
 import javax.imageio.ImageIO
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -104,6 +105,17 @@ class BrandingTest {
                 assertFalse(value.toString().contains("Mojang", ignoreCase = true), "$key=$value")
             }
         }
+    }
+
+    @Test
+    fun `the test block message label is not the block name`() {
+        val files = File("src/main/resources/assets_defaults/minecraft/lang").listFiles()!!.filter { it.extension == "json" }
+        assertTrue(files.size > 100)
+        for (file in files) {
+            val lang = file.inputStream().readJsonObject()
+            assertFalse(lang["test_block.message"] == lang["block.minecraft.test_block"], file.name)
+        }
+        assertEquals("Message", IntegratedAssets.DEFAULTS[minecraft("lang/en_us.json")].readJsonObject()["test_block.message"])
     }
 
     @Test

@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "%1$s के लिए कोई टेस्ट ब्लॉक नहीं मिला",
   "test_block.error.too_many": "%1$s के लिए एक से ज़्यादा टेस्ट ब्लॉक मिले",
   "test_block.invalid_timeout": "अमान्य टाइमआउट: %1$s",
-  "test_block.message": "टेस्ट ब्लॉक",
+  "test_block.message": "संदेश",
   "test_block.mode.accept": "स्वीकारें",
   "test_block.mode.fail": "विफल",
   "test_block.mode.log": "लॉग",

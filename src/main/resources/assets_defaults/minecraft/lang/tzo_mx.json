@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Mu ʼoy bloke ta prueba ta %1$s",
   "test_block.error.too_many": "Mas de jun bloke ta prueba ta %1$s",
   "test_block.invalid_timeout": "Ora mu ʼaʼi: %1$s",
-  "test_block.message": "Bloke ta prueba",
+  "test_block.message": "Mensaje",
   "test_block.mode.accept": "Aceptar",
   "test_block.mode.fail": "Falla",
   "test_block.mode.log": "Registro",

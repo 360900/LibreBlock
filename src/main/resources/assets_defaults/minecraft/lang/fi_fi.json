@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Kohteelle %1$s ei löytynyt testilohkoa",
   "test_block.error.too_many": "Kohteelle %1$s löytyi useampi kuin yksi testilohko",
   "test_block.invalid_timeout": "Virheellinen aikakatkaisu: %1$s",
-  "test_block.message": "Testilohko",
+  "test_block.message": "Viesti",
   "test_block.mode.accept": "Hyväksy",
   "test_block.mode.fail": "Hylkää",
   "test_block.mode.log": "Kirjaa",

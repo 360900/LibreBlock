@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Тестовый блокъ для %1$s не найденъ",
   "test_block.error.too_many": "Найдено больше одного тестоваго блока для %1$s",
   "test_block.invalid_timeout": "Недопустимый тайм-аутъ: %1$s",
-  "test_block.message": "Тестовый блокъ",
+  "test_block.message": "Сообщеніе",
   "test_block.mode.accept": "Принять",
   "test_block.mode.fail": "Провалить",
   "test_block.mode.log": "Запись",

@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Ii gávdnon testablohkka %1$s várás",
   "test_block.error.too_many": "Eanet go okta testablohkka gávdnui %1$s várás",
   "test_block.invalid_timeout": "Behtolaš áigemearri: %1$s",
-  "test_block.message": "Testablohkka",
+  "test_block.message": "Dieđáhus",
   "test_block.mode.accept": "Mieđit",
   "test_block.mode.fail": "Feaile",
   "test_block.mode.log": "Logga",

@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "لم يُعثر على كتلة اختبار لـ %1$s",
   "test_block.error.too_many": "عُثر على أكثر من كتلة اختبار لـ %1$s",
   "test_block.invalid_timeout": "مهلة غير صالحة: %1$s",
-  "test_block.message": "كتلة اختبار",
+  "test_block.message": "الرسالة",
   "test_block.mode.accept": "قبول",
   "test_block.mode.fail": "إخفاق",
   "test_block.mode.log": "سجل",

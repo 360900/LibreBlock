@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "تياد بلوک اوجي دتموي اونتوق %1$s",
   "test_block.error.too_many": "لبيه در ساتو بلوک اوجي دتموي اونتوق %1$s",
   "test_block.invalid_timeout": "تمڤوه ماس تيدق ساه: %1$s",
-  "test_block.message": "بلوک اوجي",
+  "test_block.message": "ميسيج",
   "test_block.mode.accept": "تريما",
   "test_block.mode.fail": "ݢاݢل",
   "test_block.mode.log": "لوݢ",

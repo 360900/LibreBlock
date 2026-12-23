@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Nav atrasts testa bloks priekš %1$s",
   "test_block.error.too_many": "Atrasts vairāk nekā viens testa bloks priekš %1$s",
   "test_block.invalid_timeout": "Nederīga noildze: %1$s",
-  "test_block.message": "Testa bloks",
+  "test_block.message": "Ziņojums",
   "test_block.mode.accept": "Pieņemt",
   "test_block.mode.fail": "Noraidīt",
   "test_block.mode.log": "Ierakstīt",

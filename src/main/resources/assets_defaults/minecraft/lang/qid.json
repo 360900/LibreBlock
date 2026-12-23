@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Tidak ditemoekan blok oedji oentoek %1$s",
   "test_block.error.too_many": "Ditemoekan lebih dari satoe blok oedji oentoek %1$s",
   "test_block.invalid_timeout": "Batas waktoe tidak sah: %1$s",
-  "test_block.message": "Blok Oedji",
+  "test_block.message": "Pesan",
   "test_block.mode.accept": "Terima",
   "test_block.mode.fail": "Gagal",
   "test_block.mode.log": "Tjatat",

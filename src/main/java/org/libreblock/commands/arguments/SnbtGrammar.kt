@@ -25,6 +25,7 @@ object SnbtGrammar {
     private const val RULE_LIST_OR_ARRAY = 6
     private const val RULE_UNQUOTED_OR_BUILTIN = 7
 
+    private val STRING_SUGGESTIONS = listOf("\"", "'", "\\")
     private val UNQUOTED_SUGGESTIONS = listOf("false", "true", "bool", "uuid")
 
     fun parseValue(reader: BrigadierReader): Any {
@@ -55,7 +56,7 @@ object SnbtGrammar {
     fun suggest(builder: SuggestionCollector): SuggestionResult.Local {
         val reader = BrigadierReader(builder.input, builder.start)
         val state = GrammarState(reader)
-        if (parseValue(state) != null && state.furthestErrorPos <= reader.cursor) return SuggestionResult.EMPTY
+        if (parseValue(state) != null && state.furthestErrorPos < reader.cursor) return SuggestionResult.EMPTY
         return state.collectSuggestions(builder)
     }
 
@@ -164,6 +165,8 @@ object SnbtGrammar {
                 }
 
                 else -> {
+                    state.terminalChar('x', 'X')
+                    state.terminalChar('b', 'B')
                     reader.cursor = afterZero
                     base = 10
                     digits = "0"
@@ -175,6 +178,7 @@ object SnbtGrammar {
                 return null
             }
         } else {
+            state.terminalChar('0')
             digits = readDigitRun(state, 10)
             if (digits == null) {
                 reader.cursor = start
@@ -425,7 +429,7 @@ object SnbtGrammar {
         val out = StringBuilder()
         while (true) {
             if (!reader.canRead()) {
-                state.recordError(reader.cursor, "snbt.parser.invalid_string_contents")
+                state.recordError(reader.cursor, "snbt.parser.invalid_string_contents") { STRING_SUGGESTIONS }
                 reader.cursor = start
                 return@memoize null
             }
@@ -546,7 +550,7 @@ object SnbtGrammar {
         }
         val raw = reader.input.substring(start, reader.cursor)
         if (raw.isEmpty()) {
-            state.recordError(start, "snbt.parser.expected_unquoted_string") { UNQUOTED_SUGGESTIONS }
+            state.recordError(start, "snbt.parser.expected_unquoted_string")
             return@memoize null
         }
 
@@ -576,7 +580,7 @@ object SnbtGrammar {
 
         val first = raw[0]
         if (first == '+' || first == '-' || first == '.' || first in '0'..'9') {
-            state.recordError(reader.cursor, "snbt.parser.invalid_unquoted_start")
+            state.recordError(reader.cursor, "snbt.parser.invalid_unquoted_start") { UNQUOTED_SUGGESTIONS }
             reader.cursor = start
             return@memoize null
         }
@@ -687,6 +691,8 @@ object SnbtGrammar {
         if (c == '"' || c == '\'') {
             return parseQuotedString(state)
         }
+        state.terminalChar('"')
+        state.terminalChar('\'')
         val start = reader.cursor
         while (reader.canRead() && BrigadierReader.isAllowedInUnquotedString(reader.peek())) {
             reader.skip()

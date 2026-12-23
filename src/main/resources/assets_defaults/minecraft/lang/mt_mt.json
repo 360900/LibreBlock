@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Ma nstab l-ebda test block għal %1$s",
   "test_block.error.too_many": "Nstab aktar minn test block wieħed għal %1$s",
   "test_block.invalid_timeout": "Timeout invalidu: %1$s",
-  "test_block.message": "Blokk tat-Test",
+  "test_block.message": "Messaġġ",
   "test_block.mode.accept": "Aċċetta",
   "test_block.mode.fail": "Falli",
   "test_block.mode.log": "Irreġistra",

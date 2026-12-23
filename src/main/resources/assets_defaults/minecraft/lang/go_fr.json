@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Aucun blloc de test trouvé pour %1$s",
   "test_block.error.too_many": "Pus d'un blloc de test trouvé pour %1$s",
   "test_block.invalid_timeout": "Délai invalide : %1$s",
-  "test_block.message": "Blloc de test",
+  "test_block.message": "Message",
   "test_block.mode.accept": "Accepter",
   "test_block.mode.fail": "Échouer",
   "test_block.mode.log": "Journal",

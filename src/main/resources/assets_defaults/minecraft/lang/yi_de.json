@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "קיין פּרוּוו־בלאָק נישט געפֿונען פֿאַר %1$s",
   "test_block.error.too_many": "מער ווי איין פּרוּוו־בלאָק געפֿונען פֿאַר %1$s",
   "test_block.invalid_timeout": "אומגילטיקער צײַט־אויסלאָף: %1$s",
-  "test_block.message": "פּרוּוו־בלאָק",
+  "test_block.message": "אָנזאָג",
   "test_block.mode.accept": "אָננעמען",
   "test_block.mode.fail": "דורכפֿאַלן",
   "test_block.mode.log": "לאָג",

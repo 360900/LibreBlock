@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Pro %1$s nebyl nalezen žádný testovací blok",
   "test_block.error.too_many": "Pro %1$s byl nalezen více než jeden testovací blok",
   "test_block.invalid_timeout": "Neplatný časový limit: %1$s",
-  "test_block.message": "Testovací blok",
+  "test_block.message": "Zpráva",
   "test_block.mode.accept": "Přijmout",
   "test_block.mode.fail": "Selhat",
   "test_block.mode.log": "Zaznamenat",

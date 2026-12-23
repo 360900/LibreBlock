@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Nenajdeny testovy blok za %1$s",
   "test_block.error.too_many": "Za %1$s najdeno veče než jedin testovy blok",
   "test_block.invalid_timeout": "Nevalidno vrěme čekanja: %1$s",
-  "test_block.message": "Testovy blok",
+  "test_block.message": "Poruka",
   "test_block.mode.accept": "Prihvati",
   "test_block.mode.fail": "Propad",
   "test_block.mode.log": "Zapis",

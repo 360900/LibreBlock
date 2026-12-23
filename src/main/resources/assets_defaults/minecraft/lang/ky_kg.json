@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "%1$s үчүн сыноо блогу табылган жок",
   "test_block.error.too_many": "%1$s үчүн бирден ашык сыноо блогу табылды",
   "test_block.invalid_timeout": "Жараксыз таймаут: %1$s",
-  "test_block.message": "Сыноо блогу",
+  "test_block.message": "Билдирүү",
   "test_block.mode.accept": "Кабыл алуу",
   "test_block.mode.fail": "Ийгиликсиз",
   "test_block.mode.log": "Жазуу",

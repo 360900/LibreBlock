@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "No test blok fon for %1$s",
   "test_block.error.too_many": "Mor dan ein test blok fon for %1$s",
   "test_block.invalid_timeout": "Invalid taimaut: %1$s",
-  "test_block.message": "Test blok",
+  "test_block.message": "Mesag",
   "test_block.mode.accept": "Aksept",
   "test_block.mode.fail": "Fail",
   "test_block.mode.log": "Log",

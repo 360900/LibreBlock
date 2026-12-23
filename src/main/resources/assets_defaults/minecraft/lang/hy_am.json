@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "%1$s-ի համար փորձնական բլոկ չգտնվեց",
   "test_block.error.too_many": "%1$s-ի համար գտնվեց մեկից ավելի փորձնական բլոկ",
   "test_block.invalid_timeout": "Անվավեր ժամանակի սահման՝ %1$s",
-  "test_block.message": "Փորձնական բլոկ",
+  "test_block.message": "Հաղորդագրություն",
   "test_block.mode.accept": "Ընդունել",
   "test_block.mode.fail": "Ձախողել",
   "test_block.mode.log": "Գրանցել",

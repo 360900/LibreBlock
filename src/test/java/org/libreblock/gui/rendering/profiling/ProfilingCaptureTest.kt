@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.profiling
 
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import org.libreblock.terminal.RunConfiguration
 import java.io.File
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
@@ -173,6 +174,11 @@ class ProfilingCaptureTest {
         second.startFrame(0)
         second.endFrame(30_000_000, null)
         assertEquals(listOf("client/deviations/ticktime/2@2026-12-12_09.05.07.123.txt"), second.deviations.map { it.first })
+    }
+
+    @Test
+    fun `archives go to the game directory`() {
+        assertEquals(RunConfiguration.home.resolve("debug").resolve("profiling"), ProfilingCapture.folder())
     }
 
     @Test

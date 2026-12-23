@@ -388,7 +388,7 @@ object ItemStackArgumentType : CommandArgumentType<ParsedItemStack> {
         private fun parseComponents() {
             reader.skip()
             val afterOpen = reader.cursor
-            suggester = { suggestComponentStart(it.createOffset(afterOpen), allowClose = true) }
+            suggester = { suggestComponentStart(it.createOffset(afterOpen)) }
             if (reader.canRead() && reader.peek() == ']') {
                 throw CommandSyntaxError.at(reader, "arguments.item.component.expected")
             }
@@ -402,7 +402,7 @@ object ItemStackArgumentType : CommandArgumentType<ParsedItemStack> {
                     checkNotRepeated(compId)
                     removed += compId
                 } else {
-                    suggester = { suggestComponentStart(it.createOffset(entryStart), allowClose = false) }
+                    suggester = { suggestComponentStart(it.createOffset(entryStart)) }
                     val compId = readNonTransientComponentId(entryStart)
                     checkNotRepeated(compId)
                     val eqPos = reader.cursor
@@ -432,7 +432,7 @@ object ItemStackArgumentType : CommandArgumentType<ParsedItemStack> {
                     ',' -> {
                         reader.skip()
                         val afterComma = reader.cursor
-                        suggester = { suggestComponentStart(it.createOffset(afterComma), allowClose = true) }
+                        suggester = { suggestComponentStart(it.createOffset(afterComma)) }
                         if (!reader.canRead()) {
                             throw CommandSyntaxError.at(reader, "arguments.item.component.expected")
                         }
@@ -477,12 +477,11 @@ object ItemStackArgumentType : CommandArgumentType<ParsedItemStack> {
 
         fun fillSuggestions(builder: SuggestionCollector): SuggestionResult.Local = suggester(builder)
 
-        private fun suggestComponentStart(builder: SuggestionCollector, allowClose: Boolean): SuggestionResult.Local {
+        private fun suggestComponentStart(builder: SuggestionCollector): SuggestionResult.Local {
             val typed = builder.remainingLowercase
             builder.suggest("!")
-            if (typed.isEmpty() && allowClose) builder.suggest("]")
             for (id in context.registries.nonTransientComponentTypes()) {
-                if (id !in seen && SuggestionMatcher.matchesIdentifier(id, typed)) {
+                if (SuggestionMatcher.matchesIdentifier(id, typed)) {
                     builder.suggest("${id}=")
                 }
             }
@@ -492,7 +491,7 @@ object ItemStackArgumentType : CommandArgumentType<ParsedItemStack> {
         private fun suggestRemovedType(builder: SuggestionCollector): SuggestionResult.Local {
             val typed = builder.remainingLowercase
             for (id in context.registries.nonTransientComponentTypes()) {
-                if (id !in seen && SuggestionMatcher.matchesIdentifier(id, typed)) {
+                if (SuggestionMatcher.matchesIdentifier(id, typed)) {
                     builder.suggest(id.toString())
                 }
             }

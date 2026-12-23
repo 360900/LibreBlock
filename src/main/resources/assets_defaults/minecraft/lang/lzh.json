@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "未尋得 %1$s 之測試方塊",
   "test_block.error.too_many": "尋得 %1$s 之測試方塊逾一",
   "test_block.invalid_timeout": "無效逾時：%1$s",
-  "test_block.message": "測試方塊",
+  "test_block.message": "訊息",
   "test_block.mode.accept": "接受",
   "test_block.mode.fail": "失敗",
   "test_block.mode.log": "記錄",

@@ -58,6 +58,18 @@ class CommandTreeAndChatTest {
     }
 
     @Test
+    fun `completions of one node are sorted without case`() {
+        val root = CommandNode26.Root()
+        val gamemode = CommandNode26.Literal("mode")
+        gamemode.addChild(CommandNode26.Argument("mode", WordArgumentType, customSuggestion = CustomSuggestionSpec.Literal(listOf("survival", "creative", "Zeta", "adventure", "@s", "~", "b", "B"))))
+        root.addChild(gamemode)
+        val dispatcher = CommandDispatcher(root)
+        val context = CommandParseContext.normal(playerPermissionLevel = { 0 })
+        val result = dispatcher.getCompletionSuggestions(dispatcher.parse("mode ", context), 5, context)
+        assertEquals(listOf("@s", "adventure", "b", "B", "creative", "survival", "Zeta", "~"), result.local.items.map { it.text })
+    }
+
+    @Test
     fun `server suggestion request lifecycle vectors`() {
         val sent = mutableListOf<Pair<Int, String>>()
         val manager = ServerSuggestionManager { id, input -> sent += id to input }

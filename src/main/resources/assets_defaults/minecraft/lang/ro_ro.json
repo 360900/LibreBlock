@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Nu s-a găsit niciun bloc de test pentru %1$s",
   "test_block.error.too_many": "S-a găsit mai mult de un bloc de test pentru %1$s",
   "test_block.invalid_timeout": "Timp de expirare invalid: %1$s",
-  "test_block.message": "Bloc de test",
+  "test_block.message": "Mesaj",
   "test_block.mode.accept": "Acceptă",
   "test_block.mode.fail": "Eșuează",
   "test_block.mode.log": "Înregistrează",

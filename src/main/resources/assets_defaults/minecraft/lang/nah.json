@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Ahmo onka test tlatectli para %1$s",
   "test_block.error.too_many": "Okachi se test tlatectli para %1$s",
   "test_block.invalid_timeout": "Ahmo kuali timeout: %1$s",
-  "test_block.message": "Tlaixyecoliz tlatectli",
+  "test_block.message": "Tlahtol",
   "test_block.mode.accept": "Kiseli",
   "test_block.mode.fail": "Ahmo yek",
   "test_block.mode.log": "Registro",

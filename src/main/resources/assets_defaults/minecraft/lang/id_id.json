@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Tidak ada Blok Uji untuk %1$s",
   "test_block.error.too_many": "Lebih dari satu Blok Uji untuk %1$s",
   "test_block.invalid_timeout": "Batas waktu tidak valid: %1$s",
-  "test_block.message": "Blok Uji",
+  "test_block.message": "Pesan",
   "test_block.mode.accept": "Terima",
   "test_block.mode.fail": "Gagal",
   "test_block.mode.log": "Catat",

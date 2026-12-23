@@ -389,7 +389,7 @@ class CommandDispatcher(
             }
             when (result) {
                 is SuggestionResult.AskServer -> askServer = true
-                is SuggestionResult.Local -> if (result.items.isNotEmpty()) merged += result
+                is SuggestionResult.Local -> if (result.items.isNotEmpty()) merged += result.copy(items = result.items.sortedWith(ORDER))
             }
         }
         return CompletionResult(mergeSuggestions(truncatedInput, merged), askServer)
@@ -429,6 +429,8 @@ class CommandDispatcher(
     }
 
     companion object {
+        private val ORDER = compareBy<SuggestionItem> { it.text.lowercase() } // stable: "b" stays before "B"
+
         fun mergeSuggestions(command: String, results: List<SuggestionResult.Local>): SuggestionResult.Local {
             if (results.isEmpty()) return SuggestionResult.EMPTY
             if (results.size == 1) return results[0]
@@ -442,7 +444,7 @@ class CommandDispatcher(
                     merged.putIfAbsent(expanded.text, expanded)
                 }
             }
-            val sorted = merged.values.sortedWith(compareBy<SuggestionItem> { it.text.lowercase() }.thenBy { it.text })
+            val sorted = merged.values.sortedWith(ORDER)
             return SuggestionResult.Local(minStart, maxEnd, sorted)
         }
 

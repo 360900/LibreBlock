@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Не знойдзены тэставы блок для %1$s",
   "test_block.error.too_many": "Знойдзена больш за адзін тэставы блок для %1$s",
   "test_block.invalid_timeout": "Недапушчальны час чакання: %1$s",
-  "test_block.message": "Тэставы блок",
+  "test_block.message": "Паведамленне",
   "test_block.mode.accept": "Прыняць",
   "test_block.mode.fail": "Правал",
   "test_block.mode.log": "Запісаць",

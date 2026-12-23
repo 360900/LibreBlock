@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Engin prófunarblokk fannst fyrir %1$s",
   "test_block.error.too_many": "Fleiri en ein prófunarblokk fundust fyrir %1$s",
   "test_block.invalid_timeout": "Ógilt tímamark: %1$s",
-  "test_block.message": "Prófunarblokk",
+  "test_block.message": "Skilaboð",
   "test_block.mode.accept": "Samþykkja",
   "test_block.mode.fail": "Falla",
   "test_block.mode.log": "Skrá",

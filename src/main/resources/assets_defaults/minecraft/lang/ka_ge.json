@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "%1$s-სთვის სატესტო ბლოკი ვერ მოიძებნა",
   "test_block.error.too_many": "%1$s-სთვის ერთზე მეტი სატესტო ბლოკი მოიძებნა",
   "test_block.invalid_timeout": "არასწორი დროის ლიმიტი: %1$s",
-  "test_block.message": "სატესტო ბლოკი",
+  "test_block.message": "შეტყობინება",
   "test_block.mode.accept": "მიღება",
   "test_block.mode.fail": "ჩავარდნა",
   "test_block.mode.log": "ჟურნალი",

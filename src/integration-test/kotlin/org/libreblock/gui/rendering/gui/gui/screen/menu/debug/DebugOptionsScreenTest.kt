@@ -48,6 +48,17 @@ class DebugOptionsScreenTest {
 
     private fun list(screen: DebugOptionsScreen) = DebugOptionsScreen::class.java.getDeclaredField("list").apply { isAccessible = true }.get(screen) as ScrollListElement
 
+    fun `rows start at whole GUI pixels on an odd screen size`() = createSession().withGui {
+        context::debug.forceSet(DebugEntryOptions())
+        scaledSize = Vec2f(427.0f, 241.0f)
+        val screen = DebugOptionsScreen(this)
+        screen.forceSilentApply()
+        // a quad edge on a half GUI pixel samples the neighbouring texel at odd GUI scales
+        val rows = RecordingGuiConsumer().also { screen.forceRender(Vec2f.EMPTY, it, null) }.quads.map { it.start.x }.filter { it > 0.0f }
+        assertTrue(rows.isNotEmpty())
+        assertEquals(rows.filter { it != it.toInt().toFloat() }, emptyList<Float>())
+    }
+
     fun `debug GUI scale slider steps whole values and snaps back on release`() = createSession().withGui {
         context::debug.forceSet(DebugEntryOptions())
         val hud = environment.profiles.gui.hud

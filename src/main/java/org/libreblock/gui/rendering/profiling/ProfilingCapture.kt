@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.profiling
 
 import de.bixilon.kutil.profiler.stack.StackedSegment
 import org.libreblock.protocol.versions.VersionLoader
+import org.libreblock.terminal.RunConfiguration
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -124,6 +125,10 @@ class ProfilingCapture(
         const val CHUNK_DISPATCHING = "chunk rendering dispatching"
         const val GPU = "gpu"
         const val FOLDER = "debug/profiling"
+
+        /** The archive folder in the game directory. */
+        fun folder(): Path = RunConfiguration.home.resolve(FOLDER)
+
         const val VERSION = VersionLoader.VANILLA
         private val DEVIATION_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH.mm.ss.SSS")
         private val NAME_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH.mm.ss")

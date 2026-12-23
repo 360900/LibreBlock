@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "No se ga catà nissun bloco de prova par %1$s",
   "test_block.error.too_many": "Più de un bloco de prova catà par %1$s",
   "test_block.invalid_timeout": "Tenpo scadùo no vałido: %1$s",
-  "test_block.message": "Bloco de prova",
+  "test_block.message": "Mesajo",
   "test_block.mode.accept": "Aseta",
   "test_block.mode.fail": "Falisi",
   "test_block.mode.log": "Registro",

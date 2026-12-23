@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "%1$s에 대한 테스트 블록을 찾을 수 없음",
   "test_block.error.too_many": "%1$s에 대한 테스트 블록이 여러 개 발견됨",
   "test_block.invalid_timeout": "잘못된 시간 제한: %1$s",
-  "test_block.message": "테스트 블록",
+  "test_block.message": "메시지",
   "test_block.mode.accept": "통과",
   "test_block.mode.fail": "실패",
   "test_block.mode.log": "기록",

@@ -109,20 +109,27 @@ class SnbtAndNbtPathTest {
         for ((input, position) in listOf("" to 0, "{" to 1, "{a:" to 3, "{a:{" to 4, "[" to 1)) {
             fail(input).let {
                 assertEquals(position, it.position, input)
-                if (input != "[") assertEquals("snbt.parser.expected_unquoted_string", it.key, input)
+                assertEquals(if (input == "" || input == "{a:") "snbt.parser.expected_unquoted_string" else "argument.literal.incorrect", it.key, input)
             }
         }
-        assertEquals(listOf("false", "true", "bool", "uuid"), suggest(""))
-        assertEquals(listOf("}"), suggest("{"))
+        for (input in listOf("", "{a:")) assertEquals(emptyList(), suggest(input), input)
+        assertEquals(listOf("]"), suggest("[1b,"))
+        for (input in listOf("-", "0x")) assertTrue(suggest(input).containsAll(listOf("(", "false", "true", "bool", "uuid")), input)
+        assertTrue(suggest("0").containsAll(listOf("x", "X")))
+        assertEquals(listOf("\"", "'", "}"), suggest("{"))
+        assertEquals(listOf("\"", "'", "}"), suggest("{a:1,").sorted())
         assertEquals(listOf(",", "}"), suggest("{text:\"hi\""))
         assertEquals(listOf(",", "]"), suggest("[\"a\""))
         assertEquals(listOf(",", "]"), suggest("[B;1b"))
         assertTrue(suggest("bool(1").containsAll(listOf(",", ")")))
-        for (input in listOf("[B;", "[I;", "[L;", "[I; ", "[I;1,")) assertEquals(listOf("+", "-", "]"), suggest(input), input)
-        for (input in listOf("bool(", "uuid(", "bool( ", "bool(true,")) assertEquals(listOf("false", "true", "bool", "uuid", ")"), suggest(input), input)
-        assertEquals(listOf("false", "true", "bool", "uuid"), suggest("{a:"))
-        assertEquals(listOf("false", "true", "bool", "uuid", "]"), suggest("[").takeLast(5))
-        assertEquals(emptyList(), suggest("1"))
+        for (input in listOf("[B;", "[I;", "[L;", "[I; ", "[I;1,")) assertEquals(listOf("+", "-", "0", "]"), suggest(input), input)
+        for (input in listOf("bool(", "uuid(", "bool( ", "bool(true,")) assertEquals(listOf(")"), suggest(input), input)
+        assertEquals(listOf("B", "I", "L", "]"), suggest("["))
+        for (input in listOf("t", "true")) assertEquals(listOf("("), suggest(input), input)
+        assertEquals(setOf("d", "D", "e", "E", "f", "F"), suggest("1.5").toSet())
+        assertTrue(suggest("1").containsAll(listOf(".", "b", "B", "u", "U")))
+        for (input in listOf("\"a", "'a", "\"")) assertEquals(setOf("\"", "'", "\\"), suggest(input).toSet(), input)
+        assertEquals(emptyList(), suggest("\"a\""))
         assertEquals(emptyList(), suggest("{a:1}"))
     }
 

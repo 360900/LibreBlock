@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Nerastas bandomasis blokas, skirtas %1$s",
   "test_block.error.too_many": "Rastas daugiau nei vienas bandomasis blokas, skirtas %1$s",
   "test_block.invalid_timeout": "Neteisingas laiko limitas: %1$s",
-  "test_block.message": "Bandomasis blokas",
+  "test_block.message": "Pranešimas",
   "test_block.mode.accept": "Priimti",
   "test_block.mode.fail": "Nepavykdyti",
   "test_block.mode.log": "Registruoti",

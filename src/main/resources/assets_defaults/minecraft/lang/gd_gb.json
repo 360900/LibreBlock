@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Cha deach bloc deuchainn a lorg airson %1$s",
   "test_block.error.too_many": "Chaidh barrachd air aon bhloc deuchainn a lorg airson %1$s",
   "test_block.invalid_timeout": "Ceann-ùine mì-dhligheach: %1$s",
-  "test_block.message": "Bloc Deuchainn",
+  "test_block.message": "Teachdaireachd",
   "test_block.mode.accept": "Gabh ris",
   "test_block.mode.fail": "Fàillig",
   "test_block.mode.log": "Clàr",

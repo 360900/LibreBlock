@@ -46,7 +46,6 @@ import org.libreblock.gui.rendering.gui.widgets.EditBoxModel
 import org.libreblock.gui.rendering.gui.widgets.GlyphWidths
 import org.libreblock.gui.rendering.gui.widgets.WidgetKeys
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
-import org.libreblock.util.system.SystemUtil
 
 open class TextBoxElement(
     guiRenderer: GUIRenderer,
@@ -117,8 +116,6 @@ open class TextBoxElement(
         model.maxLength = maxLength
         model.setValue(value)
         model.listener = { cacheUpToDate = false; onChangeCallback() }
-        model.clipboard = { SystemUtil.api?.getClipboard() ?: "" }
-        model.setClipboard = { if (it.isNotEmpty()) SystemUtil.api?.setClipboard(it) }
         model.compositions = guiRenderer.preedit
     }
 

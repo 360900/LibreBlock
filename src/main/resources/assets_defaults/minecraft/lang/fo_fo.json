@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Ongin testblokk funnin fyri %1$s",
   "test_block.error.too_many": "Fleiri enn ein testblokk funnin fyri %1$s",
   "test_block.invalid_timeout": "Ógaldandi tíðarmark: %1$s",
-  "test_block.message": "Testblokk",
+  "test_block.message": "Boð",
   "test_block.mode.accept": "Góðtak",
   "test_block.mode.fail": "Miseydnast",
   "test_block.mode.log": "Logga",

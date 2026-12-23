@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Kaa Testblock für %1$s gfundn",
   "test_block.error.too_many": "Mehr wia oa Testblock für %1$s gfundn",
   "test_block.invalid_timeout": "Ungültiges Zeitlimit: %1$s",
-  "test_block.message": "Testblock",
+  "test_block.message": "Meldung",
   "test_block.mode.accept": "Akzeptiern",
   "test_block.mode.fail": "Fehlschlong",
   "test_block.mode.log": "Loggn",

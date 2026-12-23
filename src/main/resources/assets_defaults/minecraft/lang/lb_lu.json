@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Keen Testblock fir %1$s fonnt",
   "test_block.error.too_many": "Méi wéi een Testblock fir %1$s fonnt",
   "test_block.invalid_timeout": "Ongültegen Timeout: %1$s",
-  "test_block.message": "Testblock",
+  "test_block.message": "Noriicht",
   "test_block.mode.accept": "Akzeptéieren",
   "test_block.mode.fail": "Feelschloen",
   "test_block.mode.log": "Protokoll",

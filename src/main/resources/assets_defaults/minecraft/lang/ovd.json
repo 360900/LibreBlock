@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Inget testblock hittades för %1$s",
   "test_block.error.too_many": "Mer än ett testblock hittades för %1$s",
   "test_block.invalid_timeout": "Ogiltig tidsgräns: %1$s",
-  "test_block.message": "Testblock",
+  "test_block.message": "Meddelande",
   "test_block.mode.accept": "Godkänn",
   "test_block.mode.fail": "Underkänn",
   "test_block.mode.log": "Logga",

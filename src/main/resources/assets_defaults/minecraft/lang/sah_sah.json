@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "%1$s тест блогун булуллубата",
   "test_block.error.too_many": "%1$s бииртэн элбэх тест блок булуллунна",
   "test_block.invalid_timeout": "Сөптөөх кэм буолбатах: %1$s",
-  "test_block.message": "Тест блок",
+  "test_block.message": "Биллэрии",
   "test_block.mode.accept": "Ылын",
   "test_block.mode.fail": "Сатаммата",
   "test_block.mode.log": "Суруй",

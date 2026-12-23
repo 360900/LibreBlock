@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Niy znojdziono bloku testowego dlŏ %1$s",
   "test_block.error.too_many": "Znojdziono wiencyj jak jedyn blok testowy dlŏ %1$s",
   "test_block.invalid_timeout": "Niprawidłowy timeout: %1$s",
-  "test_block.message": "Blok testowy",
+  "test_block.message": "Kōmunikat",
   "test_block.mode.accept": "Przijmij",
   "test_block.mode.fail": "Ôblej",
   "test_block.mode.log": "Log",

@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Nem található tesztblokk ehhez: %1$s",
   "test_block.error.too_many": "Több tesztblokk is található ehhez: %1$s",
   "test_block.invalid_timeout": "Érvénytelen időtúllépés: %1$s",
-  "test_block.message": "Tesztblokk",
+  "test_block.message": "Üzenet",
   "test_block.mode.accept": "Elfogadás",
   "test_block.mode.fail": "Sikertelen",
   "test_block.mode.log": "Naplózás",

@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "هیچ بلوک آزمایشی برای %1$s یافت نشد",
   "test_block.error.too_many": "بیش از یک بلوک آزمایشی برای %1$s یافت شد",
   "test_block.invalid_timeout": "مهلت نامعتبر: %1$s",
-  "test_block.message": "بلوک آزمایش",
+  "test_block.message": "پیام",
   "test_block.mode.accept": "پذیرش",
   "test_block.mode.fail": "شکست",
   "test_block.mode.log": "ثبت",

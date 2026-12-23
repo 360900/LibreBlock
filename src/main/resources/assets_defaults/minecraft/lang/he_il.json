@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "לא נמצא בלוק בדיקה עבור %1$s",
   "test_block.error.too_many": "נמצאו יותר מבלוק בדיקה אחד עבור %1$s",
   "test_block.invalid_timeout": "פסק זמן לא חוקי: %1$s",
-  "test_block.message": "בלוק בדיקה",
+  "test_block.message": "הודעה",
   "test_block.mode.accept": "אישור",
   "test_block.mode.fail": "כשל",
   "test_block.mode.log": "יומן",

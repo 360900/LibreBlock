@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Nissun bloc di test cjatât par %1$s",
   "test_block.error.too_many": "Plui di un bloc di test cjatât par %1$s",
   "test_block.invalid_timeout": "Scjadince no valide: %1$s",
-  "test_block.message": "Bloc di test",
+  "test_block.message": "Messaç",
   "test_block.mode.accept": "Acete",
   "test_block.mode.fail": "Falì",
   "test_block.mode.log": "Regjistre",

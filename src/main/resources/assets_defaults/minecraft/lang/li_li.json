@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Gein testblok gevónje veur %1$s",
   "test_block.error.too_many": "Mieë es ein testblok gevónje veur %1$s",
   "test_block.invalid_timeout": "Óngeldige timeout: %1$s",
-  "test_block.message": "Testblok",
+  "test_block.message": "Berich",
   "test_block.mode.accept": "Accepteer",
   "test_block.mode.fail": "Mislök",
   "test_block.mode.log": "Log",

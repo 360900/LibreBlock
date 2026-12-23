@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "%1$s mIw ngogh tu'lu'be'",
   "test_block.error.too_many": "%1$s mIw ngogh law' tu'lu'",
   "test_block.invalid_timeout": "timeout Qagh: %1$s",
-  "test_block.message": "mIw ngogh",
+  "test_block.message": "QIn",
   "test_block.mode.accept": "laj",
   "test_block.mode.fail": "luj",
   "test_block.mode.log": "qon",

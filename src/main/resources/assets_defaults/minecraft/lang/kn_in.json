@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "%1$s ಗಾಗಿ ಪರೀಕ್ಷಾ ಬ್ಲಾಕ್ ಸಿಗಲಿಲ್ಲ",
   "test_block.error.too_many": "%1$s ಗಾಗಿ ಒಂದಕ್ಕಿಂತ ಹೆಚ್ಚು ಪರೀಕ್ಷಾ ಬ್ಲಾಕ್ ಸಿಕ್ಕಿವೆ",
   "test_block.invalid_timeout": "ಅಮಾನ್ಯ ಟೈಮೌಟ್: %1$s",
-  "test_block.message": "ಪರೀಕ್ಷಾ ಬ್ಲಾಕ್",
+  "test_block.message": "ಸಂದೇಶ",
   "test_block.mode.accept": "ಸ್ವೀಕರಿಸಿ",
   "test_block.mode.fail": "ವಿಫಲಗೊಳಿಸಿ",
   "test_block.mode.log": "ಲಾಗ್",

@@ -436,7 +436,7 @@ class DebugShortcuts(
         val time = LocalDateTime.now()
         DefaultIOPool += ThreadPoolRunnable(forcePool = true) {
             try {
-                val archive = ProfilingCapture.write(Path.of(ProfilingCapture.FOLDER), { exists -> ProfilingCapture.archiveName(time, level, ProfilingCapture.VERSION, exists) }, capture.entries(nanos))
+                val archive = ProfilingCapture.write(ProfilingCapture.folder(), { exists -> ProfilingCapture.archiveName(time, level, ProfilingCapture.VERSION, exists) }, capture.entries(nanos))
                 val shown = Path.of(ProfilingCapture.FOLDER, archive.name).toString()
                 context.queue += {
                     if (context.session === session) feedback("debug.profiling.stop", TextComponent(shown).underline().clickEvent(OpenFileClickEvent(archive.parentFile.absolutePath)))

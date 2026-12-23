@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Ny veu kevys blok previ rag %1$s",
   "test_block.error.too_many": "Moy es onan blok previ kevys rag %1$s",
   "test_block.invalid_timeout": "Termyn gwaytyans nag yw ewn: %1$s",
-  "test_block.message": "Blok Previ",
+  "test_block.message": "Messaj",
   "test_block.mode.accept": "Degemmeres",
   "test_block.mode.fail": "Fyll",
   "test_block.mode.log": "Kovadh",

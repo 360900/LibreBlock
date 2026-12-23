@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Aucun bloc de test trouvé pour %1$s",
   "test_block.error.too_many": "Plusieurs blocs de test trouvés pour %1$s",
   "test_block.invalid_timeout": "Délai invalide : %1$s",
-  "test_block.message": "Bloc de test",
+  "test_block.message": "Message",
   "test_block.mode.accept": "Accepter",
   "test_block.mode.fail": "Échouer",
   "test_block.mode.log": "Journaliser",

@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "%1$s-д туршилтын блок олдсонгүй",
   "test_block.error.too_many": "%1$s-д нэгээс олон туршилтын блок олдов",
   "test_block.invalid_timeout": "Хүчингүй хугацаа: %1$s",
-  "test_block.message": "Туршилтын блок",
+  "test_block.message": "Мессеж",
   "test_block.mode.accept": "Хүлээн авах",
   "test_block.mode.fail": "Амжилтгүй",
   "test_block.mode.log": "Бүртгэх",

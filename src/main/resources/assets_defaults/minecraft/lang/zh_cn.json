@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "未找到 %1$s 的测试方块",
   "test_block.error.too_many": "找到多个 %1$s 的测试方块",
   "test_block.invalid_timeout": "无效超时：%1$s",
-  "test_block.message": "测试方块",
+  "test_block.message": "消息",
   "test_block.mode.accept": "接受",
   "test_block.mode.fail": "失败",
   "test_block.mode.log": "记录",

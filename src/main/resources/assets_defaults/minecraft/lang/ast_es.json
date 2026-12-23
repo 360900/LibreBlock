@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Nun s'atopó nengún bloque de prueba pa %1$s",
   "test_block.error.too_many": "Atopóse más d'un bloque de prueba pa %1$s",
   "test_block.invalid_timeout": "Tiempu d'espera inválidu: %1$s",
-  "test_block.message": "Bloque de prueba",
+  "test_block.message": "Mensaxe",
   "test_block.mode.accept": "Aceutar",
   "test_block.mode.fail": "Fallar",
   "test_block.mode.log": "Rexistrar",

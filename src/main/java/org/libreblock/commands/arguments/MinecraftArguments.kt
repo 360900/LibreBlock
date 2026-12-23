@@ -517,9 +517,6 @@ object NbtTagArgumentType : CommandArgumentType<Any> {
 object NbtCompoundTagArgumentType : CommandArgumentType<Map<String, Any>> {
     override fun parse(reader: BrigadierReader, context: CommandParseContext): Map<String, Any> =
         SnbtGrammar.parseCompound(reader)
-
-    override fun listSuggestions(context: CommandParseContext, builder: SuggestionCollector): SuggestionResult =
-        SnbtGrammar.suggest(builder)
 }
 
 object ComponentArgumentType : CommandArgumentType<Any> {

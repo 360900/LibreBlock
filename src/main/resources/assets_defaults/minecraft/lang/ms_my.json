@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Tiada Blok Ujian ditemui untuk %1$s",
   "test_block.error.too_many": "Lebih daripada satu Blok Ujian ditemui untuk %1$s",
   "test_block.invalid_timeout": "Tamat masa tidak sah: %1$s",
-  "test_block.message": "Blok Ujian",
+  "test_block.message": "Mesej",
   "test_block.mode.accept": "Terima",
   "test_block.mode.fail": "Gagal",
   "test_block.mode.log": "Log",

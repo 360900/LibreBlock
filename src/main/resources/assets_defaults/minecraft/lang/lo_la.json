@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "ບໍ່ພົບບລັອກທົດສອບສຳລັບ %1$s",
   "test_block.error.too_many": "ພົບບລັອກທົດສອບຫຼາຍກວ່າໜຶ່ງອັນສຳລັບ %1$s",
   "test_block.invalid_timeout": "ເວລາໝົດບໍ່ຖືກຕ້ອງ: %1$s",
-  "test_block.message": "ບລັອກທົດສອບ",
+  "test_block.message": "ຂໍ້ຄວາມ",
   "test_block.mode.accept": "ຍອມຮັບ",
   "test_block.mode.fail": "ລົ້ມເຫຼວ",
   "test_block.mode.log": "ບັນທຶກ",

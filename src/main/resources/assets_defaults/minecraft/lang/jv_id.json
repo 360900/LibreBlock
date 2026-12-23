@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Ora ana blok uji kanggo %1$s",
   "test_block.error.too_many": "Blok uji kanggo %1$s luwih saka siji",
   "test_block.invalid_timeout": "Wektu entek ora sah: %1$s",
-  "test_block.message": "Blok Uji",
+  "test_block.message": "Pesen",
   "test_block.mode.accept": "Terima",
   "test_block.mode.fail": "Gagal",
   "test_block.mode.log": "Log",

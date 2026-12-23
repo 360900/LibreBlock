@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Koa Testblock für %1$s gfundn",
   "test_block.error.too_many": "Mehra wia oa Testblock für %1$s gfundn",
   "test_block.invalid_timeout": "Ungültige Zeitüberschreitung: %1$s",
-  "test_block.message": "Testblock",
+  "test_block.message": "Nochricht",
   "test_block.mode.accept": "Akzeptiern",
   "test_block.mode.fail": "Fehlschlag",
   "test_block.mode.log": "Protokoll",

@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Cap de blòc de tèst trobat per %1$s",
   "test_block.error.too_many": "Mai d'un blòc de tèst trobat per %1$s",
   "test_block.invalid_timeout": "Temps d'espèra invalid: %1$s",
-  "test_block.message": "Blòc de tèst",
+  "test_block.message": "Messatge",
   "test_block.mode.accept": "Acceptar",
   "test_block.mode.fail": "Fracassar",
   "test_block.mode.log": "Jornal",

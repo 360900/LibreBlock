@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Nullus lapis probationis pro %1$s inventus",
   "test_block.error.too_many": "Plures quam unus lapis probationis pro %1$s inventi",
   "test_block.invalid_timeout": "Tempus limitis invalidum: %1$s",
-  "test_block.message": "Lapis Probationis",
+  "test_block.message": "Nuntius",
   "test_block.mode.accept": "Accipe",
   "test_block.mode.fail": "Reproba",
   "test_block.mode.log": "Adnota",

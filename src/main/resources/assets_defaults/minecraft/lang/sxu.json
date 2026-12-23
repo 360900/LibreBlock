@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Kei Testblock für %1$s gefunden",
   "test_block.error.too_many": "Mehr als 'n Testblock für %1$s gefunden",
   "test_block.invalid_timeout": "Ungültiges Zeitlimit: %1$s",
-  "test_block.message": "Testblock",
+  "test_block.message": "Nachricht",
   "test_block.mode.accept": "Annehmn",
   "test_block.mode.fail": "Fehlschlahn",
   "test_block.mode.log": "Protokoll",

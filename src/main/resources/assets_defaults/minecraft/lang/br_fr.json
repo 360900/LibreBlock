@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Bloc'h arnod ebet kavet evit %1$s",
   "test_block.error.too_many": "Ouzhpenn ur bloc'h arnod kavet evit %1$s",
   "test_block.invalid_timeout": "Amzer-amaez didalvoudek : %1$s",
-  "test_block.message": "Bloc'h arnod",
+  "test_block.message": "Kemennadenn",
   "test_block.mode.accept": "Degemer",
   "test_block.mode.fail": "C'hwitañ",
   "test_block.mode.log": "Enskrivañ",

@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "ʻAʻohe poloka hōʻike i loaʻa no %1$s",
   "test_block.error.too_many": "ʻOi aku ma mua o hoʻokahi poloka hōʻike i loaʻa no %1$s",
   "test_block.invalid_timeout": "Manawa pau kūpono ʻole: %1$s",
-  "test_block.message": "Poloka Hōʻike",
+  "test_block.message": "Memo",
   "test_block.mode.accept": "ʻAe",
   "test_block.mode.fail": "Hāʻule",
   "test_block.mode.log": "Hoʻopaʻa",

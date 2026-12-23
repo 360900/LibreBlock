@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "%1$s валли тӗрӗслев блокӗ тупӑнмарӗ",
   "test_block.error.too_many": "%1$s валли пӗрре ытла тӗрӗслев блокӗ тупӑнчӗ",
   "test_block.invalid_timeout": "Тӗрӗс мар таймаут: %1$s",
-  "test_block.message": "Тӗрӗслев блокӗ",
+  "test_block.message": "Хыпар",
   "test_block.mode.accept": "Йышӑн",
   "test_block.mode.fail": "Ӑнӑҫсӑр",
   "test_block.mode.log": "Лог",

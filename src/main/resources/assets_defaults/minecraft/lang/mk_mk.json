@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Не е најден тест блок за %1$s",
   "test_block.error.too_many": "Најдени се повеќе од еден тест блок за %1$s",
   "test_block.invalid_timeout": "Невалидно време на истекување: %1$s",
-  "test_block.message": "Тест блок",
+  "test_block.message": "Порака",
   "test_block.mode.accept": "Прифати",
   "test_block.mode.fail": "Неуспех",
   "test_block.mode.log": "Запис",

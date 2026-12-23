@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Kein Testblock för %1$s jefunge",
   "test_block.error.too_many": "Mieh wie ene Testblock för %1$s jefunge",
   "test_block.invalid_timeout": "Ongülltije Zittlimit: %1$s",
-  "test_block.message": "Testblock",
+  "test_block.message": "Norech",
   "test_block.mode.accept": "Aanämme",
   "test_block.mode.fail": "Durchfalle",
   "test_block.mode.log": "Log",

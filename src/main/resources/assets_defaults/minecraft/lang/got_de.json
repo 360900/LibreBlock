@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "𐌽𐌹 𐌱𐌹𐌲𐌰𐍄 𐌺𐌹𐌿𐍃𐌰𐌱𐌻𐍉𐌺 𐍆𐌰𐌿𐍂 %1$s",
   "test_block.error.too_many": "𐌼𐌰𐌹𐍃 𐌸𐌰𐌽 𐌰𐌹𐌽𐍃 𐌺𐌹𐌿𐍃𐌰𐌱𐌻𐍉𐌺𐍃 𐌱𐌹𐌲𐌰𐍄𐌰𐌽𐍃 𐍆𐌰𐌿𐍂 %1$s",
   "test_block.invalid_timeout": "𐌿𐌽𐍅𐌰𐌹𐍂𐌸 𐌼𐌴𐌻𐌰𐌿𐍃𐌻𐌴𐌹𐌸𐌴𐌹𐌽𐍃: %1$s",
-  "test_block.message": "𐌺𐌹𐌿𐍃𐌰𐌱𐌻𐍉𐌺𐍃",
+  "test_block.message": "𐌱𐍉𐌺𐍉𐍃",
   "test_block.mode.accept": "𐌰𐌽𐌳𐌽𐌹𐌼",
   "test_block.mode.fail": "𐌲𐌰𐌳𐍂𐌹𐌿𐍃",
   "test_block.mode.log": "𐌼𐌴𐌻𐌴𐌹",

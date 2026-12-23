@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Ingen testblok fundet til %1$s",
   "test_block.error.too_many": "Der blev fundet mere end én testblok til %1$s",
   "test_block.invalid_timeout": "Ugyldig tidsgrænse: %1$s",
-  "test_block.message": "Testblok",
+  "test_block.message": "Meddelelse",
   "test_block.mode.accept": "Godkend",
   "test_block.mode.fail": "Fejl",
   "test_block.mode.log": "Log",

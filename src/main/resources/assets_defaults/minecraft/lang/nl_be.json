@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Geen testblok gevonden voor %1$s",
   "test_block.error.too_many": "Meer dan één testblok gevonden voor %1$s",
   "test_block.invalid_timeout": "Ongeldige time-out: %1$s",
-  "test_block.message": "Testblok",
+  "test_block.message": "Bericht",
   "test_block.mode.accept": "Aanvaarden",
   "test_block.mode.fail": "Mislukken",
   "test_block.mode.log": "Loggen",

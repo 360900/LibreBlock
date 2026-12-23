@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Ni chanfuwyd bloc prawf ar gyfer %1$s",
   "test_block.error.too_many": "Canfuwyd mwy nag un bloc prawf ar gyfer %1$s",
   "test_block.invalid_timeout": "Amser allan annilys: %1$s",
-  "test_block.message": "Bloc Prawf",
+  "test_block.message": "Neges",
   "test_block.mode.accept": "Derbyn",
   "test_block.mode.fail": "Methu",
   "test_block.mode.log": "Cofnod",

@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "%1$s өчен сынау блогы табылмады",
   "test_block.error.too_many": "%1$s өчен бердән артык сынау блогы табылды",
   "test_block.invalid_timeout": "Яраксыз вакыт чиге: %1$s",
-  "test_block.message": "Сынау блогы",
+  "test_block.message": "Хәбәр",
   "test_block.mode.accept": "Кабул итү",
   "test_block.mode.fail": "Уңышсыз",
   "test_block.mode.log": "Язма",

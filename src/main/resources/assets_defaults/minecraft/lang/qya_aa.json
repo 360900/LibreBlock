@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Lá cesta ondo hirna an %1$s",
   "test_block.error.too_many": "Rimbë cesta ondo hirna an %1$s",
   "test_block.invalid_timeout": "Úmára lú tyelë: %1$s",
-  "test_block.message": "Cesta Ondo",
+  "test_block.message": "Quenta",
   "test_block.mode.accept": "Lava",
   "test_block.mode.fail": "Quelë",
   "test_block.mode.log": "Tecë",

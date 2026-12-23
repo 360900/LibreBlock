@@ -8660,7 +8660,7 @@
   "test_block.error.missing": "No test block found for %1$s",
   "test_block.error.too_many": "More than one test block found for %1$s",
   "test_block.invalid_timeout": "Invalid timeout: %1$s",
-  "test_block.message": "Test Block",
+  "test_block.message": "Message",
   "test_block.mode.accept": "Accept",
   "test_block.mode.fail": "Fail",
   "test_block.mode.log": "Log",

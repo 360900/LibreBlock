@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "No s'ha trobat cap bloc de prova per a %1$s",
   "test_block.error.too_many": "S'ha trobat més d'un bloc de prova per a %1$s",
   "test_block.invalid_timeout": "Temps d'espera no vàlid: %1$s",
-  "test_block.message": "Bloc de prova",
+  "test_block.message": "Missatge",
   "test_block.mode.accept": "Accepta",
   "test_block.mode.fail": "Falla",
   "test_block.mode.log": "Registra",

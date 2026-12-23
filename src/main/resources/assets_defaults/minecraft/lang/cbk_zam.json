@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "No hay Bloque de Prueba para %1$s",
   "test_block.error.too_many": "Mas de uno Bloque de Prueba na %1$s",
   "test_block.invalid_timeout": "Timeout inválido: %1$s",
-  "test_block.message": "Bloque de Prueba",
+  "test_block.message": "Mensaje",
   "test_block.mode.accept": "Acepta",
   "test_block.mode.fail": "Falla",
   "test_block.mode.log": "Registro",

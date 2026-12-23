@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "%1$sのテストブロックが見つかりません",
   "test_block.error.too_many": "%1$sのテストブロックが複数見つかりました",
   "test_block.invalid_timeout": "無効なタイムアウト: %1$s",
-  "test_block.message": "テストブロック",
+  "test_block.message": "メッセージ",
   "test_block.mode.accept": "合格",
   "test_block.mode.fail": "失敗",
   "test_block.mode.log": "ログ",

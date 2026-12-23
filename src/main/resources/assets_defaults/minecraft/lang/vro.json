@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Testplokki %1$s jaos ei löütüq",
   "test_block.error.too_many": "Löütüq inämb ku üts testplokk %1$s jaos",
   "test_block.invalid_timeout": "Kõlbmada aigapiirang: %1$s",
-  "test_block.message": "Testplokk",
+  "test_block.message": "Teadaannõ",
   "test_block.mode.accept": "Võta vasta",
   "test_block.mode.fail": "Nurja",
   "test_block.mode.log": "Logi",

@@ -45,6 +45,7 @@ import org.libreblock.gui.rendering.gui.widgets.FocusDirection
 import org.libreblock.gui.rendering.gui.widgets.FocusNavigationEvent
 import org.libreblock.gui.rendering.gui.widgets.Rect
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import kotlin.math.floor
 
 abstract class Menu(
     guiRenderer: GUIRenderer,
@@ -133,19 +134,23 @@ abstract class Menu(
         val origins: MutableList<Vec2f> = mutableListOf()
         var y = (size.y - totalHeight) / 2
         for (row in rows) {
-            origins += Vec2f((size.x - row.width) / 2, y)
+            origins += Vec2f(floor((size.x - row.width) / 2), floor(y))
             y += row.height + buttonYMargin
         }
         return origins
     }
 
+    /** Left edges of the row's elements, on whole GUI pixels: an edge between two would sample the texel beside its sprite. */
+    private fun List<Element>.lefts(origin: Vec2f): List<Float> {
+        var x = origin.x
+        return map { element -> floor(x).also { x += element.size.x + columnMargin } }
+    }
+
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         super.forceRender(offset, consumer, options)
         for ((row, origin) in rows.zip(origins())) {
-            var x = origin.x
-            for (element in row) {
+            for ((element, x) in row.zip(row.lefts(origin))) {
                 element.render(offset + Vec2f(x, origin.y), consumer, options)
-                x += element.size.x + columnMargin
             }
         }
     }
@@ -207,11 +212,10 @@ abstract class Menu(
         for ((row, origin) in rows.zip(origins())) {
             val y = position.y - origin.y
             if (y < 0 || y >= row.height) continue
-            var x = position.x - origin.x
-            for (element in row) {
+            for ((element, left) in row.zip(row.lefts(origin))) {
+                val x = position.x - left
                 if (x < 0) return null
                 if (x < element.size.x) return if (y < element.size.y) Pair(element, Vec2f(x, y)) else null
-                x -= element.size.x + columnMargin
             }
             return null
         }

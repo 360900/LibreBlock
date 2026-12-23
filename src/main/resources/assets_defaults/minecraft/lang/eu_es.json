@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Ez da proba-blokerik aurkitu %1$s-rako",
   "test_block.error.too_many": "Proba-bloke bat baino gehiago aurkitu da %1$s-rako",
   "test_block.invalid_timeout": "Denbora-muga baliogabea: %1$s",
-  "test_block.message": "Proba-blokea",
+  "test_block.message": "Mezua",
   "test_block.mode.accept": "Onartu",
   "test_block.mode.fail": "Huts egin",
   "test_block.mode.log": "Erregistratu",

@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Δεν βρέθηκε μπλοκ δοκιμής για %1$s",
   "test_block.error.too_many": "Βρέθηκε περισσότερο από ένα μπλοκ δοκιμής για %1$s",
   "test_block.invalid_timeout": "Μη έγκυρο όριο χρόνου: %1$s",
-  "test_block.message": "Μπλοκ δοκιμής",
+  "test_block.message": "Μήνυμα",
   "test_block.mode.accept": "Αποδοχή",
   "test_block.mode.fail": "Αποτυχία",
   "test_block.mode.log": "Καταγραφή",

@@ -8682,7 +8682,7 @@
   "test_block.error.missing": "Nula testo-bloko trovita por %1$s",
   "test_block.error.too_many": "Plu kam un testo-bloko trovita por %1$s",
   "test_block.invalid_timeout": "Nevalida temporupto: %1$s",
-  "test_block.message": "Testo-Bloko",
+  "test_block.message": "Mesajo",
   "test_block.mode.accept": "Akceptar",
   "test_block.mode.fail": "Faliar",
   "test_block.mode.log": "Logar",
