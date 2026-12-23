@@ -85,6 +85,22 @@ class DialogFocusTest {
         assertEquals(ScreenSpriteTestUtil.button(renderer, recording), "normal")
     }
 
+    fun `widgets scrolled out of view stay narration candidates`() {
+        val session = SessionTestUtil.createSession()
+        val renderer = renderer(session)
+        val dialog = DialogCodec.decode(mapOf(
+            "type" to "minecraft:multi_action", "title" to "t", "pause" to 0.toByte(), "after_action" to "none", "columns" to 1,
+            "actions" to List(20) { mapOf("label" to "b$it") },
+        ), session.registries, session.languageView)
+        val screen = DialogScreen(renderer, dialog, session)
+        screen.forceSilentApply()
+        val candidates = screen.narratables().map { it.element }
+        assertEquals(candidates.size, 21)
+        val center = Vec2f(213.0f, 120.0f)
+        assertTrue(screen.onScroll(center, Vec2f(0.0f, -10.0f)))
+        assertEquals(screen.narratables().map { it.element }, candidates)
+    }
+
     private fun loadDialogSprites(renderer: GUIRenderer) {
         val names = listOf("dialog/warning_button", "dialog/warning_button_highlighted", "widget/checkbox", "widget/checkbox_highlighted", "widget/checkbox_selected", "widget/checkbox_selected_highlighted")
         val assets = MemoryAssetsManager()

@@ -115,7 +115,7 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
     val buttons get() = (body + footer).filterIsInstance<DialogButtonElement>()
 
     override fun narratables(): List<NarratableEntry> = focusables.filter {
-        (it === warning || it in footer || visible(it)) && (it === warning || it.canFocus) && !(it is AbstractButtonElement && it.disabled)
+        (it === warning || it.canFocus) && !(it is AbstractButtonElement && it.disabled)
     }.map {
         NarratableEntry.widget(it, it === focused, it === hovered && !guiRenderer.widgetInput.inputType.isKeyboard, if (it === warning) -10 else 0)
     }

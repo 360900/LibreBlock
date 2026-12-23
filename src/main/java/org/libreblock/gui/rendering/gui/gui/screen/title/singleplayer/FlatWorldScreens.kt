@@ -74,7 +74,7 @@ class FlatWorldScreen(guiRenderer: GUIRenderer, settings: FlatSettings, val biom
         private set
     val list = add(RowList(guiRenderer, ROW_WIDTH, { 1 + this.settings.layers.size }, { if (it == 0) HEADER_ROW else LAYER_ROW }, ::drawRow) { output, row ->
         if (row == 0) WorldNarration.flatHeader(output) else {
-            val layer = settings.layers[layer(row)]
+            val layer = this.settings.layers[layer(row)]
             WorldNarration.flatLayer(output, CreateSubScreen.layerItem(layer.block)?.let { output.tr(it.translationKey) }, layer.height)
         }
     }.apply { onSelect = { updateRemove() } })
