@@ -22,6 +22,8 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
+import java.util.NavigableSet
+import java.util.TreeSet
 import java.util.zip.ZipFile
 import kotlin.io.path.isDirectory
 import kotlin.io.path.isRegularFile
@@ -118,6 +120,12 @@ class ZipPackResources(private val zip: ZipFile, private val prefix: String = ""
 
     private val listed = ListedPaths(name)
 
+    /** The names of the files below the type's folder, sorted so that those of a directory follow each other */
+    private val files: NavigableSet<String> by lazy {
+        val assets = "$prefix${type.folder}/"
+        zip.entries().asSequence().filter { !it.isDirectory && it.name.startsWith(assets) }.mapTo(TreeSet()) { it.name }
+    }
+
     override val namespaces: Set<String> by lazy {
         val result = LinkedHashSet<String>()
         val assets = "$prefix${type.folder}/"
@@ -142,9 +150,9 @@ class ZipPackResources(private val zip: ZipFile, private val prefix: String = ""
         val base = "$prefix${type.folder}/$namespace/"
         val start = if (directory.isEmpty()) base else "$base$directory/"
         val result = mutableListOf<String>()
-        for (entry in zip.entries()) {
-            if (entry.isDirectory || !entry.name.startsWith(start)) continue
-            val path = entry.name.substring(base.length)
+        for (name in files.tailSet(start)) {
+            if (!name.startsWith(start)) break
+            val path = name.substring(base.length)
             if (listed.valid(path)) result += path
         }
         return result

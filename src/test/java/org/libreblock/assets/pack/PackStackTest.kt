@@ -30,6 +30,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
+import java.util.zip.ZipFile
 import kotlin.io.path.div
 
 class PackStackTest {
@@ -248,6 +249,25 @@ class PackStackTest {
             assertEquals(listOf(c), stack.listStacks("minecraft", "textures").keys.toList())
         }
         manager.unload()
+    }
+
+    @Test
+    fun `a zip is scanned once for all its listings`() {
+        val file = TestPacks.zip(root / "listed.zip", mapOf("data/a/recipe/x/one.json" to "", "data/a/recipe/two.json" to "", "data/a/recipes/three.json" to "", "data/b/recipe/four.json" to "", "over/data/a/recipe/five.json" to "", "data/a/recipe/Six.json" to ""))
+        var scans = 0
+        val zip = object : ZipFile(file.toFile()) {
+            override fun entries() = super.entries().also { scans++ }
+        }
+        ZipPackResources(zip, type = PackType.DATA).use { pack ->
+            repeat(3) {
+                assertEquals(setOf("recipe/x/one.json", "recipe/two.json"), pack.list("a", "recipe").toSet())
+                assertEquals(setOf("recipe/x/one.json", "recipe/two.json", "recipes/three.json"), pack.list("a", "").toSet())
+                assertEquals(listOf("recipe/four.json"), pack.list("b", "recipe"))
+                assertEquals(emptyList<String>(), pack.list("b", "dimension"))
+            }
+            assertEquals(1, scans)
+            assertEquals(listOf("recipe/five.json"), pack.overlay("over").list("a", "recipe"))
+        }
     }
 
     @Test
