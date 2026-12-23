@@ -283,6 +283,9 @@ class BindingsManager(
         return layoutKey
     }
 
+    /** With no screen open a repeated Escape is a pause request like its press. */
+    private fun repeats(name: ResourceLocation, state: KeyBindingState, handler: InputHandler?) = !state.binding.ignoreConsumer || state.binding.action[KeyActions.MODIFIER] != null || (handler == null && name == BACK)
+
     /** Dispatches [code] to the bindings, restricted to [only] when given and leaving out [except]; [layoutKey] is the key the keyboard layout puts on [code]. */
     fun onKey(code: KeyCodes, pressed: Boolean, handler: InputHandler?, time: ValueTimeMark, repeat: Boolean = false, only: Set<ResourceLocation>? = null, except: Set<ResourceLocation> = emptySet(), layoutKey: KeyCodes = code) {
         val physical = code
@@ -305,7 +308,7 @@ class BindingsManager(
             for ((name, state) in bindings) {
                 if (only != null && name !in only || name in except) continue
                 if (handler != null && !state.binding.ignoreConsumer) continue
-                if (repeat && state.binding.ignoreConsumer && state.binding.action[KeyActions.MODIFIER] == null) continue
+                if (repeat && !repeats(name, state, handler)) continue
                 val code = keyFor(name, state, physical, layoutKey)
                 
                 val binding = state.binding
@@ -358,7 +361,7 @@ class BindingsManager(
             if (handler != null && !state.binding.ignoreConsumer) {
                 continue
             }
-            if (repeat && state.binding.ignoreConsumer && state.binding.action[KeyActions.MODIFIER] == null) {
+            if (repeat && !repeats(name, state, handler)) {
                 continue
             }
             val code = keyFor(name, state, physical, layoutKey)
@@ -368,8 +371,8 @@ class BindingsManager(
                 val keyCount = satisfiedBindings[name]
                 
                 if (keyCount != null) {
-                    // This binding is satisfied, but skip if it's not the most specific
-                    if (keyCount < maxKeyCount) {
+                    // This binding is satisfied, but skip if it's not the most specific; every matching F3 combination runs
+                    if (keyCount < maxKeyCount && name !in debugChords) {
                         continue
                     }
                 } else {
@@ -501,6 +504,7 @@ class BindingsManager(
         val SNEAK = libreblock("move_sneak")
         val SPRINT = libreblock("move_sprint")
         private val TOGGLE_CAPABLE = arrayOf(ATTACK, USE, SNEAK, SPRINT)
+        val BACK = libreblock("back")
         val DEBUG_OVERLAY = libreblock("toggle_debug_hud")
         val DEBUG_MODIFIER = libreblock("debug_modifier")
         val DEBUG_CRASH = libreblock("debug_crash")

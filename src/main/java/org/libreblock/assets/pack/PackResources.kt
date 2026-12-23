@@ -27,7 +27,7 @@ import kotlin.io.path.isDirectory
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.name
 
-/** The files of one pack (or one of its overlays): root files and `assets/<namespace>/<path>` */
+/** The files of one pack (or one of its overlays): root files and `assets/<namespace>/<path>`, `data/` for data packs */
 interface PackResources : AutoCloseable {
     val name: String
 
@@ -82,8 +82,8 @@ class ListedPaths(private val pack: String) {
     }
 }
 
-class DirectoryPackResources(val root: Path, override val name: String = root.name) : PackResources {
-    private val assets = root.resolve("assets")
+class DirectoryPackResources(val root: Path, override val name: String = root.name, type: PackType = PackType.RESOURCES) : PackResources {
+    private val assets = root.resolve(type.folder)
     private val listed = ListedPaths(name)
 
     override val namespaces: Set<String> by lazy {
@@ -112,15 +112,15 @@ class DirectoryPackResources(val root: Path, override val name: String = root.na
     }
 }
 
-class ZipPackResources(private val zip: ZipFile, private val prefix: String = "", override val name: String = File(zip.name).name, private val owner: Boolean = true) : PackResources {
+class ZipPackResources(private val zip: ZipFile, private val prefix: String = "", override val name: String = File(zip.name).name, private val owner: Boolean = true, private val type: PackType = PackType.RESOURCES) : PackResources {
 
-    constructor(file: Path) : this(ZipFile(file.toFile()))
+    constructor(file: Path, type: PackType = PackType.RESOURCES) : this(ZipFile(file.toFile()), type = type)
 
     private val listed = ListedPaths(name)
 
     override val namespaces: Set<String> by lazy {
         val result = LinkedHashSet<String>()
-        val assets = "${prefix}assets/"
+        val assets = "$prefix${type.folder}/"
         for (entry in zip.entries()) {
             if (!entry.name.startsWith(assets)) continue
             val namespace = entry.name.substring(assets.length).substringBefore('/', "")
@@ -130,16 +130,16 @@ class ZipPackResources(private val zip: ZipFile, private val prefix: String = ""
         result
     }
 
-    fun overlay(directory: String) = ZipPackResources(zip, "$prefix$directory/", "$name/$directory", false)
+    fun overlay(directory: String) = ZipPackResources(zip, "$prefix$directory/", "$name/$directory", false, type)
 
     override fun root(file: String): ByteArray? = zip.getEntry(prefix + file)?.takeUnless { it.isDirectory }?.let { entry -> zip.getInputStream(entry).use { it.readBytes() } }
 
-    override fun has(namespace: String, path: String) = zip.getEntry("${prefix}assets/$namespace/$path")?.isDirectory == false
+    override fun has(namespace: String, path: String) = zip.getEntry("$prefix${type.folder}/$namespace/$path")?.isDirectory == false
 
-    override fun read(namespace: String, path: String) = root("assets/$namespace/$path")
+    override fun read(namespace: String, path: String) = root("${type.folder}/$namespace/$path")
 
     override fun list(namespace: String, directory: String): List<String> {
-        val base = "${prefix}assets/$namespace/"
+        val base = "$prefix${type.folder}/$namespace/"
         val start = if (directory.isEmpty()) base else "$base$directory/"
         val result = mutableListOf<String>()
         for (entry in zip.entries()) {
@@ -200,9 +200,10 @@ class AssetsManagerPackResources(val manager: AssetsManager, override val name: 
 object PackResourcesOpener {
 
     fun open(file: Path, metadata: PackMetadata?): PackResources {
-        val root = if (file.isDirectory()) DirectoryPackResources(file) else ZipPackResources(file)
+        val type = metadata?.type ?: PackType.RESOURCES
+        val root = if (file.isDirectory()) DirectoryPackResources(file, type = type) else ZipPackResources(file, type)
         val overlays = metadata?.activeOverlays() ?: emptyList()
         if (overlays.isEmpty()) return root
-        return OverlayPackResources(root, overlays.map { if (root is ZipPackResources) root.overlay(it) else DirectoryPackResources(file.resolve(it).normalize(), "${file.name}/$it") })
+        return OverlayPackResources(root, overlays.map { if (root is ZipPackResources) root.overlay(it) else DirectoryPackResources(file.resolve(it).normalize(), "${file.name}/$it", type) })
     }
 }

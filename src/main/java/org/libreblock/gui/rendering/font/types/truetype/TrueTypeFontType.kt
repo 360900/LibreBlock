@@ -148,7 +148,8 @@ class TrueTypeFontType private constructor(
                 glyph(advance, bitmapLeft, bitmapTop, minOf(pixelWidth, bitmap.width()), minOf(pixelHeight, bitmap.rows()), oversample, atlas, missing) { x, y -> pixels[y * pitch + x].toInt() and 0xFF }.track(epoch)
             } catch (error: IOException) {
                 Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not render glyph $index: $error" }
-                missing
+                // the glyph keeps its size, its place on the page stays empty
+                if (face.closed) missing else glyph(advance, bitmapLeft, bitmapTop, pixelWidth, pixelHeight, oversample, atlas, missing) { _, _ -> 0 }.track(epoch)
             }
             // the epoch read before adding: if the atlas was cleared meanwhile, the glyph is rasterized again on its next draw
             this.rendered = glyph

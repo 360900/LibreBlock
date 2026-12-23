@@ -17,7 +17,9 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.libreblock.client.server.ServerData
+import org.libreblock.client.server.LegacyPing
 import org.libreblock.client.server.ServerPingState
+import org.libreblock.client.server.ServerPinger
 import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.ServerListSprites.IconActions
 
 class ServerListSpritesTest {
@@ -51,6 +53,19 @@ class ServerListSpritesTest {
         server.ping = 320
         assertEquals("server_list/ping_3", ServerListSprites.status(server, 0, 0))
         assertEquals(Pair("multiplayer.status.ping", 320L), ServerListSprites.tooltip(server))
+    }
+
+    @Test
+    fun `an old protocol answer keeps the last pinging sprite`() {
+        val server = ServerData("A", "a")
+        server.state = ServerPingState.PINGING
+        assertEquals("server_list/pinging_5", ServerListSprites.status(server, 400, 0))
+        ServerPinger.applyLegacy(server, LegacyPing.Status("1.6.4", "Hello", 3, 20))
+        assertEquals(ServerPingState.INCOMPATIBLE, server.state)
+        assertEquals("server_list/pinging_5", ServerListSprites.status(server, 0, 0))
+        assertEquals("multiplayer.status.pinging", ServerListSprites.tooltip(server).first)
+        server.resetPing()
+        assertEquals("server_list/ping_1", ServerListSprites.status(server, 400, 0))
     }
 
     @Test

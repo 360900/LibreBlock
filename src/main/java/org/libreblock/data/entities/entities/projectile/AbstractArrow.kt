@@ -215,10 +215,9 @@ abstract class AbstractArrow(session: PlaySession, entityType: EntityType, data:
 
     /** Non-self movement (entity/mob-client-ticks 5). */
     override fun createPhysics() = object : EntityPhysics<AbstractArrow>(this@AbstractArrow) {
-        override fun move(movement: Vec3d, pushed: Boolean) {
-            super.move(movement, pushed)
-            if (pushed) unstick()
-        }
+        override fun getGravity(vertical: Double) = if (hasGravity) GRAVITY else 0.0
+
+        override fun moveEndEffects() = unstick()
     }
 
     private fun unstick() {

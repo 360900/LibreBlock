@@ -18,11 +18,11 @@ import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.block.BlockEntityFactory
 import org.libreblock.data.entities.block.BlockEntityNbt.boolean
 import org.libreblock.data.entities.block.BlockEntityNbt.stringOrNull
+import org.libreblock.data.entities.block.BlockEntityNbt.text
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
-import org.libreblock.data.text.NbtComponents
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
@@ -46,7 +46,7 @@ class SkullBlockEntity(session: PlaySession, position: BlockPosition, state: Blo
     override fun read(nbt: JsonObject) {
         profile = nbt["profile"]?.takeIf { runCatching { DataFormCodec.checkProfileProperties(DataFormCodec.profile(it).properties) }.isSuccess }
         noteBlockSound = nbt.stringOrNull("note_block_sound")
-        customName = nbt["custom_name"]?.let { NbtComponents.of(it, session.languageView, session.registries) }
+        customName = text(session, nbt["custom_name"])
     }
 
     override fun tick() {

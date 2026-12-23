@@ -83,6 +83,8 @@ open class PlayerPhysics<E : PlayerEntity>(entity: E) : LivingEntityPhysics<E>(e
         bob = 0.0f
     }
 
+    override fun pushedSpeedFactor() = if (entity.isFlyingWithElytra) 1.0f else super.pushedSpeedFactor()
+
     override fun move(movement: Vec3d, pushed: Boolean) {
         if (movesAsSpectator) {
             horizontalCollision = false

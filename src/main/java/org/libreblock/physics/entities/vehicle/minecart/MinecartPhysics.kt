@@ -126,18 +126,12 @@ class MinecartPhysics(entity: AbstractMinecart) : EntityPhysics<AbstractMinecart
         }
     }
 
-    override val pushPass get() = true
+    override fun pushedSpeedFactor() = if (isRail(positionInfo.state)) 1.0f else super.pushedSpeedFactor()
 
     override fun moveEndEffects() {
-        if (!entity.experimental) applyInsideBlocksAtEnd()
-    }
-
-    override fun pistonStep(direction: Directions?, movement: Vec3d) {
-        super.pistonStep(direction, movement)
         onRails = false
-        if (entity is Minecart && entity.experimental && (horizontalCollision || verticalCollision)) {
-            entity.session.player.physics().pushBy(entity)
-        }
+        if (!entity.experimental) return applyInsideBlocksAtEnd()
+        if (entity is Minecart && (horizontalCollision || verticalCollision)) entity.session.player.physics().pushBy(entity)
     }
 
     override fun tick() {

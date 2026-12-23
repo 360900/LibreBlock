@@ -174,10 +174,10 @@ class MessageAreaElementTest {
 
     /**
      * Tab focuses the box under the pointer; the pointer then moves from the box's bottom row straight down to the
-     * checkbox's top row, too little to leave the keyboard mode, so the menu passes the move to no element. [returnToMouse] there switches to mouse mode, in which the
+     * checkbox's top row, or 7 pixels into a wider gap above it, too little to leave the keyboard mode, so the menu passes the move to no element. [returnToMouse] there switches to mouse mode, in which the
      * box, no longer under the pointer, is not highlighted.
      */
-    private fun assertHoverFollowsPointer(screen: Menu, returnToMouse: (Input) -> Unit) {
+    private fun assertHoverFollowsPointer(screen: Menu, gap: Boolean = false, returnToMouse: (Input) -> Unit) {
         screen.forceSilentApply()
         val message = screen.narratables().first().element as MessageAreaElement
         val check = screen.narratables()[1].element as Element
@@ -187,15 +187,17 @@ class MessageAreaElementTest {
         val x = maxOf(box.x, checkAt.x) + 2.0f
         val over = Vec2f(x, (box.y.toInt()..checkAt.y.toInt()).last { screen.getAt(Vec2f(x, it.toFloat()))?.first === message }.toFloat())
         val onCheck = Vec2f(x, (box.y.toInt()..checkAt.y.toInt() + 2).first { screen.getAt(Vec2f(x, it.toFloat()))?.first === check }.toFloat())
+        val below = if (gap) over + Vec2f(0.0f, 7.0f) else onCheck
         assertEquals(screen.getAt(over)?.first, message)
         assertEquals(screen.getAt(onCheck)?.first, check)
-        assertTrue(onCheck.y - over.y <= 7.0f, "box $box ${message.size}, check $checkAt")
+        assertEquals(screen.getAt(below)?.first, if (gap) null else check)
+        assertTrue(below.y - over.y <= 7.0f, "box $box ${message.size}, check $checkAt")
 
         input.move(over)
         assertEquals(drawnSprite(screen, message), HIGHLIGHTED)
         input.key(KeyCodes.KEY_TAB)
         assertTrue(screen.narratables().first().focused)
-        input.move(onCheck)
+        input.move(below)
         assertEquals(screen.widgetInputType(), InputType.KEYBOARD_TAB)
         assertEquals(drawnSprite(screen, message), HIGHLIGHTED)
 
@@ -220,14 +222,14 @@ class MessageAreaElementTest {
         IntegratedLanguage.load("en_us")
         assertHoverFollowsPointer(MultiplayerWarningScreen(renderer())) { it.click() }
         val renderer = renderer()
-        assertHoverFollowsPointer(CodeOfConductScreen(renderer, renderer.context.requireSession(), "Be kind")) { it.click() }
+        assertHoverFollowsPointer(CodeOfConductScreen(renderer, renderer.context.requireSession(), "Be kind"), gap = true) { it.click() }
     }
 
     fun `wheel on the checkbox after a short keyboard mode move leaves the message unhighlighted`() {
         IntegratedLanguage.load("en_us")
         assertHoverFollowsPointer(MultiplayerWarningScreen(renderer())) { it.wheel() }
         val renderer = renderer()
-        assertHoverFollowsPointer(CodeOfConductScreen(renderer, renderer.context.requireSession(), "Be kind")) { it.wheel() }
+        assertHoverFollowsPointer(CodeOfConductScreen(renderer, renderer.context.requireSession(), "Be kind"), gap = true) { it.wheel() }
     }
 
     /** The box is the text's size, 9 pixels a line, plus 4 on every side, and the text is drawn 4 pixels right of and below the box's corner. */
@@ -269,7 +271,7 @@ class MessageAreaElementTest {
         val screen = CodeOfConductScreen(renderer, renderer.context.requireSession(), lines(50))
         screen.forceSilentApply()
         val message = screen.narratables().first().element as MessageAreaElement
-        val height = 240.0f - 100.0f - 24.0f
+        val height = 240.0f - 100.0f
         assertEquals(message.size.y, height)
         for (element in listOf(message, screen.check, screen.acknowledge, screen.disconnect)) {
             val at = screen.position(element)!!
@@ -278,11 +280,11 @@ class MessageAreaElementTest {
 
         val input = Input(screen)
         val box = screen.position(message)!!
-        // content 50 * 9 + 8, so 342 pixels to scroll and 84 for the handle
+        // content 50 * 9 + 8, so 318 pixels to scroll and 98 for the handle
         fun handleTop() = scrolled(screen, message).second.first.y
         val (top, handle) = scrolled(screen, message)
         assertEquals(handle.first.y, 0.0f)
-        assertEquals(handle.second.y, 32.0f)
+        assertEquals(handle.second.y, 42.0f)
 
         input.move(box + Vec2f(5.0f, 5.0f))
         input.wheel()
@@ -302,10 +304,10 @@ class MessageAreaElementTest {
         input.button(KeyChangeTypes.PRESS)
         input.move(box + handle.first + Vec2f(40.0f, 239.0f - box.y))
         input.button(KeyChangeTypes.RELEASE)
-        assertEquals(handleTop(), height - 32.0f)
+        assertEquals(handleTop(), height - 42.0f)
         assertEquals(scrolled(screen, message).second.second.y, height)
         input.move(box + handle.first + Vec2f(2.0f, 10.0f))
-        assertEquals(handleTop(), height - 32.0f)
+        assertEquals(handleTop(), height - 42.0f)
 
         assertTrue(screen.narratables().first().focused)
         input.key(KeyCodes.KEY_DOWN)
@@ -319,11 +321,11 @@ class MessageAreaElementTest {
         renderer::scaledSize.forceSet(DataObserver(Vec2f(1000.0f, 1000.0f)))
         screen.forceSilentApply()
         val tall = message.size
-        assertTrue(tall.x > 427.0f && tall.x <= 876.0f && tall.y < 876.0f, "$tall")
+        assertTrue(tall.x > 427.0f && tall.x <= 900.0f + 6.0f && tall.y < 900.0f, "$tall")
         renderer::scaledSize.forceSet(DataObserver(Vec2f(427.0f, 240.0f)))
         screen.forceSilentApply()
-        assertTrue(message.size.x <= 303.0f + 6.0f, "${message.size}")
-        assertEquals(message.size.y, 116.0f)
+        assertTrue(message.size.x <= 327.0f + 6.0f, "${message.size}")
+        assertEquals(message.size.y, 140.0f)
     }
 
     private companion object {

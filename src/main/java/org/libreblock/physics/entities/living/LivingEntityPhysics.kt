@@ -25,8 +25,6 @@ import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.types.fluid.FluidHolder
 import org.libreblock.data.registries.effects.movement.MovementEffect
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
-import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
-import org.libreblock.data.registries.blocks.types.fluid.water.BubbleColumnBlock
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.world.audio.LandingSounds
 import org.libreblock.data.world.positions.BlockPosition
@@ -135,14 +133,12 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
     }
 
     override fun getVelocityMultiplier(): Float {
-        val feet = positionInfo.state
-        var factor = feet?.block?.velocity ?: 1.0f
-        if (factor == 1.0f && feet?.block !is BubbleColumnBlock && !(feet?.block is FluidBlock && feet.block.fluid is WaterFluid)) {
-            factor = getOnState(FRICTION_OFFSET)?.block?.velocity ?: 1.0f
-        }
+        val factor = blockSpeedFactor(FRICTION_OFFSET)
         val efficiency = entity.attributes[MinecraftAttributes.MOVEMENT_EFFICIENCY].toFloat()
         return factor + efficiency * (1.0f - factor)
     }
+
+    override fun pushedSpeedFactor() = getVelocityMultiplier()
 
 
     open fun travel(input: MovementInput) {
@@ -264,7 +260,6 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
 
     private companion object {
         val SWIM_UPWARDS = 0.04f.d
-        val SUPPRESSES_BOUNCE = minecraft("suppresses_bounce")
         val ENTITY_FLOATABLE = minecraft("entity_floatable")
     }
 }

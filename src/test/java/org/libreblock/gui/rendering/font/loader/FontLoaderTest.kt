@@ -200,6 +200,27 @@ class FontLoaderTest {
         assertTrue(font("test:c") in fonts)
     }
 
+    /** The first provider of a code point has to load whatever its filter says, the space only when it is active */
+    @Test
+    fun `a glyph that fails to load fails the reload`() {
+        fun load(options: Set<FontOptions>, vararg providers: String) = FontLoader.resolveFonts(FontLoader.definitions(PriorityAssetsManager().apply { this += pack("test:a" to providers(*providers), "test:b" to providers(space("x" to 1))) }), null, options, missing) { entry ->
+            val type = build(entry)
+            if (entry.data["broken"] != true) type else object : FontType {
+                override val codePoints get() = type.codePoints
+                override fun get(codePoint: Int) = throw IOException("Broken glyph")
+            }
+        }
+        fun broken(char: String, filter: String = "{}") = """{"type":"space","advances":{"$char":3},"broken":true,"filter":$filter}"""
+        val hiding = """{"type":"space","advances":{" ":4,"a":5},"filter":{"uniform":false}}"""
+        assertFailsWith<IllegalStateException> { load(emptySet(), broken("a", """{"uniform":true}""")) }
+        assertFailsWith<IllegalStateException> { load(emptySet(), broken(" ")) }
+        assertEquals(setOf(font("test:a"), font("test:b")), load(emptySet(), broken(" ", """{"uniform":true}""")).keys)
+        for (char in listOf(" ", "a")) {
+            assertEquals(5.0f, load(emptySet(), hiding, broken(char))[font("test:a")]!!['a'.code].advance)
+            assertFailsWith<IllegalStateException> { load(setOf(FontOptions.UNIFORM), hiding, broken(char)) }
+        }
+    }
+
     @Test
     fun `force unicode font replaces our default bitmap sheets with the unifont`() {
         fun file(name: String) = FontLoaderTest::class.java.getResourceAsStream("/assets_defaults/minecraft/font/$name.json")!!.readBytes().decodeToString()

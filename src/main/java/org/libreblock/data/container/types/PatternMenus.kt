@@ -52,13 +52,15 @@ class LoomMenu(session: PlaySession, type: ContainerType, title: ChatComponent?,
 
     val selected get() = data[0]
 
-    /** The dye slot item's colour, white without a dye component. */
-    val color: DyeColors
+    private val dyeColor: DyeColors?
         get() = when (val dye = slots[1].stack?.let { ItemRules.component(session, it, ItemRules.DYE) }) {
             is Number -> DyeColors.VALUES.getOrNull(dye.toInt())
             is String -> DyeColors.NAME_MAP[dye]
             else -> null
-        } ?: DyeColors.WHITE
+        }
+
+    /** The dye slot item's colour, white without a dye component. */
+    val color get() = dyeColor ?: DyeColors.WHITE
 
     /** The result is one banner with the selected pattern in the dye's colour as its last layer, or nothing at the layer limit; [recompute] clears an unselected result too. */
     private fun setupResult(recompute: Boolean = true) {
@@ -70,8 +72,9 @@ class LoomMenu(session: PlaySession, type: ContainerType, title: ChatComponent?,
             slots[3].stack = null
             return
         }
-        if (banner == null || pattern == null) {
-            if (banner == null || recompute) slots[3].stack = null
+        val color = dyeColor
+        if (banner == null || pattern == null || color == null) {
+            if (banner == null || color == null || recompute) slots[3].stack = null
             return
         }
         val layer = mapOf("pattern" to Codecs.IdOr<Any?>(pattern, null), "color" to color.ordinal)

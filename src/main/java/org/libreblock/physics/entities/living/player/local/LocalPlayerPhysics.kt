@@ -30,6 +30,7 @@ import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.player.local.MovementPacketSender
 import org.libreblock.data.entities.entities.properties.riding.InputSteerable
+import org.libreblock.data.entities.entities.properties.riding.PlayerRideableJumping
 import org.libreblock.data.registries.blocks.shapes.collision.CollisionPredicate
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
@@ -54,6 +55,7 @@ import org.libreblock.protocol.packets.c2s.play.entity.EntityActionC2SP
 import org.libreblock.physics.parts.elytra.ElytraPhysics.canGlide
 import org.libreblock.physics.parts.elytra.ElytraPhysics.tickElytra
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.sqrt
 
 class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerEntity>(entity), SneakAdjuster, ClimbablePhysics, ObserverOwner {
@@ -316,7 +318,6 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
         val vehicle = entity.attachment.vehicle
         val previous = keys
         val wasForward = hasForwardImpulse
-        val wasJumping = input.jumping
         crouching = computeCrouching(previous.sneak)
         readInput()
 
@@ -334,7 +335,7 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
         sink()
         updateFlyY()
 
-        tickRidingJump(wasJumping)
+        tickRidingJump(previous)
         super.tickMovement()
         checkFlying()
     }
@@ -450,8 +451,9 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
         super.slowMovement(state, multiplier)
     }
 
-    val jumpableVehicle: org.libreblock.data.entities.entities.properties.riding.PlayerRideableJumping?
-        get() = (entity.attachment.vehicle as? org.libreblock.data.entities.entities.properties.riding.PlayerRideableJumping)?.takeIf { it.canJump }
+    /** The direct vehicle when the player controls it and it can jump now. */
+    val jumpableVehicle: PlayerRideableJumping?
+        get() = entity.attachment.vehicle?.takeIf { it.primaryPassenger === entity }.nullCast<PlayerRideableJumping>()?.takeIf { it.canJump }
     var jumpRidingScale = 0.0f
         private set
     private var jumpRidingTicks = 0
@@ -464,27 +466,27 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
         return true
     }
 
-    private fun tickRidingJump(wasJumping: Boolean) {
-        if (jumpRidingTicks < 0 && ++jumpRidingTicks == 0) jumpRidingScale = 0.0f
+    private fun tickRidingJump(previous: PlayerMovementInput) {
         val vehicle = jumpableVehicle
         if (vehicle == null || vehicle.jumpCooldown > 0) {
             jumpRidingScale = 0.0f
             return
         }
+        if (jumpRidingTicks < 0 && ++jumpRidingTicks == 0) jumpRidingScale = 0.0f
         when {
-            wasJumping && !input.jumping -> {
+            previous.jump && !keys.jump -> {
                 jumpRidingTicks = -10
-                val strength = (jumpRidingScale * 100.0f).toInt()
+                val strength = floor(jumpRidingScale * 100.0f).toInt()
                 vehicle.onPlayerJump(strength)
                 entity.session.connection.send(EntityActionC2SP(entity.id, EntityActionC2SP.EntityActions.START_JUMPING_WITH_HORSE, strength))
             }
 
-            !wasJumping && input.jumping -> {
+            !previous.jump && keys.jump -> {
                 jumpRidingTicks = 0
                 jumpRidingScale = 0.0f
             }
 
-            wasJumping && jumpRidingTicks >= 0 -> jumpRidingScale = if (++jumpRidingTicks < 10) jumpRidingTicks * 0.1f else 0.8f + 2.0f / (jumpRidingTicks - 9) * 0.1f
+            previous.jump -> jumpRidingScale = if (++jumpRidingTicks < 10) jumpRidingTicks * 0.1f else 0.8f + 2.0f / (jumpRidingTicks - 9) * 0.1f
         }
     }
 

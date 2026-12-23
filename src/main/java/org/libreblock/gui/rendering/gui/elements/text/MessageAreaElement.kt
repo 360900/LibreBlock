@@ -42,9 +42,10 @@ import org.libreblock.gui.rendering.util.vec.vec4.Vec4fUtil.offset
 /**
  * A message shown in a text area box (ui/widgets "Text widgets", scrolling text area): it takes keyboard focus,
  * narrates as its text alone and draws the highlighted text field sprite while highlighted, which is its only focus cue.
- * The box leaves room for the screen's other rows; a longer text scrolls in it, with the bar right of the box.
+ * The box leaves [space] free of the screen's width and height for its other rows, and with [fill] takes all of that width;
+ * a longer text scrolls in it, with the bar right of the box.
  */
-class MessageAreaElement(guiRenderer: GUIRenderer, text: ChatComponent) : TextElement(guiRenderer, text, background = PADDED, properties = PROPERTIES), BarScrolled, NarratableWidget {
+class MessageAreaElement(guiRenderer: GUIRenderer, text: ChatComponent, private val space: Int = SCREEN_SPACE, private val fill: Boolean = false) : TextElement(guiRenderer, text, background = PADDED, properties = PROPERTIES), BarScrolled, NarratableWidget {
     private val scroll = ScrollArea(0, 0, 0, 0, step = PROPERTIES.lineHeight.toDouble())
     override val bar = ListScrollBar(guiRenderer, ::area) { cacheUpToDate = false }
 
@@ -63,9 +64,9 @@ class MessageAreaElement(guiRenderer: GUIRenderer, text: ChatComponent) : TextEl
     /** The scroll area for the current text and screen size. */
     private fun area(): ScrollArea {
         val text = textSize
-        scroll.barX = text.x.toInt()
+        scroll.barX = if (fill) maxOf(guiRenderer.scaledSize.x.toInt() - space, 1) else text.x.toInt()
         scroll.contentHeight = text.y.toInt()
-        scroll.height = minOf(scroll.contentHeight, maxOf(guiRenderer.scaledSize.y.toInt() - SCREEN_SPACE, MIN_HEIGHT))
+        scroll.height = minOf(scroll.contentHeight, maxOf(guiRenderer.scaledSize.y.toInt() - space, MIN_HEIGHT))
         scroll.amount = scroll.amount
         return scroll
     }
@@ -73,7 +74,7 @@ class MessageAreaElement(guiRenderer: GUIRenderer, text: ChatComponent) : TextEl
     /** The text wraps in the box's width; its height is that of all lines. */
     override fun applyMaxSize(max: MVec2f) {
         super.applyMaxSize(max)
-        max.x = minOf(max.x, maxOf(guiRenderer.scaledSize.x - SCREEN_SPACE, 1.0f))
+        max.x = minOf(max.x, maxOf(guiRenderer.scaledSize.x - space, 1.0f))
         max.y = Float.MAX_VALUE
     }
 

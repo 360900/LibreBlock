@@ -27,6 +27,7 @@ import kotlin.math.floor
 /** Server list sprites, status icons and row hit regions (spec ui/multiplayer-realms sections 5 and 6). */
 object ServerListSprites {
     val ATLAS = libreblock("server_list/sprites")
+    private val PINGING = Pair<String, Any?>("multiplayer.status.pinging", null)
     private val DOTS = arrayOf("O o o", "o O o", "o o O", "o O o")
 
     private val SPRITES: Map<String, Pair<Int, Int>> = buildMap {
@@ -65,16 +66,26 @@ object ServerListSprites {
         return "server_list/pinging_${(if (raw <= 4) raw else 8 - raw) + 1}"
     }
 
-    fun status(server: ServerData, time: Long, row: Int): String = when (server.state) {
+    fun status(server: ServerData, time: Long, row: Int): String {
+        val state = server.state // read before the pending icon, which is set first
+        return if (server.iconPending) server.pingSprite else status(state, server, time, row)
+    }
+
+    private fun status(state: ServerPingState, server: ServerData, time: Long, row: Int) = when (state) {
         ServerPingState.INITIAL -> "server_list/ping_1"
-        ServerPingState.PINGING -> pinging(time, row)
+        ServerPingState.PINGING -> pinging(time, row).also { server.pingSprite = it }
         ServerPingState.UNREACHABLE -> "server_list/unreachable"
         ServerPingState.INCOMPATIBLE -> "server_list/incompatible"
         ServerPingState.SUCCESSFUL -> latency(server.ping)
     }
 
-    fun tooltip(server: ServerData): Pair<String, Any?> = when (server.state) {
-        ServerPingState.INITIAL, ServerPingState.PINGING -> Pair("multiplayer.status.pinging", null)
+    fun tooltip(server: ServerData): Pair<String, Any?> {
+        val state = server.state
+        return if (server.iconPending) PINGING else tooltip(state, server)
+    }
+
+    private fun tooltip(state: ServerPingState, server: ServerData): Pair<String, Any?> = when (state) {
+        ServerPingState.INITIAL, ServerPingState.PINGING -> PINGING
         ServerPingState.UNREACHABLE -> Pair("multiplayer.status.no_connection", null)
         ServerPingState.INCOMPATIBLE -> Pair("multiplayer.status.incompatible", null)
         ServerPingState.SUCCESSFUL -> Pair("multiplayer.status.ping", server.ping)

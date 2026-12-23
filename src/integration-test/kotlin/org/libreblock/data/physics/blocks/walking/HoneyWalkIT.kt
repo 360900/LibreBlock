@@ -75,20 +75,20 @@ class HoneyWalkIT : WalkIT() {
         val player = super.walking6()
 
         player.assertPosition(-6.0, 0.9375, -7.026820115266771)
-        player.assertVelocity(-3.3535413700253487E-18, -0.0784000015258789, -0.027383742202465887)
+        player.assertVelocity(0.0, -0.0784000015258789, -0.027383742202465887)
     }
 
     fun honeyWalking7() {
         val player = super.walking7()
 
         player.assertPosition(-6.0, 0.9375, -12.04217347616948)
-        player.assertVelocity(-3.353552560252452E-18, -0.0784000015258789, -0.027383833577600523)
+        player.assertVelocity(0.0, -0.0784000015258789, -0.027383833577600523)
     }
 
     fun honeyWalking8() {
         val player = super.walking8()
 
-        player.assertPosition(-6.035035572700504, 0.9375, -5.808017249865432)
+        player.assertPosition(-6.035035572700504, 0.9375, -5.808017249865433)
         player.assertVelocity(0.02738382681643975, -0.0784000015258789, 6.7611574400125574E-9)
     }
 

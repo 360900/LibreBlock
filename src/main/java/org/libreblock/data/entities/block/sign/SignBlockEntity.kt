@@ -20,6 +20,7 @@ import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.block.BlockEntityFactory
 import org.libreblock.data.entities.block.BlockEntityNbt.boolean
+import org.libreblock.data.entities.block.BlockEntityNbt.text
 import org.libreblock.data.entities.block.BlockEntityNeighbours
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -88,7 +89,6 @@ class SignBlockEntity(session: PlaySession, position: BlockPosition, state: Bloc
     ) {
 
         private fun parseText(line: Any?, session: PlaySession): ChatComponent {
-            if (session.version >= ProtocolVersions.V_26_4) return ChatComponent.ofTree(line, session.languageView, null, restricted = true)
             if (line is String && line.startsWith("\"")) {
                 return ChatComponent.of(line.removeSurrounding("\""))
             }
@@ -102,6 +102,10 @@ class SignBlockEntity(session: PlaySession, position: BlockPosition, state: Bloc
             }
             if (data == null) {
                 update(null, false)
+                return
+            }
+            if (session.version >= ProtocolVersions.V_26_4) {
+                if (!read(data, session, allowOpFeatures)) update(null, false)
                 return
             }
             update(data["color"], data.boolean("has_glowing_text", false))
@@ -119,6 +123,26 @@ class SignBlockEntity(session: PlaySession, position: BlockPosition, state: Bloc
                     parseText(filtered[index], session)
                 }
             }
+        }
+
+        /** Reads a side as one value: four decoding `messages`, else nothing of it. */
+        private fun read(data: JsonObject, session: PlaySession, allowOpFeatures: Boolean): Boolean {
+            val color = data["color"]
+            val glowing = data["has_glowing_text"]
+            if (color != null && (color !is String || color !in DyeColors.NAME_MAP) || glowing != null && glowing !is Number) return false
+            val messages = lines(data["messages"], session) ?: return false
+            val filtered = if (allowOpFeatures) null else data["filtered_messages"]?.let { lines(it, session) }
+            for (index in 0 until LINES) {
+                this.text[index] = messages[index]
+                this.filtered[index] = (filtered ?: messages)[index]
+            }
+            update(color, data.boolean("has_glowing_text", false))
+            return true
+        }
+
+        private fun lines(value: Any?, session: PlaySession): List<ChatComponent>? {
+            val lines = (value as? List<*>)?.takeIf { it.size == LINES } ?: return null
+            return lines.map { text(session, if (it is Map<*, *> && it.size == 1 && "" in it) it[""] else it) ?: return null }
         }
 
         fun update(color: Any?, glowing: Boolean) {

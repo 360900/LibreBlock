@@ -23,15 +23,12 @@ import org.libreblock.data.entities.block.BlockEntityNbt.itemStack
 import org.libreblock.data.entities.block.BlockEntityNbt.long
 import org.libreblock.data.entities.block.BlockEntityNbt.map
 import org.libreblock.data.entities.block.BlockEntityNbt.stringOrNull
+import org.libreblock.data.entities.block.BlockEntityNbt.text
 import org.libreblock.data.predicates.AdventurePredicates
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.text.ChatComponent
-import org.libreblock.data.text.NbtComponents
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.util.logging.Log
-import org.libreblock.util.logging.LogLevels
-import org.libreblock.util.logging.LogMessageType
 
 /** A lockable container: `lock`, `CustomName`, `LootTable`, `LootTableSeed` and `Items`. */
 abstract class ContainerBlockEntity(
@@ -50,14 +47,7 @@ abstract class ContainerBlockEntity(
 
     override fun read(nbt: JsonObject) {
         lock = nbt["lock"]
-        customName = nbt["CustomName"]?.let {
-            try {
-                NbtComponents.of(it, session.languageView, session.registries)
-            } catch (error: Throwable) {
-                Log.log(LogMessageType.OTHER, LogLevels.WARN) { "Can not read container custom name: $error" }
-                null
-            }
-        }
+        customName = text(session, nbt["CustomName"])
         lootTableSeed = if (lootCapable) nbt.long("LootTableSeed", 0) else 0
         lootTable = if (lootCapable) nbt.stringOrNull("LootTable")?.let { raw ->
             AdventurePredicates.normalizeIdentifier(raw)

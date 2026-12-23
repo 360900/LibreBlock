@@ -40,6 +40,9 @@ object JumpPhysics {
     /** Jump power in single precision, s(s(s(f(J) × m) × F) + B) (other/corrections-1 statement 8). */
     fun jumpPower(strength: Double, factor: Float, boost: Float, multiplier: Float = 1.0f) = strength.toFloat() * multiplier * factor + boost
 
+    /** The multiplier a mount takes from jump command data; negative data counts as 0. */
+    fun jumpMultiplier(data: Int) = if (data >= 90) 1.0f else 0.4f + 0.4f * maxOf(data, 0) / 90.0f
+
     fun LivingEntityPhysics<*>.getJumpPower(): Double {
         return jumpPower(entity.attributes[MinecraftAttributes.HORSE_JUMP_STRENGTH], getBlockJumpFactor(), entity.getJumpBoost()).toDouble()
     }

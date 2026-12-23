@@ -21,11 +21,11 @@ import org.libreblock.data.entities.block.BlockEntityNbt.boolean
 import org.libreblock.data.entities.block.BlockEntityNbt.int
 import org.libreblock.data.entities.block.BlockEntityNbt.long
 import org.libreblock.data.entities.block.BlockEntityNbt.string
+import org.libreblock.data.entities.block.BlockEntityNbt.text
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
-import org.libreblock.data.text.NbtComponents
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.lang.ref.WeakReference
@@ -57,9 +57,9 @@ class CommandBlockEntity(session: PlaySession, position: BlockPosition, state: B
         val wasAuto = auto
         command = nbt.string("Command", "")
         successCount = nbt.int("SuccessCount", 0)
-        customName = text(nbt["CustomName"])
+        customName = text(session, nbt["CustomName"])
         trackOutput = nbt.boolean("TrackOutput", true)
-        lastOutput = if (trackOutput) text(nbt["LastOutput"]) else null
+        lastOutput = if (trackOutput) text(session, nbt["LastOutput"]) else null
         updateLastExecution = nbt.boolean("UpdateLastExecution", true)
         val execution = nbt.long("LastExecution", -1)
         lastExecution = if (updateLastExecution && execution != -1L) execution else -1L
@@ -75,8 +75,6 @@ class CommandBlockEntity(session: PlaySession, position: BlockPosition, state: B
             }
         }
     }
-
-    private fun text(value: Any?): ChatComponent? = value?.let { runCatching { NbtComponents.of(it, session.languageView, session.registries) }.getOrNull() }
 
     companion object : BlockEntityFactory<CommandBlockEntity> {
         override val identifier = minecraft("command_block")

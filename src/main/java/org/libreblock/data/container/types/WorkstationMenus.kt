@@ -31,7 +31,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 /** crafting: result 0, the 3 by 3 grid, the player block. */
 class CraftingMenu(session: PlaySession, type: ContainerType, title: ChatComponent?, id: Int) : Container(session, type, title, id) {
     init {
-        result(0, 124, 35, holderless = true)
+        result(0, 124, 35, holderless = true) { useGrid(1, 9) }
         for (row in 0 until 3) for (column in 0 until 3) own(1 + column + row * 3, 30 + column * 18, 17 + row * 18, SlotSection.INPUT)
         playerBlock(8, 84)
     }

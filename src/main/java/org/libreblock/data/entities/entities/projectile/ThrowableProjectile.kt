@@ -20,10 +20,15 @@ import org.libreblock.data.entities.entities.projectile.ProjectileMotion.bubbles
 import org.libreblock.data.entities.entities.projectile.ProjectileMotion.inWater
 import org.libreblock.data.registries.blocks.types.fluid.water.BubbleColumnBlock
 import org.libreblock.data.registries.entities.EntityType
+import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 
 abstract class ThrowableProjectile(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Projectile(session, entityType, data, position, rotation) {
     open val gravity: Double get() = 0.03
+
+    override fun createPhysics() = object : EntityPhysics<ThrowableProjectile>(this@ThrowableProjectile) {
+        override fun getGravity(vertical: Double) = if (hasGravity) gravity else 0.0
+    }
 
     /** Throwable client tick (entity/client-entities 40). */
     override fun tick() {

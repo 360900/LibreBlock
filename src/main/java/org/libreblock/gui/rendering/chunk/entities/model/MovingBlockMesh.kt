@@ -36,6 +36,7 @@ import org.libreblock.gui.rendering.chunk.mesher.light.TerrainLighting
 import org.libreblock.gui.rendering.models.block.element.FaceVertexData
 import org.libreblock.gui.rendering.models.block.state.render.BlockRender
 import org.libreblock.gui.rendering.models.block.state.render.WorldRenderProps
+import org.libreblock.gui.rendering.models.item.SortedItemMesh
 import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
@@ -46,19 +47,36 @@ import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import java.util.Random
 
+/** The mesh of a moved, transient or falling block: its state stands alone at the lookup position, only the light levels around it are the level's. */
 internal class MovingBlockMesh(private val context: RenderContext) {
     private var cached: Cached? = null
 
     fun get(state: BlockState, lookup: BlockPosition, biome: Biome?): Mesh? {
-        val model = state.block.model ?: state.model ?: return null.also { dispose() }
-        val world = context.requireSession().world
-        val key = Key(state, model, lookup, biome, world.dimension.cardinalLight, context.profile.light.ambientOcclusion, context.textures.static.revision)
         val previous = cached
-        if (previous != null && previous.key == key && previous.access.matches(world)) return previous.mesh
+        val current = bake(state, lookup, biome)
+        if (current === previous) return current?.mesh
+        current?.mesh?.load()
+        previous?.mesh?.dispose()
+        return current?.mesh
+    }
 
-        val access = LightAccess(world)
+    /** Bakes without touching the render system: the caller loads the returned mesh and disposes the one it replaces. */
+    fun prepare(state: BlockState, lookup: BlockPosition, biome: Biome?, seed: BlockPosition) = bake(state, lookup, biome, seed)?.mesh
+
+    fun forget() {
+        cached = null
+    }
+
+    private fun bake(state: BlockState, lookup: BlockPosition, biome: Biome?, seedPosition: BlockPosition = lookup): Cached? {
+        val model = state.block.model ?: state.model ?: return null.also { cached = null }
+        val world = context.requireSession().world
+        val key = Key(state, model, lookup, seedPosition, biome, world.dimension.cardinalLight, context.profile.light.ambientOcclusion, context.textures.static.revision)
+        val previous = cached
+        if (previous != null && previous.key == key && previous.access.matches(world)) return previous
+
+        val access = LightAccess(world, state, lookup)
         val lighting = TerrainLighting(access, key.cardinal)
-        val seed = TerrainSeeds.seedPosition(state, lookup).hash
+        val seed = TerrainSeeds.seedPosition(state, seedPosition).hash
         val random = Random(seed)
         lighting.begin(state, lookup, key.smooth && model.ambientOcclusion(random))
         random.setSeed(seed)
@@ -70,10 +88,8 @@ internal class MovingBlockMesh(private val context: RenderContext) {
         }
         val props = WorldRenderProps(Vec3f.EMPTY, builder, random, arrayOfNulls(Directions.SIZE), lights, IntInlineSet(0), lighting, tags = world.session.tags)
         model.render(props, lookup, state, null, context.tints.getMovingBlockTint(state, lookup, biome))
-        val mesh = if ((builder._data?.size ?: 0) > 0) builder.bake().apply { load() } else null.also { builder.drop() }
-        previous?.mesh?.dispose()
-        cached = Cached(key, access, mesh)
-        return mesh
+        val mesh = if ((builder._data?.size ?: 0) > 0) builder.bake(model.translucent) else null.also { builder.drop() }
+        return Cached(key, access, mesh).also { cached = it }
     }
 
     fun dispose() {
@@ -81,18 +97,15 @@ internal class MovingBlockMesh(private val context: RenderContext) {
         cached = null
     }
 
-    private data class Key(val state: BlockState, val model: BlockRender, val lookup: BlockPosition, val biome: Biome?, val cardinal: CardinalLight, val smooth: Boolean, val textures: Int)
+    private data class Key(val state: BlockState, val model: BlockRender, val lookup: BlockPosition, val seed: BlockPosition, val biome: Biome?, val cardinal: CardinalLight, val smooth: Boolean, val textures: Int)
     private class Cached(val key: Key, val access: LightAccess, val mesh: Mesh?)
 
-    private class LightAccess(private val world: World) : TerrainLightAccess {
+    private class LightAccess(private val world: World, private val state: BlockState, private val lookup: BlockPosition) : TerrainLightAccess {
         private val sections = HashMap<SectionPosition, SectionSamples>()
 
         private fun section(position: BlockPosition) = sections.getOrPut(position.sectionPosition) { SectionSamples(world, position.sectionPosition) }
 
-        override fun state(x: Int, y: Int, z: Int): BlockState? {
-            val position = BlockPosition(x, y, z)
-            return section(position).state(position.inSectionPosition)
-        }
+        override fun state(x: Int, y: Int, z: Int) = if (BlockPosition(x, y, z) == lookup) state else null
 
         override fun light(x: Int, y: Int, z: Int): Int {
             val position = BlockPosition(x, y, z)
@@ -102,32 +115,15 @@ internal class MovingBlockMesh(private val context: RenderContext) {
         fun matches(world: World) = this.world === world && sections.values.all { it.matches(world) }
     }
 
-    /** Recheck just the sampled cells when their section's blocks or published light layers change. */
+    /** Recheck just the sampled cells when their section's published light layers change. */
     private class SectionSamples(world: World, private val position: SectionPosition) {
         private val sectionLight = world.chunks[position.chunkPosition]?.light?.section(position.y)
-        private var blocks = world.chunks[position.chunkPosition]?.get(position.y)?.blocks
-        private var blockRevision = blocks?.revision ?: 0
         private var snapshot = sectionLight?.snapshot() ?: SectionLight.snapshot(world.light, position)
-        private val states = HashMap<InSectionPosition, BlockState?>()
         private val lights = HashMap<InSectionPosition, Int>()
-
-        fun state(position: InSectionPosition): BlockState? {
-            if (position in states) return states[position]
-            return blocks?.get(position).also { states[position] = it }
-        }
 
         fun light(position: InSectionPosition) = lights.getOrPut(position) { snapshot[position].index }
 
         fun matches(world: World): Boolean {
-            if (states.isNotEmpty()) {
-                val current = world.chunks[position.chunkPosition]?.get(position.y)?.blocks
-                val revision = current?.revision ?: 0
-                if (current !== blocks || revision != blockRevision) {
-                    if (states.any { (position, state) -> current?.get(position) != state }) return false
-                    blocks = current
-                    blockRevision = revision
-                }
-            }
             val currentLight = sectionLight?.snapshot() ?: SectionLight.snapshot(world.light, position)
             if (!snapshot.sameLayers(currentLight) && lights.any { (position, light) -> currentLight[position].index != light }) return false
             snapshot = currentLight
@@ -137,6 +133,15 @@ internal class MovingBlockMesh(private val context: RenderContext) {
 
     private class Builder(context: RenderContext) : QuadMeshBuilder(context, Vertex, estimate = 16), BlockVertexConsumer {
         private val fullBrightness = IntArray(4) { 255 }
+        private val centres = ArrayList<Float>()
+
+        /** A translucent block writes depth: its quads are drawn back to front, else the outer ones hide those inside, such as a slime block's inner cube. */
+        fun bake(translucent: Boolean): Mesh {
+            val index = _index
+            if (!translucent || index == null) return bake()
+            val indices = IntArray(index.size) { index[it] }
+            return SortedItemMesh(bake(), indices, centres.toFloatArray(), BooleanArray(centres.size / 3) { true })
+        }
 
         override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray) {
             val level = LightLevel(light.toByte())
@@ -154,6 +159,9 @@ internal class MovingBlockMesh(private val context: RenderContext) {
                     TerrainLightUtil.block(light[vertex]).toFloat(), TerrainLightUtil.sky(light[vertex]).toFloat(), brightness[vertex] / 255.0f,
                 )
             }
+            centres += offset.x + (positions[0] + positions[6]) / 2.0f
+            centres += offset.y + (positions[1] + positions[7]) / 2.0f
+            centres += offset.z + (positions[2] + positions[8]) / 2.0f
             addIndexQuad()
         }
     }

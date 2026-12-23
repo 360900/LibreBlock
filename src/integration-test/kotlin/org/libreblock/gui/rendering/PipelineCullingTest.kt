@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.entities.feature.block.BlockFeature
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
+import org.libreblock.gui.rendering.entities.feature.block.MovingBlockFeature
 import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
 import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
 import org.libreblock.gui.rendering.entities.model.human.PlayerModel
@@ -144,7 +145,7 @@ class PipelineCullingTest {
 
     fun `falling block draws in the moving block pipeline`() {
         val renderer = EntityRendererTestUtil.create().create(FallingBlockEntity) as FallingBlockEntityRenderer
-        assertTrue(renderer.block.moving)
+        assertTrue(renderer.block is MovingBlockFeature)
         assertSame(renderer.block.layer, EntityLayer.Opaque)
         assertEquals(renderer.block.run, 0)
         assertTrue(renderer.block.settings.faceCulling)

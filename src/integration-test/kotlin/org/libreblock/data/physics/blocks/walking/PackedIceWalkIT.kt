@@ -75,14 +75,14 @@ class PackedIceWalkIT : WalkIT() {
         val player = super.walking6()
 
         player.assertPosition(-6.0, 1.0, -6.8810065172563935)
-        player.assertVelocity(-1.528827357488859E-17, -0.0784000015258789, -0.124838222076967)
+        player.assertVelocity(0.0, -0.0784000015258789, -0.124838222076967)
     }
 
     fun packedIceWalking7() {
         val player = super.walking7()
 
         player.assertPosition(-6.0, 1.0, -14.641755815396055)
-        player.assertVelocity(-2.2625432488207257E-17, -0.0784000015258789, -0.18475066865558915)
+        player.assertVelocity(0.0, -0.0784000015258789, -0.18475066865558915)
     }
 
     fun packedIceWalking8() {

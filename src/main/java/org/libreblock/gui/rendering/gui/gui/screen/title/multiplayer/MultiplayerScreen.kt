@@ -213,10 +213,16 @@ class MultiplayerScreen(
         selected?.let { list.scrollTo(it) }
     }
 
+    /** The rows a changed list builds show the state of an old protocol's answer. */
+    private fun changed() {
+        for (server in servers.visible) server.iconPending = false
+    }
+
     private fun add(server: ServerData) {
         val hidden = servers.unhide(server.ip)
         if (hidden != null) hidden.copyNameIconFrom(server) else servers.add(server, false)
         servers.save()
+        changed()
     }
 
     private fun editSelected() {
@@ -227,6 +233,7 @@ class MultiplayerScreen(
             server.resourcePackPolicy = it.resourcePackPolicy
             server.resetPing()
             servers.save()
+            changed()
         }
     }
 
@@ -235,6 +242,7 @@ class MultiplayerScreen(
         DeleteServerScreen.open(guiRenderer, server.name) {
             servers.remove(server)
             servers.save()
+            changed()
             setSelected(null)
         }
     }

@@ -173,6 +173,17 @@ class ServerStatusTest {
         assertEquals("...", node)
         assertEquals(17, maps)
 
+        assertEquals(deep(16), ServerStatus.sanitize(deep(16)))
+        assertEquals(deep(17, "..."), ServerStatus.sanitize(deep(17)))
+        assertEquals(deep(17, "..."), ServerStatus.sanitize(deep(17, listOf("x", "y"))))
+        fun hover(value: Any) = mapOf("text" to "", "hover_event" to mapOf("action" to "show_text", "value" to value))
+        assertEquals(deep(15, hover("x")), ServerStatus.sanitize(deep(15, hover("x"))))
+        assertEquals(deep(16, hover("...")), ServerStatus.sanitize(deep(16, hover("x"))))
+        val translated = mapOf("translate" to "a.b", "fallback" to "x", "with" to listOf("y"))
+        assertEquals(deep(16, translated + ("with" to listOf("..."))), ServerStatus.sanitize(deep(16, translated)))
+        val sprite = mapOf("object" to "atlas", "sprite" to "a", "fallback" to "x")
+        assertEquals(deep(16, sprite + ("fallback" to "...")), ServerStatus.sanitize(deep(16, sprite)))
+
         assertEquals(listOf("a", deep(15)), ServerStatus.sanitize(listOf("a", deep(15))))
         assertEquals(listOf("a", deep(16, "...")), ServerStatus.sanitize(listOf("a", deep(16))))
         val wide = mapOf("text" to "", "extra" to List(65535) { "a" })

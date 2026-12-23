@@ -26,8 +26,10 @@ import org.libreblock.gui.rendering.gui.elements.text.MessageAreaElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.ConnectScreen
+import org.libreblock.gui.rendering.gui.widgets.CheckboxLayout
 import org.libreblock.modding.event.events.KickEvent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.configuration.AcceptCodeOfConductC2SP
@@ -46,12 +48,28 @@ class CodeOfConductScreen(
     val acknowledge = ButtonElement(guiRenderer, text("gui.acknowledge")) { acknowledge() }
     val disconnect = ButtonElement(guiRenderer, text("menu.disconnect")) { disconnect() }
 
+    val message = MessageAreaElement(guiRenderer, ChatComponent.plain(codeOfConduct, null, restricted = true), space = SPACE, fill = true)
+
     init {
         canPop = false
         this += TextElement(guiRenderer, TextComponent(text("multiplayer.codeOfConduct.title").message).bold(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
-        this += MessageAreaElement(guiRenderer, ChatComponent.plain(codeOfConduct, null, restricted = true))
+        this += message
         this += check
         add(acknowledge, disconnect)
+    }
+
+    /** One centred column. */
+    override fun placeRows(width: Int, height: Int): List<ScreenSpec.Point> {
+        val box = message.size.y.toInt()
+        val top = (height - box - COLUMN) / 2
+        val message = top + TITLE + GAP + PADDING
+        val check = message + box + PADDING + GAP
+        return listOf(
+            ScreenSpec.Point(0, top),
+            ScreenSpec.Point(SPACE / 2, message),
+            ScreenSpec.Point((width - this.check.size.x.toInt()) / 2, check),
+            ScreenSpec.Point((width - BUTTONS) / 2, check + CheckboxLayout.BOX + GAP),
+        )
     }
 
     /** Keeps a connecting or reconfiguring screen directly below this one ticking, as long as it is still there. */
@@ -90,6 +108,15 @@ class CodeOfConductScreen(
     }
 
     companion object {
+        /** What the text box leaves free of the screen's width and height. */
+        private const val SPACE = 100
+        private const val GAP = 8
+        private const val PADDING = 12
+        private const val TITLE = 9
+        private const val BUTTONS = 2 * 150 + GAP
+        /** The column's height without the text box. */
+        private const val COLUMN = TITLE + 2 * PADDING + CheckboxLayout.BOX + ScreenSpec.BUTTON_HEIGHT + 3 * GAP
+
         /** Accepts at once when the server entry stored this text's hash; false when the prompt is needed. */
         fun accept(session: PlaySession, codeOfConduct: String): Boolean {
             check(!session.codeOfConduct) { "Duplicate code of conduct" }

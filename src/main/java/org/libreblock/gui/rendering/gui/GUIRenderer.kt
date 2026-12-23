@@ -215,8 +215,8 @@ class GUIRenderer(
 
         profile::scale.observeRendering(this) { updateResolution(scale = it) }
         profile::allowCursorChanges.observeRendering(this) { updateCursor() }
-        profile::forceUnicodeFont.observeRendering(this) { updateResolution() }
-        profile::japaneseGlyphVariants.observeRendering(this) { updateResolution() }
+        profile::forceUnicodeFont.observeRendering(this) { if (!context.font.interrupted) updateResolution() }
+        profile::japaneseGlyphVariants.observeRendering(this) { if (!context.font.interrupted) updateResolution() }
 
         if (context.session == null) {
             loadAtlas()

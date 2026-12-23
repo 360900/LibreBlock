@@ -84,14 +84,14 @@ class SpeedGrassWalkIT : WalkIT() {
         val player = super.walking6()
 
         player.assertPosition(-6.0, 1.0, -8.482394558069705)
-        player.assertVelocity(-2.2944264113713462E-17, -0.0784000015258789, -0.18735412633674173)
+        player.assertVelocity(0.0, -0.0784000015258789, -0.18735412633674173)
     }
 
     fun grassWalking7() {
         val player = super.walking7()
 
         player.assertPosition(-6.0, -0.14510670065164383, -21.750768038282843)
-        player.assertVelocity(-2.3463296933780606E-17, -0.44749789698341763, -0.19159235076014583)
+        player.assertVelocity(0.0, -0.44749789698341763, -0.19159235076014583)
     }
 
     fun grassWalking8() {

@@ -75,14 +75,14 @@ class SoulSandWalkIT : WalkIT() {
         val player = super.walking6()
 
         player.assertPosition(-6.0, 0.875, -6.931977406188496)
-        player.assertVelocity(-3.3535040666768197E-18, -0.0784000015258789, -0.027383437597522438)
+        player.assertVelocity(0.0, -0.0784000015258789, -0.027383437597522438)
     }
 
     fun soulSandWalking7() {
         val player = super.walking7()
 
         player.assertPosition(-6.0, 0.875, -11.94733037737146)
-        player.assertVelocity(-3.353552560252452E-18, -0.0784000015258789, -0.027383833577600523)
+        player.assertVelocity(0.0, -0.0784000015258789, -0.027383833577600523)
     }
 
     fun soulSandWalking8() {

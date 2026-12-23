@@ -75,14 +75,14 @@ class SlimeWalkIT : WalkIT() {
         val player = super.walking6()
 
         player.assertPosition(-6.0, 1.0, -6.525888902290344)
-        player.assertVelocity(-2.197011484825454E-18, -0.0784000015258789, -0.017939959427386548)
+        player.assertVelocity(0.0, -0.0784000015258789, -0.017939959427386548)
     }
 
     fun slimeWalking7() {
         val player = super.walking7()
 
         player.assertPosition(-6.0, 1.0, -8.897247737361816)
-        player.assertVelocity(-2.1970440349543297E-18, -0.0784000015258789, -0.017940225219347766)
+        player.assertVelocity(0.0, -0.0784000015258789, -0.017940225219347766)
     }
 
     fun slimeWalking8() {

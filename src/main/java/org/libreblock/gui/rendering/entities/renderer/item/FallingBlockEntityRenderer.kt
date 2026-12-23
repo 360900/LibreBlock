@@ -23,7 +23,7 @@ import org.libreblock.gui.rendering.chunk.breaking.BreakingOverlayLogic
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.draw.EntityDrawer
 import org.libreblock.gui.rendering.entities.factory.RegisteredEntityModelFactory
-import org.libreblock.gui.rendering.entities.feature.block.BlockFeature
+import org.libreblock.gui.rendering.entities.feature.block.MovingBlockFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
 
@@ -32,7 +32,7 @@ import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
  * holds another state at its block position; lit and tinted at the block containing its X, bounding box top and Z, model parts seeded by its start position.
  */
 class FallingBlockEntityRenderer(renderer: EntitiesRenderer, entity: FallingBlockEntity) : EntityRenderer<FallingBlockEntity>(renderer, entity) {
-    val block = BlockFeature(this, null).apply { moving = true }.register()
+    val block = MovingBlockFeature(this).register()
     override val showsName get() = block.state != null
     private val matchesWorld get() = entity.blockState?.let { it == entity.session.world[entity.physics.positionInfo.position] } == true
     override val shadowRadius get() = if (matchesWorld) 0.0f else super.shadowRadius
@@ -41,9 +41,7 @@ class FallingBlockEntityRenderer(renderer: EntitiesRenderer, entity: FallingBloc
         val state = entity.blockState
         block.state = if (drawn(state, entity.session.world[entity.physics.positionInfo.position])) state else null
         if (block.state == null) return
-        val lightPosition = lightPosition()
-        block.tintPosition = lightPosition
-        block.light = entity.session.world.getLight(lightPosition)
+        block.lookup = lightPosition()
         block.seedPosition = entity.spawnPosition
         block.transform = MMat4f(matrix).apply { translateAssign(Vec3f(-0.5f, 0.0f, -0.5f)) }
     }

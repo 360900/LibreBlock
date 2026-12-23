@@ -23,6 +23,7 @@ import org.libreblock.physics.VanillaMath
 import org.libreblock.physics.input.MovementInput
 import org.libreblock.physics.parts.JumpPhysics.getBlockJumpFactor
 import org.libreblock.physics.parts.JumpPhysics.getJumpBoost
+import org.libreblock.physics.parts.JumpPhysics.jumpMultiplier
 import org.libreblock.physics.parts.JumpPhysics.jumpPower
 import kotlin.math.sqrt
 
@@ -41,11 +42,11 @@ class CamelPhysics(entity: Camel) : AbstractHorsePhysics<Camel>(entity) {
     }
 
     override fun onPlayerJump(strength: Int) {
-        if (!entity.isSaddled || !onGround || refuseToMove || dashCooldown > 0 || strength < 0) {
+        if (!entity.isSaddled || !onGround || refuseToMove || dashCooldown > 0) {
             jumpPending = 0.0f
             return
         }
-        jumpPending = if (strength >= 90) 1.0f else 0.4f + 0.4f * strength / 90.0f
+        jumpPending = jumpMultiplier(strength)
     }
 
     override fun executeJump(scale: Float, forwards: Float) {

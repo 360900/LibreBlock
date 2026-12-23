@@ -16,6 +16,9 @@ package org.libreblock.data.world.environment
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.time.MoonPhases
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 import kotlin.math.abs
 
 /** Value type of an environment attribute: parsing, interpolation and range (rendering/sky, rules 2 and 4). */
@@ -85,8 +88,12 @@ sealed class AttributeKind<T : Any>(val interpolates: Boolean) {
         override fun parse(value: Any?) = value as? String
     }
 
-    object BedRule : AttributeKind<Any>(false) {
-        override fun parse(value: Any?): Any? = if (value is String || value is Map<*, *>) value else null
+    object BedRules : AttributeKind<BedRule>(false) {
+        /** No client code reads the rule, so one that does not decode is replaced by the default. */
+        override fun parse(value: Any?): BedRule? {
+            if (value !is String && value !is Map<*, *>) return null
+            return BedRule.parse(value) ?: BedRule.BED.also { Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Unreadable bed rule: $value" } }
+        }
     }
 
     object Ambient : AttributeKind<AmbientSounds>(false) {
@@ -169,8 +176,8 @@ object EnvironmentAttributes {
     val PIGLINS_ZOMBIFY = register("gameplay/piglins_zombify", AttributeKind.Bool, true, positional = true, spatial = false)
 
     val BEES_STAY_IN_HIVE = register("gameplay/bees_stay_in_hive", AttributeKind.Bool, false, positional = false, syncable = false)
-    val BED_RULE = register("gameplay/bed_rule", AttributeKind.BedRule, "any", positional = false, syncable = false)
-    val STRAW_BED_RULE = register("gameplay/straw_bed_rule", AttributeKind.BedRule, "any", positional = false, syncable = false)
+    val BED_RULE = register("gameplay/bed_rule", AttributeKind.BedRules, BedRule.BED, positional = false, syncable = false)
+    val STRAW_BED_RULE = register("gameplay/straw_bed_rule", AttributeKind.BedRules, BedRule.STRAW_BED, positional = false, syncable = false)
     val RESPAWN_ANCHOR_WORKS = register("gameplay/respawn_anchor_works", AttributeKind.Bool, false, positional = false, syncable = false)
     val NETHER_PORTAL_SPAWNS_PIGLIN = register("gameplay/nether_portal_spawns_piglin", AttributeKind.Bool, false, positional = false, syncable = false)
     val CAN_START_RAID = register("gameplay/can_start_raid", AttributeKind.Bool, true, positional = false, syncable = false)

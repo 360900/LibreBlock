@@ -15,6 +15,7 @@ package org.libreblock.data.entities.block
 
 import de.bixilon.kutil.json.JsonObject
 import org.libreblock.data.colors.DyeColors
+import org.libreblock.data.entities.block.BlockEntityNbt.text
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.types.properties.DyedBlock
@@ -22,13 +23,9 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.identified.ResourceLocationUtil
 import org.libreblock.data.text.ChatComponent
-import org.libreblock.data.text.NbtComponents
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.util.logging.Log
-import org.libreblock.util.logging.LogLevels
-import org.libreblock.util.logging.LogMessageType
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.block.MinecraftBlockTags.isIn
 import org.libreblock.util.math.SineTable
@@ -54,14 +51,7 @@ class BeaconBlockEntity(session: PlaySession, position: BlockPosition, state: Bl
     override fun read(nbt: JsonObject) {
         primaryEffect = effect(nbt["primary_effect"])
         secondaryEffect = effect(nbt["secondary_effect"])
-        customName = nbt["CustomName"]?.let {
-            try {
-                NbtComponents.of(it, session.languageView, session.registries)
-            } catch (error: Throwable) {
-                Log.log(LogMessageType.OTHER, LogLevels.WARN) { "Can not read beacon custom name: $error" }
-                null
-            }
-        }
+        customName = text(session, nbt["CustomName"])
         lock = nbt["lock"]
     }
 

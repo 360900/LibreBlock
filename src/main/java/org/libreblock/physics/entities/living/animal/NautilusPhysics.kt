@@ -21,6 +21,7 @@ import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.physics.VanillaMath
 import org.libreblock.physics.entities.living.LivingEntityPhysics
 import org.libreblock.physics.input.MovementInput
+import org.libreblock.physics.parts.JumpPhysics.jumpMultiplier
 
 class NautilusPhysics(entity: AbstractNautilus) : LivingEntityPhysics<AbstractNautilus>(entity) {
     override val fluidPushable: Boolean get() = false
@@ -53,11 +54,11 @@ class NautilusPhysics(entity: AbstractNautilus) : LivingEntityPhysics<AbstractNa
     }
 
     fun onPlayerJump(strength: Int) {
-        if (!entity.isSaddled || entity.dashCooldown > 0 || strength < 0) {
+        if (!entity.isSaddled || entity.dashCooldown > 0) {
             dashPending = 0.0f
             return
         }
-        dashPending = if (strength >= 90) 1.0f else 0.4f + 0.4f * strength / 90.0f
+        dashPending = jumpMultiplier(strength)
     }
 
     private fun executeDash(scale: Float, passenger: PlayerEntity) {

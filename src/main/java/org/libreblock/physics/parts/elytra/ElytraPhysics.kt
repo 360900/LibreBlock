@@ -14,8 +14,6 @@
 package org.libreblock.physics.parts.elytra
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
-import de.bixilon.kutil.math.Trigonometry
-import de.bixilon.kutil.primitive.FloatUtil.rad
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.EntityRotation
@@ -24,6 +22,8 @@ import org.libreblock.data.registries.effects.movement.MovementEffect
 import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.data.registries.item.behavior.PerItemPredictions
 import org.libreblock.input.camera.PlayerMovementInput
+import org.libreblock.physics.VanillaMath
+import org.libreblock.physics.VanillaMath.yawRad
 import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.physics.entities.living.LivingEntityPhysics
 import org.libreblock.physics.entities.living.player.local.LocalPlayerPhysics
@@ -61,14 +61,14 @@ object ElytraPhysics {
     }
 
     private fun EntityRotation.elytra(): Vec3d {
-        val yaw = -yaw.rad
-        val pitch = pitch.rad
-        val pitchCos = Trigonometry.cos(pitch)
+        val yaw = (-yaw).yawRad
+        val pitch = pitch * VanillaMath.DEGREES_TO_RADIANS
+        val pitchCos = VanillaMath.cos(pitch)
 
         return Vec3d(
-            Trigonometry.sin(yaw) * pitchCos,
-            Trigonometry.sin(pitch),
-            Trigonometry.cos(yaw) * pitchCos,
+            VanillaMath.sin(yaw) * pitchCos,
+            VanillaMath.sin(pitch),
+            VanillaMath.cos(yaw) * pitchCos,
         )
     }
 
@@ -92,7 +92,7 @@ object ElytraPhysics {
         val horizontal = velocity.xz
         val rotation = rotation
         val front = rotation.elytra()
-        val pitch = rotation.pitch.rad
+        val pitch = rotation.pitch * VanillaMath.DEGREES_TO_RADIANS
 
 
         val y = kotlin.math.cos(pitch.toDouble()).pow(2) * minOf(1.0, front.length() / 0.4)
@@ -112,7 +112,7 @@ object ElytraPhysics {
             val horizontalLength = horizontal.length()
             if (pitch < 0.0f) {
                 // steering down
-                val rot = horizontalLength * -Trigonometry.sin(pitch) * 0.04
+                val rot = horizontalLength * -VanillaMath.sin(pitch) * 0.04
                 velocity += Vec3d(-front.x * rot / length, rot * 3.2, -front.z * rot / length)
             }
 

@@ -91,15 +91,16 @@ class ServerStatus(
             var budget = MAX_COMPONENTS
             fun visit(node: Any?, depth: Int): Any? {
                 if (node == null) return null
-                if (node is List<*>) return node.mapIndexed { index, entry -> visit(entry, if (index == 0) depth else depth + 1) } // the later entries are siblings of the first
                 if (depth > MAX_DEPTH || budget <= 0) return "..."
+                if (node is List<*>) return node.mapIndexed { index, entry -> visit(entry, if (index == 0) depth else depth + 1) } // the later entries are siblings of the first
                 budget--
                 return when (node) {
                     is Map<*, *> -> {
                         if (node["object"] == "player" || (node["object"] == null && "player" in node && "text" !in node && "translate" !in node)) return node["fallback"]?.let { visit(it, depth + 1) } ?: playerHead(node["player"])
                         val out = LinkedHashMap<Any?, Any?>(node)
                         for (key in arrayOf("extra", "with")) (node[key] as? List<*>)?.let { list -> out[key] = list.map { visit(it, depth + 1) } }
-                        node["fallback"]?.let { out["fallback"] = visit(it, depth + 1) }
+                        if ("translate" !in node) node["fallback"]?.let { out["fallback"] = visit(it, depth + 1) } // that of a translation is a string
+                        (node["hover_event"] as? Map<*, *>)?.let { hover -> if (hover["action"] == "show_text" && "value" in hover) out["hover_event"] = hover + ("value" to visit(hover["value"], depth + 1)) }
                         out
                     }
 

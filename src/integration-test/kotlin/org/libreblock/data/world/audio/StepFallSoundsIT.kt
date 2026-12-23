@@ -15,6 +15,10 @@ package org.libreblock.data.world.audio
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.physics.entities.EntityPhysics
+import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.blocks.handler.entity.EntityCollisionHandler
+import org.libreblock.data.registries.blocks.TestBlocks.TestBlock
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.equipment.EquipmentSlots
@@ -895,25 +899,28 @@ class StepFallSoundsIT {
         assertEquals(level.log, listOf("int 5"))
     }
 
-    fun `27 a legacy minecart push runs the push pass and its own end pass`() {
+    private fun minecartPasses(experimental: Boolean): Int {
         val setup = setup(null)
         val session = setup.session
-        session[0, 64, 0] = session.state("bubble_column").withProperties(BlockProperties.BUBBLE_COLUMN_DRAG to false)
+        if (experimental) session.features += minecraft("minecart_improvements")
+        var passes = 0
+        val block = object : TestBlock(minecraft("counter")), EntityCollisionHandler {
+            override fun onEntityCollision(entity: Entity, physics: EntityPhysics<*>, position: BlockPosition, state: BlockState) {
+                passes++
+            }
+        }
+        session[0, 64, 0] = BlockState(block, emptyMap(), BlockStateFlags.of(block))
         val cart = session.spawn<Entity>("minecart", Vec3d(0.3, 64.1, 0.5))
-        cart.physics.velocity.put(Vec3d(0.0, 0.0, 0.0))
         cart.physics.pistonMove(Vec3d(0.1, 0.0, 0.0))
-        assertEquals(cart.physics.velocity.y, 0.2, 1.0E-12)
+        return passes
+    }
+
+    fun `27 a legacy minecart push runs the push pass and its own end pass`() {
+        assertEquals(minecartPasses(experimental = false), 2)
     }
 
     fun `27 an experimental minecart push runs only the push pass`() {
-        val setup = setup(null)
-        val session = setup.session
-        session.features += minecraft("minecart_improvements")
-        session[0, 64, 0] = session.state("bubble_column").withProperties(BlockProperties.BUBBLE_COLUMN_DRAG to false)
-        val cart = session.spawn<Entity>("minecart", Vec3d(0.3, 64.1, 0.5))
-        cart.physics.velocity.put(Vec3d(0.0, 0.0, 0.0))
-        cart.physics.pistonMove(Vec3d(0.1, 0.0, 0.0))
-        assertEquals(cart.physics.velocity.y, 0.1, 1.0E-12)
+        assertEquals(minecartPasses(experimental = true), 1)
     }
 
     private fun Setup.pushed(name: String, position: Vec3d, vertical: Double, level: Draws = Draws(ints = listOf(1, 1, 1, 1))): Pair<Entity, Draws> {
@@ -965,7 +972,7 @@ class StepFallSoundsIT {
                 if (column) session[0, 64, 0] = session.state("bubble_column").withProperties(BlockProperties.BUBBLE_COLUMN_DRAG to false)
                 val (entity, level) = setup.pushed(name.removePrefix("experimental "), Vec3d(0.5, 64.2, 0.55), -0.2)
                 entity.physics.pistonMove(Vec3d(0.0, 0.0, 0.01))
-                if (column) {
+                if (column && name == "tnt") {
                     assertTrue(entity.physics.velocity.y > -0.2, "$name velocity ${entity.physics.velocity.y}")
                     assertTrue(level.log.isEmpty(), "$name draws ${level.log}")
                 } else {

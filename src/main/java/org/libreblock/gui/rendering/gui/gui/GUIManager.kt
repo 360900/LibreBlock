@@ -44,7 +44,6 @@ import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreenSprites
 import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreens
 import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.EnvironmentAttributeOptionsScreen
-import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.GameModeSwitcherScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreens
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.RespawnMenu
@@ -180,7 +179,7 @@ class GUIManager(
 
     override fun postInit() {
         context.input.bindings.register(
-            libreblock("back"),
+            BindingsManager.BACK,
             KeyBinding(
                 KeyActions.PRESS to setOf(KeyCodes.KEY_ESCAPE),
                 ignoreConsumer = true,
@@ -329,7 +328,7 @@ class GUIManager(
     /** Escape on these screens pauses the game instead of closing them. */
     private fun GUIElement.pausesOnEscape(): Boolean {
         val screen = (this as? LayoutedGUIElement<*>)?.layout
-        return screen is GameModeSwitcherScreen || (screen is PauseMenu && !screen.showMenu)
+        return screen is PauseMenu && !screen.showMenu
     }
 
     fun pause() {

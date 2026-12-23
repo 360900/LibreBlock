@@ -23,7 +23,8 @@ import org.libreblock.physics.PhysicsConstants
 import org.libreblock.physics.entities.EntityPhysics
 
 class ItemEntityPhysics(entity: ItemEntity) : EntityPhysics<ItemEntity>(entity) {
-
+    override fun getGravity(vertical: Double) = if (entity.hasGravity) -GRAVITY else 0.0
+    override fun pushedSpeedFactor() = blockSpeedFactor(LOW_OFFSET)
 
     private fun updateFluidVelocity(friction: Double) {
         this.velocity.x *= friction
@@ -69,6 +70,7 @@ class ItemEntityPhysics(entity: ItemEntity) : EntityPhysics<ItemEntity>(entity) 
 
     companion object {
         const val GRAVITY = -0.04
+        const val LOW_OFFSET = 0.999999f
         const val FLUID_THRESHOLD = 0.1
     }
 }

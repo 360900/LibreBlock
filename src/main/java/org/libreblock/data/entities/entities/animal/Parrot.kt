@@ -53,9 +53,21 @@ class Parrot(session: PlaySession, entityType: EntityType, data: EntityData, pos
             jukeboxPlaying = false
             jukeboxPosition = null
         }
-        session.world.random.nextInt(400)
+        imitate()
         super.movementStep()
         flap.tick(this, !physics.onGround && attachment.vehicle == null)
+    }
+
+    /** The draws of the imitation, whose sound is not heard from the client. */
+    private fun imitate() {
+        val random = session.world.random
+        if (random.nextInt(400) != 0 || !isAlive || isSilent || random.nextInt(2) != 0) return
+        val area = physics.aabb?.grow(IMITATE_DISTANCE) ?: return
+        val count = session.world.entities.count { it.type.identifier in IMITATED && !it.isSilent && it.physics.aabb?.intersects(area) == true }
+        if (count == 0) return
+        random.nextInt(count)
+        random.nextFloat()
+        random.nextFloat()
     }
 
     @get:SynchronizedEntityData
@@ -80,6 +92,13 @@ class Parrot(session: PlaySession, entityType: EntityType, data: EntityData, pos
         override val identifier = minecraft("parrot")
         private val VARIANT_DATA = EntityDataField("PARROT_VARIANT")
         const val DANCE_DISTANCE = 3.46
+        private const val IMITATE_DISTANCE = 20.0
+        val IMITATED = setOf(
+            "blaze", "bogged", "breeze", "camel_husk", "cave_spider", "creaking", "creeper", "drowned", "elder_guardian", "ender_dragon", "endermite",
+            "evoker", "frostbite", "ghast", "guardian", "hoglin", "husk", "illusioner", "magma_cube", "parched", "phantom", "piglin",
+            "piglin_brute", "pillager", "ravager", "shulker", "silverfish", "skeleton", "slime", "spider", "stray", "vex", "vindicator",
+            "warden", "witch", "wither", "wither_skeleton", "zoglin", "zombie", "zombie_horse", "zombie_nautilus", "zombie_villager",
+        ).mapTo(HashSet()) { minecraft(it) }
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): Parrot {
             return Parrot(session, entityType, data, position, rotation)

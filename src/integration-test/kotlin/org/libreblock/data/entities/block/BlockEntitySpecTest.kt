@@ -135,6 +135,8 @@ class BlockEntitySpecTest {
     private fun state(id: String): BlockState = IT.REGISTRIES.block["minecraft:$id"]?.states?.default
         ?: TestBlocks.TestBlock(minecraft(id)).states.default
 
+    private val singleChest get() = state("chest").withProperties(BlockProperties.CHEST_TYPE to ChestTypes.SINGLE)
+
     private fun session(worldSize: Int = 1, dimension: DimensionProperties? = null): PlaySession = createSession(worldSize, dimension = dimension)
 
     private fun PlaySession.block(position: BlockPosition, state: BlockState) {
@@ -767,7 +769,7 @@ class BlockEntitySpecTest {
 
     private fun delayedPlaylistWrite(contender: (PlaySession, BlockPosition) -> Unit): Pair<PlaySession, JukeboxBlockEntity> {
         val session = packetSession()
-        session.bind(org.libreblock.tags.MinecraftTagTypes.BLOCK, "jukebox_containers", state("barrel").block)
+        session.bind(org.libreblock.tags.MinecraftTagTypes.BLOCK, "jukebox_containers", singleChest.block)
         val world = session.world
         val at = BlockPosition(3, 64, 3)
         val other = Contender { contender(session, at) }
@@ -785,7 +787,7 @@ class BlockEntitySpecTest {
         world[at] = BlockState(playing.block, properties, playing.flags)
         val jukebox = world.getBlockEntityOrNull(at) as JukeboxBlockEntity
         jukebox.load(mapOf("RecordItem" to disc("minecraft:cat", 5.0f)))
-        world[at.plusY()] = state("barrel")
+        world[at.plusY()] = singleChest
         (world.getBlockEntityOrNull(at.plusY()) as ContainerBlockEntity).load(mapOf("Items" to listOf(disc("minecraft:blocks", 5.0f))))
         armed = true
         world.chunks.tick()
@@ -2352,12 +2354,12 @@ class BlockEntitySpecTest {
         jukebox.load(mapOf("RecordItem" to disc("minecraft:blocks", 5.0f)))
         assertTrue(session.world.records.isEmpty())
         jukebox.load(mapOf("RecordItem" to disc("minecraft:cat", 5.0f)))
-        session.block(above, state("barrel"))
-        val barrel = session.world.getBlockEntity(above) as ContainerBlockEntity
-        barrel.load(mapOf("Items" to listOf(disc("minecraft:cat", 5.0f))))
+        session.block(above, singleChest)
+        val chest = session.world.getBlockEntity(above) as ContainerBlockEntity
+        chest.load(mapOf("Items" to listOf(disc("minecraft:cat", 5.0f))))
         jukebox.tick()
         assertNull(jukebox.song)
-        session.bind(MinecraftTagTypes.BLOCK, "jukebox_containers", state("barrel").block)
+        session.bind(MinecraftTagTypes.BLOCK, "jukebox_containers", singleChest.block)
         val comparator = above + Directions.SOUTH
         session.block(comparator, state("comparator"))
         jukebox.tick()
@@ -2371,14 +2373,14 @@ class BlockEntitySpecTest {
         val position = BlockPosition(3, 64, 3)
         val above = position.plusY()
         session.block(position, state("jukebox").withProperties(BlockProperties.JUKEBOX_HAS_RECORD to true))
-        session.block(above, state("barrel"))
-        session.bind(MinecraftTagTypes.BLOCK, "jukebox_containers", state("barrel").block)
+        session.block(above, singleChest)
+        session.bind(MinecraftTagTypes.BLOCK, "jukebox_containers", singleChest.block)
         session.registries.jukeboxSong.add(0, JukeboxSong(minecraft("cat"), minecraft("music_disc.cat"), ChatComponent.of("cat"), 5.0f, 1))
         val theme = mapOf("sound_event" to mapOf("sound_id" to "lb:theme"), "description" to "Theme", "length_in_seconds" to 0.125f, "comparator_output" to 9)
         val interlude = mapOf("sound_event" to "lb:interlude", "description" to "Interlude", "length_in_seconds" to 0.25f, "comparator_output" to 4)
         fun inlineDisc(song: Map<String, Any>, slot: Int) = mapOf("Slot" to slot.toByte(), "id" to "minecraft:music_disc_cat", "count" to 1, "components" to mapOf("minecraft:jukebox_playable" to song))
-        val barrel = session.world.getBlockEntity(above) as ContainerBlockEntity
-        barrel.load(mapOf("Items" to listOf(inlineDisc(interlude, 0), mapOf("Slot" to 1.toByte(), "id" to "minecraft:music_disc_cat", "count" to 1))))
+        val chest = session.world.getBlockEntity(above) as ContainerBlockEntity
+        chest.load(mapOf("Items" to listOf(inlineDisc(interlude, 0), mapOf("Slot" to 1.toByte(), "id" to "minecraft:music_disc_cat", "count" to 1))))
         val jukebox = session.world.getBlockEntity(position) as JukeboxBlockEntity
         jukebox.load(mapOf("RecordItem" to inlineDisc(theme, 0), "ticks_since_song_started" to 2L))
         assertNull(jukebox.song?.id)
@@ -2397,9 +2399,9 @@ class BlockEntitySpecTest {
         assertEquals(jukebox.playlistPosition, 0)
         assertTrue(session.world.records.isEmpty())
         assertEquals(jukebox.item?.components?.get(minecraft("jukebox_playable")), interlude)
-        assertEquals(barrel.items[0]?.components?.get(minecraft("jukebox_playable")), theme)
+        assertEquals(chest.items[0]?.components?.get(minecraft("jukebox_playable")), theme)
         assertEquals(JukeboxSong.comparatorOutput(jukebox.item!!, session.registries), 4)
-        assertEquals(JukeboxSong.comparatorOutput(barrel.items[0]!!, session.registries), 9)
+        assertEquals(JukeboxSong.comparatorOutput(chest.items[0]!!, session.registries), 9)
         repeat(25) { jukebox.tick() }
         assertEquals(jukebox.elapsed, 25L)
         assertTrue(session.world.records.isEmpty())
@@ -2779,10 +2781,10 @@ class BlockEntitySpecTest {
         val position = BlockPosition(3, 64, 3)
         val above = position.plusY()
         session.block(position, state("jukebox").withProperties(BlockProperties.JUKEBOX_HAS_RECORD to true))
-        session.block(above, state("barrel"))
-        session.bind(MinecraftTagTypes.BLOCK, "jukebox_containers", state("barrel").block)
-        val barrel = session.world.getBlockEntity(above) as ContainerBlockEntity
-        barrel.load(mapOf("Items" to listOf(disc("minecraft:blocks", 5.0f))))
+        session.block(above, singleChest)
+        session.bind(MinecraftTagTypes.BLOCK, "jukebox_containers", singleChest.block)
+        val chest = session.world.getBlockEntity(above) as ContainerBlockEntity
+        chest.load(mapOf("Items" to listOf(disc("minecraft:blocks", 5.0f))))
         val jukebox = session.world.getBlockEntity(position) as JukeboxBlockEntity
         jukebox.load(mapOf("RecordItem" to disc("minecraft:cat", 5.0f), "ticks_since_song_started" to 119L))
         val comparator = position + Directions.NORTH
@@ -2795,9 +2797,59 @@ class BlockEntitySpecTest {
         assertEquals(jukebox.song?.id, minecraft("blocks"))
         assertEquals(jukebox.elapsed, 0L)
         assertEquals(jukebox.playlistPosition, 0)
-        assertNotNull(barrel.items[0])
+        assertNotNull(chest.items[0])
         assertNull(session.world[comparator])
         assertNull(session.world[upper])
+    }
+
+    /** The tag decides, not the container above. */
+    fun `a barrel above does not continue the playlist, a waxed copper chest does`() {
+        for ((block, plays) in listOf(state("barrel") to false, testState("waxed_copper_chest", BlockProperties.CHEST_TYPE to ChestTypes.SINGLE) to true)) {
+            val session = session()
+            val position = BlockPosition(3, 64, 3)
+            val above = position.plusY()
+            session.block(position, state("jukebox").withProperties(BlockProperties.JUKEBOX_HAS_RECORD to true))
+            session.block(above, block)
+            session.bind(MinecraftTagTypes.BLOCK, "jukebox_containers", state("chest").block, *listOfNotNull(block.block.takeIf { plays }).toTypedArray())
+            val container = session.world.getBlockEntity(above) as ContainerBlockEntity
+            container.load(mapOf("Items" to listOf(disc("minecraft:blocks", 5.0f))))
+            val jukebox = session.world.getBlockEntity(position) as JukeboxBlockEntity
+            jukebox.load(mapOf("RecordItem" to disc("minecraft:cat", 5.0f), "ticks_since_song_started" to 119L))
+            val comparator = position + Directions.NORTH
+            val upper = above + Directions.SOUTH
+            session.block(comparator, state("comparator"))
+            session.block(upper, state("comparator"))
+            val disc = jukebox.item
+            val stored = container.items[0]
+            repeat(2) { jukebox.tick() }
+            assertEquals(jukebox.song?.id, if (plays) minecraft("blocks") else null)
+            assertEquals(jukebox.item, if (plays) stored else disc)
+            assertEquals(container.items[0], if (plays) disc else stored)
+            assertNull(session.world[comparator])
+            assertEquals(session.world[upper] == null, plays)
+            repeat(3) { jukebox.tick() }
+            assertEquals(jukebox.elapsed, if (plays) 3L else 0L)
+        }
+    }
+
+    fun `names and test errors that do not decode are absent`() {
+        val session = session()
+        val position = BlockPosition(3, 64, 3)
+        for (invalid in listOf(mapOf("selector" to "@p extra"), mapOf("text" to "x", "color" to "not a color"), listOf("a", 5), 5)) {
+            val table = EnchantingTableBlockEntity(session, position, state("enchanting_table"))
+            val skull = SkullBlockEntity(session, position, state("player_head"))
+            val chest = ChestBlockEntity(session, position, singleChest)
+            for (name in listOf("name", invalid)) {
+                table.load(mapOf("CustomName" to name))
+                skull.load(mapOf("custom_name" to name, "note_block_sound" to "lb:sound"))
+                chest.load(mapOf("CustomName" to name))
+                assertEquals(listOf(table.customName, skull.customName, chest.customName).map { it?.message }, List(3) { name as? String }, "$name")
+                assertEquals(skull.noteBlockSound, "lb:sound")
+            }
+            val instance = TestInstanceBlockBlockEntity(session, position, state("test_instance_block"))
+            instance.load(mapOf("errors" to listOf(mapOf("pos" to intArrayOf(1, 2, 3), "text" to invalid), mapOf("pos" to intArrayOf(4, 5, 6), "text" to "error"))))
+            assertEquals(instance.errors.map { it.text?.message }, listOf(null, "error"), "$invalid")
+        }
     }
 
     fun `the playlist condition refuses any double chest-type block above`() {

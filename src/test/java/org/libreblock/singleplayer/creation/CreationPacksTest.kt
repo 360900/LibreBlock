@@ -18,8 +18,13 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.libreblock.assets.IntegratedAssets
 import org.libreblock.assets.pack.PackDetector
+import org.libreblock.assets.pack.PackMetadata
+import org.libreblock.assets.pack.PackResourcesOpener
 import org.libreblock.assets.pack.PackSource
+import org.libreblock.assets.pack.PackSources
+import org.libreblock.assets.pack.PackStack
 import org.libreblock.assets.pack.PackType
+import org.libreblock.assets.pack.StackedPack
 import org.libreblock.assets.pack.SymlinkAllowList
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -28,6 +33,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** Test vectors of spec ui/world-create statements 52, 55 and 57 to 63, 77 and 79. */
@@ -219,13 +225,20 @@ class CreationPacksTest {
         val odd = ResourceLocation("test", "odd")
         assertTrue(packs.valid(listOf("vanilla", "trade_rebalance", "file/biomes"), odd))
         assertFalse(packs.valid(listOf("vanilla", "file/broken")))
-        folderPack("recipes", "data/test/recipe/odd.json", "data/test/loot_table/odd.json", "data/test/notes.json")
-        for (file in listOf("recipe/odd", "loot_table/odd", "notes")) Files.writeString(root.resolve("recipes/data/test/$file.json"), "{")
-        assertTrue(packs().valid(listOf("vanilla", "file/recipes")))
+        folderPack("notes", "data/test/notes.json")
+        Files.writeString(root.resolve("notes/data/test/notes.json"), "{")
+        assertTrue(packs().valid(listOf("vanilla", "file/notes")))
+        for (directory in listOf("recipe", "advancement", "loot_table", "worldgen/feature", "trade_set")) {
+            folderPack("unreadable")
+            write("unreadable/data/test/$directory/odd.json", "{")
+            assertFalse(packs().valid(listOf("vanilla", "file/unreadable")), directory)
+            root.resolve("unreadable").toFile().deleteRecursively()
+        }
         assertTrue(packs.valid(listOf("vanilla", "file/broken", "file/biomes")))
         assertFalse(packs.valid(listOf("vanilla", "file/dimension")))
         Files.writeString(root.resolve("dimension/data/test/dimension/odd.json"), """{"type": "test:odd", "generator": {"type": "minecraft:noise"}}""")
         assertTrue(packs.valid(listOf("vanilla", "file/dimension")))
+        assertFalse(packs.valid(listOf("vanilla", "file/gone")))
         assertFalse(packs.valid(listOf("vanilla"), odd))
         assertFalse(packs.valid(listOf("trade_rebalance")))
         assertFalse(packs.valid(listOf("file/biomes")))
@@ -279,6 +292,16 @@ class CreationPacksTest {
         private const val WORLD_PRESET = """{"dimensions": {"minecraft:overworld": {"type": "minecraft:overworld", "generator": {"type": "minecraft:noise"}}}}"""
     }
 
+    private var checks = 0
+
+    /** Whether vanilla with a pack of [files] below `data/` passes. */
+    private fun passes(vararg files: Pair<String, String>): Boolean {
+        val name = "check${checks++}"
+        folderPack(name)
+        for ((file, content) in files) write("$name/data/$file", content)
+        return packs().valid(listOf("vanilla", "file/$name")).also { root.resolve(name).toFile().deleteRecursively() }
+    }
+
     @Test
     fun `registry entry schemas are left to the server`() {
         folderPack("good")
@@ -328,6 +351,71 @@ class CreationPacksTest {
     }
 
     @Test
+    fun `an inline dimension type is experimental`() {
+        val dimensions = vanillaDimensions()
+        dimensions[WorldCreation.OVERWORLD] = dimensions.getValue(WorldCreation.OVERWORLD) + ("type" to Jackson.STRICT.readValue(dimensionType(), Map::class.java))
+        assertTrue(packs().unstable(listOf("vanilla"), dimensions))
+    }
+
+    @Test
+    fun `only the topmost file of an entry is read`() {
+        folderPack("low")
+        write("low/data/test/recipe/odd.json", "{")
+        folderPack("high")
+        write("high/data/test/recipe/odd.json", "{}")
+        folderPack("filter")
+        write("filter/pack.mcmeta", """{"pack": {"description": "test", "min_format": 129, "max_format": 129}, "filter": {"block": [{"namespace": "test", "path": "recipe/"}]}}""")
+        val packs = packs()
+        assertFalse(packs.valid(listOf("vanilla", "file/low")))
+        assertTrue(packs.valid(listOf("vanilla", "file/low", "file/high")))
+        assertFalse(packs.valid(listOf("vanilla", "file/high", "file/low")))
+        assertTrue(packs.valid(listOf("vanilla", "file/low", "file/filter")))
+    }
+
+    @Test
+    fun `broken and incomplete tags are left to the server`() {
+        assertTrue(passes("test/tags/block/a.json" to "{"))
+        assertTrue(passes("test/tags/worldgen/biome/a.json" to """{"values": ["minecraft:foo"]}"""))
+        assertTrue(passes("test/tags/block/a.json" to """{"values": ["#test:b"]}"""))
+    }
+
+    @Test
+    fun `tag files of several packs merge, those of an overlay replace the root's`() {
+        val meta = """{"pack": {"description": "test", "min_format": 129, "max_format": 129}, "overlays": {"entries": [{"directory": "first", "min_format": 129, "max_format": 129}, {"directory": "second", "min_format": [129, 0], "max_format": 200}, {"directory": "old", "min_format": 100, "max_format": 128}]}}"""
+        folderPack("base")
+        write("base/data/test/tags/block/a.json", """{"values": ["minecraft:dirt"]}""")
+        folderPack("overlaid")
+        write("overlaid/pack.mcmeta", meta)
+        fun file(directory: String, content: String) = write("overlaid/${directory}data/test/tags/block/a.json", content)
+        file("", """{"values": ["minecraft:stone"]}""")
+        fun tag(): List<String>? {
+            val metadata = listOf("base", "overlaid").map { root.resolve(it) }.map { it to PackSources.readMetadata(it, PackType.DATA)!! }
+            val stack = PackStack(metadata.map { (file, metadata) -> StackedPack(PackResourcesOpener.open(file, metadata), metadata.filter) })
+            return DataPacks(stack, true).tags("block")[ResourceLocation("test", "a")]?.map { it.id.path }
+        }
+        assertEquals(listOf("dirt", "stone"), tag())
+        file("old/", """{"values": ["minecraft:gravel"]}""")
+        assertEquals(listOf("dirt", "stone"), tag())
+        file("first/", """{"values": ["minecraft:sand"]}""")
+        assertEquals(listOf("dirt", "sand"), tag())
+        file("second/", """{"values": ["minecraft:clay"]}""")
+        assertEquals(listOf("dirt", "clay"), tag())
+        file("second/", "{")
+        assertEquals(listOf("dirt"), tag())
+        file("second/", """{"replace": true, "values": ["minecraft:clay"]}""")
+        assertEquals(listOf("clay"), tag())
+    }
+
+    @Test
+    fun `overlays of the old form need formats up to version 81`() {
+        fun metadata(entry: String) = PackMetadata.read("""{"pack": {"description": "test", "min_format": 129, "max_format": 129}, "overlays": {"entries": [$entry]}}""".toByteArray(), "test", PackType.DATA)
+        assertEquals(listOf("a"), metadata("""{"directory": "a", "min_format": 82, "max_format": 129}""")!!.activeOverlays())
+        assertNull(metadata("""{"directory": "a", "min_format": 81, "max_format": 129}"""))
+        assertEquals(listOf("a"), metadata("""{"directory": "a", "min_format": 81, "max_format": 129, "formats": [81, 129]}""")!!.activeOverlays())
+        assertNull(metadata("""{"directory": "a/b", "min_format": 129, "max_format": 129}"""))
+    }
+
+    @Test
     fun `an enchantment that runs a function passes validation`() {
         folderPack("effects")
         val enchantment = "effects/data/test/enchantment/tick.json"
@@ -355,6 +443,11 @@ class CreationPacksTest {
         assertTrue(packs.valid(enabled))
         write(enchantment, "{")
         assertFalse(packs.valid(enabled))
+    }
+
+    @Test
+    fun `functions and function tags only log`() {
+        assertTrue(passes("test/function/a.mcfunction" to "no such command\n", "test/tags/function/a.json" to "{"))
     }
 
     @Test

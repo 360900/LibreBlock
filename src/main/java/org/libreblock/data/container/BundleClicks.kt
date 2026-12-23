@@ -110,6 +110,8 @@ object BundleClicks {
 
     fun sound(container: Container, sound: ResourceLocation) {
         val audio = container.session.world.audio ?: return
-        if (sound == INSERT_FAIL) audio.play2D(sound, 1.0f) else audio.play2D(sound, 0.8f, 0.8f + ThreadLocalRandom.current().nextFloat() * 0.4f)
+        if (sound == INSERT_FAIL) {
+            if (!container.session.player.isSilent) audio.play2D(sound, 1.0f)
+        } else audio.play2D(sound, 0.8f, 0.8f + ThreadLocalRandom.current().nextFloat() * 0.4f)
     }
 }

@@ -18,7 +18,7 @@ import org.libreblock.gui.rendering.chunk.sorting.TranslucentSorting
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.MeshStates
 
-/** An item mesh whose translucent quads are reordered back to front for the view of each draw. */
+/** An item or moving block mesh whose translucent quads are reordered back to front for the view of each draw. */
 class SortedItemMesh(
     private val inner: Mesh,
     private val baseIndices: IntArray,

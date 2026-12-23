@@ -15,12 +15,12 @@ package org.libreblock.data.entities.block
 
 import de.bixilon.kutil.json.JsonObject
 import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.entities.block.BlockEntityNbt.text
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
-import org.libreblock.data.text.NbtComponents
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
@@ -55,7 +55,7 @@ class EnchantingTableBlockEntity(session: PlaySession, position: BlockPosition, 
     var time = 0
 
     override fun read(nbt: JsonObject) {
-        customName = nbt["CustomName"]?.let { NbtComponents.of(it, session.languageView, session.registries) }
+        customName = text(session, nbt["CustomName"])
     }
 
     override fun createRenderer(context: RenderContext): BlockEntityRenderer = EnchantingTableBookRenderer(this, context)

@@ -62,6 +62,7 @@ class Font(
         if (selection != null) prepared = options.toSet()
     }
 
+    /** Selects the glyphs for [options] again; when loading one fails, every code point is the missing glyph until the next update. */
     @Synchronized
     fun update(options: Set<FontOptions>) {
         if (options == prepared) return
@@ -69,15 +70,12 @@ class Font(
         apply(options, null)
     }
 
-    private fun logGlyphFailure(provider: FontType, codePoint: Int, error: Exception) {
-        Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not load glyph U+${codePoint.toString(16).uppercase()} of $provider: $error" }
-    }
-
     private fun apply(options: Set<FontOptions>, selection: Selection?) {
-        val selected = selection ?: select(providers, options) { provider, codePoint, error ->
-            logGlyphFailure(provider, codePoint, error)
-            missing
-        }
+        glyphs = Int2ObjectOpenHashMap()
+        filtered = Int2ObjectOpenHashMap()
+        widths = Int2ObjectOpenHashMap()
+        active = emptyList()
+        val selected = selection ?: select(providers, options)
         val glyphs = selected.glyphs
         val active = selected.active
         val widths = Int2ObjectOpenHashMap<IntList>()
@@ -101,7 +99,7 @@ class Font(
     private fun glyph(provider: FontType, codePoint: Int): CodePointRenderer? = try {
         provider[codePoint]
     } catch (error: Exception) {
-        logGlyphFailure(provider, codePoint, error)
+        Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not load glyph U+${codePoint.toString(16).uppercase()} of $provider: $error" }
         null
     }
 
@@ -118,10 +116,21 @@ class Font(
     fun getFiltered(codePoint: Int): CodePointRenderer = filtered[codePoint] ?: get(codePoint)
 
     companion object {
-        /**
-         * Selects the glyphs of the active providers for [options]; when loading a glyph fails, [failed] supplies its fallback glyph.
-         */
-        fun select(providers: List<FontProvider>, options: Set<FontOptions>, failed: (FontType, Int, Exception) -> CodePointRenderer): Selection {
+        /** Loads the glyph of the first provider that has it for every code point but the space, whatever the filters say. */
+        fun load(providers: List<FontProvider>) {
+            val loaded = IntOpenHashSet()
+            loaded.add(' '.code)
+            for (provider in providers) {
+                val iterator = provider.type.codePoints.iterator()
+                while (iterator.hasNext()) {
+                    val codePoint = iterator.nextInt()
+                    if (codePoint !in loaded && provider.type[codePoint] != null) loaded.add(codePoint)
+                }
+            }
+        }
+
+        /** Selects the glyphs of the active providers for [options]; throws when a glyph fails to load. */
+        fun select(providers: List<FontProvider>, options: Set<FontOptions>): Selection {
             val selected = providers.filter { it.isActive(options) }.map { it.type }
             val codePoints = IntOpenHashSet()
             for (provider in selected) codePoints.addAll(provider.codePoints)
@@ -132,11 +141,7 @@ class Font(
             while (iterator.hasNext()) {
                 val codePoint = iterator.nextInt()
                 for ((index, provider) in selected.withIndex()) {
-                    val glyph = try {
-                        provider[codePoint]
-                    } catch (error: Exception) {
-                        failed(provider, codePoint, error)
-                    } ?: continue
+                    val glyph = provider[codePoint] ?: continue
                     used[index] = true
                     glyphs[codePoint] = glyph
                     break

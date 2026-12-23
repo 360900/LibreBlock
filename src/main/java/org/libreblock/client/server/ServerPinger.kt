@@ -273,6 +273,7 @@ class ServerPinger {
         }
 
         fun applyLegacy(server: ServerData, status: LegacyPing.Status) {
+            server.iconPending = true // before the state: a frame drawn in between must not show the icon of the new state
             server.state = ServerPingState.INCOMPATIBLE
             server.version = ChatComponent.plain(status.version, null, restricted = true)
             server.motd = ChatComponent.of(status.motd)

@@ -21,9 +21,11 @@ import org.libreblock.assets.directory.DirectoryAssetsManager
 import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.client.DisconnectMessages
 import org.libreblock.client.server.LANServerListener
+import org.libreblock.client.server.LegacyPing
 import org.libreblock.client.server.ServerData
 import org.libreblock.client.server.ServerList
 import org.libreblock.client.server.ServerPingState
+import org.libreblock.client.server.ServerPinger
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
@@ -76,6 +78,7 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
 import org.libreblock.gui.rendering.gui.widgets.InputType
+import org.libreblock.gui.rendering.gui.widgets.ScrollArea
 import org.libreblock.gui.rendering.system.base.IntegratedBufferTypes
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
@@ -719,6 +722,59 @@ class MultiplayerScreenTest {
         assertFalse(top<DisconnectedScreen>(guiRenderer)!!.canPop)
         assertEquals(top<DisconnectedScreen>(guiRenderer)!!.back.textElement.chatComponent.message, text("gui.toMenu"))
         render(context)
+    }
+
+    private fun scroll(screen: CodeOfConductScreen) = MessageAreaElement::class.java.getDeclaredField("scroll").apply { isAccessible = true }.get(screen.message) as ScrollArea
+
+    fun `the code of conduct is one centred column with a scrolling box`() = withRendering(environment()) { guiRenderer, context ->
+        val width = guiRenderer.scaledSize.x.toInt()
+        val height = guiRenderer.scaledSize.y.toInt()
+        fun open(lines: Int): CodeOfConductScreen {
+            guiRenderer.gui.clear()
+            CodeOfConductScreen.open(guiRenderer, createSession(), List(lines) { "line" }.joinToString("\n"))
+            render(context)
+            return top<CodeOfConductScreen>(guiRenderer)!!
+        }
+        val most = (height - 100 - 8) / 9
+        for (lines in listOf(3, most, most + 1)) {
+            val screen = open(lines)
+            val box = minOf(9 * lines + 8, height - 100)
+            val scrolls = lines > most
+            val top = (height - (box + 94)) / 2
+            assertEquals(screen.message.size, Vec2f((width - 100 + if (scrolls) 6 else 0).toFloat(), box.toFloat()), "$lines lines")
+            assertEquals(scroll(screen).canScroll, scrolls, "$lines lines")
+            assertEquals(screen.position(screen.message), Vec2f(50, top + 29))
+            val title = menuElements(screen).filterIsInstance<TextElement>().first()
+            assertEquals(screen.position(title)!!.y + title.properties.charSpacing.top, top.toFloat())
+            assertEquals(screen.position(screen.check)!!.y, top + 29.0f + box + 20)
+            assertEquals(screen.position(screen.acknowledge), Vec2f((width - 308) / 2, top + box + 74))
+            assertEquals(screen.position(screen.disconnect), Vec2f((width - 308) / 2 + 158, top + box + 74))
+            assertEquals(screen.acknowledge.size, Vec2f(150, 20))
+        }
+        val screen = open(3 * most)
+        val scroll = this.scroll(screen)
+        val box = height - 100
+        assertEquals(scroll.handleHeight, (box * box / (9 * 3 * most + 8)).coerceIn(32, maxOf(box - 8, 32)))
+        screen.message.onScroll(Vec2f(5.0f, 5.0f), Vec2f(0.0f, -1.0f))
+        assertEquals(scroll.amount, 9.0)
+        screen.message.onKey(KeyCodes.KEY_DOWN, KeyChangeTypes.PRESS)
+        assertEquals(scroll.amount, 18.0)
+    }
+
+    fun `an old protocol answer keeps the pinging icon until the rows are rebuilt`() = withRendering(environment()) { guiRenderer, context ->
+        val screen = MultiplayerScreen(guiRenderer, autoPing = false, servers = servers("A", "B"))
+        guiRenderer.gui.push(screen)
+        val server = (screen.entries[0] as ServerEntryElement).server
+        ServerPinger.applyLegacy(server, LegacyPing.Status("1.6.4", "Hello", 3, 20))
+        render(context)
+        assertEquals(ServerListSprites.status(server, 0L, 0), "server_list/ping_1")
+        screen.swap(0, 1)
+        assertEquals(ServerListSprites.status(server, 0L, 1), "server_list/ping_1")
+        screen.select(screen.entries.first { it is ServerEntryElement && it.server.name == "B" })
+        screen.deleteButton.submit()
+        top<ConfirmScreen>(guiRenderer)!!.yesButton.submit()
+        assertEquals(ServerListSprites.status(server, 0L, 0), "server_list/incompatible")
+        assertEquals(ServerListSprites.tooltip(server).first, "multiplayer.status.incompatible")
     }
 
     /** Escape does nothing; Acknowledge sends the acceptance and returns to the parent screen, so a later prompt does not fall back to it. */

@@ -504,7 +504,7 @@ class DebugOverlayTest {
         assertEquals(0xFF78A7FF.toInt(), DebugFormat.environmentSwatch(sky, EnvColor.rgb(0x78a7ff)))
         assertEquals(0x80112233.toInt(), DebugFormat.environmentSwatch(EnvironmentAttributes.CLOUD_COLOR, EnvColor.argb(0x80112233.toInt())))
         assertNull(DebugFormat.environmentSwatch(EnvironmentAttributes.FOG_START, 12.0f))
-        val unsynced = EnvironmentAttributes.BED_RULE
+        val unsynced = EnvironmentAttributes.VILLAGER_ACTIVITY
         val unsyncedTrace = Environment.trace(unsynced, input, position)
         val multiplayer = DebugGroupBuilder()
         DebugHUDElement.environmentAttribute(multiplayer, unsyncedTrace, singleplayer = false)

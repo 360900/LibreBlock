@@ -41,13 +41,13 @@ class TeleportS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             return
         }
         val source = Triple(entity.currentPosition, entity.knownMovement, entity.currentRotation)
-        val (target, velocity, rotation) = PositionRotationS2CP.resolve(source.first, source.second, source.third, position, velocity, rotation, flags, true)
+        val (target, velocity, rotation) = PositionRotationS2CP.resolve(source.first, source.second, source.third, position, velocity, rotation, flags)
         val interpolate = (entity.isTicking || !entity.isLocallyAuthoritative || flags and RELATIVE_POSITION != 0) && Vec3dUtil.distance2(source.first, target) <= EntityPositionSyncS2CP.SNAP_DISTANCE
         if (interpolate) {
             entity.moveOrInterpolate(InterpolationPath.linear(target), rotation.yaw, rotation.pitch)
             entity.setVelocity(velocity)
         } else {
-            PositionRotationS2CP.teleport(entity, position, this.velocity, this.rotation, flags, source, true)
+            PositionRotationS2CP.teleport(entity, position, this.velocity, this.rotation, flags, source)
         }
         entity.setOnGround(onGround)
         if (interpolate || !session.player.isPassengerOf(entity)) return

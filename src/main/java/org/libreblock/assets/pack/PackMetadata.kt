@@ -45,7 +45,7 @@ class PackMetadata(
 ) {
     val compatibility get() = range.compatibility(type.game)
 
-    fun activeOverlays(game: PackFormat = PackFormat.GAME) = overlays.filter { game in it.range }.map { it.directory }
+    fun activeOverlays(game: PackFormat = type.game) = overlays.filter { game in it.range }.map { it.directory }
 
     companion object {
         private val OVERLAY_DIRECTORY = Regex("[a-zA-Z0-9_.-]+")
@@ -91,7 +91,7 @@ class PackMetadata(
             return Pair(description, FormatRange.validate(min, max, supported, packFormat, last = type.last))
         }
 
-        fun readOverlays(value: Any?): List<OverlayEntry> {
+        fun readOverlays(value: Any?, type: PackType = PackType.RESOURCES): List<OverlayEntry> {
             val entries = (value.section("overlays")["entries"] as? List<*> ?: throw PackMetadataException("overlays.entries is not a list")).map { it.section("overlay entry") }
             class Raw(val directory: String, val min: PackFormat?, val max: PackFormat?, val formats: IntRange?)
             val raw = entries.map { entry ->
@@ -112,7 +112,7 @@ class PackMetadata(
                     else -> PackFormat.OPEN
                 }
             } ?: PackFormat.OPEN
-            val multiVersion = lowest <= PackFormat.LAST_WITHOUT_MINORS
+            val multiVersion = lowest <= type.last
             val result = mutableListOf<OverlayEntry>()
             for (entry in raw) {
                 if (entry.min == null && entry.max == null && entry.formats == null) {
@@ -120,7 +120,7 @@ class PackMetadata(
                     continue
                 }
                 if (multiVersion && entry.formats == null) throw PackMetadataException("Overlay ${entry.directory} needs formats")
-                result += OverlayEntry(entry.directory, FormatRange.validate(entry.min, entry.max, entry.formats, null, overlay = true, multiVersion = multiVersion))
+                result += OverlayEntry(entry.directory, FormatRange.validate(entry.min, entry.max, entry.formats, null, overlay = true, multiVersion = multiVersion, last = type.last))
             }
             return result
         }
@@ -188,7 +188,7 @@ class PackMetadata(
                     Pair(readDescription(section.section("pack")), FormatRange.UNKNOWN)
                 }
                 val features = if (root.containsKey("features")) readFeatures(root["features"]) else emptySet()
-                val overlays = if (root.containsKey("overlays")) readOverlays(root["overlays"]) else emptyList()
+                val overlays = if (root.containsKey("overlays")) readOverlays(root["overlays"], type) else emptyList()
                 val filter = root["filter"]?.let { optional("filter") { readFilter(it) } }
                 val languages = root["language"]?.let { optional("language") { readLanguages(it) } } ?: emptyMap()
                 return PackMetadata(description, range, overlays, features, filter, languages, type)

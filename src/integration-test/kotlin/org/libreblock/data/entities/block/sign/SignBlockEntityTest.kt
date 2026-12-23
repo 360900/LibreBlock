@@ -14,6 +14,7 @@
 package org.libreblock.data.entities.block.sign
 
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.language.lang.LanguageFile
 import org.libreblock.data.language.translate.DynamicTranslator
 import org.libreblock.data.registries.identified.Namespaces
@@ -146,6 +147,26 @@ class SignBlockEntityTest {
             entity.updateNBT(mapOf("front_text" to mapOf("messages" to listOf("A", "A", "A", "A"), "filtered_messages" to filtered)))
             assertEquals(entity.front.filtered.map { it.message }, listOf("A", "A", "A", "A"))
         }
+    }
+
+    /** A side is one value, no line is repaired or padded. */
+    fun `a side that does not decode is empty, black and not glowing`() {
+        val lines = listOf("a", mapOf("text" to "b"), "c", "d")
+        val invalid = mapOf("text" to "x", "color" to "not a color")
+        val style = mapOf("color" to "red", "has_glowing_text" to 1.toByte())
+        val entity = create("26.4")
+        for (messages in listOf(null, "a", lines.take(3), lines + "e", lines.take(3) + 5, listOf(invalid) + lines.drop(1))) {
+            entity.updateNBT(mapOf("front_text" to style + ("messages" to lines), "back_text" to style + ("messages" to lines)))
+            assertEquals(entity.front.text.map { it.message }, listOf("a", "b", "c", "d"))
+            entity.updateNBT(mapOf("front_text" to style + listOfNotNull(messages?.let { "messages" to it }), "back_text" to style + ("messages" to lines)))
+            assertEquals(entity.front.text.map { it.message }, listOf("", "", "", ""), "$messages")
+            assertEquals(entity.front.filtered.map { it.message }, listOf("", "", "", ""), "$messages")
+            assertEquals(entity.front.dye, DyeColors.BLACK)
+            assertFalse(entity.front.glowing)
+            assertTrue(entity.back.glowing)
+        }
+        entity.updateNBT(mapOf("front_text" to mapOf("messages" to lines, "filtered_messages" to listOf("e", "f", "g", invalid))))
+        assertEquals(entity.front.filtered.map { it.message }, listOf("a", "b", "c", "d"))
     }
 
     fun `waxed and op features are any numeric tag read as a byte`() {

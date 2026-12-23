@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.chunk.entities.renderer.piston
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.config.profile.profiles.rendering.RenderingProfile
@@ -33,6 +34,7 @@ import org.libreblock.data.world.chunk.light.engine.LightLayer
 import org.libreblock.data.world.chunk.light.engine.LightStorage
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.chunk.mesher.TerrainSeeds
@@ -46,6 +48,7 @@ import org.libreblock.gui.rendering.models.block.state.baked.Shades.Companion.sh
 import org.libreblock.gui.rendering.models.block.state.render.BlockRender
 import org.libreblock.gui.rendering.models.block.state.render.WorldRenderProps
 import org.libreblock.gui.rendering.models.util.CuboidUtil
+import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
@@ -60,6 +63,7 @@ import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.Random
+import kotlin.math.roundToInt
 
 /** Moving pistons draw their block state through the position-seeded block model path. */
 @Test(groups = ["block_entity_rendering"])
@@ -93,8 +97,8 @@ class MovingPistonRendererTest {
         return state
     }
 
-    private fun setup(): RenderContext {
-        val session = SessionTestUtil.createSession(1, light = true, dimension = DimensionProperties(cardinalLight = CardinalLight.NETHER))
+    private fun setup(cardinal: CardinalLight = CardinalLight.NETHER): RenderContext {
+        val session = SessionTestUtil.createSession(1, light = true, dimension = DimensionProperties(cardinalLight = cardinal))
         val context = EntityRendererTestUtil.createContext(session)
         context.profile = RenderingProfile()
         context::tints.forceSet(TintManager(context))
@@ -154,7 +158,7 @@ class MovingPistonRendererTest {
             for (vertex in top) {
                 val east = vertex[0] == 1.0f
                 assertEquals(vertex[6], if (east) 100f else 68f)
-                assertEquals(vertex[8], (if (east) 183 else 229) / 255.0f, 1e-6f)
+                assertEquals(vertex[8], 229 / 255.0f, 1e-6f)
             }
 
             val buffer = draws.last()
@@ -166,11 +170,86 @@ class MovingPistonRendererTest {
             assertSame(draws.last(), buffer)
 
             world[topEast] = null
-            assertEquals(vertices().take(4).map { it[8] }, List(4) { 229 / 255.0f })
+            renderer.draw()
+            assertSame(draws.last(), buffer)
         } finally {
             renderer.unload()
             BlockEntityRenderSystem.unload(context)
         }
+    }
+
+    /** The brightness bytes of [moved]'s [direction] quad between [from] and [to], smoothly lit with real stone on all sides. */
+    private fun brightness(moved: String, direction: Directions, from: Vec3f = Vec3f.EMPTY, to: Vec3f = Vec3f(1.0f)): List<Int> {
+        val context = setup(CardinalLight.DEFAULT)
+        val session = context.requireSession()
+        val source = BlockPosition(9, 64, 8)
+        val stone = session.registries.block[minecraft("stone")]!!.states.default
+        for (x in -1..1) for (y in -1..1) for (z in -1..1) session.world[source + BlockPosition(x, y, z)] = stone
+        val faces = Array(Directions.SIZE) { emptyArray<BakedFace>() }
+        faces[direction.ordinal] = arrayOf(BakedFace(CuboidUtil.positions(direction, from, to), UnpackedUVArray(FloatArray(8)), direction.shade, -1, null, DummyTexture(), direction = direction))
+        val state = session.registries.block[minecraft(moved)]!!.states.default
+        val previous = state.block.model
+        state.block.model = BakedModel(faces, arrayOfNulls(Directions.SIZE), null, null)
+        lateinit var buffer: DummyVertexBuffer
+        (context.system as DummyRenderSystem).onDraw = { buffer = it as DummyVertexBuffer }
+        val renderer = MovingPistonRenderer(entity(context, state, source + Directions.EAST, Directions.EAST, progress = 0.5f), context)
+        try {
+            context.profile.light.ambientOcclusion = true
+            renderer.draw()
+            return buffer.data.toList().chunked(buffer.struct.floats).map { (it[8] * 255.0f).roundToInt() }
+        } finally {
+            state.block.model = previous
+            renderer.unload()
+            BlockEntityRenderSystem.unload(context)
+        }
+    }
+
+    fun `a moved stone between real stones is not darkened`() {
+        assertEquals(brightness("stone", Directions.UP), List(4) { 255 })
+        assertEquals(brightness("stone", Directions.NORTH), List(4) { 204 })
+    }
+
+    fun `the inner cube of a moved slime block is not darkened`() {
+        val from = Vec3f(3 / 16.0f)
+        val to = Vec3f(13 / 16.0f)
+        assertEquals(brightness("slime_block", Directions.UP, from, to), List(4) { 255 })
+        assertEquals(brightness("slime_block", Directions.NORTH, from, to), List(4) { 204 })
+    }
+
+    fun `the inner cube of a translucent moving block is drawn before the outer faces in front of it`() {
+        val context = setup()
+        val position = BlockPosition(10, 64, 8)
+        val sides = listOf(Directions.NORTH, Directions.SOUTH)
+        val faces = Array(Directions.SIZE) { emptyArray<BakedFace>() }
+        for (side in sides) faces[side.ordinal] = arrayOf(0.0f, 3 / 16.0f).map {
+            BakedFace(CuboidUtil.positions(side, Vec3f(it), Vec3f(1.0f - it)), UnpackedUVArray(FloatArray(8)), side.shade, -1, null, DummyTexture(), direction = side, transparency = TextureTransparencies.TRANSLUCENT)
+        }.toTypedArray()
+        val model = BakedModel(faces, arrayOfNulls(Directions.SIZE), null, null)
+        lateinit var buffer: DummyVertexBuffer
+        (context.system as DummyRenderSystem).onDraw = { buffer = it as DummyVertexBuffer }
+        val renderer = MovingPistonRenderer(entity(context, state("moving_slime", model), position, Directions.EAST, progress = 0.5f), context)
+        val system = BlockEntityRenderSystem.of(context)
+
+        /** The z of the quads in the order they are drawn in, in sixteenths. */
+        fun order(z: Double): List<Int> {
+            (context.camera.view.view as FirstPersonView).eyePosition = Vec3d(10.0, 64.5, z)
+            system.clearTranslucent()
+            renderer.draw()
+            system.movingBlocks.forEach { it() }
+            val perQuad = buffer.indices.size / 4
+            return List(4) { (buffer.data[buffer.indices[it * perQuad] * buffer.struct.floats + 2] * 16.0f).roundToInt() }
+        }
+        try {
+            assertEquals(order(0.0), listOf(16, 13, 3, 0))
+            assertEquals(order(20.0), listOf(0, 3, 13, 16))
+        } finally {
+            renderer.unload()
+            BlockEntityRenderSystem.unload(context)
+        }
+    }
+
+    fun `a flat quad off the boundary of a partial collision block takes its own shade`() {
+        assertEquals(brightness("soul_sand", Directions.UP, to = Vec3f(1.0f, 0.875f, 1.0f)), List(4) { 204 })
     }
 
     private fun entity(context: RenderContext, moved: BlockState, position: BlockPosition, facing: Directions, progress: Float): PistonBlockEntity {

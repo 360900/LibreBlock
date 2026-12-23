@@ -24,6 +24,7 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.container.types.PlayerInventory
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.registries.containers.ContainerType
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.play.container.CloseContainerC2SP
@@ -214,6 +215,22 @@ abstract class Container(
         return stack
     }
 
+    /** Uses one item of every filled cell of the [size] crafting grid slots from [start]; a leftover goes into the cell or the inventory. */
+    protected fun useGrid(start: Int, size: Int) {
+        for (index in start until start + size) {
+            val slot = slots[index]
+            val stack = slot.stack ?: continue
+            val rest = stack.with(count = stack.count - 1)
+            slot.stack = rest
+            val leftover = CRAFTING_LEFTOVERS[stack.item.identifier]?.let { session.registries.item[it] }?.let { ItemStack(it) } ?: continue
+            when {
+                rest == null -> slot.stack = leftover
+                ItemRules.same(rest, leftover) -> slot.stack = rest.with(count = rest.count + 1)
+                else -> inventory.add(leftover)?.let { drop(it) }
+            }
+        }
+    }
+
     /** The click handler (Client click model, rules 7 to 14) applied to this menu. */
     open fun click(slotIndex: Int, button: Int, mode: Int) {
         when {
@@ -282,7 +299,11 @@ abstract class Container(
         val stack = slot.stack
         if (source == null && stack == null) return
         if (source == null) {
-            inventory.setInventoryItem(button, slot.tryRemove(stack!!.count, Int.MAX_VALUE) ?: return)
+            if (!slot.mayPickup()) return
+            inventory.setInventoryItem(button, stack)
+            slot.stack = null
+            val taken = slot.onTake(stack!!)
+            if (taken !== stack) inventory.setInventoryItem(button, taken)
         } else if (stack == null) {
             if (!slot.mayPlace(source)) return
             val max = slot.maxStackSize(source)
@@ -419,6 +440,12 @@ abstract class Container(
         const val PICKUP_ALL = 6
         const val OUTSIDE = -999
         const val OFFHAND_BUTTON = 40
+
+        /** The fixed leftovers of crafting ingredients. */
+        private val CRAFTING_LEFTOVERS = mapOf(
+            "water_bucket" to "bucket", "lava_bucket" to "bucket", "milk_bucket" to "bucket",
+            "dragon_breath" to "glass_bottle", "honey_bottle" to "glass_bottle",
+        ).entries.associate { minecraft(it.key) to minecraft(it.value) }
 
         fun canQuickReplace(slot: MenuSlot?, stack: ItemStack?, sizeMatters: Boolean): Boolean {
             val existing = slot?.stack ?: return true

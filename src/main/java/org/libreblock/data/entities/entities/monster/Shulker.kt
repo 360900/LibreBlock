@@ -38,6 +38,7 @@ import org.libreblock.physics.VanillaMath
 import org.libreblock.physics.entities.living.LivingEntityPhysics
 import org.libreblock.physics.parts.EntityPushPhysics.root
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.util.math.SineTable
 
 class Shulker(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractGolem(session, entityType, data, position, rotation) {
     override val maxHeadTurn: Float get() = 180.0f
@@ -111,6 +112,11 @@ class Shulker(session: PlaySession, entityType: EntityType, data: EntityData, po
             val previous = positionInfo.position
             super.forceTeleport(if (entity.attachment.vehicle == null) Vec3d(position.x.floor + 0.5, (position.y + 0.5).floor.toDouble(), position.z.floor + 0.5) else position)
             moved(previous, positionInfo.position)
+        }
+
+        override fun move(movement: Vec3d, pushed: Boolean) {
+            super.move(movement, pushed)
+            velocity.clear()
         }
     }
 
@@ -192,7 +198,7 @@ class Shulker(session: PlaySession, entityType: EntityType, data: EntityData, po
     override val defaultAABB: AABB
         get() {
             val size = sizeScale.toDouble()
-            val q = (0.5f - 0.5f * tableSine(((0.5f + peekAmount) * Math.PI.toFloat()).toDouble())).toDouble()
+            val q = (0.5f - 0.5f * SineTable.sin(((0.5f + peekAmount) * Math.PI.toFloat()).toDouble())).toDouble()
             val face = attachmentFace
             val half = size / 2.0
             return when (face.axis) {
@@ -241,19 +247,6 @@ class Shulker(session: PlaySession, entityType: EntityType, data: EntityData, po
         private val COLOR_DATA = EntityDataField("SHULKER_COLOR")
 
         private fun lid(peek: Float) = 0.5f - VanillaMath.sin((0.5f + peek) * VanillaMath.PI) * 0.5f
-
-        fun tableSine(x: Double): Float {
-            val index = ((kotlin.math.abs(x) * 10430.378350470453) + 0.5).toLong().toInt() and 0xFFFF
-            val value = when (index) {
-                0 -> 0.0f
-                16384 -> 1.0f
-                32768 -> 0.0f
-                49152 -> -1.0f
-                else -> kotlin.math.sin(index / 10430.378350470453).toFloat()
-            }
-            return if (x < 0.0) -value else value
-        }
-
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): Shulker {
             return Shulker(session, entityType, data, position, rotation)

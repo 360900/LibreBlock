@@ -75,14 +75,14 @@ class StoneWalkIT : WalkIT() {
         val player = super.walking6()
 
         player.assertPosition(-6.0, 1.0, -7.600801749198814, 10)
-        player.assertVelocity(-1.435252264677124E-17, -0.0784000015258789, -0.11719723621935406, 10)
+        player.assertVelocity(0.0, -0.0784000015258789, -0.11719723621935406, 10)
     }
 
     fun stoneWalking7() {
         val player = super.walking7()
 
         player.assertPosition(-6.0, 1.0, -16.233706712587654)
-        player.assertVelocity(-1.4433573305044536E-17, -0.0784000015258789, -0.1178590650404726)
+        player.assertVelocity(0.0, -0.0784000015258789, -0.1178590650404726)
     }
 
     fun stoneWalking8() {

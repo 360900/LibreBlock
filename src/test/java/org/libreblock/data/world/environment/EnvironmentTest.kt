@@ -291,6 +291,27 @@ class EnvironmentTest {
     }
 
     @Test
+    fun `bed rules are a map with both conditions`() {
+        fun parse(value: Any?) = AttributeModifier.parseStrict(A.BED_RULE, value)
+        val rule = mapOf("can_sleep" to "always", "can_set_spawn" to "never")
+        val expected = Override(BedRule(BedRule.Condition.ALWAYS, BedRule.Condition.NEVER, destroyOnUse = false, destroyOnLeave = false, errorMessage = null))
+        assertEquals(expected, parse(rule))
+        assertEquals(expected, parse(mapOf("modifier" to "override", "argument" to rule)))
+        assertEquals(true, ((parse(rule + mapOf("destroy_on_use" to true, "error_message" to "no")) as Override).value as BedRule).destroyOnUse)
+        for (unreadable in listOf(
+            "always", emptyMap<String, Any>(), mapOf("can_sleep" to "always"), mapOf("can_set_spawn" to "never"), rule + ("can_sleep" to "sometimes"), rule + ("destroy_on_use" to "yes"), rule + ("error_message" to 5),
+        )) assertEquals(Override(BedRule.BED), parse(unreadable), "$unreadable")
+        for (invalid in listOf(5, mapOf("modifier" to "or", "argument" to rule), mapOf("modifier" to "append", "argument" to rule))) {
+            assertFailsWith<IllegalArgumentException> { parse(invalid) }
+        }
+        assertEquals(false, A.BED_RULE.kind.interpolates)
+
+        val message = mapOf("translate" to "block.minecraft.bed.no_sleep")
+        assertEquals(BedRule(BedRule.Condition.WHEN_DARK, BedRule.Condition.ALWAYS, errorMessage = message), A.BED_RULE.default)
+        assertEquals(BedRule(BedRule.Condition.WHEN_DARK, BedRule.Condition.NEVER, destroyOnLeave = true, errorMessage = message), A.STRAW_BED_RULE.default)
+    }
+
+    @Test
     fun `named easings and cubic bezier easing`() {
         val names = listOf(
             "constant", "linear", "in_quad", "out_quad", "in_out_quad",

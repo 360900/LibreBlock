@@ -20,6 +20,7 @@ import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.physics.entities.living.player.PlayerPhysics
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.test.IT
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
@@ -34,7 +35,8 @@ class RemotePlayerEntityTest {
     fun `check correct physics`() {
         val player = create()
         assertTrue(player.physics is PlayerPhysics)
-        // Remote players have no physics.
         assertTrue(player.noPhysics)
+        player.forceTick()
+        assertFalse(player.noPhysics)
     }
 }

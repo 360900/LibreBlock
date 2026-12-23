@@ -49,6 +49,7 @@ import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.libreblock.protocol.versions.Versions
+import org.libreblock.util.math.SineTable
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
@@ -864,12 +865,12 @@ class EntityTypeTest {
     }
 
     fun `table sine`() {
-        assertEquals(Shulker.tableSine(0.0), 0.0f)
-        assertEquals(Shulker.tableSine(Math.PI / 2), 1.0f)
-        assertEquals(Shulker.tableSine(Math.PI), 0.0f)
-        assertEquals(Shulker.tableSine(3 * Math.PI / 2), -1.0f)
-        assertEquals(Shulker.tableSine(2 * Math.PI), 0.0f)
-        assertEquals(Shulker.tableSine(-Math.PI / 2), -1.0f)
+        assertEquals(SineTable.sin(0.0), 0.0f)
+        assertEquals(SineTable.sin(Math.PI / 2), 1.0f)
+        assertEquals(SineTable.sin(Math.PI), 0.0f)
+        assertEquals(SineTable.sin(3 * Math.PI / 2), -1.0f)
+        assertEquals(SineTable.sin(2 * Math.PI), 0.0f)
+        assertEquals(SineTable.sin(-Math.PI / 2), -1.0f)
     }
 
     fun `wind charge box`() {

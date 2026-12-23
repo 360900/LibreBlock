@@ -174,7 +174,7 @@ object PackSources {
         else -> id
     }
 
-    private fun readMetadata(file: Path, type: PackType): PackMetadata? = try {
+    fun readMetadata(file: Path, type: PackType): PackMetadata? = try {
         PackResourcesOpener.open(file, null).use { PackMetadata.read(it.root("pack.mcmeta"), file.toString(), type) }
     } catch (error: Exception) {
         Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not read pack $file: $error" }

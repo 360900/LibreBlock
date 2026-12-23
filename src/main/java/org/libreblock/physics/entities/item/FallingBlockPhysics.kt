@@ -21,6 +21,8 @@ class FallingBlockPhysics(entity: FallingBlockEntity) : EntityPhysics<FallingBlo
     var time = 0
         private set
 
+    override fun getGravity(vertical: Double) = if (entity.hasGravity) -GRAVITY else 0.0
+
     override fun tick() {
         time++
         if (entity.hasGravity) this.velocity.y += GRAVITY

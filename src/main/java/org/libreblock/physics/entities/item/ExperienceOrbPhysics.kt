@@ -38,6 +38,9 @@ class ExperienceOrbPhysics(entity: ExperienceOrb) : EntityPhysics<ExperienceOrb>
     var age = 0
         private set
 
+    override fun getGravity(vertical: Double) = if (entity.hasGravity) 0.03 else 0.0
+    override fun pushedSpeedFactor() = blockSpeedFactor(ItemEntityPhysics.LOW_OFFSET)
+
     private fun blockPosition() = BlockPosition(position.x.floor, position.y.floor, position.z.floor)
 
     private fun updateTarget() {

@@ -26,7 +26,11 @@ import org.libreblock.tags.block.MinecraftBlockTags.isIn
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.boss.wither.WitherBoss
+import org.libreblock.data.entities.entities.monster.Frostbite
+import org.libreblock.data.entities.entities.monster.Spider
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.entities.entities.projectile.ShulkerBullet
 import org.libreblock.data.entities.entities.vehicle.AbstractMinecart
 import org.libreblock.data.world.audio.StepSounds
 import org.libreblock.data.entities.interpolation.EntityAngles
@@ -36,7 +40,11 @@ import org.libreblock.data.registries.blocks.handler.entity.landing.LandingHandl
 import org.libreblock.data.registries.blocks.handler.entity.landing.LandingHandler.Companion.handleLanding
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
+import org.libreblock.data.registries.blocks.types.fluid.water.BubbleColumnBlock
 import org.libreblock.data.registries.blocks.types.pixlyzer.PixLyzerBlock
+import org.libreblock.data.registries.blocks.types.pixlyzer.snow.PowderSnowBlock
+import org.libreblock.data.registries.blocks.types.pvp.CobwebBlock
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.shapes.aabb.AABBIterator
 import org.libreblock.data.world.chunk.chunk.Chunk
@@ -301,6 +309,17 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
         return 1.0f
     }
 
+    /** Speed factor of the block at the feet, else of the one [offset] below. */
+    protected fun blockSpeedFactor(offset: Float): Float {
+        val feet = positionInfo.state
+        val factor = feet?.block?.velocity ?: 1.0f
+        if (factor != 1.0f || feet?.block is BubbleColumnBlock || feet?.block.let { it is FluidBlock && it.fluid is WaterFluid }) return factor
+        return getOnState(offset)?.block?.velocity ?: 1.0f
+    }
+
+    /** Block speed factor at the end of a piston push. */
+    protected open fun pushedSpeedFactor(): Float = blockSpeedFactor(FRICTION_OFFSET)
+
     private fun applyMovementMultiplier(movement: MVec3d, pushed: Boolean) {
         val multiplier = this.movementMultiplier
         if (multiplier.length2() <= 1.0E-7) return
@@ -362,6 +381,7 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
 
     /** A piston push by a moving piston going [direction]: limited to 0.51 per axis per game tick, ending early when nothing is left (physics/movement 111, sound/step-fall 3). */
     fun pistonMove(movement: Vec3d, direction: Directions? = null) {
+        if (entity.noPhysics) return pistonStep(direction, movement)
         if (movement.x.toRawBits() == 0L && movement.y.toRawBits() == 0L && movement.z.toRawBits() == 0L) return
         if (movement.length2() <= 1.0E-7) return pistonStep(direction, movement)
         val age = entity.session.world.time.age
@@ -373,7 +393,7 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
         val requested = if (axis == 0) movement.x else if (axis == 1) movement.y else movement.z
         val left = (pistonMoved[axis] + requested).coerceIn(-PISTON_LIMIT, PISTON_LIMIT) - pistonMoved[axis]
         pistonMoved[axis] += left
-        if (abs(left) <= PISTON_EPSILON) return
+        if (abs(left) <= PISTON_EPSILON) return pushEffects(position)
         pistonStep(direction, Vec3d(if (axis == 0) left else 0.0, if (axis == 1) left else 0.0, if (axis == 2) left else 0.0))
     }
 
@@ -405,7 +425,14 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
         return acos(dot) < MINOR_ANGLE
     }
 
-    private fun moveDeferred(requested: Vec3d, collision: Vec3d) {
+    /** Block restitution of a pushed entity without a bounciness. */
+    private fun pushedRestitution(state: BlockState?, landing: Boolean, before: Double): Double {
+        if (this is LivingEntityPhysics<*>) return getRestitution(state, landing, before)
+        if (!landing || state == null || -before <= getGravity(before) || state.isIn(entity.session.tags, SUPPRESSES_BOUNCE)) return 0.0
+        return (state.block.base.bounce * PUSH_RESTITUTION).toDouble()
+    }
+
+    private fun moveDeferred(requested: Vec3d, collision: Vec3d, pushed: Boolean) {
         val collidedX = abs(requested.x - collision.x) >= COLLISION_EPSILON
         val collidedZ = abs(requested.z - collision.z) >= COLLISION_EPSILON
         horizontalCollision = collidedX || collidedZ
@@ -414,15 +441,16 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
         minorHorizontalCollision = horizontalCollision && isMinorCollision(collision)
         updateSupportingBlock(onGround, collision)
 
-        if (horizontalCollision) {
+        val responds = !pushed || entity.isSimulated
+        if (horizontalCollision && responds) {
             val restitution = getHorizontalRestitution()
             if (collidedX) velocity.x = if (restitution == 0.0) 0.0 else -velocity.x * restitution
             if (collidedZ) velocity.z = if (restitution == 0.0) 0.0 else -velocity.z * restitution
         }
-        if (verticalCollision) {
+        if (verticalCollision && responds) {
             val before = velocity.y
             val state = getOnState(FALL_OFFSET)
-            val restitution = getRestitution(state, requested.y < 0.0, before)
+            val restitution = if (pushed) pushedRestitution(state, requested.y < 0.0, before) else getRestitution(state, requested.y < 0.0, before)
             velocity.y = if (restitution == 0.0 || before == 0.0) 0.0 else {
                 val progress = collision.y / before
                 val drag = 1.0 + progress * (getVerticalDrag() - 1.0)
@@ -431,14 +459,27 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
             if (velocity.y != 0.0 && requested.y < 0.0 && state?.block?.identifier == SHELF_MUSHROOM) entity.session.world.soundSeeds.nextLong()
         }
         stepped(collision)
-        applyVelocityMultiplier()
+        applyVelocityMultiplier(if (pushed) pushedSpeedFactor() else getVelocityMultiplier())
         afterMove(requested, collision)
     }
 
     open fun getGravity(vertical: Double) = 0.0
     open fun getVerticalDrag() = 1.0
 
+    /** Inside effects of a push that started at [start]; no fluid update runs. */
+    private fun pushEffects(start: Vec3d) {
+        moveEndEffects()
+        applyPushedInsideBlocks(start)
+    }
+
     open fun move(movement: Vec3d = this.velocity.unsafe, pushed: Boolean = false) {
+        if (pushed && entity.noPhysics) {
+            val start = position
+            forceTeleport(start + movement)
+            entity.interpolator?.predict(position - start)
+            if (entity is ShulkerBullet) applyPushedInsideBlocks(start)
+            return
+        }
         val adjusted = MVec3d(movement)
 
         applyMovementMultiplier(adjusted, pushed)
@@ -457,15 +498,15 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
             if (deferInsideBlocks && !pushed) moves += start to position
         }
         if (entity is LocalPlayerEntity && entity.attachment.vehicle == null) walkDistance += collisionMovement.xz.length().toFloat() * 0.6f
-        if (deferInsideBlocks) {
-            moveDeferred(adjusted.unsafe, collisionMovement.unsafe)
-            if (pushed) applyPushedInsideBlocks(start)
+        if (deferInsideBlocks || pushed) {
+            moveDeferred(adjusted.unsafe, collisionMovement.unsafe, pushed)
+            if (pushed) pushEffects(start)
             return
         }
 
         val vertical = updateCollision(adjusted.unsafe, collisionMovement.unsafe)
 
-        if (if (pushed) pushPass else selfMovePass) {
+        if (selfMovePass) {
             landed(vertical, step = false)
             moveEndEffects()
             applyPushedInsideBlocks(start)
@@ -477,10 +518,7 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
         applyVelocityMultiplier()
     }
 
-    /** Whether a piston push of this entity runs the movement-aware inside-block pass with its own fall update. */
-    protected open val pushPass: Boolean get() = false
-
-    /** Whether every self move of this entity runs that pass, before the caller's drag. */
+    /** Whether every self move of this entity runs the movement-aware inside-block pass with its own fall update, before the caller's drag. */
     protected open val selfMovePass: Boolean get() = false
 
     /** Block effects of a move that runs the inside-block pass, before that pass. */
@@ -517,8 +555,7 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
         }
     }
 
-    private fun applyVelocityMultiplier() {
-        val multiplier = getVelocityMultiplier()
+    private fun applyVelocityMultiplier(multiplier: Float = getVelocityMultiplier()) {
         if (multiplier == 1.0f) return
 
         this.velocity.x *= multiplier
@@ -527,6 +564,7 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
 
     open fun slowMovement(state: BlockState, multiplier: Vec3d) {
         fallDistance = 0.0f
+        if (entity is WitherBoss || entity is Spider && state.block is CobwebBlock || entity is Frostbite && state.block is PowderSnowBlock) return
         this.movementMultiplier = multiplier
     }
 
@@ -569,12 +607,14 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
         const val FRICTION_OFFSET = 0.500001f
         const val SUPPORT_OFFSET = 1.0E-5f
         const val FALL_OFFSET = 0.2f
+        internal val SUPPRESSES_BOUNCE = minecraft("suppresses_bounce")
         private val WALLS = minecraft("walls")
         private val FENCE_GATES = minecraft("fence_gates")
         private val SHELF_MUSHROOM = minecraft("shelf_mushroom")
         private const val COLLISION_EPSILON = 1.0E-5f.toDouble()
         private const val MINOR_EPSILON = 1.0E-5f.toDouble()
         private const val MINOR_ANGLE = 0.13962634f.toDouble()
+        private const val PUSH_RESTITUTION = 0.8f
         private const val PISTON_LIMIT = 0.51
         private const val PISTON_EPSILON = 1.0E-5f.toDouble()
     }

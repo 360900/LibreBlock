@@ -54,7 +54,7 @@ class PlayerInventory(
     private var direct = false
 
     init {
-        result(0, 154, 28, holderless = true).owner = SlotOwner.CraftResult
+        result(0, 154, 28, holderless = true) { useGrid(1, 4) }.owner = SlotOwner.CraftResult
         for (index in 0 until 4) own(1 + index, 98 + (index % 2) * 18, 18 + (index / 2) * 18, SlotSection.INPUT).owner = SlotOwner.CraftGrid
         for ((index, armor) in ARMOR.withIndex()) add(EquipmentSlot(this, items, ARMOR_OFFSET + index, 8, 8 + index * 18, armor, "container/slot/${ARMOR_ICONS[index]}")).narrationName = "narration.slot.name.$armor"
         playerBlock(8, 84)

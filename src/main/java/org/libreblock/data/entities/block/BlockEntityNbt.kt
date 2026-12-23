@@ -18,8 +18,13 @@ import de.bixilon.kutil.json.JsonUtil.toJsonObject
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.NbtComponents
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.util.KUtil.toResourceLocation
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 import org.libreblock.util.nbt.tag.NBTUtil.listCast
 import kotlin.math.floor
 
@@ -86,6 +91,14 @@ object BlockEntityNbt {
     fun JsonObject.list(key: String): List<Any?>? = this[key]?.listCast<Any?>()
 
     fun JsonObject.intArray(key: String): IntArray? = (this[key] as? IntArray)?.copyOf()
+
+    /** The text of a field, null when it is absent or does not decode. */
+    fun text(session: PlaySession, value: Any?): ChatComponent? = try {
+        value?.let { NbtComponents.of(it, session.languageView, session.registries) }
+    } catch (error: Exception) {
+        Log.log(LogMessageType.OTHER, LogLevels.WARN) { "Can not read block entity text: $error" }
+        null
+    }
 
     fun JsonObject.stringList(key: String): List<String>? = this[key]?.listCast<Any?>()?.mapNotNull { it as? String }
 

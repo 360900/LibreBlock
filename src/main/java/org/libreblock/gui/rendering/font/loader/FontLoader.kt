@@ -138,7 +138,7 @@ object FontLoader {
 
     private class Failed : Exception(null, null, false, false)
 
-    /** Builds every font and selects the glyphs of [options] once, so a broken glyph of an active, unshadowed provider rejects its font and its references */
+    /** Builds every font and selects the glyphs of [options] once; a glyph that fails to load fails the whole load */
     fun resolveFonts(definitions: Map<ResourceLocation, List<Entry>>, latch: AbstractLatch?, options: Set<FontOptions>, missing: CodePointRenderer, build: (Entry) -> FontType): Map<ResourceLocation, Font> {
         val built: MutableMap<Entry, Result<FontType>> = IdentityHashMap()
         val worker = UnconditionalWorker { Log.log(LogMessageType.ASSETS, LogLevels.WARN) { it } }
@@ -166,13 +166,12 @@ object FontLoader {
                         listOf(FontProvider(built[entry]!!.getOrElse { Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not load a provider of font $id: $it" }; throw Failed() }, entry.filter))
                     }
                 }
-                val selection = try {
-                    Font.select(providers, options) { _, _, error -> throw error }
+                try {
+                    Font.load(providers)
+                    Font(providers, missing, options, Font.select(providers, options))
                 } catch (error: Exception) {
-                    Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not load font $id: $error" }
-                    throw Failed()
+                    throw IllegalStateException("Can not load a glyph of font $id", error)
                 }
-                Font(providers, missing, options, selection)
             } catch (_: Failed) {
                 null
             }

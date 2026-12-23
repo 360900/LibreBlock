@@ -32,13 +32,14 @@ class RemotePlayerEntity(
     additional: PlayerAdditional,
 ) : PlayerEntity(session, entityType, data, position, rotation, additional) {
     init {
-        // Remote players have no physics.
+        // Until the first tick.
         noPhysics = true
     }
 
     private var velocityTarget = Vec3d.EMPTY
 
     override fun preTick() {
+        noPhysics = isSpectator
         tickCloak()
         super.preTick()
     }

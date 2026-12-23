@@ -41,6 +41,12 @@ class ServerData(
     /** The online and maximum player count of the last status answer, when it gave one (ui/narration 41). */
     @Volatile var playerCount: Pair<Int, Int>? = null
 
+    /** The last pinging sprite drawn. */
+    @Volatile var pingSprite = FIRST_PING
+
+    /** An answer of the old ping protocol keeps [pingSprite] and its tooltip until the rows are rebuilt. */
+    @Volatile var iconPending = false
+
     val isLan get() = kind == Kinds.LAN
     val isRealm get() = kind == Kinds.REALM
 
@@ -76,6 +82,8 @@ class ServerData(
         motd = ChatComponent.EMPTY
         status = ChatComponent.EMPTY
         players = emptyList()
+        pingSprite = FIRST_PING
+        iconPending = false
     }
 
     enum class Kinds { OTHER, LAN, REALM }
@@ -99,6 +107,7 @@ class ServerData(
 
     companion object {
         const val PROTOCOL = 778
+        const val FIRST_PING = "server_list/ping_1"
         const val CODE_OF_CONDUCT = "acceptedCodeOfConduct"
         const val SIGN_CHAT = "libreblockSignChat"
 

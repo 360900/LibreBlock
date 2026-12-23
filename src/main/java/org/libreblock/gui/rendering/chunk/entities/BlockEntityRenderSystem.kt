@@ -30,6 +30,7 @@ import org.libreblock.gui.rendering.chunk.entities.shader.SignTextShader
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.entities.feature.block.MovingBlockShader
 import org.libreblock.gui.rendering.entities.feature.item.ItemShader
+import org.libreblock.gui.rendering.models.item.ItemStackDrawer
 import org.libreblock.gui.rendering.models.block.state.render.BlockRender
 import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.shader.generic.LineShader
@@ -107,7 +108,7 @@ class BlockEntityRenderSystem private constructor(val context: RenderContext) {
         block.use()
         block.cutout = BlockEntityRenderLogic.pistonCutout(model)
         block.matrix = matrix
-        mesh.draw()
+        ItemStackDrawer.drawMesh(mesh, context, matrix)
     }
 
     private fun unload() {

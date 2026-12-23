@@ -14,8 +14,7 @@
 package org.libreblock.physics
 
 import de.bixilon.kmath.vec.vec3.d.MVec3d
-import kotlin.math.abs
-import kotlin.math.floor
+import org.libreblock.util.math.SineTable
 
 object VanillaMath {
     const val DEGREES_TO_RADIANS = 0.017453292f
@@ -23,14 +22,10 @@ object VanillaMath {
     const val TWO_PI = (Math.PI * 2.0).toFloat()
     const val QUARTER_PI = (Math.PI / 4.0).toFloat()
     const val EIGHTH_PI = (Math.PI / 8.0).toFloat()
-    private const val SCALE = 10430.378350470453
-    private val SIN = FloatArray(65536) { kotlin.math.sin(it / SCALE).toFloat() }
 
-    private fun index(value: Double) = (floor(value).toLong() and 0xFFFF).toInt()
+    fun sin(radians: Float): Float = SineTable.sin(radians.toDouble())
 
-    fun sin(radians: Float): Float = if (radians >= 0.0f) SIN[index(radians * SCALE + 0.5)] else -SIN[index(-radians * SCALE + 0.5)]
-
-    fun cos(radians: Float): Float = SIN[index(abs(radians) * SCALE + 16384 + 0.5)]
+    fun cos(radians: Float): Float = SineTable.cos(radians.toDouble())
 
     val Float.yawRad: Float get() = this * DEGREES_TO_RADIANS
 

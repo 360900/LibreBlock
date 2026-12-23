@@ -23,6 +23,7 @@ import org.libreblock.data.builtin.CorePackTable
 import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.config.profile.profiles.rendering.RenderingProfile
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.block.BlockEntityRenderGate
@@ -50,6 +51,7 @@ import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.entities.feature.block.BlockFeature
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
+import org.libreblock.gui.rendering.entities.feature.block.MovingBlockFeature
 import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
 import org.libreblock.gui.rendering.models.block.element.FaceVertexData
 import org.libreblock.gui.rendering.models.block.state.baked.BakedFace
@@ -222,8 +224,8 @@ class BlockEntityModelVectorTest {
     }
 
     fun `only moving blocks bake the face shade`() {
-        val renderer = EntityRendererTestUtil.create().create(FallingBlockEntity)
-        renderer.renderer.context.apply { this::tints.forceSet(TintManager(this)) }
+        val renderer = EntityRendererTestUtil.create(createSession(1, light = true)).create(FallingBlockEntity)
+        val context = renderer.renderer.context.apply { this::tints.forceSet(TintManager(this)); profile = RenderingProfile() }
         val faces = Array(Directions.SIZE) {
             val direction = Directions[it]
             arrayOf(BakedFace(CuboidUtil.positions(direction, Vec3f.EMPTY, Vec3f(1.0f)), UnpackedUVArray(FloatArray(8)), direction.shade, -1, null, DummyTexture(), direction = direction))
@@ -232,14 +234,21 @@ class BlockEntityModelVectorTest {
         val previous = state.block.model
         state.block.model = BakedModel(faces, arrayOfNulls(Directions.SIZE), null, null)
         try {
-            for (moving in listOf(false, true)) {
-                val feature = BlockFeature(renderer, state).apply { this.moving = moving }
+            fun buffer(feature: BlockFeature): DummyVertexBuffer {
                 feature.update(Duration.ZERO)
-                val mesh = MeshedFeature::class.java.getDeclaredField("mesh").apply { isAccessible = true }.get(feature) as Mesh
-                val data = (mesh.buffer as DummyVertexBuffer).data
-                val stride = BlockMeshBuilder.BlockMeshStruct.floats
-                val tints = List(Directions.SIZE) { data[it * 4 * stride + 5].toRawBits() }
-                assertEquals(tints, List(Directions.SIZE) { if (moving) Directions[it].shade.color.rgb and 0xFFFFFF else BlockMeshBuilder.DIFFUSE or 0xFFFFFF })
+                return (MeshedFeature::class.java.getDeclaredField("mesh").apply { isAccessible = true }.get(feature) as Mesh).buffer as DummyVertexBuffer
+            }
+            val standalone = buffer(BlockFeature(renderer, state))
+            assertEquals(List(Directions.SIZE) { standalone.data[it * 4 * standalone.struct.floats + 5].toRawBits() }, List(Directions.SIZE) { BlockMeshBuilder.DIFFUSE or 0xFFFFFF })
+
+            val session = renderer.renderer.session
+            val lookup = BlockPosition(3, 5, 3)
+            for (direction in Directions.VALUES) session.world[lookup + direction] = state
+            for (smooth in listOf(false, true)) {
+                context.profile.light.ambientOcclusion = smooth
+                val moving = buffer(MovingBlockFeature(renderer).apply { this.state = state; this.lookup = lookup; seedPosition = BlockPosition(3, 9, 3) })
+                val brightness = moving.data.toList().chunked(moving.struct.floats).chunked(4).map { quad -> quad.map { (it[8] * 255.0f).toInt() }.toSet() }
+                assertEquals(brightness, listOf(127, 255, 204, 204, 153, 153).map { setOf(it) })
             }
         } finally {
             state.block.model = previous

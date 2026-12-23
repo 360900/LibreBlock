@@ -25,7 +25,6 @@ import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
-import org.libreblock.util.math.SineTable
 
 class PositionRotationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val teleportId = buffer.readVarInt()
@@ -76,9 +75,9 @@ class PositionRotationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         }
 
         /** Teleport relative resolution (entity/interpolation-tracking, Constants and formulas): position, velocity and rotation. */
-        fun resolve(position: Vec3d, velocity: Vec3d, rotation: EntityRotation, change: Vec3d, changeVelocity: Vec3d, changeRotation: EntityRotation, flags: Int, exact: Boolean = false): Triple<Vec3d, Vec3d, EntityRotation> {
+        fun resolve(position: Vec3d, velocity: Vec3d, rotation: EntityRotation, change: Vec3d, changeVelocity: Vec3d, changeRotation: EntityRotation, flags: Int): Triple<Vec3d, Vec3d, EntityRotation> {
             val next = relativeRotation(rotation, changeRotation.yaw, flags.isBitMask(RELATIVE_YAW), changeRotation.pitch, flags.isBitMask(RELATIVE_PITCH))
-            val base = if (flags.isBitMask(ROTATE_VELOCITY)) rotate(velocity, rotation, next, exact) else velocity
+            val base = if (flags.isBitMask(ROTATE_VELOCITY)) rotate(velocity, rotation, next) else velocity
             val resolved = Vec3d(
                 if (flags.isBitMask(RELATIVE_VELOCITY_X)) base.x + changeVelocity.x else changeVelocity.x,
                 if (flags.isBitMask(RELATIVE_VELOCITY_Y)) base.y + changeVelocity.y else changeVelocity.y,
@@ -88,9 +87,9 @@ class PositionRotationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         }
 
         /** Snaps [entity] to the change; the old position and rotation move by the same arithmetic (entity/interpolation-tracking 14c). */
-        fun teleport(entity: Entity, change: Vec3d, changeVelocity: Vec3d, changeRotation: EntityRotation, flags: Int, source: Triple<Vec3d, Vec3d, EntityRotation> = Triple(entity.physics.position, entity.physics.velocity.unsafe, entity.physics.rotation), exact: Boolean = false) {
+        fun teleport(entity: Entity, change: Vec3d, changeVelocity: Vec3d, changeRotation: EntityRotation, flags: Int, source: Triple<Vec3d, Vec3d, EntityRotation> = Triple(entity.physics.position, entity.physics.velocity.unsafe, entity.physics.rotation)) {
             val physics = entity.physics
-            val (position, velocity, rotation) = resolve(source.first, source.second, source.third, change, changeVelocity, changeRotation, flags, exact)
+            val (position, velocity, rotation) = resolve(source.first, source.second, source.third, change, changeVelocity, changeRotation, flags)
             val (oldPosition, _, oldRotation) = resolve(physics.oldPosition, Vec3d.EMPTY, physics.oldRotation, change, changeVelocity, changeRotation, flags)
             entity.forceTeleport(position)
             entity.setVelocity(velocity)
@@ -100,22 +99,18 @@ class PositionRotationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             if (entity.renderInfo != null) entity.renderInfo.sync()
         }
 
-        /** [exact] takes the table with exact quarter turns of entity/interpolation-tracking 36, else the one of physics/movement 17a. */
-        fun rotate(velocity: Vec3d, from: EntityRotation, to: EntityRotation, exact: Boolean = false): Vec3d {
+        fun rotate(velocity: Vec3d, from: EntityRotation, to: EntityRotation): Vec3d {
             val pitch = ((from.pitch - to.pitch).toDouble() * (Math.PI / 180.0)).toFloat()
             val yaw = ((from.yaw - to.yaw).toDouble() * (Math.PI / 180.0)).toFloat()
-            var sin = sin(pitch, exact)
-            var cos = cos(pitch, exact)
+            var sin = VanillaMath.sin(pitch).toDouble()
+            var cos = VanillaMath.cos(pitch).toDouble()
             val y = velocity.y * cos + velocity.z * sin
             var z = velocity.z * cos - velocity.y * sin
-            sin = sin(yaw, exact)
-            cos = cos(yaw, exact)
+            sin = VanillaMath.sin(yaw).toDouble()
+            cos = VanillaMath.cos(yaw).toDouble()
             val x = velocity.x * cos + z * sin
             z = z * cos - velocity.x * sin
             return Vec3d(x, y, z)
         }
-
-        private fun sin(radians: Float, exact: Boolean) = (if (exact) SineTable.sin(radians.toDouble()) else VanillaMath.sin(radians)).toDouble()
-        private fun cos(radians: Float, exact: Boolean) = (if (exact) SineTable.cos(radians.toDouble()) else VanillaMath.cos(radians)).toDouble()
     }
 }

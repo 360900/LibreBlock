@@ -13,21 +13,12 @@
 
 package org.libreblock.gui.rendering.particle
 
-import kotlin.math.floor
+import org.libreblock.util.math.SineTable
 
 /** The game table sine of spec `rendering/particles`, Data and identifiers, Trigonometry. */
 object ParticleMath {
-    private const val SCALE = 10430.378350470453
-    private val TABLE = FloatArray(65536) { kotlin.math.sin(it / SCALE).toFloat() }.apply {
-        this[0] = 0.0f
-        this[16384] = 1.0f
-        this[32768] = 0.0f
-        this[49152] = -1.0f
-    }
 
-    private fun lookup(x: Double, offset: Int): Float = TABLE[((floor(x * SCALE + 0.5).toLong() + offset) and 0xFFFF).toInt()]
+    fun sin(x: Float): Float = SineTable.sin(x.toDouble())
 
-    fun sin(x: Float): Float = if (x < 0.0f) -lookup(-x.toDouble(), 0) else lookup(x.toDouble(), 0)
-
-    fun cos(x: Float): Float = lookup(kotlin.math.abs(x.toDouble()), 16384)
+    fun cos(x: Float): Float = SineTable.cos(x.toDouble())
 }

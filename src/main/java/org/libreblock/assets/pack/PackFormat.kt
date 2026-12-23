@@ -51,11 +51,11 @@ data class PackFormat(val major: Int, val minor: Int) : Comparable<PackFormat> {
     }
 }
 
-/** The game's format version and last format without minor versions (L) of a pack type (data/resource-packs 13 and 14; spec ui/world-create statement 57 for data packs). */
-data class PackType(val game: PackFormat, val last: Int) {
+/** The game's format version, last format without minor versions (L) and [folder] of the namespaces of a pack type. */
+data class PackType(val game: PackFormat, val last: Int, val folder: String) {
     companion object {
-        val RESOURCES = PackType(PackFormat.GAME, PackFormat.LAST_WITHOUT_MINORS)
-        val DATA = PackType(PackFormat(129, 0), 81)
+        val RESOURCES = PackType(PackFormat.GAME, PackFormat.LAST_WITHOUT_MINORS, "assets")
+        val DATA = PackType(PackFormat(129, 0), 81, "data")
     }
 }
 

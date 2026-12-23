@@ -19,12 +19,14 @@ import it.unimi.dsi.fastutil.ints.IntSet
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertSame
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
 import org.libreblock.gui.rendering.font.renderer.code.GlyphRenderer.Companion.isSuspicious
 import org.libreblock.gui.rendering.font.types.FontType
 import org.libreblock.gui.rendering.font.types.empty.EmptyCodeRenderer
+import java.io.IOException
 
 class FontSelectionTest {
     private val missing = EmptyCodeRenderer(6.0f)
@@ -74,6 +76,28 @@ class FontSelectionTest {
         assertSame(missing, japanese['a'.code])
         japanese.update(setOf(FontOptions.JAPANESE_VARIANTS))
         assertSame(normal, japanese['a'.code])
+    }
+
+    @Test
+    fun `a glyph failing to load makes the font missing until it is hidden again`() {
+        val bitmap = EmptyCodeRenderer(5.0f)
+        val failing = object : FontType {
+            override val codePoints: IntSet = IntOpenHashSet(intArrayOf('a'.code, 'b'.code))
+            override fun get(codePoint: Int) = if (codePoint == 'a'.code) throw IOException("Broken glyph") else EmptyCodeRenderer(7.0f)
+        }
+        val font = Font(listOf(FontProvider(provider(' ' to EmptyCodeRenderer(4.0f))), FontProvider(provider('a' to bitmap), mapOf(FontOptions.UNIFORM to false)), FontProvider(failing)), missing)
+        assertSame(bitmap, font['a'.code])
+        assertEquals(7.0f, font['b'.code].advance)
+        assertThrows(IOException::class.java) { font.update(setOf(FontOptions.UNIFORM)) }
+        for (char in "ab ") {
+            assertSame(missing, font[char.code])
+            assertSame(missing, font.getFiltered(char.code))
+        }
+        assertTrue(font.active.isEmpty())
+        assertTrue(font.widths.isEmpty())
+        font.update(emptySet())
+        assertSame(bitmap, font['a'.code])
+        assertEquals(4.0f, font[' '.code].advance)
     }
 
     @Test

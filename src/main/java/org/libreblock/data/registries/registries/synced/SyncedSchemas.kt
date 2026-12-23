@@ -34,6 +34,9 @@ import org.libreblock.data.world.environment.Easings
 import org.libreblock.data.world.environment.Timelines
 import org.libreblock.data.world.gamerule.GameRules
 import org.libreblock.tags.TagManager
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 
 /** Network schema validation and decoding of synchronized registry entries (data/synced-registries, section 5). */
 object SyncedSchemas {
@@ -687,71 +690,45 @@ object SyncedSchemas {
         return linkedMapOf("base_amplitude" to baseAmplitude, "base_octave" to baseOctave, "octave_count" to octaves, "normalize" to normalize, "amplitude_modifiers" to modifiers)
     }
 
-    private fun intProvider(value: Any?): Any {
-        if (value is Number) return value
-        val map = value as? Map<*, *> ?: throw IllegalArgumentException("Invalid int provider $value")
-        val type = identifier(map["type"], "int provider type").removePrefix("minecraft:")
-        fun int(key: String) = map.int(key)
-        when (type) {
-            "constant" -> int("value")
-            "uniform" -> {
-                val min = int("min_inclusive")
-                val max = int("max_inclusive")
-                require(min <= max) { "Uniform minimum exceeds maximum" }
-            }
-
-            "clamped" -> {
-                val min = int("min_inclusive")
-                val max = int("max_inclusive")
-                require(min <= max) { "Clamped minimum exceeds maximum" }
-                intProvider(map["source"] ?: throw IllegalArgumentException("Missing source"))
-            }
-
-            "biased_to_bottom", "biased_to_top" -> {
-                val min = int("min_inclusive")
-                val max = int("max_inclusive")
-                require(min <= max) { "Biased minimum exceeds maximum" }
-                map["inner"]?.let { require((it as? Number)?.toInt()?.let { inner -> inner in 1..(max - min + 1) } == true) { "Invalid inner $it" } }
-            }
-
-            "weighted_list" -> {
-                val entries = map["distribution"] as? List<*> ?: (map["entries"] as? List<*>) ?: throw IllegalArgumentException("Missing distribution")
-                require(entries.isNotEmpty()) { "Empty int distribution" }
-                for (entry in entries) {
-                    val record = entry.compound()
-                    intProvider(record["data"] ?: throw IllegalArgumentException("Missing data"))
-                    require(record.int("weight") >= 1) { "Invalid weight" }
-                }
-            }
+    /** Checks a plain int provider and returns its smallest and largest value, null when they are not known. */
+    private fun intProviderBounds(value: Any?): IntRange? {
+        if (value is Number) return value.toInt()..value.toInt()
+        val map = value.compound()
+        fun bounds(min: String, max: String): IntRange {
+            require(map.int(min) <= map.int(max)) { "Int provider minimum exceeds maximum" }
+            return map.int(min)..map.int(max)
         }
-        // Unrecognized providers are kept as-is; only known types have client-side bounds.
-        return map
+        return when (identifier(map["type"], "int provider type").removePrefix("minecraft:")) {
+            "constant" -> map.int("value").let { it..it }
+            "uniform", "biased_to_bottom" -> bounds("min_inclusive", "max_inclusive")
+            "clamped" -> bounds("min_inclusive", "max_inclusive").let {
+                val source = intProviderBounds(map["source"]) ?: return it
+                source.first.coerceIn(it)..source.last.coerceIn(it)
+            }
+
+            "very_biased_to_bottom", "clamped_normal", "trapezoid" -> null
+            "weighted_list" -> {
+                val entries = (map["distribution"] ?: map["entries"]) as? List<*> ?: throw IllegalArgumentException("Missing distribution")
+                val weights = entries.map { it.compound().int("weight") }
+                require(weights.all { it >= 0 } && weights.any { it > 0 }) { "Invalid weights" }
+                val values = entries.mapNotNull { intProviderBounds(it.compound()["data"]) }
+                if (values.isEmpty()) null else values.minOf { it.first }..values.maxOf { it.last }
+            }
+
+            else -> null.also { keep("int provider", map) }
+        }
     }
 
-    private fun intProviderRange(value: Any, min: Int, max: Int) {
-        fun check(minValue: Int, maxValue: Int) {
-            require(minValue in min..max && maxValue in min..max) { "Int provider out of range" }
-        }
-        if (value is Number) {
-            check(value.toInt(), value.toInt())
-            return
-        }
-        val map = value as? Map<*, *> ?: throw IllegalArgumentException("Invalid int provider $value")
-        intProvider(value)
-        val type = identifier(map["type"], "int provider type").removePrefix("minecraft:")
-        when (type) {
-            "constant" -> check(map.int("value"), map.int("value"))
-            "uniform", "biased_to_bottom", "biased_to_top" -> check(map.int("min_inclusive"), map.int("max_inclusive"))
-            "clamped" -> {
-                check(map.int("min_inclusive"), map.int("max_inclusive"))
-                intProviderRange(map["source"] ?: throw IllegalArgumentException("Missing source"), min, max)
-            }
+    private fun intProvider(value: Any?): Any = value!!.also { intProviderBounds(it) }
 
-            "weighted_list" -> {
-                val entries = map["distribution"] as? List<*> ?: (map["entries"] as? List<*>) ?: throw IllegalArgumentException("Missing distribution")
-                for (entry in entries) intProviderRange(entry.compound()["data"] ?: throw IllegalArgumentException("Missing data"), min, max)
-            }
-        }
+    private fun intProviderRange(value: Any, min: Int, max: Int) {
+        val bounds = intProviderBounds(value) ?: return
+        require(bounds.first >= min && bounds.last <= max) { "Int provider out of range" }
+    }
+
+    /** What the client does not know is kept as the server sent it: it never ends the connection. */
+    private fun keep(kind: String, value: Map<*, *>) {
+        Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Unknown $kind type ${value["type"]} in a synchronized registry" }
     }
 
     private fun attribute(record: Map<*, *>, references: SyncedReferences, amount: (Any?) -> Unit) {
@@ -768,11 +745,15 @@ object SyncedSchemas {
             when (key) {
                 "attributes" -> for (record in value as? List<*> ?: throw IllegalArgumentException("Expected a list of attributes")) attribute(record.compound(), references, ::levelBased)
                 "crossbow_charge_time", "trident_spin_attack_strength" -> valueEffect(value)
-                "mob_experience" -> valueEffect(value)
+                "mob_experience" -> if (value is List<*>) value.forEach { conditional(it, references, ::valueEffect) } else valueEffect(value)
                 "crossbow_charging_sounds" -> for (record in value as? List<*> ?: throw IllegalArgumentException("Expected charging sounds")) {
-                    val map = record.compound()
-                    soundHolder(map["start"] ?: throw IllegalArgumentException("Missing start sound"), references)
-                    soundHolder(map["end"] ?: throw IllegalArgumentException("Missing end sound"), references)
+                    val sounds = record.compound()
+                    for (name in arrayOf("start", "end")) sounds[name]?.let { soundHolder(it, references) }
+                    try {
+                        sounds["mid"]?.let { soundHolder(it, references) }
+                    } catch (error: IllegalArgumentException) {
+                        Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Unreadable crossbow mid sound in a synchronized registry: ${error.message}" }
+                    }
                 }
 
                 "trident_sound" -> for (sound in value as? List<*> ?: throw IllegalArgumentException("Expected trident sounds")) soundHolder(sound, references)
@@ -793,7 +774,6 @@ object SyncedSchemas {
         map["requirements"]?.let { lootCondition(it, references) }
     }
 
-    /** The list of entity effect types is not specified: an unknown one is kept as it is, without validation. */
     private fun entityEffect(effect: Map<*, *>, references: SyncedReferences) {
         when (effect.string("type").removePrefix("minecraft:")) {
             "all_of" -> for (child in effect["effects"] as? List<*> ?: throw IllegalArgumentException("Missing effects")) entityEffect(child.compound(), references)
@@ -837,11 +817,9 @@ object SyncedSchemas {
             "spawn_particles" -> {
                 val particle = effect["particle"].compound()
                 references.element(PARTICLE, identifier(particle["type"] ?: throw IllegalArgumentException("Missing particle type"), "particle"))
-                for (key in arrayOf("horizontal_position", "vertical_position", "horizontal_velocity", "vertical_velocity")) {
-                    val provider = effect[key]?.compound() ?: throw IllegalArgumentException("Missing $key")
-                    require(provider.isNotEmpty()) { "Empty $key" }
-                }
-                floatProviderBounds(effect["speed"] ?: throw IllegalArgumentException("Missing speed"))
+                for (key in arrayOf("horizontal_position", "vertical_position")) require(effect[key].compound().isNotEmpty()) { "Empty $key" }
+                for (key in arrayOf("horizontal_velocity", "vertical_velocity")) effect[key].compound()
+                effect["speed"]?.let(::floatProviderBounds)
             }
 
             "explode" -> {
@@ -857,20 +835,26 @@ object SyncedSchemas {
             }
 
             "replace_disk" -> {
-                blockState(effect["block_state"] ?: throw IllegalArgumentException("Missing block_state"), references, compact = false)
+                provider(effect["block_state"] ?: throw IllegalArgumentException("Missing block_state"), references)
                 levelBased(effect["radius"] ?: throw IllegalArgumentException("Missing radius"))
                 levelBased(effect["height"] ?: throw IllegalArgumentException("Missing height"))
-                val offset = effect["offset"] as? List<*> ?: throw IllegalArgumentException("Missing offset")
-                require(offset.size == 3 && offset.all { it is Number }) { "Invalid offset $offset" }
-                BlockPredicates.validate(effect["predicate"], { references.element(BLOCK, it) }, { references.element(FLUID, it) }, { references.holderSet(BIOME, it) }, { references.tag(BLOCK, it) }, { references.tag(FLUID, it) })
+                effect["offset"]?.let { vector3(it, "offset") }
+                effect["predicate"]?.let { predicate -> BlockPredicates.validate(predicate, { references.element(BLOCK, it) }, { references.element(FLUID, it) }, { references.holderSet(BIOME, it) }, { references.tag(BLOCK, it) }, { references.tag(FLUID, it) }) }
                 effect["trigger_game_event"]?.let { event -> references.element(GAME_EVENT, identifier(event, "trigger_game_event")) }
             }
+
+            "replace_block", "run_function", "set_block_properties" -> Unit
+            else -> keep("entity effect", effect)
         }
     }
 
     private fun vector3(value: Any?, field: String) {
-        val list = value as? List<*> ?: throw IllegalArgumentException("Invalid $field")
-        require(list.size == 3 && list.all { it is Number }) { "Invalid $field" }
+        val list = when (value) {
+            is IntArray -> value.asList()
+            is DoubleArray -> value.asList()
+            else -> value as? List<*>
+        }
+        require(list != null && list.size == 3 && list.all { it is Number }) { "Invalid $field" }
     }
 
     /** An id, a tag, a list or one bare inline element; the client has none of the registries the ids name. */
@@ -880,7 +864,6 @@ object SyncedSchemas {
         else -> inline(value)
     }
 
-    /** The list of types is not known to be complete: an unknown one is kept as it is, without validation. */
     private fun lootCondition(value: Any?, references: SyncedReferences) {
         if (value is String) return requireIdentifier(value)
         val map = value.compound()
@@ -936,7 +919,10 @@ object SyncedSchemas {
 
             "enchantment_active_check" -> map.bool("active")
             "killed_by_player", "survives_explosion" -> Unit
-            else -> requireIdentifier(map.string("type"))
+            else -> {
+                requireIdentifier(map.string("type"))
+                keep("loot condition", map)
+            }
         }
     }
 
@@ -951,7 +937,10 @@ object SyncedSchemas {
         if (value is String) return requireIdentifier(value)
         val map = value.compound()
         val type = map.string("type").removePrefix("minecraft:")
-        if (type !in FLOAT_PROVIDERS && type !in INT_PROVIDERS) return requireIdentifier(map.string("type")) // kept as it is, like unknown loot conditions
+        if (type !in FLOAT_PROVIDERS && type !in INT_PROVIDERS) {
+            requireIdentifier(map.string("type"))
+            return keep("number provider", map)
+        }
         require(type in if (float) FLOAT_PROVIDERS else INT_PROVIDERS) { "Number provider type ${map["type"]} has the wrong number kind" }
         fun provider(value: Any?) = numberProvider(value, float, references)
         when (type) {

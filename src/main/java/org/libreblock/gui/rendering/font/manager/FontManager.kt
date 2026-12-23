@@ -95,9 +95,20 @@ class FontManager(default: FontType? = null) : ObserverOwner {
     var options: Set<FontOptions> = emptySet()
         set(value) {
             field = value
-            for (font in fonts.values) (font as? Font)?.update(value)
+            interrupted = false
+            try {
+                for (font in fonts.values) (font as? Font)?.update(value)
+            } catch (error: Exception) {
+                interrupted = true
+                Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not update the fonts to $value: $error" }
+            }
             current?.atlas?.clear()
         }
+
+    /** Whether a glyph that failed to load ended the last options change: the fonts after it keep the old options and the GUI scale stays */
+    @Volatile
+    var interrupted = false
+        private set
 
     /** The glyph pages of every font, those of all its providers, in creation order */
     fun sheets(): Map<ResourceLocation, List<GlyphSheet>> = fonts.mapValues { (_, font) -> (font as? Font)?.providers?.flatMap { it.type.sheets() }?.distinct()?.sortedBy { it.order } ?: emptyList() }

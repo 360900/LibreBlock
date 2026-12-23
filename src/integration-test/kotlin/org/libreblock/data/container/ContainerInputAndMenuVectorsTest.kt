@@ -250,6 +250,21 @@ class ContainerInputAndMenuVectorsTest {
         assertEquals(LoomScreen.patternTooltip(menu, 1)?.message, key("block.minecraft.banner.flower.blue"))
         menu.setItem(1, s.item("red_dye", 1, ItemComponents(removed = setOf(ItemRules.DYE))))
         assertEquals(LoomScreen.patternTooltip(menu, 1)?.message, key("block.minecraft.banner.flower.white"))
+        assertTrue(menu.clickButton(1))
+        assertNull(menu[3])
+    }
+
+    fun `the loom adds a red layer to one banner of five and keeps its other components`() {
+        val s = createSession()
+        val menu = LoomMenu(s, ContainerTestUtil.menuType("loom"), null, 4)
+        val first = mapOf("pattern" to Codecs.IdOr<Any?>(0, null), "color" to 4)
+        val glint = minecraft("enchantment_glint_override") to true
+        menu.setItem(2, s.item("flower_banner_pattern", 1, ItemComponents(added = mapOf(ItemRules.PROVIDES_BANNER_PATTERNS to Codecs.IdSet(null, intArrayOf(0, 1, 2))))))
+        menu.setItem(0, s.item("white_banner", 5, ItemComponents(added = mapOf(LoomMenu.BANNER_PATTERNS to listOf(first), glint))))
+        menu.setItem(1, s.item("red_dye", 1, ItemComponents(added = mapOf(ItemRules.DYE to 14))))
+        assertTrue(menu.clickButton(2))
+        val layers = listOf(first, mapOf("pattern" to Codecs.IdOr<Any?>(2, null), "color" to 14))
+        assertEquals(menu[3], s.item("white_banner", 1, ItemComponents(added = mapOf(LoomMenu.BANNER_PATTERNS to layers, glint))))
     }
 
     fun `vectors 635 and 636 stonecutter recipe buttons`() {
@@ -489,7 +504,8 @@ class ContainerInputAndMenuVectorsTest {
             assertEquals(inv[44]?.count, 64)
             assertEquals(inv[0]?.item, s.item("oak_planks").item)
             assertEquals(inv[0]?.count, 3)
-            assertEquals(s.takeHex(), "12 00 00 00 00 00 01 02 00 00 ${s.hashed("oak_planks", 3)} 00 2C ${s.hashed("oak_planks", 64)} 00")
+            assertNull(inv[1])
+            assertEquals(s.takeHex(), "12 00 00 00 00 00 01 03 00 00 ${s.hashed("oak_planks", 3)} 00 01 00 00 2C ${s.hashed("oak_planks", 64)} 00")
             s.assertNoPacket()
         }
         run {

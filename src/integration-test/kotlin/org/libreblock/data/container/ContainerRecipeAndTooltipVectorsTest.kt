@@ -20,6 +20,7 @@ import org.libreblock.data.container.menu.ItemRules
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.container.types.CraftingMenu
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -601,6 +602,14 @@ class ContainerRecipeAndTooltipVectorsTest {
         assertEquals(inv.floating?.count, 64)
         assertEquals(sounds.played.size, before + 1)
         lastSound(BundleClicks.INSERT_FAIL, false)
+        // only the fail sound is skipped for a silent player
+        s.player.data[Entity.SILENT_DATA] = true
+        inv.click(36, 0, Container.PICKUP)
+        assertEquals(sounds.played.size, before + 1)
+        inv.floating = null
+        inv.click(36, 1, Container.PICKUP)
+        assertEquals(sounds.played.size, before + 2)
+        lastSound(BundleClicks.REMOVE_ONE, true)
         s.drain()
     }
 

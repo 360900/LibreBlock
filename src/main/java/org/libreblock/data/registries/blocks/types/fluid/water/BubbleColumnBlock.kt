@@ -16,7 +16,8 @@ package org.libreblock.data.registries.blocks.types.fluid.water
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
-import org.libreblock.data.entities.entities.projectile.ThrowableProjectile
+import org.libreblock.data.entities.entities.projectile.AbstractArrow
+import org.libreblock.data.entities.entities.projectile.Projectile
 import org.libreblock.data.entities.entities.projectile.ThrownEnderPearl
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.shapes.aabb.AABB
@@ -52,13 +53,13 @@ class BubbleColumnBlock(identifier: ResourceLocation = Companion.identifier, set
         val up = entity.session.world[above]
         val drag = state.hasDrag()
         if (entity is org.libreblock.data.entities.entities.vehicle.boat.Boat) {
-            if (isAboveEmpty(entity, position, up)) {
-                entity.physics().onAboveBubbleColumn(drag)
-            }
+            if (isAboveEmpty(entity, position, up)) return entity.physics().onAboveBubbleColumn(drag)
+            if (entity.isSimulated) onCollision(physics, drag, clamp = true)
             return
         }
+        if (!entity.isSimulated || entity is AbstractArrow && entity.inGround) return
         val aboveEmpty = isAboveEmpty(entity, above, up)
-        val clamp = entity !is ThrowableProjectile || entity is ThrownEnderPearl
+        val clamp = entity !is Projectile || entity is ThrownEnderPearl
         if (aboveEmpty) {
             surfaceCollision(physics, drag, clamp)
         } else {

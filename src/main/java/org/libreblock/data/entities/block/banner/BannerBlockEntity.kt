@@ -21,19 +21,16 @@ import org.libreblock.data.entities.block.BlockEntityFactory
 import org.libreblock.data.entities.block.BlockEntityNbt.list
 import org.libreblock.data.entities.block.BlockEntityNbt.map
 import org.libreblock.data.entities.block.BlockEntityNbt.stringOrNull
+import org.libreblock.data.entities.block.BlockEntityNbt.text
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.registries.synced.SyncedData
 import org.libreblock.data.text.ChatComponent
-import org.libreblock.data.text.NbtComponents
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.banner.BannerBlockEntityRenderer
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.util.logging.Log
-import org.libreblock.util.logging.LogLevels
-import org.libreblock.util.logging.LogMessageType
 import org.libreblock.util.math.SineTable
 import kotlin.math.PI
 
@@ -46,14 +43,7 @@ class BannerBlockEntity(session: PlaySession, position: BlockPosition, state: Bl
 
     override fun read(nbt: JsonObject) {
         patterns.clear()
-        customName = nbt["CustomName"]?.let {
-            try {
-                NbtComponents.of(it, session.languageView, session.registries)
-            } catch (error: Exception) {
-                Log.log(LogMessageType.OTHER, LogLevels.WARN) { "Can not read banner custom name: $error" }
-                null
-            }
-        }
+        customName = text(session, nbt["CustomName"])
         val data = nbt.list("patterns") ?: return
         for (value in data) {
             val layer = value?.toJsonObject() ?: continue

@@ -17,11 +17,8 @@ import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.time.DateUtil
 import org.libreblock.data.registries.blocks.state.BlockState
-import org.libreblock.data.world.chunk.light.types.LightLevel
-import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.camera.CameraUtil
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
-import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.chunk.entities.model.BlockStateForms
 import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
 import org.libreblock.gui.rendering.entities.feature.OutlinedMeshFeature
@@ -57,43 +54,34 @@ open class BlockFeature(
     @Volatile
     var transform: MMat4f? = null
 
-    /** The position a moving block is tinted at and whose model seed chooses its weighted model parts. */
-    var tintPosition: BlockPosition? = null
-    var seedPosition: BlockPosition? = null
-
-    /** When set, the light of the block model instead of the entity light, such as a falling block's own cell (rendering/entity-light-shadows A13). */
-    var light: LightLevel? = null
-
     /** When set, the model is submitted only to the entity outline pass. */
     var outlineOnly = false
 
-    /** When set, drawn with the moving block pipeline of its state, such as a falling block. */
-    var moving = false
-
-    private val model get() = state?.let { it.block.model ?: it.model }
-    private val translucent get() = model?.translucent == true || !moving && state?.let(BlockStateForms::translucent) == true
+    protected val model get() = state?.let { it.block.model ?: it.model }
+    protected open val translucent get() = model?.translucent == true || state?.let(BlockStateForms::translucent) == true
 
     override val layer get() = if (translucent) EntityLayer.TranslucentBlocks else EntityLayer.Opaque
     override val run get() = if (translucent) 1 else 0
 
     /** The pipeline of the main draw, which the outline pass follows in face culling. */
-    val settings get() = when {
-        moving -> BlockEntityRenderLogic.pistonSettings(model)
-        else -> ItemFeature.settings(translucent || form?.model?.blended == true, state?.let { BlockStateForms.culled(it, form) } == true)
-    }
+    open val settings get() = ItemFeature.settings(translucent || form?.model?.blended == true, state?.let { BlockStateForms.culled(it, form) } == true)
 
     private var christmas = false
 
     override fun update(delta: Duration) {
         super.update(delta)
         enqueueUnload()
+        updateMesh()
+        updateMatrix()
+    }
+
+    protected open fun updateMesh() {
         val state = this.state
         if (this.mesh == null) {
             createMesh(state ?: return)
         } else if (state != null && BlockStateForms.dated(state) && christmas != DateUtil.christmas) {
             createMesh(state)
         }
-        updateMatrix()
     }
 
     private fun createMesh(state: BlockState) {
@@ -105,18 +93,9 @@ open class BlockFeature(
         this.form = form
         if (model == null && form == null && BlockStateForms.endCube(state) == null) return mesh.drop()
 
-        val position = tintPosition
-        val tint = if (position != null) {
-            context.tints.getMovingBlockTint(state, position, context.session?.world?.biomes?.lookup(position))
-        } else {
-            context.tints.getStandaloneBlockTint(state)
-        }
-
-        val random = BlockStateForms.modelRandom(state, seedPosition)
-        mesh.shaded = moving
-        mesh.diffuse = !moving
-        model?.render(mesh, state, tint, null, null, random)
+        mesh.shaded = false
         mesh.diffuse = true
+        model?.render(mesh, state, context.tints.getStandaloneBlockTint(state), null, null, BlockStateForms.modelRandom(state, null))
         form?.let { it.model.emit(context.textures.static, it.matrix, mesh, shade = false) }
 
         this.mesh = mesh.bake()
@@ -147,9 +126,9 @@ open class BlockFeature(
         }
         shader.use()
         shader.matrix = matrix.unsafe
-        shader.tint = renderer.renderer.context.light.map.buffer[BlockStateForms.light(light ?: renderer.light, state).index]
+        shader.tint = renderer.renderer.context.light.map.buffer[BlockStateForms.light(renderer.light, state).index]
         renderer.renderer.context.session?.world?.dimension?.let { shader.lights = CardinalLights.of(it) }
-        shader.cutout = if (moving) BlockEntityRenderLogic.pistonCutout(model) else CUTOUT
+        shader.cutout = CUTOUT
         super.draw(mesh)
         shader.cutout = 0.0f
         if (state == null) return

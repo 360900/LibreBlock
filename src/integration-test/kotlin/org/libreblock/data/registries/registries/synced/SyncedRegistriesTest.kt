@@ -289,6 +289,19 @@ class SyncedRegistriesTest {
         assertThrows { finishWith("dimension_type", dimension + ("monster_spawn_light_level" to outOfRange)) }
     }
 
+    fun `plain int providers`() {
+        val dimension = dimension(-64, 384, 384) + ("infiniburn" to listOf("minecraft:air"))
+        fun light(provider: Any) = finishWith("dimension_type", dimension + ("monster_spawn_light_level" to provider))
+        fun range(type: String, min: Int, max: Int, vararg extra: Pair<String, Any>) = mapOf("type" to type, "min_inclusive" to min, "max_inclusive" to max) + extra
+        fun list(vararg entries: Pair<Any, Int>) = mapOf("type" to "weighted_list", "distribution" to entries.map { (data, weight) -> mapOf("data" to data, "weight" to weight) })
+        for (valid in listOf(
+            7, mapOf("type" to "constant", "value" to 15), range("uniform", 0, 7), range("minecraft:biased_to_bottom", 3, 3), range("very_biased_to_bottom", 0, 15),
+            range("clamped", 0, 15, "source" to range("uniform", -99, 99)), range("clamped", 0, 15, "source" to mapOf("type" to "test:light_level")),
+            range("clamped_normal", 0, 15, "mean" to 1.0f, "deviation" to 2.0f), mapOf("type" to "trapezoid", "min" to 0, "max" to 4, "plateau" to 4), list(1 to 0, range("uniform", 0, 7) to 1),
+        )) light(valid)
+        for (invalid in listOf(16, range("uniform", 7, 0), range("clamped", 0, 7), list(), list(1 to 0), list(1 to -1, 1 to 1), list(16 to 1))) assertThrows { light(invalid) }
+    }
+
     fun `biome schema`() {
         val biome = mapOf("has_precipitation" to 1.toByte(), "temperature" to 0.8f, "downfall" to 0.4f, "effects" to mapOf("water_color" to 4159204, "grass_color_modifier" to "swamp"))
         SyncedSchemas.biome(biome)
@@ -823,6 +836,8 @@ class SyncedRegistriesTest {
         val objectRules = mapOf("minecraft:gameplay/bed_rule" to emptyMap<String, Any>(), "minecraft:gameplay/straw_bed_rule" to emptyMap<String, Any>())
         val dimWithObjectRules = SyncedSchemas.decode(rl("dimension_type"), dimension + ("attributes" to (objectRules + ("minecraft:gameplay/fast_lava" to true)))) as Map<*, *>
         assertEquals(dimWithObjectRules["attributes"], mapOf("minecraft:gameplay/fast_lava" to true))
+        val rule = mapOf("can_sleep" to "always", "can_set_spawn" to "never")
+        SyncedSchemas.decode(rl("dimension_type"), dimension + ("attributes" to mapOf("minecraft:gameplay/bed_rule" to rule, "minecraft:gameplay/straw_bed_rule" to mapOf("modifier" to "override", "argument" to rule))))
 
         val timeline = mapOf(
             "clock" to "minecraft:the_end", "period_ticks" to 10,
@@ -973,7 +988,18 @@ class SyncedRegistriesTest {
         valid(mapOf("minecraft:post_attack" to listOf(mapOf("effect" to mapOf("type" to "minecraft:explode", "block_interaction" to "other", "radius" to 1.0f)))))
         invalid(mapOf("minecraft:post_attack" to listOf(mapOf("effect" to mapOf("type" to "minecraft:explode", "knockback_multiplier" to 1.0f, "radius" to 1.0f)))))
         invalid(mapOf("minecraft:post_attack" to listOf(mapOf("effect" to mapOf("type" to "minecraft:spawn_particles", "particle" to mapOf("type" to "minecraft:soul"), "horizontal_position" to emptyMap<String, Any>(), "vertical_position" to emptyMap<String, Any>(), "horizontal_velocity" to emptyMap<String, Any>(), "vertical_velocity" to emptyMap<String, Any>(), "speed" to 1.0f)))))
-        invalid(mapOf("minecraft:location_changed" to listOf(mapOf("effect" to mapOf("type" to "minecraft:replace_disk", "block_state" to mapOf("id" to "minecraft:stone"), "radius" to 1.0f, "height" to 1.0f, "predicate" to mapOf("type" to "minecraft:true"))))))
+        valid(mapOf("minecraft:location_changed" to listOf(mapOf("effect" to mapOf("type" to "minecraft:replace_disk", "block_state" to mapOf("id" to "minecraft:stone"), "radius" to 1.0f, "height" to 1.0f, "predicate" to mapOf("type" to "minecraft:true"))))))
+        valid(mapOf("minecraft:mob_experience" to listOf(mapOf("effect" to simpleValue))))
+        valid(mapOf("minecraft:crossbow_charging_sounds" to listOf(emptyMap<String, Any>(), mapOf("mid" to "minecraft:ui.button.click"))))
+        valid(mapOf("minecraft:crossbow_charging_sounds" to listOf(mapOf("mid" to 5))))
+        invalid(mapOf("minecraft:crossbow_charging_sounds" to listOf(mapOf("start" to 5))))
+        fun tick(vararg effect: Pair<String, Any>) = mapOf("minecraft:tick" to listOf(mapOf("effect" to effect.toMap())))
+        valid(tick("type" to "minecraft:replace_disk", "block_state" to "test:provider", "radius" to 1.0f, "height" to 1.0f))
+        valid(tick("type" to "minecraft:replace_block", "block_state" to mapOf("id" to "minecraft:stone")))
+        valid(tick("type" to "minecraft:set_block_properties", "properties" to mapOf("lit" to "true")))
+        val particles = arrayOf("type" to "minecraft:spawn_particles", "particle" to mapOf("type" to "minecraft:soul"), "horizontal_position" to mapOf("type" to "in_bounding_box"), "vertical_position" to mapOf("type" to "entity_position"), "horizontal_velocity" to emptyMap<String, Any>())
+        valid(tick(*particles, "vertical_velocity" to emptyMap<String, Any>()))
+        invalid(tick(*particles))
         invalid(mapOf("minecraft:damage" to listOf(mapOf("effect" to simpleValue, "requirements" to mapOf("type" to "minecraft:damage_source_properties", "predicate" to mapOf("tags" to listOf(mapOf("expected" to true))))))))
     }
 

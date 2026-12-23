@@ -79,7 +79,7 @@ class ServerEntryElement(
     }
 
     private fun update() {
-        val state = listOf(server.name, server.motd, server.status, server.version, server.state, server.ping)
+        val state = listOf(server.name, server.motd, server.status, server.version, server.state, server.ping, server.iconPending)
         if (state != shown) {
             shown = state
             name.text = server.name
@@ -155,7 +155,7 @@ class ServerEntryElement(
             val (key, argument) = ServerListSprites.tooltip(server)
             return if (argument == null) ScreenText.tr(context, key) else ScreenText.tr(context, key, argument)
         }
-        if (server.state != ServerPingState.SUCCESSFUL && server.state != ServerPingState.INCOMPATIBLE) return null
+        if (server.iconPending || server.state != ServerPingState.SUCCESSFUL && server.state != ServerPingState.INCOMPATIBLE) return null
         if (position.x < statusX || position.x > statusX + status.size.x || server.players.isEmpty()) return null
         val lines = BaseComponent()
         for ((index, line) in server.players.withIndex()) {
