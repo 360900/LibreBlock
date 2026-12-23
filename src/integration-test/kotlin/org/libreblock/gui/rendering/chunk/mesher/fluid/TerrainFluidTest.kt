@@ -14,12 +14,14 @@
 package org.libreblock.gui.rendering.chunk.mesher.fluid
 
 import de.bixilon.kmath.vec.vec3.d.MVec3d
+import org.libreblock.data.Axes
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.dimension.CardinalLight
 import org.libreblock.data.registries.fluid.FluidFlow
 import org.libreblock.data.registries.fluid.FluidStates.fluidContent
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.chunk.mesher.fluid.FluidCornerHeightUtil.isLegacySolid
 import org.libreblock.gui.rendering.chunk.mesher.fluid.FluidCornerHeightUtilTest.Companion.DOWN
 import org.libreblock.gui.rendering.chunk.mesher.fluid.FluidCornerHeightUtilTest.Companion.EAST
 import org.libreblock.gui.rendering.chunk.mesher.fluid.FluidCornerHeightUtilTest.Companion.NORTH
@@ -36,6 +38,7 @@ import org.libreblock.gui.rendering.chunk.mesher.fluid.FluidCornerHeightUtilTest
 import org.libreblock.gui.rendering.chunk.mesher.fluid.FluidGeometry.Sprite
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -133,5 +136,60 @@ class TerrainFluidTest {
         assertEquals(east.sprite, Sprite.OVERLAY)
         assertFalse(east.back)
         assertTrue(quads[Directions.WEST]!!.back)
+    }
+
+    fun `sides are drawn north, east, south, west, each with its back`() {
+        val quads = mesh(mapOf(ORIGIN to WATER)).filter { it.direction.axis != Axes.Y }
+        assertEquals(quads.map { it.direction to it.back }, listOf(Directions.NORTH, Directions.EAST, Directions.SOUTH, Directions.WEST).map { it to true })
+    }
+
+    fun `a dry sign is skipped in the corner average`() {
+        val blocks = mapOf(ORIGIN to WATER, NORTH to WATER, BlockPosition(1, 0, -1) to WATER)
+        assertEquals(corners(blocks + (EAST to state("oak_sign")))[FluidCornerHeightUtil.NE], 0.8888889f, 0.0000005f)
+        assertEquals(corners(blocks)[FluidCornerHeightUtil.NE], 0.8602151f, 0.0000005f)
+    }
+
+    fun `a waterlogged sign is a water source`() {
+        for (sign in SIGNS) {
+            val wet = state(sign, "waterlogged" to true)
+            assertNull(mesh(mapOf(ORIGIN to WATER, EAST to wet))[Directions.EAST], sign)
+            assertNull(mesh(mapOf(ORIGIN to wet, EAST to WATER))[Directions.EAST], sign)
+            assertEquals(mapOf(ORIGIN to wet).lookup().let { FluidCornerHeightUtil.height(it, 0, 0, WATER.fluidContent) }, 0.8888889f, 0.0000005f)
+            assertEquals(mapOf(ORIGIN to wet, UP to WATER).lookup().let { FluidCornerHeightUtil.height(it, 0, 0, WATER.fluidContent) }, 1.0f)
+        }
+    }
+
+    fun `no part of a sign hides a fluid`() {
+        for (sign in SIGNS) for (waterlogged in listOf(false, true)) {
+            val state = state(sign, "waterlogged" to waterlogged)
+            for (direction in Directions.VALUES) {
+                assertFalse(FluidCulling.occludes(direction, 1.0f, state), "$state $direction")
+                assertFalse(FluidCulling.selfOccludes(state, direction), "$state $direction")
+            }
+        }
+    }
+
+    fun `lava and a waterlogged sign both draw their side`() {
+        val lava = state("lava")
+        for (sign in SIGNS) {
+            val wet = state(sign, "waterlogged" to true)
+            assertEquals(FluidCornerHeightUtil.height(mapOf(ORIGIN to wet).lookup(), 0, 0, lava.fluidContent), -1.0f, sign)
+            assertNotNull(mesh(mapOf(ORIGIN to lava, EAST to wet))[Directions.EAST], sign)
+            assertNotNull(mesh(mapOf(ORIGIN to wet, EAST to lava))[Directions.EAST], sign)
+        }
+    }
+
+    fun `a dry sign blocks the look below in the flow`() {
+        fun flow(vararg east: Pair<BlockPosition, BlockState>): Double {
+            val flow = MVec3d()
+            FluidFlow.flow(water(1).fluidContent, mapOf(ORIGIN to water(1), BlockPosition(1, -1, 0) to WATER, *east).lookup(), { it.isLegacySolid() }, flow)
+            return flow.x
+        }
+        assertTrue(flow() > 0.0)
+        for (sign in SIGNS) assertEquals(flow(EAST to state(sign)), 0.0, sign)
+    }
+
+    private companion object {
+        val SIGNS = listOf("oak_sign", "oak_wall_sign", "oak_hanging_sign", "oak_wall_hanging_sign")
     }
 }

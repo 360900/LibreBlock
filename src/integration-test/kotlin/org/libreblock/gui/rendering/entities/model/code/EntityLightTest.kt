@@ -311,11 +311,13 @@ class EntityLightTest {
     fun `hurting projectiles are full bright, wind charges are not`() {
         val session = createSession()
         assertEquals(session.spawn<Entity>("small_fireball").packed(3, 12), EntityLight.pack(15, 12))
+        assertEquals(session.spawn<Entity>("fireball").packed(3, 7), EntityLight.pack(15, 7))
         for (name in listOf("wind_charge", "breeze_wind_charge")) {
             val id = minecraft(name)
             val type = session.registries.entityType[id] ?: EntityType(id, null, 0.3125f, 0.3125f, factory = DefaultEntityFactories[id]!!)
             val charge = type.build(session, Vec3d(0.5, 64.0, 0.5), EntityRotation.EMPTY, null, UUID.randomUUID())!!.apply { init() }
             assertEquals(charge.packed(3, 12), EntityLight.pack(3, 12), name)
+            assertEquals(charge.packed(3, 7), EntityLight.pack(3, 7), name)
             charge.onFire()
             assertEquals(charge.packed(3, 12), EntityLight.pack(15, 12), name)
         }

@@ -94,6 +94,29 @@ class ServerStatusTest {
     }
 
     @Test
+    fun `a player head is replaced by its fallback in the head's style`() {
+        val head = mapOf("object" to "player", "player" to "Mia", "color" to "red", "fallback" to mapOf("text" to "A", "bold" to true, "color" to "blue"), "extra" to listOf("B"))
+        val motd = ServerStatus(mapOf("description" to head)).motd
+        assertEquals("AB", motd.message)
+        for (index in 0..1) {
+            val text = motd.getTextAt(index)
+            assertEquals(ChatColors.RED, text.color)
+            assertTrue(FormattingCodes.BOLD in text.formatting)
+        }
+    }
+
+    @Test
+    fun `children of the fallback come before those of the head, and nested heads resolve`() {
+        val inner = mapOf("object" to "player", "player" to "Kai", "italic" to true)
+        val fallback = mapOf("text" to "A", "extra" to listOf(inner))
+        assertEquals(
+            mapOf("text" to "A", "color" to "red", "extra" to listOf(mapOf("text" to "[Kai head]", "italic" to true), "B", mapOf("text" to "[Kai head]", "italic" to true))),
+            ServerStatus.sanitize(mapOf("object" to "player", "player" to "Mia", "color" to "red", "hat" to false, "fallback" to fallback, "extra" to listOf("B", inner))),
+        )
+        assertEquals("[Kai head]", ServerStatus.sanitize(mapOf("object" to "player", "player" to "Mia", "fallback" to mapOf("object" to "player", "player" to "Kai"))))
+    }
+
+    @Test
     fun `empty sample has no and more line`() {
         assertTrue(ServerPinger.playerList(5, emptyList()).isEmpty())
     }

@@ -16,7 +16,6 @@ package org.libreblock.data.registries.blocks.types.pixlyzer
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.registries.blocks.factory.BlockFactory
 import org.libreblock.data.registries.blocks.handler.entity.StepHandler
-import org.libreblock.data.registries.blocks.handler.entity.landing.BouncingHandler
 import org.libreblock.data.registries.blocks.light.FilteringTransparentProperty
 import org.libreblock.data.registries.blocks.settings.BlockSettings
 import org.libreblock.data.registries.blocks.state.BlockState
@@ -32,7 +31,7 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.physics.entities.EntityPhysics
 import kotlin.math.abs
 
-open class SlimeBlock(identifier: ResourceLocation = SlimeBlock.identifier, settings: BlockSettings) : Block(identifier, settings), BouncingHandler, StepHandler, OutlinedBlock, BlockWithItem<Item> {
+open class SlimeBlock(identifier: ResourceLocation = SlimeBlock.identifier, settings: BlockSettings) : Block(identifier, settings), StepHandler, OutlinedBlock, BlockWithItem<Item> {
     override val item: Item = this::item.inject(identifier) // TODO
 
     override val lightProperties get() = FilteringTransparentProperty

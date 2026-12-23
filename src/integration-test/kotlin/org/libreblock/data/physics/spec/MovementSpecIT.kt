@@ -28,6 +28,7 @@ import org.libreblock.data.entities.StatusEffectInstance
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.TamableAnimal
 import org.libreblock.data.entities.entities.animal.horse.Camel
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.player.local.SignatureKeyManagement
@@ -659,6 +660,19 @@ class MovementSpecIT {
         val single = alone.spawn(x = 1.0)
         single.physics().pushBy(alone.pusher(0.5, Team("C", collisions = TeamCollisionRules.PUSH_ENEMIES)))
         single.velocity(0.0, 0.0, 0.0, 0.0)
+    }
+
+    fun `a tamed wolf pushes by the team of its owner`() {
+        for ((rule, pushed) in listOf(TeamCollisionRules.NEVER to false, null to true)) {
+            val session = world()
+            val player = session.spawn(x = 1.0)
+            val owner = session.pusher(10.5, rule?.let { Team("A", collisions = it) })
+            session.world.entities.add(50, owner.uuid, owner)
+            val wolf = session.registries.entityType[minecraft("wolf")]!!.build(session, Vec3d(0.5, FLOOR, 0.5), EntityRotation.EMPTY, EntityData(session), UUID.randomUUID())!!.apply { init() } as TamableAnimal
+            wolf.loadOwner(owner.uuid)
+            player.physics().pushBy(wolf)
+            assertEquals(player.physics().velocity.x > 0.0, pushed, "$rule")
+        }
     }
 
     fun `102 minimum push separation`() {
@@ -1322,20 +1336,20 @@ class MovementSpecIT {
         assertEquals(session.world[BlockPosition(0, 64, 0)], foot.withProperties(BlockProperties.BED_OCCUPIED to false))
     }
 
-    fun `waking on a coloured bed keeps it and leaves the place to the server`() {
+    fun `waking on a coloured bed keeps it and stands up next to it`() {
         val session = world()
         val foot = session.bed("red_bed").withProperties(BlockProperties.BED_OCCUPIED to false)
         val player = session.spawn(velocity = Vec3d(0.0, 0.1, 0.0), yaw = 30.0f, pitch = 20.0f)
         player.data[bed] = BlockPosition(0, 64, -1)
         player.pose = Poses.SLEEPING
         player.refreshDimensions()
-        val position = player.physics.position
         session.wake(player)
         assertEquals(session.world[BlockPosition(0, 64, 0)], foot)
         assertEquals(session.world[BlockPosition(0, 64, -1)], foot.withProperties(BlockProperties.BED_PART to BedParts.HEAD))
-        assertEquals(player.physics.position, position)
+        player.position(1.5, FLOOR, -0.5)
         player.velocity(0.0, 0.1, 0.0)
-        assertEquals(player.physics.rotation, EntityRotation(30.0f, 20.0f))
+        assertEquals(player.physics.rotation.yaw, 90.0f, 1.0E-4f)
+        assertEquals(player.physics.rotation.pitch, 0.0f)
         assertEquals(player.pose, Poses.STANDING)
         assertEquals(player.physics.aabb!!.let { it.max.y - it.min.y }, 1.8, 1.0E-6)
         assertFalse(player.isSleeping)

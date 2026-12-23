@@ -33,6 +33,7 @@ import org.libreblock.data.entities.EntityEffects.randomZ
 import org.libreblock.data.entities.StatusEffectInstance
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.BedStandUp
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.damage.DamageSource
 import org.libreblock.data.entities.data.EntityData
@@ -50,10 +51,8 @@ import org.libreblock.data.entities.event.events.damage.DamageListener
 import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.data.entities.interpolation.EntityInterpolator
 import org.libreblock.data.entities.interpolation.SteppedInterpolator
-import org.libreblock.data.registries.blocks.properties.BedParts
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacing
-import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.effects.attributes.EntityAttributes
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.effects.StatusEffectType
@@ -217,7 +216,7 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
 
     /** The facing of the bed at the sleeping position, null without a bed there (rendering/entity-models 9 and 11, rendering/camera 20). */
     val bedFacing: Directions?
-        get() = bedPosition?.let { session.world[it] }?.takeIf { it.isBed }?.getFacing()
+        get() = bedPosition?.let { session.world[it] }?.takeIf { BedStandUp.isBed(it) }?.getFacing()
 
     private var firstTick = true
 
@@ -227,27 +226,26 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
 
     /** Places this entity on the bed at [position] without touching its velocity; false when no complete bed is there. */
     private fun placeInBed(position: BlockPosition): Boolean {
-        val state = session.world[position]?.takeIf { it.isBed } ?: return false
-        val straw = state.block.identifier == STRAW_BED
-        if (straw && state[BlockProperties.BED_PART] == BedParts.HEAD) {
-            val foot = session.world[position + state.getFacing().inverted]
-            if (foot?.block != state.block || foot[BlockProperties.BED_PART] != BedParts.FOOT) return false
-        }
-        physics.forceTeleport(Vec3d(position.x + 0.5, position.y + (if (straw) STRAW_BED_HEIGHT else BED_HEIGHT) + BED_OFFSET, position.z + 0.5))
+        physics.forceTeleport(BedStandUp.sleepPosition(session.world, position) ?: return false)
         return true
     }
 
-    /** Ends the sleep without waiting for the server: frees the bed and stands up. Only the server moves the entity off the bed: the search for the free place next to it is missing, and standing on the bed instead would override the server's position. */
+    /** Ends the sleep without waiting for the server: a bed still at the sleeping position is freed and stood up from. */
     fun stopSleeping() {
-        bedPosition?.let { position ->
-            val world = session.world
-            val state = world[position]?.takeIf { it.isBed } ?: return@let
-            world.setBlock(position, state.withProperties(BlockProperties.BED_OCCUPIED to false), playerCaused = false, updateNeighbors = true)
-            if (state.block.identifier == STRAW_BED) world.setBlock(position, null, playerCaused = false, updateNeighbors = true)
-        }
+        bedPosition?.let { leaveBed(it) }
         data[POSE_DATA] = Poses.STANDING
         data[BED_POSITION_DATA] = null
         refreshDimensions()
+    }
+
+    private fun leaveBed(bed: BlockPosition) {
+        val world = session.world
+        val state = world[bed]?.takeIf { BedStandUp.isBed(it) } ?: return
+        world.setBlock(bed, state.withProperties(BlockProperties.BED_OCCUPIED to false), playerCaused = false, updateNeighbors = true)
+        if (BedStandUp.isStraw(state)) world.setBlock(bed, null, playerCaused = false, updateNeighbors = true)
+        val position = BedStandUp.find(this, bed, state.getFacing())
+        physics.forceTeleport(position)
+        physics.setRotation(BedStandUp.yaw(position, bed), 0.0f)
     }
 
     override val hitboxColor: RGBAColor?
@@ -548,7 +546,7 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
 
     /** Local death state of entity event 3 (entity/combat-visuals 30). */
     protected open fun die() {
-        data[BED_POSITION_DATA] = null
+        if (this !is PlayerEntity && bedPosition != null) stopSleeping() else data[BED_POSITION_DATA] = null
         data[LIVING_FLAGS_DATA] = 0
         dead = true
         data[POSE_DATA] = Poses.DYING
@@ -603,11 +601,6 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
         private val BREAK_SLOTS = EquipmentSlots.VALUES.associateBy { it.breakEvent }
         const val WALK_DIRECTION_THRESHOLD = 0.0025000002f
         private val SLEEPING_SIZE = Vec2f(0.2f, 0.2f)
-        private val STRAW_BED = minecraft("straw_bed")
-        private const val BED_HEIGHT = 0.5625
-        private const val STRAW_BED_HEIGHT = 0.25
-        private const val BED_OFFSET = 0.125
-        private val BlockState.isBed get() = block.identifier.path.endsWith("_bed")
         private val EFFECT_PARTICLE_VELOCITY = Vec3d(1.0, 1.0, 1.0)
         private val IMMUNITIES = listOf("infested", "freezing", "oozing", "regeneration", "poison", "wither", "weakness").associate { minecraft(it) to minecraft("immune_to_$it") }
         private val SHULKER = org.libreblock.data.registries.identified.Namespaces.minecraft("shulker")

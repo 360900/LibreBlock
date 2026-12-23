@@ -80,13 +80,14 @@ class ServerStatus(
         const val FAVICON_PREFIX = "data:image/png;base64,"
         const val MAX_DEPTH = 16
         const val MAX_COMPONENTS = 65536
+        private val STYLE = setOf("color", "shadow_color", "bold", "italic", "underlined", "strikethrough", "obfuscated", "click_event", "hover_event", "insertion", "font")
 
         fun decodeFavicon(favicon: String): ByteArray? {
             if (!favicon.startsWith(FAVICON_PREFIX)) return null
             return runCatching { Base64.getDecoder().decode(favicon.substring(FAVICON_PREFIX.length).replace("\n", "")) }.getOrNull()
         }
 
-        /** Replaces subtrees past depth 16 and components past the budget with `...` and player heads with their fallback. */
+        /** Replaces subtrees past depth 16 and components past the budget with `...` and player heads with their fallback in the head's style, followed by its children. */
         fun sanitize(component: Any): Any {
             var budget = MAX_COMPONENTS
             fun visit(node: Any?, depth: Int): Any? {
@@ -96,18 +97,38 @@ class ServerStatus(
                 budget--
                 return when (node) {
                     is Map<*, *> -> {
-                        if (node["object"] == "player" || (node["object"] == null && "player" in node && "text" !in node && "translate" !in node)) return node["fallback"]?.let { visit(it, depth + 1) } ?: playerHead(node["player"])
+                        val head = node["object"] == "player" || (node["object"] == null && "player" in node && "text" !in node && "translate" !in node)
                         val out = LinkedHashMap<Any?, Any?>(node)
                         for (key in arrayOf("extra", "with")) (node[key] as? List<*>)?.let { list -> out[key] = list.map { visit(it, depth + 1) } }
                         if ("translate" !in node) node["fallback"]?.let { out["fallback"] = visit(it, depth + 1) } // that of a translation is a string
                         (node["hover_event"] as? Map<*, *>)?.let { hover -> if (hover["action"] == "show_text" && "value" in hover) out["hover_event"] = hover + ("value" to visit(hover["value"], depth + 1)) }
-                        out
+                        if (head) replaceHead(out) else out
                     }
 
                     else -> node
                 }
             }
             return visit(component, 0)!!
+        }
+
+        /** The resolved fallback of the resolved [head], or its literal text, with the style fields the head sets and the children of both. */
+        private fun replaceHead(head: Map<Any?, Any?>): Any {
+            val fallback = head["fallback"] ?: playerHead(head["player"])
+            val style = head.filter { it.key in STYLE && it.value != null }
+            val children = head["extra"] as? List<*> ?: emptyList<Any>()
+            if (style.isEmpty() && children.isEmpty()) return fallback
+            val out = LinkedHashMap(component(fallback))
+            out += style
+            val extra = (out["extra"] as? List<*> ?: emptyList<Any>()) + children
+            if (extra.isNotEmpty()) out["extra"] = extra
+            return out
+        }
+
+        /** A resolved component as an object: the later entries of a list are siblings of its first. */
+        private fun component(node: Any?): Map<Any?, Any?> = when (node) {
+            is Map<*, *> -> LinkedHashMap<Any?, Any?>(node)
+            is List<*> -> LinkedHashMap(component(node.firstOrNull())).also { it["extra"] = (it["extra"] as? List<*> ?: emptyList<Any>()) + node.drop(1) }
+            else -> mapOf("text" to node.toString())
         }
 
         private fun playerHead(player: Any?): String {

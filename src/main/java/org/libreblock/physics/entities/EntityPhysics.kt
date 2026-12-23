@@ -27,6 +27,8 @@ import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.boss.wither.WitherBoss
+import org.libreblock.data.entities.entities.item.ItemEntity
+import org.libreblock.data.entities.entities.item.PrimedTNT
 import org.libreblock.data.entities.entities.monster.Frostbite
 import org.libreblock.data.entities.entities.monster.Spider
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
@@ -36,8 +38,6 @@ import org.libreblock.data.world.audio.StepSounds
 import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.data.registries.blocks.handler.entity.EntityCollisionHandler
 import org.libreblock.data.registries.blocks.handler.entity.StepHandler
-import org.libreblock.data.registries.blocks.handler.entity.landing.LandingHandler
-import org.libreblock.data.registries.blocks.handler.entity.landing.LandingHandler.Companion.handleLanding
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
@@ -59,6 +59,7 @@ import org.libreblock.physics.parts.CollisionMovementPhysics.collide
 import org.libreblock.physics.parts.InsideBlocksPhysics
 import org.libreblock.physics.parts.InsideBlocksPhysics.applyPushedInsideBlocks
 import org.libreblock.physics.submersion.SubmersionState
+import org.libreblock.physics.PhysicsConstants
 import org.libreblock.physics.VanillaMath
 import org.libreblock.physics.entities.living.LivingEntityPhysics
 import kotlin.math.abs
@@ -330,7 +331,7 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
         if (!pushed) movement *= multiplier
     }
 
-    private fun updateCollision(movement: Vec3d, collision: Vec3d): Boolean {
+    private fun updateCollision(movement: Vec3d, collision: Vec3d) {
         val collidedX = !movement.x.matches(collision.x, DoubleUtil.DEFAULT_MARGIN)
         val collidedY = !movement.y.matches(collision.y, DoubleUtil.DEFAULT_MARGIN)
         val collidedZ = !movement.z.matches(collision.z, DoubleUtil.DEFAULT_MARGIN)
@@ -344,8 +345,6 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
             if (collidedX) this.velocity.x = 0.0
             if (collidedZ) this.velocity.z = 0.0
         }
-
-        return collidedY
     }
 
     open val deferInsideBlocks: Boolean get() = false
@@ -408,7 +407,23 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
     }
 
     open fun getHorizontalRestitution(): Double = 0.0
-    open fun getRestitution(state: BlockState?, landing: Boolean, before: Double): Double = 0.0
+    open fun getRestitution(state: BlockState?, landing: Boolean, before: Double): Double {
+        if (!landing || state == null || -before <= getGravity(before) || entity.isSneaking || state.isIn(entity.session.tags, SUPPRESSES_BOUNCE)) return 0.0
+        return (state.block.base.bounce * OBJECT_RESTITUTION).toDouble()
+    }
+
+    /** Vertical response to a move blocked after [moved], which was [landing] on the fall-effects block. */
+    private fun bounce(landing: Boolean, moved: Double) {
+        val before = velocity.y
+        val state = getOnState(FALL_OFFSET)
+        val restitution = getRestitution(state, landing, before)
+        velocity.y = if (restitution == 0.0 || before == 0.0) 0.0 else {
+            val progress = moved / before
+            val drag = 1.0 + progress * (getVerticalDrag() - 1.0)
+            (progress * getGravity(before) - before) * drag * restitution
+        }
+        if (velocity.y != 0.0 && landing && state?.block?.identifier == SHELF_MUSHROOM && entity !is ItemEntity && entity !is PrimedTNT) entity.session.world.soundSeeds.nextLong()
+    }
 
     private fun isMinorCollision(collision: Vec3d): Boolean {
         val input = (this as? LivingEntityPhysics<*>)?.input ?: return false
@@ -423,13 +438,6 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
         if (intended < MINOR_EPSILON || actual < MINOR_EPSILON) return false
         val dot = (x * collision.x + z * collision.z) / sqrt(intended * actual)
         return acos(dot) < MINOR_ANGLE
-    }
-
-    /** Block restitution of a pushed entity without a bounciness. */
-    private fun pushedRestitution(state: BlockState?, landing: Boolean, before: Double): Double {
-        if (this is LivingEntityPhysics<*>) return getRestitution(state, landing, before)
-        if (!landing || state == null || -before <= getGravity(before) || state.isIn(entity.session.tags, SUPPRESSES_BOUNCE)) return 0.0
-        return (state.block.base.bounce * PUSH_RESTITUTION).toDouble()
     }
 
     private fun moveDeferred(requested: Vec3d, collision: Vec3d, pushed: Boolean) {
@@ -447,24 +455,14 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
             if (collidedX) velocity.x = if (restitution == 0.0) 0.0 else -velocity.x * restitution
             if (collidedZ) velocity.z = if (restitution == 0.0) 0.0 else -velocity.z * restitution
         }
-        if (verticalCollision && responds) {
-            val before = velocity.y
-            val state = getOnState(FALL_OFFSET)
-            val restitution = if (pushed) pushedRestitution(state, requested.y < 0.0, before) else getRestitution(state, requested.y < 0.0, before)
-            velocity.y = if (restitution == 0.0 || before == 0.0) 0.0 else {
-                val progress = collision.y / before
-                val drag = 1.0 + progress * (getVerticalDrag() - 1.0)
-                (progress * getGravity(before) - before) * drag * restitution
-            }
-            if (velocity.y != 0.0 && requested.y < 0.0 && state?.block?.identifier == SHELF_MUSHROOM) entity.session.world.soundSeeds.nextLong()
-        }
+        if (verticalCollision && responds) bounce(requested.y < 0.0, collision.y)
         stepped(collision)
         applyVelocityMultiplier(if (pushed) pushedSpeedFactor() else getVelocityMultiplier())
         afterMove(requested, collision)
     }
 
     open fun getGravity(vertical: Double) = 0.0
-    open fun getVerticalDrag() = 1.0
+    open fun getVerticalDrag() = PhysicsConstants.AIR_RESISTANCEf.toDouble()
 
     /** Inside effects of a push that started at [start]; no fluid update runs. */
     private fun pushEffects(start: Vec3d) {
@@ -504,14 +502,20 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
             return
         }
 
-        val vertical = updateCollision(adjusted.unsafe, collisionMovement.unsafe)
+        updateCollision(adjusted.unsafe, collisionMovement.unsafe)
 
         if (selfMovePass) {
-            landed(vertical, step = false)
+            if (verticalCollision) bounce(adjusted.y < 0.0, collisionMovement.y)
             moveEndEffects()
             applyPushedInsideBlocks(start)
         } else {
-            handleFalling(collisionMovement.y, vertical)
+            val position = getLandingPosition()
+            val state = entity.session.world[position]
+            fall(collisionMovement.y, onGround, state, position)
+            if (verticalCollision) {
+                bounce(adjusted.y < 0.0, collisionMovement.y)
+                if (onGround && state != null && state.block is StepHandler && !entity.isSneaking) state.block.onEntityStep(entity, this, position, state)
+            }
             checkBlockCollisions()
         }
 
@@ -523,37 +527,6 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
 
     /** Block effects of a move that runs the inside-block pass, before that pass. */
     protected open fun moveEndEffects() = Unit
-
-    private fun handleFalling(movement: Double, collided: Boolean) {
-        val position = getLandingPosition()
-        val state = entity.session.world[position]
-
-        fall(movement, this.onGround, state, position)
-        landed(collided, state, position, step = true)
-    }
-
-    private fun landed(collided: Boolean, step: Boolean) {
-        val position = getLandingPosition()
-        landed(collided, positionInfo.chunk?.get(position.inChunkPosition), position, step)
-    }
-
-    private fun landed(collided: Boolean, state: BlockState?, position: BlockPosition, step: Boolean) {
-        if (!collided) return
-
-        if (state == null) {
-            return handleLanding()
-        }
-
-        if (state.block is LandingHandler && !entity.isSneaking) {
-            state.block.onEntityLand(entity, this, position, state)
-        } else {
-            handleLanding()
-        }
-
-        if (step && onGround && state.block is StepHandler && !entity.isSneaking) {
-            state.block.onEntityStep(entity, this, position, state)
-        }
-    }
 
     private fun applyVelocityMultiplier(multiplier: Float = getVelocityMultiplier()) {
         if (multiplier == 1.0f) return
@@ -614,7 +587,7 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
         private const val COLLISION_EPSILON = 1.0E-5f.toDouble()
         private const val MINOR_EPSILON = 1.0E-5f.toDouble()
         private const val MINOR_ANGLE = 0.13962634f.toDouble()
-        private const val PUSH_RESTITUTION = 0.8f
+        private const val OBJECT_RESTITUTION = 0.8f
         private const val PISTON_LIMIT = 0.51
         private const val PISTON_EPSILON = 1.0E-5f.toDouble()
     }

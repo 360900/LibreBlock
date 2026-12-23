@@ -34,6 +34,7 @@ import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
+import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 import kotlin.math.abs
 import kotlin.math.sign
@@ -54,6 +55,10 @@ class FishingBobber(session: PlaySession, entityType: EntityType, data: EntityDa
     }
 
     override fun createInterpolator(): EntityInterpolator = LinearInterpolator(this)
+
+    override fun createPhysics() = object : EntityPhysics<FishingBobber>(this@FishingBobber) {
+        override fun getGravity(vertical: Double) = if (hasGravity) GRAVITY else 0.0
+    }
 
     override fun canSpawn() = owner is PlayerEntity
 
@@ -165,7 +170,7 @@ class FishingBobber(session: PlaySession, entityType: EntityType, data: EntityDa
                 }
             }
         }
-        if (height <= 0.0f && !physics.onGround && hooked == null) velocity.y -= GRAVITY
+        if (height <= 0.0f && !physics.onGround && hooked == null && hasGravity) velocity.y -= GRAVITY
         physics.move(Vec3d(velocity.x, velocity.y, velocity.z))
         physics.forceSetRotation(ProjectileMotion.ruleA(Vec3d(velocity.x, velocity.y, velocity.z), physics.oldRotation))
         if (state == States.FLYING && (physics.onGround || physics.horizontalCollision)) velocity.clear()

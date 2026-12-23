@@ -87,6 +87,20 @@ class PredictionIT {
         assertEquals(player.physics.position, Vec3d(0.5, 64.0, 0.5))
     }
 
+    fun `an acknowledged state equal to the world's writes and moves nothing`() {
+        val player = create()
+        val session = player.session
+        val feet = BlockPosition(0, 64, 0)
+        session.world[feet] = stone(session)
+        session.predictions.predict { session.predictions.set(feet, null) }
+        session.world[feet] = stone(session)
+        player.forceTeleport(Vec3d(0.5, 64.5, 0.5))
+        session.predictions.acknowledge(1)
+        assertNull(session.predictions[feet])
+        assertEquals(session.world[feet], stone(session))
+        assertEquals(player.physics.position, Vec3d(0.5, 64.5, 0.5))
+    }
+
     fun `rollback into an unloaded column writes nothing but still moves the player`() {
         for ((teleport, snapped) in listOf(3 to true, 5 to false)) {
             val player = create()
