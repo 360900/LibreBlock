@@ -40,6 +40,10 @@ class ControlsProfile(
     var bindings: MutableMap<ResourceLocation, KeyBinding> by MapDelegate(this, mutableMapOf())
         private set
 
+    /** The key lines of the options file, by binding id, kept while another controls profile uses it */
+    var keys: MutableMap<String, String> by MapDelegate(this, mutableMapOf())
+        private set
+
     val mouse = MouseC(this)
     val interaction = InteractionC(this)
     val toggle = ToggleC(this)

@@ -14,6 +14,7 @@
 
 package org.libreblock.config.options
 
+import com.fasterxml.jackson.databind.node.ObjectNode
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -26,12 +27,14 @@ import org.libreblock.assets.pack.PackRepository
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.config.profile.storage.FileStorage
 import org.libreblock.config.profile.storage.ProfileStorage
 import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.config.profile.profiles.account.AccountProfile
 import org.libreblock.config.profile.profiles.audio.AudioProfile
 import org.libreblock.config.profile.profiles.block.BlockProfile
 import org.libreblock.config.profile.profiles.controls.ControlsProfile
+import org.libreblock.config.profile.profiles.controls.ControlsProfileManager
 import org.libreblock.config.profile.profiles.entity.EntityProfile
 import org.libreblock.config.profile.profiles.eros.ErosProfile
 import org.libreblock.config.profile.profiles.gui.GUIProfile
@@ -47,6 +50,7 @@ import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.tutorial.Tutorial
 import org.libreblock.data.world.audio.MusicFrequencies
 import org.libreblock.terminal.RunConfiguration
+import org.libreblock.util.json.Jackson
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
@@ -112,6 +116,113 @@ class GameOptionsManagerTest {
             GameOptionsManager.finishStartup()
         }
         assertTrue("key_key.forward:key.keyboard.r" in Files.readAllLines(file))
+    }
+
+    private fun stored(name: String, dir: Path, key: KeyCodes) = rebound(key).apply {
+        controls.storage = FlushStorage(name, dir)
+        ControlsProfileManager.profiles[name] = controls
+    }
+
+    private fun start(profiles: SelectedProfiles): String {
+        GameOptionsManager.boot(profiles)
+        val binding = profiles.controls.bindings[FORWARD]!!
+        GameOptionsManager.syncKey(FORWARD, binding)
+        GameOptionsManager.finishStartup()
+        return OptionKeys.name(binding)
+    }
+
+    private fun withControls(dir: Path, test: (Path) -> Unit) = withHome(dir) {
+        try {
+            test(it)
+        } finally {
+            for (name in listOf("A", "B")) ControlsProfileManager.profiles.remove(name)
+        }
+    }
+
+    @Test
+    fun `each controls profile keeps the keys rebound with it`(@TempDir dir: Path) = withControls(dir) { file ->
+        val a = stored("A", dir, KeyCodes.KEY_R)
+        val b = stored("B", dir, KeyCodes.KEY_T)
+        assertEquals("key.keyboard.r", start(a))
+        // a binding no session registered yet has only its line
+        GameOptionsManager.options.setBinding("key.jump", "key.keyboard.j")
+
+        assertEquals("key.keyboard.t", start(b))
+        assertTrue("key_key.forward:key.keyboard.t" in Files.readAllLines(file))
+        GameOptionsManager.options.setBinding("key.jump", "key.keyboard.k")
+
+        assertEquals("key.keyboard.r", start(a))
+        assertTrue(Files.readAllLines(file).containsAll(listOf("key_key.forward:key.keyboard.r", "key_key.jump:key.keyboard.j")))
+        assertEquals("key.keyboard.t", start(b))
+        assertTrue(Files.readAllLines(file).containsAll(listOf("key_key.forward:key.keyboard.t", "key_key.jump:key.keyboard.k")))
+    }
+
+    @Test
+    fun `keys of a file without an owner win over those of the only profile`(@TempDir dir: Path) = withControls(dir) { file ->
+        val a = stored("A", dir, KeyCodes.KEY_R)
+        Files.writeString(file, "version:5136\nkey_key.forward:key.keyboard.y\n")
+        assertEquals("key.keyboard.y", start(a))
+        assertTrue(Files.readAllLines(file).containsAll(listOf("key_key.forward:key.keyboard.y", "controlsProfile:A")))
+    }
+
+    @Test
+    fun `kept keys stay in the profile while the file can not be written`(@TempDir dir: Path) = withControls(dir) { file ->
+        val a = stored("A", dir, KeyCodes.KEY_R)
+        val b = stored("B", dir, KeyCodes.KEY_T)
+        start(a)
+        start(b)
+        assertEquals("key.keyboard.r", a.controls.keys["key.forward"])
+        Files.delete(file)
+        Files.createDirectory(file)
+        GameOptionsManager.useKeys(a.controls)
+        assertEquals("key.keyboard.r", a.controls.keys["key.forward"])
+    }
+
+    @Test
+    fun `another controls profile selected in the game takes the key lines over at once`(@TempDir dir: Path) = withControls(dir) { file ->
+        val a = stored("A", dir, KeyCodes.KEY_R)
+        val b = stored("B", dir, KeyCodes.KEY_T)
+        start(a)
+        GameOptionsManager.useKeys(b.controls)
+        assertTrue("key_key.forward:key.keyboard.t" in Files.readAllLines(file))
+        // the bindings of the old profile stay live until the restart
+        assertFalse(GameOptionsManager.syncKey(FORWARD, a.controls.bindings[FORWARD]!!, a.controls))
+        assertEquals("key.keyboard.r", OptionKeys.name(a.controls.bindings[FORWARD]!!))
+
+        val json = Jackson.MAPPER.valueToTree<ObjectNode>(a.controls).put("version", ControlsProfileManager.latestVersion)
+        val reloaded = ControlsProfileManager.load(FileStorage("A", ControlsProfileManager, dir.resolve("A.json").toFile()), json)
+        assertEquals("key.keyboard.r", reloaded.keys["key.forward"])
+
+        GameOptionsManager.useKeys(a.controls)
+        assertTrue("key_key.forward:key.keyboard.r" in Files.readAllLines(file))
+    }
+
+    @Test
+    fun `a key edited in the options file reaches the profile that wrote it`(@TempDir dir: Path) = withControls(dir) { file ->
+        val a = stored("A", dir, KeyCodes.KEY_R)
+        start(a)
+        Files.writeString(file, Files.readString(file).replace("key.forward:key.keyboard.r", "key.forward:key.keyboard.y"))
+        assertEquals("key.keyboard.y", start(a))
+    }
+
+    @Test
+    fun `options behind a bad line keep the values of the profile and their lines`(@TempDir dir: Path) = withHome(dir) { file ->
+        val original = listOf("version:5136", "graphicsPreset:\"custom\"", "gamma:[1", "autoJump:true", "sprintWindow:3", "lang:de_de", "key_key.forward:key.keyboard.y", "startedCleanly:true")
+        Files.write(file, original)
+        val profiles = rebound(KeyCodes.KEY_R).apply { eros.general.language = "de_de"; controls.sprintWindow = 3 }
+        GameOptionsManager.boot(profiles)
+        GameOptionsManager.syncKey(FORWARD, profiles.controls.bindings[FORWARD]!!)
+        GameOptionsManager.afterWindow()
+        GameOptionsManager.finishStartup()
+        GameOptionsManager.save()
+        assertEquals("de_de", profiles.eros.general.language)
+        assertEquals(3, profiles.controls.sprintWindow)
+        assertEquals(original, Files.readAllLines(file))
+
+        profiles.controls.sprintWindow = 4
+        GameOptionsManager.save()
+        val saved = Files.readAllLines(file)
+        assertTrue(saved.containsAll(listOf("gamma:0.5", "autoJump:true", "lang:de_de", "key_key.forward:key.keyboard.y", "sprintWindow:4")), saved.toString())
     }
 
     @Test

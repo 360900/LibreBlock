@@ -45,6 +45,12 @@ class GameOptions(
 
     private var fileFromNewerVersion = false
 
+    /** The upgraded lines behind the one that aborted the load, by key, until their option changes; null after a complete load. */
+    private var unread: MutableMap<String, String>? = null
+
+    /** Whether an option changed since the load. */
+    private var changed = false
+
     /** Called after any option changed through [GameOption.set]. */
     var onChange: (GameOption<*>) -> Unit = {}
 
@@ -179,6 +185,8 @@ class GameOptions(
     val musicFrequency = enum("musicFrequency", "DEFAULT", "DEFAULT", "FREQUENT", "CONSTANT")
 
     val keys: Map<String, KeyOption> = KEYS.associate { (id, name) -> id to add(KeyOption(id, name)) }
+    /** The controls profile the key lines belong to, empty when unknown. */
+    val controlsProfile = add(RawStringOption("controlsProfile", ""))
     val sounds: Map<String, UnitOption> = SOUND_CATEGORIES.associateWith { add(UnitOption("soundCategory_$it", 1.0)) }
     val skinParts: Map<String, RawBoolOption> = SKIN_PARTS.associateWith { rawBool("modelPart_$it", true) }
     val fullscreenResolution = add(FullscreenResolutionOption("fullscreenResolution"))
@@ -191,11 +199,33 @@ class GameOptions(
 
     internal fun setBinding(id: String, name: String) {
         keysBeforeAbortedLoad = keysBeforeAbortedLoad - id
-        keys[id]?.set(name)
+        val option = keys[id] ?: return
+        unread?.remove(option.key)
+        option.set(name)
+    }
+
+    internal fun isUnread(option: GameOption<*>) = unread?.containsKey(option.key) == true
+
+    /** The saved key names by binding id, without the unread ones that name no key. */
+    internal fun keyNames(): Map<String, String> {
+        val names = LinkedHashMap<String, String>()
+        for ((id, option) in keys) {
+            names[id] = try {
+                unread?.get(option.key)?.let(KeyNames::resolve) ?: option.value
+            } catch (_: IndexOutOfBoundsException) {
+                continue
+            }
+        }
+        return names
     }
 
     internal fun changed(option: GameOption<*>) {
-        if (option.presetControlled && !applyingPreset) graphicsPreset.value = CUSTOM
+        changed = true
+        unread?.remove(option.key)
+        if (option.presetControlled && !applyingPreset) {
+            graphicsPreset.value = CUSTOM
+            unread?.remove(graphicsPreset.key)
+        }
         onChange(option)
     }
 
@@ -241,6 +271,8 @@ class GameOptions(
             }
             raw[line.substring(0, colon)] = line.substring(colon + 1)
         }
+        unread = null
+        changed = false
         val version = OptionsFixer.version(raw)
         if (fromDisk) fileFromNewerVersion = version > DATA_VERSION
         try {
@@ -250,13 +282,19 @@ class GameOptions(
             return false
         }
         val previousKeys = keys.mapValues { (_, option) -> keyForBinding(option) }
+        var current = 0
         try {
-            for (option in ordered) option.read(raw[option.key] ?: continue)
+            for ((index, option) in ordered.withIndex()) {
+                current = index
+                option.read(raw[option.key] ?: continue)
+            }
         } catch (exception: Exception) {
             if (exception !is OptionsSyntaxException && exception !is IndexOutOfBoundsException) throw exception
             keysBeforeAbortedLoad = previousKeys.filter { (id, name) -> keys.getValue(id).value != name }
-            // startup keeps the line that aborts the load of a newer file, so the flag behind it must count at every start
-            if (fromDisk && fileFromNewerVersion) raw[startedCleanly.key]?.let { startedCleanly.read(it) }
+            val unread = ordered.drop(current + 1).mapNotNull { option -> raw[option.key]?.let { option.key to it } }.toMap(HashMap())
+            // startup keeps the line that aborts the load, so these lines behind it must count at every start
+            if (fromDisk) for (option in listOf(startedCleanly, controlsProfile)) unread.remove(option.key)?.let { option.read(it) }
+            this.unread = unread
             Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Failed to load options: ${exception.message}" }
             return false
         }
@@ -275,8 +313,8 @@ class GameOptions(
         val lines = ArrayList<String>(ordered.size + 1)
         lines += "$VERSION:$DATA_VERSION"
         for (option in ordered) {
-            if (option === fullscreenResolution && fullscreenResolution.mode() == null) continue
-            lines += "${option.key}:${option.write()}"
+            if (option === fullscreenResolution && !isUnread(option) && fullscreenResolution.mode() == null) continue
+            lines += savedLine(option) ?: continue
         }
         return lines
     }
@@ -295,26 +333,34 @@ class GameOptions(
         }
         fileReadFailed = false
         if (lines != null) return load(lines, fromDisk = true)
+        unread = null
         fileFromNewerVersion = false
         return true
     }
 
-    /** Writes all options; a file from a newer version keeps its version and the lines this client does not know. */
+    /**
+     * Writes all options; a file from a newer version keeps its version and the lines this client does not know.
+     * A file whose load aborted stays as it is until an option changes, and then keeps its unread lines.
+     * Returns false if the file could not be written.
+     */
     @Synchronized
-    fun save() = save(ordered)
+    fun save() = if (unread == null || changed) save(ordered) else true
 
-    /** Writes the lines of [changed] into a file from a newer version, or all options into any other. */
-    private fun save(changed: List<GameOption<*>>) {
-        val file = file ?: return
-        if (fileReadFailed) return
+    /** Writes the lines of [changed] into a file from a newer version or one whose load aborted, or all options into any other. */
+    private fun save(changed: List<GameOption<*>>): Boolean {
+        val file = file ?: return true
+        if (fileReadFailed) return false
         try {
             file.parent?.let { Files.createDirectories(it) }
             val newer = readNewer(file)
             fileFromNewerVersion = newer != null
-            replace(file, if (newer != null) update(newer, changed) else lines().joinToString(separator = System.lineSeparator(), postfix = System.lineSeparator()))
+            val kept = newer ?: if (unread != null && changed !== ordered) Files.readString(file, Charsets.UTF_8) else null
+            replace(file, if (kept != null) update(kept, changed) else lines().joinToString(separator = System.lineSeparator(), postfix = System.lineSeparator()))
         } catch (exception: Exception) {
             Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Failed to save options: $exception" }
+            return false
         }
+        return true
     }
 
     /** Replaces the content in one step, so a crash while saving never leaves half a file; a linked file stays linked. */
@@ -363,7 +409,12 @@ class GameOptions(
         return next.joinToString(separator, postfix = separator)
     }
 
-    private fun savedLine(option: GameOption<*>) = if (option === fullscreenResolution && fullscreenResolution.value == null) null else "${option.key}:${option.write()}"
+    private fun savedLine(option: GameOption<*>): String? {
+        unread?.get(option.key)?.let { return "${option.key}:$it" }
+        if (option === fullscreenResolution && fullscreenResolution.value == null) return null
+        if (option === controlsProfile && controlsProfile.value.isEmpty()) return null
+        return "${option.key}:${option.write()}"
+    }
 
     /** Clean-boot guard run right after loading at startup; returns the previous clean-startup flag. */
     @Synchronized
@@ -373,6 +424,7 @@ class GameOptions(
         if (!clean) {
             fullscreen.value = false
             fullscreenResolution.value = null
+            unread?.keys?.removeAll(setOf(fullscreen.key, fullscreenResolution.key))
         }
         save(if (clean) listOf(startedCleanly) else listOf(startedCleanly, fullscreen, fullscreenResolution))
         return clean

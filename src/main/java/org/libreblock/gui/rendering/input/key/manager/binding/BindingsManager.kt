@@ -424,7 +424,7 @@ class BindingsManager(
     /** [debugAction] tells whether a press with the debug modifier counts as a debug action. */
     fun register(name: ResourceLocation, default: KeyBinding, pressed: Boolean = false, debugAction: (() -> Boolean)? = null, callback: KeyBindingCallback) {
         val keyBinding = profile.bindings.getOrPut(name) { default }
-        if (GameOptionsManager.syncKey(name, keyBinding)) profile.storage?.invalidate()
+        if (GameOptionsManager.syncKey(name, keyBinding, profile)) profile.storage?.invalidate()
         if (name == DEBUG_MODIFIER) updateDebugModifier() else trackDebugChord(name, default)
         val callbackPair = bindings.synchronizedGetOrPut(name) { KeyBindingState(runtimeBinding(name, keyBinding), default, pressed) }
         callbackPair.callback += callback
@@ -437,7 +437,7 @@ class BindingsManager(
 
     fun registerCheck(vararg checks: Pair<ResourceLocation, KeyBinding>) {
         for ((name, binding) in checks) {
-            val keyBinding = profile.bindings.getOrPut(name) { binding }.also { if (GameOptionsManager.syncKey(name, it)) profile.storage?.invalidate() }
+            val keyBinding = profile.bindings.getOrPut(name) { binding }.also { if (GameOptionsManager.syncKey(name, it, profile)) profile.storage?.invalidate() }
             if (name == DEBUG_MODIFIER) updateDebugModifier() else trackDebugChord(name, binding)
             bindings.synchronizedGetOrPut(name) { KeyBindingState(runtimeBinding(name, keyBinding), binding) }
         }

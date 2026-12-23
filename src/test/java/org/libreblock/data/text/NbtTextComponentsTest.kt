@@ -426,7 +426,6 @@ class NbtTextComponentsTest {
         assertNotNull(TextComponentDecoder.decode(show(mapOf("!minecraft:max_stack_size" to emptyMap<String, Any>()))))
         assertNotNull(TextComponentDecoder.decode(show(mapOf("minecraft:food" to mapOf("nutrition" to 4, "saturation" to 0.5f, "can_always_eat" to false)))))
         val invalid = listOf(
-            show(mapOf("minecraft:unknown" to 1)),
             show(mapOf("minecraft:max_stack_size" to 0)),
             show(mapOf("minecraft:food" to mapOf("nutrition" to -1, "saturation" to 0.5f, "can_always_eat" to false))),
             show(mapOf("minecraft:stored_enchantments" to mapOf("minecraft:sharpness" to 0))),
@@ -824,5 +823,40 @@ class NbtTextComponentsTest {
         var pieces = 0
         TextVisit.plain(component) { pieces++; true }
         return pieces
+    }
+
+    private fun hovering(vararg event: Pair<String, Any>) = mapOf("text" to "x", "hover_event" to mapOf(*event))
+
+    @Test
+    fun `received text leaves out hover events with unregistered ids`() {
+        val events = listOf(
+            hovering("action" to "show_item", "id" to "minecraft:nope"),
+            hovering("action" to "show_item", "id" to "minecraft:stone", "components" to mapOf("minecraft:nope" to 1)),
+            hovering("action" to "show_item", "id" to "minecraft:stone", "components" to mapOf("!minecraft:nope" to emptyMap<String, Any>())),
+            hovering("action" to "show_entity", "id" to "minecraft:nope", "uuid" to "00000000-0000-0000-0000-000000000001"),
+        )
+        for (event in events) {
+            assertEquals("x", TextComponentDecoder.decode(event))
+            assertThrows<IllegalArgumentException> { TextComponentDecoder.strict { TextComponentDecoder.decode(event) } }
+            val nested = mapOf("text" to "y", "extra" to listOf(event))
+            assertThrows<IllegalArgumentException> { TextComponentDecoder.strict { TextComponentDecoder.decode(nested) } }
+        }
+        assertEquals("x", TextComponentDecoder.decode(events[0])) // strictness ends with its action
+    }
+
+    @Test
+    fun `a renamed component in a hover event fails the text`() {
+        val event = hovering("action" to "show_item", "id" to "minecraft:stone", "count" to 1, "components" to mapOf("minecraft:fire_resistant" to emptyMap<String, Any>()))
+        assertThrows<IllegalArgumentException> { TextComponentDecoder.strict { TextComponentDecoder.decode(event) } }
+    }
+
+    @Test
+    fun `an nbt separator with an unregistered id counts as absent`() {
+        fun nbt(separator: Any) = mapOf("nbt" to "a", "storage" to "x:y", "separator" to separator)
+        val event = hovering("action" to "show_item", "id" to "minecraft:nope")
+        TextComponentDecoder.strict {
+            assertNotNull((TextComponentDecoder.decode(nbt("; ")) as Map<*, *>)["separator"])
+            assertNull((TextComponentDecoder.decode(nbt(event)) as Map<*, *>)["separator"])
+        }
     }
 }

@@ -14,6 +14,7 @@
 package org.libreblock.client.profile
 
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.ProfileUtil.isValidName
 import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.config.profile.manager.ProfileManagers
@@ -53,6 +54,7 @@ object ProfileService {
         environment.profiles = profiles
         if (context.environment !== environment) context.environment = context.environment.copy(profiles = profiles)
         context.profile = profiles.rendering
+        GameOptionsManager.useKeys(profiles.controls)
         IntegratedLanguage.load(profiles.eros.general.language)
     }
 

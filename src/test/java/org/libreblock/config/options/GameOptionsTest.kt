@@ -440,7 +440,7 @@ class GameOptionsTest {
     }
 
     @Test
-    fun `a readable syntax error is not a failed read and still saves its partial load`(@TempDir dir: Path) {
+    fun `a readable syntax error is not a failed read`(@TempDir dir: Path) {
         val file = dir.resolve("options.txt")
         Files.createDirectory(file)
         val options = GameOptions(file)
@@ -453,7 +453,7 @@ class GameOptionsTest {
         assertEquals(90, options.fov.value)
         assertEquals("en_us", options.lang.value)
         options.beginStartup()
-        assertEquals(options.lines(), Files.readAllLines(file))
+        assertEquals(listOf("version:5136", "fov:0.5", "gamma:[1", "lang:de_de", "startedCleanly:false"), Files.readAllLines(file))
     }
 
     @Test
@@ -478,15 +478,40 @@ class GameOptionsTest {
     }
 
     @Test
-    fun `a syntax error still saves the options read before it and defaults after it`(@TempDir dir: Path) {
+    fun `a bad line costs only itself and the lines behind it are kept`(@TempDir dir: Path) {
         val file = dir.resolve("options.txt")
-        Files.writeString(file, "version:5136\nfov:0.5\ngamma:[1\nlang:de_de\n")
+        val original = listOf("version:3900", "menuBackgroundBlurriness:0.7", "fov:0.5", "gamma:[1", "lang:de_de", "autoJump:true", "key_key.socialInteractions:key.keyboard.y", "startedCleanly:true")
+        Files.write(file, original)
         val options = GameOptions(file)
         assertFalse(options.load())
         assertEquals(90, options.fov.value)
         assertEquals("en_us", options.lang.value)
-        options.beginStartup()
-        assertEquals(options.lines(), Files.readAllLines(file))
+        assertTrue(options.beginStartup())
+        options.finishStartup()
+        options.save()
+        assertEquals(original, Files.readAllLines(file))
+
+        options.lang.set("fr_fr")
+        options.save()
+        val next = GameOptions(file)
+        assertTrue(next.load())
+        assertEquals(90, next.fov.value)
+        assertEquals(0.5, next.gamma.value)
+        assertEquals("fr_fr", next.lang.value)
+        assertTrue(next.autoJump.value)
+        assertEquals(7, next.menuBackgroundBlurriness.value)
+        assertEquals("key.keyboard.y", next.keys.getValue("key.otherPlayers").value)
+    }
+
+    @Test
+    fun `a crash behind a bad line is still seen at the next start`(@TempDir dir: Path) {
+        val file = dir.resolve("options.txt")
+        Files.writeString(file, "version:5136\nfullscreen:true\ngamma:[1\nlang:de_de\nfullscreenResolution:{}\n")
+        assertTrue(GameOptions(file).apply { load() }.beginStartup())
+        val crashed = GameOptions(file).apply { load() }
+        assertFalse(crashed.beginStartup())
+        assertFalse(crashed.fullscreen.value)
+        assertEquals(listOf("version:5136", "fullscreen:false", "gamma:[1", "lang:de_de", "startedCleanly:false"), Files.readAllLines(file))
     }
 
     @Test

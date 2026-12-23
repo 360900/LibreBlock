@@ -26,6 +26,8 @@ import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.config.profile.profiles.Profile
 import org.libreblock.config.profile.profiles.block.BlockProfile
+import org.libreblock.config.profile.profiles.controls.ControlsProfile
+import org.libreblock.config.profile.profiles.controls.ControlsProfileManager
 import org.libreblock.config.profile.profiles.eros.ErosProfile
 import org.libreblock.config.profile.profiles.gui.GUIProfile
 import org.libreblock.config.profile.profiles.particle.ParticleProfile
@@ -147,8 +149,34 @@ object GameOptionsManager : ObserverOwner {
         this.onSave = onSave
         val next = GameOptions(RunConfiguration.home / FILE)
         next.load()
+        useKeys(profiles.controls, next)
         cleanStartup = next.beginStartup()
         attach(profiles, next)
+    }
+
+    /**
+     * The key lines belong to one controls profile. When [controls] is another one, they are kept in the old profile and those kept in [controls] take their place;
+     * a profile without kept lines puts in the keys rebound in it.
+     */
+    fun useKeys(controls: ControlsProfile, options: GameOptions = this.options) {
+        if (!enabled || options.fileReadFailed) return
+        val name = controls.storage?.name ?: return
+        val owner = options.controlsProfile.value
+        if (owner == name) return
+        if (owner.isEmpty() && ControlsProfileManager.profiles.size == 1) {
+            options.controlsProfile.value = name // a file of the only profile, or one from elsewhere: its keys win
+            return
+        }
+        holdSaves {
+            if (owner.isNotEmpty()) ControlsProfileManager[owner]?.keys?.let { it.clear(); it += options.keyNames() }
+            for ((id, option) in options.keys) {
+                val rebound = controls.bindings[OptionKeys.BINDINGS[id]]?.let { OptionKeys.name(it) }?.takeIf { it != option.initial }
+                options.setBinding(id, controls.keys[id] ?: rebound ?: continue)
+            }
+            options.controlsProfile.set(name)
+        }
+        if (owner.isEmpty() && controls.keys.isEmpty()) return
+        if (options.save()) controls.keys.clear()
     }
 
     fun attach(profiles: SelectedProfiles, options: GameOptions = this.options) {
@@ -285,7 +313,7 @@ object GameOptionsManager : ObserverOwner {
             bind(skinParts["right_pants_leg"]!!, skin::rightPants)
             bind(skinParts["hat"]!!, skin::hat)
         }
-        // Unreadable options keep the profile values: fallback defaults must not reach them.
+        // Unreadable options and those behind a bad line keep the profile values: fallback defaults must not reach them.
         sync(pull = options.fileReadFailed)
     }
 
@@ -293,7 +321,7 @@ object GameOptionsManager : ObserverOwner {
         syncing = true
         try {
             for (binding in bindings) if (only == null || binding.option === only) try {
-                if (pull) binding.pull() else binding.push()
+                if (pull || options.isUnread(binding.option)) binding.pull() else binding.push()
             } catch (exception: Exception) {
                 Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not sync option ${binding.option.key}: $exception" }
             }
@@ -354,20 +382,23 @@ object GameOptionsManager : ObserverOwner {
     /**
      * A binding was registered: its options file line sets its key, unless the line still holds the default,
      * in which case the binding (possibly changed in the profile) is written to the line (ui/controls statement 79).
+     * Bindings of a [controls] profile that no longer owns the lines are left alone.
      */
-    fun syncKey(name: ResourceLocation, binding: KeyBinding): Boolean {
+    fun syncKey(name: ResourceLocation, binding: KeyBinding, controls: ControlsProfile? = null): Boolean {
         if (!enabled) return false
+        val owner = options.controlsProfile.value
+        if (owner.isNotEmpty() && controls != null && controls.storage?.name != owner) return false
         val option = options.keys[OptionKeys.id(name) ?: return false] ?: return false
         val key = options.keyForBinding(option)
         if (key != option.initial) return OptionKeys.rebind(binding, key)
-        if (key == option.value) option.set(OptionKeys.name(binding))
+        if (key == option.value && !options.isUnread(option)) option.set(OptionKeys.name(binding))
         return false
     }
 
     /** After the window exists: apply the graphics preset (fast, fancy and fabulous overwrite the quality options). */
     fun afterWindow(anisotropyQuirk: Boolean = false) {
         if (!enabled) return
-        if (options.fileReadFailed) return
+        if (options.fileReadFailed || options.isUnread(options.graphicsPreset)) return
         options.applyPreset(anisotropyQuirk = anisotropyQuirk)
     }
 
