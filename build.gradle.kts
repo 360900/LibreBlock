@@ -724,15 +724,6 @@ val fatJar = tasks.register("fatJar", fun Jar.() {
     }
 
 
-    // exclude("it/unimi/dsi/fastutil/doubles/**")
-    exclude("it/unimi/dsi/fastutil/longs/**")
-    exclude("it/unimi/dsi/fastutil/io/**")
-    exclude("it/unimi/dsi/fastutil/bytes/**")
-    exclude("it/unimi/dsi/fastutil/booleans/**")
-    exclude("it/unimi/dsi/fastutil/chars/**")
-    exclude("it/unimi/dsi/fastutil/shorts/**")
-
-
     // TODO: This is bad! dnsjava is a multi release jar, and that a class is only present with java>18. See https://github.com/dnsjava/dnsjava/issues/329 and https://github.com/Bixilon/Minosoft/issues/33
     exclude("META-INF/services/java.net.spi.InetAddressResolverProvider")
     from(configurations.runtimeClasspath.get().map { if (it.isDirectory) it else zipTree(it) })
