@@ -69,6 +69,15 @@ class ServerListSpritesTest {
     }
 
     @Test
+    fun `the pinging animation runs on while no ping has answered`() {
+        val server = ServerData("A", "a")
+        server.state = ServerPingState.PINGING
+        server.motd = ServerPinger.cannotConnect()
+        assertEquals("server_list/pinging_1", ServerListSprites.status(server, 0, 0))
+        assertEquals("server_list/pinging_3", ServerListSprites.status(server, 1_000_200, 0))
+    }
+
+    @Test
     fun `lan scanning dots`() {
         assertEquals(listOf("O o o", "O o o", "o O o", "o o O", "o O o", "O o o"), listOf(0L, 299L, 300L, 600L, 900L, 1200L).map(ServerListSprites::dots))
     }

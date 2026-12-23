@@ -170,6 +170,10 @@ class SingleplayerManager(
     override var publishedPort: Int? = null
         private set
 
+    /** Publishing was attempted since the world was opened; stays on when it failed or the world is unpublished again. */
+    @Volatile
+    var socialOnline = false
+
     /**
      * Guest command access: read from the saved operator levels at every start and by [refresh], or the value handed over,
      * which is kept over publishing restarts.
@@ -236,6 +240,7 @@ class SingleplayerManager(
         this.lan = false
         this.published = false
         this.publishedPort = null
+        this.socialOnline = false
         this.commandAccess = false
         this.accessChosen = false
         this.forcedGameMode = true

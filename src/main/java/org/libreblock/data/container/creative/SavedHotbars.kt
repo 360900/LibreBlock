@@ -17,6 +17,7 @@ import de.bixilon.kutil.file.PathUtil.div
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.registries.Registries
+import org.libreblock.data.text.TextComponentDecoder
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.protocol.protocol.buffers.codec.ComponentDataForm
@@ -35,6 +36,9 @@ import kotlin.math.floor
 class SavedHotbars(val path: Path) {
     private var hotbars: Array<List<Map<String, Any>>>? = null
 
+    /** The file was upgraded or not readable: the next save keeps it as `.bak`. */
+    private var backup = false
+
     @Synchronized
     private fun load(): Array<List<Map<String, Any>>> {
         hotbars?.let { return it }
@@ -48,12 +52,14 @@ class SavedHotbars(val path: Path) {
                     Files.move(path, path.resolveSibling("${path.fileName}.old"), StandardCopyOption.REPLACE_EXISTING)
                     Log.log(LogMessageType.OTHER, LogLevels.WARN) { "Saved hotbars are from data version $version, before item components; moved them aside and starting empty" }
                 } else {
+                    backup = version != VERSION
                     if (version > VERSION) Log.log(LogMessageType.OTHER, LogLevels.WARN) { "Saved hotbars are from a newer version ($version), reading them without upgrade" }
                     for (index in 0 until HOTBARS) loaded[index] = read(HotbarFixer.upgrade(root[index.toString()], version))
                 }
             } catch (error: Throwable) {
                 Log.log(LogMessageType.OTHER, LogLevels.WARN) { "Can not load saved hotbars: $error" }
                 loaded.fill(EMPTY)
+                backup = true
             }
         }
         hotbars = loaded
@@ -80,6 +86,8 @@ class SavedHotbars(val path: Path) {
         val buffer = OutByteBuffer()
         buffer.writeNBT(root, false, true)
         Files.createDirectories(path.parent)
+        if (backup && Files.exists(path)) Files.copy(path, path.resolveSibling("${path.fileName}.bak"), StandardCopyOption.REPLACE_EXISTING)
+        backup = false
         Files.write(path, buffer.toArray())
     }
 
@@ -132,9 +140,10 @@ class SavedHotbars(val path: Path) {
                 val count = (nbt["count"] as Number?)?.toInt() ?: 1
                 if (count !in 1..99) return null
                 @Suppress("UNCHECKED_CAST")
-                val components = (nbt["components"] as Map<String, Any>?)?.let { ComponentDataFormReader.patch(it, registries, aliases = true) } ?: ItemComponents.EMPTY
+                val components = (nbt["components"] as Map<String, Any>?)?.let { TextComponentDecoder.strict { ComponentDataFormReader.patch(it, registries, aliases = true) } } ?: ItemComponents.EMPTY
                 ItemStack(item, count, components = components)
             } catch (error: Throwable) {
+                Log.log(LogMessageType.OTHER, LogLevels.WARN) { "Leaving out a saved hotbar stack: $error" }
                 null
             }
         }

@@ -101,6 +101,7 @@ import org.libreblock.protocol.packets.c2s.play.chat.CommandSuggestionsC2SP
 import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.protocol.versions.Version
 import org.libreblock.protocol.via.ViaTranslation
+import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.tags.TagManager
 import org.libreblock.telemetry.TelemetryManager
 import org.libreblock.telemetry.WorldTelemetrySession
@@ -140,7 +141,7 @@ class PlaySession(
     @Volatile
     var onlineMode = false
     val tabList = TabList()
-    val social = SocialSession(SocialManager.CLIENT, { onlineMode })
+    val social = SocialSession(SocialManager.CLIENT, { SingleplayerSessions.online(this) })
     val scoreboard = ScoreboardManager(this)
     val bossbarManager = BossbarManager()
     val waypoints = WaypointManager()

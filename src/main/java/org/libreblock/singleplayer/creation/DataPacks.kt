@@ -83,6 +83,7 @@ class DataPacks(private val stack: PackStack, val vanilla: Boolean, private val 
         const val FLAT_PRESETS = "worldgen/flat_level_generator_preset"
         const val STRUCTURE_SETS = "worldgen/structure_set"
         const val DIMENSIONS = "dimension"
+        const val DIMENSION_TYPES = "dimension_type"
 
         /** The registries a world is created from, those of its dimensions included. */
         val WORLD = SyncedRegistries.IDS.map { it.path } + listOf("trial_spawner", "enchantment_provider", "villager_trade", "trade_set", BIOMES, PRESETS, FLAT_PRESETS, STRUCTURE_SETS, DIMENSIONS) + listOf(

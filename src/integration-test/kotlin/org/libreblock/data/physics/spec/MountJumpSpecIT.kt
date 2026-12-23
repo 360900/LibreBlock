@@ -25,6 +25,7 @@ import org.libreblock.data.entities.entities.animal.horse.Horse
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.entities.entities.vehicle.boat.Boat
 import org.libreblock.data.physics.spec.MovementSpecUtil.FLOOR
 import org.libreblock.data.physics.spec.MovementSpecUtil.packets
 import org.libreblock.data.physics.spec.MovementSpecUtil.spawn
@@ -211,5 +212,31 @@ class MountJumpSpecIT {
         assertEquals(player.physics().jumpRidingScale, 0.0f)
         assertEquals(player.commands(), emptyList<Int>())
         assertEquals(player.counter(), 5)
+    }
+
+    private fun LocalPlayerEntity.doubleJump() {
+        abilities = abilities.copy(allowFly = true)
+        ride(jump)
+        ride(PlayerMovementInput(), 2)
+        ride(jump)
+    }
+
+    fun `a creative rider controlling a saddled horse toggles flight`() {
+        val (player, _) = world().driver("horse")
+        player.doubleJump()
+        assertTrue(player.abilities.flying)
+    }
+
+    fun `a creative rider in a boat does not toggle flight`() {
+        val session = world()
+        val boat = Boat.build(session, session.registries.entityType[Boat]!!, EntityData(session), Vec3d(0.5, FLOOR, 0.5), EntityRotation.EMPTY)
+        boat.init()
+        session.world.entities.add(100, null, boat)
+        boat._id = 100
+        val player = session.spawn()
+        player.attachment.vehicle = boat
+        player.ride(PlayerMovementInput())
+        player.doubleJump()
+        assertFalse(player.abilities.flying)
     }
 }

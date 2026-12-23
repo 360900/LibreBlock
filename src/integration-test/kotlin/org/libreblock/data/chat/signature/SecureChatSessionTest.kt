@@ -26,6 +26,7 @@ import org.libreblock.commands.parser.minecraft.message.MessageParser
 import org.libreblock.commands.stack.CommandStack
 import org.libreblock.commands.util.CommandReader
 import org.libreblock.config.profile.delegate.AbstractProfileDelegate
+import org.libreblock.data.accounts.Account
 import org.libreblock.data.chat.ChatTrust
 import org.libreblock.data.chat.message.ChatErrorMessage
 import org.libreblock.data.chat.message.ChatMessage
@@ -83,6 +84,8 @@ import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.time.Instant
 import java.util.*
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 
 /** Session test vectors of spec protocol/secure-chat. */
 @Test(groups = ["signature"])
@@ -337,6 +340,17 @@ class SecureChatSessionTest {
         assertTrue(session.social.messageSenders().isEmpty())
         session.secureChat.tick()
         session.assertPacket(SessionDataC2SP::class.java)
+    }
+
+    fun `publishing refreshes the account block list when signing`() {
+        val (session, _) = session()
+        session.player.keyManagement.manager = ProfileKeyManager({ response(pair()) }, null, { now }, Runnable::run)
+        val asked = LinkedBlockingQueue<Account>()
+        session.social.manager.fetch = { asked += it; emptySet() }
+        HostedWorld.publish(session, HostOptionsSpec.Scope(true, 25565))
+        HostedWorld.publish(session, HostOptionsSpec.Scope(false, 25565))
+        assertEquals(asked.poll(5, TimeUnit.SECONDS), session.account)
+        assertNull(asked.poll())
     }
 
     fun `published offline login starts no extra key preparation`() {

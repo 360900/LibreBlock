@@ -154,9 +154,7 @@ class LocalFileUpgradeTest {
         assertEquals(stack("minecraft:chain"), (HotbarFixer.upgrade(hotbar(stack("minecraft:chain")), 4541) as List<*>)[0])
         val nested = mapOf("id" to "minecraft:bundle", "count" to 1, "components" to mapOf("minecraft:bundle_contents" to listOf(stack("minecraft:chain"))))
         assertEquals(listOf(stack("minecraft:iron_chain")), (((HotbarFixer.upgrade(hotbar(nested), 3818) as List<*>)[0] as Map<*, *>)["components"] as Map<*, *>)["minecraft:bundle_contents"])
-        assertEquals(2, HotbarFixer.renames(3818).size)
-        assertTrue(HotbarFixer.renames(5136).isEmpty())
-        assertTrue(HotbarFixer.renames(6000).isEmpty())
+        for (version in listOf(5136, 6000)) assertEquals(hotbar(stack("minecraft:chain")), HotbarFixer.upgrade(hotbar(stack("minecraft:chain")), version))
     }
 
     @Test

@@ -527,7 +527,7 @@ object ComponentArgumentType : CommandArgumentType<Any> {
         val start = reader.cursor
         val value = SnbtGrammar.parseValue(reader)
         try {
-            TextComponentDecoder.decode(value)
+            TextComponentDecoder.strict { TextComponentDecoder.decode(value) }
         } catch (e: Exception) {
             CommandSyntaxError.resetAndThrow(reader, start, "argument.component.invalid", e.message ?: value.toString())
         }

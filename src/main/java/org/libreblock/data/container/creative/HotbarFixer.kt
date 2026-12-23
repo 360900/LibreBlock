@@ -14,36 +14,26 @@
 
 package org.libreblock.data.container.creative
 
-/** The item id renames applied to saved hotbars from data version 3818 on (spec other/gaps-9 statements 18.5, 18.6 and 19). */
+import org.libreblock.datafixer.stack.ItemStackFixer
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
+
+/** Upgrades saved hotbars from data version 3818 on. */
 object HotbarFixer {
     const val MINIMUM = 3818
 
-    private val STEPS = listOf(
-        4541 to mapOf("minecraft:chain" to "minecraft:iron_chain"),
-        5012 to mapOf(
-            "minecraft:ocean_explorer_map" to "minecraft:ocean_monument_map",
-            "minecraft:swamp_explorer_map" to "minecraft:swamp_hut_map",
-            "minecraft:trial_explorer_map" to "minecraft:buried_trial_chambers_map",
-            "minecraft:woodland_explorer_map" to "minecraft:woodland_mansion_map",
-            "minecraft:jungle_explorer_map" to "minecraft:jungle_pyramid_map",
-        ),
-    )
-
-    /** The renames that apply to a file at [version]; a file at a step's version skips it. */
-    fun renames(version: Int): List<Map<String, String>> = STEPS.filter { it.first > version && version <= SavedHotbars.VERSION }.map { it.second }
-
-    /** Upgrades one hotbar (a list of stacks) and the stacks nested in them. */
+    /** Upgrades one hotbar (a list of stacks); a file at a step's version skips it. A stack that fails is empty. */
     fun upgrade(hotbar: Any?, version: Int): Any? {
-        val renames = renames(version)
-        if (renames.isEmpty()) return hotbar
-        return renames.fold(hotbar) { value, rename -> rename(value, rename) }
+        if (version >= SavedHotbars.VERSION || hotbar !is List<*>) return hotbar
+        val fixer = ItemStackFixer(version)
+        return hotbar.map { if (it is Map<*, *> && it.isNotEmpty()) fix(fixer, it) else it }
     }
 
-    private fun rename(value: Any?, renames: Map<String, String>): Any? = when (value) {
-        is Map<*, *> -> value.entries.associateTo(LinkedHashMap<String, Any?>()) { (key, entry) ->
-            key.toString() to if (key == "id" && entry is String) renames[if (':' in entry) entry else "minecraft:$entry"] ?: entry else rename(entry, renames)
-        }
-        is List<*> -> value.map { rename(it, renames) }
-        else -> value
+    private fun fix(fixer: ItemStackFixer, stack: Map<*, *>): Any = try {
+        fixer.fix(stack)
+    } catch (error: Throwable) {
+        Log.log(LogMessageType.OTHER, LogLevels.WARN) { "Can not upgrade a saved hotbar stack: $error" }
+        emptyMap<String, Any>()
     }
 }

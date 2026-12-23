@@ -27,6 +27,7 @@ import org.libreblock.gui.rendering.profiling.ProfilingSources
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.singleplayer.LanHost
 import org.libreblock.singleplayer.SingleplayerManager
+import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.singleplayer.WorldHost
 import org.libreblock.singleplayer.WorldStore
 import org.libreblock.util.logging.Log
@@ -100,6 +101,10 @@ object HostedWorld {
     fun publish(session: PlaySession, scope: Spec.Scope): CompletableFuture<PlayerPrivateKey?>? {
         if (scope.port == null) return null
         session.social.restart()
+        if (!scope.wasPublished) {
+            SingleplayerSessions.manager(session)?.socialOnline = true
+            if (session.secureChat.signing) session.social.manager.refresh(session.account)
+        }
         return session.player.keyManagement.startPending()
     }
 

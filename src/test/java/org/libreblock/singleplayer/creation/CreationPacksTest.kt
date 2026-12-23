@@ -558,4 +558,61 @@ class CreationPacksTest {
         }
         assertTrue(packs.valid(listOf("vanilla"), FlatSettings.PLAINS, listOf("villages", "minecraft:strongholds")))
     }
+
+    private fun preset(type: String) = """{"dimensions": {"minecraft:overworld": {"type": $type, "generator": {"type": "minecraft:noise"}}}}"""
+
+    @Test
+    fun `a world preset with an unknown or malformed dimension type fails the validation`() {
+        val file = "test/worldgen/world_preset/odd.json"
+        assertTrue(passes(file to preset("\"minecraft:overworld_caves\"")))
+        for (type in listOf("\"foo:missing\"", "\"Not an id\"", "5")) assertFalse(passes(file to preset(type)), type)
+        assertTrue(passes(file to preset("\"foo:own\""), "foo/dimension_type/own.json" to dimensionType()))
+    }
+
+    @Test
+    fun `current dimensions whose type is gone fail the validation`() {
+        folderPack("types")
+        write("types/data/foo/dimension_type/own.json", dimensionType())
+        val inline = mapOf("minecraft:overworld" to mapOf("type" to Jackson.STRICT.readValue(dimensionType(), Map::class.java), "generator" to emptyMap<String, Any>()))
+        val own = mapOf("minecraft:overworld" to mapOf("type" to "foo:own", "generator" to emptyMap<String, Any>()))
+        val packs = packs()
+        assertTrue(packs.valid(listOf("vanilla"), dimensions = inline))
+        assertTrue(packs.valid(listOf("vanilla", "file/types"), dimensions = own))
+        assertFalse(packs.valid(listOf("vanilla"), dimensions = own))
+    }
+
+    @Test
+    fun `an inline dimension type stays inline through customization, a pack change and creation`() {
+        folderPack("inline")
+        val type = Jackson.STRICT.readValue(dimensionType(), Map::class.java)
+        val nether = """{"type": "minecraft:the_nether", "generator": {"type": "minecraft:noise"}}"""
+        write("inline/data/minecraft/worldgen/world_preset/flat.json", """{"dimensions": {"minecraft:the_nether": $nether, "overworld": {"type": ${dimensionType()}, "generator": {"type": "minecraft:flat", "settings": {"layers": []}}}}}""")
+        write("inline/data/minecraft/worldgen/world_preset/single_biome_surface.json", """{"dimensions": {"minecraft:overworld": {"type": ${dimensionType()}, "generator": {"type": "minecraft:noise", "biome_source": {"type": "minecraft:fixed", "biome": "minecraft:desert"}}}}}""")
+        val enabled = listOf("vanilla", "file/inline")
+        val packs = packs()
+        assertTrue(packs.valid(enabled))
+        val data = packs.data(enabled)
+        val state = WorldCreation("New World")
+        state.reloaded(default.copy(enabled = enabled), data.types, data.flat, data.presets)
+        fun overworld() = state.world("Test").creation!!.dimensions.getValue(WorldCreation.OVERWORLD)
+
+        state.selectWorldType(WorldCreation.FLAT)
+        assertEquals(type, overworld()["type"])
+        state.overworld = WorldCreation.Overworld.Flat(FlatSettings(mutableListOf(FlatLayer(minecraft("stone"), 3))))
+        assertEquals(type, overworld()["type"])
+        assertEquals(listOf(WorldCreation.OVERWORLD, WorldCreation.NETHER), state.dimensions.keys.toList())
+        assertTrue(packs.unstable(listOf("vanilla"), state.finalDimensions(packs)))
+
+        state.selectWorldType(WorldCreation.SINGLE_BIOME)
+        assertEquals(minecraft("desert"), state.biome())
+        state.overworld = WorldCreation.Overworld.Fixed(minecraft("plains"))
+        assertEquals(type, overworld()["type"])
+        assertTrue(packs.valid(listOf("vanilla"), state.biome(), dimensions = state.dimensions))
+        val plain = packs.data(listOf("vanilla"))
+        state.reloaded(default, plain.types, plain.flat, plain.presets)
+        assertEquals(type, overworld()["type"])
+        assertEquals("minecraft:fixed", ((overworld()["generator"] as Map<*, *>)["biome_source"] as Map<*, *>)["type"])
+        state.selectWorldType(WorldCreation.SINGLE_BIOME)
+        assertEquals("minecraft:overworld", overworld()["type"])
+    }
 }

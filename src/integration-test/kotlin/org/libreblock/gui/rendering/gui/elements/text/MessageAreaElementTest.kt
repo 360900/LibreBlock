@@ -328,6 +328,37 @@ class MessageAreaElementTest {
         assertEquals(message.size.y, 140.0f)
     }
 
+    fun `the code of conduct is placed as one centred column`() {
+        val renderer = renderer()
+        fun place(count: Int): Pair<CodeOfConductScreen, List<Vec2f>> {
+            val screen = CodeOfConductScreen(renderer, renderer.context.requireSession(), lines(count))
+            screen.forceSilentApply()
+            return Pair(screen, listOf(screen.message, screen.check, screen.acknowledge, screen.disconnect).map { screen.position(it)!! })
+        }
+        val (short, positions) = place(3)
+        assertEquals(short.message.size, Vec2f(327.0f, 35.0f))
+        assertEquals(positions[0], Vec2f(50.0f, 84.0f))
+        assertEquals(positions[1].y, 139.0f)
+        assertEquals(positions[2], Vec2f(59.0f, 164.0f))
+        assertEquals(positions[3], Vec2f(217.0f, 164.0f))
+        assertEquals(place(14).first.message.size, Vec2f(327.0f, 134.0f))
+        val (long, scrolling) = place(15)
+        assertEquals(long.message.size, Vec2f(327.0f + 6.0f, 140.0f)) // the bar right of the box, from x 377
+        assertEquals(scrolling[0], Vec2f(50.0f, 32.0f))
+    }
+
+    fun `resizing keeps the checkbox of the code of conduct`() {
+        val renderer = renderer()
+        val screen = CodeOfConductScreen(renderer, renderer.context.requireSession(), lines(3))
+        screen.forceSilentApply()
+        screen.check.state = true
+        renderer::scaledSize.forceSet(DataObserver(Vec2f(600.0f, 400.0f)))
+        screen.forceSilentApply()
+        assertTrue(screen.check.state)
+        assertEquals(screen.message.size, Vec2f(500.0f, 35.0f))
+        assertEquals(screen.position(screen.message), Vec2f(50.0f, 164.0f))
+    }
+
     private companion object {
         const val TRACK = "widget/scroller_background"
         const val HANDLE = "widget/scroller"

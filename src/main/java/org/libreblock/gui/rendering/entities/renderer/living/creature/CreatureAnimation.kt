@@ -19,6 +19,7 @@ import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.rad
 import org.libreblock.gui.rendering.entities.model.code.KeyframeAnimation
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.QuadrupedAnimation
+import org.libreblock.util.math.SineTable
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
@@ -271,7 +272,7 @@ object CreatureAnimation {
         val playDead: TrackerState,
     )
 
-    /** The baby axolotl; the walk state drives both floor and underwater walks. */
+    /** The baby axolotl; the walk state drives both floor and underwater walks, a walk underwater shows the rest pose. */
     fun babyAxolotl(pose: ModelPose, states: AxolotlStates, age: Float, p: Float, v: Float) {
         if (states.walk.started) BABY_AXOLOTL_WALK_FLOOR.walk(pose, p, v, 15.0f, 30.0f)
         BABY_AXOLOTL_SWIM.apply(pose, states.swim, age)
@@ -282,43 +283,95 @@ object CreatureAnimation {
         BABY_AXOLOTL_PLAY_DEAD.apply(pose, states.playDead, age)
     }
 
-    /**
-     * The adult axolotl: each motion is blended in by its factor. Swimming and hovering move only the body, as the specs give no values for the other parts.
-     * Right legs mirror the left (yaw and roll negated).
-     */
+    /** The adult axolotl: swimming, hovering in water, crawling, lying on the ground and playing dead are each added by their factor, then the right legs take over the left ones off the ground or while still. */
     fun axolotl(pose: ModelPose, playingDead: Float, inWater: Float, onGround: Float, moving: Float, headYaw: Float, headPitch: Float, age: Float) {
-        val swim = min(moving, inWater)
-        val hover = min(1.0f - moving, inWater)
-        val crawl = min(moving, onGround)
         val body = pose["body"]
-        body.yaw = rad(headYaw)
-        if (swim > 0.00001f) {
-            body.pitch += (rad(headPitch) + 0.13f * sin(0.33f * age)) * swim
-            body.y -= 0.45f * cos(0.33f * age) * swim
-        }
-        if (hover > 0.00001f) {
-            body.pitch += (-0.15f + 0.075f * cos(0.075f * age)) * hover
-            body.y -= 0.15f * sin(0.075f * age) * hover
-        }
-        if (playingDead > 0.00001f) {
-            body.pitch -= 0.15f * playingDead
-            body.roll += 0.35f * playingDead
+        val head = pose["head"]
+        val tail = pose["tail"]
+        val topGills = pose["top_gills"]
+        val leftGills = pose["left_gills"]
+        val rightGills = pose["right_gills"]
+        val leftHind = pose["left_hind_leg"]
+        val rightHind = pose["right_hind_leg"]
+        val leftFront = pose["left_front_leg"]
+        val rightFront = pose["right_front_leg"]
+
+        fun gills(yaw: Float) {
+            leftGills.yaw += yaw
+            rightGills.yaw -= yaw
         }
 
-        val leftHind = pose["left_hind_leg"]
-        leftHind.pitch += 1.0995574f * crawl + 1.4137167f * playingDead
-        leftHind.yaw += PI_F / 2.0f * crawl + 1.0995574f * playingDead
-        leftHind.roll += QUARTER_PI * playingDead
-        val leftFront = pose["left_front_leg"]
-        leftFront.pitch += 0.9424779f * crawl + QUARTER_PI * playingDead
-        leftFront.yaw += 1.5f * crawl + 2.042035f * playingDead
-        mirror(pose["right_hind_leg"], leftHind)
-        mirror(pose["right_front_leg"], leftFront)
+        body.yaw += rad(headYaw)
+        factor(min(moving, inWater)) { f ->
+            val s = tableSin(0.33f * age)
+            val c = tableCos(0.33f * age)
+            body.pitch += (rad(headPitch) + 0.13f * s) * f
+            body.y -= 0.45f * c * f
+            head.pitch -= 0.13f * s * 1.8f * f
+            topGills.pitch += (-0.5f * s - 0.8f) * f
+            gills((0.3f * s + 0.9f) * f)
+            tail.yaw += 0.3f * tableCos(0.9f * (0.33f * age)) * f
+            leftHind.add(1.8849558f * f, -0.4f * s * f, PI_F / 2.0f * f)
+            leftFront.add(1.8849558f * f, (-0.2f * c - 0.1f) * f, PI_F / 2.0f * f)
+        }
+        factor(min(1.0f - moving, inWater)) { f ->
+            val c = tableCos(0.075f * age)
+            body.pitch += (-0.15f + 0.075f * c) * f
+            body.y -= 0.15f * tableSin(0.075f * age) * f
+            head.pitch += (0.15f - 0.075f * c) * f
+            topGills.pitch += 0.2f * c * f
+            gills((-0.3f * c - 0.19f) * f)
+            tail.yaw += 0.5f * c * f
+            leftHind.add((PI_F * 3.0f / 4.0f - 0.11f * c) * f, 0.47123894f * f, 1.7278761f * f)
+            leftFront.add((QUARTER_PI - 0.2f * c) * f, 2.042035f * f, 0.0f)
+        }
+        factor(min(moving, onGround)) { f ->
+            val c = tableCos(0.11f * age)
+            val h = (c * c - 2.0f * c) / 5.0f
+            val g = 0.6f - 0.08f * (c * c + 2.0f * tableSin(0.11f * age))
+            head.yaw += 0.09f * c * f
+            tail.yaw += 0.09f * c * f
+            topGills.pitch += g * f
+            gills(-g * f)
+            leftHind.add(0.9424779f * f, (1.5f - h) * f, -0.1f * f)
+            rightHind.add(0.9424779f * f, (-1.0f - h) * f, 0.0f)
+            leftFront.add(1.0995574f * f, (PI_F / 2.0f - 0.7f * c) * f, 0.0f)
+            rightFront.add(1.0995574f * f, (-PI_F / 2.0f - 0.7f * c) * f, 0.0f)
+        }
+        factor(min(1.0f - moving, onGround)) { f ->
+            val s = tableSin(0.09f * age)
+            val c = tableCos(0.09f * age)
+            val m = s * s - 2.0f * s
+            val g = 0.6f + 0.05f * (c * c - 3.0f * s)
+            head.add(-0.09f * m * f, 0.0f, -0.2f * f)
+            tail.yaw += (-0.1f + 0.1f * m) * f
+            topGills.pitch += g * f
+            gills(-g * f)
+            leftHind.add(1.1f * f, 1.0f * f, 0.0f)
+            leftFront.add(0.8f * f, 2.3f * f, -0.5f * f)
+        }
+        factor(playingDead) { f ->
+            body.pitch -= 0.15f * f
+            body.roll += 0.35f * f
+            leftHind.add(1.4137167f * f, 1.0995574f * f, QUARTER_PI * f)
+            leftFront.add(QUARTER_PI * f, 2.042035f * f, 0.0f)
+        }
+        factor(1.0f - min(onGround, moving)) { k ->
+            rightHind.add(k * leftHind.pitch, -k * leftHind.yaw, -k * leftHind.roll)
+            rightFront.add(k * leftFront.pitch, -k * leftFront.yaw, -k * leftFront.roll)
+        }
     }
 
-    private fun mirror(right: ModelPose.Part, left: ModelPose.Part) {
-        right.pitch = left.pitch
-        right.yaw = -left.yaw
-        right.roll = -left.roll
+    private fun tableSin(value: Float) = SineTable.sin(value.toDouble())
+    private fun tableCos(value: Float) = SineTable.cos(value.toDouble())
+
+    private inline fun factor(factor: Float, add: (Float) -> Unit) {
+        if (factor > 0.00001f) add(factor)
+    }
+
+    private fun ModelPose.Part.add(pitch: Float, yaw: Float, roll: Float) {
+        this.pitch += pitch
+        this.yaw += yaw
+        this.roll += roll
     }
 }

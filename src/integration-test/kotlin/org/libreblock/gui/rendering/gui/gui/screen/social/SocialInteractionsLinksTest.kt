@@ -46,6 +46,7 @@ import org.libreblock.util.system.SystemUtil
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.io.File
@@ -73,10 +74,9 @@ class SocialInteractionsLinksTest {
     private fun setup(blocked: UUID? = null): Fixture {
         IntegratedLanguage.load("en_us")
         val session = createSession()
-        session.onlineMode = blocked != null
         if (blocked != null) {
             session.tabList.uuid[blocked] = PlayerAdditional("Alice")
-            session.social.manager.accountBlocked = { it == blocked }
+            session.social.manager.accountBlocked = setOf(blocked)
         }
         val renderer = GuiRenderTestUtil.create(session, Vec2f(427.0f, 240.0f))
         renderer::currentMousePosition.forceSet(DataObserver(Vec2f.EMPTY))
@@ -236,5 +236,14 @@ class SocialInteractionsLinksTest {
         it.screen.onMouseAction(Vec2f(x, outside), MouseButtons.LEFT, MouseActions.RELEASE, 1)
         assertEquals(shape(x, list.y + 5.0f), CursorShapes.HAND)
         assertEquals(top(), bottom)
+    }
+
+    fun `opening the screen asks for no refresh of the block list`() = withScreen {
+        val manager = it.session.social.manager
+        val latest = SocialManager::class.java.getDeclaredField("latest").apply { isAccessible = true }
+        val before = latest.get(manager)
+        manager.fetch = { emptySet() }
+        repeat(2) { _ -> SocialInteractionsScreen(it.renderer) }
+        assertSame(latest.get(manager), before)
     }
 }

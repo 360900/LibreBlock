@@ -18,6 +18,7 @@ import org.libreblock.data.container.creative.ComponentDataFormReader
 import org.libreblock.data.container.stack.DefaultComponentReader
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.TextComponentDecoder
 import org.libreblock.protocol.protocol.buffers.codec.ComponentDataForm
 import org.libreblock.protocol.protocol.buffers.codec.DataFormCodec
 
@@ -545,7 +546,7 @@ object ItemComponentSnbtValidator {
             id == COUNT -> {
                 if (value !is Number) throw IllegalArgumentException("Not a number: $value")
             }
-            else -> validateDecoded(id, value)
+            else -> TextComponentDecoder.strict { validateDecoded(id, value) }
         }
         null
     } catch (error: Exception) {

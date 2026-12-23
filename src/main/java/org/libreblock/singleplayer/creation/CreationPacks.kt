@@ -31,10 +31,13 @@ import org.libreblock.assets.pack.PackText
 import org.libreblock.assets.pack.PackType
 import org.libreblock.assets.pack.StackedPack
 import org.libreblock.data.registries.FeatureFlags
+import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.singleplayer.WorldGenSettings
 import org.libreblock.singleplayer.creation.DataPacks.Companion.BIOMES
 import org.libreblock.singleplayer.creation.DataPacks.Companion.DIMENSIONS
+import org.libreblock.singleplayer.creation.DataPacks.Companion.DIMENSION_TYPES
 import org.libreblock.singleplayer.creation.DataPacks.Companion.FLAT_PRESETS
 import org.libreblock.singleplayer.creation.DataPacks.Companion.PRESETS
 import org.libreblock.singleplayer.creation.DataPacks.Companion.STRUCTURE_SETS
@@ -97,8 +100,8 @@ class CreationPacks(val folder: Path?, detector: PackDetector? = null) {
         biomes.toList()
     }
 
-    /** Whether the enabled packs can be read, hold a world preset, a biome and usable dimensions, and keep the [biome] and [structureSets] of the current world settings. */
-    fun valid(enabled: List<String>, biome: ResourceLocation? = null, structureSets: List<String> = emptyList()): Boolean {
+    /** Whether the enabled packs can be read, hold a world preset, a biome and usable dimensions, and keep the [biome], [structureSets] and [dimensions] of the current world settings. */
+    fun valid(enabled: List<String>, biome: ResourceLocation? = null, structureSets: List<String> = emptyList(), dimensions: Map<String, Map<*, *>> = emptyMap()): Boolean {
         if (enabled.any { missing(it) }) return false
         val biomes = biomes(enabled)
         if (biomes.isEmpty() || biome != null && biome !in biomes) return false
@@ -106,6 +109,9 @@ class CreationPacks(val folder: Path?, detector: PackDetector? = null) {
             if (packs.unreadable() != null) return@read false
             if (packs.entries(PRESETS).isEmpty() && WorldCreation.ALTERNATE_TYPES.none { packs.mayHold(PRESETS, it) }) return@read false
             if (packs.entries(DIMENSIONS).values.any { packs.read(it) { dimension -> dimension.takeIf(::hasGenerator) } == null }) return@read false
+            val types = packs.entries(DIMENSION_TYPES).keys
+            if (!packs.typed(dimensions, types)) return@read false
+            if (packs.entries(PRESETS).values.any { file -> packs.read(file) { preset -> packs.typed(preset["dimensions"], types) } == false }) return@read false
             val sets = packs.entries(STRUCTURE_SETS).keys
             val tags = packs.tags(STRUCTURE_SETS).keys
             structureSets.map(FlatSettings::structureSet).all { set ->
@@ -113,6 +119,12 @@ class CreationPacks(val folder: Path?, detector: PackDetector? = null) {
                 if (set.startsWith('#')) id in tags || packs.mayHold("tags/$STRUCTURE_SETS", id) else id in sets || packs.mayHold(STRUCTURE_SETS, id)
             }
         }
+    }
+
+    /** Whether every type in [dimensions] is an inline dimension type or the id of one of the [types] or of a vanilla one; other mistakes are left to the server. */
+    private fun DataPacks.typed(dimensions: Any?, types: Set<ResourceLocation>) = (dimensions as? Map<*, *>)?.values.orEmpty().all { dimension ->
+        val type = (dimension as? Map<*, *>)?.get("type") ?: return@all true
+        type is Map<*, *> || FlatSettings.readIdentifier(type)?.let { it in types || it.namespace == Namespaces.MINECRAFT && !hidden(DIMENSION_TYPES, it) } == true
     }
 
     /** The world types of the enabled packs: the presets of the tags `normal` and `extended`, with every preset and the normal list in place of a missing or empty tag. */
@@ -159,9 +171,17 @@ class CreationPacks(val folder: Path?, detector: PackDetector? = null) {
         }
     } ?: FlatSettings.default()
 
+    /** The dimensions of the customizable world presets the enabled packs replace. */
+    fun presets(enabled: List<String>): Map<ResourceLocation, Map<String, Map<*, *>>> = read(enabled) { packs ->
+        val files = packs.entries(PRESETS)
+        val presets = HashMap<ResourceLocation, Map<String, Map<*, *>>>()
+        for (id in listOf(WorldCreation.FLAT, WorldCreation.SINGLE_BIOME)) packs.read(files[id] ?: continue) { WorldGenSettings.dimensions(it["dimensions"]) }?.let { presets[id] = it }
+        presets
+    }
+
     private fun flatSettings(packs: DataPacks, file: PackResource, settings: Map<*, *>) = WorldCreation.flat(settings) { packs.warn(file, "Some flat generator settings could not be read") }
 
-    fun data(enabled: List<String>) = Data(worldTypes(enabled), biomes(enabled), flatPresets(enabled), flat(enabled))
+    fun data(enabled: List<String>) = Data(worldTypes(enabled), biomes(enabled), flatPresets(enabled), flat(enabled), presets(enabled))
 
     /** The dimension definitions of the enabled packs. */
     fun dimensions(enabled: List<String>): Map<String, Map<*, *>> = read(enabled) { packs ->
@@ -211,6 +231,7 @@ class CreationPacks(val folder: Path?, detector: PackDetector? = null) {
         val biomes: List<ResourceLocation> = FlatSettings.biomes,
         val flatPresets: List<FlatSettings.Preset> = FlatSettings.PRESETS,
         val flat: FlatSettings = FlatSettings.default(),
+        val presets: Map<ResourceLocation, Map<String, Map<*, *>>> = emptyMap(),
     )
 
     companion object {

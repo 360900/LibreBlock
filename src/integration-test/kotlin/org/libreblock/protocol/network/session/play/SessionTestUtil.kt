@@ -56,6 +56,7 @@ import org.libreblock.protocol.network.session.play.load.ClientLoad
 import org.libreblock.protocol.network.session.play.tick.DeferredPackets
 import org.libreblock.protocol.network.session.play.tick.SessionTicker
 import org.libreblock.protocol.versions.Versions
+import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.tags.TagManager
 import org.libreblock.telemetry.TelemetryManager
 import org.libreblock.telemetry.WorldTelemetrySession
@@ -151,7 +152,7 @@ object SessionTestUtil {
         SERVER_INFO.set(session, ServerInfo())
         TELEMETRY.set(session, WorldTelemetrySession(TelemetryManager()))
         TAB_LIST.set(session, TabList())
-        SOCIAL.set(session, SocialSession(SocialManager(), { session.onlineMode }))
+        SOCIAL.set(session, SocialSession(SocialManager(), { SingleplayerSessions.online(session) }))
         WAYPOINTS.set(session, WaypointManager())
         DEBUG_SAMPLES.set(session, DebugSamples())
         DEBUG_SUBSCRIBER.set(session, DebugSubscriber())

@@ -63,7 +63,7 @@ class ServerStatus(
         }
         data["description"]?.let { description ->
             motd = runCatching {
-                TextComponentDecoder.decode(description, registries = false) // an invalid part empties it all, also one that sanitize would replace
+                TextComponentDecoder.strict { TextComponentDecoder.decode(description, registries = false) } // an invalid part empties it all, also one that sanitize would replace
                 ChatComponent.ofTree(TextComponentDecoder.decode(sanitize(description), registries = false), ClientLanguage.view, null, restricted = true)
             }.getOrDefault(ChatComponent.EMPTY)
         }

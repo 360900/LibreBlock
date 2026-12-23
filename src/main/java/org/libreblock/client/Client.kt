@@ -402,6 +402,8 @@ class Client(
         onState(conn, session.state)
         session.server?.let { QuickPlayLog.world = QuickPlayLog.WorldData(QuickPlayLog.Type.MULTIPLAYER, it.ip, it.name) }
 
+        if (SingleplayerSessions.manager(session) == null && session.secureChat.signing) session.social.manager.refresh(session.account)
+
         PackService.run {
             if (!owns(conn)) return@run
             PackService.bind(session)

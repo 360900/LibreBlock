@@ -483,9 +483,25 @@ class CreateWorldScreenTest {
         var created: SingleplayerWorld? = null
         val recreation = WorldRecreation("Old", false, "normal", "survival", "1", temporary, listOf("minecraft:vanilla"), enabledPacks = listOf("vanilla", "file/biomes"))
         val screen = open(CreateWorldScreen(gui, store, recreation, { created = it }) {})
+        fire {
+            screen.create()
+            assertTrue(top() is WorldMessageScreen)
+        }
+        await { top() is ConfirmScreen }
+        fire { (top() as ConfirmScreen).noButton.onSubmit() }
+        assertTrue(top() === screen)
+        assertNull(created)
+    }
+
+    fun `a preset with an inline dimension type warns`() = run {
+        val pack = Files.createDirectories(temporary.resolve("inline/data/minecraft/worldgen/world_preset"))
+        Files.writeString(pack.resolve("normal.json"), """{"dimensions": {"minecraft:overworld": {"type": {"has_skylight": true, "has_ceiling": false, "min_y": -64, "height": 384}, "generator": {"type": "minecraft:noise"}}}}""")
+        Files.writeString(temporary.resolve("inline/pack.mcmeta"), """{"pack": {"description": "test", "min_format": 129, "max_format": 129}}""")
+        var created: SingleplayerWorld? = null
+        val recreation = WorldRecreation("Old", false, "normal", "survival", "1", temporary, listOf("minecraft:vanilla"), enabledPacks = listOf("vanilla", "file/inline"))
+        val screen = open(CreateWorldScreen(gui, store, recreation, { created = it }) {})
         fire { screen.create() }
-        awaitFrames(2)
-        assertTrue(top() is ConfirmScreen)
+        await { top() is ConfirmScreen }
         assertNull(created)
     }
 
@@ -498,8 +514,7 @@ class CreateWorldScreenTest {
         val recreation = WorldRecreation("Old", false, "normal", "survival", "1", null, listOf("minecraft:vanilla"), generator = mapOf("type" to "custom:generator"), dimensions = dimensions)
         val screen = open(CreateWorldScreen(gui, store, recreation, { created = it }) {})
         fire { screen.create() }
-        awaitFrames(2)
-        assertTrue(top() is ConfirmScreen)
+        await { top() is ConfirmScreen }
         assertNull(created)
     }
 

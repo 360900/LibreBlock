@@ -249,7 +249,7 @@ class SessionChat(private val session: PlaySession) {
         val NIL = UUID(0L, 0L)
         const val MAX_INBOX = 200
 
-        /** Statement 7; there is no account block list. */
+        /** Muted; never the nil id or the own one. */
         fun blocked(uuid: UUID, local: UUID, hidden: Set<UUID>): Boolean {
             if (uuid == NIL || uuid == local) return false
             return uuid in hidden

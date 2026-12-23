@@ -169,7 +169,7 @@ class SocialListTest {
         assertTrue(manager.isMuted(a.uuid))
         assertFalse(manager.toggleMute(a.uuid))
         assertFalse(manager.isMuted(a.uuid))
-        manager.accountBlocked = { it == b.uuid }
+        manager.accountBlocked = setOf(b.uuid)
         assertFalse(SocialSession(manager).isAccountBlocked(b.uuid))
         assertTrue(SocialSession(manager, { true }).isAccountBlocked(b.uuid))
     }

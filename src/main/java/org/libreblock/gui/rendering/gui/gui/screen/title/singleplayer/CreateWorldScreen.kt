@@ -232,7 +232,7 @@ class CreateWorldScreen(
         background({ packs.data(enabled) }) { data ->
             if (state.configuration.enabled != enabled) return@background
             this.data = data
-            state.loaded(data.types, data.flat)
+            state.loaded(data.types, data.flat, data.presets)
         }
     }
 
@@ -243,12 +243,13 @@ class CreateWorldScreen(
         val configuration = packs.reload(selection)
         val flat = (state.overworld as? WorldCreation.Overworld.Flat)?.settings
         val biome = flat?.biome ?: (state.overworld as? WorldCreation.Overworld.Fixed)?.biome
+        val dimensions = state.dimensions
         val enabled = configuration.enabled
-        background({ if (packs.valid(enabled, biome, flat?.structureSets.orEmpty())) packs.data(enabled) else null }) { result ->
+        background({ if (packs.valid(enabled, biome, flat?.structureSets.orEmpty(), dimensions)) packs.data(enabled) else null }) { result ->
             message.close()
             if (result == null) return@background validationFailed(reopen)
             data = result
-            state.reloaded(configuration, result.types, result.flat)
+            state.reloaded(configuration, result.types, result.flat, result.presets)
             refresh()
         }
     }
@@ -265,9 +266,23 @@ class CreateWorldScreen(
     /** Statement 79 to 83: the warning, then the world folder, its packs and the store entry; the world then starts. */
     fun create() {
         val packs = this.packs ?: CreationPacks(packFolder)
+        val message = WorldMessageScreen(guiRenderer, tr("createWorld.preparing"))
+        push(message)
+        background({ unstable(packs) }) { unstable ->
+            message.close()
+            if (state.warns(unstable)) confirmExperimental() else createWorld()
+        }
+    }
+
+    /** Packs that can not be listed count as unstable. */
+    private fun unstable(packs: CreationPacks) = try {
         val dimensions = state.finalDimensions(packs).takeUnless { state.debug || it.isEmpty() }
-        val unstable = packs.unstable(state.configuration.enabled, dimensions)
-        if (!state.warns(unstable)) return createWorld()
+        packs.unstable(state.configuration.enabled, dimensions)
+    } catch (_: Throwable) {
+        true
+    }
+
+    private fun confirmExperimental() {
         lateinit var confirm: ConfirmScreen
         confirm = ConfirmScreen(guiRenderer, tr("selectWorld.warning.experimental.title"), tr("selectWorld.warning.experimental.question"), tr("gui.yes"), tr("gui.no")) { yes ->
             confirm.close()

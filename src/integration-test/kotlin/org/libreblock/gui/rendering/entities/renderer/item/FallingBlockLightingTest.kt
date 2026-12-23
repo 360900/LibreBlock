@@ -182,4 +182,19 @@ class FallingBlockLightingTest {
         scene.frame()
         assertTrue(scene.draws.isEmpty())
     }
+
+    fun `a block without a block model keeps its shadow and name`() = Scene().use { scene ->
+        scene.fall(TestBlocks.TestBlock(minecraft("chest")).states.default.apply { model = BakedModel(Array(Directions.SIZE) { emptyArray() }, arrayOfNulls(Directions.SIZE), null, null) })
+        scene.move(8.5)
+        scene.frame()
+        assertTrue(scene.draws.isEmpty())
+        assertTrue(scene.renderer.showsName)
+        assertEquals(scene.renderer.shadowRadius, FallingBlockEntityRenderer.SHADOW)
+    }
+
+    fun `a sign draws its block model only`() = Scene().use { scene ->
+        scene.fall(TestBlocks.TestBlock(minecraft("oak_sign")).states.default.apply { model = cube() })
+        scene.move(8.5)
+        assertEquals(scene.faces().size, Directions.SIZE)
+    }
 }

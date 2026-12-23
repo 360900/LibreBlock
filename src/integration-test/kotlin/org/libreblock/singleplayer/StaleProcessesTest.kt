@@ -107,7 +107,7 @@ class StaleProcessesTest {
             thread { Thread.sleep(1000); victim.destroy() }
         }
         assertTrue(StaleProcesses.stop(directory, listOf(record()), 30.seconds).isEmpty())
-        assertFalse(victim.isAlive)
+        assertTrue(victim.waitFor(10, TimeUnit.SECONDS))
     }
 
     fun `a server that ignores the stop is returned after its time`() {

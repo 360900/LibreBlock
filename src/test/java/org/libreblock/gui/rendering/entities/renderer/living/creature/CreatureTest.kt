@@ -325,6 +325,19 @@ class CreatureTest {
         assertEquals(-25.0f * deg, driven["tail"].yaw, 1e-5f)
     }
 
+    /** Walking under water on the ground runs none of the drawn animations. */
+    @Test
+    fun babyAxolotlWalkingUnderWater() {
+        val states = CreatureAnimation.AxolotlStates(AnimationState(), AnimationState(), AnimationState(), AnimationState(), AnimationState(), AnimationState())
+        val pose = ModelPose(CreatureMeshes.babyAxolotl())
+        val rest = ModelPose(CreatureMeshes.babyAxolotl())
+        CreatureAnimation.babyAxolotl(pose, states, 28.0f, 3.0f, 1.0f)
+        for (part in listOf("body", "head", "tail", "left_gills", "right_gills", "left_hind_leg", "right_hind_leg", "left_front_leg", "right_front_leg")) {
+            pose.assert(part, rest[part].pitch, rest[part].yaw, rest[part].roll, 0.0f)
+            assertEquals(rest[part].y, pose[part].y, part)
+        }
+    }
+
     @Test
     fun axolotlMeshes() {
         val adult = CreatureMeshes.axolotl()
@@ -371,10 +384,9 @@ class CreatureTest {
         assertEquals(30.0f * deg * 0.5f - 0.075f * 0.5f, mixed.pitch, 1e-6f)
         assertEquals(19.5f - 0.45f * 0.5f, mixed.y, 1e-5f)
 
-        val crawl = pose(onGround = 1.0f, moving = 0.5f, headYaw = 1.0f)
-        assertEquals(1.0995574f * 0.5f, crawl["left_hind_leg"].pitch, 1e-6f)
-        assertEquals(-1.5f * 0.5f, crawl["right_front_leg"].yaw, 1e-6f)
+        val crawl = pose(onGround = 1.0f, moving = 1.0f, headYaw = 1.0f, headPitch = 30.0f)
         assertEquals(0.0f, crawl["body"].pitch, 1e-6f)
+        assertEquals(0.09f, crawl["head"].yaw, 1e-6f)
         assertEquals(deg, crawl["body"].yaw, 1e-6f)
         assertEquals(1.4137167f * 0.25f, pose(playingDead = 0.25f)["left_hind_leg"].pitch, 1e-6f)
 
@@ -383,5 +395,101 @@ class CreatureTest {
         assertEquals(0.0f, belowThreshold.pitch)
         assertEquals(0.0f, belowThreshold.roll)
         assertEquals(30.0f * deg, belowThreshold.yaw, 1e-6f)
+    }
+
+    private fun axolotl(playingDead: Float = 0.0f, inWater: Float = 0.0f, onGround: Float = 0.0f, moving: Float = 0.0f, age: Float = 0.0f) =
+        ModelPose(CreatureMeshes.axolotl()).also { CreatureAnimation.axolotl(it, playingDead, inWater, onGround, moving, 0.0f, 0.0f, age) }
+
+    private fun ModelPose.assert(part: String, pitch: Float, yaw: Float, roll: Float, delta: Float = 1e-5f) {
+        assertEquals(pitch, this[part].pitch, delta, "$part pitch")
+        assertEquals(yaw, this[part].yaw, delta, "$part yaw")
+        assertEquals(roll, this[part].roll, delta, "$part roll")
+    }
+
+    @Test
+    fun axolotlSwim() {
+        val pose = axolotl(inWater = 1.0f, moving = 1.0f)
+        pose.assert("left_hind_leg", 1.8849558f, 0.0f, 1.5707964f)
+        pose.assert("right_hind_leg", 1.8849558f, 0.0f, -1.5707964f)
+        pose.assert("left_front_leg", 1.8849558f, -0.3f, 1.5707964f)
+        pose.assert("right_front_leg", 1.8849558f, 0.3f, -1.5707964f)
+        pose.assert("tail", 0.0f, 0.3f, 0.0f)
+        pose.assert("top_gills", -0.8f, 0.0f, 0.0f)
+        pose.assert("left_gills", 0.0f, 0.9f, 0.0f)
+        pose.assert("right_gills", 0.0f, -0.9f, 0.0f)
+        pose.assert("head", 0.0f, 0.0f, 0.0f)
+
+        val later = axolotl(inWater = 1.0f, moving = 1.0f, age = 10.0f)
+        assertEquals(-0.0205f, later["body"].pitch, 1e-4f)
+        assertEquals(19.9444f, later["body"].y, 1e-4f)
+        later.assert("head", 0.0369f, 0.0f, 0.0f, 1e-4f)
+        later.assert("top_gills", -0.7211f, 0.0f, 0.0f, 1e-4f)
+        later.assert("left_gills", 0.0f, 0.8527f, 0.0f, 1e-4f)
+        later.assert("tail", 0.0f, -0.2956f, 0.0f, 1e-4f)
+        assertEquals(0.0631f, later["left_hind_leg"].yaw, 1e-4f)
+        assertEquals(0.0975f, later["left_front_leg"].yaw, 1e-4f)
+    }
+
+    @Test
+    fun axolotlHover() {
+        val pose = axolotl(inWater = 1.0f)
+        pose.assert("head", 0.075f, 0.0f, 0.0f)
+        pose.assert("top_gills", 0.2f, 0.0f, 0.0f)
+        pose.assert("left_gills", 0.0f, -0.49f, 0.0f)
+        pose.assert("tail", 0.0f, 0.5f, 0.0f)
+        pose.assert("left_hind_leg", 2.2461945f, 0.4712389f, 1.7278761f)
+        pose.assert("right_hind_leg", 2.2461945f, -0.4712389f, -1.7278761f)
+        pose.assert("left_front_leg", 0.5853982f, 2.042035f, 0.0f)
+    }
+
+    @Test
+    fun axolotlCrawl() {
+        val pose = axolotl(onGround = 1.0f, moving = 1.0f)
+        pose.assert("head", 0.0f, 0.09f, 0.0f)
+        pose.assert("tail", 0.0f, 0.09f, 0.0f)
+        pose.assert("top_gills", 0.52f, 0.0f, 0.0f)
+        pose.assert("left_gills", 0.0f, -0.52f, 0.0f)
+        pose.assert("right_gills", 0.0f, 0.52f, 0.0f)
+        pose.assert("left_hind_leg", 0.9424779f, 1.7f, -0.1f)
+        pose.assert("right_hind_leg", 0.9424779f, -0.8f, 0.0f)
+        pose.assert("left_front_leg", 1.0995574f, 0.8707963f, 0.0f)
+        pose.assert("right_front_leg", 1.0995574f, -2.2707963f, 0.0f)
+    }
+
+    @Test
+    fun axolotlLyingStill() {
+        val pose = axolotl(onGround = 1.0f)
+        pose.assert("head", 0.0f, 0.0f, -0.2f)
+        pose.assert("tail", 0.0f, -0.1f, 0.0f)
+        pose.assert("top_gills", 0.65f, 0.0f, 0.0f)
+        pose.assert("left_gills", 0.0f, -0.65f, 0.0f)
+        pose.assert("right_gills", 0.0f, 0.65f, 0.0f)
+        pose.assert("left_hind_leg", 1.1f, 1.0f, 0.0f)
+        pose.assert("right_hind_leg", 1.1f, -1.0f, 0.0f)
+        pose.assert("left_front_leg", 0.8f, 2.3f, -0.5f)
+        pose.assert("right_front_leg", 0.8f, -2.3f, 0.5f)
+    }
+
+    @Test
+    fun axolotlPlayingDead() {
+        val pose = axolotl(playingDead = 1.0f)
+        pose.assert("left_hind_leg", 1.4137167f, 1.0995574f, 0.7853982f)
+        pose.assert("right_hind_leg", 1.4137167f, -1.0995574f, -0.7853982f)
+        pose.assert("left_front_leg", 0.7853982f, 2.042035f, 0.0f)
+        for (part in listOf("head", "tail", "top_gills", "left_gills", "right_gills")) pose.assert(part, 0.0f, 0.0f, 0.0f)
+    }
+
+    @Test
+    fun axolotlMixedStates() {
+        val water = axolotl(inWater = 1.0f, moving = 0.5f)
+        assertEquals(-0.0375f, water["body"].pitch, 1e-5f)
+        water.assert("tail", 0.0f, 0.4f, 0.0f)
+        water.assert("top_gills", -0.3f, 0.0f, 0.0f)
+        water.assert("left_gills", 0.0f, 0.205f, 0.0f)
+        assertEquals(2.0655752f, water["left_hind_leg"].pitch, 1e-5f)
+
+        val ground = axolotl(onGround = 1.0f, moving = 0.5f)
+        assertEquals(1.0212390f, ground["left_hind_leg"].pitch, 1e-5f)
+        assertEquals(0.9818584f, ground["right_hind_leg"].pitch, 1e-5f)
     }
 }

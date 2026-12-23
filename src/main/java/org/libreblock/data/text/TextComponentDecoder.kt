@@ -12,11 +12,19 @@
  */
 package org.libreblock.data.text
 
+import org.libreblock.data.builtin.EntityTypeTable
+import org.libreblock.data.builtin.ItemDefaultsTable
 import org.libreblock.data.dialog.DialogCodec
 import org.libreblock.data.entities.entities.player.properties.ResolvableProfile
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.protocol.protocol.buffers.codec.ComponentDataForm
 import org.libreblock.protocol.protocol.buffers.codec.DataFormCodec
+import org.libreblock.protocol.protocol.buffers.codec.ItemComponentCodecs
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 import java.net.URI
 import java.util.*
 
@@ -54,6 +62,24 @@ object TextComponentDecoder {
     fun decodeChecked(value: Any?, registryAccess: Boolean, registries: Registries?, lookup: DialogCodec.DialogLookup? = null, reference: ((String, String) -> Unit)? = null, dialog: ((Any) -> Unit)? = null): Any {
         return Decoder(registryAccess, registries, lookup, reference, true, dialog).component(value, 0)
     }
+
+    private val strict = ThreadLocal.withInitial { false }
+
+    /**
+     * Runs [action] with every text it decodes failing on a hover event with an unregistered item, entity type or persistent component type. Otherwise, as in
+     * received data, where an unknown id never ends the connection, only the hover event is left out.
+     */
+    fun <T> strict(action: () -> T): T {
+        val previous = strict.get()
+        strict.set(true)
+        try {
+            return action()
+        } finally {
+            strict.set(previous)
+        }
+    }
+
+    private class UnknownReference(message: String) : IllegalArgumentException(message)
 
     fun color(value: Any?): String {
         val text = value as? String ?: fail("Color is not a string")
@@ -338,7 +364,14 @@ object TextComponentDecoder {
             node["font"]?.let { out["font"] = identifier(it) }
             node["insertion"]?.let { out["insertion"] = it as? String ?: fail("Invalid insertion") }
             node["click_event"]?.let { out["click_event"] = click(it as? Map<*, *> ?: fail("Invalid click event")) }
-            node["hover_event"]?.let { out["hover_event"] = hover(it as? Map<*, *> ?: fail("Invalid hover event"), depth) }
+            node["hover_event"]?.let { event ->
+                try {
+                    out["hover_event"] = hover(event as? Map<*, *> ?: fail("Invalid hover event"), depth)
+                } catch (error: UnknownReference) {
+                    if (strict.get()) throw error
+                    Log.log(LogMessageType.OTHER, LogLevels.WARN) { "Leaving out a hover event: ${error.message}" }
+                }
+            }
         }
 
         private fun click(event: Map<*, *>): Map<String, Any?> {
@@ -388,6 +421,10 @@ object TextComponentDecoder {
             return out
         }
 
+        private inline fun known(kind: String, id: String, registered: (ResourceLocation) -> Boolean) {
+            if (!registered(ResourceLocation.of(id))) throw UnknownReference("Unknown $kind $id")
+        }
+
         private fun hover(event: Map<*, *>, depth: Int): Map<String, Any?> {
             val action = string(event, "action")
             val out = linkedMapOf<String, Any?>("action" to action)
@@ -400,7 +437,11 @@ object TextComponentDecoder {
                     if (count !in 1..99) fail("Item count out of range $count")
                     out["id"] = id
                     out["count"] = count
-                    if (checkReferences) NbtComponents.itemReferences(event, registries, reference, registryAccess)
+                    if (checkReferences) NbtComponents.itemReferences(event, registries, reference, registryAccess) else known("item", id) { ItemDefaultsTable[it] != null }
+                    for (key in (event["components"] as? Map<*, *>)?.keys.orEmpty()) {
+                        val type = identifier(key.toString().removePrefix("!"))
+                        known("persistent component type", type) { type in ItemComponentCodecs.CODECS && ComponentDataForm.hasDataForm(type) }
+                    }
                     event["components"]?.let { components ->
                         // Collected references resolve once the registries being received are bound, never against the ones they replace.
                         out["components"] = reference?.let { DataFormCodec.deferReferences(it) { NbtComponents.checkItemComponents(components, null, true) } } ?: NbtComponents.checkItemComponents(components, registries, registryAccess)
@@ -409,7 +450,7 @@ object TextComponentDecoder {
 
                 "show_entity" -> {
                     out["id"] = identifier(event["id"])
-                    if (checkReferences) NbtComponents.entityReference(event["id"], registries, reference, registryAccess)
+                    if (checkReferences) NbtComponents.entityReference(event["id"], registries, reference, registryAccess) else known("entity type", identifier(event["id"])) { it in EntityTypeTable.entries }
                     out["uuid"] = uuid(event["uuid"], true)
                     event["name"]?.let { out["name"] = component(it, depth + 1) }
                 }

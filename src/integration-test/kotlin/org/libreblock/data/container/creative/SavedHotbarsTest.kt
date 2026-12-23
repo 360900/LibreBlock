@@ -122,6 +122,19 @@ class SavedHotbarsTest {
         assertEquals(SavedHotbars(path).get(2, registries), stacks)
     }
 
+    fun `the first save after an upgrade or a failed load keeps the old file`() {
+        for (old in listOf(null, 5000, 5136)) {
+            val path = file()
+            if (old == null) Files.write(path, byteArrayOf(1, 2, 3)) else write(path, mapOf("DataVersion" to old, "0" to List(9) { stone }))
+            val before = Files.readAllBytes(path)
+            val backup = path.resolveSibling("${path.fileName}.bak")
+            val hotbars = SavedHotbars(path)
+            hotbars.set(1, listOf(registries.stack("dirt")), registries)
+            hotbars.set(2, listOf(registries.stack("dirt")), registries)
+            if (old == 5136) assertFalse(Files.exists(backup)) else assertEquals(Files.readAllBytes(backup), before, "$old")
+        }
+    }
+
     fun `save and load the player hotbar`() {
         val hotbars = SavedHotbars(file())
         val creative = session.player.items.creative
@@ -134,5 +147,21 @@ class SavedHotbarsTest {
         creative.loadHotbar(0, hotbars)
         assertEquals(inventory.getHotbarSlot(0)!!.id, "stone")
         assertNull(inventory.getHotbarSlot(1))
+    }
+
+    fun `a stack with a hover event of an unregistered id is empty, the others load`() {
+        val path = file()
+        fun named(hover: Map<String, Any>) = stone + ("components" to mapOf("minecraft:custom_name" to mapOf("text" to "a", "hover_event" to hover)))
+        fun item(vararg fields: Pair<String, Any>) = mapOf("action" to "show_item", "id" to "minecraft:stone", *fields)
+        val stacks = listOf(
+            named(item()),
+            named(item("id" to "minecraft:nope")),
+            named(mapOf("action" to "show_entity", "id" to "minecraft:nope", "uuid" to "00000000-0000-0000-0000-000000000001")),
+            named(item("components" to mapOf("minecraft:nope" to emptyMap<String, Any>()))),
+            named(item("components" to mapOf("!minecraft:nope" to emptyMap<String, Any>()))),
+            stone,
+        )
+        write(path, mapOf("DataVersion" to 5136, "0" to stacks + List(3) { emptyMap<String, Any>() }))
+        assertEquals(SavedHotbars(path).get(0, registries).map { it != null }, listOf(true, false, false, false, false, true, false, false, false))
     }
 }

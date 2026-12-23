@@ -75,6 +75,9 @@ class WorldCreation(defaultName: String, recreation: WorldRecreation? = null, pr
     var worldTypeIndex = 0
         private set
     private var storedDimensions: Map<String, Map<*, *>> = emptyMap()
+
+    /** The dimensions of the flat and single biome presets the packs replace. */
+    private var presets: Map<ResourceLocation, Map<String, Map<*, *>>> = emptyMap()
     var overworld: Overworld = Overworld.Noise(NORMAL)
 
     /** The selected dimensions, ordered overworld, nether, end, then others. */
@@ -190,10 +193,10 @@ class WorldCreation(defaultName: String, recreation: WorldRecreation? = null, pr
     /** Statement 21. */
     fun selectWorldType(type: ResourceLocation) {
         worldType = type
-        storedDimensions = emptyMap()
+        storedDimensions = presets[type].orEmpty()
         overworld = when (type) {
             FLAT -> Overworld.Flat(flatPreset)
-            SINGLE_BIOME -> Overworld.Fixed(FlatSettings.PLAINS)
+            SINGLE_BIOME -> Overworld.Fixed(fixedBiome(storedDimensions[OVERWORLD]) ?: FlatSettings.PLAINS)
             DEBUG -> Overworld.Debug
             else -> Overworld.Noise(type)
         }
@@ -209,16 +212,18 @@ class WorldCreation(defaultName: String, recreation: WorldRecreation? = null, pr
     fun adjustedRules(): Map<GameRules.Rule, Any> = GameRules.enabled(configuration.features).associateWith { rules[it] ?: it.default }
 
     /** The [types] and [flat] preset of the packs the screen opened with; the world type stays. */
-    fun loaded(types: Types, flat: FlatSettings = FlatSettings.default()) {
+    fun loaded(types: Types, flat: FlatSettings = FlatSettings.default(), presets: Map<ResourceLocation, Map<String, Map<*, *>>> = emptyMap()) {
         flatPreset = flat
+        this.presets = presets
         if (types == this.types) return
         this.types = types
         worldTypeIndex = types.normal.indexOf(worldType)
     }
 
     /** The world type after a pack reload, the first of the new [types] when they lack it; flat, single biome and custom keep their dimensions. */
-    fun reloaded(configuration: DataConfiguration, types: Types = Types.DEFAULT, flat: FlatSettings = FlatSettings.default()) {
+    fun reloaded(configuration: DataConfiguration, types: Types = Types.DEFAULT, flat: FlatSettings = FlatSettings.default(), presets: Map<ResourceLocation, Map<String, Map<*, *>>> = emptyMap()) {
         this.configuration = configuration
+        this.presets = presets
         this.types = types
         flatPreset = flat
         rules = adjustedRules()
@@ -287,6 +292,11 @@ class WorldCreation(defaultName: String, recreation: WorldRecreation? = null, pr
 
         /** Statement 20. */
         fun typeKey(type: ResourceLocation?) = if (type == null) "generator.custom" else "generator.${type.namespace}.${type.path}"
+
+        private fun fixedBiome(dimension: Map<*, *>?): ResourceLocation? {
+            val source = (dimension?.get("generator") as? Map<*, *>)?.get("biome_source") as? Map<*, *> ?: return null
+            return if (source["type"] == "minecraft:fixed") FlatSettings.readIdentifier(source["biome"]) else null
+        }
 
         /** The dimensions ordered overworld, nether, end, then others. */
         private fun ordered(dimensions: Map<String, Map<*, *>>): Map<String, Map<*, *>> {

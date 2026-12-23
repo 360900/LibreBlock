@@ -40,7 +40,7 @@ class SocialSession(
     }
 
     /** The account block list, read only in online mode. */
-    fun isAccountBlocked(uuid: UUID) = online() && manager.accountBlocked(uuid)
+    fun isAccountBlocked(uuid: UUID) = online() && uuid in manager.accountBlocked
 
     companion object {
         const val MAX_MESSAGES = 1024

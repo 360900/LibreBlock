@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.libreblock.data.text.formatting.FormattingCodes
@@ -73,6 +74,23 @@ class ServerStatusTest {
         assertEquals("Hi [Mia head]", motd("Mia"))
         assertEquals("", motd("not a name"))
         assertEquals("", motd(5))
+    }
+
+    @Test
+    fun `an unregistered id in a hover event empties the description`() {
+        fun motd(id: String) = ServerStatus(mapOf("description" to mapOf("text" to "Hi", "hover_event" to mapOf("action" to "show_item", "id" to id)))).motd.message
+        assertEquals("Hi", motd("minecraft:stone"))
+        assertEquals("", motd("minecraft:nope"))
+    }
+
+    @Test
+    fun `a reply without an icon keeps the stored one`() {
+        val icon = byteArrayOf(1, 2, 3)
+        val server = ServerData("A", "a").apply { this.icon = icon }
+        ServerPinger.applyLegacy(server, LegacyPing.Status("1.6.4", "Hello", 3, 20))
+        assertSame(icon, server.icon)
+        assertFalse(ServerPinger.apply(server, ServerStatus(mapOf("description" to "Hi"))))
+        assertSame(icon, server.icon)
     }
 
     @Test

@@ -272,7 +272,15 @@ class SnbtAndNbtPathTest {
             "{selector:'@p extra'}",
             "{nbt:'a..b',storage:'x:y'}",
             "{nbt:'a.b',source:'entity',entity:'@p extra'}",
-        )
+        ) + listOf(
+            """{action:show_item,id:nope}""",
+            """{action:show_entity,id:nope,uuid:[I;0,0,0,1]}""",
+            """{action:show_item,id:stone,components:{nope:{}}}""",
+            """{action:show_item,id:stone,components:{"!nope":{}}}""",
+            """{action:show_item,id:stone,components:{creative_slot_lock:{}}}""",
+            """{action:show_item,id:air}""",
+            """{action:show_item,id:stone,count:100}""",
+        ).map { "{text:'a',hover_event:$it}" }
         for (text in invalidComponents) {
             val error = assertThrows<CommandSyntaxError>(text) { ComponentArgumentType.parse(BrigadierReader(text), c) }
             assertEquals("argument.component.invalid", error.key, text)

@@ -56,16 +56,21 @@ data class WorldGenSettings(
             val seed = data["seed"] as? Number ?: return null
             val legacy = data["legacy_custom_options"]
             if (legacy != null && legacy !is String) return null
-            val dimensions = data["dimensions"] as? Map<*, *> ?: return null
+            val dimensions = dimensions(data["dimensions"]) ?: return null
+            return WorldGenSettings(seed.toLong(), flag(data["generate_structures"], true), flag(data["bonus_chest"], false), legacy as String?, dimensions)
+        }
+
+        /** Dimensions by id, each with a type (an id or inline) and a generator; null when one fails to parse. */
+        fun dimensions(data: Any?): Map<String, Map<*, *>>? {
             val parsed: MutableMap<String, Map<*, *>> = linkedMapOf()
-            for ((key, value) in dimensions) {
+            for ((key, value) in data as? Map<*, *> ?: return null) {
                 val id = (key as? String)?.let(::id) ?: return null
                 if (value !is Map<*, *>) return null
                 val type = value["type"]
                 if (type !is String && type !is Map<*, *> || value["generator"] !is Map<*, *>) return null
                 parsed[id] = value
             }
-            return WorldGenSettings(seed.toLong(), flag(data["generate_structures"], true), flag(data["bonus_chest"], false), legacy as String?, parsed)
+            return parsed
         }
 
         /**
