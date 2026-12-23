@@ -313,6 +313,7 @@ class TransferHandoffTest {
         source.send(TRANSFER[ProtocolStates.PLAY]!!) { transfer(1) }
         until("transfer marked on arrival") { first.transfer == TransferStates.PENDING }
         first.network.client!!.handleError(ReadTimeoutException.INSTANCE)
+        assertTrue(first.network.failure === ReadTimeoutException.INSTANCE)
     }
 
     fun `a decode error cancels a waiting transfer`() = cancelled { source, _, first ->
@@ -331,6 +332,10 @@ class TransferHandoffTest {
         source.send(TRANSFER[ProtocolStates.PLAY]!!) { transfer(1) }
         until("transfer marked on arrival") { first.transfer == TransferStates.PENDING }
         first.terminate()
+    }
+
+    fun `a server that hangs up without a reason shows the end of the stream`() = cancelled(reason = "disconnect.endOfStream", marked = false, held = false) { source, _, _ ->
+        source.hangUp()
     }
 
     fun `a transfer in a bundle the server never closes is not marked and the hang up is a plain disconnect`() = cancelled(marked = false, held = false) { source, _, first ->

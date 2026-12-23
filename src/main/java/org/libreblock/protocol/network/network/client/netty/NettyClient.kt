@@ -45,6 +45,7 @@ import org.libreblock.util.logging.LogMessageType
 import io.netty.bootstrap.Bootstrap
 import io.netty.channel.*
 import io.netty.handler.codec.EncoderException
+import java.io.IOException
 import java.util.concurrent.RejectedExecutionException
 import javax.crypto.Cipher
 
@@ -82,6 +83,7 @@ class NettyClient(
         val bootstrap = Bootstrap()
             .group(natives.pool)
             .channel(natives.channel)
+            .option(ChannelOption.AUTO_CLOSE, false) // a failed write must not drop what is still unread
             .handler(NetworkPipeline(this))
 
         val address = connection.address
@@ -264,6 +266,7 @@ class NettyClient(
     override fun channelInactive(context: ChannelHandlerContext) {
         Log.log(LogMessageType.NETWORK, LogLevels.VERBOSE) { "Session closed (${connection.address})" }
         if (detached) return
+        if (!closing) connection.ended = true
         this.channel = null
         connection.state = null
     }
@@ -279,9 +282,19 @@ class NettyClient(
             Log.log(LogMessageType.NETWORK_OUT, LogLevels.WARN) { cause }
             return
         }
+        connection.failure = cause
         session.error = cause
         (session as? PlaySession)?.cancelTransfer()
         disconnect()
+    }
+
+    /** The server hung up: its last packets (the disconnect reason) may still be unread, so the read side ends the connection. */
+    fun handleWriteError(channel: Channel, error: Throwable) {
+        if (error is IOException && (closing || (channel.isOpen && channel.config().isAutoRead))) {
+            Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Can not send: $error" }
+            return
+        }
+        handleError(error)
     }
 
     private fun requireChannel(): Channel {

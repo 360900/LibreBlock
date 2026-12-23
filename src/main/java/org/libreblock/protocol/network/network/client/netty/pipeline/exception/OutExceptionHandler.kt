@@ -25,7 +25,7 @@ class OutExceptionHandler(
     override fun write(context: ChannelHandlerContext, message: Any, promise: ChannelPromise) {
         promise.addListener {
             if (!it.isSuccess) {
-                client.handleError(it.cause())
+                client.handleWriteError(context.channel(), it.cause())
             }
         }
         super.write(context, message, promise)

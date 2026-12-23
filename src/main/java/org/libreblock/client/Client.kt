@@ -38,6 +38,7 @@ import org.libreblock.data.accounts.AccountStates
 import org.libreblock.data.chat.ChatNarrator
 import org.libreblock.data.chat.signature.ChatDisconnectException
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.social.SocialManager
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.RenderLoop
 import org.libreblock.gui.narrator.NarratorWarning
@@ -83,6 +84,7 @@ import org.libreblock.util.MonotonicClock
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.io.EOFException
 import java.io.File
 import java.net.ConnectException
 import java.net.NoRouteToHostException
@@ -159,6 +161,7 @@ class Client(
         // The session join at login never refreshes the token, so the selected account's token is kept fresh in the background.
         profiles.account::selected.observe(accountObserver, instant = true) {
             synchronized(lock) { if (state != ClientStates.QUITTING) accountRefresh.watch(it) }
+            SocialManager.CLIENT.use(it)
         }
         GameOptionsManager.boot(profiles) { session?.settingsManager?.sendClientSettings() }
         context.bootProgress = boot
@@ -402,7 +405,8 @@ class Client(
         onState(conn, session.state)
         session.server?.let { QuickPlayLog.world = QuickPlayLog.WorldData(QuickPlayLog.Type.MULTIPLAYER, it.ip, it.name) }
 
-        if (SingleplayerSessions.manager(session) == null && session.secureChat.signing) session.social.manager.refresh(session.account)
+        session.social.manager.use(session.account)
+        if (SingleplayerSessions.manager(session) == null && session.secureChat.signing) session.social.requestBlocked(session.account)
 
         PackService.run {
             if (!owns(conn)) return@run
@@ -640,7 +644,7 @@ class Client(
         // A hosted world whose server ended returns to the menu with a short reason; that is no fault of the connection, so no report either.
         val lost = if (conn.reason == null) lostWorld(session) else null
         val error = session.error.takeUnless { lost != null }
-        val reason = if (lost != null) ScreenText.tr(context, if (lost.crash != null) SERVER_LOST else SERVER_LOST_NO_LOG) else error?.let { errorReason(conn, session, it) } ?: conn.reason ?: DisconnectMessages.reason(null, context)
+        val reason = if (lost != null) ScreenText.tr(context, if (lost.crash != null) SERVER_LOST else SERVER_LOST_NO_LOG) else error?.let { errorReason(conn, session, it) } ?: conn.reason ?: DisconnectMessages.reason(if ((session.connection as? NetworkConnection)?.ended == true) EOFException() else null, context)
         val report = error?.let { report(conn, session, it) }
         teardown(conn, session)
         val transfer = (session.connection as? NetworkConnection)?.transfer == true
@@ -708,6 +712,8 @@ class Client(
     }
 
     private fun fail(conn: Connection, error: Throwable, transfer: Boolean = false, server: Boolean = true, realm: Boolean = false) {
+        val unreachable = DisconnectMessages.unreachable(error)
+        Log.log(LogMessageType.NETWORK, LogLevels.WARN) { if (unreachable != null) "Can not connect${generateSequence(error) { it.cause }.firstOrNull { it is UnknownHostException }?.message?.let { " to $it" } ?: ""}: $unreachable" else error }
         showDisconnected(conn, DisconnectMessages.title(transfer, false, conn.quickPlay, context), DisconnectMessages.connectFailed(error, context = context), server, realm = realm)
     }
 

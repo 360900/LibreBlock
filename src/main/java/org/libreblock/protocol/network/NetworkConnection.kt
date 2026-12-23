@@ -53,6 +53,15 @@ class NetworkConnection(
     var lastState: ProtocolStates? = null
         private set
 
+    /** The error that ended this connection, as its session got it; other errors of the session are not the connection's. */
+    @Volatile
+    var failure: Throwable? = null
+        internal set
+
+    /** The server ended the stream, not this client. */
+    @Volatile
+    var ended = false
+
     init {
         this::state.observe(this) {
             if (it != null) lastState = it
