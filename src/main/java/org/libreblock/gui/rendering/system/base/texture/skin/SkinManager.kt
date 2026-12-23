@@ -119,6 +119,7 @@ class SkinManager(private val textures: TextureManager) {
 
     private fun resolveProfile(profile: ResolvableProfile, players: TabList?): CompletableFuture<PlayerSkin?> {
         if (!profile.dynamic) {
+            if (DEFAULT_OVERRIDE) return CompletableFuture.completedFuture(getDefault(profile))
             return CompletableFuture.supplyAsync({ profile.textures }, EXECUTOR)
                 .thenCompose { lookup(profile.id, it) }
                 .thenApply { it?.patch(profile.patch) }
