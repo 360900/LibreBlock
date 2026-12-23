@@ -42,6 +42,7 @@ import org.libreblock.util.logging.LogMessageType
 object SyncedSchemas {
     private val WORLD_CLOCK = minecraft("world_clock")
     private val TIMELINE = minecraft("timeline")
+    private val DIMENSION_TYPE = minecraft("dimension_type")
     private val ENCHANTMENT = minecraft("enchantment")
     private val DAMAGE_TYPE = minecraft("damage_type")
     private val TEST_ENVIRONMENT = minecraft("test_environment")
@@ -95,8 +96,98 @@ object SyncedSchemas {
     private val INT_PROVIDERS = NUMBER_PROVIDERS + setOf("from_float", "floor_div", "floor_mod", "binomial", "score")
     private val FLOAT_PROVIDERS = NUMBER_PROVIDERS + setOf("ceil", "floor", "round", "truncate", "sin", "cos", "sqrt", "from_int", "length", "enchantment_level")
 
+    /** Stands in for an identifier the client can not read; as a texture it draws the missing one. */
+    const val UNREADABLE = "libreblock:unreadable"
+
+    /** Set on a dimension type whose `min_y` or `height` the client could not read. */
+    const val GUESSED_BOUNDS = "libreblock:guessed_bounds"
+    private val UNKNOWN = mapOf("type" to UNREADABLE)
+    private val SILENT = mapOf("sound_id" to UNREADABLE)
+    private val VARIANT = mapOf("asset_id" to UNREADABLE, "baby_asset_id" to UNREADABLE)
+    private val DESCRIBED = mapOf("asset_id" to UNREADABLE, "palette_id" to UNREADABLE, "description" to "", "translation_key" to "")
+    private val NO_TEST = mapOf("type" to "all_of", "definitions" to emptyList<Any>())
+
+    /** Readable entries: their fields stand in for those of an entry the client can not read. */
+    private val DEFAULTS: Map<String, Any> = mapOf(
+        "worldgen/biome" to mapOf("has_precipitation" to false, "temperature" to 0.8f, "downfall" to 0.4f, "effects" to mapOf("water_color" to 0x3F76E4)),
+        "dimension_type" to mapOf(
+            "has_skylight" to true, "has_ceiling" to false, "has_ender_dragon_fight" to false, "ambient_light" to 0.0f, "coordinate_scale" to 1.0, "min_y" to 0, "height" to 256,
+            "logical_height" to 0, "infiniburn" to emptyList<String>(), "monster_spawn_light_level" to 0, "monster_spawn_block_light_limit" to 0,
+        ),
+        "timeline" to mapOf("clock" to "minecraft:overworld"),
+        "painting_variant" to mapOf("asset_id" to UNREADABLE, "width" to 1, "height" to 1),
+        "wolf_variant" to listOf("assets", "baby_assets").associateWith { mapOf("wild" to UNREADABLE, "tame" to UNREADABLE, "angry" to UNREADABLE) },
+        "trim_material" to DESCRIBED, "trim_pattern" to DESCRIBED, "banner_pattern" to DESCRIBED,
+        "damage_type" to mapOf("message_id" to "generic", "exhaustion" to 0.0f, "scaling" to "never"),
+        "enchantment" to mapOf("min_cost" to 0, "max_cost" to 0).mapValues { mapOf("base" to 0, "per_level_above_first" to 0) } +
+            mapOf("description" to "", "supported_items" to emptyList<String>(), "weight" to 1, "max_level" to 1, "anvil_cost" to 0, "slots" to emptyList<String>()),
+        "instrument" to mapOf("sound_event" to SILENT, "use_duration" to 0.0f, "range" to 1.0f, "description" to ""),
+        "jukebox_song" to mapOf("sound_event" to SILENT, "description" to "", "length_in_seconds" to 1.0f, "comparator_output" to 0),
+        "sulfur_cube_archetype" to mapOf(
+            "items" to emptyList<String>(), "attribute_modifiers" to emptyList<Any>(), "knockback_modifiers" to mapOf("horizontal_power" to 0.0f, "vertical_power" to 0.0f),
+            "sound_settings" to mapOf("push_sound_impulse_threshold" to 0.0f, "push_sound_cooldown" to 0.0f),
+        ),
+        "test_environment" to NO_TEST, "test_instance" to mapOf("type" to "block_based", "environment" to NO_TEST, "structure" to UNREADABLE, "max_ticks" to 1),
+        "chat_type" to listOf("chat", "narration").associateWith { mapOf("translation_key" to "chat.type.text", "parameters" to listOf("sender", "content")) },
+        "worldgen/block_state_provider" to UNKNOWN, "block_transformer" to listOf(mapOf("block_state_provider" to UNKNOWN)), "dispense_behavior" to emptyList<Any>(),
+        "dialog" to mapOf("type" to "minecraft:notice", "title" to ""),
+    ) + SOUND_VARIANTS.keys.associateWith { mapOf("adult_sounds" to emptyMap<String, Any>(), "baby_sounds" to emptyMap<String, Any>()) }
+
+    private val probes = ThreadLocal.withInitial { false }
+
+    /** Whether this thread only tries which parts of an entry are readable: nothing is logged for that. */
+    val probing: Boolean get() = probes.get()
+
+    /** The decoded network form of [data]. What the client can not read never ends the connection: it is left out or replaced by its default, with one warning. */
+    fun decode(registry: ResourceLocation, data: Any?, references: SyncedReferences = SyncedReferences(), registries: Registries? = null, name: ResourceLocation? = null): Any? {
+        fun readable(value: Any?) = try {
+            probes.set(true)
+            read(registry, value, SyncedReferences(), registries)
+            true
+        } catch (_: RuntimeException) {
+            false
+        } finally {
+            probes.set(false)
+        }
+        if (readable(data)) return read(registry, data, references, registries)
+        val dropped = ArrayList<String>()
+        val repaired = repair(data, DEFAULTS[registry.path] ?: VARIANT, "", dropped, ::readable)
+        val lost = when {
+            dropped.isEmpty() -> "a field is missing"
+            "" in dropped -> "without all of it"
+            else -> "without:${dropped.joinToString()}"
+        }
+        warn("Unreadable $registry entry${name?.let { " $it" }.orEmpty()}, $lost,")
+        val entry = read(registry, repaired, references, registries)
+        return if (registry == DIMENSION_TYPE && bounds(data) != bounds(repaired)) entry.compound() + (GUESSED_BOUNDS to true) else entry
+    }
+
+    private fun bounds(dimension: Any?) = listOf("min_y", "height").map { ((dimension as? Map<*, *>)?.get(it) as? Number)?.toInt() }
+
+    /** The most of [value] that is [readable], filled up from [default]; null when nothing is. */
+    private fun repair(value: Any?, default: Any?, path: String, dropped: MutableList<String>, readable: (Any?) -> Boolean): Any? {
+        if (readable(value)) return value
+        if (value is List<*>) {
+            val kept = value.mapIndexedNotNull { index, element -> repair(element, (default as? List<*>)?.firstOrNull(), "$path $index", dropped) { readable(listOf(it)) } }
+            if (readable(kept)) return kept
+        }
+        var out = default as? Map<*, *> ?: emptyMap<Any?, Any?>()
+        if (value !is Map<*, *> || !readable(out)) return default.also { dropped += path }
+        // the bounds of a container's values are plain values beside it, such as the period of a timeline
+        val (plain, containers) = value.entries.partition { it.value is Number || it.value is String || it.value is Boolean }
+        for ((key, child) in plain + containers) {
+            repair(child, out[key], "$path $key", dropped) { readable(out + (key to it)) }?.let { out = out + (key to it) }
+        }
+        // a field can depend on one that came after it
+        for ((key, child) in value) if (out[key] != child && readable(out + (key to child))) {
+            out = out + (key to child)
+            dropped.removeIf { it == "$path $key" || it.startsWith("$path $key ") }
+        }
+        return out
+    }
+
     /** Validates [data] and returns its decoded network form with schema defaults materialized and dropped fields removed. */
-    fun decode(registry: ResourceLocation, data: Any?, references: SyncedReferences = SyncedReferences(), registries: Registries? = null): Any? {
+    private fun read(registry: ResourceLocation, data: Any?, references: SyncedReferences, registries: Registries?): Any? {
         if (registry.namespace != "minecraft") return data
         return when (registry.path) {
             "worldgen/biome" -> biome(data, references)
@@ -520,7 +611,7 @@ object SyncedSchemas {
                 linkedMapOf("type" to "minecraft:weather", "weather" to weather)
             }
 
-            else -> throw IllegalArgumentException("Unknown test environment type ${environment["type"]}")
+            else -> environment.also { keep("test environment", environment) }
         }
     }
 
@@ -556,7 +647,15 @@ object SyncedSchemas {
         return out
     }
 
-    private fun provider(provider: Any, references: SyncedReferences, root: Boolean = false): Any {
+    /** A provider the client can not read stays in its place as an unknown one: evaluating it stops there. */
+    private fun provider(provider: Any, references: SyncedReferences, root: Boolean = false): Any = try {
+        val own = SyncedReferences()
+        readProvider(provider, own, root).also { references += own }
+    } catch (error: IllegalArgumentException) {
+        UNKNOWN.also { warn("Unreadable block state provider (${error.message})") }
+    }
+
+    private fun readProvider(provider: Any, references: SyncedReferences, root: Boolean): Any {
         if (provider is String) {
             require(!root) { "A block state provider entry can not be a reference" }
             val id = identifier(provider, "block state provider")
@@ -567,7 +666,7 @@ object SyncedSchemas {
         val type = map.stringOrNull("type")?.removePrefix("minecraft:")
         require((type == null) != ("id" !in map)) { "Expected a block state or a typed block state provider: $map" }
         if (type == null) return blockState(map, references, compact = false)
-        require(type in PROVIDER_TYPES) { "Unknown block state provider type ${map["type"]}" }
+        if (type !in PROVIDER_TYPES) return map.also { if (type != UNREADABLE) keep("block state provider", map) }
         fun nested(key: String) = provider(map[key] ?: throw IllegalArgumentException("Missing $key"), references)
         fun states(key: String) = (map[key] as? List<*>)?.takeIf { it.isNotEmpty() }?.map { blockState(it, references) } ?: throw IllegalArgumentException("Missing $key")
         return when (type) {
@@ -731,8 +830,10 @@ object SyncedSchemas {
     }
 
     /** What the client does not know is kept as the server sent it: it never ends the connection. */
-    private fun keep(kind: String, value: Map<*, *>) {
-        Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Unknown $kind type ${value["type"]} in a synchronized registry" }
+    private fun keep(kind: String, value: Map<*, *>) = warn("Unknown $kind type ${value["type"]}")
+
+    internal fun warn(message: String) {
+        if (!probing) Log.log(LogMessageType.LOADING, LogLevels.WARN) { "$message in a synchronized registry" }
     }
 
     private fun attribute(record: Map<*, *>, references: SyncedReferences, amount: (Any?) -> Unit) {
@@ -745,7 +846,7 @@ object SyncedSchemas {
     private fun enchantmentEffects(effects: Map<*, *>, references: SyncedReferences) {
         for ((rawKey, value) in effects) {
             val key = rawKey.toString().removePrefix("minecraft:")
-            require(key in ENCHANTMENT_EFFECTS) { "Unknown enchantment effect component ${rawKey}" }
+            if (key !in ENCHANTMENT_EFFECTS) warn("Unknown enchantment effect component $rawKey")
             when (key) {
                 "attributes" -> for (record in value as? List<*> ?: throw IllegalArgumentException("Expected a list of attributes")) attribute(record.compound(), references, ::levelBased)
                 "crossbow_charge_time", "trident_spin_attack_strength" -> valueEffect(value)
@@ -753,14 +854,10 @@ object SyncedSchemas {
                 "crossbow_charging_sounds" -> for (record in value as? List<*> ?: throw IllegalArgumentException("Expected charging sounds")) {
                     val sounds = record.compound()
                     for (name in arrayOf("start", "end")) sounds[name]?.let { soundHolder(it, references) }
-                    try {
-                        sounds["mid"]?.let { soundHolder(it, references) }
-                    } catch (error: IllegalArgumentException) {
-                        Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Unreadable crossbow mid sound in a synchronized registry: ${error.message}" }
-                    }
+                    sounds["mid"]?.let { levelSound("crossbow mid", it, references) }
                 }
 
-                "trident_sound" -> for (sound in value as? List<*> ?: throw IllegalArgumentException("Expected trident sounds")) soundHolder(sound, references)
+                "trident_sound" -> for (sound in value as? List<*> ?: throw IllegalArgumentException("Expected trident sounds")) levelSound("trident", sound, references)
                 "prevent_armor_change", "prevent_equipment_drop" -> require(value is Map<*, *>) { "Expected unit compound for $key" }
                 "damage_immunity" -> for (record in value as? List<*> ?: throw IllegalArgumentException("Expected conditional effects")) conditional(record, references) { effect ->
                     if (effect is Map<*, *> && effect["type"] != null) entityEffect(effect, references) else require(effect is Map<*, *> && effect.isEmpty()) { "Invalid damage immunity effect $effect" }
@@ -769,6 +866,15 @@ object SyncedSchemas {
                 in ENCHANTMENT_VALUE_COMPONENTS -> for (record in value as? List<*> ?: throw IllegalArgumentException("Expected conditional effects")) conditional(record, references) { effect -> valueEffect(effect) }
                 in ENCHANTMENT_ENTITY_COMPONENTS -> for (record in value as? List<*> ?: throw IllegalArgumentException("Expected conditional effects")) conditional(record, references) { effect -> entityEffect(effect.compound(), references) }
             }
+        }
+    }
+
+    /** A sound of one enchantment level. What is not a sound stays as it is, so that the sounds of the other levels keep their places. */
+    private fun levelSound(kind: String, sound: Any?, references: SyncedReferences) {
+        try {
+            soundHolder(sound, references)
+        } catch (error: IllegalArgumentException) {
+            warn("Unreadable $kind sound (${error.message})")
         }
     }
 
@@ -1051,7 +1157,7 @@ object SyncedSchemas {
             "exponential" -> { levelBased(map["base"]); levelBased(map["exponent"]) }
             "all_of" -> (map["effects"] as? List<*> ?: throw IllegalArgumentException("Missing effects")).forEach { valueEffect(it) }
             "remove_binomial" -> levelBased(map["chance"])
-            else -> throw IllegalArgumentException("Unknown value effect type ${map["type"]}")
+            else -> keep("value effect", map)
         }
     }
 
@@ -1301,6 +1407,11 @@ class SyncedReferences {
     private val elements = ArrayList<Pair<ResourceLocation, ResourceLocation>>()
     private val tags = ArrayList<Pair<ResourceLocation, ResourceLocation>>()
 
+    operator fun plusAssign(other: SyncedReferences) {
+        elements += other.elements
+        tags += other.tags
+    }
+
     fun element(registry: ResourceLocation, id: String) {
         elements += registry to ResourceLocation.of(id)
     }
@@ -1350,9 +1461,9 @@ class SyncedReferences {
         }
     }
 
-    /** Built-in tables and registries cover the references made by the built-in registries. */
+    /** Warns about references that name nothing. Built-in tables and registries cover the references made by the built-in registries. */
     fun check(registries: Registries, bound: TagManager) {
-        for ((registry, id) in elements) {
+        for ((registry, id) in elements.toSet()) {
             val known = registries.syncedRegistry(registry)?.has(id) == true ||
                 (BuiltinRegistries.find(registry.path)?.registry?.getId(id) ?: -1) >= 0 ||
                 when (registry.path) {
@@ -1363,9 +1474,9 @@ class SyncedReferences {
                     "dialog" -> registries.syncedRegistry(registry)?.has(id) == true
                     else -> false
                 }
-            require(known) { "Unbound reference $id in $registry" }
+            if (!known) SyncedSchemas.warn("Unbound reference $id in $registry")
         }
-        for ((registry, tag) in tags) require(bound.bound(registry, tag)) { "Unbound tag reference #$tag in $registry" }
+        for ((registry, tag) in tags.toSet()) if (!bound.bound(registry, tag)) SyncedSchemas.warn("Unbound tag reference #$tag in $registry")
     }
 
     private companion object {

@@ -90,18 +90,8 @@ data class DimensionEnvironment(
         }
 
         private fun serverTimelines(data: Any?, registries: Registries): List<Timeline> {
-            val entries = when (data) {
-                null -> return emptyList()
-                is String -> listOf(data)
-                is Collection<*> -> data.map { it as? String ?: throw IllegalArgumentException("Invalid timeline reference $it") }
-                else -> throw IllegalArgumentException("Invalid timeline holder set $data")
-            }
-            for (entry in entries) {
-                val id = ResourceLocation.of(entry.removePrefix("#"))
-                if (entry.startsWith("#")) require(id in registries.timelineTags) { "Unbound tag reference #$id in minecraft:timeline" }
-                else requireNotNull(registries.timelines[id]) { "Unbound reference $id in minecraft:timeline" }
-            }
-            return if (entries.any { it.startsWith("#") }) TaggedTimelines(entries, registries) else entries.map { registries.timelines[ResourceLocation.of(it)]!! }
+            val entries = (data as? Collection<*> ?: listOf(data)).filterIsInstance<String>()
+            return if (entries.any { it.startsWith("#") }) TaggedTimelines(entries, registries) else entries.mapNotNull { registries.timelines[ResourceLocation.of(it)] }
         }
 
         fun deserialize(identifier: ResourceLocation?, data: Map<String, Any>, registries: Registries? = null): DimensionEnvironment {

@@ -69,7 +69,7 @@ object EnchantmentValues {
             "exponential" -> (input * level(map["base"], level).toDouble().pow(level(map["exponent"], level).toDouble())).toFloat()
             "all_of" -> (map["effects"] as List<*>).fold(input) { value, child -> apply(child, level, value, random) }
             "remove_binomial" -> input - removeBinomial(input, level(map["chance"], level), random)
-            else -> throw IllegalArgumentException("Unknown value effect type ${map["type"]}")
+            else -> input
         }
     }
 

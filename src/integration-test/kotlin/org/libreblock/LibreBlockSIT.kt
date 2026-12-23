@@ -28,6 +28,7 @@ import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.main.BootTasks
 import org.libreblock.main.LibreBlockBoot
 import org.libreblock.terminal.RunConfiguration
+import org.libreblock.test.LogCapture
 import org.libreblock.util.KUtil
 import org.libreblock.util.collections.MemoryOptions
 import org.libreblock.util.logging.Log
@@ -42,6 +43,7 @@ internal object LibreBlockSIT {
     private var loaded = false
 
     private fun setupEnv() {
+        LogCapture.install()
         LogOptions.async = false
         LogOptions.verbose = true
         RunConfiguration.APPLICATION_NAME = "LibreBlock Integration Test"

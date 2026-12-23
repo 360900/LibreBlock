@@ -54,6 +54,7 @@ class ChunkBiomeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             val source = chunk.biomeSource as? PalettedBiomeArray ?: PalettedBiomeArray(arrayOfNulls<Array<Biome?>?>(dimension.sections), dimension.minSection, BiomePaletteFactory.edgeBits).also { chunk.biomeSource = it }
 
             for (index in 0 until dimension.sections) {
+                if (dimension.guessedBounds && buffer.remaining <= 0) break
                 source.seed(index) // lookup error before the new bytes are read
                 val biomes = PalettedContainerReader.compact<Biome>(buffer, session.registries.biome.unsafeCast(), factory = BiomePaletteFactory)
                 source.set(index, biomes)

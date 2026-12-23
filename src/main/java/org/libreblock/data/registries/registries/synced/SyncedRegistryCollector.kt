@@ -79,7 +79,7 @@ class SyncedRegistryCollector {
         if (registry !== registries.messageType) registry.parent = null // the client's own system and game message types stay reachable
         val decoded = entries.mapIndexed { index, (name, nbt) ->
             val raw = nbt ?: repository.read(packs, id, name)
-            val data = requireNotNull(if (strict) SyncedSchemas.decode(id, raw, references, registries) else raw) { "Empty $id entry $name" }
+            val data = requireNotNull(if (strict) SyncedSchemas.decode(id, raw, references, registries, name) else raw) { "Empty $id entry $name" }
             Triple(index, name, data)
         }
         registries.putSynced(id, decoded.map { (_, name, data) -> name to data })

@@ -205,6 +205,7 @@ class Texture(
             return loader.load(context)
         } catch (error: Throwable) {
             if (strict && loader is FileTextureLoader && error !is FileNotFoundException) throw error
+            if (error is FileNotFoundException && loader is FileTextureLoader && MissingTexture.standsIn(loader.file)) return null
             Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not load texture ${loader}: $error" }
             if (error !is FileNotFoundException) {
                 Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { error }

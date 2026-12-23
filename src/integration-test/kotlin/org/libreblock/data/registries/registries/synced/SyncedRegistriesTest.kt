@@ -135,6 +135,21 @@ class SyncedRegistriesTest {
         return data
     }
 
+    /** The entry decodes, with the [expected] fields. */
+    private fun repaired(registry: String, data: Any?, vararg expected: Pair<String, Any?>) {
+        val entry = SyncedSchemas.decode(rl(registry), data) as Map<*, *>
+        assertEquals(expected.map { entry[it.first] }, expected.map { it.second })
+    }
+
+    /** The entry finishes the configuration, and holds the named [fields] as they were sent. */
+    private fun kept(registry: String, data: Any, vararg fields: String) {
+        val registries = registries()
+        finishWith(registry, data, registries)
+        val entry = registries.syncedData[rl(registry)]!![rl("x")]
+        if (fields.isEmpty()) return assertEquals(entry, data)
+        for (field in fields) assertEquals((entry as Map<*, *>)[field], (data as Map<*, *>)[field], field)
+    }
+
     fun `known packs select exact triples in server order`() {
         val none = KnownPackSource { _, _ -> null }
         val repository = KnownPackRepository(mapOf(KnownPack("minecraft", "core", "26.4") to none, KnownPack("minecraft", "redstone_experiments", "26.4") to none))
@@ -154,7 +169,8 @@ class SyncedRegistriesTest {
         assertEquals((registries.syncedData[trimPattern]!![rl("a")] as Map<*, *>)["asset_id"], "minecraft:second")
 
         assertThrows { collector().apply { packs = selected; addEntries(trimPattern, listOf(rl("missing") to null)) }.finish(registries(), repository = repository) }
-        assertThrows { collector().apply { packs = selected.subList(0, 1); addEntries(trimPattern, listOf(rl("broken") to null)) }.finish(registries(), repository = repository) }
+        collector().apply { packs = selected.subList(0, 1); addEntries(trimPattern, listOf(rl("broken") to null)) }.finish(registries, repository = repository)
+        assertEquals(registries.syncedData[trimPattern]!![rl("broken")], mapOf("asset_id" to "minecraft:first", "description" to "", "decal" to false))
         assertThrows { collector().apply { addEntries(trimPattern, listOf(rl("a") to null)) }.finish(registries(), repository = repository) }
     }
 
@@ -286,7 +302,7 @@ class SyncedRegistriesTest {
         }
 
         val outOfRange = mapOf("type" to "minecraft:uniform", "min_inclusive" to 0, "max_inclusive" to 16)
-        assertThrows { finishWith("dimension_type", dimension + ("monster_spawn_light_level" to outOfRange)) }
+        repaired("dimension_type", dimension + ("monster_spawn_light_level" to outOfRange), "monster_spawn_light_level" to 0, "height" to 384, "min_y" to -64, "logical_height" to 384)
     }
 
     fun `plain int providers`() {
@@ -299,7 +315,7 @@ class SyncedRegistriesTest {
             range("clamped", 0, 15, "source" to range("uniform", -99, 99)), range("clamped", 0, 15, "source" to mapOf("type" to "test:light_level")),
             range("clamped_normal", 0, 15, "mean" to 1.0f, "deviation" to 2.0f), mapOf("type" to "trapezoid", "min" to 0, "max" to 4, "plateau" to 4), list(1 to 0, range("uniform", 0, 7) to 1),
         )) light(valid)
-        for (invalid in listOf(16, range("uniform", 7, 0), range("clamped", 0, 7), list(), list(1 to 0), list(1 to -1, 1 to 1), list(16 to 1))) assertThrows { light(invalid) }
+        for (invalid in listOf(16, range("uniform", 7, 0), range("clamped", 0, 7), list(), list(1 to 0), list(1 to -1, 1 to 1), list(16 to 1))) repaired("dimension_type", dimension + ("monster_spawn_light_level" to invalid), "monster_spawn_light_level" to 0, "height" to 384)
     }
 
     fun `biome schema`() {
@@ -320,9 +336,10 @@ class SyncedRegistriesTest {
         assertThrows { SyncedSchemas.timeline(timeline(null, listOf(50, 100, 100, 100, 100)), references) }
     }
 
-    fun `timeline clocks must be bound`() {
+    fun `timeline clocks may be unbound`() {
         val registries = registries()
-        assertThrows { collector().apply { addEntries(rl("timeline"), listOf(rl("day") to timeline(24000))) }.finish(registries) }
+        collector().apply { addEntries(rl("timeline"), listOf(rl("day") to timeline(24000))) }.finish(registries)
+        assertEquals(registries.timelines[rl("day")]!!.clock, rl("overworld"))
         collector().apply {
             addEntries(rl("world_clock"), listOf(rl("overworld") to emptyMap<String, Any>()))
             addEntries(rl("timeline"), listOf(rl("day") to timeline(24000)))
@@ -450,39 +467,42 @@ class SyncedRegistriesTest {
     fun `variant and damage type schemas`() {
         val references = SyncedReferences()
         SyncedSchemas.decode(rl("wolf_variant"), valid(rl("wolf_variant")), references)
-        assertThrows { SyncedSchemas.decode(rl("wolf_variant"), validMap("wolf_variant") - "baby_assets", references) }
-        assertThrows { SyncedSchemas.decode(rl("cow_variant"), validMap("cow_variant") + ("model" to "hot"), references) }
-        assertThrows { SyncedSchemas.decode(rl("cat_variant"), validMap("cat_variant") - "baby_asset_id", references) }
+        repaired("wolf_variant", validMap("wolf_variant") - "baby_assets", "assets" to validMap("wolf_variant")["assets"], "baby_assets" to listOf("wild", "tame", "angry").associateWith { "libreblock:unreadable" })
+        repaired("cow_variant", validMap("cow_variant") + ("model" to "hot"), "model" to "normal", "asset_id" to "minecraft:a")
+        repaired("cat_variant", validMap("cat_variant") - "baby_asset_id", "asset_id" to "minecraft:a", "baby_asset_id" to "libreblock:unreadable")
         SyncedSchemas.decode(rl("cow_sound_variant"), emptyMap<String, Any>(), references)
-        assertThrows { SyncedSchemas.decode(rl("pig_sound_variant"), validMap("pig_sound_variant") - "baby_sounds", references) }
+        repaired("pig_sound_variant", validMap("pig_sound_variant") - "baby_sounds", "baby_sounds" to emptyMap<String, Any>())
         SyncedSchemas.decode(rl("damage_type"), validMap("damage_type") + ("effects" to "freezing"), references)
-        assertThrows { SyncedSchemas.decode(rl("damage_type"), validMap("damage_type") + ("scaling" to "sometimes"), references) }
-        assertThrows { SyncedSchemas.decode(rl("damage_type"), validMap("damage_type") + ("effects" to "tickling"), references) }
-        assertThrows { SyncedSchemas.decode(rl("trim_material"), validMap("trim_material") - "palette_id", references) }
-        assertThrows { SyncedSchemas.decode(rl("block_transformer"), listOf(mapOf("block_state_provider" to mapOf("id" to "minecraft:dirt"), "particle" to "sparkle")), references) }
-        assertThrows { SyncedSchemas.decode(rl("enchantment"), sharpness + ("slots" to listOf("tail")), references) }
+        repaired("damage_type", validMap("damage_type") + ("scaling" to "sometimes"), "scaling" to "never", "message_id" to "a")
+        repaired("damage_type", validMap("damage_type") + ("effects" to "tickling"), "effects" to "hurt", "message_id" to "a")
+        repaired("trim_material", validMap("trim_material") - "palette_id", "palette_id" to "libreblock:unreadable", "description" to "a")
+        val record = (SyncedSchemas.decode(rl("block_transformer"), listOf(mapOf("block_state_provider" to mapOf("id" to "minecraft:dirt"), "particle" to "sparkle")), references) as List<*>).single() as Map<*, *>
+        assertEquals(listOf(record["block_state_provider"], record["particle"]), listOf(mapOf("id" to "minecraft:dirt"), "none"))
+        repaired("enchantment", sharpness + ("slots" to listOf("tail")), "slots" to emptyList<String>(), "weight" to 10)
     }
 
     fun `test instances and environments`() {
         val references = SyncedReferences()
         val instance = mapOf("type" to "minecraft:block_based", "environment" to mapOf("type" to "minecraft:weather", "weather" to "rain"), "structure" to "minecraft:a", "max_ticks" to 1)
         SyncedSchemas.decode(rl("test_instance"), instance + ("padding" to 128), references)
-        assertThrows { SyncedSchemas.decode(rl("test_instance"), instance + ("padding" to 129), references) }
-        assertThrows { SyncedSchemas.decode(rl("test_instance"), instance + ("max_ticks" to 0), references) }
-        assertThrows { SyncedSchemas.decode(rl("test_environment"), mapOf("type" to "minecraft:weather", "weather" to "snow"), references) }
-        assertThrows { SyncedSchemas.decode(rl("test_environment"), mapOf("type" to "minecraft:unknown"), references) }
+        repaired("test_instance", instance + ("padding" to 129), "padding" to 0, "structure" to "minecraft:a")
+        repaired("test_instance", instance + ("max_ticks" to 0), "max_ticks" to 1)
+        repaired("test_environment", mapOf("type" to "minecraft:weather", "weather" to "snow"), "type" to "minecraft:all_of")
+        repaired("test_environment", mapOf("type" to "minecraft:unknown"), "type" to "minecraft:unknown")
     }
 
-    fun `unbound references fail when frozen`() {
-        assertThrows { collector().apply { addEntries(enchantment, listOf(rl("sharpness") to sharpness + ("exclusive_set" to "minecraft:smite"))) }.finish(registries()) }
+    fun `unbound references only warn when frozen`() {
+        kept("enchantment", sharpness + ("exclusive_set" to "minecraft:smite"), "exclusive_set", "weight")
         collector().apply { addEntries(enchantment, listOf(rl("sharpness") to sharpness + ("exclusive_set" to "minecraft:sharpness"))) }.finish(registries())
-        assertThrows { collector().apply { addEntries(enchantment, listOf(rl("sharpness") to sharpness + ("exclusive_set" to "#minecraft:exclusive_set/damage"))) }.finish(registries()) }
+        kept("enchantment", sharpness + ("exclusive_set" to "#minecraft:exclusive_set/damage"), "exclusive_set", "weight")
         collector().apply {
             addEntries(enchantment, listOf(rl("sharpness") to sharpness + ("exclusive_set" to "#minecraft:exclusive_set/damage")))
             addTags(mapOf(enchantment to mapOf(rl("exclusive_set/damage") to ids(0))))
         }.finish(registries())
-        assertThrows { collector().apply { addEntries(rl("test_environment"), listOf(rl("noon") to mapOf("type" to "minecraft:clock_time", "clock" to "minecraft:overworld", "time" to 0))) }.finish(registries()) }
-        assertThrows { collector().apply { addEntries(rl("block_transformer"), listOf(rl("axe") to listOf(mapOf("block_state_provider" to "minecraft:strip")))) }.finish(registries()) }
+        kept("test_environment", mapOf("type" to "minecraft:clock_time", "clock" to "minecraft:overworld", "time" to 0))
+        val registries = registries()
+        finishWith("block_transformer", listOf(mapOf("block_state_provider" to "minecraft:strip")), registries)
+        assertEquals((registries.syncedData[rl("block_transformer")]!![rl("x")] as List<*>).map { (it as Map<*, *>)["block_state_provider"] }, listOf("minecraft:strip"))
     }
 
     fun `unknown block tags in predicates are allowed and match nothing`() {
@@ -821,9 +841,9 @@ class SyncedRegistriesTest {
         )
         val decoded = SyncedSchemas.decode(rl("worldgen/biome"), biome) as Map<*, *>
         assertEquals((decoded["attributes"] as Map<*, *>).keys, setOf("minecraft:gameplay/fast_lava", "minecraft:gameplay/piglins_zombify"))
-        assertThrows { SyncedSchemas.decode(rl("worldgen/biome"), biome + ("attributes" to mapOf("minecraft:gameplay/bees_stay_in_hive" to "true"))) }
-        assertThrows { SyncedSchemas.decode(rl("worldgen/biome"), biome + ("attributes" to mapOf("minecraft:visual/unknown" to 1.0f))) }
-        assertThrows { SyncedSchemas.decode(rl("worldgen/biome"), biome + ("attributes" to mapOf("minecraft:visual/star_brightness" to 2.0f))) }
+        repaired("worldgen/biome", biome + ("attributes" to mapOf("minecraft:gameplay/bees_stay_in_hive" to "true")), "attributes" to emptyMap<String, Any>(), "temperature" to 0.8f)
+        repaired("worldgen/biome", biome + ("attributes" to mapOf("minecraft:visual/unknown" to 1.0f)), "attributes" to emptyMap<String, Any>())
+        repaired("worldgen/biome", biome + ("attributes" to mapOf("minecraft:visual/star_brightness" to 2.0f)), "attributes" to emptyMap<String, Any>())
 
         val dimension = dimension(-64, 384, 384) + mapOf(
             "attributes" to mapOf("minecraft:gameplay/fast_lava" to true, "minecraft:gameplay/bed_rule" to "any", "minecraft:gameplay/straw_bed_rule" to "any"),
@@ -831,8 +851,8 @@ class SyncedRegistriesTest {
         )
         val dim = SyncedSchemas.decode(rl("dimension_type"), dimension) as Map<*, *>
         assertEquals(listOf(dim["has_fixed_time"], dim["skybox"], dim["cardinal_light"], (dim["attributes"] as Map<*, *>).keys), listOf(false, "overworld", "default", setOf("minecraft:gameplay/fast_lava")))
-        assertThrows { SyncedSchemas.decode(rl("dimension_type"), dimension + ("attributes" to mapOf("minecraft:gameplay/bed_rule" to 5))) }
-        assertThrows { SyncedSchemas.decode(rl("dimension_type"), dimension + ("attributes" to mapOf("minecraft:gameplay/straw_bed_rule" to 5))) }
+        repaired("dimension_type", dimension + ("attributes" to mapOf("minecraft:gameplay/bed_rule" to 5)), "attributes" to emptyMap<String, Any>(), "height" to 384)
+        repaired("dimension_type", dimension + ("attributes" to mapOf("minecraft:gameplay/straw_bed_rule" to 5)), "attributes" to emptyMap<String, Any>())
         val objectRules = mapOf("minecraft:gameplay/bed_rule" to emptyMap<String, Any>(), "minecraft:gameplay/straw_bed_rule" to emptyMap<String, Any>())
         val dimWithObjectRules = SyncedSchemas.decode(rl("dimension_type"), dimension + ("attributes" to (objectRules + ("minecraft:gameplay/fast_lava" to true)))) as Map<*, *>
         assertEquals(dimWithObjectRules["attributes"], mapOf("minecraft:gameplay/fast_lava" to true))
@@ -858,7 +878,7 @@ class SyncedRegistriesTest {
         assertEquals(decodedTimeline["time_markers"], mapOf("minecraft:noon" to mapOf("ticks" to 9, "show_in_commands" to false)))
         val parsed = Timelines.decode(rl("custom"), decodedTimeline)
         assertEquals(listOf(parsed.clock, parsed.period, parsed.tracks.size), listOf(rl("the_end"), 10, 1))
-        fun invalid(change: Map<String, Any?>) = assertThrows { SyncedSchemas.decode(rl("timeline"), timeline + change) }
+        fun invalid(change: Map<String, Any?>) = repaired("timeline", timeline + change, "clock" to "minecraft:the_end", "period_ticks" to 10, change.keys.single() to emptyMap<String, Any>())
         invalid(mapOf("tracks" to mapOf("minecraft:visual/cloud_height" to mapOf("ease" to "unknown", "keyframes" to listOf(mapOf("ticks" to 0, "value" to 1.0f))))))
         invalid(mapOf("tracks" to mapOf("minecraft:visual/cloud_height" to mapOf("ease" to mapOf("cubic_bezier" to listOf(1.5f, 0.0f, 0.0f, 1.0f)), "keyframes" to listOf(mapOf("ticks" to 0, "value" to 1.0f))))))
         invalid(mapOf("tracks" to mapOf("minecraft:gameplay/bees_stay_in_hive" to mapOf("modifier" to "add", "keyframes" to listOf(mapOf("ticks" to 0, "value" to true))))))
@@ -868,6 +888,25 @@ class SyncedRegistriesTest {
         invalid(mapOf("tracks" to mapOf("minecraft:gameplay/bees_stay_in_hive" to mapOf("keyframes" to listOf(mapOf("ticks" to 0, "value" to "yes"))))))
         invalid(mapOf("tracks" to listOf(1)))
         invalid(mapOf("time_markers" to listOf(1)))
+    }
+
+    fun `a timeline keeps its period when a track or marker sent before it exceeds it`() {
+        fun track(ticks: Int) = mapOf("keyframes" to listOf(mapOf("ticks" to 0, "value" to 1.0f), mapOf("ticks" to ticks, "value" to 2.0f)))
+        val timeline = linkedMapOf(
+            "tracks" to mapOf("minecraft:visual/cloud_height" to track(11), "minecraft:visual/star_brightness" to track(10).let { it + ("keyframes" to (it["keyframes"] as List<*>).take(1)) }),
+            "time_markers" to mapOf("minecraft:noon" to 9, "minecraft:dusk" to 10), "period_ticks" to 10, "clock" to "minecraft:the_end",
+        )
+        assertEquals(timeline.keys.first(), "tracks")
+        val entry = SyncedSchemas.decode(rl("timeline"), timeline) as Map<*, *>
+        assertEquals(listOf(entry["period_ticks"], entry["clock"]), listOf(10, "minecraft:the_end"))
+        assertEquals((entry["tracks"] as Map<*, *>).keys, setOf("minecraft:visual/star_brightness"))
+        assertEquals((entry["time_markers"] as Map<*, *>).keys, setOf("minecraft:noon"))
+        assertEquals(Timelines.decode(rl("custom"), entry).period, 10)
+    }
+
+    fun `unreadable trident sounds keep the places of the other levels`() {
+        val sounds = listOf(5, "minecraft:item.trident.riptide_2", mapOf("range" to 1.0f), "minecraft:item.trident.riptide_3")
+        kept("enchantment", sharpness + ("effects" to mapOf("minecraft:trident_sound" to sounds)), "effects", "weight")
     }
 
     fun `dimension timelines resolve server entries and tags`() {
@@ -915,7 +954,7 @@ class SyncedRegistriesTest {
         assertEquals(timelines(), emptyList<ResourceLocation>())
     }
 
-    fun `sound holders decode and reject numeric house ids`() {
+    fun `sound holders decode and drop numeric house ids`() {
         val registries = registries()
         finishWith("block_sound_set", mapOf("place_sound" to mapOf("sound_id" to "minecraft:custom.bell", "range" to "bad")), registries)
         val data = registries.syncedData[rl("block_sound_set")]!![rl("x")] as Map<*, *>
@@ -923,9 +962,9 @@ class SyncedRegistriesTest {
         finishWith("block_sound_set", mapOf("hit_sound" to mapOf("sound_id" to "minecraft:custom.bell", "range" to -0.0f)), registries)
         val sound = (registries.syncedData[rl("block_sound_set")]!![rl("x")] as Map<*, *>)["hit_sound"] as Map<*, *>
         assertEquals((sound["range"] as Float).toRawBits(), 0)
-        assertThrows { finishWith("block_sound_set", mapOf("place_sound" to mapOf("sound_id" to 5)), registries) }
-        assertThrows { finishWith("block_sound_set", mapOf("place_sound" to mapOf("range" to 1.0f)), registries) }
-        assertThrows { finishWith("block_sound_set", mapOf("place_sound" to "minecraft:block.does_not_exist"), registries) }
+        repaired("block_sound_set", mapOf("place_sound" to mapOf("sound_id" to 5), "volume" to 2.0f), "place_sound" to null, "volume" to 2.0f)
+        repaired("block_sound_set", mapOf("place_sound" to mapOf("range" to 1.0f)), "place_sound" to null)
+        kept("block_sound_set", mapOf("place_sound" to "minecraft:block.does_not_exist"), "place_sound")
         assertNull(SyncedData.sound(registries, mapOf("sound_id" to 5)))
         assertNull(SyncedData.sound(registries, 5))
         assertNull(BlockSoundSet.of(mapOf("place_sound" to mapOf("sound_id" to 5))).place())
@@ -936,7 +975,7 @@ class SyncedRegistriesTest {
 
     fun `enchantment effect components and loot conditions validate`() {
         fun valid(effects: Map<String, Any>) = SyncedSchemas.decode(rl("enchantment"), sharpness + ("effects" to effects), SyncedReferences())
-        fun invalid(effects: Map<String, Any>) = assertThrows { SyncedSchemas.decode(rl("enchantment"), sharpness + ("effects" to effects), SyncedReferences()) }
+        fun invalid(effects: Map<String, Any>) = repaired("enchantment", sharpness + ("effects" to effects), "weight" to 10, "effects" to effects.mapValues { emptyList<Any>() })
         val simpleValue = mapOf("type" to "minecraft:add", "value" to 1.0f)
         valid(mapOf(
             "minecraft:damage" to listOf(mapOf("effect" to simpleValue, "requirements" to mapOf("type" to "minecraft:all_of", "terms" to listOf(
@@ -976,11 +1015,11 @@ class SyncedRegistriesTest {
                 "horizontal_velocity" to mapOf("movement_scale" to -0.2f), "vertical_velocity" to mapOf("base" to 0.1f), "speed" to 1.0f,
             ))),
         ))
-        invalid(mapOf("minecraft:unknown" to emptyList<Any>()))
+        repaired("enchantment", sharpness + ("effects" to mapOf("minecraft:unknown" to 5)), "effects" to mapOf("minecraft:unknown" to 5))
         invalid(mapOf("minecraft:damage" to listOf(mapOf("requirements" to mapOf("type" to "minecraft:weather_check", "raining" to true)))))
         valid(mapOf("minecraft:damage" to listOf(mapOf("effect" to simpleValue, "requirements" to mapOf("type" to "minecraft:nope")))))
         invalid(mapOf("minecraft:damage" to listOf(mapOf("effect" to simpleValue, "requirements" to mapOf("type" to "Not An Id")))))
-        invalid(mapOf("minecraft:damage" to listOf(mapOf("effect" to mapOf("type" to "minecraft:unknown")))))
+        valid(mapOf("minecraft:damage" to listOf(mapOf("effect" to mapOf("type" to "minecraft:unknown")))))
         invalid(mapOf("minecraft:damage" to listOf(mapOf("effect" to mapOf("type" to "minecraft:add", "value" to mapOf("type" to "minecraft:linear", "base" to 1.0f))))))
         invalid(mapOf("minecraft:post_attack" to listOf(mapOf("effect" to mapOf("type" to "minecraft:ignite")))))
         invalid(mapOf("minecraft:post_attack" to listOf(mapOf("effect" to mapOf("type" to "minecraft:play_sound", "sound" to "minecraft:ui.button.click", "volume" to mapOf("type" to "minecraft:uniform", "min_inclusive" to 1.0f), "pitch" to 1.0f)))))
@@ -992,7 +1031,7 @@ class SyncedRegistriesTest {
         valid(mapOf("minecraft:mob_experience" to listOf(mapOf("effect" to simpleValue))))
         valid(mapOf("minecraft:crossbow_charging_sounds" to listOf(emptyMap<String, Any>(), mapOf("mid" to "minecraft:ui.button.click"))))
         valid(mapOf("minecraft:crossbow_charging_sounds" to listOf(mapOf("mid" to 5))))
-        invalid(mapOf("minecraft:crossbow_charging_sounds" to listOf(mapOf("start" to 5))))
+        repaired("enchantment", sharpness + ("effects" to mapOf("minecraft:crossbow_charging_sounds" to listOf(mapOf("start" to 5)))), "effects" to mapOf("minecraft:crossbow_charging_sounds" to listOf(emptyMap<String, Any>())))
         fun tick(vararg effect: Pair<String, Any>) = mapOf("minecraft:tick" to listOf(mapOf("effect" to effect.toMap())))
         valid(tick("type" to "minecraft:replace_disk", "block_state" to "test:provider", "radius" to 1.0f, "height" to 1.0f))
         valid(tick("type" to "minecraft:replace_block", "block_state" to mapOf("id" to "minecraft:stone")))
@@ -1030,7 +1069,7 @@ class SyncedRegistriesTest {
             chance(mapOf("type" to "score", "target" to "this", "score" to "a")), chance(mapOf("type" to "uniform", "min" to 0.0f)), chance(mapOf("type" to "Not An Id")),
             chance(mapOf("type" to "weighted_list", "distribution" to listOf(mapOf("data" to 1.0f, "weight" to 0)))),
             mapOf("type" to "int_value_check", "value" to mapOf("type" to "sqrt", "input" to 1), "test" to 1),
-        )) assertThrows { decode(invalid) }
+        )) assertEquals(((decode(invalid) as Map<*, *>)["effects"] as Map<*, *>)["minecraft:damage"], emptyList<Any>())
     }
 
     fun `block predicate tag names are not resolved on decode`() {
@@ -1080,9 +1119,9 @@ class SyncedRegistriesTest {
                 "components" to mapOf("minecraft:enchantments" to mapOf("minecraft:missing" to 1)),
             )),
         )
-        assertThrows { finishWith("dialog", dialog) }
+        kept("dialog", dialog)
         val listed = mapOf("type" to "minecraft:dialog_list", "title" to "t", "dialogs" to "#minecraft:quick_actions")
-        assertThrows { finishWith("dialog", listed) }
+        kept("dialog", listed)
         val registries = registries()
         collector().apply {
             addEntries(rl("dialog"), listOf(rl("x") to listed))
@@ -1109,7 +1148,7 @@ class SyncedRegistriesTest {
     }
 
     /** Dialogs are built before the block transformers they can name, so a reference is checked once the replacement transformers are bound. */
-    fun `a reconfiguration checks dialog item references against the registries it binds`() {
+    fun `a reconfiguration keeps dialogs with unbound item references`() {
         val registries = registries()
         val transformer = valid(rl("block_transformer"))
         collector().apply { addEntries(rl("block_transformer"), listOf(rl("old") to transformer)) }.finish(registries)
@@ -1122,9 +1161,10 @@ class SyncedRegistriesTest {
             addEntries(rl("block_transformer"), listOf(rl("new") to transformer))
         }.finish(registries)
 
-        reconfigure(dialog("minecraft:new"))
-        assertThrows { reconfigure(dialog("minecraft:old")) }
-        assertThrows { reconfigure(dialog("minecraft:missing")) }
+        for (transforms in listOf("minecraft:new", "minecraft:old", "minecraft:missing")) {
+            reconfigure(dialog(transforms))
+            assertEquals(registries.syncedData[rl("dialog")], mapOf(rl("x") to dialog(transforms)))
+        }
     }
 
     fun `synchronized tag ids are filtered`() {
@@ -1153,11 +1193,11 @@ class SyncedRegistriesTest {
         val sounds = mapOf("ambient_sound" to "minecraft:entity.wolf.ambient", "step_sound" to mapOf("sound_id" to "lb:step", "range" to 8.0f), "lb:unknown" to 1)
         finishWith("wolf_sound_variant", mapOf("adult_sounds" to sounds, "baby_sounds" to none))
         finishWith("cow_sound_variant", mapOf("hurt_sound" to "minecraft:entity.cow.hurt"))
-        assertThrows { finishWith("wolf_sound_variant", mapOf("adult_sounds" to mapOf("growl_sound" to "minecraft:entity.wolf.missing"), "baby_sounds" to none)) }
-        assertThrows { finishWith("cat_sound_variant", mapOf("adult_sounds" to none, "baby_sounds" to mapOf("purr_sound" to 3))) }
-        assertThrows { finishWith("pig_sound_variant", mapOf("adult_sounds" to mapOf("eat_sound" to mapOf("range" to 1.0f)), "baby_sounds" to none)) }
-        assertThrows { finishWith("chicken_sound_variant", mapOf("adult_sounds" to none, "baby_sounds" to mapOf("step_sound" to "minecraft:entity.chicken.missing"))) }
-        assertThrows { finishWith("cow_sound_variant", mapOf("death_sound" to "minecraft:entity.cow.missing")) }
+        kept("wolf_sound_variant", mapOf("adult_sounds" to mapOf("growl_sound" to "minecraft:entity.wolf.missing"), "baby_sounds" to none))
+        repaired("cat_sound_variant", mapOf("adult_sounds" to none, "baby_sounds" to mapOf("purr_sound" to 3)), "baby_sounds" to none)
+        repaired("pig_sound_variant", mapOf("adult_sounds" to mapOf("eat_sound" to mapOf("range" to 1.0f)), "baby_sounds" to none), "adult_sounds" to none)
+        kept("chicken_sound_variant", mapOf("adult_sounds" to none, "baby_sounds" to mapOf("step_sound" to "minecraft:entity.chicken.missing")))
+        kept("cow_sound_variant", mapOf("death_sound" to "minecraft:entity.cow.missing"))
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -1175,8 +1215,9 @@ class SyncedRegistriesTest {
             damage(mapOf("type" to "minecraft:uniform", "min_inclusive" to 0.0f, "max_exclusive" to 2.0f)),
         ))
         finishWith("sulfur_cube_archetype", sulfur + damage(1.0f))
-        fun invalid(vararg changes: Pair<String, Any>) = assertThrows { finishWith("sulfur_cube_archetype", sulfur + changes) }
-        invalid("attribute_modifiers" to listOf(modifier + ("attribute" to "minecraft:missing")))
+        val left = mapOf("attribute_modifiers" to emptyList<Any>(), "buoyant" to false, "sound_settings" to sounds - "push_sound")
+        fun invalid(change: Pair<String, Any>) = repaired("sulfur_cube_archetype", sulfur + change, change.first to left[change.first], "knockback_modifiers" to sulfur["knockback_modifiers"])
+        kept("sulfur_cube_archetype", sulfur + ("attribute_modifiers" to listOf(modifier + ("attribute" to "minecraft:missing"))), "attribute_modifiers")
         invalid("attribute_modifiers" to listOf(modifier + ("operation" to "add")))
         invalid("attribute_modifiers" to listOf(modifier - "amount"))
         invalid("buoyant" to "yes")
@@ -1190,7 +1231,7 @@ class SyncedRegistriesTest {
         invalid(damage(mapOf("type" to "minecraft:uniform", "min_inclusive" to 0.0f, "max_exclusive" to Float.POSITIVE_INFINITY)))
         invalid(damage(mapOf("type" to "minecraft:clamped_normal", "mean" to 1.0f, "deviation" to 1.0f, "min" to 0.0f, "max" to Float.NaN)))
         invalid(damage(mapOf("type" to "minecraft:trapezoid", "min" to 0.0f, "max" to Float.POSITIVE_INFINITY, "plateau" to 1.0f)))
-        invalid("sound_settings" to sounds + ("hit_sound" to "minecraft:entity.sulfur_cube.missing"))
+        kept("sulfur_cube_archetype", sulfur + ("sound_settings" to sounds + ("hit_sound" to "minecraft:entity.sulfur_cube.missing")), "sound_settings")
         invalid("sound_settings" to sounds + ("push_sound" to 5))
     }
 
@@ -1206,14 +1247,16 @@ class SyncedRegistriesTest {
                 "exponent" to mapOf("type" to "minecraft:exponent", "base" to 2.0f, "power" to linear),
             ),
         ))
-        fun invalid(effects: Map<String, Any>) = assertThrows { enchanted(effects) }
+        fun invalid(effects: Map<String, Any>) = repaired("enchantment", sharpness + ("effects" to effects), "effects" to effects.filterValues { it is List<*> }.mapValues { emptyList<Any>() })
         invalid(mapOf("minecraft:crossbow_charge_time" to mapOf("type" to "minecraft:all_of", "effects" to "x")))
         invalid(mapOf("minecraft:crossbow_charge_time" to mapOf("type" to "minecraft:add")))
-        invalid(mapOf("minecraft:crossbow_charge_time" to mapOf("type" to "minecraft:divide", "value" to 1.0f)))
+        val registries = registries()
+        enchanted(mapOf("minecraft:crossbow_charge_time" to mapOf("type" to "minecraft:divide", "value" to 1.0f)), registries)
+        assertEquals(PerItemPredictions.crossbowChargeDuration(stack("crossbow", "x" to 1), Random(0), registries), 25)
         invalid(mapOf("minecraft:trident_spin_attack_strength" to mapOf("type" to "minecraft:set", "value" to mapOf("type" to "minecraft:constant", "value" to 1.0f))))
         invalid(mapOf("trident_spin_attack_strength" to mapOf("type" to "minecraft:set", "value" to mapOf("type" to "minecraft:clamped", "value" to 1.0f, "min" to 1.0f, "max" to 1.0f))))
         invalid(mapOf("minecraft:trident_spin_attack_strength" to mapOf("type" to "minecraft:set", "value" to mapOf("type" to "minecraft:lookup", "values" to "x", "fallback" to 1.0f))))
-        invalid(mapOf("minecraft:attributes" to listOf(speed + ("attribute" to "minecraft:missing"))))
+        kept("enchantment", sharpness + ("effects" to mapOf("minecraft:attributes" to listOf(speed + ("attribute" to "minecraft:missing")))), "effects")
         invalid(mapOf("attributes" to listOf(speed + ("operation" to "add"))))
         invalid(mapOf("minecraft:attributes" to listOf(speed - "amount")))
     }
@@ -1269,6 +1312,7 @@ class SyncedRegistriesTest {
         ))))
         val references = SyncedReferences()
         fun validate(predicate: Any) = SyncedSchemas.decode(enchantment, sharpness + ("effects" to disk(predicate)), references)
+        fun invalid(predicate: Any) = repaired("enchantment", sharpness + ("effects" to disk(predicate)), "effects" to mapOf("minecraft:location_changed" to emptyList<Any>()))
         validate(mapOf("type" to "minecraft:all_of", "predicates" to listOf(
             mapOf("type" to "minecraft:matching_block_tag", "tag" to "minecraft:air"),
             mapOf("type" to "minecraft:solid", "offset" to listOf(16, -16, 0)),
@@ -1277,14 +1321,14 @@ class SyncedRegistriesTest {
             mapOf("type" to "minecraft:unobstructed", "offset" to listOf(100, 0, 0)),
             mapOf("type" to "minecraft:true"),
         )))
-        assertThrows { validate(mapOf("type" to "minecraft:solid", "offset" to listOf(17, 0, 0))) }
-        assertThrows { validate(mapOf("type" to "minecraft:shiny")) }
-        assertThrows { validate(mapOf("type" to "minecraft:volume_match", "min" to listOf(1, 0, 0), "max" to listOf(0, 0, 0), "match" to mapOf("type" to "minecraft:true"))) }
+        invalid(mapOf("type" to "minecraft:solid", "offset" to listOf(17, 0, 0)))
+        invalid(mapOf("type" to "minecraft:shiny"))
+        invalid(mapOf("type" to "minecraft:volume_match", "min" to listOf(1, 0, 0), "max" to listOf(0, 0, 0), "match" to mapOf("type" to "minecraft:true")))
         val sulfur = mapOf(
             "items" to emptyList<String>(), "attribute_modifiers" to emptyList<Any>(), "knockback_modifiers" to mapOf("horizontal_power" to 1.0f, "vertical_power" to 1.0f),
             "sound_settings" to mapOf("push_sound_impulse_threshold" to 0.1f, "push_sound_cooldown" to 5.0f),
             "location_based_effects" to (disk(mapOf("type" to "minecraft:solid", "offset" to listOf(0, 17, 0)))["minecraft:location_changed"] as List<*>),
         )
-        assertThrows { SyncedSchemas.decode(rl("sulfur_cube_archetype"), sulfur, references) }
+        repaired("sulfur_cube_archetype", sulfur, "location_based_effects" to emptyList<Any>())
     }
 }

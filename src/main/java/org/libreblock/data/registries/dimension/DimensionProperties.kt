@@ -22,6 +22,7 @@ import org.libreblock.data.registries.dimension.effects.DimensionEffects
 import org.libreblock.data.registries.dimension.effects.minecraft.OverworldEffects
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
+import org.libreblock.data.registries.registries.synced.SyncedSchemas
 import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.data.world.environment.DimensionEnvironment
 import org.libreblock.util.KUtil.toResourceLocation
@@ -46,6 +47,8 @@ data class DimensionProperties(
     val supports3DBiomes: Boolean = true,
     val defaultClock: ResourceLocation? = null,
     val environment: DimensionEnvironment = DimensionEnvironment(),
+    /** The server's [minY] or [height] was unreadable: its chunks can have another number of sections. */
+    val guessedBounds: Boolean = false,
 ) {
     val maxY = height + minY - 1
     val sections = height / ChunkSize.SECTION_HEIGHT_Y
@@ -83,6 +86,7 @@ data class DimensionProperties(
                 supports3DBiomes = data["supports_3d_biomes"]?.toBoolean() ?: true,
                 defaultClock = data["default_clock"]?.toString()?.toResourceLocation(),
                 environment = DimensionEnvironment.deserialize(identifier, data, registries),
+                guessedBounds = data[SyncedSchemas.GUESSED_BOUNDS] == true,
             )
         }
     }

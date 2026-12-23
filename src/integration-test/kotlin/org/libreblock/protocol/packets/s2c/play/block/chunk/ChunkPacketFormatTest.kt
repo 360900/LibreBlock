@@ -22,12 +22,15 @@ import org.libreblock.data.entities.entities.animal.Pig
 import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.dimension.DimensionProperties
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.registries.synced.SyncedSchemas
 import org.libreblock.data.world.biome.source.PalettedBiomeArray
 import org.libreblock.data.world.chunk.update.SectionMarkEvent
 import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.data.world.chunk.chunk.BlockEntityData
 import org.libreblock.data.world.chunk.chunk.ChunkData
 import org.libreblock.data.world.chunk.chunk.ChunkSectionData
+import org.libreblock.data.world.chunk.heightmap.ChunkHeightmaps
 import org.libreblock.data.world.container.palette.PalettedContainerReader
 import org.libreblock.data.world.container.palette.palettes.BiomePaletteFactory
 import org.libreblock.data.world.positions.ChunkPosition
@@ -40,6 +43,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.bytes
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.concat
+import org.libreblock.protocol.packets.s2c.play.block.chunk.light.ChunkLightS2CP
 import org.libreblock.test.IT
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -47,6 +51,7 @@ import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.util.BitSet
 
 @Test(groups = ["chunk-format"])
 class ChunkPacketFormatTest {
@@ -69,6 +74,56 @@ class ChunkPacketFormatTest {
         assertTrue(chunk.light.enabled)
         assertTrue(session.world.light.sky.pending.isEmpty())
         assertTrue(session.world.light.block.pending.isEmpty())
+    }
+
+    /** A chunk of [sections] stone sections whose sky light reaches one section below and above it. */
+    private fun stoneChunk(sections: Int): ByteArray {
+        val data = ChunkFormatTestUtil.repeat("10 00 00 00 00 01 00 00", sections)
+        val longs = ChunkHeightmaps.longCount(sections * 16)
+        return concat(ByteArray(8), bytes("01 04"), ChunkFormatTestUtil.varInt(longs), ByteArray(longs * 8), ChunkFormatTestUtil.varInt(data.size), data, bytes("00"), light(sections))
+    }
+
+    private fun light(sections: Int): ByteArray {
+        val mask = BitSet().apply { set(0, sections + 2) }.toByteArray()
+        val arrays = Array(sections + 2) { concat(ChunkFormatTestUtil.varInt(2048), ByteArray(2048) { -1 }) }
+        return concat(ChunkFormatTestUtil.varInt(mask.size), mask, ByteArray(3), ChunkFormatTestUtil.varInt(sections + 2), *arrays, bytes("00"))
+    }
+
+    fun `chunks of another height load in a dimension with unreadable bounds`() {
+        val valid = mapOf(
+            "has_skylight" to true, "has_ceiling" to false, "has_ender_dragon_fight" to false, "coordinate_scale" to 1.0, "ambient_light" to 0.0f, "logical_height" to 128,
+            "infiniburn" to emptyList<String>(), "monster_spawn_light_level" to 0, "monster_spawn_block_light_limit" to 0, "min_y" to -64, "height" to 384,
+        )
+        @Suppress("UNCHECKED_CAST")
+        fun dimension(vararg changes: Pair<String, Any>) = DimensionProperties.deserialize(null, SyncedSchemas.decode(minecraft("dimension_type"), valid + changes) as Map<String, Any>)
+        assertFalse(dimension().guessedBounds)
+        assertFalse(dimension("ambient_light" to "dark").guessedBounds)
+        val height = dimension("height" to "tall")
+        val bottom = dimension("min_y" to 5)
+        assertEquals(listOf(height.guessedBounds, height.minY, height.height), listOf(true, -64, 256))
+        assertEquals(listOf(bottom.guessedBounds, bottom.minY, bottom.height), listOf(true, 0, 384))
+
+        for (dimension in listOf(height, bottom)) for (sent in listOf(1, 8, 16, 24, 40)) {
+            val session = ChunkFormatTestUtil.session(dimension)
+            repeat(2) { ChunkS2CP(ChunkFormatTestUtil.buffer(session, stoneChunk(sent))).handle(session) }
+            ChunkLightS2CP(ChunkFormatTestUtil.buffer(session, concat(ByteArray(2), light(sent)))).handle(session)
+            val biomes = ChunkFormatTestUtil.repeat("00 03", sent)
+            ChunkBiomeS2CP(ChunkFormatTestUtil.buffer(session, concat(bytes("01"), ByteArray(8), ChunkFormatTestUtil.varInt(biomes.size), biomes))).handle(session)
+            session.world.lightTasks.frame()
+
+            val chunk = session.world.chunks[ChunkPosition(0, 0)]!!
+            for (section in 0 until dimension.sections) {
+                val position = InChunkPosition(0, dimension.minY + section * 16, 0)
+                assertEquals(chunk[position]?.block?.identifier?.path, if (section < sent) "stone" else null, "$sent $section")
+                assertEquals(chunk.biomeSource!!.get(position)?.identifier?.path, if (section < sent) "test_biome_3" else null, "$sent $section")
+            }
+        }
+
+        val strict = ChunkFormatTestUtil.session(DimensionProperties(minY = -64, height = 256))
+        assertNotNull(runCatching { ChunkS2CP(ChunkFormatTestUtil.buffer(strict, stoneChunk(8))).handle(strict) }.exceptionOrNull())
+        val torn = ChunkFormatTestUtil.session(height)
+        val cut = concat(ByteArray(9), ChunkFormatTestUtil.varInt(12), ChunkFormatTestUtil.repeat("10 00 00 00 00 01 00 00", 2).copyOf(12), ByteArray(7))
+        assertNotNull(runCatching { ChunkS2CP(ChunkFormatTestUtil.buffer(torn, cut)).handle(torn) }.exceptionOrNull())
     }
 
     fun `level chunk with light vectors`() {

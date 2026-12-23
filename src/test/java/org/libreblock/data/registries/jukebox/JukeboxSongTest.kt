@@ -39,7 +39,6 @@ class JukeboxSongTest {
         assertEquals(1420, song.lengthTicks)
         assertFalse(song.finished(1439))
         assertTrue(song.finished(1440))
-        assertTrue(song.soundReference)
         assertEquals(minecraft("music_disc.11"), song.soundEvent)
     }
 
@@ -74,7 +73,6 @@ class JukeboxSongTest {
     fun `inline sound event`() {
         val song = JukeboxSong.deserialize(null, minecraft("custom"), entry(sound = mapOf("sound_id" to "custom:theme", "range" to 32.0f)))
         assertEquals("custom:theme", song.soundEvent.toString())
-        assertFalse(song.soundReference)
     }
 
     @Test

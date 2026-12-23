@@ -648,7 +648,7 @@ class DialogFlowTest {
         fun read(write: PlayOutByteBuffer.() -> Unit) = PlayInByteBuffer(PlayOutByteBuffer(play).apply(write).toArray(), play)
 
         val configuration = ShowDialogS2CP(read { writeNBT(data) }).dialog
-        val inline = PlayShowDialogS2CP(read { writeVarInt(0); writeNBT(data) }).dialog
+        val inline = PlayShowDialogS2CP(read { writeVarInt(0); writeNBT(data) }).dialog!!
         RegistriesS2CP(read {
             writeResourceLocation(DialogRegistry.REGISTRY)
             writeVarInt(1)
@@ -656,7 +656,7 @@ class DialogFlowTest {
             writeBoolean(true)
             writeNBT(data)
         }).handle(play)
-        val registered = PlayShowDialogS2CP(read { writeVarInt(1) }).dialog
+        val registered = PlayShowDialogS2CP(read { writeVarInt(1) }).dialog!!
 
         for (dialog in listOf(configuration, inline, registered)) {
             context.rendering.runOnRenderThread {

@@ -54,11 +54,14 @@ abstract class TextureManager {
         private set
     val skinsOrNull get() = if (this::skins.isInitialized) skins else null
 
+    /** The missing texture under its name. The first upload forgets the names, so each session's load that looks it up by name registers it again. */
+    fun missing() = static.create(RenderConstants.DEBUG_TEXTURE_RESOURCE_LOCATION, loader = SpriteTextureLoader(TextureAtlasType.BLOCKS, MissingTexture.ID))
+
     fun loadDefaultTextures() {
         if (this::debugTexture.isInitialized) {
             throw IllegalStateException("Already initialized!")
         }
-        debugTexture = static.create(RenderConstants.DEBUG_TEXTURE_RESOURCE_LOCATION, loader = SpriteTextureLoader(TextureAtlasType.BLOCKS, MissingTexture.ID))
+        debugTexture = missing()
         whiteTexture = CodeTexturePart(texture = static.create(libreblock("white").texture(), mipmaps = false), uvStart = Vec2f(0.0f, 0.0f), uvEnd = Vec2f(0.001f, 0.001f), size = Vec2i(16, 16))
     }
 

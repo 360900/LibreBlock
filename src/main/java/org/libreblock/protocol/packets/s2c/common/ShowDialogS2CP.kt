@@ -15,6 +15,7 @@ package org.libreblock.protocol.packets.s2c.common
 import org.libreblock.client.Client
 import org.libreblock.data.dialog.Dialog
 import org.libreblock.data.dialog.DialogCodec
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreens
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
@@ -27,13 +28,22 @@ import org.libreblock.util.nbt.ItemNbt
 /** Play `minecraft:show_dialog`: a registry id + 1, or 0 and an inline dialog (spec ui/dialogs statement 1). */
 class ShowDialogS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val dialogId = buffer.readVarInt()
-    val dialog: Dialog = when {
+    val dialog: Dialog? = when {
         dialogId == 0 -> DialogCodec.decode(ItemNbt.read(buffer, Int.MAX_VALUE, accounted = false), buffer.session.registries, buffer.session.languageView, buffer.session.dialogs, registryAccess = true)
-        dialogId > 0 -> buffer.session.dialogs.id(dialogId - 1)?.let { buffer.session.dialogs[it] } ?: throw IllegalArgumentException("Unknown dialog id: $dialogId")
+        dialogId > 0 -> registered(buffer.session, buffer.session.dialogs.id(dialogId - 1) ?: throw IllegalArgumentException("Unknown dialog id: $dialogId"))
         else -> throw IllegalArgumentException("Negative dialog id: $dialogId")
     }
 
+    /** Null for an entry of the registry that does not decode. */
+    private fun registered(session: PlaySession, id: ResourceLocation) = try {
+        session.dialogs[id]
+    } catch (error: RuntimeException) {
+        Log.log(LogMessageType.NETWORK_IN, LogLevels.WARN) { "Can not decode dialog $id: $error" }
+        null
+    }
+
     override fun handle(session: PlaySession) {
+        val dialog = dialog ?: return
         Client.active?.openScreen { DialogScreens.open(it, dialog, session) }
     }
 

@@ -15,14 +15,20 @@ package org.libreblock.gui.rendering.textures.atlas
 
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.registries.synced.SyncedSchemas
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 
 object MissingTexture {
     val ID = minecraft("missingno")
     val TEXTURE = minecraft("textures/missingno.png")
+    private val UNREADABLE = ResourceLocation.of(SyncedSchemas.UNREADABLE)
     const val SIZE = 16
     const val MAGENTA_ARGB = 0xFFF800F8.toInt()
     const val BLACK_ARGB = 0xFF000000.toInt()
+
+    /** Whether [file] belongs to an identifier that stands in for one the client could not read: that was logged when it was read. */
+    fun standsIn(file: ResourceLocation) = file.namespace == UNREADABLE.namespace && file.path.endsWith("/${UNREADABLE.path}.png")
 
     /** The missing sprite of a mipmapped atlas of level [levels] (rules 40 and 44). */
     fun sprite(levels: Int): AtlasSprite {

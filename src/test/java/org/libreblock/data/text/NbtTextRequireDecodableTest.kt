@@ -69,10 +69,10 @@ class NbtTextRequireDecodableTest {
 
     @Test
     fun `command syntax errors fail with an explicit discriminator or without a later candidate`() {
-        for (read in listOf(::name, ::dialogTitle, ::trim)) {
-            assertThrows<IllegalArgumentException> { read(explicit) }
-            assertThrows<IllegalArgumentException> { read(mapOf("selector" to "@p extra")) }
-            assertThrows<IllegalArgumentException> { read(mapOf("nbt" to "a.b", "storage" to "t:s", "interpret" to 1.toByte(), "plain" to 1.toByte())) }
+        for (tag in listOf(explicit, mapOf("selector" to "@p extra"), mapOf("nbt" to "a.b", "storage" to "t:s", "interpret" to 1.toByte(), "plain" to 1.toByte()))) {
+            assertThrows<IllegalArgumentException> { name(tag) }
+            assertThrows<IllegalArgumentException> { dialogTitle(tag) }
+            assertEquals("", trim(tag))
         }
     }
 

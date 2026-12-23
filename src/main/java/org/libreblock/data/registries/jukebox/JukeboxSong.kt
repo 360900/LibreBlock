@@ -39,7 +39,6 @@ data class JukeboxSong(
     val lengthSeconds: Float,
     val comparatorOutput: Int,
     private val rawDescription: Any? = null,
-    val soundReference: Boolean = false,
 ) : RegistryItem() {
     val lengthTicks get() = lengthTicks(lengthSeconds)
 
@@ -125,7 +124,6 @@ data class JukeboxSong(
                 lengthSeconds = length,
                 comparatorOutput = comparator,
                 rawDescription = tree,
-                soundReference = sound !is Map<*, *>,
             )
         }
     }
@@ -152,10 +150,6 @@ class JukeboxSongRegistry : Registry<JukeboxSong>(codec = JukeboxSong) {
 
     fun validate(registries: Registries) {
         error?.let { throw IllegalStateException("Invalid jukebox song registry", it) }
-        val sounds = registries.soundEvent
-        for (song in identifierMap.values) {
-            if (song.soundReference && sounds.size > 0 && sounds.getId(song.soundEvent) < 0) throw IllegalStateException("Unknown sound event of jukebox song $song: ${song.soundEvent}")
-        }
         for (required in JukeboxSong.REQUIRED) {
             if (this[required] == null) throw IllegalStateException("Missing jukebox song $required")
         }

@@ -206,7 +206,7 @@ object ContainerSprites {
                 is Draw.Background -> background(op.name, op.x, op.y, op.u, op.v, op.width, op.height, op.sheetWidth, op.sheetHeight)
                 is Draw.Fill -> hud.fill(op.x0, op.y0, op.x1, op.y1, op.color)
                 is Draw.Texture -> {
-                    val texture = gui.context.textures.static[op.texture]?.takeIf { it.state == TextureStates.LOADED } ?: return
+                    val texture = (gui.context.textures.static[op.texture] ?: gui.context.textures.debugTexture).takeIf { it.state == TextureStates.LOADED } ?: return
                     val scale = hud.scale
                     val offset = hud.offset
                     hud.consumer.addQuad(offset.x + op.x * scale, offset.y + op.y * scale, offset.x + (op.x + op.width) * scale, offset.y + (op.y + op.height) * scale, texture, op.u0, op.v0, op.u1, op.v1, HudCanvas.argb(op.color), hud.options)

@@ -81,20 +81,22 @@ class DialogPacketTest {
 
     fun `play show dialog holder`() {
         val session = session()
-        assertEquals(play(session) { writeVarInt(1) }.dialog.title.message, "first")
-        assertEquals(play(session) { writeVarInt(3) }.dialog.title.message, "third")
+        assertEquals(play(session) { writeVarInt(1) }.dialog!!.title.message, "first")
+        assertEquals(play(session) { writeVarInt(3) }.dialog!!.title.message, "third")
         assertThrows { play(session) { writeVarInt(4) } }
         assertThrows { play(session) { writeVarInt(-1) } }
-        assertEquals(play(session) { writeVarInt(0); writeNBT(notice("inline")) }.dialog.title.message, "inline")
+        assertEquals(play(session) { writeVarInt(0); writeNBT(notice("inline")) }.dialog!!.title.message, "inline")
+        session.dialogs.entries = listOf(ResourceLocation.of("a:unreadable") to 5)
+        assertNull(play(session) { writeVarInt(1) }.dialog)
     }
 
     fun `play inline dialogs may reference the registry`() {
         val session = session()
         session.dialogs.tags = mapOf(ResourceLocation.of("a:pair") to intArrayOf(0, 2))
         val list = mapOf("type" to "minecraft:dialog_list", "title" to "list", "dialogs" to "#a:pair")
-        assertEquals(session.choices(play(session) { writeVarInt(0); writeNBT(list) }.dialog), listOf("first", "third"))
+        assertEquals(session.choices(play(session) { writeVarInt(0); writeNBT(list) }.dialog!!), listOf("first", "third"))
         val action = mapOf("type" to "minecraft:notice", "title" to "x", "action" to mapOf("label" to "go", "action" to mapOf("type" to "minecraft:show_dialog", "dialog" to "a:second")))
-        assertEquals(session.dialogs.resolve(((play(session) { writeVarInt(0); writeNBT(action) }.dialog.type as DialogType.Notice).action.action as DialogAction.ShowDialog).dialog)!!.title.message, "second")
+        assertEquals(session.dialogs.resolve(((play(session) { writeVarInt(0); writeNBT(action) }.dialog!!.type as DialogType.Notice).action.action as DialogAction.ShowDialog).dialog)!!.title.message, "second")
         assertThrows { play(session) { writeVarInt(0); writeNBT(action + ("action" to mapOf("label" to "go", "action" to mapOf("type" to "minecraft:show_dialog", "dialog" to "a:missing")))) } }
 
         val configuration = PlayOutByteBuffer(session).apply { writeVarInt(DefaultPackets.S2C[ProtocolStates.CONFIGURATION]!!["show_dialog"]!!.let { version.s2c[ProtocolStates.CONFIGURATION, it] }); writeNBT(action) }.toArray()

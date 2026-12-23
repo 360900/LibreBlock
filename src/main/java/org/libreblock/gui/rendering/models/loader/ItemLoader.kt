@@ -84,6 +84,7 @@ class ItemLoader(private val loader: ModelLoader) {
 
     fun load(latch: AbstractLatch?) {
         val session = loader.context.requireSession()
+        loader.context.textures.missing()
         for (type in listOf(TextureAtlasType.BANNER_PATTERNS, TextureAtlasType.DECORATED_POT, TextureAtlasType.SHIELD_PATTERNS)) {
             if (type != TextureAtlasType.DECORATED_POT) loader.context.textures.static.sprite(type, MissingTexture.ID)
             loader.context.textures.atlases?.get(type)?.sprites?.keys?.forEach { id ->

@@ -42,6 +42,7 @@ import org.libreblock.data.language.placeholder.PlaceholderUtil
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.data.world.World
 import org.libreblock.data.world.environment.AmbientParticleEntry
 import org.libreblock.data.world.environment.AttributeModifier
 import org.libreblock.data.world.environment.EnvColor
@@ -51,23 +52,26 @@ import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.util.SessionUtil
 import org.libreblock.protocol.packets.c2s.configuration.KnownPacksC2SP
 import org.libreblock.protocol.packets.s2c.configuration.KnownPacksS2CP
 import org.libreblock.protocol.packets.s2c.configuration.KnownPacksS2CP.KnownPack
 import org.libreblock.protocol.packets.s2c.configuration.ReadyS2CP
+import org.libreblock.protocol.packets.s2c.play.InitializeS2CP
 import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.tags.TagManager
+import org.libreblock.test.LogCapture
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
-import org.testng.Assert.assertThrows
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.Random
+import java.util.UUID
 
 /** Entries a server lists without data resolve from the tables of specs `data/core-pack-world`, `data/core-pack-items`, `data/core-pack-variants` and `data/core-pack-blocks`. */
 @Test(groups = ["registries"])
@@ -122,6 +126,15 @@ class CorePackTest {
         assertTrue(what in error.message.orEmpty(), "$what: $error")
     }
 
+    private fun warnings(run: () -> Unit) = LogCapture.warnings("in a synchronized registry", run).map { it.removeSuffix(" in a synchronized registry") }
+
+    /** Finish configuration logs only [warning], and every entry keeps the data it has when all references are bound. */
+    private fun kept(warning: String, collector: SyncedRegistryCollector) {
+        val registries = registries()
+        assertEquals(warnings { collector.finish(registries) }, listOf(warning))
+        for (id in SyncedRegistries.IDS) for ((name, data) in registries.syncedData[id]!!) assertEquals(data, resolved.syncedData[id]!![name], "$id $name: $warning")
+    }
+
     fun `every entry of the pack resolves and passes the network schema`() {
         val registries = resolved
         for (id in SyncedRegistries.IDS) {
@@ -150,23 +163,67 @@ class CorePackTest {
         assertEquals(reply(pack("core", "26.3"), pack("minecart_improvements"), core), listOf(pack("minecart_improvements"), core))
     }
 
+    private fun session() = createSession().also { session ->
+        session::version.forceSet(CreativeTestUtil.VERSION)
+        session::registries.forceSet(registries())
+        session::connection.forceSet(NetworkConnection(ServerAddress("h"), false))
+        session::sessionId.forceSet(UUID.randomUUID())
+        session::world.forceSet(World(session))
+        session::util.forceSet(SessionUtil(session))
+        session::error.forceSet(DataObserver(null))
+    }
+
+    private val allTags by lazy {
+        val required = SyncedRegistries.REQUIRED_TAGS.entries.associate { (registry, names) -> registry.path to names.map { it.path } }
+        (tags.keys + required.keys).associateWith { tags[it].orEmpty() + required[it].orEmpty() }
+    }
+
+    fun `a login with unknown and unreadable values in every registry joins`() {
+        val session = session()
+        fun broken(value: Any?): Any? = when (value) {
+            is Map<*, *> -> value.mapValues { broken(it.value) } + ("type" to "lb:unknown")
+            is List<*> -> value.map { broken(it) }
+            else -> "Not Known"
+        }
+        session.configuration = server(tags = allTags).apply {
+            for (id in SyncedRegistries.IDS) {
+                val data = resolved.syncedData[id]!!.values.first()
+                val fields = (data as? Map<*, *>)?.keys.orEmpty().map { data.map() + (it to "Not Known") }
+                addEntries(id, (fields + listOf(broken(data), "Not Known", emptyMap<String, Any>(), listOf(5), data)).mapIndexed { index, value -> ResourceLocation.of("lb:x$index") to value })
+            }
+        }
+        ReadyS2CP(PlayInByteBuffer(ByteArray(0), session)).handle(session)
+        for (id in SyncedRegistries.IDS) {
+            val entries = session.registries.synced[id]!!
+            assertEquals(entries.size, session.registries.syncedRegistry(id)!!.size, id.toString())
+            val (name, _) = entries.last()
+            assertEquals(session.registries.syncedData[id]!![name], resolved.syncedData[id]!!.values.first(), id.toString())
+            assertEquals(session.registries.syncedRegistry(id)!!.getOrNull(entries.size - 1).let { (it as? RegistryItem)?.identifier ?: it }, name)
+        }
+        val login = PlayOutByteBuffer(session).apply {
+            writeInt(1); writeBoolean(false); writeVarInt(1); writeString("minecraft:overworld")
+            repeat(3) { writeVarInt(8) }
+            repeat(3) { writeBoolean(false) }
+            writeVarInt(session.registries.dimension.getId(session.registries.dimension[ResourceLocation.of("lb:x0")]!!)); writeString("minecraft:overworld")
+            writeVarInt(0); writeVarInt(0); writeBoolean(false); writeBoolean(false); writeVarInt(0); writeVarInt(63)
+            writeBoolean(false); writeBoolean(false)
+        }
+        InitializeS2CP(PlayInByteBuffer(login.toArray(), session)).handle(session)
+        assertNull(session.error)
+        assertEquals(session.state, PlaySessionStates.SPAWNING)
+    }
+
     fun `finish configuration keeps enchantment effects, conditions and numbers of unknown types`() {
-        fun finish(vararg effects: Map<String, Any>): PlaySession {
-            val session = createSession()
-            session::version.forceSet(CreativeTestUtil.VERSION)
-            session::registries.forceSet(registries())
-            session::connection.forceSet(NetworkConnection(ServerAddress("h"), false))
-            session::util.forceSet(SessionUtil(session))
-            session::error.forceSet(DataObserver(null))
+        fun finish(vararg effects: Map<String, Any>, left: Int = effects.size): PlaySession {
+            val session = session()
             val requirements = mapOf("type" to "minecraft:all_of", "terms" to listOf(
                 mapOf("type" to "minecraft:killed_by_player"), mapOf("type" to "lb:own"),
                 mapOf("type" to "minecraft:random_chance", "chance" to mapOf("type" to "lb:own")),
             ))
             val component = mapOf("minecraft:tick" to effects.map { mapOf("effect" to it, "requirements" to requirements) })
-            val required = SyncedRegistries.REQUIRED_TAGS.entries.associate { (registry, names) -> registry.path to names.map { it.path } }
-            session.configuration = server(tags = (tags.keys + required.keys).associateWith { tags[it].orEmpty() + required[it].orEmpty() }).apply { addEntries(rl("enchantment"), listOf(rl("custom") to resolved.data("enchantment", "sharpness").map() + ("effects" to component))) }
+            session.configuration = server(tags = allTags).apply { addEntries(rl("enchantment"), listOf(rl("custom") to resolved.data("enchantment", "sharpness").map() + ("effects" to component))) }
             ReadyS2CP(PlayInByteBuffer(ByteArray(0), session)).handle(session)
-            assertEquals(session.registries.data("enchantment", "custom").map()["effects"], component)
+            assertEquals(session.registries.data("enchantment", "custom").map()["effects"], component.mapValues { it.value.take(left) })
             return session
         }
         val function = mapOf("type" to "minecraft:run_function", "function" to "lb:tick")
@@ -178,8 +235,8 @@ class CorePackTest {
         )
         assertNull(session.error)
         assertEquals((session.connection as NetworkConnection).state, ProtocolStates.PLAY)
-        assertThrows { finish(mapOf("type" to "minecraft:ignite")) }
-        assertThrows { finish(mapOf("type" to "minecraft:summon_entity", "entity" to "minecraft:missing")) }
+        finish(mapOf("type" to "minecraft:ignite"), left = 0)
+        finish(mapOf("type" to "minecraft:summon_entity", "entity" to "minecraft:missing"))
     }
 
     fun `a feature pack alone holds no entry`() {
@@ -223,25 +280,61 @@ class CorePackTest {
         fails("Duplicate entry minecraft:bolt", server(listed = mapOf("trim_pattern" to listOf("bolt", "bolt"))))
     }
 
-    fun `unbound tags and entries fail`() {
-        fails("#minecraft:infiniburn_nether in minecraft:block", server(tags = without("block", "infiniburn_nether"), listed = mapOf("dimension_type" to listOf("the_nether"))))
-        fails("#minecraft:enchantable/sharp_weapon in minecraft:item", server(tags = without("item", "enchantable/sharp_weapon"), listed = mapOf("enchantment" to listOf("sharpness"))))
-        fails("#minecraft:exclusive_set/riptide in minecraft:enchantment", server(tags = without("enchantment", "exclusive_set/riptide")))
-        fails("Unbound reference minecraft:thorns in minecraft:damage_type", server(listed = unlisted("damage_type", "thorns") + mapOf("enchantment" to listOf("thorns"))))
-        fails("Unbound reference minecraft:sulfur_cube_hot in minecraft:damage_type", server(listed = unlisted("damage_type", "sulfur_cube_hot") + mapOf("sulfur_cube_archetype" to listOf("hot"))))
-        fails("#minecraft:sulfur_cube_archetype/regular in minecraft:item", server(tags = without("item", "sulfur_cube_archetype/regular"), listed = mapOf("sulfur_cube_archetype" to listOf("regular"))))
-        fails("Unbound reference minecraft:default in minecraft:test_environment", server(listed = mapOf("test_environment" to emptyList())))
-        fails("Unbound reference minecraft:honeycomb in minecraft:block_transformer", server(listed = unlisted("block_transformer", "honeycomb")))
-        fails("#minecraft:quick_actions in minecraft:dialog", server(tags = without("dialog", "quick_actions")))
-        fails("#minecraft:pause_screen_additions in minecraft:dialog", server(tags = without("dialog", "pause_screen_additions")))
-        fails("Unbound reference minecraft:the_end in minecraft:world_clock", server(listed = unlisted("world_clock", "the_end")))
-        for ((registry, names) in tags) for (name in names) fails("Unbound tag reference #minecraft:$name in minecraft:$registry", server(tags = without(registry, name)))
+    fun `unbound references only warn`() {
+        kept("Unbound tag reference #minecraft:infiniburn_nether in minecraft:block", server(tags = without("block", "infiniburn_nether"), listed = mapOf("dimension_type" to listOf("the_nether"))))
+        kept("Unbound tag reference #minecraft:enchantable/sharp_weapon in minecraft:item", server(tags = without("item", "enchantable/sharp_weapon"), listed = mapOf("enchantment" to listOf("sharpness"))))
+        kept("Unbound tag reference #minecraft:exclusive_set/riptide in minecraft:enchantment", server(tags = without("enchantment", "exclusive_set/riptide")))
+        kept("Unbound reference minecraft:thorns in minecraft:damage_type", server(listed = unlisted("damage_type", "thorns") + mapOf("enchantment" to listOf("thorns"))))
+        kept("Unbound reference minecraft:sulfur_cube_hot in minecraft:damage_type", server(listed = unlisted("damage_type", "sulfur_cube_hot") + mapOf("sulfur_cube_archetype" to listOf("hot"))))
+        kept("Unbound tag reference #minecraft:sulfur_cube_archetype/regular in minecraft:item", server(tags = without("item", "sulfur_cube_archetype/regular"), listed = mapOf("sulfur_cube_archetype" to listOf("regular"))))
+        kept("Unbound reference minecraft:default in minecraft:test_environment", server(listed = mapOf("test_environment" to emptyList())))
+        kept("Unbound reference minecraft:honeycomb in minecraft:block_transformer", server(listed = unlisted("block_transformer", "honeycomb")))
+        kept("Unbound tag reference #minecraft:quick_actions in minecraft:dialog", server(tags = without("dialog", "quick_actions")))
+        kept("Unbound tag reference #minecraft:pause_screen_additions in minecraft:dialog", server(tags = without("dialog", "pause_screen_additions")))
+        kept("Unbound reference minecraft:the_end in minecraft:world_clock", server(listed = unlisted("world_clock", "the_end")))
+        for ((registry, names) in tags) for (name in names) kept("Unbound tag reference #minecraft:$name in minecraft:$registry", server(tags = without(registry, name)))
 
         server(listed = mapOf("dialog" to listOf("server_links"), "timeline" to emptyList(), "dimension_type" to listOf("overworld")), tags = without("dialog", "quick_actions") - "timeline" + ("timeline" to listOf("in_overworld"))).finish()
         server(listed = unlisted("damage_type", "thorns") + unlisted("enchantment", "thorns")).finish()
         server(listed = unlisted("dispense_behavior", "honeycomb") + unlisted("block_transformer", "honeycomb")).finish()
         val accepted = server(listed = mapOf("test_instance" to listOf("always_pass"), "test_environment" to listOf("default"))).finish().data("test_instance", "always_pass").map()
         assertEquals(listOf("max_ticks", "setup_ticks", "required", "padding", "rotation").map { accepted[it] }, listOf(1, 1, false, 0, "none"))
+    }
+
+    fun `each problem is logged once and again only for new registry data`() {
+        val registries = registries()
+        fun changed(registry: String, entry: String, vararg changes: Pair<String, Any?>) = resolved.data(registry, entry).map() + changes
+        val trident = resolved.data("enchantment", "riptide").map().let { it + ("effects" to it["effects"].map() + ("minecraft:trident_sound" to listOf("minecraft:item.trident.riptide_1", 5, "minecraft:item.trident.riptide_3"))) }
+        fun broken() = server().apply {
+            addEntries(rl("jukebox_song"), listOf("a", "b").map { rl(it) to changed("jukebox_song", "cat", "sound_event" to "minecraft:no_such_sound") })
+            addEntries(rl("painting_variant"), listOf(rl("a") to changed("painting_variant", "kebab", "asset_id" to 5), rl("b") to changed("painting_variant", "kebab") - "width", rl("c") to 5))
+            addEntries(rl("worldgen/biome"), listOf(rl("a") to changed("worldgen/biome", "plains", "attributes" to mapOf("minecraft:gameplay/bed_rule" to mapOf("can_sleep" to "never ever")))))
+            addEntries(rl("enchantment"), listOf(rl("a") to trident))
+            addEntries(rl("block_transformer"), listOf(rl("a") to listOf(mapOf("block_state_provider" to mapOf("type" to "minecraft:copy_properties", "source" to mapOf("type" to "minecraft:simple", "state" to 5))))))
+            addEntries(rl("dialog"), listOf(rl("a") to mapOf("type" to "lb:unknown", "title" to "a")))
+        }
+        val expected = listOf(
+            "Unreadable minecraft:painting_variant entry minecraft:a, without: asset_id,",
+            "Unreadable minecraft:painting_variant entry minecraft:b, a field is missing,",
+            "Unreadable minecraft:painting_variant entry minecraft:c, without all of it,",
+            "Unreadable trident sound (Not a sound event: 5)",
+            "Unreadable block state provider (Expected identifier for block state id: 5)",
+            "Unreadable minecraft:dialog entry minecraft:a, without: type,",
+            "Unbound reference minecraft:no_such_sound in minecraft:sound_event",
+        )
+        repeat(2) {
+            val all = LogCapture.warnings {
+                broken().finish(registries)
+                registries.jukeboxSong.validate(registries)
+            }
+            assertEquals(all.size, all.toSet().size, "$all")
+            val logged = all.filter { "in a synchronized registry" in it }.map { it.removeSuffix(" in a synchronized registry") }
+            assertEquals(logged.sorted(), expected.sorted())
+            assertEquals((all - logged.map { "$it in a synchronized registry" }.toSet()).map { it.substringBefore(":") }, listOf("Unreadable bed rule"))
+        }
+        assertEquals(registries.data("jukebox_song", "a").map()["sound_event"], "minecraft:no_such_sound")
+        assertEquals(registries.data("enchantment", "a").map()["effects"].map()["minecraft:trident_sound"], trident["effects"].map()["minecraft:trident_sound"])
+        assertEquals(warnings { registries.jukeboxSong.validate(registries) }, emptyList<String>())
     }
 
     fun `dimension types`() {
@@ -425,27 +518,28 @@ class CorePackTest {
     fun `block state keys`() {
         val references = SyncedReferences()
         fun provider(provider: Any?) = SyncedSchemas.decode(rl("worldgen/block_state_provider"), provider, references)
+        fun unreadable(provider: Any?) = assertEquals(provider(provider), mapOf("type" to "libreblock:unreadable"))
         provider(mapOf("id" to "minecraft:dirt"))
         provider(mapOf("id" to "minecraft:farmland", "properties" to mapOf("moisture" to "0")))
         provider(mapOf("type" to "minecraft:simple", "state" to "minecraft:dirt"))
-        assertThrows { provider(mapOf("Name" to "minecraft:dirt")) }
-        assertThrows { provider(mapOf("Name" to "minecraft:dirt", "Properties" to mapOf("moisture" to "0"))) }
-        assertThrows { provider("minecraft:dirt") }
-        assertThrows { provider(mapOf("id" to "minecraft:dirt", "type" to "minecraft:simple", "state" to "minecraft:dirt")) }
-        assertThrows { provider(mapOf("type" to "minecraft:unknown")) }
-        assertThrows { provider(mapOf("type" to "minecraft:weighted", "entries" to emptyList<Any>())) }
-        assertThrows { provider(mapOf("type" to "minecraft:copy_properties", "source" to mapOf("Name" to "minecraft:dirt"))) }
+        unreadable(mapOf("Name" to "minecraft:dirt"))
+        unreadable(mapOf("Name" to "minecraft:dirt", "Properties" to mapOf("moisture" to "0")))
+        unreadable("minecraft:dirt")
+        unreadable(mapOf("id" to "minecraft:dirt", "type" to "minecraft:simple", "state" to "minecraft:dirt"))
+        assertEquals(provider(mapOf("type" to "minecraft:unknown", "a" to 1)), mapOf("type" to "minecraft:unknown", "a" to 1))
+        unreadable(mapOf("type" to "minecraft:weighted", "entries" to emptyList<Any>()))
+        assertEquals(provider(mapOf("type" to "minecraft:copy_properties", "source" to mapOf("Name" to "minecraft:dirt"))), mapOf("type" to "minecraft:copy_properties", "source" to mapOf("type" to "libreblock:unreadable")))
         provider(mapOf("type" to "minecraft:copy_properties", "source" to "minecraft:podzol_beneath_tree"))
         val noise = mapOf("type" to "minecraft:noise", "seed" to 1, "scale" to 1.0f, "states" to listOf("minecraft:dirt"))
         provider(noise + ("noise" to mapOf("base_octave" to 0, "octave_count" to 2, "amplitude_modifiers" to listOf(1.0, 1.0), "normalize" to "legacy")))
-        assertThrows { provider(noise + ("noise" to mapOf("base_octave" to 33))) }
-        assertThrows { provider(noise + ("noise" to mapOf("base_octave" to 0, "amplitude_modifiers" to listOf(1.0, 1.0)))) }
-        assertThrows { provider(noise + ("noise" to emptyMap<String, Any>())) }
+        unreadable(noise + ("noise" to mapOf("base_octave" to 33)))
+        unreadable(noise + ("noise" to mapOf("base_octave" to 0, "amplitude_modifiers" to listOf(1.0, 1.0))))
+        unreadable(noise + ("noise" to emptyMap<String, Any>()))
         val dual = noise + mapOf("type" to "minecraft:dual_noise", "noise" to mapOf("base_octave" to 0), "slow_noise" to mapOf("base_octave" to 0), "slow_scale" to 1.0f)
         for (variety in listOf<Any>(3, listOf(1, 64), mapOf("min_inclusive" to 1, "max_inclusive" to 3))) provider(dual + ("variety" to variety))
-        for (variety in listOf<Any>(0, listOf(3, 1), listOf(1, 65), listOf(1))) assertThrows { provider(dual + ("variety" to variety)) }
+        for (variety in listOf<Any>(0, listOf(3, 1), listOf(1, 65), listOf(1))) unreadable(dual + ("variety" to variety))
 
-        assertThrows { SyncedRegistryCollector().apply { addEntries(rl("worldgen/block_state_provider"), listOf(rl("a") to mapOf("id" to "minecraft:not_a_block"))) }.finish(registries(), TagManager(), KnownPackRepository.EMPTY, emptySet()) }
+        server().apply { addEntries(rl("worldgen/block_state_provider"), listOf(rl("a") to mapOf("id" to "minecraft:not_a_block"))) }.finish()
         val session = createSession()
         val level = session.camera.interactions.use.predictions.level
         with(BlockPredicates) {
@@ -461,8 +555,8 @@ class CorePackTest {
         val charge = resolved.data("dispense_behavior", "fire_charge").list().single().map()
         assertEquals(listOf(charge["type"], charge["offset"], charge["scale"], (charge["uncertainty"] as Number).toFloat(), charge["power"]), listOf("minecraft:shoot_projectile", listOf(0.0, 0.0, 0.0), 1.0, 6.6666665f, 1.0))
         assertEquals(charge["sound"], mapOf("sound" to "minecraft:entity.blaze.shoot", "volume" to 2.0, "pitch" to mapOf("type" to "minecraft:trapezoid", "min" to 0.8, "max" to 1.2, "plateau" to 0.0)))
-        assertThrows { SyncedSchemas.decode(rl("dispense_behavior"), listOf(mapOf("offset" to listOf(0.0, 0.0, 0.0)))) }
-        assertThrows { SyncedSchemas.decode(rl("dispense_behavior"), mapOf("type" to "minecraft:drop_item")) }
+        assertEquals(SyncedSchemas.decode(rl("dispense_behavior"), listOf(mapOf("offset" to listOf(0.0, 0.0, 0.0)))), emptyList<Any>())
+        assertEquals(SyncedSchemas.decode(rl("dispense_behavior"), mapOf("type" to "minecraft:drop_item")), emptyList<Any>())
 
         val plain = resolved.data("worldgen/block_state_provider", "flower_plain").map()
         assertEquals(listOf(plain["type"], (plain["threshold"] as Number).toFloat(), (plain["high_chance"] as Number).toFloat(), plain["default_state"]), listOf("minecraft:noise_threshold", -0.8f, 0.33333334f, "minecraft:dandelion"))

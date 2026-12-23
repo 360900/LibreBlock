@@ -13,8 +13,10 @@
  */
 package org.libreblock.data.registries.jukebox
 
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.libreblock.test.IT
+import org.libreblock.test.LogCapture
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertThrows
 import org.testng.annotations.Test
@@ -60,9 +62,12 @@ class JukeboxSongRegistryTest {
         assertThrows(IllegalStateException::class.java) { validate(registry(builtIn() + entry("custom", 10.0f, comparator = 16))) }
     }
 
-    fun `sound event references must exist`() {
+    fun `unknown sound event references are kept`() {
         validate(registry(builtIn() + entry("custom", 10.0f, sound = "minecraft:music_disc.cat")))
-        assertThrows(IllegalStateException::class.java) { validate(registry(builtIn() + entry("custom", 10.0f, sound = "minecraft:no_such_sound"))) }
+        val registry = registry(builtIn() + entry("custom", 10.0f, sound = "minecraft:no_such_sound"))
+        assertEquals(LogCapture.warnings("no_such_sound") { validate(registry) }, emptyList<String>()) // the check of the references logs it
+        assertEquals(registry[minecraft("custom")]!!.soundEvent, minecraft("no_such_sound"))
+        assertEquals(registry[minecraft("custom")]!!.lengthTicks, 200)
     }
 
     fun `missing built-in song fails`() {

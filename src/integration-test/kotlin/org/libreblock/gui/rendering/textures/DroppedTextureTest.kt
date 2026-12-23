@@ -24,6 +24,7 @@ import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.registries.synced.SyncedSchemas
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderEnvironment
@@ -38,6 +39,7 @@ import org.libreblock.gui.rendering.font.renderer.component.DummyComponentConsum
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerSprites
 import org.libreblock.gui.rendering.gui.gui.screen.container.Draw
+import org.libreblock.gui.rendering.gui.gui.screen.container.LoomScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.mesh.DummyGuiVertexConsumer
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
@@ -154,9 +156,11 @@ class DroppedTextureTest {
 
     private class RecordingConsumer : DummyGuiVertexConsumer() {
         var quads = 0
+        var texture: ShaderTexture? = null
 
         override fun addQuad(startX: Float, startY: Float, endX: Float, endY: Float, texture: ShaderTexture, uvStartX: Float, uvStartY: Float, uvEndX: Float, uvEndY: Float, tint: RGBAColor, options: GUIVertexOptions?) {
             quads++
+            this.texture = texture
         }
     }
 
@@ -184,6 +188,14 @@ class DroppedTextureTest {
         val consumer = DummyComponentConsumer()
         ContainerSprites.Canvas(HudCanvas(gui, Vec2f.EMPTY, consumer, null)).sprite("tooltip/custom_background", 10, 10, 20, 20)
         assertEquals(consumer.quads, listOf(RenderedQuad(Vec2f(10, 10), Vec2f(30, 30))))
+    }
+
+    fun `the loom icon of an unreadable pattern is the missing texture`() {
+        val (gui, _) = guiContext()
+        val consumer = RecordingConsumer()
+        val canvas = ContainerSprites.Canvas(HudCanvas(gui, Vec2f.EMPTY, consumer, null))
+        for (draw in LoomScreen.patternIcon(SyncedSchemas.UNREADABLE, 0, 0)) canvas.draw(draw)
+        assertSame(consumer.texture, gui.context.textures.debugTexture)
     }
 
     fun `dropped container texture is skipped by the container canvas`() {

@@ -15,6 +15,7 @@ package org.libreblock.data.world.environment
 
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.registries.synced.SyncedSchemas
 import org.libreblock.data.world.time.MoonPhases
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -92,7 +93,7 @@ sealed class AttributeKind<T : Any>(val interpolates: Boolean) {
         /** No client code reads the rule, so one that does not decode is replaced by the default. */
         override fun parse(value: Any?): BedRule? {
             if (value !is String && value !is Map<*, *>) return null
-            return BedRule.parse(value) ?: BedRule.BED.also { Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Unreadable bed rule: $value" } }
+            return BedRule.parse(value) ?: BedRule.BED.also { if (!SyncedSchemas.probing) Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Unreadable bed rule: $value" } }
         }
     }
 

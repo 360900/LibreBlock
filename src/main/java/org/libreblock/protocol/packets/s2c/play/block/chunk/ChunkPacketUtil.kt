@@ -26,11 +26,12 @@ import java.util.BitSet
 
 object ChunkPacketUtil {
 
-    /** Reads S sections, bottom to top. Running out of bytes is a decode error. */
+    /** Reads S sections, bottom to top. Running out of bytes is a decode error, except between two sections of a dimension with guessed bounds. */
     fun readSections(buffer: PlayInByteBuffer, dimension: DimensionProperties): Array<ChunkSectionData> {
         val sections = arrayOfNulls<ChunkSectionData>(dimension.sections)
 
         for (index in sections.indices) {
+            if (dimension.guessedBounds && buffer.remaining <= 0) return sections.copyOf(index).unsafeCast()
             var partial: ChunkSectionData? = null
             try {
                 val nonAir = buffer.readShort().toInt()

@@ -17,6 +17,7 @@ import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.identified.ResourceLocationUtil
 import org.libreblock.data.registries.registries.Registries
+import org.libreblock.data.registries.registries.synced.SyncedSchemas
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.NbtComponents
 import org.libreblock.util.logging.Log
@@ -334,7 +335,7 @@ object DialogCodec {
     }
 
     private fun skip(kind: String, type: String): Nothing? {
-        Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Skipping unknown dialog $kind type: $type" }
+        if (!SyncedSchemas.probing) Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Skipping unknown dialog $kind type: $type" }
         return null
     }
 
