@@ -17,7 +17,6 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.camera.target.TargetHandler
 import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.camera.target.targets.EntityTarget
-import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.ItemStackUtil
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
@@ -145,7 +144,7 @@ class UseHandler(
         interactions.hotbar.sync()
         val id = target.entity.id ?: return Results.PASS
         session.connection.send(EntityInteractPositionC2SP(id, target.position - target.entity.physics.position, hand, player.isSneaking))
-        if (player.gamemode == Gamemodes.SPECTATOR || stack in player.items.cooldown) return Results.PASS
+        if (player.isLocalSpectator || player.isSpectator || stack in player.items.cooldown) return Results.PASS
         val own = entities.interact(target.entity, hand, stack)
         if (own.success) {
             val current = inventory[hand]
@@ -173,7 +172,7 @@ class UseHandler(
 
     /** Statement 55. */
     private fun useOnLocal(target: BlockTarget, hand: Hands): Results {
-        if (player.gamemode == Gamemodes.SPECTATOR) return Results.SUCCESS_NO_SWING
+        if (player.isLocalSpectator) return Results.SUCCESS_NO_SWING
         val stack = inventory[hand]
         val observed = AdventurePredicates.observation(session, target.blockPosition)
         val block = observed.state.block
@@ -224,7 +223,7 @@ class UseHandler(
 
     /** Statement 56. */
     fun useItem(hand: Hands): Results {
-        if (player.gamemode == Gamemodes.SPECTATOR) return Results.PASS
+        if (player.isLocalSpectator) return Results.PASS
         interactions.hotbar.sync()
         var result = Results.PASS
         session.predictions.predict {

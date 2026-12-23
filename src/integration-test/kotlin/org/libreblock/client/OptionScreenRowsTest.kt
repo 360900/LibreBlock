@@ -542,6 +542,7 @@ class OptionScreenRowsTest {
         assertFalse(profiles.gui.hud.autosaveIndicator)
         press(screen, on("options.improvedTransparency", false))
         assertTrue(profiles.gui.hud.oit)
+        assertTrue(top<VideoSettingsMenu>() === screen)
         assertEquals(options.graphicsPreset.value, GameOptions.CUSTOM)
         assertTrue(reloaded().improvedTransparency.value)
         press(screen, on("options.improvedTransparency", true))
@@ -568,6 +569,8 @@ class OptionScreenRowsTest {
             fire { preset.value = OptionsSpec.toEnumSlider(2, 4).toDouble() }
             awaitFrames(1)
             assertEquals(options.graphicsPreset.value, GameOptions.FABULOUS)
+            assertTrue(options.improvedTransparency.value)
+            assertTrue(top<VideoSettingsMenu>() === screen)
             assertEquals(options.textureFiltering.value, 1)
             assertEquals(options.maxAnisotropyBit.value, 2)
         } finally {

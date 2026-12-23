@@ -44,11 +44,11 @@ private val NOXIOUS_GAS_CLOUD = minecraft("noxious_gas_cloud")
 private val GEYSER = minecraft("geyser")
 
 class PotentSulfurBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : BlockEntity(session, position, state), BlockActionEntity {
-    var countdown = -1
+    var countdown = NO_COUNTDOWN
     var eruptionStart: Long? = null
 
     override fun read(nbt: JsonObject) {
-        countdown = nbt.int("countdown", -1)
+        countdown = nbt.int("countdown", NO_COUNTDOWN)
     }
 
     override fun setBlockActionData(type: Int, data: Int) {
@@ -176,6 +176,9 @@ class PotentSulfurBlockEntity(session: PlaySession, position: BlockPosition, sta
     }
 
     companion object : BlockEntityFactory<PotentSulfurBlockEntity> {
+        /** No countdown drawn yet; only the server draws one. */
+        const val NO_COUNTDOWN = -1
+
         /** The edge length of the point box a passability query uses. */
         private const val POINT_SIZE = 1.0E-7
         override val identifier = minecraft("potent_sulfur")

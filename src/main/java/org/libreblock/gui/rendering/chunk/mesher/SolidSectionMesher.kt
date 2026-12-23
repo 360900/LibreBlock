@@ -43,6 +43,7 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.InChunkPosition
 import org.libreblock.data.world.positions.InSectionPosition
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.breaking.BreakingOverlayLogic
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshesBuilder
 import org.libreblock.gui.rendering.chunk.mesh.cache.ChunkMeshCache
@@ -127,7 +128,7 @@ class SolidSectionMesher(
                     if (ChunkMeshDetails.MINOR_VISUAL_IMPACT !in details && BlockStateFlags.MINOR_VISUAL_IMPACT in state.flags) continue
                     if (ChunkMeshDetails.CULL_FULL_OPAQUE in details && areAllNeighboursFullOpaque(inSection, blocks, neighbours)) continue
 
-                    val model = state.block.model ?: state.model
+                    val model = (state.block.model ?: state.model)?.takeIf { BreakingOverlayLogic.model(state.block.identifier) }
                     val entity = if (ChunkMeshDetails.ENTITIES in details) section.entities[inSection] else null
                     val entityRenderer = entity?.takeUnless(BlockEntityRenderGate::offScreen)?.let { cache.createEntity(inSection, it) }
                     if (model == null && entityRenderer == null) continue

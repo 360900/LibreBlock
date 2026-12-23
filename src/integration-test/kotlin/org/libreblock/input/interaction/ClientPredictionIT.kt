@@ -73,7 +73,7 @@ import org.libreblock.protocol.packets.s2c.play.block.BlocksS2CP
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
-import org.libreblock.test.testEntryGamemode
+import org.libreblock.test.testGamemode
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
@@ -589,7 +589,7 @@ class ClientPredictionIT {
     fun `spectator use sends one use_item_on`() {
         val player = create(floor = true)
         val session = player.session
-        player.testEntryGamemode(Gamemodes.SPECTATOR)
+        player.testGamemode(Gamemodes.SPECTATOR)
         player.hold("stone")
         player.hold("stone", EquipmentSlots.OFF_HAND)
         session.world[target] = stone(session)
@@ -605,7 +605,7 @@ class ClientPredictionIT {
         for (infinite in listOf(false, true)) {
             val player = create(floor = true)
             val session = player.session
-            player.testEntryGamemode(Gamemodes.SPECTATOR)
+            player.testGamemode(Gamemodes.SPECTATOR)
             player.abilities = Abilities(invulnerable = true, flying = true, allowFly = true, infiniteMaterials = infinite, mayBuild = false)
             player.hold("stone")
             session.world[target] = stone(session)

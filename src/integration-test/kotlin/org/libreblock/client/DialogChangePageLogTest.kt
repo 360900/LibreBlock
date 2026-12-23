@@ -13,11 +13,15 @@
 
 package org.libreblock.client
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.dialog.DialogAction
 import org.libreblock.data.dialog.DialogAfterAction
+import org.libreblock.data.text.events.click.ChangePageClickEvent
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogActions
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreens
+import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogOptions
 import org.testng.Assert.assertTrue
@@ -48,6 +52,7 @@ class DialogChangePageLogTest {
         }
         val text = synchronized(output) { output.toString() }
         assertTrue(text.lineSequence().any { "Unhandled dialog action" in it && "[ERROR]" in it }, text)
+        assertTrue(text.lineSequence().any { "Unhandled click event" in it && "[ERROR]" in it }, text)
     }
 }
 
@@ -65,6 +70,7 @@ object DialogChangePageLogProcess {
                 DialogFlowHarness.awaitFrames(context, 1)
                 val screen = gui.gui.screens.first() as DialogScreen
                 context.rendering.runOnRenderThread { DialogActions.run(screen, DialogAction.ChangePage(2), DialogAfterAction.NONE) }
+                context.rendering.runOnRenderThread { ChangePageClickEvent(2).onClick(gui, Vec2f.EMPTY, MouseButtons.LEFT, MouseActions.PRESS) }
                 DialogFlowHarness.awaitFrames(context, 1)
             }
             Log.await()

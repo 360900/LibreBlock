@@ -325,6 +325,21 @@ class DialogFlowTest {
         assertEquals(kinds(gui), listOf("OptionsMenu"))
     }
 
+    fun `change page runs the after action of the dialog`() = withPlay { context, gui, play ->
+        fun open(): DialogScreen {
+            context.rendering.runOnRenderThread { DialogScreens.open(gui, dialog(play, "title" to "page")) }
+            awaitFrames(context, 1)
+            return gui.gui.screens.first() as DialogScreen
+        }
+        val screen = open()
+        context.rendering.runOnRenderThread { DialogActions.run(screen, DialogAction.ChangePage(2), DialogAfterAction.NONE) }
+        awaitFrames(context, 1)
+        assertEquals(kinds(gui).first(), "D:page")
+        context.rendering.runOnRenderThread { DialogActions.run(screen, DialogAction.ChangePage(2), DialogAfterAction.WAIT_FOR_RESPONSE) }
+        awaitFrames(context, 1)
+        assertEquals(kinds(gui).first(), "S")
+    }
+
     fun `dialog copy leaves the clipboard for empty values and command confirmations label their dismissal`() = withPlay { context, gui, play ->
         val previous = SystemUtil.api
         val clipboard = mutableListOf<String>()

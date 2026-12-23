@@ -405,12 +405,14 @@ object BlockEntityRenderLogic {
 
     data class BeamVertex(val x: Float, val y: Float, val z: Float, val u: Float, val v: Float)
 
+    private val BEAM_SIDES = intArrayOf(0, 2, 1, 3)
+
     /** One open tube of four quads, each from its first corner (U 1) to the next corner (U 0). */
     fun beamLayer(ring: Array<Vec3f>, start: Float, length: Float, vTop: Float, animationTime: Float): List<BeamVertex> {
         val vBottom = -1.0f + beaconVOffset(animationTime, length)
         val top = start + length
         val vertices = ArrayList<BeamVertex>(16)
-        for (index in ring.indices) {
+        for (index in BEAM_SIDES) {
             val first = ring[index]
             val second = ring[(index + 1) % ring.size]
             vertices += BeamVertex(first.x, top, first.z, 1.0f, vTop)

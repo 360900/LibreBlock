@@ -24,6 +24,7 @@ import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.entities.EntityEffects
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.AgeableMob
@@ -977,6 +978,16 @@ class EntityInteractionsIT {
         }
     }
 
+    fun `a baby's eat pitch`() {
+        val baby: SulfurCube = setup().spawn("sulfur_cube")
+        baby.baby()
+        val floats = ArrayDeque(listOf(0.75f, 0.25f))
+        baby.random = object : Random() {
+            override fun nextFloat() = floats.removeFirst()
+        }
+        assertEquals(with(EntityEffects) { baby.voicePitch() }, 1.6f)
+    }
+
     fun `muted interaction sounds draw their seeds and draws`() {
         run {
             val setup = setup()
@@ -1036,7 +1047,7 @@ class EntityInteractionsIT {
             val seeds = setup.seeds()
             setup.hold("spider_eye")
             assertEquals(setup.interact(armadillo), Results.SUCCESS)
-            assertEquals(draws, emptyList<Char>())
+            assertEquals(draws, listOf('f', 'f'))
             assertEquals(seeds.values.size, 0)
         }
         run {
@@ -1136,7 +1147,7 @@ class EntityInteractionsIT {
             val seeds = setup.seeds()
             setup.hold("slime_ball")
             assertEquals(setup.interact(baby), Results.SUCCESS)
-            assertEquals(draws, emptyList<Char>())
+            assertEquals(draws, listOf('f', 'f'))
             assertEquals(seeds.values.size, 0)
         }
         run {

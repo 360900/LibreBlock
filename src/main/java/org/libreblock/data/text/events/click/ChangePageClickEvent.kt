@@ -14,13 +14,25 @@
 
 package org.libreblock.data.text.events.click
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.json.JsonObject
 import de.bixilon.kutil.primitive.IntUtil.toInt
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 
-/** Turns a book page; it acts only in book screens. */
+/** Turns a book page; other screens only log an error. */
 data class ChangePageClickEvent(
     val page: Int,
 ) : ClickEvent {
+
+    override fun onClick(guiRenderer: GUIRenderer, position: Vec2f, button: MouseButtons, action: MouseActions) {
+        if (button != MouseButtons.LEFT || action != MouseActions.PRESS) return
+        Log.log(LogMessageType.GENERAL, LogLevels.ERROR) { "Unhandled click event: $this" }
+    }
 
     override fun serialize(json: Boolean) = mapOf("action" to name, "page" to page)
 

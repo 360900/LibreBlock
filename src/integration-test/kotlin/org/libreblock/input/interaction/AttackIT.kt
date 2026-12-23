@@ -367,7 +367,7 @@ class AttackIT {
 
     fun `creative miss sets no timer`() {
         val player = create(floor = true)
-        player.testEntryGamemode(org.libreblock.data.abilities.Gamemodes.CREATIVE)
+        player.localGamemode = Gamemodes.CREATIVE
         player.press(Keys.ATTACK)
         assertTrue(player.clientTick().single() is PunchC2SP)
         player.press(Keys.ATTACK)

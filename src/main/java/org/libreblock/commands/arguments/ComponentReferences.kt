@@ -57,7 +57,7 @@ class ComponentReferences(private val registries: CommandRegistryView) {
         patch(map["components"])
     }
 
-    private fun patch(value: Any?) {
+    fun patch(value: Any?) {
         for ((key, entry) in value.map() ?: return) {
             val name = key as? String ?: continue
             if (name.startsWith("!")) continue
@@ -75,13 +75,13 @@ class ComponentReferences(private val registries: CommandRegistryView) {
         }
     }
 
-    private fun blockPredicate(value: Any?) {
+    fun blockPredicate(value: Any?) {
         val map = value.map() ?: return
         holders(BLOCK, map["blocks"])
         predicates(map)
     }
 
-    private fun itemPredicate(value: Any?) {
+    fun itemPredicate(value: Any?) {
         val map = value.map() ?: return
         holders(ITEM, map["items"])
         predicates(map)

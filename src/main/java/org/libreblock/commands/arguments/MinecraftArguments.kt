@@ -456,22 +456,18 @@ open class InlineOrReferenceArgumentType(
         } catch (e: CommandSyntaxError) {
             throw e
         }
-        val decodeError = validateInline(value)
+        val decodeError = validateInline(value, context)
         if (decodeError != null) {
             CommandSyntaxError.resetAndThrow(reader, start, "argument.resource_or_id.failed_to_parse", decodeError)
         }
         return ParsedInlineOrRef.Inline(value)
     }
 
-    protected open fun validateInline(value: Any): String? = if (registry.path == "dialog") {
-        try {
-            DialogCodec.decode(value, null, null, DialogCodec.ANY, registryAccess = true)
-            null
-        } catch (error: Exception) {
-            error.message ?: "Invalid ${registry.path}"
-        }
-    } else {
+    protected open fun validateInline(value: Any, context: CommandParseContext): String? = try {
+        if (registry.path == "dialog") DialogCodec.decode(value, null, null, DialogCodec.ANY, registryAccess = true) else InlineRegistryValues(context.registries).decode(registry, value)
         null
+    } catch (error: Exception) {
+        error.message ?: "Invalid ${registry.path}"
     }
 
     override fun listSuggestions(context: CommandParseContext, builder: SuggestionCollector): SuggestionResult =

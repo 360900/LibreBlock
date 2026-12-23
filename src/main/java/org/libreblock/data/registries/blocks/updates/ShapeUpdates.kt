@@ -127,7 +127,12 @@ object ShapeUpdates {
 
                 path == "bell" -> level.bell(position, state, from, neighbour)
                 path.endsWith("_concrete_powder") -> if (level.touchesWater(position)) level.default(path.removeSuffix("_powder")) ?: state else state
-                path == "potent_sulfur" -> level.sulfur(position).let { next -> if (next == "dormant" && state.value("potent_sulfur_state") == "erupting") state else state.set("potent_sulfur_state", next) }
+                path == "potent_sulfur" -> {
+                    val next = level.sulfur(position)
+                    val current = state.value("potent_sulfur_state")
+                    if (next == "dormant" && current != "erupting" && current != "dormant") level.restartCountdown(position)
+                    if (next == "dormant" && current == "erupting") state else state.set("potent_sulfur_state", next)
+                }
 
                 path == "vine" -> if (from == Directions.DOWN) state else level.vine(position, state)
                 path in MULTIFACE -> when {

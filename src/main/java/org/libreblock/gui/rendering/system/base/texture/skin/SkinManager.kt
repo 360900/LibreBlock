@@ -42,12 +42,12 @@ import java.util.concurrent.Executor
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
-class SkinManager(private val textures: TextureManager) {
+class SkinManager(private val textures: TextureManager, clock: () -> Long = System::nanoTime) {
     lateinit var default: DefaultSkinProvider
         private set
     private var local: UUID? = null
-    private val profiles = ExpiringCache<Pair<UUID, Any?>, CompletableFuture<PlayerSkin?>>(15.seconds)
-    private val rendered = ExpiringCache<ResolvableProfile, CompletableFuture<PlayerSkin?>>(5.minutes)
+    private val profiles = ExpiringCache<Pair<UUID, Any?>, CompletableFuture<PlayerSkin?>>(15.seconds, clock = clock)
+    private val rendered = ExpiringCache<ResolvableProfile, CompletableFuture<PlayerSkin?>>(5.minutes, clock = clock)
     private var resolver = ProfileResolver(null)
     private val loaded = SkinTextureType.entries.associateWith { HashMap<String, CompletableFuture<DynamicTexture>>() }
 
@@ -113,9 +113,6 @@ class SkinManager(private val textures: TextureManager) {
     fun lookup(profile: ResolvableProfile, players: TabList?): CompletableFuture<PlayerSkin?> = rendered.getOrPut(profile) {
         resolveProfile(profile, players)
     }
-
-    /** A fresh lookup of a profile without the render cache; the profile resolver and texture caches still apply. */
-    fun lookupFresh(profile: ResolvableProfile, players: TabList?): CompletableFuture<PlayerSkin?> = resolveProfile(profile, players)
 
     private fun resolveProfile(profile: ResolvableProfile, players: TabList?): CompletableFuture<PlayerSkin?> {
         if (!profile.dynamic) {

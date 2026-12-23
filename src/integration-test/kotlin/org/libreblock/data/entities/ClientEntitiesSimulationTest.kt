@@ -15,6 +15,7 @@ package org.libreblock.data.entities
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
@@ -184,6 +185,27 @@ class ClientEntitiesSimulationTest {
         assertTrue(arrow.inGround)
         assertEquals(arrow.shake, 7)
         assertFalse(arrow.critical)
+    }
+
+    fun `a block hit draws the pitch, then the seed unless silent`() {
+        for (name in listOf("arrow", "trident")) for (silent in listOf(false, true)) {
+            val (session, _) = session()
+            val arrow = spawn<AbstractArrow>(session, name, Vec3d(1.0, 2.0, 3.0))
+            if (silent) arrow.data[session.registries.getEntityDataIndex(Entity.SILENT_DATA)!!] = true
+            assertEquals(arrow.isSilent, silent)
+            val draws = ArrayList<Any>()
+            arrow.setRandom(object : Random() {
+                override fun nextFloat(): Float = 0.5f.also { draws += Pair(arrow.physics.position, arrow.physics.velocity.unsafe) }
+            })
+            session.world::soundSeeds.forceSet(object : Random() {
+                override fun nextLong(): Long = 1L.also { draws += "seed" }
+            })
+            arrow.onBlockHit(Vec3d(0.3, -0.2, 0.0))
+            val pitch = Pair(arrow.physics.position, Vec3d.EMPTY)
+            assertEquals(draws, if (silent) listOf(pitch) else listOf(pitch, "seed"), "$name $silent")
+        }
+        assertEquals(AbstractArrow.hitPitch(0.0f), 1.3333334f)
+        assertEquals(AbstractArrow.hitPitch(0.5f), 1.2f)
     }
 
     fun `vector 29 trident water drag`() {

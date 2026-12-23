@@ -110,6 +110,7 @@ class ItemUsePredictions(private val use: UseHandler) {
         override val state get() = player.itemUse
         override val invulnerable get() = player.abilities.invulnerable
         override val infiniteMaterials get() = player.abilities.infiniteMaterials
+        override val creative get() = player.gamemode == Gamemodes.CREATIVE
         override val foodLevel get() = player.healthCondition.hunger
         override val saturation get() = player.healthCondition.saturation
         override val eyePosition get() = targets.eye(player)

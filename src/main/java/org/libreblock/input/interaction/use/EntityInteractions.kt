@@ -141,6 +141,12 @@ class EntityInteractions(private val use: UseHandler) {
         entity.random.nextFloat()
     }
 
+    /** A muted eating sound: a silent entity still draws its pitch, only the seed is skipped. */
+    fun eat(entity: Entity) {
+        voice(entity)
+        if (!entity.isSilent) drawSoundSeed()
+    }
+
     /** One `minecraft:happy_villager` at (random x(1), random y + 0.5, random z(1)). */
     fun happy(entity: Entity) = with(entity) { particle(EntityEffects.HAPPY_VILLAGER, Vec3d(randomX(1.0), randomY() + 0.5, randomZ(1.0))) }
 
@@ -555,10 +561,7 @@ class EntityInteractions(private val use: UseHandler) {
         if (cube.isBaby) {
             if (stack == null || !tagged(SULFUR_CUBE_FOOD, stack) || cube.ageLocked) return dandelion(cube, hand, stack)
             consume(hand, stack)
-            if (!cube.isSilent) {
-                voice(cube)
-                drawSoundSeed()
-            }
+            eat(cube)
             return Results.SUCCESS
         }
         if (cube.fuse >= 0) return Results.PASS
@@ -680,10 +683,7 @@ class EntityInteractions(private val use: UseHandler) {
         if (armadillo.state != Armadillo.States.IDLE) return Results.FAIL
         return animal(armadillo, hand, stack, food("armadillo", stack)) {
             consume(hand, stack!!)
-            if (!armadillo.isSilent) {
-                voice(armadillo)
-                drawSoundSeed()
-            }
+            eat(armadillo)
         }
     }
 

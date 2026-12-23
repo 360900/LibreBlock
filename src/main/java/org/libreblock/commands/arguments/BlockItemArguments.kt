@@ -504,7 +504,8 @@ object ItemStackArgumentType : CommandArgumentType<ParsedItemStack> {
 object ItemComponentSnbtValidator {
     private val COUNT = minecraft("count")
 
-    private fun ensureAssets() {
+    internal fun ensureAssets() {
+        if (IntegratedAssets.DEFAULT.loaded) return
         synchronized(IntegratedAssets.DEFAULT) {
             if (IntegratedAssets.DEFAULT.loaded) return
             try {
@@ -516,7 +517,7 @@ object ItemComponentSnbtValidator {
     }
 
     private fun validateDecoded(id: ResourceLocation, value: Any) {
-        if (!IntegratedAssets.DEFAULT.loaded) ensureAssets()
+        ensureAssets()
         val reader = DefaultComponentReader(null, keepNames = true, aliases = true)
         val decoded = try {
             ComponentDataFormReader.read(id, value, reader)
@@ -531,7 +532,7 @@ object ItemComponentSnbtValidator {
         if (id == COUNT) {
             DataFormCodec.itemPredicate(mapOf("count" to value), null, aliases = true)
         } else {
-            if (!IntegratedAssets.DEFAULT.loaded) ensureAssets()
+            ensureAssets()
             DataFormCodec.partialPredicate(id.toString(), value, null, aliases = true)
         }
         null

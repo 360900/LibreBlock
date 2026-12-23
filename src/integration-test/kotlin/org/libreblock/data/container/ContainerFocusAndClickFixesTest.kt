@@ -36,6 +36,8 @@ import org.libreblock.data.entities.entities.animal.horse.Llama
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.text.*
+import org.libreblock.data.text.events.click.ChangePageClickEvent
+import org.libreblock.data.text.events.click.ClickEvent
 import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
@@ -350,6 +352,27 @@ class ContainerFocusAndClickFixesTest {
         val first = screen.narratables().first().element
         assertTrue(first is PageButtonElement && first.forward)
         assertSame(screen.focused?.element, first)
+    }
+
+    fun `change_page in a lectern asks the server and keeps the page`() {
+        val s = createSession()
+        val lectern = LecternMenu(s, ContainerTestUtil.menuType("lectern"), null, 5).also { s.player.items.containers[5] = it }
+        lectern.setItem(0, s.item("writable_book", 1, ItemComponents(added = mapOf(LecternState.WRITABLE_BOOK_CONTENT to mapOf("pages" to List(9) { "p$it" })))))
+        lectern.setData(0, 2)
+        val screen = LecternScreen(gui(s), lectern)
+        screen.tick()
+        val click = LecternScreen::class.java.getDeclaredMethod("click", ClickEvent::class.java).apply { isAccessible = true }
+        s.assertNoPacket()
+        click.invoke(screen, ChangePageClickEvent(5))
+        val packet = s.test().take() as ContainerButtonC2SP
+        assertEquals(ContainerButtonC2SP::class.java.getDeclaredField("buttonId").apply { isAccessible = true }.get(packet), 104)
+        screen.tick()
+        assertEquals(screen.model.page, 2)
+        click.invoke(screen, ChangePageClickEvent(3))
+        s.assertNoPacket()
+        lectern.setData(0, 4)
+        screen.tick()
+        assertEquals(screen.model.page, 4)
     }
 
     fun `lectern book swap clamps the shown page, not data slot 0`() {

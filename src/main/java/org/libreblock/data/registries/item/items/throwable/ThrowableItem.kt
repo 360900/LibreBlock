@@ -13,7 +13,6 @@
 
 package org.libreblock.data.registries.item.items.throwable
 
-import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
@@ -24,7 +23,7 @@ interface ThrowableItem : ItemUseHandler {
 
     override fun useItem(player: LocalPlayerEntity, hand: Hands, stack: ItemStack): InteractionResults {
 
-        if (player.gamemode != Gamemodes.CREATIVE) {
+        if (!player.abilities.infiniteMaterials) {
             player.items.inventory[hand] = stack.with(count = stack.count - 1)
         }
 

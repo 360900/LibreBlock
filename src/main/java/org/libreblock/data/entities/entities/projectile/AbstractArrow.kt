@@ -237,11 +237,12 @@ abstract class AbstractArrow(session: PlaySession, entityType: EntityType, data:
     fun onBlockHit(motion: Vec3d) {
         physics.forceTeleport(physics.position - Vec3d(sign(motion.x), sign(motion.y), sign(motion.z)) * HIT_OFFSET)
         physics.velocity.clear()
+        hitPitch(random.nextFloat())
+        mutedSound()
         inGround = true
         shake = SHAKE
         critical = false
         pierce = 0
-        mutedSound()
     }
 
     companion object {
@@ -252,6 +253,10 @@ abstract class AbstractArrow(session: PlaySession, entityType: EntityType, data:
         val AIR_DRAG = 0.99f.toDouble()
         val HIT_OFFSET = 0.05f.toDouble()
         val CRIT = minecraft("crit")
+
+        /** The pitch of a block hit sound, from one float of the entity random. */
+        fun hitPitch(value: Float) = 1.2f / (value * 0.2f + 0.9f)
+
         private val FLAGS_DATA = EntityDataField("ABSTRACT_ARROW_FLAGS")
         private val PIERCE_LEVEL_DATA = EntityDataField("ABSTRACT_ARROW_PIERCE_LEVEL")
         private val IN_GROUND_DATA = EntityDataField("ABSTRACT_ARROW_IN_GROUND")

@@ -37,8 +37,8 @@ import kotlin.math.sqrt
 object BeamDrawer {
     val BEACON = minecraft("entity/beacon/beacon_beam").texture()
     val GATEWAY = minecraft("entity/end_portal/end_gateway_beam").texture()
-    private val SOLID = RenderSettings(faceCulling = false)
-    private val GLOW = DefaultSettings.TRANSLUCENT.copy(faceCulling = false, depthMask = false)
+    private val SOLID = RenderSettings()
+    private val GLOW = DefaultSettings.TRANSLUCENT.copy(depthMask = false)
 
     fun register(context: RenderContext) {
         context.textures.static.create(BEACON)
@@ -79,7 +79,7 @@ object BeamDrawer {
         val builder = object : QuadMeshBuilder(context, BeamMeshStruct, maxOf(1, vertices.size / 4)) {}
         for ((index, vertex) in vertices.withIndex()) {
             builder.data.add(vertex.x, vertex.y, vertex.z, color.rgba.buffer(), vertex.u, vertex.v)
-            if (index % 4 == 3) builder.addIndexQuad()
+            if (index % 4 == 3) builder.addIndexQuad(front = false, reverse = true)
         }
         val mesh = builder.bake()
         mesh.load()

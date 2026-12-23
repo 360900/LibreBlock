@@ -20,6 +20,7 @@ import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.ComparatorBlockEntity
 import org.libreblock.data.entities.block.container.ContainerBlockEntity
 import org.libreblock.data.entities.block.jukebox.JukeboxBlockEntity
+import org.libreblock.data.entities.block.sulfur.PotentSulfurBlockEntity
 import org.libreblock.data.entities.block.test.TestBlockBlockEntity
 import org.libreblock.data.registries.FeatureFlags
 import org.libreblock.data.registries.blocks.flags.BlockFlags
@@ -98,6 +99,9 @@ object BlockPlacement {
 
         /** Moves every entity in the top sixteenth of [position] onto the block (statement 48.2). */
         fun lift(position: BlockPosition) = Unit
+
+        /** Restarts the eruption countdown of the block entity at [position], if any. */
+        fun restartCountdown(position: BlockPosition) = Unit
     }
 
     open class WorldLevel(world: World) : BlockSurvival.WorldLevel(world), Level {
@@ -109,6 +113,10 @@ object BlockPlacement {
         override fun insideBorder(position: BlockPosition) = world.border.isInside(position)
         override fun creakingActive(position: BlockPosition) = world.environment.evaluateAtBlock(EnvironmentAttributes.CREAKING_ACTIVE, position)
         override fun random(bound: Int) = world.random.nextInt(bound)
+        override fun restartCountdown(position: BlockPosition) {
+            (world.getBlockEntityOrNull(position) as? PotentSulfurBlockEntity)?.countdown = PotentSulfurBlockEntity.NO_COUNTDOWN
+        }
+
         override fun lift(position: BlockPosition) {
             val space = AABB(position.x.toDouble(), position.y + 15.0 / 16.0, position.z.toDouble(), position.x + 1.0, position.y + 1.0, position.z + 1.0)
             for (entity in world.entities.toList()) {
@@ -476,7 +484,7 @@ object BlockPlacement {
                 if (anyWater(position) || touchesWater(position)) default(path.removeSuffix("_powder")) else default
             }
 
-            path == "potent_sulfur" -> default.with("potent_sulfur_state", sulfur(position))
+            path == "potent_sulfur" -> default.with("potent_sulfur_state", sulfur(position).also { if (it == "dormant") restartCountdown(position) })
             path.endsWith("_door") -> door(context, default)
             path in DOUBLE_PLANTS || path == "small_dripleaf" -> {
                 if (position.y >= maxY || !context.replaceable(above)) return null

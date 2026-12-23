@@ -130,7 +130,7 @@ object DataFormCodec {
     private fun normalizedFloat(value: Any?) = float(value).let { if (it == 0.0f) 0.0f else it }
 
     /** A min/max bound: a bare number when both ends are equal, the empty map when unbounded. */
-    private fun <T : Comparable<T>> bounds(value: Any?, read: (Any?) -> T): Any {
+    internal fun <T : Comparable<T>> bounds(value: Any?, read: (Any?) -> T): Any {
         if (value == null) return emptyMap<String, Any>()
         if (value is Number) return read(value)
         val min = map(value)["min"]?.let(read)
@@ -268,7 +268,7 @@ object DataFormCodec {
     /** A presence-form value: any compound, read as a new empty map (each occurrence keeps its own identity). */
     fun presence(value: Any?): Map<String, Any> = linkedMapOf<String, Any>().also { map(value) }
 
-    private fun componentId(key: Any?): String = identifier(key.toString()).also { require(it in ItemComponentCodecs.CODECS) { "Unknown item component $it" } }
+    internal fun componentId(key: Any?): String = identifier(key.toString()).also { require(it in ItemComponentCodecs.CODECS) { "Unknown item component $it" } }
 
     /**
      * A map whose entries may repeat a key, as a dispatched map with repeated presence-form entries: hashing sees every entry, [get] and NBT, whose

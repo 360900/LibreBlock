@@ -35,6 +35,8 @@ import org.libreblock.data.physics.spec.MovementSpecUtil.world
 import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.registries.biomes.BiomePrecipitation
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
+import org.libreblock.data.registries.entities.DefaultEntityFactories
+import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.entities.FireImmunity
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -303,6 +305,19 @@ class EntityLightTest {
         val session = createSession()
         for (name in listOf("allay", "vex", "blaze", "magma_cube", "wither", "wither_skull", "shulker_bullet", "dragon_fireball", "eye_of_ender", "fireball", "small_fireball")) {
             assertEquals(session.spawn<Entity>(name).packed(0, 4), EntityLight.pack(15, 4), name)
+        }
+    }
+
+    fun `hurting projectiles are full bright, wind charges are not`() {
+        val session = createSession()
+        assertEquals(session.spawn<Entity>("small_fireball").packed(3, 12), EntityLight.pack(15, 12))
+        for (name in listOf("wind_charge", "breeze_wind_charge")) {
+            val id = minecraft(name)
+            val type = session.registries.entityType[id] ?: EntityType(id, null, 0.3125f, 0.3125f, factory = DefaultEntityFactories[id]!!)
+            val charge = type.build(session, Vec3d(0.5, 64.0, 0.5), EntityRotation.EMPTY, null, UUID.randomUUID())!!.apply { init() }
+            assertEquals(charge.packed(3, 12), EntityLight.pack(3, 12), name)
+            charge.onFire()
+            assertEquals(charge.packed(3, 12), EntityLight.pack(15, 12), name)
         }
     }
 

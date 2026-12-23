@@ -422,8 +422,17 @@ class MountInteractionsIT {
         baby.baby()
         val draws = baby.draws()
         setup.hold("carrot", 5)
+        val seeds = setup.seeds()
         assertEquals(setup.interact(baby), Results.SUCCESS)
         assertEquals(draws, listOf('f', 'f'))
+        assertEquals(seeds.draws, 1)
+        val silent: AgeableMob = setup.spawn("pig", 11)
+        silent.baby()
+        silent.set("ENTITY_SILENT", true)
+        val silentDraws = silent.draws()
+        assertEquals(setup.interact(silent), Results.SUCCESS)
+        assertEquals(silentDraws, listOf('f', 'f'))
+        assertEquals(seeds.draws, 1)
     }
 
     fun striders() {

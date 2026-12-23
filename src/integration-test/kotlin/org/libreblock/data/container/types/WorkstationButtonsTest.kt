@@ -127,6 +127,7 @@ class WorkstationButtonsTest {
         assertEquals(screen.state.primary, minecraft("speed"))
         press("speed")
         assertEquals(clicks, listOf(click, click))
+        assertEquals(screen.state.primary, minecraft("speed"))
         screen.activate("haste")
         assertEquals(screen.state.primary, minecraft("haste"))
         assertEquals(clicks.size, 3)

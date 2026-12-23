@@ -75,8 +75,8 @@ class BreakHandler(
 
     /** Adventure break permission gate. */
     fun restricted(position: BlockPosition, state: BlockState = AdventurePredicates.stateAt(session, position)): Boolean {
-        if (player.gamemode == Gamemodes.SPECTATOR) return true
-        if (player.gamemode != Gamemodes.ADVENTURE || player.abilities.mayBuild) return false
+        if (player.isLocalSpectator) return true
+        if (player.localGamemode != Gamemodes.ADVENTURE || player.abilities.mayBuild) return false
         val stack = mainHand ?: return true
         val observation = AdventurePredicates.Observation(session, position, state)
         return !AdventurePredicates.test(observation, stack, InteractionComponents.CAN_BREAK)

@@ -27,6 +27,7 @@ import org.libreblock.data.entities.entities.decoration.ItemFrame
 import org.libreblock.data.entities.entities.decoration.LeashFenceKnotEntity
 import org.libreblock.data.entities.entities.decoration.Painting
 import org.libreblock.data.entities.entities.item.ItemEntity
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.vehicle.AbstractMinecart
 import org.libreblock.data.entities.entities.vehicle.boat.Boat
@@ -108,7 +109,11 @@ object ProjectileMotion {
             is EndCrystal -> bypasses() && attacker !is EnderDragon
             is ItemFrame -> bypasses()
             is Painting, is LeashFenceKnotEntity -> bypasses()
-            is Cushion -> bypasses() && (attacker !is PlayerEntity || attacker.gamemode.canBuild)
+            is Cushion -> bypasses() && when (attacker) {
+                is LocalPlayerEntity -> attacker.abilities.mayBuild
+                is PlayerEntity -> attacker.gamemode.canBuild
+                else -> true
+            }
             is ItemEntity -> bypasses() && target.canBeHurtBy(damage)
             is ExperienceOrb -> bypasses()
             is Boat, is AbstractMinecart, is ShulkerBullet -> true

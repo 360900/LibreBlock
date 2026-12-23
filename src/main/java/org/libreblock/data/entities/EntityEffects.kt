@@ -21,6 +21,7 @@ import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.monster.SulfurCube
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.biomes.BiomePrecipitation
 import org.libreblock.data.registries.blocks.state.BlockState
@@ -85,7 +86,7 @@ object EntityEffects {
     }
 
     /** Voice pitch draws of an ordinary entity sound, from the entity random. */
-    fun Entity.voicePitch(): Float = (random.nextFloat() - random.nextFloat()) * 0.2f + if (this is LivingEntity && isBabyForSize) 1.5f else 1.0f
+    fun Entity.voicePitch(): Float = (random.nextFloat() - random.nextFloat()) * 0.2f + if (this is LivingEntity && isBabyForSize || this is SulfurCube && isBaby) 1.5f else 1.0f
 
     /** [count] particles with velocity g × [speed] at (random x(1), random y + [y], random z(1)) (entity/client-entities 52). */
     fun Entity.spread(id: ResourceLocation, count: Int, y: Double, speed: Double = 0.02) {

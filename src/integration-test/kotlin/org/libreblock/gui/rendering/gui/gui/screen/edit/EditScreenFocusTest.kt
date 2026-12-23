@@ -325,6 +325,41 @@ class EditScreenFocusTest {
         tabThrough(screen, elements)
     }
 
+    /** A resize restores the title of the last Cancel. */
+    fun `resizing the book sign screen drops the typed title`() {
+        val renderer = renderer()
+        val editor = BookEditScreen(renderer, Hands.MAIN, listOf("one")).apply { forceSilentApply() }
+        val screen = editor.signing
+        fun title() = screen.narratables().map { it.element }.filterIsInstance<EditTextInput>().single()
+        fun sign() = BookSignScreen::class.java.getDeclaredField("sign").apply { isAccessible = true }.get(screen) as ButtonElement
+        fun type(text: String) = text.forEach { screen.onCharPress(it.code) }
+        fun resize() {
+            renderer.scaledSize = renderer.scaledSize + Vec2f(10.0f, 0.0f)
+            screen.forceSilentApply()
+        }
+        screen.forceSilentApply()
+        type("abc")
+        assertFalse(sign().disabled)
+        resize()
+        assertEquals(title().value, "")
+        assertTrue(sign().disabled)
+        assertSame(screen.focused?.element, title())
+
+        type("abc")
+        BookSignScreen::class.java.getDeclaredMethod("cancel").apply { isAccessible = true }.invoke(screen)
+        assertEquals(screen.savedTitle, "abc")
+        screen.onOpen()
+        screen.forceSilentApply()
+        assertEquals(title().value, "abc")
+        type("d")
+        assertEquals(title().value, "abcd")
+        resize()
+        assertEquals(title().value, "abc")
+        assertEquals(title()._pointer, 3)
+        assertFalse(sign().disabled)
+        assertSame(screen.focused?.element, title())
+    }
+
     /** The command block editor tabs through its command box, output and mode toggles, Done and Cancel. */
     fun `tab order on command block screen is unchanged`() {
         val renderer = renderer()

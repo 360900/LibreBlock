@@ -134,6 +134,7 @@ import kotlin.math.sin
 import kotlin.reflect.full.declaredMemberFunctions
 import kotlin.reflect.jvm.isAccessible
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /** rendering/entity-models: renderers read the entity's animation state at the partial tick. */
@@ -234,12 +235,13 @@ class EntityStateAnimationTest {
         }
     }
 
-    fun `mannequin re-resolves a reference profile on every update`() {
+    fun `mannequin reuses a cached profile lookup for 300 s after its last access`() {
         val render = EntityRendererTestUtil.create()
         EntityDataLayout.load(render.session.registries)
         val textures = render.context.textures
         render.context::queue.forceSet(Queue())
-        val skins = SkinManager(textures)
+        var now = 0L
+        val skins = SkinManager(textures, clock = { now })
         val assets = MemoryAssetsManager()
         val image = EntityStateAnimationTest::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readBytes()
         for (index in 0 until DefaultSkins.SIZE) assets.push(DefaultSkins.texture(index), image)
@@ -262,9 +264,22 @@ class EntityStateAnimationTest {
             assertEquals(renderer.skin?.texture?.identifier, DefaultSkins.texture(DefaultSkins.index(offline)))
             val resolved = generateSequence(2L) { it + 1 }.map { UUID(0, it) }.first { DefaultSkins.index(it) != DefaultSkins.index(offline) }
             entity.session.tabList.uuid[resolved] = PlayerAdditional("testuser")
-            entity.data[17] = profile
+            fun receive() {
+                entity.data[17] = profile
+                entity.forceTick()
+                renderer.update(time, Duration.ZERO)
+            }
+            now += 100.seconds.inWholeNanoseconds
+            receive()
+            assertEquals(renderer.skin?.texture?.identifier, DefaultSkins.texture(DefaultSkins.index(offline)))
+            now += 299.seconds.inWholeNanoseconds
+            receive()
+            assertEquals(renderer.skin?.texture?.identifier, DefaultSkins.texture(DefaultSkins.index(offline)))
+            now += 301.seconds.inWholeNanoseconds
             entity.forceTick()
             renderer.update(time, Duration.ZERO)
+            assertEquals(renderer.skin?.texture?.identifier, DefaultSkins.texture(DefaultSkins.index(offline)))
+            receive()
             assertEquals(renderer.skin?.texture?.identifier, DefaultSkins.texture(DefaultSkins.index(resolved)))
         } finally {
             SkinManager.DEFAULT_OVERRIDE = false

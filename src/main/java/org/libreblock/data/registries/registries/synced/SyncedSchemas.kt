@@ -1062,7 +1062,7 @@ object SyncedSchemas {
         }
     }
 
-    private fun levelBased(value: Any?) {
+    internal fun levelBased(value: Any?) {
         if (value is Number) return
         val map = value.compound()
         when (map.string("type")?.removePrefix("minecraft:")) {

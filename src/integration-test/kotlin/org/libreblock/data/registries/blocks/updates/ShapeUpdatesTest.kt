@@ -20,8 +20,10 @@ import org.libreblock.data.container.creative.CreativeTestUtil
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.BeehiveBlockEntity
 import org.libreblock.data.entities.block.redstone.piston.PistonBlockEntity
+import org.libreblock.data.entities.block.sulfur.PotentSulfurBlockEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.blocks.BlockStateTestUtil.state
+import org.libreblock.data.registries.blocks.placement.BlockPlacement
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.manager.PropertyStateManager
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -372,6 +374,33 @@ class ShapeUpdatesTest {
         assertValues(magma.update(s("potent_sulfur", "potent_sulfur_state" to "wet"), Directions.EAST, null), "potent_sulfur_state" to "dormant")
         assertValues(magma.update(s("potent_sulfur", "potent_sulfur_state" to "erupting"), Directions.UP, null), "potent_sulfur_state" to "dry")
         assertValues(update(s("potent_sulfur", "potent_sulfur_state" to "erupting"), Directions.EAST, null, A to water), "potent_sulfur_state" to "wet")
+    }
+
+    fun `potent sulfur countdown`() {
+        fun countdown(from: String, place: Boolean = false): Pair<String?, Int> {
+            val world = modern().session.world
+            world[B] = s("magma_block")
+            world[A] = water
+            world[T] = s("potent_sulfur", "potent_sulfur_state" to from)
+            val entity = world.getBlockEntity(T) as PotentSulfurBlockEntity
+            entity.countdown = 37
+            entity.eruptionStart = 5L
+            val state = if (place) BlockPlacement.state(BlockPlacement.WorldLevel(world), BlockPlacement.Context(T, Directions.UP, Vec3d(0.5, 64.5, 0.5), false, world[T]!!.block, null, 0.0f, 0.0f, false, replacing = true), world[T]!!.block.states.default)
+            else ShapeUpdates.update(ShapeUpdates.WorldLevel(world), T, world[T]!!, Directions.EAST, null)
+            assertEquals(entity.eruptionStart, 5L)
+            return state?.value("potent_sulfur_state") to entity.countdown
+        }
+        assertEquals(countdown("wet"), "dormant" to -1)
+        assertEquals(countdown("dry"), "dormant" to -1)
+        assertEquals(countdown("continuous"), "dormant" to -1)
+        assertEquals(countdown("dormant"), "dormant" to 37)
+        assertEquals(countdown("erupting"), "erupting" to 37)
+        assertEquals(countdown("erupting", place = true), "dormant" to -1)
+        val missing = modern().session.world
+        missing[B] = s("magma_block")
+        missing[A] = water
+        ShapeUpdates.update(ShapeUpdates.WorldLevel(missing), T, s("potent_sulfur", "potent_sulfur_state" to "wet"), Directions.EAST, null)
+        assertNull(missing.getBlockEntityOrNull(T))
     }
 
     fun `multiface blocks and vine`() {

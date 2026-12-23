@@ -21,6 +21,7 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.registries.biomes.Biome
+import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.settings.BlockSettings
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
@@ -39,6 +40,7 @@ import org.libreblock.data.world.chunk.ChunkSection
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.camera.Camera
+import org.libreblock.gui.rendering.chunk.entities.renderer.sign.SignBlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshesBuilder
 import org.libreblock.gui.rendering.chunk.mesh.cache.ChunkMeshCache
@@ -216,6 +218,59 @@ class FluidSectionMesherTest {
         } finally {
             fluid.model = previous
         }
+    }
+
+    /** A block model that adds one face and records its position. */
+    private fun body(drawn: MutableList<BlockPosition>) = object : BlockRender {
+        override fun render(gui: GUIRenderer, offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?, size: Vec2f, stack: ItemStack, tints: RGBArray?) = Broken()
+        override fun render(consumer: BlockVertexConsumer, state: BlockState, tints: RGBArray?, offset: Vec3f?, light: ByteArray?) = Broken()
+        override fun render(offset: Vec3f, consumer: BlockVertexConsumer, stack: ItemStack, tints: RGBArray?) = Broken()
+        override fun render(props: WorldRenderProps, position: BlockPosition, state: BlockState, entity: BlockEntity?, tints: RGBArray?): Boolean {
+            (props.mesh as ChunkMeshesBuilder).opaque.add(Vec3f.EMPTY, FloatArray(12), PackedUVArray(), 0, IntArray(4), 0, IntArray(4))
+            drawn += position
+            return true
+        }
+    }
+
+    /** The positions whose block model is meshed when [name] has a model with elements, and the number of faces. */
+    private fun meshed(name: String, waterlogged: Boolean, sign: Boolean = false): Pair<List<BlockPosition>, Int> {
+        val session = SessionTestUtil.createSession(worldSize = 1)
+        val block = session.registries.block[minecraft(name)]!!
+        val state = if (waterlogged) block.states.default.withProperties(BlockProperties.WATERLOGGED to true) else block.states.default
+        val context = context(session)
+        val fluid = session.registries.fluid[WaterFluid.Companion]!!
+        val previous = Triple(fluid.model, block.model, state.model)
+        val drawn = ArrayList<BlockPosition>()
+        try {
+            fluid.model = Model(texture())
+            block.model = if (sign) SignBlockEntityRenderer(context) else null
+            state.model = body(drawn)
+            session.world[BlockPosition(5, 5, 5)] = state
+            val section = session.world.chunks[0, 0]!!.sections[0]!!
+            val builder = ChunkMeshesBuilder(context, section, ChunkMeshDetails.ALL - ChunkMeshDetails.ENTITIES)
+            SolidSectionMesher(context).mesh(section, ChunkMeshCache(context), section.chunk.neighbours, section.neighbours, builder)
+            val faces = builder.opaque.size
+            builder.drop()
+            return Pair(drawn, faces)
+        } finally {
+            fluid.model = previous.first
+            block.model = previous.second
+            state.model = previous.third
+        }
+    }
+
+    fun `sign bodies are meshed with and without water`() {
+        val (dry, dryFaces) = meshed("oak_sign", waterlogged = false, sign = true)
+        assertEquals(dry, listOf(BlockPosition(5, 5, 5)))
+        assertEquals(dryFaces, 1)
+        val (wet, wetFaces) = meshed("oak_sign", waterlogged = true, sign = true)
+        assertEquals(wet, listOf(BlockPosition(5, 5, 5)))
+        assertTrue(wetFaces > 1)
+    }
+
+    fun `chest models with elements are meshed, models of invisible blocks are not`() {
+        for (name in listOf("chest", "ender_chest", "conduit", "decorated_pot")) assertEquals(meshed(name, waterlogged = false).first, listOf(BlockPosition(5, 5, 5)), name)
+        for (name in listOf("barrier", "light", "structure_void", "end_portal", "end_gateway", "moving_piston")) assertEquals(meshed(name, waterlogged = false).first, emptyList<BlockPosition>(), name)
     }
 
     fun `fluid other than water or lava is meshed through the missing fluid model`() {

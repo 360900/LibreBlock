@@ -52,6 +52,7 @@ class ItemUseLifecycleTest {
     private class FakeCallbacks(
         override var invulnerable: Boolean = false,
         override var infiniteMaterials: Boolean = false,
+        override var creative: Boolean = infiniteMaterials,
         override var foodLevel: Int = 10,
         override var saturation: Float = 0.0f,
         slots: Array<ItemStack?> = arrayOfNulls(36),
@@ -294,6 +295,25 @@ class ItemUseLifecycleTest {
         assertEquals(1, cb3.equipment[EquipmentSlots.HEAD]?.count)
         assertEquals(2, cb3.hands[Hands.MAIN]?.count)
         assertEquals(0, cb3.swings)
+    }
+
+    @Test
+    fun `equipment swaps read the list entry for one item and infinite materials for more`() {
+        val hat = TestItem("custom_hat", mapOf("minecraft:max_stack_size" to 16, "minecraft:equippable" to mapOf("slot" to "head", "swappable" to true)))
+        val bound = ItemStack(TestItem("iron_helmet"), components = ItemComponents(added = mapOf(minecraft("enchantments") to mapOf("minecraft:binding_curse" to 1))))
+        fun swap(creative: Boolean, count: Int, worn: ItemStack? = null): Pair<UseResultKind, Int?> {
+            val callbacks = FakeCallbacks(infiniteMaterials = !creative, creative = creative)
+            if (worn != null) callbacks.equipment[EquipmentSlots.HEAD] = worn
+            callbacks.hands[Hands.MAIN] = ItemStack(hat, count)
+            val result = ItemUseLifecycle.defaultItemUse(callbacks, Hands.MAIN, callbacks.hands[Hands.MAIN]!!)
+            return result.kind to callbacks.hands[Hands.MAIN]?.count
+        }
+        assertEquals(UseResultKind.SUCCESS to 1, swap(creative = true, count = 1))
+        assertEquals(UseResultKind.SUCCESS to null, swap(creative = false, count = 1))
+        assertEquals(UseResultKind.SUCCESS to 1, swap(creative = true, count = 2))
+        assertEquals(UseResultKind.SUCCESS to 2, swap(creative = false, count = 2))
+        assertEquals(UseResultKind.SUCCESS, swap(creative = true, count = 1, worn = bound).first)
+        assertEquals(UseResultKind.FAIL, swap(creative = false, count = 1, worn = bound).first)
     }
 
     @Test

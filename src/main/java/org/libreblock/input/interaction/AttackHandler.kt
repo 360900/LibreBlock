@@ -49,11 +49,11 @@ class AttackHandler(
         if (interactions.missTime > 0) return false
         val target = interactions.camera.target.result
         if (target == null) {
-            if (player.gamemode != Gamemodes.CREATIVE) interactions.missTime = MISS_TIME
+            if (player.localGamemode != Gamemodes.CREATIVE) interactions.missTime = MISS_TIME
             return false
         }
         if (!player.canInteract()) return false
-        if (player.gamemode == Gamemodes.SPECTATOR) {
+        if (player.isLocalSpectator) {
             session.connection.send(SpectatorActionC2SP((target as? EntityTarget)?.entity?.id))
             return true
         }
@@ -74,7 +74,7 @@ class AttackHandler(
             }
 
             else -> {
-                if (player.gamemode != Gamemodes.CREATIVE) interactions.missTime = MISS_TIME
+                if (player.localGamemode != Gamemodes.CREATIVE) interactions.missTime = MISS_TIME
                 player.resetAttackStrength()
             }
         }

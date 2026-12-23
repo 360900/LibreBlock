@@ -1172,9 +1172,9 @@ class MobClientTicksTest {
 
         val cushion = spawn<Cushion>(session, "cushion")
         assertTrue(ProjectileMotion.hurts(cushion, session.player, arrow(session.player)))
-        session.player.testEntryGamemode(Gamemodes.ADVENTURE)
+        session.player.abilities = session.player.abilities.copy(mayBuild = false)
         assertFalse(ProjectileMotion.hurts(cushion, session.player, arrow(session.player)))
-        session.player.testEntryGamemode(Gamemodes.SURVIVAL)
+        session.player.abilities = session.player.abilities.copy(mayBuild = true)
 
         val item = spawn<ItemEntity>(session, "item")
         val stone = ItemStack(session.registries.item[minecraft("stone")]!!)

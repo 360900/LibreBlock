@@ -131,6 +131,9 @@ interface ItemUseCallbacks {
     val state: ItemUseState
     val invulnerable: Boolean
     val infiniteMaterials: Boolean
+
+    /** Creative by the player-list entry. */
+    val creative: Boolean get() = infiniteMaterials
     val foodLevel: Int
     val saturation: Float
     val eyePosition: Vec3d
@@ -359,7 +362,7 @@ object ItemUseLifecycle {
 
         val equipped = callbacks.getEquipment(equippable.slot)
         if (equipped != null) {
-            val blocksArmorChange = !callbacks.infiniteMaterials && PerItemPredictions.preventsArmorChange(equipped, callbacks.registries)
+            val blocksArmorChange = !callbacks.creative && PerItemPredictions.preventsArmorChange(equipped, callbacks.registries)
             if (blocksArmorChange || ItemData.sameItemAndComponents(equipped, stack)) {
                 return ItemUseOutcome.FAIL
             }
@@ -369,7 +372,7 @@ object ItemUseLifecycle {
         if (stack.count <= 1) {
             val toEquip = stack.with(count = stack.count)
             callbacks.setEquipment(equippable.slot, toEquip)
-            replacement = if (callbacks.infiniteMaterials) {
+            replacement = if (callbacks.creative) {
                 equipped ?: stack
             } else {
                 equipped

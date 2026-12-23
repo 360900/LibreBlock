@@ -38,7 +38,6 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
-import org.libreblock.data.text.events.click.ChangePageClickEvent
 import org.libreblock.data.text.events.click.ClickEvent
 import org.libreblock.data.text.events.click.CopyToClipboardClickEvent
 import org.libreblock.data.text.events.click.CustomClickEvent
@@ -712,7 +711,6 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
             is SendMessageClickEvent -> runCommand(event.message.removePrefix("/"))
             is SuggestChatClickEvent -> setInput(event.message.take(ChatText.MAX_LENGTH))
             is CopyToClipboardClickEvent -> CopyToClipboardClickEvent.copy(event.text)
-            is ChangePageClickEvent -> Unit
             else -> event.onClick(guiRenderer, Vec2f.EMPTY, MouseButtons.LEFT, MouseActions.PRESS)
         }
         cacheUpToDate = false

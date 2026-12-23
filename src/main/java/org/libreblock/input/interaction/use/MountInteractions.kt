@@ -104,7 +104,7 @@ class MountInteractions(private val use: UseHandler, private val entities: Entit
         if (stack != null && food(mount, stack)) {
             if (!mount.isBaby || mount.ageLocked || mount is SkeletonHorse || mount is ZombieHorse) return Results.SUCCESS_NO_SWING
             consume(mount, hand, stack)
-            if (mount is Pig && mount.hasEatSound || mount is AbstractNautilus) pitch(mount)
+            if (mount is Pig && mount.hasEatSound || mount is AbstractNautilus) entities.eat(mount)
             return Results.SUCCESS
         }
         return entities.dandelion(mount, hand, stack)
