@@ -15,6 +15,7 @@ package org.libreblock.singleplayer
 
 import de.bixilon.kutil.os.OSTypes
 import de.bixilon.kutil.os.PlatformInfo
+import org.libreblock.assets.pack.SymlinkAllowList
 import org.libreblock.singleplayer.process.FakeManagement
 import org.libreblock.singleplayer.process.ProcessTestChild
 import org.libreblock.singleplayer.server.ServerConfig
@@ -96,6 +97,23 @@ class StaleProcessesTest {
         assertEquals(methods.poll(30, TimeUnit.SECONDS), "minecraft:server/stop")
         assertNull(methods.poll(2, TimeUnit.SECONDS))
         assertTrue(victim.isAlive)
+    }
+
+    fun `the world list asks the server of a client that died while playing to stop`() {
+        val secret = ServerConfig.secret()
+        val port = PortAllocator.allocate()
+        ServerFiles.properties(directory, mapOf("management-server-port" to "$port", "management-server-secret" to secret))
+        val methods = LinkedBlockingQueue<String>()
+        FakeManagement(port, secret) { method, id, _, output ->
+            methods += method
+            FakeManagement.send(output, """{"jsonrpc":"2.0","id":$id,"result":true}""")
+        }
+        StaleProcesses.write(directory, listOf(record()))
+        fun list() = WorldFiles.summary(null, "world", directory, directory.resolve(ServerConfig.WORLD), SymlinkAllowList.parse(emptyList()))
+        WorldLock.acquire(directory).use { list() }
+        assertNull(methods.poll(2, TimeUnit.SECONDS))
+        list()
+        assertEquals(methods.poll(10, TimeUnit.SECONDS), "minecraft:server/stop")
     }
 
     fun `a server left by an earlier client gets its time to save and end`() {

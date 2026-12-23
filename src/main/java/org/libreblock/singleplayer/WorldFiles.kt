@@ -120,10 +120,11 @@ object WorldFiles {
     fun summary(world: SingleplayerWorld?, folder: String, directory: Path, save: Path, allowList: SymlinkAllowList): WorldSummary? {
         val base = WorldSummary(world, folder, directory, save)
         // Read before the lock is probed: a client holds the lock for as long as its server runs, so with the lock free the client of this server is gone.
-        val server = StaleProcesses.busy(directory)
+        val server = StaleProcesses.detect(directory).firstOrNull()
+        val busy = StaleProcesses.busy(directory) != null
         val client = probe(directory.resolve(WorldLock.FILE)) ?: return null
         if (server != null && !client) StaleProcesses.requestStop(directory, server)
-        val locked = (probe(save.resolve(SESSION_LOCK)) ?: return null) || client || server != null
+        val locked = (probe(save.resolve(SESSION_LOCK)) ?: return null) || client || busy
         if (!candidate(save) || pending(world, save)) return world?.let { fresh(it, base.copy(locked = locked)) }
         val level = save.resolve(LEVEL)
         if (!Files.exists(level)) return base.copy(kind = WorldSummary.Kind.BROKEN, locked = locked, lastPlayed = modified(level) ?: modified(save.resolve(LEVEL_OLD)) ?: -1)

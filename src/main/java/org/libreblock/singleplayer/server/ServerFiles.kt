@@ -74,15 +74,16 @@ object ServerFiles {
 
     /** Writes `ops.json` with the local player at level 4 when commands are allowed, keeping the other entries the server would read; [uuid] is the id the server gives the player at login. */
     fun operators(directory: Path, player: String, operator: Boolean, uuid: UUID = ResolvableProfile.offline(player)) {
-        val file = directory.resolve(OPERATORS)
-        val existing = try {
-            OperatorFile.read(Files.readString(file))
-        } catch (_: IOException) {
-            emptyList()
-        }
-        val entries = existing.filter { it.uuid != uuid }.toMutableList()
+        val entries = operators(directory).filter { it.uuid != uuid }.toMutableList()
         if (operator) entries += OperatorEntry(uuid, player, 4, false)
-        write(file, OperatorFile.write(entries))
+        write(directory.resolve(OPERATORS), OperatorFile.write(entries))
+    }
+
+    /** The saved operators; none while `ops.json` is missing or unreadable. */
+    fun operators(directory: Path): List<OperatorEntry> = try {
+        OperatorFile.read(Files.readString(directory.resolve(OPERATORS)))
+    } catch (_: IOException) {
+        emptyList()
     }
 
     fun cleanup(directory: Path) {

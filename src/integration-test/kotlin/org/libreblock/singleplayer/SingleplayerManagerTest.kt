@@ -88,7 +88,9 @@ import org.testng.Assert.expectThrows
 import org.testng.annotations.AfterMethod
 import org.testng.annotations.BeforeMethod
 import org.testng.annotations.Test
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.PrintStream
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -659,6 +661,21 @@ class SingleplayerManagerTest {
             } finally { manager.stop() }
             WorldLock.acquire(store.directory(world)).close()
         }
+    }
+
+    fun `the first start of a new world reports no missing operator file`() {
+        val store = store(); val world = store.create(SingleplayerWorld(name = "Fresh"))
+        val manager = manager(store, TestRuntime { fake("--management") })
+        val previous = System.err
+        val errors = ByteArrayOutputStream()
+        System.setErr(PrintStream(errors, true))
+        try {
+            manager.start(world, "Player"); assertFalse(manager.commandAccess)
+        } finally {
+            System.setErr(previous)
+            manager.stop()
+        }
+        assertFalse(ServerFiles.OPERATORS in errors.toString(), errors.toString())
     }
 
     fun `an operator without a level counts only when the default level can be read`() {

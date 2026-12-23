@@ -57,7 +57,6 @@ import org.libreblock.singleplayer.runtime.RuntimeTasks
 import org.libreblock.singleplayer.runtime.SingleplayerRuntime
 import org.libreblock.singleplayer.server.FabricServer
 import org.libreblock.singleplayer.server.LevelData
-import org.libreblock.singleplayer.server.OperatorFile
 import org.libreblock.singleplayer.server.ServerConfig
 import org.libreblock.singleplayer.server.ServerFiles
 import org.libreblock.util.logging.Log
@@ -574,8 +573,7 @@ class SingleplayerManager(
 
     /** Guest command access as a start begins with it, from `ops.json`. */
     private fun readSaved(directory: Path) {
-        val operators = ignoreAll { OperatorFile.read(Files.readString(directory.resolve(ServerFiles.OPERATORS))) } ?: emptyList()
-        commandAccess = operators.any { it.uuid != hostId && it.level >= GAME_MASTER }
+        commandAccess = ServerFiles.operators(directory).any { it.uuid != hostId && it.level >= GAME_MASTER }
     }
 
     /**
