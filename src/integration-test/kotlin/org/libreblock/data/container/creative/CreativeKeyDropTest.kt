@@ -112,6 +112,42 @@ class CreativeKeyDropTest {
         }
     }
 
+    fun `chat and swap keys drop only the character of their own key press`() {
+        val session = CreativeTestUtil.session()
+        session.player.testGamemode(Gamemodes.CREATIVE)
+        session.withGui {
+            val bindings = context.environment.profiles.controls.bindings
+            val hotbar = CreativeScreen.hotbarKey(0)
+            val saved = listOf(ContainerGUIManager.CHAT, hotbar).associateWith { bindings[it] }
+            try {
+                bindings[ContainerGUIManager.CHAT] = KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_T))
+                bindings[hotbar] = KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_1))
+                CreativeInventory.selected = CreativeTabs.INVENTORY
+                val screen = CreativeScreen(this, session.player.items.inventory)
+                screen.onOpen()
+                fun press(key: KeyCodes, char: Char?) {
+                    screen.onKey(key, KeyChangeTypes.PRESS)
+                    char?.let { screen.onCharPress(it.code) }
+                    screen.onKey(key, KeyChangeTypes.RELEASE)
+                }
+                press(KeyCodes.KEY_T, null)
+                assertEquals(screen.container.tab, CreativeTabs.SEARCH)
+                press(KeyCodes.KEY_S, 's')
+                assertEquals(screen.searchText, "s")
+
+                screen.hover(screen.container.slots.first { it is CreativeMenu.CreativeGridSlot && it.stack != null })
+                press(KeyCodes.KEY_1, '1')
+                assertEquals(screen.searchText, "s")
+                assertTrue(session.player.items.inventory.items[36] != null)
+                press(KeyCodes.KEY_1, null)
+                press(KeyCodes.KEY_T, 't')
+                assertEquals(screen.searchText, "st")
+            } finally {
+                for ((name, binding) in saved) if (binding == null) bindings.remove(name) else bindings[name] = binding
+            }
+        }
+    }
+
     fun `drop key still drops from the slot while a stack is carried`() = press(drop = true, pick = false) { screen, session ->
         val carried = session.registries.stack("stone").copy(count = 3)
         screen.container.floating = carried

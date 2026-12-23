@@ -17,6 +17,8 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.assets.MemoryAssetsManager
+import org.libreblock.config.key.KeyActions
+import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.container.ContainerTestUtil
@@ -518,6 +520,30 @@ class RecipeBookFixesTest {
         assertFalse(widget.searchFocused)
         assertTrue(element.press(x, y, MouseButtons.LEFT))
         assertTrue(widget.searchFocused)
+    }
+
+    fun `the chat key drops only the character of its own key press in the recipe book`() {
+        val s = createSession()
+        s.player.recipeBook.setOpen(RecipeBookTypes.CRAFTING, true)
+        val (screen, _) = openCrafting(s)
+        val panel = panel(screen)
+        val bindings = screen.guiRenderer.context.environment.profiles.controls.bindings
+        val saved = bindings[ContainerGUIManager.CHAT]
+        try {
+            bindings[ContainerGUIManager.CHAT] = KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_T))
+            screen.onKey(KeyCodes.KEY_T, KeyChangeTypes.PRESS)
+            assertTrue(panel.widget.searchFocused)
+            screen.onCharPress('t'.code)
+            assertEquals(panel.widget.search, "")
+            panel.widget.searchFocused = false
+            screen.onKey(KeyCodes.KEY_T, KeyChangeTypes.PRESS)
+            screen.onKey(KeyCodes.KEY_T, KeyChangeTypes.RELEASE)
+            screen.onKey(KeyCodes.KEY_S, KeyChangeTypes.PRESS)
+            screen.onCharPress('s'.code)
+            assertEquals(panel.widget.search, "s")
+        } finally {
+            if (saved == null) bindings.remove(ContainerGUIManager.CHAT) else bindings[ContainerGUIManager.CHAT] = saved
+        }
     }
 
     fun `focusing the focused search box delivers the stored composition again`() {

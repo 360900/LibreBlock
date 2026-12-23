@@ -556,7 +556,10 @@ object SnbtGrammar {
             reader.skipWhitespace()
             if (reader.peekOrNull() != ')') {
                 while (true) {
-                    val arg = parseValue(state) ?: return@optional null
+                    val arg = parseValue(state) ?: run {
+                        state.terminalChar(')')
+                        return@optional null
+                    }
                     args += arg
                     reader.skipWhitespace()
                     if (state.terminalChar(',') != null) {
@@ -756,6 +759,7 @@ object SnbtGrammar {
         if (reader.peekOrNull() != ']') {
             while (true) {
                 val lit = parseIntegerLiteral(state) ?: run {
+                    state.terminalChar(']')
                     reader.cursor = start
                     return null
                 }

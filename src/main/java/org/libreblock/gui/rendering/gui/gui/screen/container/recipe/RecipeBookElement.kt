@@ -398,6 +398,7 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
 
     fun keyEvent() {
         ignoringText = false
+        swallowChar = false
     }
 
     fun char(char: Int): Boolean {

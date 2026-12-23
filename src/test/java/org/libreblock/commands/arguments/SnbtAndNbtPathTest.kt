@@ -118,6 +118,8 @@ class SnbtAndNbtPathTest {
         assertEquals(listOf(",", "]"), suggest("[\"a\""))
         assertEquals(listOf(",", "]"), suggest("[B;1b"))
         assertTrue(suggest("bool(1").containsAll(listOf(",", ")")))
+        for (input in listOf("[B;", "[I;", "[L;", "[I; ", "[I;1,")) assertEquals(listOf("+", "-", "]"), suggest(input), input)
+        for (input in listOf("bool(", "uuid(", "bool( ", "bool(true,")) assertEquals(listOf("false", "true", "bool", "uuid", ")"), suggest(input), input)
         assertEquals(listOf("false", "true", "bool", "uuid"), suggest("{a:"))
         assertEquals(listOf("false", "true", "bool", "uuid", "]"), suggest("[").takeLast(5))
         assertEquals(emptyList(), suggest("1"))

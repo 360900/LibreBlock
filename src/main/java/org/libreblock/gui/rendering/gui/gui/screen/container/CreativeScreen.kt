@@ -588,6 +588,7 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
 
     override fun onKeyEvent() {
         ignoringText = false
+        suppressChar = false
     }
 
     /** Statement 10.1 of spec other/gaps-8: only on the search tab and not while ignoring text input. */
