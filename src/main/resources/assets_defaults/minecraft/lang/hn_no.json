@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Trygdskopi lagra på %1$s",
   "selectWorld.edit.backupFailed": "Trygdskopi mislukkast",
   "selectWorld.edit.backupFolder": "Vis trygdskopimappa",
-  "selectWorld.edit.backupSize": "Storleik på trygdskopien: %1$s",
+  "selectWorld.edit.backupSize": "Storleik på trygdskopien: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Eksporter terrengval",
   "selectWorld.edit.export_worldgen_settings.failure": "Eksport mislukkast",
   "selectWorld.edit.export_worldgen_settings.success": "Eksporterte innstillingane for verdlaging",

@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Rugsteun gestoor in %1$s",
   "selectWorld.edit.backupFailed": "Rugsteun het misluk",
   "selectWorld.edit.backupFolder": "Wys rugsteungids",
-  "selectWorld.edit.backupSize": "Rugsteungrootte: %1$s",
+  "selectWorld.edit.backupSize": "Rugsteungrootte: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Voer terreininstellings uit",
   "selectWorld.edit.export_worldgen_settings.failure": "Uitvoer het misluk",
   "selectWorld.edit.export_worldgen_settings.success": "Die wêreldgenereringsinstellings is uitgevoer",

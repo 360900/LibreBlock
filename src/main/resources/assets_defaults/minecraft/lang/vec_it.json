@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Backup salvà in %1$s",
   "selectWorld.edit.backupFailed": "Backup fałio",
   "selectWorld.edit.backupFolder": "Mostra ła carteła dei backup",
-  "selectWorld.edit.backupSize": "Dimension del backup: %1$s",
+  "selectWorld.edit.backupSize": "Dimension del backup: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Esporta łe inpostasion del teren",
   "selectWorld.edit.export_worldgen_settings.failure": "Esportasion fałia",
   "selectWorld.edit.export_worldgen_settings.success": "Inpostasion de generasion del mondo esportae",

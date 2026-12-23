@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "%1$sにバックアップを保存しました",
   "selectWorld.edit.backupFailed": "バックアップに失敗しました",
   "selectWorld.edit.backupFolder": "バックアップフォルダーを開く",
-  "selectWorld.edit.backupSize": "バックアップのサイズ: %1$s",
+  "selectWorld.edit.backupSize": "バックアップのサイズ: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "地形設定をエクスポート",
   "selectWorld.edit.export_worldgen_settings.failure": "エクスポートに失敗しました",
   "selectWorld.edit.export_worldgen_settings.success": "ワールド生成設定をエクスポートしました",

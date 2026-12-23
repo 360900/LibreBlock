@@ -55,8 +55,14 @@ object MicrosoftOAuthUtils {
         errorCallback: (Throwable) -> Unit,
         successCallback: (AuthenticationResponse) -> Unit,
     ) {
-        DefaultThreadPool += {
-            val deviceCode = obtainDeviceCode()
+        DefaultThreadPool += add@{
+            val deviceCode = try {
+                obtainDeviceCode()
+            } catch (exception: Throwable) {
+                Log.log(LogMessageType.AUTHENTICATION, LogLevels.VERBOSE) { exception }
+                errorCallback(exception)
+                return@add
+            }
             Log.log(LogMessageType.AUTHENTICATION, LogLevels.INFO) { "Obtained device code: ${deviceCode.userCode}" }
             deviceCodeCallback(deviceCode)
             val start = now()
@@ -76,7 +82,7 @@ object MicrosoftOAuthUtils {
                     Log.log(LogMessageType.AUTHENTICATION, LogLevels.INFO) { "Code (${deviceCode.userCode}) is valid, logging in..." }
                     successCallback(response)
                 } catch (exception: Throwable) {
-                    exception.printStackTrace()
+                    Log.log(LogMessageType.AUTHENTICATION, LogLevels.VERBOSE) { exception }
                     errorCallback(exception)
                 }
             }

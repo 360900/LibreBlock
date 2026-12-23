@@ -39,6 +39,7 @@ object DebugCommand : SessionCommand {
     }
 
     private fun CommandStack.fly() {
+        val session = joined
         val value: Boolean = this["value"] ?: !session.player.abilities.allowFly
         val abilities = session.player.abilities
         if (abilities.allowFly == value) {

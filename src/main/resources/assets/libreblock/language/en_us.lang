@@ -277,6 +277,7 @@ libreblock:singleplayer.restarting.title=Restarting the World
 libreblock:singleplayer.force_game_mode.rejected=The world's server did not take the Force Game Mode change.
 libreblock:singleplayer.force_game_mode.rejected.publish=The world's server did not take the Force Game Mode change, so the world was not opened to LAN.
 libreblock:singleplayer.starting=Preparing the world...
+libreblock:singleplayer.stopping=Waiting for the world's server to stop...
 libreblock:singleplayer.error.title=Could not start the world
 libreblock:singleplayer.error.java=Singleplayer needs Java %1$s or newer.\nLibreBlock runs on Java %2$s.
 libreblock:singleplayer.error.eula=Accept the server download on the world list first.

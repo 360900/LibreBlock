@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Copia gardada en %1$s",
   "selectWorld.edit.backupFailed": "Fallou a copia",
   "selectWorld.edit.backupFolder": "Amosar o cartafol das copias",
-  "selectWorld.edit.backupSize": "Tamaño da copia: %1$s",
+  "selectWorld.edit.backupSize": "Tamaño da copia: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Exportar axustes do terreo",
   "selectWorld.edit.export_worldgen_settings.failure": "Fallou a exportación",
   "selectWorld.edit.export_worldgen_settings.success": "Exportáronse os axustes de xeración do mundo",

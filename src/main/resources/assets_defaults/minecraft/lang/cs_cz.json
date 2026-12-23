@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Záloha uložena do %1$s",
   "selectWorld.edit.backupFailed": "Zálohování selhalo",
   "selectWorld.edit.backupFolder": "Zobrazit složku záloh",
-  "selectWorld.edit.backupSize": "Velikost zálohy: %1$s",
+  "selectWorld.edit.backupSize": "Velikost zálohy: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Exportovat nastavení terénu",
   "selectWorld.edit.export_worldgen_settings.failure": "Export selhal",
   "selectWorld.edit.export_worldgen_settings.success": "Nastavení generování světa exportováno",

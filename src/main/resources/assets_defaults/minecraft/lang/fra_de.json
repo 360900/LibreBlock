@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Sicherung gspeichert: %1$s",
   "selectWorld.edit.backupFailed": "Sicherung fehlgschlong",
   "selectWorld.edit.backupFolder": "Sicherungsordner zeign",
-  "selectWorld.edit.backupSize": "Größ vo da Sicherung: %1$s",
+  "selectWorld.edit.backupSize": "Größ vo da Sicherung: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Gelände-Einstellunga exportiern",
   "selectWorld.edit.export_worldgen_settings.failure": "Export fehlgschlong",
   "selectWorld.edit.export_worldgen_settings.success": "Weltgenerierungs-Einstellunga exportiert",

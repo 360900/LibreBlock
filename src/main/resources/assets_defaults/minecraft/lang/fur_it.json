@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Copie salvade in %1$s",
   "selectWorld.edit.backupFailed": "Copie falide",
   "selectWorld.edit.backupFolder": "Mostre la cartele des copiis",
-  "selectWorld.edit.backupSize": "Dimension de copie: %1$s",
+  "selectWorld.edit.backupSize": "Dimension de copie: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Espuarte lis impostazions dal teren",
   "selectWorld.edit.export_worldgen_settings.failure": "Esportazion falide",
   "selectWorld.edit.export_worldgen_settings.success": "Esportadis lis impostazions di gjenerazion dal mond",

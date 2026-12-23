@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Kopia gwithys yn %1$s",
   "selectWorld.edit.backupFailed": "Kopia a fyllas",
   "selectWorld.edit.backupFolder": "Diskwedh Folder an Kopia",
-  "selectWorld.edit.backupSize": "Myns an kopia: %1$s",
+  "selectWorld.edit.backupSize": "Myns an kopia: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Exportya Settyansow an Dir",
   "selectWorld.edit.export_worldgen_settings.failure": "Exportya a fyllas",
   "selectWorld.edit.export_worldgen_settings.success": "Settyansow generans an bys re beu exportys",

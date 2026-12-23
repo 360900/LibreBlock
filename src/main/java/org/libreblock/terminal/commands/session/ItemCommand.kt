@@ -31,6 +31,7 @@ object ItemCommand : SessionCommand {
 
 
     private fun CommandStack.create() {
+        val session = joined
         val name = this.get<ResourceLocation>("type")!!
         val type = session.registries.item[name] ?: throw CommandException("Item type not found: $name")
 

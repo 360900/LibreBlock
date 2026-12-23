@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Copi wrth gefn wedi'i gadw yn %1$s",
   "selectWorld.edit.backupFailed": "Methodd y copi wrth gefn",
   "selectWorld.edit.backupFolder": "Dangos Ffolder y Copi Wrth Gefn",
-  "selectWorld.edit.backupSize": "Maint y copi wrth gefn: %1$s",
+  "selectWorld.edit.backupSize": "Maint y copi wrth gefn: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Allforio Gosodiadau Tirwedd",
   "selectWorld.edit.export_worldgen_settings.failure": "Methodd yr allforio",
   "selectWorld.edit.export_worldgen_settings.success": "Allforiwyd gosodiadau cynhyrchu'r byd",

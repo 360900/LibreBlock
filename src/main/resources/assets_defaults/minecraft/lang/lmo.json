@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Copia salvada in %1$s",
   "selectWorld.edit.backupFailed": "La copia l'è falida",
   "selectWorld.edit.backupFolder": "Ved la cartela de le copie",
-  "selectWorld.edit.backupSize": "Dimension de la copia: %1$s",
+  "selectWorld.edit.backupSize": "Dimension de la copia: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Esporta i impostazion del terren",
   "selectWorld.edit.export_worldgen_settings.failure": "Esportazion falida",
   "selectWorld.edit.export_worldgen_settings.success": "I impostazion de generazion del mond i è stade esportade",

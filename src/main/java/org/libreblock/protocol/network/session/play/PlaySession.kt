@@ -141,7 +141,7 @@ class PlaySession(
     @Volatile
     var onlineMode = false
     val tabList = TabList()
-    val social = SocialSession(SocialManager.CLIENT, { SingleplayerSessions.online(this) })
+    val social = SocialSession(SocialManager.CLIENT, { SingleplayerSessions.online(this) }, { SingleplayerSessions.manager(this) })
     val scoreboard = ScoreboardManager(this)
     val bossbarManager = BossbarManager()
     val waypoints = WaypointManager()
@@ -247,12 +247,13 @@ class PlaySession(
         var errored = false
         this::error.observe(this) {
             if (it == null) return@observe
-            val expected = DisconnectMessages.expected(it)
-            if (expected == null) {
-                Log.log(LogMessageType.GENERAL, LogLevels.FATAL) { it }
-            } else {
-                val address = (connection as? NetworkConnection)?.address?.let { address -> " to $address" } ?: ""
-                Log.log(LogMessageType.NETWORK, LogLevels.WARN) { "Connection$address lost: $expected" }
+            val address = (connection as? NetworkConnection)?.address?.let { address -> " to $address" } ?: ""
+            val unreachable = if (connection.active) null else DisconnectMessages.unreachable(it)
+            val expected = DisconnectMessages.expected(it, connection = (connection as? NetworkConnection)?.failure === it)
+            when {
+                unreachable != null -> Log.log(LogMessageType.NETWORK, LogLevels.WARN) { "Can not connect$address: $unreachable" }
+                expected != null -> Log.log(LogMessageType.NETWORK, LogLevels.WARN) { "Connection$address lost: $expected" }
+                else -> Log.log(LogMessageType.GENERAL, LogLevels.FATAL) { it }
             }
             if (errored) return@observe
             ERRORED_CONNECTIONS += this

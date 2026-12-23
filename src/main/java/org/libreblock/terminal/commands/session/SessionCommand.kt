@@ -13,6 +13,13 @@
 
 package org.libreblock.terminal.commands.session
 
+import org.libreblock.commands.stack.CommandStack
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.ticking
 import org.libreblock.terminal.commands.Command
+import org.libreblock.terminal.commands.CommandException
 
 interface SessionCommand : Command
+
+/** The session of a command that needs the world: before the join it has no player. */
+val CommandStack.joined: PlaySession get() = session.takeIf { it.state.ticking } ?: throw CommandException("Not in a world yet!")

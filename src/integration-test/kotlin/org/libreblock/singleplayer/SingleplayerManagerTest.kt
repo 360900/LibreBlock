@@ -234,6 +234,28 @@ class SingleplayerManagerTest {
         }
     }
 
+    /** The server falls back to the old file by itself; it has to get that file's settings, not the defaults. */
+    fun `a save with damaged level data starts with the settings of the old level data`() {
+        val store = store()
+        for (name in listOf("Cut", "Empty")) {
+            val world = store.create(SingleplayerWorld(name = name, gameMode = "Creative", difficulty = "Peaceful"))
+            val save = Files.createDirectories(store.directory(world).resolve(ServerConfig.WORLD))
+            val buffer = OutByteBuffer()
+            buffer.writeNBT(mapOf("Data" to mapOf("GameType" to 2, "difficulty_settings" to mapOf("difficulty" to "hard", "hardcore" to 0.toByte(), "locked" to 0.toByte()))), false, true)
+            GZIPOutputStream(Files.newOutputStream(LevelData.old(save))).use { it.write(buffer.toArray()) }
+            Files.write(LevelData.file(save), Files.readAllBytes(LevelData.old(save)).let { it.copyOf(if (name == "Cut") it.size / 2 else 0) })
+            val manager = manager(store, TestRuntime { fake() })
+            try {
+                manager.start(world, "Player")
+                val properties = ServerFiles.read(store.directory(world))
+                assertEquals("adventure", properties["gamemode"], name)
+                assertEquals("hard", properties["difficulty"], name)
+            } finally {
+                manager.stop()
+            }
+        }
+    }
+
     /** A rename whose level.dat swap failed midway leaves only level.dat_old: the save still starts as the existing world, never as a new one. */
     fun `a save left with only its old level data after a failed rename is not created anew`() {
         val store = store()

@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Varmuuskopio tallennettu: %1$s",
   "selectWorld.edit.backupFailed": "Varmuuskopiointi epäonnistui",
   "selectWorld.edit.backupFolder": "Näytä varmuuskopiokansio",
-  "selectWorld.edit.backupSize": "Varmuuskopion koko: %1$s",
+  "selectWorld.edit.backupSize": "Varmuuskopion koko: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Vie maastoasetukset",
   "selectWorld.edit.export_worldgen_settings.failure": "Vienti epäonnistui",
   "selectWorld.edit.export_worldgen_settings.success": "Maailmangenerointiasetukset viety",

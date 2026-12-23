@@ -88,17 +88,19 @@ object BenchmarkCommand : SessionCommand {
     }
 
     private fun benchmarkPlayers(stack: CommandStack) {
+        val session = stack.joined
         val count = stack.get<Int>("count") ?: 100
-        val type = stack.session.registries.entityType[RemotePlayerEntity] ?: return
+        val type = session.registries.entityType[RemotePlayerEntity] ?: return
 
-        benchmark(stack.session, count) { position, rotation, id -> RemotePlayerEntity(stack.session, type, EntityData(stack.session, Int2ObjectOpenHashMap()), position, rotation, PlayerAdditional("Dummy $id")) }
+        benchmark(session, count) { position, rotation, id -> RemotePlayerEntity(session, type, EntityData(session, Int2ObjectOpenHashMap()), position, rotation, PlayerAdditional("Dummy $id")) }
     }
 
     private fun benchmarkTnt(stack: CommandStack) {
+        val session = stack.joined
         val count = stack.get<Int>("count") ?: 1000
-        val type = stack.session.registries.entityType[PrimedTNT] ?: return
+        val type = session.registries.entityType[PrimedTNT] ?: return
 
-        benchmark(stack.session, count) { position, rotation, id -> PrimedTNT(stack.session, type, EntityData(stack.session, Int2ObjectOpenHashMap()), position, rotation) }
+        benchmark(session, count) { position, rotation, id -> PrimedTNT(session, type, EntityData(session, Int2ObjectOpenHashMap()), position, rotation) }
     }
 
     /** Above the ids a server hands out early in a session. */

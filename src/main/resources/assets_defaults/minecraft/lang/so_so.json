@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Kaydka waxaa lagu kaydiyay %1$s",
   "selectWorld.edit.backupFailed": "Kaydintu waa fashilantay",
   "selectWorld.edit.backupFolder": "Muuji Galka Kaydka",
-  "selectWorld.edit.backupSize": "Baaxadda kaydka: %1$s",
+  "selectWorld.edit.backupSize": "Baaxadda kaydka: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Dhoofi Dejinta Dhulka",
   "selectWorld.edit.export_worldgen_settings.failure": "Dhoofintu waa fashilantay",
   "selectWorld.edit.export_worldgen_settings.success": "Dejinta abuurka dunida waa la dhoofiyay",

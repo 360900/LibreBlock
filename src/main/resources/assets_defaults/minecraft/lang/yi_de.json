@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "רעזערוו אָפּגעהיט אין %1$s",
   "selectWorld.edit.backupFailed": "רעזערוו איז דורכגעפֿאַלן",
   "selectWorld.edit.backupFolder": "ווײַזן רעזערוו־טעקע",
-  "selectWorld.edit.backupSize": "רעזערוו־גרייס: %1$s",
+  "selectWorld.edit.backupSize": "רעזערוו־גרייס: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "עקספּאָרטירן טעריין־איינשטעלונגען",
   "selectWorld.edit.export_worldgen_settings.failure": "עקספּאָרט איז דורכגעפֿאַלן",
   "selectWorld.edit.export_worldgen_settings.success": "די וועלט־גענעראַציע־איינשטעלונגען זענען עקספּאָרטירט געוואָרן",

@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Còpia de seguretat enregistrada dins %1$s",
   "selectWorld.edit.backupFailed": "La còpia de seguretat a fracassat",
   "selectWorld.edit.backupFolder": "Mostrar lo dorsièr de las còpias",
-  "selectWorld.edit.backupSize": "Talha de la còpia : %1$s",
+  "selectWorld.edit.backupSize": "Talha de la còpia : %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Exportar los paramètres de terrenh",
   "selectWorld.edit.export_worldgen_settings.failure": "L'exportacion a fracassat",
   "selectWorld.edit.export_worldgen_settings.success": "Los paramètres de generacion del mond son estats exportats",

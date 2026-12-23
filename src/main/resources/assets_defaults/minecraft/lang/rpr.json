@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Копія сохранена въ %1$s",
   "selectWorld.edit.backupFailed": "Не удалось сдѣлать копію",
   "selectWorld.edit.backupFolder": "Показать папку копій",
-  "selectWorld.edit.backupSize": "Размѣръ копіи: %1$s",
+  "selectWorld.edit.backupSize": "Размѣръ копіи: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Экспортировать настройки рельефа",
   "selectWorld.edit.export_worldgen_settings.failure": "Не удалось экспортировать",
   "selectWorld.edit.export_worldgen_settings.success": "Настройки генераціи міра экспортированы",

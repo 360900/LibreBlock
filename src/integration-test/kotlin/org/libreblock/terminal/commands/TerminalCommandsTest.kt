@@ -13,6 +13,28 @@
 
 package org.libreblock.terminal.commands
 
+import org.libreblock.LibreBlockSIT
+import org.libreblock.client.Client
+import org.libreblock.client.ClientTestUtil.asActive
+import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.config.profile.profiles.account.AccountProfile
+import org.libreblock.config.profile.profiles.account.AccountProfileManager
+import org.libreblock.data.accounts.types.offline.OfflineAccount
+import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.properties.LibreBlockPropertiesLoader
+import org.libreblock.protocol.network.session.play.PlaySessionStates
+import org.libreblock.protocol.versions.VersionLoader
+import org.libreblock.terminal.cli.CLI
+import org.libreblock.terminal.commands.session.ActionCommand
+import org.libreblock.terminal.commands.session.BenchmarkCommand
+import org.libreblock.terminal.commands.session.DebugCommand
+import org.libreblock.terminal.commands.session.QueryCommand
+import org.libreblock.terminal.commands.session.SayCommand
+import org.testng.Assert.assertSame
+import java.io.ByteArrayOutputStream
+import java.io.PrintStream
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 import org.libreblock.commands.nodes.RootNode
 import org.libreblock.commands.stack.CommandStack
 import org.libreblock.commands.stack.print.StringPrintTarget
@@ -68,5 +90,66 @@ class TerminalCommandsTest {
         val packet = session.test().take() as ItemStackCreateC2SP
         assertEquals(packet.item!!.item, session.registries.item[minecraft("stone")])
         assertEquals(packet.item!!.count, 64)
+    }
+
+    fun `session commands before the join`() {
+        val session = createSession()
+        session.state = PlaySessionStates.ESTABLISHING
+        for ((command, line) in listOf(QueryCommand to "query health", QueryCommand to "query xp", ActionCommand to "action respawn", ItemCommand to "item create minecraft:stone", BenchmarkCommand to "benchmark tnt", DebugCommand to "debug allowFly")) {
+            assertEquals(execute(command, line, session).trim().lines().size, 1, line)
+            assertTrue("Not in a world yet!" in execute(command, line, session), line)
+        }
+        session.assertNoPacket()
+    }
+
+    fun `ping with an unknown version`() {
+        assertTrue("Unknown version 1.no" in execute(PingCommand, "ping localhost 1.no"))
+    }
+
+    fun `connect while connected`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val previous: AccountProfile? = AccountProfileManager.selected
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val account = OfflineAccount("Player", null)
+            AccountProfileManager.selected = AccountProfile().apply {
+                entries[account.id] = account
+                selected = account
+            }
+            val session = createSession()
+            client.connect(session, starter = {})
+            val end = TimeSource.Monotonic.markNow() + 30.seconds
+            while (client.session !== session) {
+                check(end.hasNotPassedNow()) { "Not connected" }
+                Thread.sleep(10)
+            }
+            val printed = client.asActive { execute(ConnectCommand, "connect localhost ${VersionLoader.VANILLA}") }
+            assertTrue("Already connected to ${session.connection.identifier}. Run disconnect first." in printed, printed)
+            assertEquals(printed.trim().lines().size, 1, printed)
+            assertSame(client.session, session)
+        } finally {
+            client.stop()
+            if (previous != null) AccountProfileManager.selected = previous
+        }
+    }
+
+    /** What a command reports is one line, without a stack trace. */
+    fun `the console prints a command error as one line`() {
+        val out = ByteArrayOutputStream()
+        val previous = System.err
+        val previousSession = CLI.session
+        CLI.session = createSession().apply { state = PlaySessionStates.ESTABLISHING }
+        CLI.commands.addChild(SayCommand.node)
+        System.setErr(PrintStream(out))
+        try {
+            CLI.execute("say hello")
+        } finally {
+            System.setErr(previous)
+            CLI.session = previousSession
+        }
+        assertEquals(out.toString(), "")
     }
 }

@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Sigurnosna kopija spremljena u %1$s",
   "selectWorld.edit.backupFailed": "Sigurnosno kopiranje nije uspjelo",
   "selectWorld.edit.backupFolder": "Prikaži mapu kopija",
-  "selectWorld.edit.backupSize": "Veličina kopije: %1$s",
+  "selectWorld.edit.backupSize": "Veličina kopije: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Izvezi postavke terena",
   "selectWorld.edit.export_worldgen_settings.failure": "Izvoz nije uspio",
   "selectWorld.edit.export_worldgen_settings.success": "Postavke generiranja svijeta izvezene",

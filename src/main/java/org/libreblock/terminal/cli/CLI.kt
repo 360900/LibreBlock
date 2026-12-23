@@ -25,6 +25,7 @@ import org.libreblock.commands.nodes.RootNode
 import org.libreblock.main.LibreBlockBoot
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.terminal.Commands
+import org.libreblock.terminal.commands.CommandException
 import org.libreblock.terminal.commands.session.SessionCommand
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -111,6 +112,8 @@ object CLI {
         try {
             commands.execute(line, session)
         } catch (error: ReaderError) {
+            Log.log(LogMessageType.OTHER, LogLevels.WARN) { error.message }
+        } catch (error: CommandException) {
             Log.log(LogMessageType.OTHER, LogLevels.WARN) { error.message }
         } catch (error: Throwable) {
             error.printStackTrace()

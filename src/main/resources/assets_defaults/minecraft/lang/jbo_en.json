@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "lo se fukpi cu zvati %1$s",
   "selectWorld.edit.backupFailed": "lo nu fukpi cu fliba",
   "selectWorld.edit.backupFolder": "ko jarco lo folda be lo se fukpi",
-  "selectWorld.edit.backupSize": "lo klani be lo se fukpi: %1$s",
+  "selectWorld.edit.backupSize": "lo klani be lo se fukpi: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "ko benji fi lo bartu lo se galfi be lo munje",
   "selectWorld.edit.export_worldgen_settings.failure": "lo nu benji fi lo bartu cu fliba",
   "selectWorld.edit.export_worldgen_settings.success": "lo se galfi be lo munje cu se benji fi lo bartu",

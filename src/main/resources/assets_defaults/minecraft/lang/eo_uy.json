@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Kopio konservita en %1$s",
   "selectWorld.edit.backupFailed": "Kreado de kopio malsukcesis",
   "selectWorld.edit.backupFolder": "Montri dosierujon de kopioj",
-  "selectWorld.edit.backupSize": "Kopia grando: %1$s",
+  "selectWorld.edit.backupSize": "Kopia grando: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Eksporti terenajn agordojn",
   "selectWorld.edit.export_worldgen_settings.failure": "Eksporto malsukcesis",
   "selectWorld.edit.export_worldgen_settings.success": "Eksportis la agordojn de mondgenerado",

@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Trygdareftirrit goymt í %1$s",
   "selectWorld.edit.backupFailed": "Trygdareftirrit miseydnaðist",
   "selectWorld.edit.backupFolder": "Vís trygdareftirritsmappu",
-  "selectWorld.edit.backupSize": "Stødd á trygdareftirriti: %1$s",
+  "selectWorld.edit.backupSize": "Stødd á trygdareftirriti: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Útflyt lendisstillingar",
   "selectWorld.edit.export_worldgen_settings.failure": "Útflyting miseydnaðist",
   "selectWorld.edit.export_worldgen_settings.success": "Útflutti stillingarnar fyri heimaframleiðslu",

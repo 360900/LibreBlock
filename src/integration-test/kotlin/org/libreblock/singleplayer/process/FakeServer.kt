@@ -15,6 +15,7 @@ package org.libreblock.singleplayer.process
 
 import org.libreblock.data.entities.entities.player.properties.ResolvableProfile
 import org.libreblock.singleplayer.WorldFiles
+import org.libreblock.singleplayer.server.LaunchFiles
 import org.libreblock.singleplayer.server.OperatorEntry
 import org.libreblock.singleplayer.server.OperatorFile
 import org.libreblock.singleplayer.server.ServerFiles
@@ -25,8 +26,12 @@ import java.io.PrintStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardOpenOption.CREATE
+import java.nio.file.StandardOpenOption.WRITE
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Semaphore
@@ -38,6 +43,8 @@ import kotlin.system.exitProcess
  * `--upgrade=ok` or `--upgrade=fail` upgrades the world first, `--datapack-failure` ends the start like data packs that failed to load.
  * `--hold` keeps accepted connections open, reading what the client sends, instead of closing them at once.
  * `--mute` prints nothing at all, `--silent` only leaves out the readiness; neither ever gets ready. `--ignore-stop` goes on after "stop".
+ * `--session` opens the world before anything else: it holds `world/session.lock` like the server; `--linger` closes it on "stop" and goes on.
+ * `--rewrite` writes `server.properties` anew without its comments, like the server; `--cut-off` leaves that and the mods' files half written.
  * `--initialize` marks level data written before the start as set up, before any `--crash`, and sets its difficulty to peaceful, like a server that changed the world.
  * `--stop-failure` logs a chunk save failure before exiting on stop, like a failed final save.
  * The management API keeps operators (from `ops.json`, written back after each change), forced game mode (from `server.properties`)
@@ -62,6 +69,12 @@ object FakeServer {
         val crashAfter = option(options, "--crash-after")
         val exitAfter = option(options, "--exit-after")
 
+        if ("--rewrite" in options) {
+            val properties = java.util.Properties().apply { putAll(properties()) }
+            Files.newBufferedWriter(Path.of(ServerFiles.PROPERTIES)).use { properties.store(it, null) }
+        }
+        if ("--cut-off" in options) cutOff()
+        if ("--session" in options) openSession()
         if ("--mute" in options) System.setOut(PrintStream(OutputStream.nullOutputStream()))
         println("[00:00:00] [main/INFO]: Loading the fake server")
         if ("--initialize" in options) initialize()
@@ -137,6 +150,10 @@ object FakeServer {
                 consoleLine(line)
                 continue
             }
+            if ("--linger" in options) {
+                session?.close()
+                continue
+            }
             if ("--ignore-stop" in options) {
                 println("Ignoring stop")
                 continue
@@ -146,6 +163,24 @@ object FakeServer {
             exitProcess(0)
         }
         Thread.sleep(Long.MAX_VALUE)
+    }
+
+    private fun cutOff() {
+        Files.write(Path.of(ServerFiles.PROPERTIES), ByteArray(0))
+        val config = Files.createDirectories(Path.of(LaunchFiles.CONFIG))
+        Files.write(config.resolve("mod.properties"), ByteArray(0))
+        Files.write(config.resolve("other.properties"), ByteArray(0))
+        Files.write(Files.createDirectories(Path.of(LaunchFiles.MOD_CACHE)).resolve("mod.jar"), ByteArray(10))
+    }
+
+    private var session: FileChannel? = null
+
+    /** The marker is written once the lock is held. */
+    private fun openSession() {
+        val channel = FileChannel.open(Files.createDirectories(Path.of("world")).resolve(WorldFiles.SESSION_LOCK), CREATE, WRITE)
+        checkNotNull(channel.tryLock())
+        channel.write(ByteBuffer.wrap("\u2603".encodeToByteArray()))
+        session = channel
     }
 
     private fun initialize() {

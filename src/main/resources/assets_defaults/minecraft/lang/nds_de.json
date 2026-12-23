@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Sekerung spiekert in %1$s",
   "selectWorld.edit.backupFailed": "Sekerung fehlslaan",
   "selectWorld.edit.backupFolder": "Sekerung-Orner wiesen",
-  "selectWorld.edit.backupSize": "Grött vun de Sekerung: %1$s",
+  "selectWorld.edit.backupSize": "Grött vun de Sekerung: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Terreininstellen exporteren",
   "selectWorld.edit.export_worldgen_settings.failure": "Export fehlslaan",
   "selectWorld.edit.export_worldgen_settings.success": "De Weltgenereerinstellen sünd exporteert",

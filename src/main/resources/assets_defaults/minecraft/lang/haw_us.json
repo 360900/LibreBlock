@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Ua mālama ʻia ke kope palekana ma %1$s",
   "selectWorld.edit.backupFailed": "Ua hāʻule ke kope palekana",
   "selectWorld.edit.backupFolder": "Hōʻike i ka Pūʻolo Kope",
-  "selectWorld.edit.backupSize": "Nui o ke kope: %1$s",
+  "selectWorld.edit.backupSize": "Nui o ke kope: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Hoʻopuka i nā Hoʻonohonoho ʻĀina",
   "selectWorld.edit.export_worldgen_settings.failure": "Ua hāʻule ka hoʻopuka",
   "selectWorld.edit.export_worldgen_settings.success": "Ua hoʻopuka ʻia nā hoʻonohonoho hana ao",

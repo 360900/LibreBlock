@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Bakap seiv tu %1$s",
   "selectWorld.edit.backupFailed": "Bakap fail",
   "selectWorld.edit.backupFolder": "Sho bakap folder",
-  "selectWorld.edit.backupSize": "Bakap saiz: %1$s",
+  "selectWorld.edit.backupSize": "Bakap saiz: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Eksport terrain setings",
   "selectWorld.edit.export_worldgen_settings.failure": "Eksport fail",
   "selectWorld.edit.export_worldgen_settings.success": "Bin eksport de velt generashon setings",

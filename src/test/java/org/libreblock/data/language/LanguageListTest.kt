@@ -85,6 +85,15 @@ class LanguageListTest {
     }
 
     @Test
+    fun `the backup size has a unit in every language`() {
+        if (!IntegratedAssets.DEFAULTS.loaded) IntegratedAssets.DEFAULTS.load()
+        for (language in IntegratedAssets.DEFAULTS.languages().keys) {
+            val text = IntegratedAssets.DEFAULTS.getOrNull(ResourceLocation.of("minecraft:lang/$language.json"))?.use { Jackson.MAPPER.readTree(it) }?.get("selectWorld.edit.backupSize")?.asText() ?: continue
+            assertTrue((if (language == "en_ud") "ᗺᴉW" else "MiB") in text, "$language: $text")
+        }
+    }
+
+    @Test
     fun `bundled pack meta matches bundled language files`() {
         if (!IntegratedAssets.DEFAULTS.loaded) IntegratedAssets.DEFAULTS.load()
         val listed = IntegratedAssets.DEFAULTS.languages()

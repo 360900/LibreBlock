@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Sikkerhetskopi lagret i %1$s",
   "selectWorld.edit.backupFailed": "Sikkerhetskopieringen mislyktes",
   "selectWorld.edit.backupFolder": "Vis sikkerhetskopimappe",
-  "selectWorld.edit.backupSize": "Sikkerhetskopiens størrelse: %1$s",
+  "selectWorld.edit.backupSize": "Sikkerhetskopiens størrelse: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Eksporter terrenginnstillinger",
   "selectWorld.edit.export_worldgen_settings.failure": "Eksporten mislyktes",
   "selectWorld.edit.export_worldgen_settings.success": "Eksporterte verdenens genereringsinnstillinger",

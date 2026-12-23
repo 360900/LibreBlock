@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Το αντίγραφο ασφαλείας αποθηκεύτηκε στο %1$s",
   "selectWorld.edit.backupFailed": "Το αντίγραφο ασφαλείας απέτυχε",
   "selectWorld.edit.backupFolder": "Εμφάνιση φακέλου αντιγράφων",
-  "selectWorld.edit.backupSize": "Μέγεθος αντιγράφου: %1$s",
+  "selectWorld.edit.backupSize": "Μέγεθος αντιγράφου: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Εξαγωγή ρυθμίσεων εδάφους",
   "selectWorld.edit.export_worldgen_settings.failure": "Η εξαγωγή απέτυχε",
   "selectWorld.edit.export_worldgen_settings.success": "Οι ρυθμίσεις δημιουργίας κόσμου εξήχθησαν",

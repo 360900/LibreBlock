@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Kopija zapisana v %1$s",
   "selectWorld.edit.backupFailed": "Sdělanje kopije ne udalo se",
   "selectWorld.edit.backupFolder": "Pokaži katalog kopij",
-  "selectWorld.edit.backupSize": "Veličina kopije: %1$s",
+  "selectWorld.edit.backupSize": "Veličina kopije: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Eksportuj nastavenja terena",
   "selectWorld.edit.export_worldgen_settings.failure": "Eksport ne udal se",
   "selectWorld.edit.export_worldgen_settings.success": "Nastavenja generovanja světa eksportovane",

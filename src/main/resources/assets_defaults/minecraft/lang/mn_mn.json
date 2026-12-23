@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Нөөц %1$s-д хадгалагдлаа",
   "selectWorld.edit.backupFailed": "Нөөцлөлт бүтэлгүйтлээ",
   "selectWorld.edit.backupFolder": "Нөөцийн хавтасыг харуулах",
-  "selectWorld.edit.backupSize": "Нөөцийн хэмжээ: %1$s",
+  "selectWorld.edit.backupSize": "Нөөцийн хэмжээ: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Газар нутгийн тохиргоог экспортлох",
   "selectWorld.edit.export_worldgen_settings.failure": "Экспорт бүтэлгүйтлээ",
   "selectWorld.edit.export_worldgen_settings.success": "Дэлхий үүсгэх тохиргоог экспортлов",

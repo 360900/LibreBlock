@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Biztonsági mentés elmentve: %1$s",
   "selectWorld.edit.backupFailed": "A biztonsági mentés nem sikerült",
   "selectWorld.edit.backupFolder": "Mentések mappájának megnyitása",
-  "selectWorld.edit.backupSize": "Mentés mérete: %1$s",
+  "selectWorld.edit.backupSize": "Mentés mérete: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Terepbeállítások exportálása",
   "selectWorld.edit.export_worldgen_settings.failure": "Az exportálás nem sikerült",
   "selectWorld.edit.export_worldgen_settings.success": "A világgenerálási beállítások exportálva",

@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Резерв %1$s ҫине упранчӗ",
   "selectWorld.edit.backupFailed": "Резерв тӑваймарӑм",
   "selectWorld.edit.backupFolder": "Резерв папкине кӑтарт",
-  "selectWorld.edit.backupSize": "Резерв пысӑкӑшӗ: %1$s",
+  "selectWorld.edit.backupSize": "Резерв пысӑкӑшӗ: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Рельеф йӗркисене экспортла",
   "selectWorld.edit.export_worldgen_settings.failure": "Экспорт тӑваймарӑм",
   "selectWorld.edit.export_worldgen_settings.success": "Тӗнче ҫуратӑвӗн йӗркисене экспортларӑм",

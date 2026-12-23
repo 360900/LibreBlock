@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Sécherung gespäichert ënner %1$s",
   "selectWorld.edit.backupFailed": "Sécherung feelgeschloen",
   "selectWorld.edit.backupFolder": "Sécherungsordner weisen",
-  "selectWorld.edit.backupSize": "Gréisst vun der Sécherung: %1$s",
+  "selectWorld.edit.backupSize": "Gréisst vun der Sécherung: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Terrainastellungen exportéieren",
   "selectWorld.edit.export_worldgen_settings.failure": "Export feelgeschloen",
   "selectWorld.edit.export_worldgen_settings.success": "D'Weltgeneratiounsastellungen goufen exportéiert",

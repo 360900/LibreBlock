@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Đã lưu bản sao lưu vào %1$s",
   "selectWorld.edit.backupFailed": "Sao lưu thất bại",
   "selectWorld.edit.backupFolder": "Hiện thư mục sao lưu",
-  "selectWorld.edit.backupSize": "Dung lượng bản sao lưu: %1$s",
+  "selectWorld.edit.backupSize": "Dung lượng bản sao lưu: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Xuất cài đặt địa hình",
   "selectWorld.edit.export_worldgen_settings.failure": "Xuất thất bại",
   "selectWorld.edit.export_worldgen_settings.success": "Đã xuất cài đặt tạo thế giới",

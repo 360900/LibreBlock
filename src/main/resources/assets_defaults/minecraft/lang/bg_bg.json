@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Резервното копие е запазено в %1$s",
   "selectWorld.edit.backupFailed": "Резервното копие не беше създадено",
   "selectWorld.edit.backupFolder": "Показване на папката с копия",
-  "selectWorld.edit.backupSize": "Размер на копието: %1$s",
+  "selectWorld.edit.backupSize": "Размер на копието: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Експортиране на настройките на терена",
   "selectWorld.edit.export_worldgen_settings.failure": "Експортирането не беше успешно",
   "selectWorld.edit.export_worldgen_settings.success": "Настройките за генериране на света са експортирани",

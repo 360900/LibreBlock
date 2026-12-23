@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Backup salvat f'%1$s",
   "selectWorld.edit.backupFailed": "Il-backup falla",
   "selectWorld.edit.backupFolder": "Uri l-Folder tal-Backup",
-  "selectWorld.edit.backupSize": "Daqs tal-backup: %1$s",
+  "selectWorld.edit.backupSize": "Daqs tal-backup: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Esporta s-Settings tat-Terren",
   "selectWorld.edit.export_worldgen_settings.failure": "L-esportazzjoni falliet",
   "selectWorld.edit.export_worldgen_settings.success": "Is-settings tal-ġenerazzjoni tad-dinja ġew esportati",

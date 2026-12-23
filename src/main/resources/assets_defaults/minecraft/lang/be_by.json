@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Копія захавана ў %1$s",
   "selectWorld.edit.backupFailed": "Не ўдалося зрабіць копію",
   "selectWorld.edit.backupFolder": "Паказаць папку копій",
-  "selectWorld.edit.backupSize": "Памер копіі: %1$s",
+  "selectWorld.edit.backupSize": "Памер копіі: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Экспартаваць налады рэльефу",
   "selectWorld.edit.export_worldgen_settings.failure": "Не ўдалося экспартаваць",
   "selectWorld.edit.export_worldgen_settings.success": "Налады генерацыі свету экспартаваны",

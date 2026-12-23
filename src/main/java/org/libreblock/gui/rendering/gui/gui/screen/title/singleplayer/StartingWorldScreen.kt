@@ -170,7 +170,7 @@ class StartingWorldScreen(
                 stopped = true
             }
         }
-        if (flows != null) flows.stop(stop) else Thread(stop, "singleplayer-cancel").apply {
+        if (flows != null) flows.stop(world, stop) else Thread(stop, "singleplayer-cancel").apply {
             isDaemon = true
             start()
         }
@@ -188,13 +188,13 @@ class StartingWorldScreen(
             if (flows != null && manager.upgrade != null) awaitJoin()
             if (cancelled) {
                 loading.close()
-                manager.stop()
+                manager.cancel()
                 return
             }
             context.queue += {
                 if (cancelled) {
+                    // The cancel already stops the manager.
                     loading.close()
-                    manager.stopAsync()
                 } else {
                     // Built only now: a session registers itself as the command line's on creation.
                     val session = PlaySession(

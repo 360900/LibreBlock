@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Sâuvgarde enregistraée den %1$s",
   "selectWorld.edit.backupFailed": "La sâuvgarde n'a pas marché",
   "selectWorld.edit.backupFolder": "Montrer le dossier de sâuvgarde",
-  "selectWorld.edit.backupSize": "Taille de la sâuvgarde : %1$s",
+  "selectWorld.edit.backupSize": "Taille de la sâuvgarde : %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Exporter les paramètres du terrain",
   "selectWorld.edit.export_worldgen_settings.failure": "L'export n'a pas marché",
   "selectWorld.edit.export_worldgen_settings.success": "Les paramètres de génération du mounde ont été exportaés",

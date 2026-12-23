@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "سندارن دسيمڤن ک %1$s",
   "selectWorld.edit.backupFailed": "سندارن ݢاݢل",
   "selectWorld.edit.backupFolder": "تونجوق فولدر سندارن",
-  "selectWorld.edit.backupSize": "ساءيز سندارن: %1$s",
+  "selectWorld.edit.backupSize": "ساءيز سندارن: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "اکسڤورت تتاڤن روڤا بومي",
   "selectWorld.edit.export_worldgen_settings.failure": "اکسڤورت ݢاݢل",
   "selectWorld.edit.export_worldgen_settings.success": "تتاڤن ڤنجنن دنيا تله داکسڤورت",

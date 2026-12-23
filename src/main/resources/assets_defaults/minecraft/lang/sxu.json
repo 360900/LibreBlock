@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Sicherung gespeichert in %1$s",
   "selectWorld.edit.backupFailed": "Sicherung fehlgeschlagn",
   "selectWorld.edit.backupFolder": "Sicherungsordner zeign",
-  "selectWorld.edit.backupSize": "Sicherungsgröße: %1$s",
+  "selectWorld.edit.backupSize": "Sicherungsgröße: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Terrain-Einstellungen exportiern",
   "selectWorld.edit.export_worldgen_settings.failure": "Export fehlgeschlagn",
   "selectWorld.edit.export_worldgen_settings.success": "Weltgenerierungs-Einstellungen exportiert",

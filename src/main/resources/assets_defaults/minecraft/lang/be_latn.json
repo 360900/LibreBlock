@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Kopija zachavana ŭ %1$s",
   "selectWorld.edit.backupFailed": "Nie atrymałasia zrabić kopiju",
   "selectWorld.edit.backupFolder": "Pakazać tečku kopij",
-  "selectWorld.edit.backupSize": "Pamier kopii: %1$s",
+  "selectWorld.edit.backupSize": "Pamier kopii: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Ekspartavać nastravy reljefu",
   "selectWorld.edit.export_worldgen_settings.failure": "Nie atrymaŭsia ekspart",
   "selectWorld.edit.export_worldgen_settings.success": "Nastravy hienieracyi svietu ekspartavanyja",

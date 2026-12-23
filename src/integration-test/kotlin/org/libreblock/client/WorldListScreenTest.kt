@@ -442,6 +442,40 @@ class WorldListScreenTest {
         store.lock(alpha).close()
     }
 
+    /** A `level.dat` cut off, empty or missing: Restore puts `level.dat_old` in its place, after a backup. */
+    fun `a damaged world is restored from its old level data`() = run { context, gui, store ->
+        val damages = listOf<Pair<String, (Path) -> Unit>>(
+            "Cut" to { Files.write(it, Files.readAllBytes(it).let { bytes -> bytes.copyOf(bytes.size / 2) }) },
+            "Empty" to { Files.write(it, ByteArray(0)) },
+            "Missing" to { Files.delete(it) },
+        )
+        for ((name, damage) in damages) {
+            val save = store.saveFolder(world(store, name, 100))
+            Files.copy(save.resolve(WorldFiles.LEVEL), save.resolve(WorldFiles.LEVEL_OLD))
+            damage(save.resolve(WorldFiles.LEVEL))
+        }
+        val list = open(context, gui, SelectWorldScreen(gui, store))
+        await { !list.model.loading }
+        for ((name, _) in damages) {
+            val entry = list.model.entries.single { it.folder == name }
+            assertEquals(entry.kind, WorldSummary.Kind.BROKEN, name)
+            fire(context) { list.open(entry) }
+            await { screen<RecoveryScreen>(gui) != null }
+            val recovery = screen<RecoveryScreen>(gui)!!
+            assertFalse(recovery.restore.disabled, name)
+            fire(context) { recovery.restore.onSubmit() }
+            await { screen<ConfirmScreen>(gui) != null }
+            assertEquals(screen<ConfirmScreen>(gui)!!.title.plain, ScreenText.tr(context, "recover_world.done.title").plain)
+            fire(context) { screen<ConfirmScreen>(gui)!!.noButton.onSubmit() }
+            await { list.model.entries.single { it.folder == name }.kind == WorldSummary.Kind.NORMAL }
+            assertEquals(list.model.entries.single { it.folder == name }.displayName, name)
+            val files = Files.list(entry.save).use { files -> files.map { it.fileName.toString() }.toList() }
+            assertFalse(WorldFiles.LEVEL_OLD in files)
+            assertEquals(files.count { it.startsWith(WorldFiles.CORRUPTED) }, if (name == "Missing") 0 else 1, "$files")
+        }
+        assertEquals(Files.list(store.backups).use { it.count() }, 3L)
+    }
+
     fun `playing a world whose folder can not be created goes to the title screen`() = run { context, gui, store ->
         val alpha = world(store, "Alpha", 100)
         val screen = open(context, gui, SelectWorldScreen(gui, store))
@@ -1040,13 +1074,14 @@ class WorldListScreenTest {
         assertFalse(clientLocked(store, fresh))
     }
 
-    /** Statement 21: the list reloads after a cancelled start only once its world is free again; Escape does nothing (ui/screens 11). */
+    /** The list loads at once after a cancelled start and again once its world is free; Escape does nothing (ui/screens 11). */
     fun `a cancelled start reloads the list once it released the world`() = run { context, gui, store ->
         val alpha = world(store, "Alpha", 100)
+        world(store, "Beta", 50)
         val loads = AtomicInteger()
         var lockedWhileLoading = false
         val list = open(context, gui, SelectWorldScreen(gui, store) {
-            lockedWhileLoading = lockedWhileLoading || clientLocked(it, alpha)
+            lockedWhileLoading = clientLocked(it, alpha)
             loads.incrementAndGet()
             it.summaries()
         })
@@ -1069,12 +1104,81 @@ class WorldListScreenTest {
         assertTrue(screen<StartingWorldScreen>(gui) === starting)
         fire(context) { buttons(starting).single().onSubmit() }
         await { screen<SelectWorldScreen>(gui) === list }
-        release.countDown()
+        val waiting = "Waiting for the world's server to stop..."
         await { loads.get() == 2 }
+        fun assertWaiting(list: SelectWorldScreen) {
+            await { list.model.entries.map { it.folder } == listOf("Alpha", "Beta") && list.model.entries[0].stopping }
+            fire(context) { list.model.selectRow(0); list.changed() }
+            assertEquals(list.info(list.model.entries[0]).plain, waiting)
+            assertTrue(list.play.disabled && list.edit.disabled && list.recreate.disabled)
+            assertFalse(list.model.entries[1].locked)
+            fire(context) { list.model.selectRow(1); list.changed() }
+            assertFalse(list.play.disabled || list.edit.disabled || list.recreate.disabled)
+        }
+        assertWaiting(list)
+        val later = SelectWorldScreen(gui, store)
+        fire(context) { gui.gui.push(later) }
+        assertWaiting(later)
+        fire(context) { gui.gui.pop() }
+        release.countDown()
+        await { loads.get() == 3 && list.model.entries.none { it.locked } }
+        await { later.apply { fire(context) { poll() } }.model.entries.none { it.locked } }
         awaitFrames(context, 3)
         assertFalse(lockedWhileLoading)
         assertTrue(screen<SelectWorldScreen>(gui) === list)
-        assertEquals(list.model.entries.map { it.folder }, listOf("Alpha"))
+        assertEquals(list.model.entries.map { it.folder }, listOf("Alpha", "Beta"))
+        assertEquals(loads.get(), 3)
+    }
+
+    /** The world was not listed before its start. */
+    fun `a created world whose start was cancelled is listed while its server stops`() = run { context, gui, store ->
+        world(store, "Alpha", 100)
+        val list = open(context, gui, SelectWorldScreen(gui, store))
+        await { !list.model.loading }
+        val fresh = store.create(SingleplayerWorld(name = "Fresh"))
+        val release = CountDownLatch(1)
+        list.flows.stop(fresh) { release.await(30, TimeUnit.SECONDS) }
+        try {
+            fire(context) { list.reload() }
+            await { list.model.entries.size == 2 }
+            val row = list.model.entries.single { it.displayName == "Fresh" }
+            assertTrue(row.locked)
+            assertEquals(list.info(row).plain, "Waiting for the world's server to stop...")
+        } finally {
+            release.countDown()
+        }
+        await { list.model.entries.none { it.locked } }
+        assertEquals(list.model.entries.size, 2)
+    }
+
+    /** Another thread probes or takes a world's lock, which may take long: the frames go on. */
+    fun `marking the worlds being stopped waits for no lock`() = run { context, gui, store ->
+        world(store, "Alpha", 100)
+        val list = open(context, gui, SelectWorldScreen(gui, store))
+        await { !list.model.loading }
+        val fresh = store.create(SingleplayerWorld(name = "Fresh"))
+        val release = CountDownLatch(1)
+        val probing = CountDownLatch(1)
+        list.flows.stop(fresh) { release.await(60, TimeUnit.SECONDS) }
+        val probe = Thread {
+            WorldLock.unlessHeld(store.directory(fresh) / "other", Unit) {
+                probing.countDown()
+                release.await(60, TimeUnit.SECONDS)
+            }
+        }.apply { start() }
+        try {
+            assertTrue(probing.await(30, TimeUnit.SECONDS))
+            val drawn = CompletableFuture<Unit>()
+            context.queue += {
+                list.reload()
+                context.afterFrame += { drawn.complete(Unit) }
+            }
+            drawn.get(10, TimeUnit.SECONDS)
+        } finally {
+            release.countDown()
+            probe.join()
+        }
+        await { list.model.entries.size == 2 && list.model.entries.none { it.locked } }
     }
 
     fun `a start cancelled after its result was queued neither joins nor shows the failure`() = run { context, gui, store ->

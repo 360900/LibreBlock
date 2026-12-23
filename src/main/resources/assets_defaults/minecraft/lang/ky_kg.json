@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Көчүрмө сакталды: %1$s",
   "selectWorld.edit.backupFailed": "Көчүрмө жасоо ишке ашпады",
   "selectWorld.edit.backupFolder": "Көчүрмөлөр папкасын көрсөтүү",
-  "selectWorld.edit.backupSize": "Көчүрмөнүн көлөмү: %1$s",
+  "selectWorld.edit.backupSize": "Көчүрмөнүн көлөмү: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Рельеф жөндөөлөрүн экспорттоо",
   "selectWorld.edit.export_worldgen_settings.failure": "Экспорт ишке ашпады",
   "selectWorld.edit.export_worldgen_settings.success": "Дүйнө жаратуу жөндөөлөрү экспорттолду",

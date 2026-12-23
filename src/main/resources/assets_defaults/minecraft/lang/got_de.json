@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "𐌱𐌰𐌹𐍂𐌲𐌴𐌹𐌽𐍃 𐌹𐌽 %1$s 𐌱𐌰𐌹𐍂𐌲𐌰𐌳𐌰",
   "selectWorld.edit.backupFailed": "𐌱𐌰𐌹𐍂𐌲𐌴𐌹𐌽𐍃 𐌲𐌰𐍄𐌰𐌿𐍂𐍃𐌽𐍉𐌳𐌰",
   "selectWorld.edit.backupFolder": "𐌰𐌿𐌲𐌴𐌹 𐍆𐌴𐍂𐌰 𐌱𐌰𐌹𐍂𐌲𐌴𐌹𐌽𐌰𐌹𐍃",
-  "selectWorld.edit.backupSize": "𐌼𐌰𐌹𐌻 𐌱𐌰𐌹𐍂𐌲𐌴𐌹𐌽𐌰𐌹𐍃: %1$s",
+  "selectWorld.edit.backupSize": "𐌼𐌰𐌹𐌻 𐌱𐌰𐌹𐍂𐌲𐌴𐌹𐌽𐌰𐌹𐍃: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "𐌿𐍄𐌱𐌰𐌹𐍂 𐍃𐌰𐍄𐌴𐌹𐌽𐌹𐌽𐍃 𐌰𐌹𐍂𐌸𐍉𐍃",
   "selectWorld.edit.export_worldgen_settings.failure": "𐌿𐍄𐌱𐌰𐌹𐍂𐌹𐌽𐍃 𐌲𐌰𐍄𐌰𐌿𐍂𐍃𐌽𐍉𐌳𐌰",
   "selectWorld.edit.export_worldgen_settings.success": "𐌿𐍄𐌱𐌰𐍂 𐍃𐌰𐍄𐌴𐌹𐌽𐌹𐌽𐍃 𐌲𐌰𐍃𐌺𐌰𐍆𐍄𐌰𐌹𐍃 𐌼𐌹𐌳𐌾𐌿𐌽𐌲𐌰𐍂𐌳𐌹𐍃",

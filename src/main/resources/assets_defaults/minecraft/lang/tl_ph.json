@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Nai-save ang backup sa %1$s",
   "selectWorld.edit.backupFailed": "Nabigo ang backup",
   "selectWorld.edit.backupFolder": "Ipakita ang Folder ng Backup",
-  "selectWorld.edit.backupSize": "Laki ng backup: %1$s",
+  "selectWorld.edit.backupSize": "Laki ng backup: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "I-export ang Terrain Settings",
   "selectWorld.edit.export_worldgen_settings.failure": "Nabigo ang pag-export",
   "selectWorld.edit.export_worldgen_settings.success": "Na-export ang world generation settings",

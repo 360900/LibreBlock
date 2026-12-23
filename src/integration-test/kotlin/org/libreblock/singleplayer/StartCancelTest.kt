@@ -40,7 +40,9 @@ import org.libreblock.singleplayer.runtime.RuntimeAsset
 import org.libreblock.singleplayer.runtime.RuntimeManifest
 import org.libreblock.singleplayer.runtime.SingleplayerRuntime
 import org.libreblock.singleplayer.server.FabricServer
+import org.libreblock.singleplayer.server.LaunchFiles
 import org.libreblock.singleplayer.server.ServerConfig
+import org.libreblock.singleplayer.server.ServerFiles
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
@@ -118,14 +120,20 @@ class StartCancelTest {
 
     private fun assertReleased(store: WorldStore, world: SingleplayerWorld) = WorldLock.acquire(store.directory(world)).close()
 
-    /** The exit code tells that the server was asked to stop, not killed. */
+    private fun awaitOpened(directory: Path) {
+        val session = directory.resolve("world").resolve(WorldFiles.SESSION_LOCK)
+        await { Files.exists(session) && Files.size(session) > 0 }
+    }
+
+    /** The server has the world open; the exit code tells that it was asked to stop, not killed. */
     private fun cancelWaiting(vararg options: String) {
         val store = store()
         val world = store.create(SingleplayerWorld(name = "Waiting"))
-        val runtime = runtime(*options)
+        val runtime = runtime("--session", *options)
         val manager = manager(store, runtime)
         val start = Start(manager, world)
         await { runtime.server?.isAlive == true }
+        awaitOpened(store.directory(world))
         // The next client has to find a server that never got ready, too.
         await { StaleProcesses.read(store.directory(world)).singleOrNull()?.pid == runtime.server!!.pid }
         assertNull(StaleProcesses.read(store.directory(world)).single().keep)
@@ -157,7 +165,7 @@ class StartCancelTest {
         val store = store()
         val world = store.create(SingleplayerWorld(name = "Stalled"))
         RpcSignals().use { signals ->
-            val runtime = runtime("--management", "--silent", signals.option, "--gate=$STATUS,$STOP")
+            val runtime = runtime("--session", "--management", "--silent", signals.option, "--gate=$STATUS,$STOP")
             val manager = manager(store, runtime, stopLimit = 1.seconds)
             val start = Start(manager, world)
             assertTrue(signals.await(STATUS))
@@ -173,14 +181,14 @@ class StartCancelTest {
     }
 
     @Test(timeOut = 60_000)
-    fun `a cancelled server that ignores the stop is killed only after the limit`() {
+    fun `a cancelled server that has the world open and ignores the stop is killed only after the limit`() {
         val store = store()
         val world = store.create(SingleplayerWorld(name = "Ignoring"))
-        val runtime = runtime("--silent", "--ignore-stop")
+        val runtime = runtime("--session", "--silent", "--ignore-stop")
         val limit = 5.seconds
         val manager = manager(store, runtime, stopLimit = limit)
         val start = Start(manager, world)
-        await { runtime.server?.isAlive == true }
+        awaitOpened(store.directory(world))
 
         val cancelled = TimeSource.Monotonic.markNow()
         val stop = thread(isDaemon = true) { manager.cancel(start.worker) }
@@ -193,6 +201,96 @@ class StartCancelTest {
         assertFalse(runtime.server!!.isAlive)
         assertTrue(runtime.server!!.exitCode != 0)
         assertReleased(store, world)
+    }
+
+    /** The server would not answer the stop for a minute: only ending it without waiting for that is this fast. */
+    @Test(timeOut = 90_000)
+    fun `a cancelled server that has not opened the world is ended at once`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Unopened"))
+        val runtime = runtime("--silent", "--ignore-stop")
+        val manager = manager(store, runtime, stopLimit = 60.seconds)
+        val start = Start(manager, world)
+        await { runtime.server?.isAlive == true }
+
+        val cancelled = TimeSource.Monotonic.markNow()
+        manager.cancel(start.worker)
+
+        assertTrue(cancelled.elapsedNow() < 10.seconds, "${cancelled.elapsedNow()}")
+        start.assertCancelled()
+        assertFalse(runtime.server!!.isAlive)
+        assertFalse(Files.exists(store.saveFolder(world)))
+        assertReleased(store, world)
+    }
+
+    @Test(timeOut = 90_000)
+    fun `a cancelled server that closed the world but lingers is ended at once`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Lingering"))
+        val runtime = runtime("--session", "--silent", "--linger")
+        val manager = manager(store, runtime, stopLimit = 60.seconds)
+        val start = Start(manager, world)
+        awaitOpened(store.directory(world))
+
+        val cancelled = TimeSource.Monotonic.markNow()
+        manager.cancel(start.worker)
+
+        assertTrue(cancelled.elapsedNow() < 10.seconds, "${cancelled.elapsedNow()}")
+        start.assertCancelled()
+        assertFalse(runtime.server!!.isAlive)
+        assertTrue(Files.exists(store.saveFolder(world)))
+        assertReleased(store, world)
+    }
+
+    /** Cancels a start once [ready], then compares the world's folder with the time before the launch and starts the world again. */
+    private fun cancelKeeps(vararg options: String, started: Boolean = false, ready: (Path) -> Boolean) {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Files"))
+        val directory = store.directory(world)
+        val properties = directory.resolve(ServerFiles.PROPERTIES)
+        Files.write(properties, "# my own line\u00e4\nmy-key=my value\nmotd=two\\\n  lines\n".toByteArray())
+        val config = Files.createDirectories(directory.resolve(LaunchFiles.CONFIG))
+        Files.writeString(config.resolve("mod.properties"), "mixin=false\n")
+        val before = listOf(properties, config.resolve("mod.properties")).associateWith { Files.readAllBytes(it).toList() }
+        val manager = manager(store, runtime(*options))
+        val start = Start(manager, world)
+        await { ready(directory) && (!started || manager.state == SingleplayerState.CONNECTING) }
+
+        manager.cancel(start.worker)
+
+        if (started) assertNull(start.failure.get(30, TimeUnit.SECONDS)) else start.assertCancelled()
+        assertEquals(manager.state, SingleplayerState.STOPPED)
+        for ((file, bytes) in before) assertEquals(Files.readAllBytes(file).toList(), bytes, "$file")
+        assertFalse(Files.exists(config.resolve("other.properties")))
+        assertFalse(Files.exists(directory.resolve(LaunchFiles.MOD_CACHE)))
+        assertOpens(store, world)
+        assertEquals(ServerFiles.read(directory)["my-key"], "my value")
+    }
+
+    @Test(timeOut = 90_000)
+    fun `a server ended while it writes its files leaves them as they were`() = cancelKeeps("--silent", "--cut-off", "--ignore-stop") { Files.exists(it.resolve(LaunchFiles.MOD_CACHE).resolve("mod.jar")) }
+
+    @Test(timeOut = 90_000)
+    fun `a cancelled server that stops by itself leaves the player's lines, too`() = cancelKeeps("--silent", "--rewrite", "--session") { directory ->
+        val session = directory.resolve("world").resolve(WorldFiles.SESSION_LOCK)
+        Files.exists(session) && Files.size(session) > 0
+    }
+
+    /** The server is ready, but the client has not joined it yet. */
+    @Test(timeOut = 90_000)
+    fun `a start cancelled once its server is ready leaves the player's lines, too`() = cancelKeeps("--rewrite", started = true) { true }
+
+    @Test(timeOut = 60_000)
+    fun `a cancelled first start leaves no server properties`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "First"))
+        val manager = manager(store, runtime("--silent", "--cut-off", "--ignore-stop"))
+        val start = Start(manager, world)
+        await { Files.exists(store.directory(world).resolve(LaunchFiles.MOD_CACHE).resolve("mod.jar")) }
+        manager.cancel(start.worker)
+        start.assertCancelled()
+        assertFalse(Files.exists(store.directory(world).resolve(ServerFiles.PROPERTIES)))
+        assertOpens(store, world)
     }
 
     @Test(timeOut = 120_000)
@@ -268,7 +366,7 @@ class StartCancelTest {
         LibreBlockPropertiesLoader.load()
         val store = store()
         val world = store.create(SingleplayerWorld(name = "Cancel"))
-        val runtime = runtime("--mute", "--ignore-stop")
+        val runtime = runtime("--session", "--mute", "--ignore-stop")
         val manager = manager(store, runtime, stopLimit = 10.seconds)
         val client = Client(createProfiles())
         try {
@@ -277,7 +375,7 @@ class StartCancelTest {
             val screen = CompletableFuture<StartingWorldScreen>()
             client.context.queue += { screen.complete(open(gui, world, store, manager)) }
             val starting = screen.get(30, TimeUnit.SECONDS)
-            await { runtime.server?.isAlive == true }
+            awaitOpened(store.directory(world))
 
             val drawn = CompletableFuture<Boolean>()
             val pressed = TimeSource.Monotonic.markNow()
@@ -333,17 +431,17 @@ class StartCancelTest {
     }
 
     @Test(timeOut = 120_000)
-    fun `a signal during a start stops a server that never gets ready`() = exitDuringStart(ExitChild.SIGNAL, SIGTERM, 30.seconds, "--mute") { it.destroy() }
+    fun `a signal during a start stops a server that never gets ready`() = exitDuringStart(ExitChild.SIGNAL, SIGTERM, 30.seconds, "--session", "--mute") { it.destroy() }
 
     /** The limit is above the time after which a hanging exit is halted: the halt must not cut the stop short. */
     @Test(timeOut = 180_000)
-    fun `a signal during a start kills a server that ignores the stop before the client is gone`() = exitDuringStart(ExitChild.SIGNAL, SIGTERM, ClientCrashes.HALT_MS.milliseconds + 5.seconds, "--silent", "--ignore-stop") { it.destroy() }
+    fun `a signal during a start kills a server that ignores the stop before the client is gone`() = exitDuringStart(ExitChild.SIGNAL, SIGTERM, ClientCrashes.HALT_MS.milliseconds + 5.seconds, "--session", "--silent", "--ignore-stop") { it.destroy() }
 
     @Test(timeOut = 120_000)
-    fun `closing the window during a start stops a server that never gets ready`() = exitDuringStart(ExitChild.WINDOW, 0, 30.seconds, "--mute") { it.outputStream.close() }
+    fun `closing the window during a start stops a server that never gets ready`() = exitDuringStart(ExitChild.WINDOW, 0, 30.seconds, "--session", "--mute") { it.outputStream.close() }
 
     @Test(timeOut = 120_000)
-    fun `closing the window right after Cancel still kills a server that ignores the stop`() = exitDuringStart(ExitChild.CANCEL, 0, 4.seconds, "--silent", "--ignore-stop") { it.outputStream.close() }
+    fun `closing the window right after Cancel still kills a server that ignores the stop`() = exitDuringStart(ExitChild.CANCEL, 0, 4.seconds, "--session", "--silent", "--ignore-stop") { it.outputStream.close() }
 
     private fun release(store: WorldStore, world: SingleplayerWorld) {
         Files.createFile(store.directory(world).resolve(FakeServer.UPGRADED))
@@ -625,6 +723,7 @@ class StartCancelTest {
             val manager = test.manager(store, runtime, args[3].toLong().milliseconds)
             thread(isDaemon = true) {
                 await(60.seconds) { runtime.server?.isAlive == true }
+                if ("--session" in args) test.awaitOpened(store.directory(world))
                 val part = Files.writeString(Path.of("${args[1]}.part"), runtime.server!!.pid.toString())
                 Files.move(part, Path.of(args[1]), StandardCopyOption.ATOMIC_MOVE)
             }

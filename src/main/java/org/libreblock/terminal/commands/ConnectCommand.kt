@@ -42,17 +42,24 @@ object ConnectCommand : Command {
             val address = stack.get<String>("address")!!
             val version = stack.get<String>("version")?.let { Versions[it] ?: throw CommandException("Unknown version $it") }
             val account = AccountProfileManager.selected.selected ?: throw CommandException("No account selected!")
+            connected()?.let { throw CommandException(it) }
             DefaultThreadPool += add@{
                 if (version == null) {
                     stack.print.print("Pinging server to get version...")
                     val ping = StatusSession(address)
                     ping::status.observe(this) { if (it == null) return@observe; connect(stack.print, address, ping.connection!!.address, Versions[VersionLoader.VANILLA]!!, account, it.protocolId ?: ProtocolDefinition.PROTOCOL_VERSION) }
-                    ping::error.observe(this) { stack.print.print("Could not ping $address: $it") }
+                    ping::error.observe(this) { if (it != null) stack.print.print("Could not ping $address: ${it.message ?: it}") }
                     ping.ping()
                     return@add
                 }
 
-                connect(stack.print, address, DNSUtil.resolve(address).first(), version, account)
+                val resolved = try {
+                    DNSUtil.resolve(address).first()
+                } catch (error: IllegalArgumentException) {
+                    stack.print.print("Invalid address $address: ${error.message}")
+                    return@add
+                }
+                connect(stack.print, address, resolved, version, account)
             }
         }.addChild(ArgumentNode("version", StringParser(StringParser.StringModes.QUOTED), executable = true)))
 
@@ -76,6 +83,16 @@ object ConnectCommand : Command {
             if (!ClientCrashes.warnWindowFailure(error)) throw error
             return
         }
-        client.afterStartup { client.connect(create) }
+        client.afterStartup {
+            // Another connection may have started since the command was typed.
+            val busy = connected(client)
+            if (busy != null) print.print(busy) else client.connect(create)
+        }
+    }
+
+    /** Why the client can not connect now, or null. Without a window several sessions may run at once. */
+    private fun connected(client: Client? = Client.active): String? {
+        val session = client?.session ?: return null
+        return "Already connected to ${session.connection.identifier}. Run disconnect first."
     }
 }

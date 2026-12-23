@@ -98,7 +98,7 @@ class OptimizeScreen(
         if (left || cancelled || finished) return
         cancelled = true
         cancel.disabled = true
-        list.flows.stop {
+        list.flows.stop(world) {
             try {
                 manager.cancel(worker)
             } finally {

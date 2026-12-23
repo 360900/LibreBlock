@@ -32,6 +32,7 @@ import org.libreblock.singleplayer.WorldRecreation
 import org.libreblock.singleplayer.WorldStore
 import org.libreblock.singleplayer.WorldSummary
 import java.io.IOException
+import java.nio.file.Path
 import java.time.LocalDateTime
 import java.util.concurrent.CompletableFuture
 
@@ -74,9 +75,8 @@ class WorldFlows private constructor(
 
     constructor(gui: GUIRenderer, store: WorldStore) : this(gui, store, TitleHost(gui))
 
-    /** Pending stops of left starts and optimizations; list loads wait for them. */
-    var stops: CompletableFuture<*> = CompletableFuture.completedFuture(null)
-        private set
+    /** The folders of this store's worlds that left starts and optimizations are still stopping, each with the end of its stops. */
+    val stopping: Map<Path, CompletableFuture<*>> get() = synchronized(STOPS) { STOPS.filterKeys { it.startsWith(store.root) }.mapValues { it.value.ended } }
 
     fun tr(key: String, vararg data: Any?): ChatComponent = ScreenText.tr(gui.context, key, *data)
 
@@ -92,16 +92,17 @@ class WorldFlows private constructor(
         start()
     }
 
-    fun stop(action: () -> Unit) {
-        val done = CompletableFuture<Unit>()
+    fun stop(world: SingleplayerWorld, action: () -> Unit) {
+        val directory = store.directory(world)
+        val stop = synchronized(STOPS) { STOPS.getOrPut(directory, ::Stop).also { it.running++ } }
         background("singleplayer-stop") {
             try {
                 action()
             } finally {
-                done.complete(Unit)
+                val last = synchronized(STOPS) { (--stop.running == 0).also { if (it) STOPS.remove(directory) } }
+                if (last) stop.ended.complete(Unit)
             }
         }
-        stops = CompletableFuture.allOf(stops, done)
     }
 
     fun toTitle() {
@@ -396,7 +397,16 @@ class WorldFlows private constructor(
         }
     }
 
+    /** The stops of one world that are [running]; [ended] completes once the last one is done and forgotten. */
+    private class Stop {
+        var running = 0
+        val ended = CompletableFuture<Unit>()
+    }
+
     companion object {
+        /** Shared by all world lists: one opened later locks the same worlds. */
+        private val STOPS = HashMap<Path, Stop>()
+
         /** LibreBlock's own issue tracker, in place of the publisher's bug tracker (spec ui/world-list Open question 4). */
         const val BUG_TRACKER = "https://github.com/360900/LibreBlock/issues"
     }

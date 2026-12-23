@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "پشتیبان در %1$s ذخیره شد",
   "selectWorld.edit.backupFailed": "پشتیبان‌گیری ناموفق بود",
   "selectWorld.edit.backupFolder": "نمایش پوشهٔ پشتیبان",
-  "selectWorld.edit.backupSize": "حجم پشتیبان: %1$s",
+  "selectWorld.edit.backupSize": "حجم پشتیبان: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "برون‌بری تنظیمات زمین",
   "selectWorld.edit.export_worldgen_settings.failure": "برون‌بری ناموفق بود",
   "selectWorld.edit.export_worldgen_settings.success": "تنظیمات تولید دنیا برون‌بری شد",

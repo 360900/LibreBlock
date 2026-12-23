@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Backup %1$sDaq polta'",
   "selectWorld.edit.backupFailed": "pol luj",
   "selectWorld.edit.backupFolder": "pol paq 'ang",
-  "selectWorld.edit.backupSize": "pol size: %1$s",
+  "selectWorld.edit.backupSize": "pol size: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "yav chenmoH SeHmey HIj",
   "selectWorld.edit.export_worldgen_settings.failure": "HIj luj",
   "selectWorld.edit.export_worldgen_settings.success": "yav chenmoH SeHmey HIjta'",

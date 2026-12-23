@@ -56,6 +56,7 @@ import org.libreblock.singleplayer.runtime.InstalledRuntime
 import org.libreblock.singleplayer.runtime.RuntimeTasks
 import org.libreblock.singleplayer.runtime.SingleplayerRuntime
 import org.libreblock.singleplayer.server.FabricServer
+import org.libreblock.singleplayer.server.LaunchFiles
 import org.libreblock.singleplayer.server.LevelData
 import org.libreblock.singleplayer.server.ServerConfig
 import org.libreblock.singleplayer.server.ServerFiles
@@ -68,6 +69,7 @@ import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Clock
 import kotlin.time.Duration
@@ -148,6 +150,9 @@ class SingleplayerManager(
     private var usedPorts = mutableSetOf<Int>()
     private var installed: InstalledRuntime? = null
 
+    /** From before the first launch of a start whose world nobody joined yet; put back when it is cancelled. */
+    private var files: LaunchFiles? = null
+
     /** The last start created the world. */
     var created = false
         private set
@@ -172,6 +177,10 @@ class SingleplayerManager(
     /** Publishing was attempted since the world was opened; stays on when it failed or the world is unpublished again. */
     @Volatile
     var socialOnline = false
+
+    /** The account's block list was asked for since [socialOnline] is on. */
+    @Volatile
+    var blockListAsked = false
 
     /**
      * Guest command access: read from the saved operator levels at every start and by [refresh], or the value handed over,
@@ -228,6 +237,7 @@ class SingleplayerManager(
         this.lock = null
         this.player = player
         this.server = null
+        this.files = null
         this.left = false
         this.error = null
         this.crash = null
@@ -240,6 +250,7 @@ class SingleplayerManager(
         this.published = false
         this.publishedPort = null
         this.socialOnline = false
+        this.blockListAsked = false
         this.commandAccess = false
         this.accessChosen = false
         this.forcedGameMode = true
@@ -327,19 +338,19 @@ class SingleplayerManager(
     fun start(world: SingleplayerWorld, account: Account, optimize: Optimize? = null, safeMode: Boolean = false) = start(world, account.username, optimize, online(account), account.uuid, safeMode)
 
     /** Stops the world. A start still running ends at once, also when its server never gets ready, and its server is stopped like any other. */
-    fun stop() = stopAfter { }
+    fun stop() = stopAfter(cancelled = false) { }
 
-    /** [stop] for a start [worker] runs, also when it has not reached this manager yet; returns once both ended. */
-    fun cancel(worker: Thread?) = stopAfter { worker?.join() }
+    /** [stop] for a start [worker] runs, also when it has not reached this manager yet, or whose ready world nobody joined; returns once both ended. */
+    fun cancel(worker: Thread? = null) = stopAfter(cancelled = true) { worker?.join() }
 
-    private fun stopAfter(wait: () -> Unit) {
+    private fun stopAfter(cancelled: Boolean, wait: () -> Unit) {
         stops.incrementAndGet()
         try {
             wait()
         } finally {
             synchronized(this) {
                 try {
-                    stopNow()
+                    stopNow(cancelled && attached == null)
                 } finally {
                     stops.decrementAndGet()
                 }
@@ -351,14 +362,14 @@ class SingleplayerManager(
         if (stopRequested()) throw SingleplayerCancelledException()
     }
 
-    private fun stopNow() {
+    private fun stopNow(cancelled: Boolean) {
         if (state == SingleplayerState.IDLE || state.isTerminal) {
             cleanup(keepLock = false)
             return
         }
 
         beginStop()
-        release()
+        release(cancelled)
     }
 
     /** A start that was stopped: nobody joined its world and nothing was published, so its server is only stopped. */
@@ -366,12 +377,12 @@ class SingleplayerManager(
         stopping = true
         watchdog?.interrupt()
         set(SingleplayerState.STOPPING, "Stopping the world")
-        release()
+        release(cancelled = true)
     }
 
-    private fun release() {
+    private fun release(cancelled: Boolean = false) {
         val server = server
-        cleanup(keepLock = true)
+        cleanup(keepLock = true, cancelled)
         lock?.close()
         lock = null
         session?.close()
@@ -803,13 +814,15 @@ class SingleplayerManager(
     /** Copies the save's game mode, difficulty and hardcore flag into the world list entry; null when the save is unreadable. */
     private fun readLevel(world: SingleplayerWorld, directory: Path): LevelData? {
         val save = directory.resolve(ServerConfig.WORLD)
-        val file = LevelData.file(save).takeIf { Files.exists(it) } ?: LevelData.old(save).takeIf { Files.exists(it) } ?: return null
-        val level = try {
-            LevelData.read(file)
-        } catch (error: IOException) {
-            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Singleplayer: ${error.message}" }
-            return null
-        }
+        // The server also takes the old file when the current one is damaged.
+        val level = listOf(LevelData.file(save), LevelData.old(save)).filter { Files.exists(it) }.firstNotNullOfOrNull { file ->
+            try {
+                LevelData.read(file)
+            } catch (error: IOException) {
+                Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Singleplayer: ${error.message}" }
+                null
+            }
+        } ?: return null
         world.gameMode = level.gameType.replaceFirstChar { it.uppercase() }
         world.difficulty = level.difficulty.replaceFirstChar { it.uppercase() }
         world.hardcore = level.hardcore
@@ -837,6 +850,7 @@ class SingleplayerManager(
 
     fun attach(session: PlaySession) {
         attached = session
+        files = null
         session::state.observe(this) {
             if (attached !== session || stopping || state.isTerminal) return@observe
             when {
@@ -1025,6 +1039,7 @@ class SingleplayerManager(
             ignoreAll { recordProcess(server) }
         }
         server.launched { recordProcess(server) }
+        if (files == null) files = LaunchFiles.keep(directory)
         set(SingleplayerState.WAITING_SERVER, "Waiting for the server")
         startedAt = System.nanoTime()
         Progress(SingleplayerState.WAITING_SERVER).use { startServer(server, COMPONENT, it) }
@@ -1173,9 +1188,9 @@ class SingleplayerManager(
         }
     }
 
-    private fun cleanup(keepLock: Boolean) {
+    private fun cleanup(keepLock: Boolean, cancelled: Boolean = false) {
         val owned = lock != null
-        cleanupServers()
+        cleanupServers(cancelled)
         if (owned && !left) directory?.let { ignoreAll { StaleProcesses.clear(it) } }
         if (!keepLock) {
             lock?.close()
@@ -1210,12 +1225,18 @@ class SingleplayerManager(
         }
     }
 
-    /** Stops the server. One that rewrites the world gets all the time it needs, unless the client exits: then it is asked to stop and left running. */
-    private fun cleanupServers() {
+    /**
+     * Stops the server. One that rewrites the world gets all the time it needs, unless the client exits: then it is asked to stop and left running.
+     * One whose start was [cancelled] is ended as soon as it does not have the world open, unless it rewrote the world, and the files it was
+     * launched with are put back.
+     */
+    private fun cleanupServers(cancelled: Boolean = false) {
         val server = server ?: return
         this.server = null
         ignoreAll { recordProcess(server, asked = true) }
+        var rewrote = optimize != null
         do {
+            if (server.rewriting) rewrote = true
             if (server.rewriting) ignoreAll { server.requestStop() }
             while (server.rewriting) {
                 if (exiting) {
@@ -1227,9 +1248,52 @@ class SingleplayerManager(
                 if (progress.detail != detail) set(SingleplayerState.STOPPING, detail)
                 ignoreAll { server.awaitExit(REWRITE_POLL) }
             }
-            ignoreAll { server.stop(graceful = stopLimit) }
+            ignoreAll { if (cancelled && !rewrote) stopCancelled(server) else server.stop(graceful = stopLimit) }
         } while (server.rewriting)
         ignoreAll { server.close() }
+        if (cancelled && !server.isAlive) files?.restore()
+    }
+
+    /**
+     * A starting server reads the stop only once it is up, and its process outlives the save by seconds. While this client can take the
+     * save's `session.lock` the server can not write the world, so its process is ended; otherwise it gets the time of a normal stop.
+     */
+    private fun stopCancelled(server: ServerHandle) {
+        val process = server.pid.takeIf { it > 0 }?.let { ProcessHandle.of(it).orElse(null) }
+        val save = directory?.resolve(ServerConfig.WORLD)
+        val stop = Thread({ ignoreAll { server.stop(graceful = stopLimit) } }, "singleplayer-cancel").apply {
+            isDaemon = true
+            start()
+        }
+        while (stop.isAlive) {
+            if (process != null && save != null && server.isAlive && !rewritten(server) && endUnopened(server, process, save)) break
+            stop.join(SESSION_POLL.inWholeMilliseconds)
+        }
+        stop.join()
+    }
+
+    /** Also true once the rewriting is done. */
+    private fun rewritten(server: ServerHandle) = server.rewriting || upgrade != null
+
+    /** Ends [process] if it does not have [save] open; the lock is held until it is gone, so that it can not open it meanwhile. */
+    private fun endUnopened(server: ServerHandle, process: ProcessHandle, save: Path): Boolean {
+        val existed = Files.exists(save, LinkOption.NOFOLLOW_LINKS)
+        val session = try {
+            WorldLock.acquireSession(save)
+        } catch (_: IOException) {
+            return false
+        }
+        try {
+            if (rewritten(server)) return false
+            process.destroyForcibly()
+            return ignoreAll { process.onExit().get(KILL_LIMIT.inWholeMilliseconds, TimeUnit.MILLISECONDS) } != null
+        } finally {
+            session.close()
+            if (!existed && !process.isAlive) ignoreAll {
+                Files.deleteIfExists(session.path)
+                Files.deleteIfExists(save)
+            }
+        }
     }
 
     /** From now on the client's exit stops this manager; false when it is already exiting, so that no server may be started. */
@@ -1321,6 +1385,8 @@ class SingleplayerManager(
         private val READ_TIMEOUT = 2.seconds
         private val LOST_GRACE = 2.seconds
         private val REWRITE_POLL = 50.milliseconds
+        private val SESSION_POLL = 50.milliseconds
+        private val KILL_LIMIT = 5.seconds
 
         /** How long Save and Quit waits for the host to remove the guests. */
         val GUEST_REMOVAL_LIMIT = 5.seconds

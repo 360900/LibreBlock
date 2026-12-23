@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Atsarginė kopija išsaugota: %1$s",
   "selectWorld.edit.backupFailed": "Nepavyko padaryti atsarginės kopijos",
   "selectWorld.edit.backupFolder": "Rodyti atsarginių kopijų aplanką",
-  "selectWorld.edit.backupSize": "Atsarginės kopijos dydis: %1$s",
+  "selectWorld.edit.backupSize": "Atsarginės kopijos dydis: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Eksportuoti reljefo nustatymus",
   "selectWorld.edit.export_worldgen_settings.failure": "Eksportuoti nepavyko",
   "selectWorld.edit.export_worldgen_settings.success": "Pasaulio generavimo nustatymai eksportuoti",

@@ -16,7 +16,7 @@ package org.libreblock.singleplayer
 import java.nio.file.Path
 import java.util.Locale
 
-/** A world list entry (spec ui/world-list statements 4 to 11); [fresh] marks a store world whose save the server has not written yet. */
+/** A world list entry; [fresh] marks a store world whose save the server has not written yet, [stopping] one whose server is still being stopped. */
 data class WorldSummary(
     val world: SingleplayerWorld?,
     val folder: String,
@@ -37,6 +37,7 @@ data class WorldSummary(
     val experimental: Boolean = false,
     val dataPacks: List<String> = listOf("vanilla"),
     val fresh: Boolean = false,
+    val stopping: Boolean = false,
 ) {
     enum class Kind { NORMAL, BROKEN, LINK }
     enum class State { LOCKED, CONVERT, INCOMPATIBLE, NORMAL }
@@ -66,7 +67,7 @@ data class WorldSummary(
             else -> State.NORMAL
         }
 
-    val primaryAction get() = kind != Kind.NORMAL || state == State.NORMAL
+    val primaryAction get() = !stopping && (kind != Kind.NORMAL || state == State.NORMAL)
     val editable get() = kind == Kind.NORMAL && state == State.NORMAL && !needsUpgrade
 
     /** Statement 24. */

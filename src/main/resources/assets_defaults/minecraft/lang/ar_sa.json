@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "حُفظت النسخة الاحتياطية في %1$s",
   "selectWorld.edit.backupFailed": "فشل النسخ الاحتياطي",
   "selectWorld.edit.backupFolder": "إظهار مجلد النسخ الاحتياطي",
-  "selectWorld.edit.backupSize": "حجم النسخة الاحتياطية: %1$s",
+  "selectWorld.edit.backupSize": "حجم النسخة الاحتياطية: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "تصدير إعدادات التضاريس",
   "selectWorld.edit.export_worldgen_settings.failure": "فشل التصدير",
   "selectWorld.edit.export_worldgen_settings.success": "تم تصدير إعدادات إنشاء العالم",

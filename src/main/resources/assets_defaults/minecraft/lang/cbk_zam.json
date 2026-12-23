@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Ya guarda el respaldo na %1$s",
   "selectWorld.edit.backupFailed": "No puede hace respaldo",
   "selectWorld.edit.backupFolder": "Mira Carpeta de Respaldo",
-  "selectWorld.edit.backupSize": "Tamaño del respaldo: %1$s",
+  "selectWorld.edit.backupSize": "Tamaño del respaldo: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Exporta Ajuste de Terreno",
   "selectWorld.edit.export_worldgen_settings.failure": "No puede exporta",
   "selectWorld.edit.export_worldgen_settings.success": "Ya exporta el maga ajuste de generacion del mundo",

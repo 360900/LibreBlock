@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "הגיבוי נשמר ב־%1$s",
   "selectWorld.edit.backupFailed": "הגיבוי נכשל",
   "selectWorld.edit.backupFolder": "הצגת תיקיית הגיבוי",
-  "selectWorld.edit.backupSize": "גודל הגיבוי: %1$s",
+  "selectWorld.edit.backupSize": "גודל הגיבוי: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "ייצוא הגדרות יצירת העולם",
   "selectWorld.edit.export_worldgen_settings.failure": "הייצוא נכשל",
   "selectWorld.edit.export_worldgen_settings.success": "הגדרות יצירת העולם יוצאו",

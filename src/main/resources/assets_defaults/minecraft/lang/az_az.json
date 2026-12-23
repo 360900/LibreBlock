@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Ehtiyat nüsxə %1$s ünvanına saxlandı",
   "selectWorld.edit.backupFailed": "Ehtiyat nüsxə yaradıla bilmədi",
   "selectWorld.edit.backupFolder": "Ehtiyat nüsxə qovluğunu göstər",
-  "selectWorld.edit.backupSize": "Ehtiyat nüsxənin həcmi: %1$s",
+  "selectWorld.edit.backupSize": "Ehtiyat nüsxənin həcmi: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Ərazi ayarlarını ixrac et",
   "selectWorld.edit.export_worldgen_settings.failure": "İxrac uğursuz oldu",
   "selectWorld.edit.export_worldgen_settings.success": "Dünya yaradılması ayarları ixrac edildi",

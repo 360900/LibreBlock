@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Күсермә һаҡланды: %1$s",
   "selectWorld.edit.backupFailed": "Күсермә эшләп булманы",
   "selectWorld.edit.backupFolder": "Күсермә папкаһын күрһәтеү",
-  "selectWorld.edit.backupSize": "Күсермә күләме: %1$s",
+  "selectWorld.edit.backupSize": "Күсермә күләме: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Рельеф көйләүҙәрен экспортлау",
   "selectWorld.edit.export_worldgen_settings.failure": "Экспортлап булманы",
   "selectWorld.edit.export_worldgen_settings.success": "Донъя генерацияһы көйләүҙәре экспортланды",

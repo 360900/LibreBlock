@@ -20,11 +20,12 @@ import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 object QueryCommand : SessionCommand {
     override var node = LiteralNode("query")
         .addChild(LiteralNode("health", executor = { it.health() }))
-        .addChild(LiteralNode("xp", setOf("experience", "exp"), executor = { it.print.print("Experience: level §e${it.session.player.experienceCondition.level}") }))
-        .addChild(LiteralNode("dimension", executor = { it.print.print("Dimension: §e${it.session.world.dimension.effects}") }))
+        .addChild(LiteralNode("xp", setOf("experience", "exp"), executor = { it.print.print("Experience: level §e${it.joined.player.experienceCondition.level}") }))
+        .addChild(LiteralNode("dimension", executor = { it.print.print("Dimension: §e${it.joined.world.dimension.effects}") }))
 
 
     private fun CommandStack.health() {
+        val session = joined
         val health = session.player.healthCondition
         if (health.hp == 0.0f) {
             return print.print("You are §cdead§r!")

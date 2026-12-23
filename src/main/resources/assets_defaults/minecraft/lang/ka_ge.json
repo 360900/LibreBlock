@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "სარეზერვო ასლი შენახულია: %1$s",
   "selectWorld.edit.backupFailed": "სარეზერვო ასლი ვერ შეიქმნა",
   "selectWorld.edit.backupFolder": "სარეზერვო ასლების საქაღალდის ჩვენება",
-  "selectWorld.edit.backupSize": "სარეზერვო ასლის ზომა: %1$s",
+  "selectWorld.edit.backupSize": "სარეზერვო ასლის ზომა: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "რელიეფის პარამეტრების ექსპორტი",
   "selectWorld.edit.export_worldgen_settings.failure": "ექსპორტი ვერ მოხერხდა",
   "selectWorld.edit.export_worldgen_settings.success": "მსოფლიოს გენერაციის პარამეტრები ექსპორტირდა",

@@ -166,11 +166,19 @@ class SignChatTest {
     private fun assertSession(session: PlaySession, pair: PlayerPrivateKey = this.pair) = assertEquals(session.assertPacket(SessionDataC2SP::class.java).publicKey, pair.playerKey)
 
     /** Decodes and handles a play kick on a connection in the play state; returns the reason of the fired event. */
-    private fun kick(session: PlaySession, reason: String): String {
+    private fun kick(session: PlaySession, reason: String) = kickRaw(session, PlayPacketTestUtil.text(reason))
+
+    /** [kick] with the translatable reason [key]. */
+    private fun kickTranslated(session: PlaySession, key: String): String {
+        fun string(text: String) = "%04x".format(text.length) + text.encodeToByteArray().joinToString("") { "%02x".format(it) }
+        return kickRaw(session, ("0a08" + string("translate") + string(key) + "00").chunked(2).joinToString(" "))
+    }
+
+    private fun kickRaw(session: PlaySession, reason: String): String {
         session::connection.forceSet(NetworkConnection(ServerAddress("test"), false).apply { state = ProtocolStates.PLAY })
         var fired: String? = null
         session.events.listen<KickEvent> { fired = it.reason.message }
-        read(session, PlayPacketTestUtil.text(reason), ::KickS2CP).handle(session)
+        read(session, reason, ::KickS2CP).handle(session)
         return fired!!
     }
 
@@ -211,6 +219,17 @@ class SignChatTest {
         fire(gui) { screen = SignChatScreen(gui, session.secureChat::choose).apply { show() } }
         assertNotNull(gui.gui.find(screen))
         return screen
+    }
+
+    fun `a kick for another cause has no note about signing`() {
+        val session = setup().session
+        session.type("hello")
+        for (key in listOf("multiplayer.disconnect.server_shutdown", "multiplayer.disconnect.kicked", "multiplayer.disconnect.idling", "disconnect.timeout")) {
+            assertFalse(kicked in kickTranslated(session, key), key)
+        }
+        for (key in listOf("multiplayer.disconnect.unsigned_chat", "multiplayer.disconnect.chat_validation_failed", "multiplayer.disconnect.generic", "plugin.kick")) {
+            assertTrue(kickTranslated(session, key).endsWith(kicked), key)
+        }
     }
 
     fun `off by default`() {

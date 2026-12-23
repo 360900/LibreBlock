@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Kopja rezervë u ruajt në %1$s",
   "selectWorld.edit.backupFailed": "Kopja rezervë dështoi",
   "selectWorld.edit.backupFolder": "Shfaq dosjen e kopjeve",
-  "selectWorld.edit.backupSize": "Madhësia e kopjes: %1$s",
+  "selectWorld.edit.backupSize": "Madhësia e kopjes: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Eksporto cilësimet e terrenit",
   "selectWorld.edit.export_worldgen_settings.failure": "Eksportimi dështoi",
   "selectWorld.edit.export_worldgen_settings.success": "Cilësimet e gjenerimit të botës u eksportuan",

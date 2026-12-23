@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Sandaran disimpan di %1$s",
   "selectWorld.edit.backupFailed": "Sandaran gagal",
   "selectWorld.edit.backupFolder": "Tunjuk Folder Sandaran",
-  "selectWorld.edit.backupSize": "Saiz sandaran: %1$s",
+  "selectWorld.edit.backupSize": "Saiz sandaran: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Eksport Tetapan Muka Bumi",
   "selectWorld.edit.export_worldgen_settings.failure": "Eksport gagal",
   "selectWorld.edit.export_worldgen_settings.success": "Tetapan penjanaan dunia telah dieksport",

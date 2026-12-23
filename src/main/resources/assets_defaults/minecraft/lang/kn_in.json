@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "ಬ್ಯಾಕಪ್ %1$s ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ",
   "selectWorld.edit.backupFailed": "ಬ್ಯಾಕಪ್ ವಿಫಲವಾಯಿತು",
   "selectWorld.edit.backupFolder": "ಬ್ಯಾಕಪ್ ಫೋಲ್ಡರ್ ತೋರಿಸಿ",
-  "selectWorld.edit.backupSize": "ಬ್ಯಾಕಪ್ ಗಾತ್ರ: %1$s",
+  "selectWorld.edit.backupSize": "ಬ್ಯಾಕಪ್ ಗಾತ್ರ: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "ಭೂಪ್ರದೇಶ ಸೆಟ್ಟಿಂಗ್ಗಳನ್ನು ರಫ್ತು ಮಾಡಿ",
   "selectWorld.edit.export_worldgen_settings.failure": "ರಫ್ತು ವಿಫಲವಾಯಿತು",
   "selectWorld.edit.export_worldgen_settings.success": "ಜಗತ್ತಿನ ರಚನೆ ಸೆಟ್ಟಿಂಗ್ಗಳನ್ನು ರಫ್ತು ಮಾಡಲಾಗಿದೆ",

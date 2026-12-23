@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Custodia in %1$s servata",
   "selectWorld.edit.backupFailed": "Custodia defecit",
   "selectWorld.edit.backupFolder": "Fasciculum Custodiae Monstrare",
-  "selectWorld.edit.backupSize": "Magnitudo custodiae: %1$s",
+  "selectWorld.edit.backupSize": "Magnitudo custodiae: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Optiones Terrae Exportare",
   "selectWorld.edit.export_worldgen_settings.failure": "Exportatio defecit",
   "selectWorld.edit.export_worldgen_settings.success": "Optiones generationis mundi exportatae sunt",

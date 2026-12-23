@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Back-up opgeslagen in %1$s",
   "selectWorld.edit.backupFailed": "Back-up mislukt",
   "selectWorld.edit.backupFolder": "Back-upmap tonen",
-  "selectWorld.edit.backupSize": "Grootte van de back-up: %1$s",
+  "selectWorld.edit.backupSize": "Grootte van de back-up: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Terreininstellingen exporteren",
   "selectWorld.edit.export_worldgen_settings.failure": "Exporteren mislukt",
   "selectWorld.edit.export_worldgen_settings.success": "Wereldgeneratie-instellingen geëxporteerd",

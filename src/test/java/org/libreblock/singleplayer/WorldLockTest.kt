@@ -15,7 +15,9 @@ package org.libreblock.singleplayer
 
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import java.nio.channels.FileChannel
 import java.nio.file.Files
+import java.nio.file.StandardOpenOption
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -108,6 +110,25 @@ class WorldLockTest {
             }
             assertEquals("\u2603", Files.readString(file))
             assertEquals(false, WorldFiles.probe(file))
+        } finally {
+            save.toFile().deleteRecursively()
+        }
+    }
+
+    /** A lock held elsewhere is only tried: its file is neither written nor synced. */
+    @Test
+    fun `a failed session lock leaves the holder's file alone`() {
+        val save = Files.createTempDirectory("libreblock-session-lock")
+        try {
+            val file = save.resolve(WorldFiles.SESSION_LOCK)
+            FileChannel.open(file, StandardOpenOption.CREATE, StandardOpenOption.WRITE).use { holder ->
+                holder.tryLock().use {
+                    assertThrows<WorldLockedException> { WorldLock.acquireSession(save) }
+                    assertEquals(0, Files.size(file))
+                }
+            }
+            WorldLock.acquireSession(save).close()
+            assertEquals("\u2603", Files.readString(file))
         } finally {
             save.toFile().deleteRecursively()
         }

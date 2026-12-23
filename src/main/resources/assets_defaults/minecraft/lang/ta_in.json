@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "காப்பு %1$s இல் சேமிக்கப்பட்டது",
   "selectWorld.edit.backupFailed": "காப்பு தோல்வியடைந்தது",
   "selectWorld.edit.backupFolder": "காப்புக் கோப்புறையைக் காட்டு",
-  "selectWorld.edit.backupSize": "காப்பு அளவு: %1$s",
+  "selectWorld.edit.backupSize": "காப்பு அளவு: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "நிலப்பரப்பு அமைப்புகளை ஏற்றுமதி செய்",
   "selectWorld.edit.export_worldgen_settings.failure": "ஏற்றுமதி தோல்வியடைந்தது",
   "selectWorld.edit.export_worldgen_settings.success": "உலக உருவாக்க அமைப்புகள் ஏற்றுமதி செய்யப்பட்டன",

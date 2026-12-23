@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Tjadangan disimpan di %1$s",
   "selectWorld.edit.backupFailed": "Tjadangan gagal",
   "selectWorld.edit.backupFolder": "Tampilkan Folder Tjadangan",
-  "selectWorld.edit.backupSize": "Oekoeran tjadangan: %1$s",
+  "selectWorld.edit.backupSize": "Oekoeran tjadangan: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Ekspor Pengatoeran Medan",
   "selectWorld.edit.export_worldgen_settings.failure": "Ekspor gagal",
   "selectWorld.edit.export_worldgen_settings.success": "Pengatoeran pemboeatan doenia telah diekspor",

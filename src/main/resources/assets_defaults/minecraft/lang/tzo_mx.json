@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Kopia guardado ta %1$s",
   "selectWorld.edit.backupFailed": "Mu kʼot ta pas kopia",
   "selectWorld.edit.backupFolder": "Il karpeta ta kopias",
-  "selectWorld.edit.backupSize": "Smukʼul kopia: %1$s",
+  "selectWorld.edit.backupSize": "Smukʼul kopia: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Lokʼes ajustes ta tereno",
   "selectWorld.edit.export_worldgen_settings.failure": "Mu kʼot ta lokʼes",
   "selectWorld.edit.export_worldgen_settings.success": "Lokʼesbil ajustes ta pasel balumil",

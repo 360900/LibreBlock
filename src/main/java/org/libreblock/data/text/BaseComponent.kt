@@ -42,6 +42,10 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
     var rootStyle: TextComponent? = null
         private set
 
+    /** The key of a decoded translatable root. */
+    var translationKey: String? = null
+        private set
+
     constructor(parts: List<ChatComponent>) {
         _parts += parts
     }
@@ -56,6 +60,7 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
         val style = style(json, parent, translator, restricted)
         // a root without text of its own shows only through its children, so its style is kept apart
         if (TextComponentDecoder.contentType(json) == "text" && (json["text", ""]?.nullCast<String>() ?: "").isEmpty()) rootStyle = style
+        if (TextComponentDecoder.contentType(json) == "translatable") translationKey = json["translate"].toString()
         val extraData = json["extra"].toJsonList() ?: emptyList()
         fun extras(): List<ChatComponent> = extraData.map { ChatComponent.ofTree(it, translator, style, restricted) }
 

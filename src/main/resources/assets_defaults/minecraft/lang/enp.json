@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Backup kept at %1$s",
   "selectWorld.edit.backupFailed": "Backup went wrong",
   "selectWorld.edit.backupFolder": "Show Backup Folder",
-  "selectWorld.edit.backupSize": "Backup size: %1$s",
+  "selectWorld.edit.backupSize": "Backup size: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Outsend Landshape Settings",
   "selectWorld.edit.export_worldgen_settings.failure": "Outsend went wrong",
   "selectWorld.edit.export_worldgen_settings.success": "Outsent the world-making settings",

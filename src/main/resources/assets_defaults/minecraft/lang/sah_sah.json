@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Копия хаһаанылынна: %1$s",
   "selectWorld.edit.backupFailed": "Копия оҥоһуллубата",
   "selectWorld.edit.backupFolder": "Копия папкатын көрдөр",
-  "selectWorld.edit.backupSize": "Копия кээмэйэ: %1$s",
+  "selectWorld.edit.backupSize": "Копия кээмэйэ: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Ландшафт настройкаларын экспорттаа",
   "selectWorld.edit.export_worldgen_settings.failure": "Экспорт оҥоһуллубата",
   "selectWorld.edit.export_worldgen_settings.success": "Аан дойду үөскүүр настройкалара экспорттаммыттар",

@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Պահուստը պահվել է %1$s-ում",
   "selectWorld.edit.backupFailed": "Պահուստավորումը ձախողվեց",
   "selectWorld.edit.backupFolder": "Ցույց տալ պահուստի պանակը",
-  "selectWorld.edit.backupSize": "Պահուստի չափը՝ %1$s",
+  "selectWorld.edit.backupSize": "Պահուստի չափը՝ %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Արտահանել տեղանքի կարգավորումները",
   "selectWorld.edit.export_worldgen_settings.failure": "Արտահանումը ձախողվեց",
   "selectWorld.edit.export_worldgen_settings.success": "Աշխարհի գեներացման կարգավորումները արտահանվեցին",

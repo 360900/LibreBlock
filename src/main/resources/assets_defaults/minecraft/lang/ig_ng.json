@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Echekwara nchekwa na %1$s",
   "selectWorld.edit.backupFailed": "Nchekwa dara",
   "selectWorld.edit.backupFolder": "Gosi Folda Nchekwa",
-  "selectWorld.edit.backupSize": "Nha nchekwa: %1$s",
+  "selectWorld.edit.backupSize": "Nha nchekwa: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Bupụ Ntọala Ala",
   "selectWorld.edit.export_worldgen_settings.failure": "Mbupụ dara",
   "selectWorld.edit.export_worldgen_settings.success": "Ebupụla ntọala imepụta ụwa",

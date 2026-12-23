@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Öryggisafrit vistað í %1$s",
   "selectWorld.edit.backupFailed": "Öryggisafrit mistókst",
   "selectWorld.edit.backupFolder": "Sýna öryggisafritamöppu",
-  "selectWorld.edit.backupSize": "Stærð öryggisafrits: %1$s",
+  "selectWorld.edit.backupSize": "Stærð öryggisafrits: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Flytja út landslagsstillingar",
   "selectWorld.edit.export_worldgen_settings.failure": "Útflutningur mistókst",
   "selectWorld.edit.export_worldgen_settings.success": "Flutti út stillingar fyrir heimsmyndun",

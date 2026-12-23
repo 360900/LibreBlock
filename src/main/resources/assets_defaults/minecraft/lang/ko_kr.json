@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "백업을 %1$s에 저장했습니다",
   "selectWorld.edit.backupFailed": "백업 실패",
   "selectWorld.edit.backupFolder": "백업 폴더 열기",
-  "selectWorld.edit.backupSize": "백업 크기: %1$s",
+  "selectWorld.edit.backupSize": "백업 크기: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "지형 설정 내보내기",
   "selectWorld.edit.export_worldgen_settings.failure": "내보내기 실패",
   "selectWorld.edit.export_worldgen_settings.success": "월드 생성 설정을 내보냈습니다",

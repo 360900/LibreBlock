@@ -23,6 +23,7 @@ object ActionCommand : SessionCommand {
 
 
     private fun CommandStack.respawn() {
+        val session = joined
         if (session.player.healthCondition.hp > 0.0f) {
             throw CommandException("You are still alive!")
         }

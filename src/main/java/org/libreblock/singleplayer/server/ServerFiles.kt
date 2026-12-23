@@ -174,11 +174,13 @@ object ServerFiles {
         }
     }
 
-    private fun write(file: Path, content: String) {
+    private fun write(file: Path, content: String) = write(file, content.toByteArray(UTF_8))
+
+    internal fun write(file: Path, content: ByteArray) {
         Files.createDirectories(file.parent)
         val part = file.resolveSibling("${file.fileName}.tmp")
         try {
-            Files.writeString(part, content, UTF_8)
+            Files.write(part, content)
             move(part, file)
         } finally {
             Files.deleteIfExists(part)

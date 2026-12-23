@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Backup sparad i %1$s",
   "selectWorld.edit.backupFailed": "Backupen misslyckades",
   "selectWorld.edit.backupFolder": "Visa backupmapp",
-  "selectWorld.edit.backupSize": "Backupstorlek: %1$s",
+  "selectWorld.edit.backupSize": "Backupstorlek: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Exportera terränginställningar",
   "selectWorld.edit.export_worldgen_settings.failure": "Exporten misslyckades",
   "selectWorld.edit.export_worldgen_settings.success": "Terränginställningarna exporterades",

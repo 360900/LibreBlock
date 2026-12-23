@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Zaxira nusxa saqlandi: %1$s",
   "selectWorld.edit.backupFailed": "Zaxira nusxa yaratilmadi",
   "selectWorld.edit.backupFolder": "Zaxira jildini ko'rsatish",
-  "selectWorld.edit.backupSize": "Zaxira hajmi: %1$s",
+  "selectWorld.edit.backupSize": "Zaxira hajmi: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Relyef sozlamalarini eksport qilish",
   "selectWorld.edit.export_worldgen_settings.failure": "Eksport qilinmadi",
   "selectWorld.edit.export_worldgen_settings.success": "Dunyo generatsiyasi sozlamalari eksport qilindi",

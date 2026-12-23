@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Sicherung jespäichert en %1$s",
   "selectWorld.edit.backupFailed": "Sicherung hät nit jeklappt",
   "selectWorld.edit.backupFolder": "Sicherungsordner zeije",
-  "selectWorld.edit.backupSize": "Jrüße vun de Sicherung: %1$s",
+  "selectWorld.edit.backupSize": "Jrüße vun de Sicherung: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Jeländeenstellunge exportiere",
   "selectWorld.edit.export_worldgen_settings.failure": "Export hät nit jeklappt",
   "selectWorld.edit.export_worldgen_settings.success": "Jeländeenstellunge exportiert",

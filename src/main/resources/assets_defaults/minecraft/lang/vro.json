@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Varokoopia salvestõt: %1$s",
   "selectWorld.edit.backupFailed": "Varokoopia tegemine ei õnnistunuq",
   "selectWorld.edit.backupFolder": "Näütä varokoopia kausta",
-  "selectWorld.edit.backupSize": "Varokoopia suurus: %1$s",
+  "selectWorld.edit.backupSize": "Varokoopia suurus: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Ekspordiq maastigusäädüseq",
   "selectWorld.edit.export_worldgen_settings.failure": "Eksport ei õnnistunuq",
   "selectWorld.edit.export_worldgen_settings.success": "Maailma luumisõ säädüseq ommaq ekspordit",

@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Копія збережена в %1$s",
   "selectWorld.edit.backupFailed": "Копія ся не удала",
   "selectWorld.edit.backupFolder": "Показати теку копій",
-  "selectWorld.edit.backupSize": "Розмір копії: %1$s",
+  "selectWorld.edit.backupSize": "Розмір копії: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Експортовати наставлїня терену",
   "selectWorld.edit.export_worldgen_settings.failure": "Експорт ся не удав",
   "selectWorld.edit.export_worldgen_settings.success": "Наставлїня генерації світа експортованы",

@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Kopię zapisano w %1$s",
   "selectWorld.edit.backupFailed": "Nie udało się utworzyć kopii",
   "selectWorld.edit.backupFolder": "Pokaż folder kopii",
-  "selectWorld.edit.backupSize": "Rozmiar kopii: %1$s",
+  "selectWorld.edit.backupSize": "Rozmiar kopii: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Eksportuj ustawienia terenu",
   "selectWorld.edit.export_worldgen_settings.failure": "Eksport nie powiódł się",
   "selectWorld.edit.export_worldgen_settings.success": "Wyeksportowano ustawienia generowania świata",

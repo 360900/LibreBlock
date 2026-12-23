@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Cópia de segurança guardada em %1$s",
   "selectWorld.edit.backupFailed": "Falha ao criar a cópia de segurança",
   "selectWorld.edit.backupFolder": "Mostrar pasta das cópias",
-  "selectWorld.edit.backupSize": "Tamanho da cópia: %1$s",
+  "selectWorld.edit.backupSize": "Tamanho da cópia: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Exportar definições do terreno",
   "selectWorld.edit.export_worldgen_settings.failure": "Falha ao exportar",
   "selectWorld.edit.export_worldgen_settings.success": "Definições de geração do mundo exportadas",

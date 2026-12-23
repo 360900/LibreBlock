@@ -124,6 +124,8 @@ class SecureChat(
      */
     private fun settle() {
         if (!signing) return
+        // Signing may have been switched on after connecting.
+        session.social.requestBlocked(session.account)
         val keys = session.player.keyManagement
         val release = synchronized(this) {
             keys.pair?.let { use(it) }
@@ -214,10 +216,16 @@ class SecureChat(
         settle()
     }
 
-    /** The kick [reason], with a note naming the option when chat or a command went out unsigned. */
+    /** The kick [reason], with a note naming the option when chat or a command went out unsigned and the reason may be about that. */
     fun kickReason(reason: ChatComponent): ChatComponent {
-        if (!sentUnsigned) return reason
+        if (!sentUnsigned || unrelated(reason)) return reason
         return BaseComponent(reason, "\n\n", text("chat.signing.kicked"))
+    }
+
+    /** The game's own reasons name their cause; a server's own text may mean anything. */
+    private fun unrelated(reason: ChatComponent): Boolean {
+        val key = (reason as? BaseComponent)?.translationKey ?: return false
+        return (key.startsWith("multiplayer.disconnect.") || key.startsWith("disconnect.")) && key !in SIGNING_REASONS
     }
 
     private fun text(key: String) = IntegratedLanguage.LANGUAGE.forceTranslate(libreblock(key))
@@ -312,6 +320,10 @@ class SecureChat(
         val signature = cache.unpack(packed) ?: throw ChatDisconnectException(INVALID_PACKET)
         tracker.ignore(signature)
         session.chat.delete(signature.bytes)
+    }
+
+    private companion object {
+        val SIGNING_REASONS = setOf("multiplayer.disconnect.unsigned_chat", "multiplayer.disconnect.chat_validation_failed", "multiplayer.disconnect.generic", "disconnect.genericReason")
     }
 }
 

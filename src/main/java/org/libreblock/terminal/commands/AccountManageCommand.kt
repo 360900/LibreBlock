@@ -14,7 +14,6 @@
 package org.libreblock.terminal.commands
 
 import de.bixilon.jiibles.JiiblesUtil.table
-import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import org.libreblock.commands.nodes.ArgumentNode
 import org.libreblock.commands.nodes.CommandNode
 import org.libreblock.commands.nodes.LiteralNode
@@ -65,20 +64,18 @@ object AccountManageCommand : Command {
                 })),
                 LiteralNode("online", aliases = setOf("microsoft"), executor = { stack ->
                     stack.print.print("Obtaining device code...")
-                    DefaultThreadPool += {
-                        MicrosoftOAuthUtils.obtainDeviceCodeAsync({
-                            stack.print.print("Open §e${it.verificationURI}§r and enter the code §e${it.userCode}§r to sign in to your online account.")
-                        }, { it.printStackTrace() }, {
-                            stack.print.print("Signing in...")
-                            val account = MicrosoftOAuthUtils.loginToMicrosoftAccount(it)
-                            val profile = AccountProfileManager.selected
-                            account.storage = profile.storage
-                            profile.entries[account.id] = account
-                            profile.selected = account
+                    MicrosoftOAuthUtils.obtainDeviceCodeAsync({
+                        stack.print.print("Open §e${it.verificationURI}§r and enter the code §e${it.userCode}§r to sign in to your online account.")
+                    }, { stack.print.print("Could not sign in: ${it.message ?: it}") }, {
+                        stack.print.print("Signing in...")
+                        val account = MicrosoftOAuthUtils.loginToMicrosoftAccount(it)
+                        val profile = AccountProfileManager.selected
+                        account.storage = profile.storage
+                        profile.entries[account.id] = account
+                        profile.selected = account
 
-                            stack.print.print("Signed in and selected online account ${account.username}!")
-                        })
-                    }
+                        stack.print.print("Signed in and selected online account ${account.username}!")
+                    })
                 }).apply { suggestAliases = false },
             ),
         )

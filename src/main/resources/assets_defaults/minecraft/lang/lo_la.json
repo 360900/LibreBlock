@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "ບັນທຶກສຳຮອງໄວ້ທີ່ %1$s",
   "selectWorld.edit.backupFailed": "ສຳຮອງລົ້ມເຫຼວ",
   "selectWorld.edit.backupFolder": "ເປີດໂຟນເດີສຳຮອງ",
-  "selectWorld.edit.backupSize": "ຂະໜາດສຳຮອງ: %1$s",
+  "selectWorld.edit.backupSize": "ຂະໜາດສຳຮອງ: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "ສົ່ງອອກການຕັ້ງຄ່າພູມສັນຖານ",
   "selectWorld.edit.export_worldgen_settings.failure": "ສົ່ງອອກລົ້ມເຫຼວ",
   "selectWorld.edit.export_worldgen_settings.success": "ສົ່ງອອກການຕັ້ງຄ່າການສ້າງໂລກແລ້ວ",

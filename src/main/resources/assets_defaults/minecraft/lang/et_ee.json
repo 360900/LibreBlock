@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Varukoopia salvestatud asukohta %1$s",
   "selectWorld.edit.backupFailed": "Varukoopia tegemine ebaõnnestus",
   "selectWorld.edit.backupFolder": "Näita varukoopiate kausta",
-  "selectWorld.edit.backupSize": "Varukoopia suurus: %1$s",
+  "selectWorld.edit.backupSize": "Varukoopia suurus: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Ekspordi maastikuvalikud",
   "selectWorld.edit.export_worldgen_settings.failure": "Eksport ebaõnnestus",
   "selectWorld.edit.export_worldgen_settings.success": "Maastikuvalikud eksporditud",

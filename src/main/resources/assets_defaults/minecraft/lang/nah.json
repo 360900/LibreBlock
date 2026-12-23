@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Respaldo mocauhtia ipan %1$s",
   "selectWorld.edit.backupFailed": "Ahmo mochiuh respaldo",
   "selectWorld.edit.backupFolder": "Xicnexti respaldo carpeta",
-  "selectWorld.edit.backupSize": "Respaldo hueyiliztli: %1$s",
+  "selectWorld.edit.backupSize": "Respaldo hueyiliztli: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Xicquixti tlal tlamachiyomeh",
   "selectWorld.edit.export_worldgen_settings.failure": "Ahmo hueli moquixti",
   "selectWorld.edit.export_worldgen_settings.success": "Omoquixtih in tlalticpac tlachihualiztli tlamachiyomeh",

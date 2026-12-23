@@ -15,8 +15,22 @@ package org.libreblock.terminal.commands.session
 
 import org.libreblock.commands.nodes.ChatNode
 import org.libreblock.commands.nodes.LiteralNode
+import org.libreblock.commands.stack.CommandStack
+import org.libreblock.commands.util.CommandReader
+import org.libreblock.terminal.commands.CommandException
 
 object SayCommand : SessionCommand {
     override var node = LiteralNode("say", setOf("chat", "send"))
-        .addChild(ChatNode("message", allowCLI = false))
+        .addChild(Message)
+
+    private object Message : ChatNode("message", allowCLI = false) {
+        override fun execute(reader: CommandReader, stack: CommandStack) {
+            stack.joined
+            try {
+                super.execute(reader, stack)
+            } catch (error: IllegalArgumentException) {
+                throw CommandException(error.message ?: error.toString())
+            }
+        }
+    }
 }

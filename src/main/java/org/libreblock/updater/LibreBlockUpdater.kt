@@ -157,7 +157,8 @@ object LibreBlockUpdater {
             if (progress.log == null) {
                 error.printStackTrace()
             } else {
-                progress.log?.print(error)
+                progress.log?.print("Could not update: ${error.message ?: error}")
+                Log.log(LogMessageType.OTHER, LogLevels.VERBOSE) { error }
             }
             progress.error = error
             throw error

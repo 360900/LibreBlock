@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Сақтық көшірме %1$s жеріне сақталды",
   "selectWorld.edit.backupFailed": "Сақтық көшірме жасау сәтсіз аяқталды",
   "selectWorld.edit.backupFolder": "Сақтық көшірме қалтасын көрсету",
-  "selectWorld.edit.backupSize": "Сақтық көшірме өлшемі: %1$s",
+  "selectWorld.edit.backupSize": "Сақтық көшірме өлшемі: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Жер бедері баптауларын экспорттау",
   "selectWorld.edit.export_worldgen_settings.failure": "Экспорттау сәтсіз аяқталды",
   "selectWorld.edit.export_worldgen_settings.success": "Әлем генерациясының баптаулары экспортталды",

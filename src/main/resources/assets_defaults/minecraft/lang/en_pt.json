@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Copy stowed at %1$s",
   "selectWorld.edit.backupFailed": "Couldn't stow the copy",
   "selectWorld.edit.backupFolder": "Show Backup Hold",
-  "selectWorld.edit.backupSize": "Copy size: %1$s",
+  "selectWorld.edit.backupSize": "Copy size: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Export Land Settings",
   "selectWorld.edit.export_worldgen_settings.failure": "Export failed",
   "selectWorld.edit.export_worldgen_settings.success": "Exported the world-makin' settings",

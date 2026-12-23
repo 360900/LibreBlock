@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Backup salvat în %1$s",
   "selectWorld.edit.backupFailed": "Backupul a eșuat",
   "selectWorld.edit.backupFolder": "Arată dosarul de backup",
-  "selectWorld.edit.backupSize": "Dimensiunea backupului: %1$s",
+  "selectWorld.edit.backupSize": "Dimensiunea backupului: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Exportă setările de teren",
   "selectWorld.edit.export_worldgen_settings.failure": "Exportul a eșuat",
   "selectWorld.edit.export_worldgen_settings.success": "Setările de generare a lumii au fost exportate",

@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Kopiija vurkejuvvon: %1$s",
   "selectWorld.edit.backupFailed": "Kopiija ii lihkostuvvan",
   "selectWorld.edit.backupFolder": "Čájet kopiijamáhpa",
-  "selectWorld.edit.backupSize": "Kopiija sturrodat: %1$s",
+  "selectWorld.edit.backupSize": "Kopiija sturrodat: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Eksportere eatnadieđuid",
   "selectWorld.edit.export_worldgen_settings.failure": "Eksport ii lihkostuvvan",
   "selectWorld.edit.export_worldgen_settings.success": "Máilmmi ráhkadanásahusat eksporterejuvvon",

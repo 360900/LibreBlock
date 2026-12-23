@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Cùl-taic air a shàbhaladh ann an %1$s",
   "selectWorld.edit.backupFailed": "Dh'fhàillig an cùl-taic",
   "selectWorld.edit.backupFolder": "Seall am pasgan cùl-taic",
-  "selectWorld.edit.backupSize": "Meud a' chùl-taic: %1$s",
+  "selectWorld.edit.backupSize": "Meud a' chùl-taic: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Às-phortaich roghainnean gineadh an t-saoghail",
   "selectWorld.edit.export_worldgen_settings.failure": "Dh'fhàillig an às-phortachadh",
   "selectWorld.edit.export_worldgen_settings.success": "Chaidh roghainnean gineadh an t-saoghail às-phortachadh",

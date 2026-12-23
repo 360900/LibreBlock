@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "A fipamọ́ àdàkọ sí %1$s",
   "selectWorld.edit.backupFailed": "Àdàkọ kùnà",
   "selectWorld.edit.backupFolder": "Fi Folda Àdàkọ Hàn",
-  "selectWorld.edit.backupSize": "Ìwọ̀n àdàkọ: %1$s",
+  "selectWorld.edit.backupSize": "Ìwọ̀n àdàkọ: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Tà Àwọn Ìtòlẹ́sẹẹsẹ Ilẹ̀ Jáde",
   "selectWorld.edit.export_worldgen_settings.failure": "Ìtàjáde kùnà",
   "selectWorld.edit.export_worldgen_settings.success": "A ti tà àwọn ìtòlẹ́sẹẹsẹ ìdá ilẹ̀ jáde",

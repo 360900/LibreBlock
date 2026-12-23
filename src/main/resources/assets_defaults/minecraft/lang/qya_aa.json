@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Varyë hepina %1$s",
   "selectWorld.edit.backupFailed": "Varyë farnë",
   "selectWorld.edit.backupFolder": "Tita Varyë Mapa",
-  "selectWorld.edit.backupSize": "Varyë límë: %1$s",
+  "selectWorld.edit.backupSize": "Varyë límë: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Etya Cemen Cilmi",
   "selectWorld.edit.export_worldgen_settings.failure": "Etya farnë",
   "selectWorld.edit.export_worldgen_settings.success": "Etyanië i cemen ontë cilmi",

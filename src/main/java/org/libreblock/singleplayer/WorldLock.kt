@@ -82,7 +82,20 @@ class WorldLock private constructor(
         /** The server's save lock uses a UTF-8 snowman instead of our owner record (spec ui/world-list, Data and identifiers). */
         internal fun acquireSession(save: Path) = acquire(save, currentOwner(), session = true)
 
-        private fun acquire(directory: Path, owner: WorldLockOwner, session: Boolean, deleting: Boolean = false): WorldLock = synchronized(HELD) {
+        private fun acquire(directory: Path, owner: WorldLockOwner, session: Boolean, deleting: Boolean = false): WorldLock {
+            val lock = lock(directory, owner, session, deleting)
+            try {
+                // Only the holder writes, and not while others wait for [HELD]: the write is synced to the disk.
+                if (!session) lock.channel.truncate(0)
+                lock.channel.writeMarker(if (session) "\u2603" else serialize(owner))
+            } catch (error: Throwable) {
+                lock.close()
+                throw error
+            }
+            return lock
+        }
+
+        private fun lock(directory: Path, owner: WorldLockOwner, session: Boolean, deleting: Boolean): WorldLock = synchronized(HELD) {
             Files.createDirectories(directory)
             val path = directory.resolve(if (session) WorldFiles.SESSION_LOCK else FILE)
             val key = path.toAbsolutePath().normalize()
@@ -93,18 +106,12 @@ class WorldLock private constructor(
                 else -> FileChannel.open(path, CREATE, READ, WRITE)
             }
             try {
-                if (session) channel.writeMarker("\u2603")
                 val lock = try {
                     channel.tryLock()
                 } catch (_: OverlappingFileLockException) {
                     null
                 }
                 if (lock == null) throw WorldLockedException(if (session) null else readOwner(directory))
-
-                if (!session) {
-                    channel.truncate(0)
-                    channel.writeMarker(serialize(owner))
-                }
                 HELD[key] = owner
                 WorldLock(path, owner, channel, lock)
             } catch (error: Throwable) {

@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Dublējums saglabāts: %1$s",
   "selectWorld.edit.backupFailed": "Dublēšana neizdevās",
   "selectWorld.edit.backupFolder": "Rādīt dublējumu mapi",
-  "selectWorld.edit.backupSize": "Dublējuma izmērs: %1$s",
+  "selectWorld.edit.backupSize": "Dublējuma izmērs: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Eksportēt reljefa iestatījumus",
   "selectWorld.edit.export_worldgen_settings.failure": "Eksports neizdevās",
   "selectWorld.edit.export_worldgen_settings.success": "Pasaules ģenerēšanas iestatījumi eksportēti",

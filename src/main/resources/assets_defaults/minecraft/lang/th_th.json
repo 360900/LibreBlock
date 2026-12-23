@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "บันทึกข้อมูลสำรองไว้ที่ %1$s",
   "selectWorld.edit.backupFailed": "สำรองข้อมูลล้มเหลว",
   "selectWorld.edit.backupFolder": "แสดงโฟลเดอร์ข้อมูลสำรอง",
-  "selectWorld.edit.backupSize": "ขนาดข้อมูลสำรอง: %1$s",
+  "selectWorld.edit.backupSize": "ขนาดข้อมูลสำรอง: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "ส่งออกการตั้งค่าภูมิประเทศ",
   "selectWorld.edit.export_worldgen_settings.failure": "ส่งออกล้มเหลว",
   "selectWorld.edit.export_worldgen_settings.success": "ส่งออกการตั้งค่าการสร้างโลกแล้ว",

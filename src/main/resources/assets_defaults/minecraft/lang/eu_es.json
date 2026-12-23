@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Babeskopia hemen gorde da: %1$s",
   "selectWorld.edit.backupFailed": "Babeskopiak huts egin du",
   "selectWorld.edit.backupFolder": "Erakutsi babeskopia-karpeta",
-  "selectWorld.edit.backupSize": "Babeskopiaren tamaina: %1$s",
+  "selectWorld.edit.backupSize": "Babeskopiaren tamaina: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Esportatu lur-sorkuntzaren ezarpenak",
   "selectWorld.edit.export_worldgen_settings.failure": "Esportazioak huts egin du",
   "selectWorld.edit.export_worldgen_settings.success": "Mundu-sorkuntzaren ezarpenak esportatu dira",

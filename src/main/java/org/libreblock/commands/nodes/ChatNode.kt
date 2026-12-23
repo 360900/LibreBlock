@@ -20,7 +20,7 @@ import org.libreblock.commands.util.CommandReader
 import org.libreblock.terminal.cli.CLI
 import org.libreblock.terminal.cli.CLI.CLI_PREFIX
 
-class ChatNode(
+open class ChatNode(
     name: String,
     aliases: Set<String> = emptySet(),
     val allowCLI: Boolean = false,

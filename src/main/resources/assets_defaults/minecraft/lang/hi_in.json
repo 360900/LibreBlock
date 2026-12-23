@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "बैकअप %1$s में सहेजा गया",
   "selectWorld.edit.backupFailed": "बैकअप विफल रहा",
   "selectWorld.edit.backupFolder": "बैकअप फ़ोल्डर दिखाएँ",
-  "selectWorld.edit.backupSize": "बैकअप का आकार: %1$s",
+  "selectWorld.edit.backupSize": "बैकअप का आकार: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "भू-भाग सेटिंग्स निर्यात करें",
   "selectWorld.edit.export_worldgen_settings.failure": "निर्यात विफल रहा",
   "selectWorld.edit.export_worldgen_settings.success": "दुनिया निर्माण सेटिंग्स निर्यात हो गईं",

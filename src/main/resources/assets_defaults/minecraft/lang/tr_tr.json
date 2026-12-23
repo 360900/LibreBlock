@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Yedek %1$s konumuna kaydedildi",
   "selectWorld.edit.backupFailed": "Yedekleme başarısız",
   "selectWorld.edit.backupFolder": "Yedek Klasörünü Göster",
-  "selectWorld.edit.backupSize": "Yedek boyutu: %1$s",
+  "selectWorld.edit.backupSize": "Yedek boyutu: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Arazi Ayarlarını Dışa Aktar",
   "selectWorld.edit.export_worldgen_settings.failure": "Dışa aktarma başarısız",
   "selectWorld.edit.export_worldgen_settings.success": "Dünya oluşturma ayarları dışa aktarıldı",

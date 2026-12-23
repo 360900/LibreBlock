@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Cúltaca sábháilte i %1$s",
   "selectWorld.edit.backupFailed": "Theip ar an gcúltaca",
   "selectWorld.edit.backupFolder": "Taispeáin Fillteán na gCúltacaí",
-  "selectWorld.edit.backupSize": "Méid an chúltaca: %1$s",
+  "selectWorld.edit.backupSize": "Méid an chúltaca: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Easpórtáil Socruithe Tírghné",
   "selectWorld.edit.export_worldgen_settings.failure": "Theip ar an easpórtáil",
   "selectWorld.edit.export_worldgen_settings.success": "Easpórtáladh socruithe giniúna an domhain",

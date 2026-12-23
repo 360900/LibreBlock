@@ -15,6 +15,8 @@ package org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
@@ -57,7 +59,9 @@ import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.singleplayer.SingleplayerManager
 import org.libreblock.singleplayer.WorldStore
 import org.libreblock.singleplayer.WorldSummary
+import java.nio.file.Path
 import java.util.Date
+import java.util.concurrent.CompletableFuture
 
 /** The Select World screen (spec ui/world-list statements 12 to 29). */
 class SelectWorldScreen(
@@ -95,17 +99,28 @@ class SelectWorldScreen(
         updateButtons()
     }
 
-    /** Statement 3 and 21: reads the summaries in the background once pending stops ended; the shown rows stay until they are ready. */
+    /**
+     * Reads the summaries in the background; the shown rows stay until they are ready. Worlds whose server is still being
+     * stopped are locked, and the list loads again when one of them is free.
+     */
     fun reload() {
         val generation = synchronized(this) {
             ready = null
             ++generation
         }
-        val stops = flows.stops
+        val stopping = flows.stopping
+        if (stopping.isNotEmpty()) {
+            model.shown?.let {
+                model.fill(it.stopping(stopping.keys))
+                refilled()
+            }
+            CompletableFuture.anyOf(*stopping.values.toTypedArray()).thenRun {
+                context.queue += { if (synchronized(this) { generation == this.generation }) reload() }
+            }
+        }
         Thread({
             val result = try {
-                stops.join()
-                Result.success(loader(store))
+                Result.success(loader(store).stopping(stopping.keys))
             } catch (error: Throwable) {
                 Result.failure(error)
             }
@@ -115,6 +130,8 @@ class SelectWorldScreen(
             start()
         }
     }
+
+    private fun List<WorldSummary>.stopping(directories: Set<Path>) = map { if (it.directory in directories) it.copy(locked = true, stopping = true) else it }
 
     /** Statement 19: takes the summary set of the latest load when it is ready. */
     fun poll() {
@@ -272,7 +289,7 @@ class SelectWorldScreen(
     }
 
     /** Statement 24 as one line with 0xFF808080 for the parts without their own colour. */
-    fun info(summary: WorldSummary): ChatComponent = BaseComponent(summary.info().map { part ->
+    fun info(summary: WorldSummary): ChatComponent = if (summary.stopping) TextComponent(IntegratedLanguage.LANGUAGE.forceTranslate(libreblock(STOPPING)).message, color = HudCanvas.argb(WorldSummary.YELLOW)) else BaseComponent(summary.info().map { part ->
         val text = if (part.literal) part.key else tr(part.key, *part.args.map { if (it is WorldSummary.InfoPart) tr(it.key).message else it }.toTypedArray()).message
         TextComponent(text, color = HudCanvas.argb(part.color ?: WorldListSpec.SECONDARY)).let { if (part.italic) it.italic() else it }
     }.toMutableList())
@@ -535,6 +552,8 @@ class SelectWorldScreen(
     }
 
     companion object {
+        const val STOPPING = "singleplayer.stopping"
+
         /** Statement 12: each press of Singleplayer creates a new screen. */
         fun open(guiRenderer: GUIRenderer) = guiRenderer.gui.push(SelectWorldScreen(guiRenderer))
     }

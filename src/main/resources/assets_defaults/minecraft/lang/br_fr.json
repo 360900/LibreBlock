@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Gwaredadenn enrollet e %1$s",
   "selectWorld.edit.backupFailed": "C'hwitet eo ar gwaredadenn",
   "selectWorld.edit.backupFolder": "Diskouez renkell ar gwaredadennoù",
-  "selectWorld.edit.backupSize": "Ment ar gwaredadenn: %1$s",
+  "selectWorld.edit.backupSize": "Ment ar gwaredadenn: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Ezporzhiañ arventennoù an douar",
   "selectWorld.edit.export_worldgen_settings.failure": "C'hwitet eo an ezporzhiañ",
   "selectWorld.edit.export_worldgen_settings.success": "Ezporzhiet eo bet arventennoù krouidigezh ar bed",

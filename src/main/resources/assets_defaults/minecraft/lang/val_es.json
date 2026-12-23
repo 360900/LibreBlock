@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Còpia desada a %1$s",
   "selectWorld.edit.backupFailed": "La còpia ha fallat",
   "selectWorld.edit.backupFolder": "Mostra la carpeta de còpies",
-  "selectWorld.edit.backupSize": "Mida de la còpia: %1$s",
+  "selectWorld.edit.backupSize": "Mida de la còpia: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Exporta els ajustos del terreny",
   "selectWorld.edit.export_worldgen_settings.failure": "L'exportació ha fallat",
   "selectWorld.edit.export_worldgen_settings.success": "S'han exportat els ajustos de generació del món",

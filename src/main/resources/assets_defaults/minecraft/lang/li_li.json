@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Backup opgesjlage in %1$s",
   "selectWorld.edit.backupFailed": "Backup mislök",
   "selectWorld.edit.backupFolder": "Tuin de backupmap",
-  "selectWorld.edit.backupSize": "Gruutde van de backup: %1$s",
+  "selectWorld.edit.backupSize": "Gruutde van de backup: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Exporteer terreininsjtèllinge",
   "selectWorld.edit.export_worldgen_settings.failure": "Export mislök",
   "selectWorld.edit.export_worldgen_settings.success": "Waereldgeneratie-insjtèllinge geëxporteerd",

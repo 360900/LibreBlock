@@ -20,10 +20,14 @@ import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketReadException
 import org.libreblock.protocol.protocol.ProtocolDefinition
+import io.netty.channel.ConnectTimeoutException
 import io.netty.handler.codec.DecoderException
 import io.netty.handler.codec.EncoderException
 import io.netty.handler.timeout.ReadTimeoutException
 import java.io.EOFException
+import java.io.IOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.nio.channels.ClosedChannelException
@@ -31,6 +35,8 @@ import java.util.concurrent.TimeoutException
 
 /** Titles and reasons of the disconnected screen (spec ui/multiplayer-realms section 7). */
 object DisconnectMessages {
+    /** The system's texts for a peer that is gone, on Linux, macOS and Windows; the exception types do not tell. */
+    private val RESET = Regex("connection (was )?(reset|aborted)|broken pipe|forcibly closed", RegexOption.IGNORE_CASE)
 
     private fun RenderContext?.translate(key: String, vararg data: Any?): ChatComponent = ScreenText.tr(this, key, *data)
 
@@ -54,10 +60,15 @@ object DisconnectMessages {
         return connectFailed(error, context) { it.replace(pattern, "") }
     }
 
+    /** The system call and error number the native transport puts before the system's own words. */
+    private val SYSTEM_CALL = Regex("\\w+\\(\\.\\.\\) failed(?: with error\\(-?\\d+\\))?: ")
+
+    private fun plain(message: String) = message.replaceFirst(SYSTEM_CALL, "")
+
     private fun connectFailed(error: Throwable, context: RenderContext?, strip: (String) -> String): ChatComponent {
         val cause = error.cause ?: error
         if (cause is UnknownHostException || error is UnknownHostException) return context.translate("disconnect.genericReason", context.translate("disconnect.unknownHost"))
-        return context.translate("disconnect.genericReason", strip(cause.message ?: cause.toString()))
+        return context.translate("disconnect.genericReason", strip(plain(cause.message ?: cause.toString())))
     }
 
     private fun cause(error: Throwable?) = generateSequence(error) { it.cause }.firstOrNull { it is PacketHandleException || it is ReadTimeoutException || it is SocketTimeoutException || it is TimeoutException || it is EOFException || it is ClosedChannelException } ?: error
@@ -70,7 +81,7 @@ object DisconnectMessages {
         else -> error
     }
 
-    private fun description(error: Throwable): String = unwrap(error).let { it.message ?: it.toString() }
+    private fun description(error: Throwable): String = unwrap(error).let { plain(it.message ?: it.toString()) }
 
     /** The reason when an established connection ends with [error], or the generic one without. */
     fun reason(error: Throwable?, context: RenderContext? = null, login: Boolean = false): ChatComponent {
@@ -79,16 +90,32 @@ object DisconnectMessages {
             is PacketHandleException -> if (login) context.translate("disconnect.genericReason", description(cause)) else context.translate("disconnect.packetError")
             is ReadTimeoutException, is SocketTimeoutException, is TimeoutException -> context.translate("disconnect.timeout")
             is EOFException, is ClosedChannelException -> context.translate("disconnect.endOfStream")
-            else -> context.translate("disconnect.genericReason", if (login) description(cause) else "Internal Exception: ${unwrap(cause)}")
+            else -> context.translate("disconnect.genericReason", if (login) description(cause) else "Internal Exception: ${plain(unwrap(cause).toString())}")
         }
     }
 
-    /** The log text of a connection that ended without a fault of the client (a timeout, the end of the stream), null for any other [error]. */
-    fun expected(error: Throwable?): String? = when (cause(error)) {
+    /** The other side went away without closing the connection. */
+    private fun reset(error: Throwable?) = generateSequence(error) { it.cause }.any { it is IOException && it !is ConnectException && it.message?.let(RESET::containsMatchIn) == true }
+
+    /**
+     * The log text of a connection that ended without a fault of the client (a timeout, a reset, the end of the stream), null for any other [error].
+     * Downloads get reset too: only an error the server [connection] itself reported tells that the server is gone.
+     */
+    fun expected(error: Throwable?, connection: Boolean = false): String? = when (cause(error)) {
         is ReadTimeoutException -> "timed out, nothing received for ${ProtocolDefinition.SOCKET_TIMEOUT}"
         is SocketTimeoutException, is TimeoutException -> "timed out"
         is EOFException, is ClosedChannelException -> "the server closed the connection"
-        else -> null
+        is PacketHandleException -> null // a fault while handling a packet, whatever caused it
+        else -> if (connection && reset(error)) "the server went away" else null
+    }
+
+    /** The log text when no connection could be opened, null when [error] is anything else. */
+    fun unreachable(error: Throwable?): String? {
+        val causes = generateSequence(error) { it.cause }.toList()
+        if (causes.any { it is UnknownHostException }) return "unknown host"
+        if (causes.any { it is ConnectTimeoutException }) return "timed out"
+        val cause = causes.lastOrNull { it is ConnectException || it is NoRouteToHostException } ?: return null
+        return plain(cause.message ?: cause.toString())
     }
 
     /** Whether [error] is a packet handling error or an internal exception, which get a disconnection report. */

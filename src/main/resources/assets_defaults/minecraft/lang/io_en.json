@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Rekopio konservita en %1$s",
   "selectWorld.edit.backupFailed": "Rekopio faliis",
   "selectWorld.edit.backupFolder": "Montrez Rekopio-Dosierio",
-  "selectWorld.edit.backupSize": "Grandeso di rekopio: %1$s",
+  "selectWorld.edit.backupSize": "Grandeso di rekopio: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Exportez Tereno-Parametri",
   "selectWorld.edit.export_worldgen_settings.failure": "Exporto faliis",
   "selectWorld.edit.export_worldgen_settings.success": "Exportis la tereno-genero-parametri",

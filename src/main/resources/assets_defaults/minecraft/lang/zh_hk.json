@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "備份已儲存到 %1$s",
   "selectWorld.edit.backupFailed": "備份失敗",
   "selectWorld.edit.backupFolder": "顯示備份資料夾",
-  "selectWorld.edit.backupSize": "備份大小：%1$s",
+  "selectWorld.edit.backupSize": "備份大小：%1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "匯出地形設定",
   "selectWorld.edit.export_worldgen_settings.failure": "匯出失敗",
   "selectWorld.edit.export_worldgen_settings.success": "已匯出世界生成設定",

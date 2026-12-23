@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "Bakup savd to %1$s",
   "selectWorld.edit.backupFailed": "Bakup faild",
   "selectWorld.edit.backupFolder": "Show Bakup Foldr",
-  "selectWorld.edit.backupSize": "Bakup size: %1$s",
+  "selectWorld.edit.backupSize": "Bakup size: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "Eksport Terrain Settings",
   "selectWorld.edit.export_worldgen_settings.failure": "Eksport faild",
   "selectWorld.edit.export_worldgen_settings.success": "Eksportd teh wurld gen settings",

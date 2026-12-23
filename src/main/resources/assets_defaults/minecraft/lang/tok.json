@@ -7221,7 +7221,7 @@
   "selectWorld.edit.backupCreated": "mi awen e ma lon %1$s",
   "selectWorld.edit.backupFailed": "awen li pakala",
   "selectWorld.edit.backupFolder": "o lukin e poki awen",
-  "selectWorld.edit.backupSize": "suli awen: %1$s",
+  "selectWorld.edit.backupSize": "suli awen: %1$s MiB",
   "selectWorld.edit.export_worldgen_settings": "o pana e nasin ma",
   "selectWorld.edit.export_worldgen_settings.failure": "pana li pakala",
   "selectWorld.edit.export_worldgen_settings.success": "mi pana e nasin mama ma",
