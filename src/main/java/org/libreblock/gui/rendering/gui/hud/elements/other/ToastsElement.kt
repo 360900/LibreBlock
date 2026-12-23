@@ -330,7 +330,7 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
             messageText = message?.let { text(it, 4.0f, ToastSpec.System.WRAP) }
         }
 
-        override val width get() = ToastSpec.System.width(maxOf(titleText.size.x.toInt(), messageText?.size?.x?.toInt() ?: 0))
+        override val width get() = ToastSpec.System.width(maxOf(titleText.textWidth, messageText?.textWidth ?: 0))
         override val height get() = ToastSpec.System.height(maxOf(1, lines(titleText)), messageText?.let { lines(it) } ?: 0)
 
         override fun wanted(time: Long) = if (!dismissed && time < (duration?.invoke() ?: ToastSpec.duration(multiplier, long))) Visibility.SHOW else Visibility.HIDE

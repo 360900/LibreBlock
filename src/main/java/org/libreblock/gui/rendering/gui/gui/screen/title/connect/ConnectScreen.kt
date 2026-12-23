@@ -77,7 +77,7 @@ class ConnectScreen(
     }
 
     override fun layout(width: Int, height: Int) {
-        move(status, ScreenSpec.centeredLeft(width / 2, status.size.x.toInt()), Connect.status(height))
+        move(status, ScreenSpec.centeredLeft(width / 2, status.textWidth), Connect.status(height))
         Connect.cancel(width, height).let { move(cancel, it.x, it.y) }
     }
 

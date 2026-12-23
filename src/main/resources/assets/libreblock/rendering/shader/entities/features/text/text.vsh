@@ -13,7 +13,7 @@
 
 #version 330 core
 
-layout (location = 0) in vec2 vinPosition;
+layout (location = 0) in vec3 vinPosition;
 layout (location = 1) in vec2 vinUV;
 layout (location = 2) in float vinTexture;
 layout (location = 3) in float vinTint;
@@ -30,7 +30,7 @@ out vec3 finFragmentPosition;
 #include "libreblock:animation"
 
 void main() {
-    vec4 position = uMatrix * vec4(vinPosition, 0.0f, 1.0f);
+    vec4 position = uMatrix * vec4(vinPosition, 1.0f);
     gl_Position = uViewProjectionMatrix * position;
     finTintColor = getRGBAColor(floatBitsToUint(vinTint)) * uTintColor;
     finFragmentPosition = position.xyz;

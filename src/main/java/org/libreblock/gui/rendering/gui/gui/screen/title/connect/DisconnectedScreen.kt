@@ -60,9 +60,9 @@ class DisconnectedScreen(
         reason.prefMaxSize = Vec2f(width - 50, -1)
         val heights = listOf(title.size.y.toInt() + 2 * Disconnected.TITLE_PADDING, reason.size.y.toInt() + 2 * Disconnected.TITLE_PADDING) + buttons.map { ScreenSpec.BUTTON_HEIGHT + 2 * Disconnected.BUTTON_PADDING }
         var y = ScreenSpec.alignY(height, heights.sum())
-        move(title, ScreenSpec.alignX(width, title.size.x.toInt()), y + Disconnected.TITLE_PADDING)
+        move(title, ScreenSpec.alignX(width, title.textWidth), y + Disconnected.TITLE_PADDING)
         y += heights[0]
-        move(reason, ScreenSpec.alignX(width, reason.size.x.toInt()), y + Disconnected.TITLE_PADDING)
+        move(reason, ScreenSpec.alignX(width, reason.textWidth), y + Disconnected.TITLE_PADDING)
         y += heights[1]
         for (button in buttons) {
             move(button, ScreenSpec.alignX(width, Disconnected.BUTTON_WIDTH), y + Disconnected.BUTTON_PADDING)

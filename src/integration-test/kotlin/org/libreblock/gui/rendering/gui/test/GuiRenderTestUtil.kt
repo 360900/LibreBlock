@@ -106,11 +106,11 @@ object GuiRenderTestUtil {
     }
 
 
-    /** A font whose glyphs all advance 5 pixels and draw 5 by 8, for layout tests. */
-    fun font(): FontManager {
+    /** A font whose glyphs all advance [advance] pixels and draw 5 by 8, for layout tests. */
+    fun font(advance: Float = 5.0f): FontManager {
         val texture = DummyTexture()
         val glyph = object : CodePointRenderer {
-            override val advance = 5.0f
+            override val advance = advance
             override val quadWidth = 5.0f
             override val quadHeight = 8.0f
             override val topOffset = 0.0f

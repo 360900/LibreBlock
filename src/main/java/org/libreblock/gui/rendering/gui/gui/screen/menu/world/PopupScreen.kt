@@ -53,7 +53,7 @@ class PopupScreen(
         var y = ScreenSpec.alignY(height, total)
         frame = ScreenSpec.Rect(x - PopupLayout.MARGIN, y - PopupLayout.MARGIN, content + 2 * PopupLayout.MARGIN, total + 2 * PopupLayout.MARGIN)
         for (text in listOf(titleText, message)) {
-            move(text, x + ScreenSpec.alignX(content, text.size.x.toInt()), y)
+            move(text, x + ScreenSpec.alignX(content, text.textWidth), y)
             y += text.size.y.toInt() + PopupLayout.SPACING
         }
         val row = buttons.sumOf { it.size.x.toInt() } + PopupLayout.BUTTON_SPACING * (buttons.size - 1)

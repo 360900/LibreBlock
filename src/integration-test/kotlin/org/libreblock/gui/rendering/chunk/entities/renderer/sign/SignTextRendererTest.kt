@@ -14,9 +14,14 @@
 package org.libreblock.gui.rendering.chunk.entities.renderer.sign
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.entities.block.BlockEntityRenderGate
+import org.libreblock.data.entities.block.sign.SignBlockEntity
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.BaseComponent
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.camera.fog.FogCalculator
@@ -32,13 +37,23 @@ import org.libreblock.gui.rendering.font.types.dummy.DummyFontType
 import org.libreblock.gui.rendering.font.types.empty.EmptyFontType
 import org.libreblock.gui.rendering.font.types.font.Font
 import org.libreblock.gui.rendering.font.types.font.FontProvider
+import org.libreblock.gui.rendering.framebuffer.FramebufferManager
+import org.libreblock.gui.rendering.gui.atlas.textures.CodeTexturePart
+import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
+import org.libreblock.gui.rendering.renderer.renderer.RendererManager
+import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
+import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
+import org.libreblock.gui.rendering.system.dummy.texture.DummyTexture
+import org.libreblock.test.ITUtil.allocate
+import org.libreblock.util.KUtil.startInit
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotEquals
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import kotlin.math.abs
 
 @Test(groups = ["block_entity_rendering"])
 class SignTextRendererTest {
@@ -85,6 +100,45 @@ class SignTextRendererTest {
         assertEquals(SignTextRenderer.firstPiece(TextComponent("aaaaaaaaaaaaaaaaaaaa"), 90, fonts)?.message, "aaaaaaaaaaaaaaaaaa")
         assertEquals(SignTextRenderer.firstPiece(TextComponent("aa"), 90, fonts)?.message, "aa")
         assertNull(SignTextRenderer.firstPiece(TextComponent(""), 90, fonts))
+    }
+
+    /** The distance of every drawn quad's left edge from the middle of the sign, in text units. */
+    private fun drawn(line: ChatComponent, font: FontManager): List<Float> {
+        val context = EntityRendererTestUtil.createContext()
+        context.textures::whiteTexture.forceSet(CodeTexturePart(DummyTexture(), size = Vec2i(16, 16)))
+        context::thread.forceSet(Thread.currentThread())
+        context::framebuffer.forceSet(FramebufferManager::class.java.allocate())
+        context::renderer.forceSet(RendererManager(context))
+        context.font = font
+        val session = context.requireSession()
+        val sign = SignBlockEntity(session, BlockPosition.EMPTY, session.registries.block[minecraft("oak_wall_sign")]!!.states.default)
+        sign.front.text[0] = line
+        sign.front.filtered[0] = line
+        session.player.startInit()
+        val buffers = mutableListOf<DummyVertexBuffer>()
+        (context.system as DummyRenderSystem).onDraw = { buffers += it as DummyVertexBuffer }
+        try {
+            BlockEntityRenderSystem.of(context).load()
+            SignTextRenderer(sign, context).draw()
+        } finally {
+            BlockEntityRenderSystem.unload(context)
+        }
+        val buffer = buffers.single()
+        val data = buffer.data.toList().chunked(4 * buffer.struct.floats)
+        val axis = if (data.first()[0] == data.first()[buffer.struct.floats]) 2 else 0
+        val origin = 0.5f - context.camera.offset.offset.let { if (axis == 0) it.x else it.z }
+        return data.map { abs(it[axis] - origin) / 0.010416667f }
+    }
+
+    /** Bold text after a reset code is measured without bold for wrapping, and an accepted line is drawn whole. */
+    fun `an accepted line is drawn whole when it draws wider than it was measured`() {
+        val line = ChatComponent.of("""{"text":"\u00A7r${"a".repeat(18)}","bold":true}""")
+        assertEquals(drawn(line, GuiRenderTestUtil.font()).size, 18)
+    }
+
+    /** The line width is rounded up before it is halved. */
+    fun `a sign line is centred by its width rounded up`() {
+        assertEquals(drawn(TextComponent("i"), GuiRenderTestUtil.font(1.5f)).single(), 1.0f, 0.01f)
     }
 
     fun `only signs with obfuscated text rebuild their mesh every frame`() {

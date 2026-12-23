@@ -18,8 +18,11 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.bossbar.Bossbar
 import org.libreblock.data.bossbar.BossbarFlags
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
+import org.libreblock.data.language.translate.Translator
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.scoreboard.ScoreboardObjective
 import org.libreblock.data.scoreboard.ScoreboardPositions
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.gui.hud.elements.bossbar.BossbarLayout
 import org.libreblock.gui.rendering.gui.hud.elements.scoreboard.ScoreboardSideElement
@@ -42,6 +45,22 @@ class HudWideTextTest {
         val recorder = RecordingGuiConsumer()
         BossbarLayout(gui).forceRender(Vec2f.EMPTY, recorder, null)
         assertEquals(recorder.chars.map { it.start }, List(200) { Vec2f(-20 + 5 * it, 3) })
+    }
+
+    /** A line feed without a glyph draws the missing glyph and counts towards the width. */
+    fun `a line feed in a boss bar name takes a glyph`() {
+        val session = createSession()
+        val gui = GuiRenderTestUtil.create(session, Vec2f(960, 540))
+        session.bossbarManager.bossbars[UUID(1, 2)] = Bossbar(TextComponent("AAAA\nBB"), progress = 1.0f, flags = BossbarFlags(0))
+        val translator = object : Translator {
+            override fun translate(key: ResourceLocation?, parent: TextComponent?, restricted: Boolean, vararg data: Any?): ChatComponent? = null
+        }
+        for (language in listOf(null, translator)) {
+            gui.context.font = GuiRenderTestUtil.font().apply { this.language = { language } }
+            val recorder = RecordingGuiConsumer()
+            BossbarLayout(gui).forceRender(Vec2f.EMPTY, recorder, null)
+            assertEquals(recorder.chars.map { it.start }, List(7) { Vec2f(463 + 5 * it, 3) })
+        }
     }
 
     fun `scoreboard header stays centred on one line beyond the screen width`() {

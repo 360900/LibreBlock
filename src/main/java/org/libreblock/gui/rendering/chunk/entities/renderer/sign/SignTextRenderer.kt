@@ -41,6 +41,7 @@ import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.Mesh
+import kotlin.math.ceil
 
 /** Front and back text of signs and hanging signs (rendering/block-entity-models, behaviors 27 to 33). */
 class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBlockEntityRenderer<SignBlockEntity>(entity, context) {
@@ -106,11 +107,10 @@ class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBl
         val colors = BlockEntityRenderLogic.signText(properties.dye, side.third, outlineVisible)
         val passes = BlockEntityRenderLogic.signPasses(colors).filter { it.outline == outline }
         if (passes.isEmpty()) return null
-        val height = if (hanging) 9 else 10
         val width = if (hanging) 60 else 90
         val piece = firstPiece(line, width, context.font) ?: return null
-        val measured = ChatComponentRenderer.render3d(context, PROPERTIES.copy(measure = true), Vec2f(width.toFloat(), height.toFloat()), Measure, piece, null)
-        val lineWidth = measured.size.x.toInt()
+        val measured = ChatComponentRenderer.render3d(context, PROPERTIES.copy(measure = true), Vec2f.MAX, Measure, piece, null)
+        val lineWidth = ceil(measured.size.x).toInt()
         if (lineWidth <= 0) return null
         val light = if (colors.fullBright) LightLevel.MAX.index else this.light.index
         val transform = transform(back)
@@ -119,7 +119,7 @@ class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBl
         val builder = ChunkMeshBuilder(context, 16)
         for (pass in passes) {
             val text = if (pass.outline) PROPERTIES.copy(forcedColor = argb(pass.color), outline = Vec2f(pass.dx, pass.dy)) else PROPERTIES.copy(fallbackColor = argb(pass.color))
-            line(builder, transform, x, y, light, text, width, height, piece)
+            line(builder, transform, x, y, light, text, piece)
         }
         return builder.bake()
     }
@@ -152,13 +152,13 @@ class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBl
         }
     }.unsafe
 
-    private fun line(builder: ChunkMeshBuilder, transform: Mat4f, x: Float, y: Float, light: Int, properties: TextRenderProperties, width: Int, height: Int, text: ChatComponent) {
+    private fun line(builder: ChunkMeshBuilder, transform: Mat4f, x: Float, y: Float, light: Int, properties: TextRenderProperties, text: ChatComponent) {
         val matrix = MMat4f(transform).apply {
             translateAssign(Vec3f(x, y, 0.0f))
             scaleAssign(Vec3f(ChatComponentRenderer.TEXT_BLOCK_RESOLUTION.toFloat(), -ChatComponentRenderer.TEXT_BLOCK_RESOLUTION.toFloat(), 1.0f))
             translateAssign(Vec3f(0.0f, 0.0f, -1.0f))
         }
-        ChatComponentRenderer.render3d(context, properties, Vec2f(width.toFloat(), height.toFloat()), WorldCharConsumer(builder, matrix.unsafe, light), text, null)
+        ChatComponentRenderer.render3d(context, properties, Vec2f.MAX, WorldCharConsumer(builder, matrix.unsafe, light), text, null)
     }
 
     private object Measure : CharVertexConsumer {

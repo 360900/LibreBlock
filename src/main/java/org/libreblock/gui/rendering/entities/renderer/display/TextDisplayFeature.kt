@@ -39,6 +39,7 @@ import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextOffset
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderInfo
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
+import org.libreblock.gui.rendering.font.renderer.properties.FormattingProperties
 import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
@@ -116,6 +117,7 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<WorldTextM
         mesh.ensureSize(ChatComponentRenderer.calculatePrimitiveCount(key.text) + 1)
         if (key.background ushr 24 != 0) {
             val (start, end) = DisplayRenderLogic.backgroundCorners(width, height)
+            mesh.layer(FormattingProperties.LAYER_BACKGROUND)
             mesh.addWhiteRectangle(start, end, DisplayRenderLogic.argb(key.background), context.font.whiteGlyph, null)
         }
         ChatComponentRenderer.renderVisual(TextOffset(), context.font, properties, info, Alpha(mesh, key.alpha), null, text)

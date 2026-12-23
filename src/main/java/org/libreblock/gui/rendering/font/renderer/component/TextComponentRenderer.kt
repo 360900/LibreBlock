@@ -132,8 +132,7 @@ object TextComponentRenderer : ChatComponentRenderer<TextComponent> {
             }
             index += if (codePoint > 0xFFFF) 2 else 1
 
-            if (codePoint == '\n'.code) {
-                if (!properties.allowNewLine) continue
+            if (codePoint == '\n'.code && properties.allowNewLine) {
                 val lineIndex = info.lineIndex
                 filled = renderNewline(properties, offset, info, consumer != null)
                 if (line.isNotEmpty()) {

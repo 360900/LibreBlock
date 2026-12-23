@@ -198,7 +198,7 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
             if (!control.labelVisible) single(box) else {
                 val label = DialogText(guiRenderer, control.label, Int.MAX_VALUE / 2, DIALOG_TEXT, null)
                 val labelHeight = DialogLogic.LINE_HEIGHT + LABEL_SPACING
-                Block(listOf(Leaf(label), Leaf(box, 0, labelHeight))) { Pair(maxOf(label.size.x.toInt(), control.width), labelHeight + height) }
+                Block(listOf(Leaf(label), Leaf(box, 0, labelHeight))) { Pair(maxOf(label.textWidth, control.width), labelHeight + height) }
             }
         }
 
@@ -269,7 +269,7 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
         title.forceSilentApply()
         for (element in body) if (element is DialogCheckbox || element is DialogMessageElement || element is DialogText) element.forceSilentApply()
         for (block in blocks) block.update()
-        val (titleX, warningX) = DialogLogic.header(width, title.size.x.toInt())
+        val (titleX, warningX) = DialogLogic.header(width, title.textWidth)
         val rowY = ScreenSpec.alignY(DialogLogic.HEADER_HEIGHT, DialogLogic.WARNING_SIZE)
         positions[title] = Vec2f(titleX, rowY + ScreenSpec.alignY(DialogLogic.WARNING_SIZE, DialogLogic.LINE_HEIGHT))
         val (x, y) = DialogLogic.warningPosition(warningX, rowY, width, height)

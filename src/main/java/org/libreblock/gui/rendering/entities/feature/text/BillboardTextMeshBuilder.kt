@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.entities.feature.text
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
@@ -28,9 +29,15 @@ import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
 class BillboardTextMeshBuilder(context: RenderContext, val scale: Float = SCALE) : QuadMeshBuilder(context, BillboardTextMeshStruct), CharVertexConsumer {
     private val runs = ArrayList<WorldTextMesh.Run>()
     private val indicesPerQuad = if (remap) 2 * PrimitiveTypes.TRIANGLE.vertices else PrimitiveTypes.QUAD.vertices
+    var z = 0.0f
+        private set
+
+    override fun layer(z: Float) {
+        this.z = z
+    }
 
     inline fun addVertex(x: Float, y: Float, u: Float, v: Float, texture: ShaderTexture, tint: RGBAColor) = data.add(
-        x * scale, y * scale,
+        x * scale, y * scale, z * scale,
         u, v,
         texture.shaderId.buffer(),
         tint.rgba.buffer(),
@@ -49,7 +56,7 @@ class BillboardTextMeshBuilder(context: RenderContext, val scale: Float = SCALE)
     }
 
     inline fun addVertex(x: Float, y: Float, tint: RGBAColor) = data.add(
-        x * scale, y * scale,
+        x * scale, y * scale, z * scale,
         0.0f, 0.0f,
         context.textures.whiteTexture.texture.shaderId.buffer(),
         tint.rgba.buffer(),
@@ -79,7 +86,7 @@ class BillboardTextMeshBuilder(context: RenderContext, val scale: Float = SCALE)
 
 
     data class BillboardTextMeshStruct(
-        val position: Vec2f,
+        val position: Vec3f,
         val uv: Vec2f,
         val texture: ShaderTexture,
         val tint: RGBAColor,

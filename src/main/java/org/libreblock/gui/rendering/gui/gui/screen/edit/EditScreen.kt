@@ -200,7 +200,7 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
     /** [key] in the session's current language, following language reloads. */
     fun translate(key: String, vararg data: Any?): ChatComponent = session.languageView.forceTranslate(minecraft(key), data = data)
 
-    fun textWidth(text: Any) = TextElement(guiRenderer, if (text is String) TextComponent(text) else text, background = null, properties = PLAIN).size.x.toInt()
+    fun textWidth(text: Any) = TextElement(guiRenderer, if (text is String) TextComponent(text) else text, background = null, properties = PLAIN).textWidth
 
     /** Wrapped line count of [text] at [width] pixels, a trailing line feed adding no line. */
     fun wrappedLines(text: String, width: Int): Int {

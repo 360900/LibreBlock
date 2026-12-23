@@ -39,6 +39,7 @@ import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.ScreenCanvas
 import org.libreblock.gui.rendering.gui.gui.screen.spec.IconButtonElement
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ListScrollBar
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
@@ -50,7 +51,6 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.Rect
 import org.libreblock.gui.rendering.gui.widgets.ScrollArea
 import org.libreblock.gui.rendering.gui.widgets.ScrollingLabel
-import org.libreblock.gui.rendering.gui.widgets.WidgetKeys
 import org.libreblock.gui.rendering.gui.widgets.WidgetSound
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
@@ -73,7 +73,7 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val background
     private var rows: List<SocialEntryElement> = emptyList()
     private var scroll = 0.0
     private val bar = ScrollArea(0, 0, 0, 0, step = WHEEL_STEP.toDouble())
-    private var grab = 0.0f
+    override val listBar = ListScrollBar(guiRenderer, ::area, ::scrollTo)
     private var notice: ChatComponent? = null
     private var footer: ChatComponent? = null
     private val tabs = Tabs.entries.map { add(TabButton(it)) }
@@ -205,21 +205,17 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val background
         val clipped = ScreenCanvas(guiRenderer, canvas.offset, canvas.consumer, canvas.options).clip(list.x, list.y, list.width + BAR_GAP + ScrollArea.BAR_WIDTH, list.height).hud
         notice?.let { centered(clipped, it, list, list.y + NOTICE_TOP) }
         footer?.let { centered(clipped, it, list, list.y + ENTRY_SPACER + rows.size * SocialEntryElement.HEIGHT.toInt() + FOOTER_PADDING - scroll.toInt()) }
-        val bar = bar(layout)
-        if (!bar.canScroll) return
-        val screen = ScreenCanvas(guiRenderer, canvas.offset, canvas.consumer, canvas.options)
-        screen.sprite("widget/scroller_background", bar.barX, list.y, ScrollArea.BAR_WIDTH, list.height)
-        screen.sprite("widget/scroller", bar.barX, bar.handleTop, ScrollArea.BAR_WIDTH, bar.handleHeight)
+        listBar.draw(canvas)
     }
 
     private fun centered(canvas: HudCanvas, text: ChatComponent, list: Rect, y: Int) {
         val element = text(text)
-        canvas.element(element, (list.x + (list.width - element.size.x.toInt()) / 2).toFloat(), y.toFloat())
+        canvas.element(element, (list.x + (list.width - element.textWidth) / 2).toFloat(), y.toFloat())
     }
 
-    /** The scroll bar, kept over a drag, at the current [layout], content and scroll. */
-    private fun bar(layout: Layout): ScrollArea {
-        val list = layout.list
+    /** The scroll bar, kept over a drag, at the current layout, content and scroll. */
+    private fun area(): ScrollArea {
+        val list = rects().list
         bar.x = list.x
         bar.y = list.y
         bar.width = list.width + BAR_GAP + ScrollArea.BAR_WIDTH
@@ -304,33 +300,14 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val background
     }
 
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
-        val layout = rects()
-        val bar = bar(layout)
-        if (bar.dragging) {
-            if (button == MouseButtons.LEFT && action == MouseActions.RELEASE) bar.release()
-            return true
-        }
         if (button == MouseButtons.LEFT && action == MouseActions.PRESS) {
-            if (bar.press(position.x.toDouble(), position.y.toDouble(), WidgetKeys.MOUSE_LEFT)) {
-                grab = position.y
-                return true
-            }
-            val content = layout.content
+            val content = rects().content
             if (position.x < content.x - OUTSIDE || position.x >= content.x + content.width + OUTSIDE || position.y < content.y - OUTSIDE || position.y >= content.y + content.height + OUTSIDE) {
                 close()
                 return true
             }
         }
         return super.onMouseAction(position, button, action, count)
-    }
-
-    override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
-        if (!bar.dragging) return super.onMouseMove(position, absolute)
-        val bar = bar(rects())
-        bar.drag(position.y.toDouble(), (position.y - grab).toDouble())
-        grab = position.y
-        scrollTo(bar.amount)
-        return true
     }
 
     override fun onClose() {

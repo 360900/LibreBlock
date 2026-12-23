@@ -51,6 +51,7 @@ import org.libreblock.gui.rendering.util.vec.vec4.Vec4fUtil.horizontal
 import org.libreblock.gui.rendering.util.vec.vec4.Vec4fUtil.offset
 import org.libreblock.gui.rendering.util.vec.vec4.Vec4fUtil.spaceSize
 import org.libreblock.gui.rendering.util.vec.vec4.Vec4fUtil.vertical
+import kotlin.math.ceil
 
 /**
  * A simple UI element that draws text on the screen
@@ -106,6 +107,9 @@ open class TextElement private constructor(
             return super.size
         }
         set(value) {}
+
+    /** The width rounded up, as texts are placed by */
+    val textWidth: Int get() = ceil(size.x).toInt()
 
     override var text: Any = source.component
         set(value) {
@@ -205,7 +209,7 @@ open class TextElement private constructor(
         val width = if (wrap) maxSize.x / properties.scale else Float.MAX_VALUE
         if (wrap) maxSize.x = Float.MAX_VALUE
         val rightToLeft = context.font.language()?.rightToLeft ?: false
-        val lines = if (clamp) TextLayout.clampLines(text, width, maxLines, context.font) else TextLayout.split(text, width, context.font).map { it.text }
+        val lines = if (clamp) TextLayout.clampLines(text, width, maxLines, context.font) else if (properties.allowNewLine) TextLayout.split(text, width, context.font).map { it.text } else listOf(text)
         val result = BaseComponent()
         for ((index, line) in lines.withIndex()) {
             if (index > 0) result += TextComponent("\n").apply { continuation = true }
@@ -302,7 +306,7 @@ open class TextElement private constructor(
 
     /** Draws the text as a scrolling label in the box ([left], [top]) to ([right], [bottom]) relative to [offset]: centred when it fits, else moving and clipped to the box (ui/widgets statement 29) */
     fun renderLabel(offset: Vec2f, left: Int, right: Int, top: Int, bottom: Int, consumer: GuiVertexConsumer, options: GUIVertexOptions?, centre: Int = (left + right) / 2) {
-        val width = size.x.toInt()
+        val width = textWidth
         val position = offset + Vec2f(ScrollingLabel.textLeft(left, right, centre, width, ScrollingLabel.clock()).toFloat(), ScrollingLabel.textTop(top, bottom) - properties.charSpacing.top * properties.scale)
         if (width <= right - left) return render(position, consumer, options)
         GuiAnimation.mark()

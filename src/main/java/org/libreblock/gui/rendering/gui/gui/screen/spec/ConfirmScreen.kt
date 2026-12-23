@@ -61,7 +61,7 @@ open class ConfirmScreen(
         message.prefMaxSize = Vec2f(width - 50, ScreenSpec.Confirm.MAX_LINES * ScreenSpec.FONT_HEIGHT)
         val lines = if (message.chatComponent.message.isEmpty()) 0 else message.info.lines.size
         val (_, messageY, buttons) = ScreenSpec.Confirm.layout(width, height, lines)
-        move(message, ScreenSpec.alignX(width, message.size.x.toInt()), messageY)
+        move(message, ScreenSpec.alignX(width, message.textWidth), messageY)
         move(yesButton, buttons.x, buttons.y)
         move(noButton, buttons.x + ScreenSpec.BUTTON_WIDTH + ScreenSpec.Confirm.BUTTON_GAP, buttons.y)
     }

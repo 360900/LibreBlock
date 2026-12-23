@@ -21,6 +21,7 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
+import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasElement
 import org.libreblock.gui.rendering.gui.atlas.GuiAtlasSprites
@@ -157,7 +158,7 @@ class HudCanvas(
 
     fun centredLineWithBackdrop(text: ChatComponent, y: Int, color: Int) {
         val line = line(gui, text, properties(true, scale, color))
-        val width = (line.size.x / scale).toInt()
+        val width = width(text)
         val x = -width / 2
         textBackdrop(x, y, width, color, 0.0f)
         element(line, x.toFloat(), y.toFloat(), (color ushr 24) / 255.0f)
@@ -174,7 +175,7 @@ class HudCanvas(
     fun label(text: ChatComponent, left: Int, right: Int, top: Int, bottom: Int, color: Int = WHITE, centre: Int = (left + right) / 2): Int {
         val element = line(gui, text, properties(true, scale, color))
         element.renderLabel(offset, left, right, top, bottom, consumer, options, centre)
-        return element.size.x.toInt()
+        return element.textWidth
     }
 
     /** A text selection highlight over w by h at (x, y) (ui/widgets statement 57 step 10). */
@@ -210,11 +211,7 @@ class HudCanvas(
         /** [text] laid out on one line at its natural width, also beyond the GUI width. */
         fun line(gui: GUIRenderer, text: ChatComponent, properties: TextRenderProperties) = textElement(gui, text, properties.copy(allowNewLine = false, wordWrap = false)).apply { widen(Float.MAX_VALUE) }
 
-        /** The natural width of [text], also beyond the GUI width. */
-        fun width(gui: GUIRenderer, text: ChatComponent): Int {
-            val element = textElement(gui, text, TextRenderProperties(charSpacing = CharSpacing.VERTICAL, shadow = false))
-            if (element.info.lines.size > 1 || element.info.cutOff) element.widen(Float.MAX_VALUE)
-            return element.size.x.toInt()
-        }
+        /** The natural width of [text] on one line, also beyond the GUI width. */
+        fun width(gui: GUIRenderer, text: ChatComponent) = TextLayout.width(text, gui.context.font)
     }
 }

@@ -19,6 +19,7 @@ import org.libreblock.gui.rendering.gui.mesh.GuiMeshBuilder
 import org.libreblock.gui.rendering.gui.mesh.GuiMeshCache
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -46,5 +47,19 @@ class HudCanvasTextTest {
         val recorder = RecordingGuiConsumer()
         HudCanvas(gui, Vec2f.EMPTY, recorder, null).boundedText(TextComponent("b".repeat(40)), 0.0f, 50.0f, shadow = false)
         assertEquals(recorder.chars.map { it.start }, List(20) { Vec2f(5.0f * it, 50.0f) })
+    }
+
+    /** The sum of the advances is rounded up. */
+    fun `widths are rounded up`() {
+        val gui = GuiRenderTestUtil.create(createSession(), Vec2f(100.0f, 100.0f))
+        gui.context.font = GuiRenderTestUtil.font(1.5f)
+        val recorder = RecordingGuiConsumer()
+        val canvas = HudCanvas(gui, Vec2f.EMPTY, recorder, null)
+        assertEquals(canvas.width(TextComponent("iii")), 5)
+        assertEquals(canvas.label(TextComponent("i"), 0, 100, 0, 20), 2)
+        assertEquals(recorder.chars.single().start.x, 49.0f)
+        recorder.clear()
+        HudCanvas(gui, Vec2f.EMPTY, recorder, null, 4.0f).centredLineWithBackdrop(TextComponent("i"), 0, HudCanvas.WHITE)
+        assertEquals(recorder.chars.single().start.x, -4.0f)
     }
 }

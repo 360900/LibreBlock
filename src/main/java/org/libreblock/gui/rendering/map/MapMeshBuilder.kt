@@ -115,11 +115,17 @@ class MapMeshBuilder(context: RenderContext) : QuadMeshBuilder(context, MapMeshS
         private val builder: MapMeshBuilder,
         private val layout: MapGeometry.LabelLayout,
     ) : CharVertexConsumer {
+        private var z = layout.textZ
+
+        /** The map faces along negative z. */
+        override fun layer(z: Float) {
+            this.z = layout.textZ - z
+        }
+
         override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) {
             val ox = layout.originX
             val oy = layout.originY
             val s = layout.scale
-            val z = layout.textZ
 
             builder.addVertex(ox + (start.x + bottomShift) * s, oy + end.y * s, z, uvStart.x, uvEnd.y, texture, tint)
             builder.addVertex(ox + (end.x + bottomShift) * s, oy + end.y * s, z, uvEnd.x, uvEnd.y, texture, tint)
@@ -136,7 +142,7 @@ class MapMeshBuilder(context: RenderContext) : QuadMeshBuilder(context, MapMeshS
             builder.addRawQuad(
                 ox + start.x * s, oy + start.y * s,
                 ox + end.x * s, oy + end.y * s,
-                layout.textZ,
+                z,
                 white.texture,
                 white.uvStart.x, white.uvStart.y, white.uvEnd.x, white.uvEnd.y,
                 tint,

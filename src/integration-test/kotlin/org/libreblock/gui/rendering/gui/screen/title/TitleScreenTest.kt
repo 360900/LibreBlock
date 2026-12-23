@@ -64,6 +64,7 @@ import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.AfterMethod
 import org.testng.annotations.Test
+import kotlin.math.ceil
 import java.io.ByteArrayInputStream
 import java.io.FileNotFoundException
 import java.io.InputStream
@@ -454,7 +455,7 @@ class TitleScreenTest {
         val underline = quads.filter { it.first.y == 8.0f && it.second.y == 9.0f }
         val shadow = quads.filter { it.first.y == 9.0f && it.second.y == 10.0f }
         assertEquals(underline.minOf { it.first.x }, -1.0f)
-        assertTrue(underline.maxOf { it.second.x } >= screen.copyright.size.x)
+        assertEquals(screen.copyright.size.x, ceil(underline.maxOf { it.second.x }))
         assertEquals(shadow.minOf { it.first.x }, 0.0f)
         assertEquals(shadow.maxOf { it.second.x }, underline.maxOf { it.second.x } + 1.0f)
     }

@@ -48,7 +48,7 @@ class RespawnMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer, Background
         set(value) {
             field = value
             causeText.text = value ?: ChatComponent.EMPTY
-            move(causeText, ScreenSpec.centeredLeft(width / 2, causeText.size.x.toInt()), Death.CAUSE_Y)
+            move(causeText, ScreenSpec.centeredLeft(width / 2, causeText.textWidth), Death.CAUSE_Y)
         }
     val respawnButton = button(tr(if (hardcore) "deathScreen.spectate" else "deathScreen.respawn"), 200) { respawn() }
     val titleButton = button(tr("deathScreen.titleScreen"), 200) { toTitle() }
@@ -61,7 +61,7 @@ class RespawnMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer, Background
     override fun layout(width: Int, height: Int) {
         Death.respawn(width, height).let { move(respawnButton, it.x, it.y) }
         Death.titleScreen(width, height).let { move(titleButton, it.x, it.y) }
-        move(causeText, ScreenSpec.centeredLeft(width / 2, causeText.size.x.toInt()), Death.CAUSE_Y)
+        move(causeText, ScreenSpec.centeredLeft(width / 2, causeText.textWidth), Death.CAUSE_Y)
     }
 
     fun respawn() {

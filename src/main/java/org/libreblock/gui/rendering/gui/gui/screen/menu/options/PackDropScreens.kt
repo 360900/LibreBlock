@@ -38,7 +38,7 @@ class PackAlertScreen(guiRenderer: GUIRenderer, val title: ChatComponent, messag
 
     override fun layout(width: Int, height: Int) {
         message.prefMaxSize = Vec2f(width - 50, Short.MAX_VALUE.toInt())
-        move(message, ScreenSpec.alignX(width, message.size.x.toInt()), PackScreenSpec.ALERT_MESSAGE)
+        move(message, ScreenSpec.alignX(width, message.textWidth), PackScreenSpec.ALERT_MESSAGE)
         PackScreenSpec.alertButton(width, height, lines).let { move(back, it.x, it.y) }
     }
 
@@ -69,7 +69,7 @@ class SymlinkWarningScreen(guiRenderer: GUIRenderer, kind: String = "pack", priv
 
     private fun place(width: Int, height: Int): PackScreenSpec.Warning {
         message.prefMaxSize = Vec2f(width - 50, Short.MAX_VALUE.toInt())
-        return PackScreenSpec.warning(width, height, HudCanvas.width(guiRenderer, title), message.size.x.toInt(), message.info.lines.size)
+        return PackScreenSpec.warning(width, height, HudCanvas.width(guiRenderer, title), message.textWidth, message.info.lines.size)
     }
 
     override fun layout(width: Int, height: Int) {
