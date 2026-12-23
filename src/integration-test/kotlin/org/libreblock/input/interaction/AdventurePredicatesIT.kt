@@ -772,6 +772,34 @@ class AdventurePredicatesIT {
         assertNull(trial.toNbt()["spawn_data"])
     }
 
+    fun `decorated pot sherds keep count and components`() {
+        val session = modern().session
+        val sherd = "minecraft:brick"
+        fun pot(x: Int, sherds: Map<String, Any>) = BlockPosition(x, 64, 3).also {
+            session.world[it] = state(session, "decorated_pot")
+            session.world.getBlockEntity(it)!!.load(mapOf("sherds" to sherds))
+        }
+        fun sherds(position: BlockPosition) = BlockEntitySave.save(session, session.world.getBlockEntity(position)!!)["sherds"]
+        fun check(position: BlockPosition, back: Any) =
+            testBreak(session, position, stack(session, canBreak = predicates(session, predicate(nbt = mapOf("sherds" to mapOf("back" to back))))))
+
+        val components = mapOf("minecraft:damage" to 3, "!minecraft:rarity" to emptyMap<String, Any>())
+        val plain = pot(1, mapOf("back" to sherd, "left" to mapOf("id" to sherd, "count" to 1)))
+        val counted = pot(2, mapOf("back" to mapOf("id" to sherd, "count" to 2), "front" to mapOf("id" to sherd, "components" to components)))
+        assertEquals(sherds(plain), mapOf("back" to mapOf("id" to sherd), "left" to mapOf("id" to sherd)))
+        assertEquals(sherds(counted), mapOf("back" to mapOf("id" to sherd, "count" to 2), "front" to mapOf("id" to sherd, "components" to components)))
+        assertTrue(check(plain, mapOf("id" to sherd)))
+        assertFalse(check(plain, sherd))
+        assertFalse(check(plain, mapOf("count" to 1)))
+        assertTrue(check(counted, mapOf("id" to sherd, "count" to 2)))
+        assertFalse(check(counted, sherd))
+
+        val damaged = pot(3, mapOf("back" to mapOf("id" to sherd, "components" to mapOf("minecraft:damage" to 3))))
+        val stack = stack(session, canBreak = predicates(session, predicate(nbt = mapOf("sherds" to mapOf("back" to mapOf("components" to mapOf("minecraft:damage" to 3)))))))
+        assertTrue(testBreak(session, damaged, stack))
+        assertFalse(testBreak(session, plain, stack))
+    }
+
     fun `component encoding failures are omitted`() {
         val player = modern()
         val session = player.session

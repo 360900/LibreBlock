@@ -66,7 +66,6 @@ import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.codec.ComponentDataForm
 import org.libreblock.protocol.protocol.buffers.codec.HashNode
 import org.libreblock.protocol.protocol.buffers.codec.TextDataForm
-import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -175,7 +174,7 @@ object BlockEntitySave {
             is DecoratedPotBlockEntity -> {
                 if (entity.sherds.isNotEmpty()) {
                     val map = LinkedHashMap<String, Any>()
-                    for (side in listOf("back", "left", "right", "front")) entity.sherds[side]?.let { map[side] = AdventurePredicates.normalizeIdentifier(it) ?: it }
+                    for (side in listOf("back", "left", "right", "front")) entity.sherds[side]?.let { map[side] = itemTemplateNbt(session, it) }
                     if (map.isNotEmpty()) out["sherds"] = map
                 }
                 val lootTable = entity.lootTable
@@ -441,14 +440,9 @@ object BlockEntitySave {
         return out
     }
 
-    fun itemTemplateNbt(session: PlaySession, template: ItemStackTemplate): Map<String, Any> {
-        val item = session.registries.item.getOrNull(template.item)
-        val out = LinkedHashMap<String, Any>()
-        if (item != null) out["id"] = item.identifier.toString() else out["id"] = template.item.toString()
-        out["count"] = template.count
-        val patch = patchNbt(session, template.components)
-        if (patch.isNotEmpty()) out["components"] = patch
-        return out
+    private fun itemTemplateNbt(session: PlaySession, template: ItemStack): Map<String, Any> {
+        val out = itemStackNbt(session, template)
+        return if (template.count == 1) out - "count" else out
     }
 
     private fun patchNbt(session: PlaySession, components: ItemComponents): Map<String, Any> {

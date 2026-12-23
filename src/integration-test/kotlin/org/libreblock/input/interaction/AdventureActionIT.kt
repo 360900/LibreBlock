@@ -1179,7 +1179,7 @@ class AdventureActionIT {
         // Decorated pot slot 0 and decorations.
         val potContainer = decode(probeSession, "minecraft:container", listOf(template(stoneId, 1)))
         val decorations = decode(probeSession, "minecraft:pot_decorations", linkedMapOf(
-            "back" to template(brickId, 1), "left" to null, "right" to null, "front" to template(brickId, 1),
+            "back" to template(brickId, 1), "left" to null, "right" to null, "front" to ItemStackTemplate(brickId, 2, ItemComponents(mapOf(minecraft("damage") to 3))),
         ))
         val (potPlayer, _, potPos) = placementPlayer("decorated_pot", mapOf(
             minecraft("container") to potContainer,
@@ -1190,10 +1190,13 @@ class AdventureActionIT {
         potSession.camera.interactions.use.start()
         val pot = potSession.world.getBlockEntity(potPos) as DecoratedPotBlockEntity
         assertEquals(pot.item?.item, stone)
-        assertEquals(pot.sherds, mapOf("back" to "minecraft:brick", "front" to "minecraft:brick"))
+        assertEquals(pot.sherds.mapValues { it.value.count }, mapOf("back" to 1, "front" to 2))
         val savedPot = BlockEntitySave.save(potSession, pot)
         assertEquals(savedPot["item"], mapOf("id" to "minecraft:stone", "count" to 1))
-        assertEquals(savedPot["sherds"], mapOf("back" to "minecraft:brick", "front" to "minecraft:brick"))
+        assertEquals(savedPot["sherds"], mapOf(
+            "back" to mapOf("id" to "minecraft:brick"),
+            "front" to mapOf("id" to "minecraft:brick", "count" to 2, "components" to mapOf("minecraft:damage" to 3)),
+        ))
         assertEquals(savedPot["components"], emptyMap<String, Any>())
     }
 

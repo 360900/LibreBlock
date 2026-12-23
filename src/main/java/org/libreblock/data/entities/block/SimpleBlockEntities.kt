@@ -88,7 +88,7 @@ class BrushableBlockEntity(session: PlaySession, position: BlockPosition, state:
 class DecoratedPotBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : BlockEntity(session, position, state), BlockActionEntity {
     enum class Wobble { POSITIVE, NEGATIVE }
 
-    val sherds: MutableMap<String, String> = mutableMapOf()
+    val sherds: MutableMap<String, ItemStack> = mutableMapOf()
     private val patterns: MutableMap<String, String> = mutableMapOf()
     var item: ItemStack? = null
     var lootTable: String? = null
@@ -103,7 +103,7 @@ class DecoratedPotBlockEntity(session: PlaySession, position: BlockPosition, sta
     }
 
     fun setTemplate(key: String, template: ItemStack) {
-        sherds[key] = template.item.identifier.toString()
+        sherds[key] = template
         pattern(session.registries, template)?.let { patterns[key] = it } ?: patterns.remove(key)
     }
 
