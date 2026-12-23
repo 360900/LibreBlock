@@ -19,6 +19,8 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.libreblock.data.text.formatting.FormattingCodes
+import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.protocol.packets.s2c.status.StatusS2CP
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
@@ -48,6 +50,29 @@ class ServerStatusTest {
         assertEquals(ServerPinger.translate("multiplayer.status.anonymous_player").message, lines[0].message)
         assertEquals("Mia", lines[1].message)
         assertEquals(ServerPinger.translate("multiplayer.status.and_more", 3).message, lines[2].message)
+    }
+
+    @Test
+    fun `legacy codes in the sample and version label apply`() {
+        val line = ServerPinger.playerList(1, listOf("11111111-1111-1111-1111-111111111111" to "§aMi§la")).single()
+        assertEquals("Mia", line.message)
+        assertEquals(ChatColors.GREEN, line.getTextAt(0).color)
+        assertTrue(FormattingCodes.BOLD in line.getTextAt(3).formatting)
+
+        val server = ServerData("A", "a")
+        ServerPinger.apply(server, ServerStatus(mapOf("version" to mapOf("name" to "§bProxy", "protocol" to 777))))
+        assertEquals("Proxy", server.version.message)
+        assertEquals(ChatColors.AQUA, server.version.getTextAt(0).color)
+        ServerPinger.applyLegacy(server, LegacyPing.Status("§b1.6.4", "Hello", 3, 20))
+        assertEquals("1.6.4", server.version.message)
+    }
+
+    @Test
+    fun `an invalid player head empties the description`() {
+        fun motd(player: Any) = ServerStatus(mapOf("description" to mapOf("text" to "Hi ", "extra" to listOf(mapOf("object" to "player", "player" to player))))).motd.message
+        assertEquals("Hi [Mia head]", motd("Mia"))
+        assertEquals("", motd("not a name"))
+        assertEquals("", motd(5))
     }
 
     @Test

@@ -34,8 +34,10 @@ import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.TextVisit
+import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.narrator.NarrationCollector
@@ -55,6 +57,7 @@ import org.libreblock.gui.rendering.gui.elements.primitive.DynamicImageElement
 import org.libreblock.gui.rendering.gui.elements.primitive.SkinHeadElement
 import org.libreblock.gui.rendering.gui.elements.layout.ScrollListElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.elements.text.MessageAreaElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.ChatConfirmScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.URLConfirmationDialog
@@ -333,6 +336,58 @@ class MultiplayerScreenTest {
     }
 
     /** Fills the dynamic texture array, so the next push grows it and loads only once the grown storage is uploaded. Hold the result. */
+    fun `legacy codes in an incompatible version label and the code of conduct apply`() = withRendering(environment()) { guiRenderer, _ ->
+        val screen = MultiplayerScreen(guiRenderer, autoPing = false, servers = servers("Local"))
+        guiRenderer.gui.push(screen)
+        val entry = screen.entries.first() as ServerEntryElement
+        entry.server.state = ServerPingState.INCOMPATIBLE
+        entry.server.version = ChatComponent.plain("Proxy §b1.8", null, restricted = true)
+        entry.tick()
+        val status = (ServerEntryElement::class.java.getDeclaredField("status").apply { isAccessible = true }.get(entry) as TextElement).chatComponent
+        assertEquals(status.message, "Proxy 1.8")
+        assertEquals(status.getTextAt(0).color, ChatColors.RED)
+        assertEquals(status.getTextAt(7).color, ChatColors.AQUA)
+
+        CodeOfConductScreen.open(guiRenderer, createSession(), "Be §anice")
+        val conduct = menuElements(top<CodeOfConductScreen>(guiRenderer)!!).filterIsInstance<MessageAreaElement>().single().chatComponent
+        assertEquals(conduct.message, "Be nice")
+        assertEquals(conduct.getTextAt(4).color, ChatColors.GREEN)
+    }
+
+    /** Refreshing and opening a new list start at the top, going back to the list keeps its position. */
+    fun `refreshing scrolls to the top`() = withRendering(environment()) { guiRenderer, context ->
+        val screen = MultiplayerScreen(guiRenderer, autoPing = false, servers = servers(*Array(40) { "S$it" }))
+        guiRenderer.gui.push(screen)
+        render(context)
+        val list = list(screen)
+        fun scroll() {
+            list.onScroll(Vec2f(10.0f, 10.0f), Vec2f(0.0f, -1000.0f))
+            assertTrue(list.entryTop(0) < 0)
+        }
+        scroll()
+        screen.refresh()
+        assertEquals(list.entryTop(0), 2)
+        scroll()
+        screen.onKey(KeyCodes.KEY_F5, KeyChangeTypes.PRESS)
+        assertEquals(list.entryTop(0), 2)
+        scroll()
+        val top = list.entryTop(0)
+        screen.onHide()
+        screen.onOpen()
+        assertEquals(list.entryTop(0), top)
+    }
+
+    fun `the icon is not hit left of or above it`() = withRendering(environment()) { guiRenderer, _ ->
+        val screen = MultiplayerScreen(guiRenderer, autoPing = false, servers = servers("A", "B"))
+        guiRenderer.gui.push(screen)
+        for (position in listOf(Vec2f(1.5f, 7.0f), Vec2f(7.0f, 1.5f))) {
+            screen.entries[1].onMouseAction(position, MouseButtons.LEFT, MouseActions.PRESS, 1)
+            assertEquals(screen.servers.visible.map { it.name }, listOf("A", "B"))
+        }
+        screen.entries[1].onMouseAction(Vec2f(2.0f, 2.0f), MouseButtons.LEFT, MouseActions.PRESS, 1)
+        assertEquals(screen.servers.visible.map { it.name }, listOf("B", "A"))
+    }
+
     private fun fill(context: RenderContext): List<DynamicTexture> {
         val dynamic = context.textures.dynamic
         val held = mutableListOf<DynamicTexture>()

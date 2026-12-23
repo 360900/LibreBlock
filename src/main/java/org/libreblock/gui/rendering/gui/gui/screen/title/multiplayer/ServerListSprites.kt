@@ -22,6 +22,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasElement
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import kotlin.math.floor
 
 /** Server list sprites, status icons and row hit regions (spec ui/multiplayer-realms sections 5 and 6). */
 object ServerListSprites {
@@ -82,6 +83,8 @@ object ServerListSprites {
     fun dots(time: Long) = DOTS[((time / 300) % 4).toInt()]
 
     enum class IconActions { JOIN, MOVE_UP, MOVE_DOWN }
+
+    fun iconAction(position: Vec2f, row: Int, count: Int) = iconAction(floor(position.x).toInt(), floor(position.y).toInt(), row, count)
 
     /** The favicon overlay action under relative icon coordinates. */
     fun iconAction(dx: Int, dy: Int, row: Int, count: Int): IconActions? {

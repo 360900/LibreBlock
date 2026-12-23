@@ -71,7 +71,7 @@ class ServerEntryElement(
     }
 
     private val statusText: ChatComponent
-        get() = if (server.state == ServerPingState.INCOMPATIBLE) TextComponent(server.version.message).color(ChatColors.RED) else server.status
+        get() = if (server.state == ServerPingState.INCOMPATIBLE) ChatComponent.plain(server.version.plain, TextComponent().color(ChatColors.RED), restricted = true) else server.status
 
     override fun tick() {
         update()
@@ -133,14 +133,14 @@ class ServerEntryElement(
 
         val mouse = mouse ?: return
         overlay.render(content, consumer, options)
-        val hovered = ServerListSprites.iconAction((mouse.x - CONTENT.x).toInt(), (mouse.y - CONTENT.y).toInt(), index, count)
+        val hovered = ServerListSprites.iconAction(mouse - CONTENT, index, count)
         ServerListSprites.draw(guiRenderer, if (hovered == ServerListSprites.IconActions.JOIN) "server_list/join_highlighted" else "server_list/join", content, 0.0f, 0.0f, 32.0f, 32.0f, consumer, options)
         if (index > 0) ServerListSprites.draw(guiRenderer, if (hovered == ServerListSprites.IconActions.MOVE_UP) "server_list/move_up_highlighted" else "server_list/move_up", content, 0.0f, 0.0f, 32.0f, 32.0f, consumer, options)
         if (index < count - 1) ServerListSprites.draw(guiRenderer, if (hovered == ServerListSprites.IconActions.MOVE_DOWN) "server_list/move_down_highlighted" else "server_list/move_down", content, 0.0f, 0.0f, 32.0f, 32.0f, consumer, options)
     }
 
     override fun click(position: Vec2f, count: Int): Boolean {
-        when (ServerListSprites.iconAction(position.x.toInt(), position.y.toInt(), index, this.count)) {
+        when (ServerListSprites.iconAction(position, index, this.count)) {
             ServerListSprites.IconActions.JOIN -> screen.join(this)
             ServerListSprites.IconActions.MOVE_UP -> screen.swap(index, index - 1)
             ServerListSprites.IconActions.MOVE_DOWN -> screen.swap(index, index + 1)

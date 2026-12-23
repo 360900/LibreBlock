@@ -127,6 +127,7 @@ class MultiplayerScreen(
         lan = LANServerListener()
         lan.start()
         setSelected(null)
+        list.scrollToTop()
         rebuild()
     }
 

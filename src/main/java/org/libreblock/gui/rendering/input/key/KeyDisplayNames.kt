@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.input.key
 import org.libreblock.config.key.InputKey
 import org.libreblock.config.key.InputKey.Companion.displayName
 import org.libreblock.config.key.InputKey.Companion.toCode
+import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.language.IntegratedLanguage
@@ -32,9 +33,9 @@ object KeyDisplayNames {
 
     fun of(code: KeyCodes, window: Window?, language: Translator?): String = of(InputKey.of(code), window?.keyName(code), language)
 
-    /** The first key of [binding], the unbound key when it has none. */
+    /** The first key of [binding] outside its modifiers, the unbound key when it has none. */
     fun of(binding: KeyBinding?, window: Window?, language: Translator?): String {
-        val code = binding?.action?.values?.flatten()?.firstOrNull() ?: return of(InputKey.UNKNOWN, null, language)
+        val code = binding?.action?.entries?.firstOrNull { it.key != KeyActions.MODIFIER }?.value?.firstOrNull() ?: return of(InputKey.UNKNOWN, null, language)
         return of(code, window, language)
     }
 

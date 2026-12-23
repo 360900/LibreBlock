@@ -237,7 +237,7 @@ class ServerPinger {
             if (sample.isEmpty()) return emptyList()
             val lines = ArrayList<ChatComponent>()
             for ((id, name) in sample) {
-                lines += if (id == ANONYMOUS_ID && name == ANONYMOUS_NAME) translate("multiplayer.status.anonymous_player") else TextComponent(name)
+                lines += if (id == ANONYMOUS_ID && name == ANONYMOUS_NAME) translate("multiplayer.status.anonymous_player") else ChatComponent.plain(name, null, restricted = true)
             }
             if (sample.size < online) lines += translate("multiplayer.status.and_more", online - sample.size)
             return lines
@@ -249,7 +249,7 @@ class ServerPinger {
             val brand = status.serverBrand
             val protocol = status.protocolId
             if (brand != null && protocol != null) {
-                server.version = TextComponent(brand)
+                server.version = ChatComponent.plain(brand, null, restricted = true)
                 server.protocol = protocol
             } else {
                 server.version = translate("multiplayer.status.old")
@@ -274,7 +274,7 @@ class ServerPinger {
 
         fun applyLegacy(server: ServerData, status: LegacyPing.Status) {
             server.state = ServerPingState.INCOMPATIBLE
-            server.version = TextComponent(status.version)
+            server.version = ChatComponent.plain(status.version, null, restricted = true)
             server.motd = ChatComponent.of(status.motd)
             server.status = playerCount(status.online, status.max)
             server.players = emptyList()

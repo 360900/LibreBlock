@@ -259,7 +259,7 @@ class TextDrawingTest {
 
     @Test
     fun `player object plain text`() {
-        assertEquals("[Steve head]", ChatComponent.of("""{"type":"object","object":"player","player":{"name":"Steve"}}""").plain)
+        assertEquals("[Mia head]", ChatComponent.of("""{"type":"object","object":"player","player":{"name":"Mia"}}""").plain)
         assertEquals("[unknown player head]", ChatComponent.of("""{"type":"object","object":"player","player":{}}""").plain)
         assertEquals("x", ChatComponent.of("""{"type":"object","object":"player","player":{},"fallback":"x"}""").plain)
     }

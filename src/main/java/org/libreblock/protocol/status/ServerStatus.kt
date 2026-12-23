@@ -61,7 +61,12 @@ class ServerStatus(
             slots = max
             usedSlots = online
         }
-        data["description"]?.let { description -> motd = runCatching { ChatComponent.ofTree(TextComponentDecoder.decode(sanitize(description), registries = false), ClientLanguage.view, null, restricted = true) }.getOrDefault(ChatComponent.EMPTY) }
+        data["description"]?.let { description ->
+            motd = runCatching {
+                TextComponentDecoder.decode(description, registries = false) // an invalid part empties it all, also one that sanitize would replace
+                ChatComponent.ofTree(TextComponentDecoder.decode(sanitize(description), registries = false), ClientLanguage.view, null, restricted = true)
+            }.getOrDefault(ChatComponent.EMPTY)
+        }
         favicon = (data["favicon"] as? String)?.let(::decodeFavicon)
         enforcesSecureChat = data["enforcesSecureChat"] as? Boolean ?: false
         contact = data["contact"] as? String

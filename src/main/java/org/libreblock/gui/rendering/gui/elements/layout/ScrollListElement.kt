@@ -186,6 +186,10 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float, private 
         if (reveal) rowOf(widget).takeIf { it >= 0 }?.let { this.reveal(items[it], true) }
     }
 
+    fun scrollToTop() {
+        scroll = 0.0
+    }
+
     fun scrollTo(item: Element) {
         val index = items.indexOf(item).takeIf { it >= 0 } ?: return
         scroll = ((index - rows / 2) * rowHeight).toDouble()

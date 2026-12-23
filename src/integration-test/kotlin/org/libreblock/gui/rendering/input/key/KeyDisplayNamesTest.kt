@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.config.options.OptionKeys
 import org.libreblock.data.chat.ChatTextPositions
 import org.libreblock.data.chat.type.DefaultMessageTypes
 import org.libreblock.data.container.creative.CreativeTestUtil
@@ -27,6 +28,7 @@ import org.libreblock.data.registries.chat.ChatMessageType
 import org.libreblock.data.registries.chat.ChatParameter
 import org.libreblock.data.registries.chat.TypeProperties
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.KeybindContents
 import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.gui.rendering.system.window.Window
 import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
@@ -66,6 +68,24 @@ class KeyDisplayNamesTest {
         assertEquals(KeyDisplayNames.of(session.profiles.controls.bindings[BindingsManager.SNEAK], layout, session.language), "Left Shift")
         assertEquals(KeyDisplayNames.of(KeyBinding(emptyMap<KeyActions, Set<KeyCodes>>()), layout, session.language), "Unbound")
         assertEquals(KeyDisplayNames.of(null, layout, session.language), "Unbound")
+    }
+
+    fun `keybind components of debug mappings name the bound key, not the modifier`() {
+        val session = session()
+        val binding = KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_F6))
+        session.profiles.controls.bindings[OptionKeys.BINDINGS["key.debug.showChunkBorders"]!!] = binding
+        val resolver = KeybindContents.resolver
+        try {
+            KeybindContents.resolver = { name -> OptionKeys.BINDINGS[name]?.let { KeyDisplayNames.of(session, it) } }
+            val component = ChatComponent.of(mapOf("keybind" to "key.debug.showChunkBorders"), session.language)
+            assertEquals(component.message, "F6")
+            binding.action[KeyActions.PRESS] = linkedSetOf(KeyCodes.KEY_F7)
+            assertEquals(component.message, "F7")
+            binding.action[KeyActions.PRESS] = linkedSetOf()
+            assertEquals(component.message, "Unbound")
+        } finally {
+            KeybindContents.resolver = resolver
+        }
     }
 
     fun `mount overlay names the sneak key`() {

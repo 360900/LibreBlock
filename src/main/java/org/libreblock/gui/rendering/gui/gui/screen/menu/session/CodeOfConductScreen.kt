@@ -49,7 +49,7 @@ class CodeOfConductScreen(
     init {
         canPop = false
         this += TextElement(guiRenderer, TextComponent(text("multiplayer.codeOfConduct.title").message).bold(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
-        this += MessageAreaElement(guiRenderer, TextComponent(codeOfConduct))
+        this += MessageAreaElement(guiRenderer, ChatComponent.plain(codeOfConduct, null, restricted = true))
         this += check
         add(acknowledge, disconnect)
     }
