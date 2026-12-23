@@ -34,6 +34,7 @@ import org.libreblock.gui.rendering.font.renderer.code.MissingGlyph
 import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
+import org.libreblock.gui.rendering.font.types.DynamicGlyphAtlas
 import org.libreblock.gui.rendering.font.types.FontType
 import org.libreblock.gui.rendering.font.types.GlyphAtlas
 import org.libreblock.gui.rendering.font.types.TestGlyphAtlas
@@ -60,12 +61,12 @@ import java.io.IOException
 class FontSpecTest {
     private val missing = MissingGlyph.create(null)
 
-    private fun bitmap(buffer: RGBA8Buffer, height: Int, ascent: Int, vararg rows: IntArray) = BitmapFontType.load(buffer, GlyphAtlas(null, colored = true), BitmapFontType.Definition("font/test.png".toResourceLocation(), height, ascent, rows.toList()), missing)
+    private fun bitmap(buffer: RGBA8Buffer, height: Int, ascent: Int, vararg rows: IntArray) = BitmapFontType.load(buffer, GlyphAtlas(null), BitmapFontType.Definition("font/test.png".toResourceLocation(), height, ascent, rows.toList()), missing)
 
     private fun unihex(line: String, overrides: List<SizeOverride> = emptyList()): Pair<FontType, Int> {
         val glyphs = Int2ObjectOpenHashMap<HexGlyph>()
         UnihexFontType.read(line.toByteArray(), glyphs)
-        return UnihexFontType.load(glyphs, overrides, GlyphAtlas(null), missing) to glyphs.keys.first()
+        return UnihexFontType.load(glyphs, overrides, DynamicGlyphAtlas(TestGlyphAtlas.array()), missing) to glyphs.keys.first()
     }
 
     @Test
@@ -159,7 +160,7 @@ class FontSpecTest {
         val glyphs = Int2ObjectOpenHashMap<HexGlyph>()
         UnihexFontType.read(("4E00:7FFE" + "0000".repeat(15)).toByteArray(), glyphs)
         assertEquals(listOf(1, 14), UnihexFontType.bounds(0x4E00, glyphs[0x4E00], emptyList()).toList())
-        val glyph = UnihexFontType.load(glyphs, emptyList(), GlyphAtlas(null), missing)[0x4E00]!!
+        val glyph = UnihexFontType.load(glyphs, emptyList(), DynamicGlyphAtlas(TestGlyphAtlas.array()), missing)[0x4E00]!!
         assertEquals(8.0f, glyph.advance)
         assertEquals(7.0f, glyph.quadWidth)
     }
@@ -201,9 +202,16 @@ class FontSpecTest {
 
     @Test
     fun `glyph pages pack glyphs one pixel apart with an inset of 0_01 texels`() {
-        val atlas = GlyphAtlas(null, 256)
-        val first = atlas.add(10, 10, 6.0f, 1.0f, 0.0f, 7.0f, 1.0f, 1.0f) { _, _ -> 0xFF }
-        val second = atlas.add(10, 10, 6.0f, 1.0f, 0.0f, 7.0f, 1.0f, 1.0f) { _, _ -> 0xFF }
+        val bitmap = GlyphAtlas(null)
+        val source = RGBA8Buffer(Vec2i(10))
+        assertPacked { bitmap.copy(source, 0, 0, 10, 10, 6.0f, 1.0f, 0.0f, 7.0f) }
+        val rendered = DynamicGlyphAtlas(TestGlyphAtlas.array())
+        assertPacked { rendered.add(10, 10, 6.0f, 1.0f, 0.0f, 7.0f, 1.0f, 1.0f) { _, _ -> 0xFF } }
+    }
+
+    private fun assertPacked(add: () -> TextureGlyph) {
+        val first = add()
+        val second = add()
         assertEquals(0.01f / 256.0f, first.uvStart.x, 1.0e-7f)
         assertEquals((10.0f - 0.01f) / 256.0f, first.uvEnd.x, 1.0e-7f)
         assertEquals((11.0f + 0.01f) / 256.0f, second.uvStart.x, 1.0e-7f)

@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.RenderUtil.awaitAsync
 import org.libreblock.gui.rendering.RenderUtil.runAsync
 import org.libreblock.gui.rendering.gui.GUIElement
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.atlas.AtlasManager
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.LayoutedElement
 import org.libreblock.gui.rendering.gui.elements.Pollable
@@ -115,7 +116,7 @@ class GUIManager(
         for (element in elementCache.values) {
             element.init()
         }
-        loadBaseAtlases()
+        loadBaseAtlases(guiRenderer.atlas)
     }
 
     fun initPlay() {
@@ -166,15 +167,15 @@ class GUIManager(
         }
     }
 
-    fun loadBaseAtlases() {
-        guiRenderer.atlas.load(SwitchElement.ATLAS)
-        guiRenderer.atlas.load(ButtonElement.ATLAS)
-        guiRenderer.atlas.load(SliderElement.ATLAS)
-        guiRenderer.atlas.load(TextBoxElement.ATLAS)
-        guiRenderer.atlas.load(ScrollListElement.ATLAS)
-        guiRenderer.atlas.load(TitleButtonElement.ATLAS)
-        ContainerGUIManager.loadAtlases(guiRenderer)
-        EditScreenSprites.register(guiRenderer)
+    fun loadBaseAtlases(atlas: AtlasManager) {
+        atlas.load(SwitchElement.ATLAS)
+        atlas.load(ButtonElement.ATLAS)
+        atlas.load(SliderElement.ATLAS)
+        atlas.load(TextBoxElement.ATLAS)
+        atlas.load(ScrollListElement.ATLAS)
+        atlas.load(TitleButtonElement.ATLAS)
+        ContainerGUIManager.loadAtlases(atlas)
+        EditScreenSprites.register(atlas)
     }
 
     override fun postInit() {

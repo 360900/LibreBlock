@@ -17,6 +17,7 @@ import de.bixilon.kutil.json.JsonObject
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasElement
+import org.libreblock.gui.rendering.gui.atlas.AtlasManager
 
 /** Sprites of the recipe book and its toast (inventory/containers Recipe book, ui/recipe-book rule 31). */
 object RecipeBookSprites {
@@ -47,12 +48,12 @@ object RecipeBookSprites {
         sprite("toast/recipe", 160, 32)
     }
 
-    fun register(gui: GUIRenderer) {
+    fun register(atlas: AtlasManager) {
         val data: MutableMap<String, Any> = HashMap()
         for ((path, sprite) in SPRITES) {
             data[path] = mapOf("0" to mapOf("texture" to sprite.first, "resolution" to listOf(sprite.second.first, sprite.second.second))) as JsonObject
         }
-        gui.atlas.load(ATLAS, data)
+        atlas.load(ATLAS, data)
     }
 
     operator fun get(gui: GUIRenderer, path: String): AtlasElement? = gui.atlas.getOrNull(ATLAS)?.get(path)

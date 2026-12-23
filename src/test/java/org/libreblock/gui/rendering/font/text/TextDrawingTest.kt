@@ -58,7 +58,7 @@ import kotlin.math.roundToInt
 class TextDrawingTest {
     private val missing = MissingGlyph.create(null)
     private val buffer = RGBA8Buffer(Vec2i(8, 8)).apply { setRGBA(4, 0, 0xFF, 0xFF, 0xFF, 0xFF) }
-    private val ascii = BitmapFontType.load(buffer, GlyphAtlas(null, colored = true), BitmapFontType.Definition("font/ascii.png".toResourceLocation(), 8, 7, listOf(intArrayOf('A'.code))), missing)
+    private val ascii = BitmapFontType.load(buffer, GlyphAtlas(null), BitmapFontType.Definition("font/ascii.png".toResourceLocation(), 8, 7, listOf(intArrayOf('A'.code))), missing)
     private val t = EmptyFontType.of('a'.code to 5.0f, 'c'.code to 5.0f, 'b'.code to 3.0f, 'e'.code to 4.0f, ' '.code to 4.0f, 'i'.code to 1.5f, 'w'.code to 9.0f)
     private val fonts = FontManager(Font(listOf(FontProvider(ascii), FontProvider(t)), missing))
 

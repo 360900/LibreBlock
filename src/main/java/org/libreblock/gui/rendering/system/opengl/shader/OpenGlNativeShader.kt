@@ -24,6 +24,7 @@ import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
 import org.libreblock.gui.rendering.system.base.buffer.uniform.UniformBuffer
+import org.libreblock.gui.rendering.system.base.driver.DriverHacks
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
 import org.libreblock.gui.rendering.system.base.shader.code.glsl.GLSLShaderCode
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
@@ -77,6 +78,10 @@ class OpenGlNativeShader(
         code.defines["SHADER_TYPE_${type.name}"] = ""
         for (hack in system.vendor.hacks) {
             code.defines[hack.name] = ""
+        }
+        if (type == ShaderType.FRAGMENT && system.indexedSamplers) {
+            code.extensions += OpenGlRenderSystem.GPU_SHADER5
+            code.defines[DriverHacks.UNIFORM_ARRAY_AS_ARRAY.name] = ""
         }
         return ProgramSource.Stage(type.native, code.code)
     }

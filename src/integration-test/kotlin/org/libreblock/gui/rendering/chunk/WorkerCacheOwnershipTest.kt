@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.chunk
 import de.bixilon.kutil.concurrent.queue.Queue
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import java.util.concurrent.atomic.AtomicInteger
 import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.client.crash.ReportedException
 import org.libreblock.data.entities.block.BlockEntity
@@ -181,6 +182,29 @@ class WorkerCacheOwnershipTest {
             val report = (thrown as ReportedException).report
             assertEquals(report.title, "Batching sections")
             assertSame(report.error, error)
+        } finally {
+            ClientCrashes.enabled = false
+            ClientCrashes.clear()
+        }
+    }
+
+    /** Leaving takes the camera and textures away while a worker still builds: what the build then fails on is no crash. */
+    fun `a section build that fails because the world was left is not a crash`() {
+        val session = SessionTestUtil.createSession(worldSize = 1, light = true)
+        val renderer = ChunkRenderer(session, context(session))
+        val manager = SectionMeshManager(renderer)
+        val failed = CountDownLatch(1)
+        session.world[block] = entityState { session, position, state ->
+            TrackedEntity(session, position, state).apply { this.renderer.onUpdate = { manager.close(); failed.countDown(); throw IllegalStateException("no camera") } }
+        }
+        ClientCrashes.enabled = true
+        try {
+            manager.queue.add(section, true, 0L)
+            manager.work()
+            assertTrue(failed.await(30, TimeUnit.SECONDS))
+            val workers = SectionMeshManager::class.java.getDeclaredField("workers").apply { isAccessible = true }.get(manager) as AtomicInteger
+            while (workers.get() > 0) Thread.sleep(5)
+            ClientCrashes.check()
         } finally {
             ClientCrashes.enabled = false
             ClientCrashes.clear()

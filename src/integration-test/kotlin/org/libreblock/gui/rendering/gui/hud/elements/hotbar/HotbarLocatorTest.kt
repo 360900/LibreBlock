@@ -124,7 +124,7 @@ class HotbarLocatorTest {
         // items of the shared registries can carry a model another test loaded, which draws with the tints
         renderer.context::tints.forceSet(TintManager(renderer.context))
         renderer.context.camera = Camera(renderer.context)
-        HudSprites.register(renderer)
+        HudSprites.register(renderer.atlas)
         renderer.atlas.load()
         return Pair(renderer, HotbarElement(renderer))
     }

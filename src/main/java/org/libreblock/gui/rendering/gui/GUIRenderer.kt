@@ -69,6 +69,9 @@ import org.libreblock.gui.rendering.title.TitleBackgroundRenderer
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.util.delegate.RenderingDelegate.observeRendering
 import org.libreblock.util.delegate.RenderingDelegate.runInContext
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 import java.nio.file.Path
 
 class GUIRenderer(
@@ -145,25 +148,35 @@ class GUIRenderer(
         context.narrator.toast = { title, message -> systemToast(ScreenText.tr(context, title), message.firstOrNull()?.let { ScreenText.tr(context, it) }, ToastsElement.Kinds.NARRATOR) }
         gui.init()
         popper.init()
-        for (atlas in HUDManager.ATLASES) {
-            this.atlas.load(atlas)
-        }
-        HudSprites.register(this)
-        ScreenSprites.register(this)
-        ContainerSprites.register(this)
-        ServerListSprites.register(this)
-        DialogSprites.register(this)
+        register(atlas)
         if (context.session != null) {
             atlas.load()
         }
     }
 
-    fun initPlay() {
-        syncAtlas()
+    fun initPlay(atlas: AtlasManager? = null) {
+        syncAtlas(atlas)
         gui.initPlay()
         val hud = HUDManager(this)
         this.hud = hud
         hud.init()
+    }
+
+    private fun register(atlas: AtlasManager) {
+        for (name in HUDManager.ATLASES) atlas.load(name)
+        HudSprites.register(atlas)
+        ScreenSprites.register(atlas)
+        ContainerSprites.register(atlas)
+        ServerListSprites.register(atlas)
+        DialogSprites.register(atlas)
+    }
+
+    /** The atlas of [assets] for [reloadAtlas], read off the render thread; null when that fails, the render thread then builds it */
+    fun prepareAtlas(assets: AssetsManager): AtlasManager? = try {
+        AtlasManager(context, assets).also { register(it); gui.loadBaseAtlases(it); it.prepare() }
+    } catch (error: Exception) {
+        Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Could not build the GUI atlas off the render thread: $error" }
+        null
     }
 
     private fun loadAtlas() {
@@ -173,24 +186,14 @@ class GUIRenderer(
         atlasAssets = context.environment.assets
     }
 
-    /** Rebuilds [atlas] if the environment's assets changed; render thread only. */
-    fun syncAtlas() {
-        if (atlasAssets !== context.environment.assets) reloadAtlas()
+    /** Rebuilds [atlas] if the environment's assets changed, from [prepared] when that is for them; render thread only. */
+    fun syncAtlas(prepared: AtlasManager? = null) {
+        if (atlasAssets !== context.environment.assets) reloadAtlas(prepared)
     }
 
-    fun reloadAtlas() {
+    fun reloadAtlas(prepared: AtlasManager? = null) {
         atlas.unload()
-        val atlas = AtlasManager(context)
-        this.atlas = atlas
-        for (name in HUDManager.ATLASES) {
-            atlas.load(name)
-        }
-        HudSprites.register(this)
-        ScreenSprites.register(this)
-        ContainerSprites.register(this)
-        ServerListSprites.register(this)
-        DialogSprites.register(this)
-        gui.loadBaseAtlases()
+        this.atlas = prepared?.takeIf { it.assets === context.environment.assets } ?: AtlasManager(context).also { register(it); gui.loadBaseAtlases(it) }
         loadAtlas()
         resolutionUpdate = true
     }

@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.system.opengl.shader.cache
 
+import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.lwjgl.opengl.GL32.*
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -37,6 +38,21 @@ class OpenGlProgramCacheTest {
             }
             assertEquals(primitive, mode)
         }
+    }
+
+    @Test
+    fun `only llvmpipe with the extension indexes the samplers`() {
+        val extensions = setOf("GL_ARB_gpu_shader5")
+        assertTrue(OpenGlRenderSystem.indexesSamplers("llvmpipe (LLVM 23.1.7, 256 bits)", extensions))
+        assertFalse(OpenGlRenderSystem.indexesSamplers("llvmpipe (LLVM 23.1.7, 256 bits)", emptySet()))
+        assertFalse(OpenGlRenderSystem.indexesSamplers("Mesa Intel(R) Iris(R) Xe Graphics (RPL-P)", extensions))
+    }
+
+    @Test
+    fun `only llvmpipe reserves the unit of later glyph pages`() {
+        assertTrue(OpenGlRenderSystem.isLlvmpipe("llvmpipe (LLVM 23.1.7, 256 bits)"))
+        assertFalse(OpenGlRenderSystem.isLlvmpipe("softpipe"))
+        assertFalse(OpenGlRenderSystem.isLlvmpipe("NVIDIA GeForce RTX 4070/PCIe/SSE2"))
     }
 
     @Test

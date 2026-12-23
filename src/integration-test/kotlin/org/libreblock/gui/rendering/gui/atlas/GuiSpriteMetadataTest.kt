@@ -72,7 +72,7 @@ class GuiSpriteMetadataTest {
     private fun load(assets: SessionAssetsManager, texture: String = "minecraft:gui/sprites/widget/button", end: List<Int> = listOf(8, 8)): AtlasElement {
         val context = RenderContext::class.java.allocate()
         context.environment = RenderEnvironment(createProfiles(), assets, null)
-        return AtlasLoader(context).loadElement(mapOf("texture" to texture, "resolution" to listOf(8, 8), "end" to end))!!.load(AtlasTextureManager(context))
+        return AtlasLoader(context) { assets }.loadElement(mapOf("texture" to texture, "resolution" to listOf(8, 8), "end" to end))!!.load(AtlasTextureManager(context))
     }
 
     private val AtlasElement.buffer get() = texture.loader.unsafeCast<MemoryLoader>().loader()

@@ -19,20 +19,13 @@ import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.gui.rendering.font.manager.FontBuild
 import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
 import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
-import org.libreblock.gui.rendering.system.base.texture.data.buffer.A8Buffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.loader.MemoryLoader
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 
-/**
- * Packs glyphs into [size] pixel pages, one pixel apart: grayscale coverage, or RGBA pixels when [colored], each kind on its own pages
- */
-class GlyphAtlas(
-    private val build: FontBuild?,
-    private val size: Int = PAGE_SIZE,
-    val colored: Boolean = false,
-) {
+/** Packs the RGBA glyphs of bitmap fonts into [PAGE_SIZE] pixel pages, one pixel apart */
+class GlyphAtlas(private val build: FontBuild?) {
     private var buffer: TextureBuffer? = null
     private var texture: Texture? = null
     private var x = 0
@@ -42,51 +35,28 @@ class GlyphAtlas(
     val sheets = ArrayList<GlyphSheet>()
 
     private fun page() {
-        val buffer = if (colored) RGBA8Buffer(Vec2i(size)) else A8Buffer(Vec2i(size))
+        val buffer = RGBA8Buffer(Vec2i(PAGE_SIZE))
         val page = arrayOf<TextureBuffer?>(buffer)
         val texture = Texture(MemoryLoader { page[0]!!.also { page[0] = null } }, 0) // handed over once, so the pixels go once the layer is uploaded
         build?.let { it += texture }
         pages += texture
-        sheets += GlyphSheet(texture, colored)
+        sheets += GlyphSheet(texture, true)
         this.buffer = buffer; this.texture = texture
         x = 0; y = 0; row = 0
     }
 
-    /** Places a glyph of [width] x [height] pixels, lets [draw] fill it from its top left corner in the page buffer and returns the glyph */
-    private inline fun place(width: Int, height: Int, advance: Float, oversample: Float, bearingLeft: Float, bearingTop: Float, boldOffset: Float, shadowOffset: Float, draw: (buffer: TextureBuffer, x: Int, y: Int) -> Unit): TextureGlyph {
-        if (buffer == null || x + width > size) {
+    /** Adds the [width] x [height] pixels of [source] from [sourceX], [sourceY] */
+    @Synchronized
+    fun copy(source: TextureBuffer, sourceX: Int, sourceY: Int, width: Int, height: Int, advance: Float, oversample: Float, bearingLeft: Float, bearingTop: Float): TextureGlyph {
+        if (buffer == null || x + width > PAGE_SIZE) {
             x = 0; y += row + SPACING; row = 0
         }
-        if (buffer == null || y + height > size) page()
-        draw(buffer!!, x, y)
-        val glyph = TextureGlyph(texture!!, uv(x + UV_INSET, y + UV_INSET, size).unsafe, uv(x + width - UV_INSET, y + height - UV_INSET, size).unsafe, advance, width, height, oversample, bearingLeft, bearingTop, boldOffset, shadowOffset)
+        if (buffer == null || y + height > PAGE_SIZE) page()
+        buffer!!.put(source, Vec2i(sourceX, sourceY), Vec2i(x, y), Vec2i(width, height))
+        val glyph = TextureGlyph(texture!!, uv(x + UV_INSET, y + UV_INSET, PAGE_SIZE).unsafe, uv(x + width - UV_INSET, y + height - UV_INSET, PAGE_SIZE).unsafe, advance, width, height, oversample, bearingLeft, bearingTop, 1.0f, 1.0f)
         x += width + SPACING
         row = maxOf(row, height)
         return glyph
-    }
-
-    /** Adds a grayscale glyph of [width] x [height] pixels, [pixel] returns the coverage of a pixel */
-    @Synchronized
-    fun add(width: Int, height: Int, advance: Float, oversample: Float, bearingLeft: Float, bearingTop: Float, boldOffset: Float, shadowOffset: Float, pixel: (x: Int, y: Int) -> Int): TextureGlyph {
-        check(!colored) { "Grayscale glyphs go to grayscale pages" }
-        return place(width, height, advance, oversample, bearingLeft, bearingTop, boldOffset, shadowOffset) { buffer, x, y ->
-            buffer as A8Buffer
-            for (pixelY in 0 until height) {
-                for (pixelX in 0 until width) {
-                    val alpha = pixel(pixelX, pixelY)
-                    if (alpha != 0) buffer.setA(x + pixelX, y + pixelY, alpha)
-                }
-            }
-        }
-    }
-
-    /** Adds the [width] x [height] pixels of [source] from [sourceX], [sourceY] as an RGBA glyph */
-    @Synchronized
-    fun copy(source: TextureBuffer, sourceX: Int, sourceY: Int, width: Int, height: Int, advance: Float, oversample: Float, bearingLeft: Float, bearingTop: Float): TextureGlyph {
-        check(colored) { "RGBA glyphs go to RGBA pages" }
-        return place(width, height, advance, oversample, bearingLeft, bearingTop, 1.0f, 1.0f) { buffer, x, y ->
-            buffer.put(source, Vec2i(sourceX, sourceY), Vec2i(x, y), Vec2i(width, height))
-        }
     }
 
     companion object {

@@ -116,7 +116,7 @@ class TabListElementTest {
             push(minecraft("textures/gui/sprites/hud/heart/container.png"), png(9, 9, 0xFFFFFFFF.toInt()))
         }
         val gui = GuiRenderTestUtil.create(session, Vec2f(960, 540))
-        HudSprites.register(gui)
+        HudSprites.register(gui.atlas)
         gui.atlas.load()
 
         fun containers(score: Int?): List<Vec2f> {
@@ -142,7 +142,7 @@ class TabListElementTest {
             push(minecraft("textures/gui/sprites/hud/heart/container.png"), png(9, 9, 0xFFFFFFFF.toInt()))
         }
         val gui = GuiRenderTestUtil.create(session, Vec2f(960, 540))
-        HudSprites.register(gui)
+        HudSprites.register(gui.atlas)
         gui.atlas.load()
         val element = TabListElement(gui)
         element.postInit()

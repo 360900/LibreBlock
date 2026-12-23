@@ -15,13 +15,9 @@
 package org.libreblock.gui.rendering.font.types.unicode.unihex
 
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
-import org.libreblock.gui.rendering.font.renderer.code.MissingGlyph
-import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
-import org.libreblock.gui.rendering.font.types.GlyphAtlas
 import org.libreblock.gui.rendering.font.types.unicode.unihex.UnihexFontType.HexGlyph
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertThrows
-import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.io.IOException
 
@@ -49,20 +45,5 @@ class UnihexFontTypeTest {
         for (data in arrayOf("\n298B:0000000E0808080808080808080E000E", "298B:0000000E0808080808080808080E000E\n\n", "298b:0000000E0808080808080808080E000E", "298B:0000000E0808080808080808080E000E\r\n", "298B0000000E0808080808080808080E000E", "298B:0000000E0808080808080808080E00", "110000:0000000E0808080808080808080E000E", "98B:0000000E0808080808080808080E000E")) {
             assertThrows(IOException::class.java) { read(data) }
         }
-    }
-
-    fun `basic rasterizing`() {
-        val atlas = GlyphAtlas(null, 16)
-        val chars = read("298B:0000000E0808080808080808080E000E")
-        val glyph = UnihexFontType.load(chars, emptyList(), atlas, MissingGlyph.create(null))['⦋'.code] as TextureGlyph
-
-        assertEquals(glyph.pixelWidth, 3)
-        assertEquals(glyph.advance, 2.0f)
-        assertEquals(glyph.right, 1.5f)
-        val buffer = atlas.pages.single().loader.let { (it as org.libreblock.gui.rendering.system.base.texture.loader.MemoryLoader).loader() }
-        for (y in 0 until 3) for (x in 0 until 3) assertEquals(buffer.getA(x, y), 0)
-        assertTrue(buffer.getA(0, 3) != 0 && buffer.getA(1, 3) != 0 && buffer.getA(2, 3) != 0)
-        assertEquals(buffer.getA(0, 4), 0xFF)
-        assertEquals(buffer.getA(1, 4), 0)
     }
 }

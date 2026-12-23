@@ -108,8 +108,13 @@ class AtlasTextureManager(private val context: RenderContext, private val atlas:
         return Target(AtlasTexture(minSize, sampler), Vec2i.EMPTY)
     }
 
+    /** Decodes the textures; their animations start with [load] */
+    fun prepare() {
+        (textures.map { it.texture } + sprites.values.map { it.first }).parallelStream().forEach { it.prepare(context) }
+    }
 
     fun load() {
+        for ((texture, _) in sprites.values) texture.animation?.let(context.textures.static.animator::add)
         for (texture in textures) {
             context.textures.static.pushAtlas(texture.texture)
         }

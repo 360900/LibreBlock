@@ -16,15 +16,33 @@ package org.libreblock.gui.rendering.gui.atlas
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import de.bixilon.kutil.json.JsonObject
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.assets.AssetsManager
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.gui.atlas.textures.AtlasTextureManager
 
-class AtlasManager(val context: RenderContext) {
+/** The GUI atlas elements of [source], the assets of the environment by default */
+class AtlasManager(val context: RenderContext, private val source: AssetsManager? = null) {
+    val assets: AssetsManager by lazy { source ?: context.environment.assets }
     private val atlas: Map<ResourceLocation, Atlas> = unsafeNull()
-    private var loader: AtlasLoader? = AtlasLoader(context)
+    private var loader: AtlasLoader? = AtlasLoader(context) { assets }
 
+    /** The elements and their textures, whose pixels are read; [load] only hands them over */
+    private var prepared: Pair<Map<ResourceLocation, Atlas>, AtlasTextureManager>? = null
+
+    /** Reads and decodes everything, on any thread */
+    fun prepare() {
+        if (prepared == null) prepared = loader!!.prepare()
+    }
+
+    /** Makes the atlas usable once its textures are uploaded, on the render thread */
     fun load() {
-        this::atlas.forceSet(loader!!.load())
+        prepare()
+        val (elements, textures) = prepared!!
+        prepared = null
+        loader!!.publish()
+        textures.load()
+        this::atlas.forceSet(elements)
         this.loader = null
     }
 

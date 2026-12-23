@@ -25,6 +25,9 @@ class GLSLShaderCode(
 ) {
     val defines: MutableMap<String, Any> = mutableMapOf()
 
+    /** Extensions the shader requires; GLSL only takes them in front of any code */
+    val extensions: MutableSet<String> = mutableSetOf()
+
     /** Whether the source includes the clip helper, the only stages that read CLIP_Z. */
     val usesClip: Boolean
         get() = rawCode.lineSequence().any { CLIP_INCLUDE.matches(it) }
@@ -95,6 +98,8 @@ class GLSLShaderCode(
 
                     remaining.startsWith("#version") -> {
                         pushLine()
+
+                        for (extension in extensions) code.append("#extension ").append(extension).append(" : require").appendLine()
 
                         for ((name, value) in defines) {
                             code.append("#define ")

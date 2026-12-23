@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.gui.atlas
 
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -81,10 +82,10 @@ class GuiAtlasSpritesTest {
     private fun load(gui: GUIRenderer) {
         gui::atlas.forceSet(AtlasManager(gui.context))
         gui.atlas.load(ButtonElement.ATLAS, mapOf("normal" to mapOf("0" to mapOf("texture" to "minecraft:gui/sprites/widget/button", "resolution" to listOf(200, 20)))))
-        RecipeBookSprites.register(gui)
-        ServerListSprites.register(gui)
-        DialogSprites.register(gui)
-        EditScreenSprites.register(gui)
+        RecipeBookSprites.register(gui.atlas)
+        ServerListSprites.register(gui.atlas)
+        DialogSprites.register(gui.atlas)
+        EditScreenSprites.register(gui.atlas)
         gui.atlas.load()
         gui.context.upload()
     }
@@ -116,6 +117,28 @@ class GuiAtlasSpritesTest {
         assertEquals(RecipeBookSprites[gui, "recipe_book/tab"]!!.texture.argb(0, 0), blue)
         assertSame(gui.atlas[ButtonElement.ATLAS]!!["normal"]!!.texture.sprite, context.textures.atlases!![GUI]!!.missingSprite)
         assertNull(ServerListSprites[gui, "server_list/join"])
+    }
+
+    /** The title and joins read the atlas on a worker, so the render thread must not read or decode anything any more. */
+    fun `a prepared atlas is handed over without its assets`() {
+        val context = EntityRendererTestUtil.createContext()
+        context.prepare(emptyMap(), sheets("widget/button"))
+        val static = context.textures.static
+        val animated = static.animator.size
+        val atlas = AtlasManager(context)
+        atlas.load(ButtonElement.ATLAS, mapOf("normal" to mapOf("0" to mapOf("texture" to "minecraft:gui/sprites/widget/button", "resolution" to listOf(200, 20)))))
+        atlas.prepare()
+        assertNull(atlas.getOrNull(ButtonElement.ATLAS))
+        assertEquals(static.animator.size, animated)
+
+        context.environment = context.environment.copy(assets = SessionAssetsManager(context.environment.assets.properties))
+        atlas.load()
+        context.upload()
+        val button = atlas[ButtonElement.ATLAS]!!["normal"]!!.texture
+        assertEquals(button.argb(0, 0), red)
+        assertEquals(static.animator.size, animated + 1)
+        static.animator.tick(1)
+        assertEquals(button.argb(0, 0), blue)
     }
 
     fun `widgets keep their files when the menu atlas can not be built`() {

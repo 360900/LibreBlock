@@ -303,6 +303,7 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
         } catch (error: Throwable) {
             if (snapshot != null) snapshots.remove(position, snapshot)
             if (!queue.commit(task) { renderer.cache[position] = cache }) cache.unload()
+            if (closed) return // the world it read is gone
             throw error
         }
         if (closed) task.cancelled = true

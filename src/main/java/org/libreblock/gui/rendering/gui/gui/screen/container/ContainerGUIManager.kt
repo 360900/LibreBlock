@@ -27,6 +27,7 @@ import org.libreblock.data.container.types.PlayerInventory
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.atlas.AtlasManager
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.container.recipe.RecipeBookSprites
 import org.libreblock.gui.rendering.gui.gui.screen.edit.LecternScreen
@@ -115,8 +116,8 @@ object ContainerGUIManager {
         renderer.gui.push(screen)
     }
 
-    fun loadAtlases(guiRenderer: GUIRenderer) {
-        RecipeBookSprites.register(guiRenderer)
+    fun loadAtlases(atlas: AtlasManager) {
+        RecipeBookSprites.register(atlas)
     }
 
     fun register(guiRenderer: GUIRenderer) {

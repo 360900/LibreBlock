@@ -40,7 +40,7 @@ import kotlin.test.assertTrue
 /** Hit areas of text glyphs and the chat click target. */
 class ChatHitTest {
     private val buffer = RGBA8Buffer(Vec2i(8, 8)).apply { setRGBA(4, 0, 0xFF, 0xFF, 0xFF, 0xFF) }
-    private val ascii = BitmapFontType.load(buffer, GlyphAtlas(null, colored = true), BitmapFontType.Definition("font/ascii.png".toResourceLocation(), 8, 7, listOf(intArrayOf('A'.code))), MissingGlyph.create(null))
+    private val ascii = BitmapFontType.load(buffer, GlyphAtlas(null), BitmapFontType.Definition("font/ascii.png".toResourceLocation(), 8, 7, listOf(intArrayOf('A'.code))), MissingGlyph.create(null))
     private val glyph = ascii['A'.code]!!
     private val spaces = EmptyFontType.of(' '.code to 4.0f)
     private val space = spaces[' '.code]!!

@@ -127,9 +127,11 @@ class TerrainMeshBuilder(
         val records = if (sorted) faces.copyOf(size * TerrainPacking.FACE_INTS) else null
         val centres = if (sorted) centres.copyOf(size * 3) else null
         val data = MemoryOptions.allocateInt((size * TerrainPacking.FACE_TEXELS + unique * TerrainPacking.QUAD_TEXELS) * TexelBuffer.INTS)
-        if (records != null && centres != null) {
-            val camera = context.camera.matrix.position
-            val origin = BlockPosition.of(section) - context.camera.offset.offset
+        // gone once the world is left: a build that still runs then is dropped
+        val view = context.cameraOrNull
+        if (records != null && centres != null && view != null) {
+            val camera = view.matrix.position
+            val origin = BlockPosition.of(section) - view.offset.offset
             data.put(TranslucentSorting.records(TranslucentSorting.order(centres, camera.x - origin.x, camera.y - origin.y, camera.z - origin.z), records))
         } else {
             data.put(faces, 0, size * TerrainPacking.FACE_INTS)

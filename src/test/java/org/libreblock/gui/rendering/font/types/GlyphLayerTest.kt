@@ -46,7 +46,7 @@ class GlyphLayerTest {
 
     private fun DynamicGlyphAtlas.add(width: Int, height: Int) = add(width, height, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f) { _, _ -> 0xFF }
 
-    private fun GlyphAtlas.add(width: Int, height: Int) = add(width, height, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f) { _, _ -> 0xFF }
+    private fun GlyphAtlas.add(width: Int, height: Int) = copy(RGBA8Buffer(Vec2i(width, height)), 0, 0, width, height, 0.0f, 1.0f, 0.0f, 0.0f)
 
     /** Asserts the uvs of [glyph] address its pixels from [x], [y] in a layer of [layer] pixels */
     private fun assertLayerPixels(glyph: TextureGlyph, x: Int, y: Int, layer: Int) {
@@ -133,7 +133,7 @@ class GlyphLayerTest {
         val sheet = RGBA8Buffer(Vec2i(64, 1024))
         for (y in 0 until 1024) sheet.setRGBA(0, y, 0xFF, 0xFF, 0xFF, 0xFF)
         val rows = List(64) { row -> IntArray(4) { 0x4E00 + row * 4 + it } }
-        val atlas = GlyphAtlas(null, colored = true)
+        val atlas = GlyphAtlas(null)
         val font = BitmapFontType.load(sheet, atlas, BitmapFontType.Definition("font/test.png".toResourceLocation(), 8, 7, rows), MissingGlyph.create(null))
         assertTrue(atlas.pages.size > 1)
         array.upload(atlas.pages)

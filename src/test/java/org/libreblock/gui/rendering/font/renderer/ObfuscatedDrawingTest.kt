@@ -48,7 +48,7 @@ class ObfuscatedDrawingTest {
     private val buffer = RGBA8Buffer(Vec2i(24, 8)).apply {
         for ((cell, width) in listOf(4, 4, 3).withIndex()) for (x in 0 until width) setRGBA(cell * 8 + x, 0, 0xFF, 0xFF, 0xFF, 0xFF)
     }
-    private val bitmap = BitmapFontType.load(buffer, GlyphAtlas(null, colored = true), BitmapFontType.Definition("font/t.png".toResourceLocation(), 8, 7, listOf("ace".codePoints().toArray())), missing)
+    private val bitmap = BitmapFontType.load(buffer, GlyphAtlas(null), BitmapFontType.Definition("font/t.png".toResourceLocation(), 8, 7, listOf("ace".codePoints().toArray())), missing)
     private val fonts = FontManager(Font(listOf(FontProvider(bitmap), FontProvider(EmptyFontType.of(' '.code to 4.0f))), missing))
 
     private class Recorder : CharVertexConsumer {

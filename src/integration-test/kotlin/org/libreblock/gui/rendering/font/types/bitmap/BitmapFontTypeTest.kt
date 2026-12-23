@@ -50,7 +50,7 @@ class BitmapFontTypeTest {
             }
         }
         val definition = BitmapFontType.Definition("font/test.png".toResourceLocation(), height, ascent, chars.toList())
-        return BitmapFontType.load(buffer, GlyphAtlas(null, colored = true), definition, missing)
+        return BitmapFontType.load(buffer, GlyphAtlas(null), definition, missing)
     }
 
     private fun BitmapFontType.assert(char: Char, advance: Float, right: Float = 8.0f, bottom: Float = 8.0f) {

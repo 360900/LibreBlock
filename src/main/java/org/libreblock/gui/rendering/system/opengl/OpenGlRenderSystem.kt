@@ -100,6 +100,12 @@ class OpenGlRenderSystem(
     override var zeroToOneDepth = false
         private set
 
+    val llvmpipe: Boolean get() = isLlvmpipe(gpuType)
+
+    /** Fragment shaders index uTextures directly instead of through a switch over every unit, see [indexesSamplers] */
+    var indexedSamplers = false
+        private set
+
     /** The improved transparency pass in one of its geometry stages: blending, the depth function and mask and the depth bias stay as the pass set them (rendering/shaders-core 9) */
     var transparency: OpenGlTransparencyTargets? = null
     override val primitives = PrimitiveTypes.set(PrimitiveTypes.POINT, PrimitiveTypes.LINE, PrimitiveTypes.TRIANGLE, PrimitiveTypes.TRIANGLE_STRIP)
@@ -163,6 +169,7 @@ class OpenGlRenderSystem(
         this.gpuType = gl { glGetString(GL_RENDERER) } ?: "UNKNOWN"
         this.extensions = gl { (0 until glGetInteger(GL_NUM_EXTENSIONS)).mapNotNull { glGetStringi(GL_EXTENSIONS, it) } }
         val extensions = this.extensions.toSet()
+        indexedSamplers = indexesSamplers(gpuType, extensions)
         features = GpuDeviceFeatures(
             wireframeFillMode = true,
             shaderDrawParameters = "GL_ARB_shader_draw_parameters" in extensions,
@@ -581,6 +588,16 @@ class OpenGlRenderSystem(
         }
 
     companion object {
+        fun isLlvmpipe(renderer: String) = "llvmpipe" in renderer.lowercase()
+
+        const val GPU_SHADER5 = "GL_ARB_gpu_shader5"
+
+        /**
+         * llvmpipe shades the fragments of one triangle at a time and picks the sampler once per batch, so an index from a uniform or a flat input reads the right one; every fragment shader here only uses such indices.
+         * A switch over all units compiles each texture call once per unit there, which took seconds per shader.
+         */
+        fun indexesSamplers(renderer: String, extensions: Set<String>) = isLlvmpipe(renderer) && GPU_SHADER5 in extensions
+
         private val INITIALIZE = GL::class.java.getDeclaredMethod("initialize").apply { setUnsafeAccessible() }
 
         init {

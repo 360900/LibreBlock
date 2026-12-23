@@ -17,12 +17,15 @@ import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.cast.CastUtil.cast
 import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.gui.rendering.shader.types.TextureShader
+import org.libreblock.gui.rendering.system.base.texture.array.LayerBatch
+import org.libreblock.gui.rendering.system.base.texture.array.ReadAhead
 import org.libreblock.gui.rendering.system.base.texture.array.StaticTextureArray
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayLayout
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayLayout.Companion.RESOLUTIONS
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayLayout.LayeredArray
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayStates
 import org.libreblock.gui.rendering.system.base.texture.data.TextureData
+import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
@@ -32,11 +35,14 @@ import org.libreblock.gui.rendering.system.opengl.texture.OpenGlTextureUtil.glTy
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import org.lwjgl.opengl.GL
 import org.lwjgl.opengl.GL11.glGetInteger
 import org.lwjgl.opengl.GL11.glGetTexImage
 import org.lwjgl.opengl.GL13.*
 import org.lwjgl.opengl.GL30.GL_MAX_ARRAY_TEXTURE_LAYERS
 import org.lwjgl.opengl.GL30.GL_TEXTURE_2D_ARRAY
+import org.lwjgl.opengl.GL42.glTexStorage3D
+import org.lwjgl.opengl.GL43.glCopyImageSubData
 import org.lwjgl.system.MemoryUtil
 import java.nio.ByteBuffer
 
@@ -51,6 +57,7 @@ class OpenGlTextureArray(
 
     private val resolution = Array<MutableList<Texture>>(RESOLUTIONS.size) { mutableListOf() }
     private var placing = false
+    private val storage by lazy { GL.getCapabilities().run { (OpenGL42 || GL_ARB_texture_storage) && (OpenGL43 || GL_ARB_copy_image) } }
     private val unfilled: MutableList<Pair<LayeredArray, Texture>> = mutableListOf()
 
 
@@ -69,10 +76,10 @@ class OpenGlTextureArray(
         return Vec2i(resolution)
     }
 
-    private fun glUpload(texture: Texture, array: LayeredArray) {
+    private fun glUpload(texture: Texture, images: List<TextureBuffer>) {
         val data = texture.renderData.cast<OpenGlTextureData>()
 
-        for ((level, buffer) in images(texture, array).withIndex()) {
+        for ((level, buffer) in images.withIndex()) {
             buffer.data.position(0)
             buffer.data.limit(buffer.data.capacity())
             gl { glTexSubImage3D(GL_TEXTURE_2D_ARRAY, level, 0, 0, data.index, buffer.size.x, buffer.size.y, 1, buffer.glFormat, buffer.glType, buffer.data) }
@@ -92,6 +99,26 @@ class OpenGlTextureArray(
         val resolution = array.resolution
         val mipmaps = levels(array)
         system.log { "Allocating ${array.layers} layers of ${resolution}x${resolution} static textures" }
+        if (storage) store(array, previous, mipmaps) else allocate(array, previous, mipmaps)
+        allocated[array] = array.layers
+    }
+
+    /** A new texture on the GPU, with the [previous] layers copied there. NVIDIA keeps a texture of [allocate] in system memory at first and took 2 s to move 2048 filled layers. */
+    private fun store(array: LayeredArray, previous: Int, mipmaps: Int) {
+        val old = handles[array]
+        val handle = OpenGlTextureUtil.createTextureArray(array.unit, mipmaps)
+        handles[array] = handle
+        gl { glTexStorage3D(GL_TEXTURE_2D_ARRAY, mipmaps + 1, GL_RGBA8, array.resolution, array.resolution, array.layers) }
+        if (old == null) return
+        if (previous > 0) for (level in 0..mipmaps) {
+            val size = array.resolution shr level
+            gl { glCopyImageSubData(old, GL_TEXTURE_2D_ARRAY, level, 0, 0, 0, handle, GL_TEXTURE_2D_ARRAY, level, 0, 0, 0, size, size, previous) }
+        }
+        gl { glDeleteTextures(old) }
+    }
+
+    private fun allocate(array: LayeredArray, previous: Int, mipmaps: Int) {
+        val resolution = array.resolution
         if (array !in handles) handles[array] = OpenGlTextureUtil.createTextureArray(array.unit, mipmaps) else bind(array)
 
         val copies = if (previous == 0) emptyList() else (0..mipmaps).map { level ->
@@ -107,14 +134,13 @@ class OpenGlTextureArray(
             gl { glTexSubImage3D(GL_TEXTURE_2D_ARRAY, level, 0, 0, 0, size, size, previous, GL_RGBA, GL_UNSIGNED_BYTE, copy) }
             MemoryUtil.memFree(copy)
         }
-        allocated[array] = array.layers
     }
 
     override fun update(texture: Texture) {
         val data = texture.renderData.cast<OpenGlTextureData>()
         val array = layout[texture]?.array ?: error("Texture array ${data.array} is not uploaded!")
         bind(array)
-        glUpload(texture, array)
+        glUpload(texture, images(texture, array))
     }
 
 
@@ -155,15 +181,33 @@ class OpenGlTextureArray(
             for (slot in added) {
                 val texture = slot.texture
                 texture.renderData = OpenGlTextureData.of(slot)
-                if (placing) unfilled += array to texture else fill(texture, array)
+                if (placing) unfilled += array to texture
             }
+            if (!placing) for (upload in uploads(added)) upload()
         }
     }
 
-    private fun fill(texture: Texture, array: LayeredArray) {
-        glUpload(texture, array)
+    /** [images] were put together earlier: the frame of an animated texture can have changed since */
+    private fun fill(texture: Texture, array: LayeredArray, images: List<TextureBuffer>) {
+        glUpload(texture, if (texture.animation == null) images else images(texture, array))
+        filled(texture)
+    }
+
+    private fun filled(texture: Texture) {
         if (texture.animation == null) {
             texture.data = TextureData.NULL
+        }
+    }
+
+    private fun fill(batch: LayerBatch, pixels: List<ByteBuffer>) {
+        for ((level, data) in pixels.withIndex()) {
+            val size = batch.array.resolution shr level
+            gl { glTexSubImage3D(GL_TEXTURE_2D_ARRAY, level, 0, 0, batch.layer, size, size, batch.textures.size, GL_RGBA, GL_UNSIGNED_BYTE, data) }
+        }
+        for (texture in batch.textures) {
+            // its frame can have changed since the pixels were put together
+            if (texture.animation != null) glUpload(texture, images(texture, batch.array))
+            filled(texture)
         }
     }
 
@@ -177,9 +221,35 @@ class OpenGlTextureArray(
     }
 
     override fun uploads(): List<() -> Unit> {
-        val uploads = unfilled.map { (array, texture) -> { bind(array); fill(texture, array) } }
+        val slots = unfilled.mapNotNull { (_, texture) -> layout[texture] }
         unfilled.clear()
-        return uploads
+        return uploads(slots)
+    }
+
+    /** The pixels are put together on other threads ahead of the upload, [AHEAD_BYTES] of them at once; a single texture needs no copy and uploads its images */
+    private fun uploads(slots: List<TextureArrayLayout.Slot>): List<() -> Unit> {
+        val batches = LayerBatch.of(slots) { it.texture.data.collect().take(levels(it.array) + 1) }
+        val ahead = ReadAhead(batches.map { it.bytes(levels(it.array)) }, AHEAD_BYTES) { prepare(batches[it]) }
+        return batches.map { batch ->
+            {
+                val upload = ahead.take()
+                bind(batch.array)
+                upload()
+            }
+        }
+    }
+
+    /** Puts the pixels of [batch] together and returns their upload */
+    private fun prepare(batch: LayerBatch): () -> Unit {
+        val single = batch.textures.singleOrNull()
+        if (single != null) {
+            val images = images(single, batch.array)
+            return { fill(single, batch.array, images) }
+        }
+        val pixels = batch.pixels { images(it, batch.array) }
+        return {
+            if (pixels != null) fill(batch, pixels) else for (texture in batch.textures) fill(texture, batch.array, images(texture, batch.array))
+        }
     }
 
     override fun reupload(slots: List<TextureArrayLayout.Slot>) {
@@ -204,5 +274,9 @@ class OpenGlTextureArray(
         for (queued in resolution) {
             queued.clear()
         }
+    }
+
+    private companion object {
+        const val AHEAD_BYTES = 48L shl 20
     }
 }

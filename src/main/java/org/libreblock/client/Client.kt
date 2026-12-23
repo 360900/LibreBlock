@@ -49,6 +49,7 @@ import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.events.WindowCloseEvent
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.atlas.AtlasManager
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.OutOfMemoryScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
@@ -206,13 +207,14 @@ class Client(
             try {
                 val loaded = ClientAssets.loadVersion(profiles, progress, selection)
                 val fonts = loaded?.let { context.prepareFonts(it.assets) }
+                val atlas = loaded?.let { gui()?.prepareAtlas(it.assets) }
                 var installed = false
                 // closed unless the install uploaded it: a superseded startup, a stopped render loop or a failed install drop it
                 fonts.use {
                     rendering.runOnRenderThread {
                         if (!selection.commit()) return@runOnRenderThread
                         if (loaded != null) {
-                            installEnvironment(loaded, fonts)
+                            installEnvironment(loaded, fonts, atlas)
                             installed = true
                         }
                         selection.finish(loaded != null)
@@ -231,7 +233,9 @@ class Client(
 
     fun applyEnvironment(environment: RenderEnvironment) {
         // installed right away without a session: its fonts are built here, the render thread only uploads them
-        val fonts = if (context.session == null && context.preparing == null && Thread.currentThread() !== context.thread) context.prepareFonts(environment.assets) else null
+        val installs = context.session == null && context.preparing == null && Thread.currentThread() !== context.thread
+        val fonts = if (installs) context.prepareFonts(environment.assets) else null
+        val atlas = if (installs) gui()?.prepareAtlas(environment.assets) else null
         // closed unless the install uploaded it: quitting, a queued environment or a stopped render loop do not use it
         val applied = fonts.use {
             rendering.runOnRenderThread {
@@ -249,14 +253,14 @@ class Client(
                             context.environment = sessionEnvironment
                         }
                     }
-                    else -> installEnvironment(environment, fonts)
+                    else -> installEnvironment(environment, fonts, atlas)
                 }
             }
         }
         if (!applied) environment.assets.unload()
     }
 
-    private fun installEnvironment(environment: RenderEnvironment, fonts: RenderContext.PreparedFonts?) {
+    private fun installEnvironment(environment: RenderEnvironment, fonts: RenderContext.PreparedFonts?, atlas: AtlasManager?) {
         pendingEnvironment?.takeIf { it !== environment }?.assets?.unload()
         pendingEnvironment = null
         val previous = this.environment
@@ -276,10 +280,10 @@ class Client(
             }
             if (state == ClientStates.TITLE) {
                 gui?.unload()
-                gui?.reloadAtlas()
+                gui?.reloadAtlas(atlas)
                 gui?.gui?.open(TitleScreen)
             } else {
-                gui?.reloadAtlas()
+                gui?.reloadAtlas(atlas)
             }
         } finally {
             previous.assets.unload()

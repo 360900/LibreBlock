@@ -20,6 +20,7 @@ import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasElement
+import org.libreblock.gui.rendering.gui.atlas.AtlasManager
 import org.libreblock.gui.rendering.gui.atlas.GuiAtlasSprites
 import org.libreblock.gui.rendering.textures.atlas.MissingTexture
 
@@ -79,13 +80,13 @@ object HudSprites {
 
     private fun element(texture: String, width: Int, height: Int): JsonObject = mapOf("0" to mapOf("texture" to texture, "resolution" to listOf(width, height)))
 
-    fun register(gui: GUIRenderer) {
+    fun register(atlas: AtlasManager) {
         val data: MutableMap<String, Any> = HashMap()
         for ((path, size) in SPRITES) {
             data[path] = element("minecraft:gui/sprites/$path", size.first, size.second)
         }
         data[MISSING] = element(MissingTexture.ID.toString(), MissingTexture.SIZE, MissingTexture.SIZE)
-        gui.atlas.load(ATLAS, data)
+        atlas.load(ATLAS, data)
     }
 
     /** The sprite [path], or the missing sprite when the atlas does not contain it (rendering/textures rule 41). */

@@ -35,6 +35,7 @@ import org.libreblock.gui.rendering.skeletal.SkeletalManager
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
 import org.libreblock.gui.rendering.system.base.shader.NativeShader.Companion.shader
 import org.libreblock.gui.rendering.system.base.texture.TextureUnits
+import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.lwjgl.system.MemoryUtil
 import org.lwjgl.util.shaderc.Shaderc.*
 import java.lang.reflect.Proxy
@@ -173,6 +174,34 @@ class GLSLShaderCompileTest {
                 }
             }
         }
+    }
+
+    private fun fragments() = assets.list("rendering/shader").filter { it.path.endsWith(".fsh") }.sortedBy { it.toString() }
+
+    /** llvmpipe needs the extension to index the samplers, and a directive behind any code is an error */
+    @Test
+    fun `extensions stand in front of the defines`() {
+        val code = GLSLShaderCode(assets, "#version 330 core\nvoid main() {}")
+        code.defines["TEST"] = ""
+        code.extensions += OpenGlRenderSystem.GPU_SHADER5
+        assertEquals(listOf("#version 330 core", "#extension GL_ARB_gpu_shader5 : require", "#define TEST "), code.code.lines().take(3))
+    }
+
+    /** With UNIFORM_ARRAY_AS_ARRAY the samplers are indexed: an index that differs between the fragments of a triangle reads a wrong texture. */
+    @Test
+    fun `sampler indices are uniforms or flat inputs`() {
+        val call = Regex("""\b(?:getTexture|texture_(?:lod|sample|size|fetch|bytes|terrain|grad|texels|clamp|period))\(\s*(\w+)""")
+        var calls = 0
+        for (file in fragments()) {
+            val code = preprocess(file, assets[file].readAsString())
+            for (match in call.findAll(code)) {
+                val name = match.groupValues[1]
+                if (name in setOf("uint", "handle", "array", "texture", "tex")) continue // declarations and the parameters of the include functions
+                calls++
+                assertTrue(Regex("""\b(?:uniform|flat\s+in)\s+u(?:int|vec2)\s+$name\b""") in code, "$file samples with $name")
+            }
+        }
+        assertTrue(calls > 20, "$calls calls")
     }
 
     /** The sampler switches a driver that inlines every function compiles for main of [code] */

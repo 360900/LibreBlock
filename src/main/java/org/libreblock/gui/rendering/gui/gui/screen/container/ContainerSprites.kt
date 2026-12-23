@@ -23,6 +23,7 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasElement
+import org.libreblock.gui.rendering.gui.atlas.AtlasManager
 import org.libreblock.gui.rendering.gui.atlas.GuiAtlasSprites
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer.Companion.scissor
@@ -130,7 +131,7 @@ object ContainerSprites {
 
     private fun element(texture: String, width: Int, height: Int, start: Int = 0, end: Int = width): JsonObject = mapOf("0" to mapOf("texture" to texture, "resolution" to listOf(width, height), "start" to listOf(start, 0), "end" to listOf(end, height)))
 
-    fun register(gui: GUIRenderer) {
+    fun register(atlas: AtlasManager) {
         val data: MutableMap<String, Any> = HashMap()
         for (name in BACKGROUNDS) data["bg/$name"] = element("minecraft:gui/container/$name", 256, 256)
         for (half in 0..1) data["bg/villager/$half"] = element("minecraft:gui/container/villager", 512, 256, half * HALF, (half + 1) * HALF)
@@ -139,7 +140,7 @@ object ContainerSprites {
         for ((path, size) in SPRITES) {
             data[path] = element("minecraft:gui/sprites/$path", size.first, size.second)
         }
-        gui.atlas.load(ATLAS, data)
+        atlas.load(ATLAS, data)
     }
 
     /** The GUI atlas sprite [path] once its texture is uploaded; until then this atlas's element when it has one, else the uploading GUI atlas sprite. Backgrounds always come from this atlas. */

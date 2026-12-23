@@ -276,7 +276,7 @@ abstract class StaticTextureArray(
     /** [upload], but the pixels of the pending textures are left to [uploads]: they only get their layers, which is enough for their uv transforms */
     open fun place(latch: AbstractLatch?) = upload(latch)
 
-    /** The pixel uploads [place] left, one per texture, for the render thread */
+    /** The pixel uploads [place] left, in slices for the render thread, in order */
     open fun uploads(): List<() -> Unit> = emptyList()
 
     fun textureCount(): Int = named.size + other.size + pending.size
@@ -309,16 +309,11 @@ abstract class StaticTextureArray(
 
     /** Frees the layers of [textures] and drops them from every collection; the caller holds [lock]. */
     private fun forget(textures: Set<Texture>) {
+        if (textures.isEmpty()) return
         animator.remove(textures)
         unload(textures)
-        for (texture in textures) {
-            pending.remove(texture)
-            other.remove(texture)
-            named.entries.removeAll { it.value === texture }
-            models.entries.removeAll { it.value === texture }
-            session.remove(texture)
-            atlasTextures.remove(texture)
-        }
+        // one pass each: a world has thousands of textures
+        for (collection in listOf(pending, other, named.values, models.values, session, atlasTextures)) collection.removeIf { it in textures }
     }
 
     protected open fun unload(textures: Collection<Texture>) = Unit

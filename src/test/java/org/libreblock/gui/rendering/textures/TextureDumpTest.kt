@@ -21,8 +21,11 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.renderer.code.MissingGlyph
+import org.libreblock.gui.rendering.font.types.DynamicGlyphAtlas
 import org.libreblock.gui.rendering.font.types.FontType
 import org.libreblock.gui.rendering.font.types.GlyphAtlas
+import org.libreblock.gui.rendering.font.types.LazyGlyph
+import org.libreblock.gui.rendering.font.types.TestGlyphAtlas
 import org.libreblock.gui.rendering.font.types.bitmap.BitmapFontType
 import org.libreblock.gui.rendering.font.types.font.Font
 import org.libreblock.gui.rendering.font.types.font.FontProvider
@@ -111,7 +114,7 @@ class TextureDumpTest {
     private fun colour(): BitmapFontType {
         val buffer = RGBA8Buffer(Vec2i(8)).apply { setRGBA(1, 1, 0x40, 0x50, 0x60, 0xFF) }
         val definition = BitmapFontType.Definition("font/test.png".toResourceLocation(), 8, 7, listOf(intArrayOf('A'.code)))
-        val font = BitmapFontType.load(buffer, GlyphAtlas(null, colored = true), definition, missing)
+        val font = BitmapFontType.load(buffer, GlyphAtlas(null), definition, missing)
         for (sheet in font.sheets()) gpu[sheet.texture] = RGBA8Buffer(Vec2i(GlyphAtlas.PAGE_SIZE)).apply { setRGBA(1, 1, 0x40, 0x50, 0x60, 0xFF) }
         return font
     }
@@ -119,7 +122,8 @@ class TextureDumpTest {
     private fun grayscale(): UnihexFontType {
         val glyphs = Int2ObjectOpenHashMap<HexGlyph>()
         UnihexFontType.read("0041:FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\n".toByteArray(), glyphs)
-        return UnihexFontType.load(glyphs, emptyList(), GlyphAtlas(null), missing)
+        // its page comes with the first glyph drawn
+        return UnihexFontType.load(glyphs, emptyList(), DynamicGlyphAtlas(TestGlyphAtlas.array()), missing).also { (it['A'.code] as LazyGlyph).texture }
     }
 
     private fun sheets(vararg providers: FontType) = TextureDump.glyphSheets(FontManager(Font(providers.map { FontProvider(it) }, missing)).sheets()) { gpu[it] }

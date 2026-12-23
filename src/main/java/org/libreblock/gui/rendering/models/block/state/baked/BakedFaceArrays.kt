@@ -20,9 +20,19 @@ object BakedFaceArrays {
     private val arrays = ConcurrentHashMap<Key, FloatArray>()
 
     private class Key(val array: FloatArray) {
-        private val hash = array.contentHashCode()
+        private val hash = hash(array)
         override fun hashCode() = hash
         override fun equals(other: Any?) = other is Key && other.array.contentEquals(array)
+    }
+
+    /** Vertices sit on fractions like 1/16, whose float bits end in zeros: [contentHashCode] keeps those zeros and gives thousands of arrays the same hash */
+    internal fun hash(array: FloatArray): Int {
+        var hash = array.size
+        for (value in array) {
+            hash = (hash xor value.toRawBits()) * -0x61c88647
+            hash = hash xor (hash ushr 15)
+        }
+        return hash
     }
 
     fun intern(array: FloatArray): FloatArray = arrays.putIfAbsent(Key(array), array) ?: array

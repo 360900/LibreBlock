@@ -217,7 +217,17 @@ class OpenGlFontTextureArray(
         for (part in staged) part.limit = part.capacity
         parts = staged
         added.clear()
+        reserve()
         refresh()
+    }
+
+    /** On llvmpipe, takes the array and texture unit of the pages added later now: it compiles every shader again when a texture appears on a free unit, which stopped the game for 5 s at the first rare glyph */
+    private fun reserve() {
+        if (!system.llvmpipe || !system.textureUnits.available) return
+        val part = Part(system.textureUnits.allocate(), parts.sumOf { it.capacity }, maxLayers)
+        part.handle = allocate(part.unit, GROW) ?: return system.textureUnits.release(part.unit)
+        part.capacity = GROW
+        parts = parts + part
     }
 
     override fun read(page: Texture): RGBA8Buffer? = read(listOf(page))[page]

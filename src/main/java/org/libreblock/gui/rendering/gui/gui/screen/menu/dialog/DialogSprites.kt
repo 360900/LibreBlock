@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.menu.dialog
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasElement
+import org.libreblock.gui.rendering.gui.atlas.AtlasManager
 
 /** GUI sprites of the dialog screens (spec ui/dialogs statement 25), keyed by sprite id path. */
 object DialogSprites {
@@ -31,12 +32,12 @@ object DialogSprites {
         "widget/scroller" to Pair(6, 32),
     )
 
-    fun register(gui: GUIRenderer) {
+    fun register(atlas: AtlasManager) {
         val data: MutableMap<String, Any> = HashMap()
         for ((path, size) in SPRITES) {
             data[path] = mapOf("0" to mapOf("texture" to "minecraft:gui/sprites/$path", "resolution" to listOf(size.first, size.second)))
         }
-        gui.atlas.load(ATLAS, data)
+        atlas.load(ATLAS, data)
     }
 
     operator fun get(gui: GUIRenderer, path: String): AtlasElement? = gui.atlas.getOrNull(ATLAS)?.get(path)

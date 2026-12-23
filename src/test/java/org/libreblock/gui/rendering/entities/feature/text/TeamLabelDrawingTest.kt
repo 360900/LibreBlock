@@ -43,7 +43,7 @@ class TeamLabelDrawingTest {
     private val pixels = RGBA8Buffer(Vec2i(40, 8)).apply {
         for ((i, width) in listOf(3, 4, 4, 4, 3).withIndex()) for (x in 0 until width) setRGBA(i * 8 + x, 0, 255, 255, 255, 255)
     }
-    private val bitmap = BitmapFontType.load(pixels, GlyphAtlas(null, colored = true), BitmapFontType.Definition("font/test.png".toResourceLocation(), 8, 7, listOf("[ABC]".codePoints().toArray())), missing)
+    private val bitmap = BitmapFontType.load(pixels, GlyphAtlas(null), BitmapFontType.Definition("font/test.png".toResourceLocation(), 8, 7, listOf("[ABC]".codePoints().toArray())), missing)
     private val font = Font(listOf(FontProvider(bitmap)), missing)
     private val fonts = FontManager(font)
 

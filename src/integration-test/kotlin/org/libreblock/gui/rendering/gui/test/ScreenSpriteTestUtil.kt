@@ -44,7 +44,7 @@ object ScreenSpriteTestUtil {
             metadata[sprite]?.let { assets.push(minecraft("$path.png.mcmeta"), it.toByteArray()) }
         }
         session.assets += assets
-        ScreenSprites.register(gui)
+        ScreenSprites.register(gui.atlas)
         gui.atlas.load()
     }
 

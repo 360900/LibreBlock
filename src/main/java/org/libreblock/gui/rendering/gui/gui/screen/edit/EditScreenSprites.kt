@@ -17,6 +17,7 @@ import de.bixilon.kutil.json.JsonObject
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasElement
+import org.libreblock.gui.rendering.gui.atlas.AtlasManager
 
 /** Book, page button and sign textures of the editor screens (spec ui/book-sign-edit, Data and identifiers). */
 object EditScreenSprites {
@@ -26,7 +27,7 @@ object EditScreenSprites {
     private fun element(texture: String, width: Int, height: Int, end: Pair<Int, Int> = Pair(width, height)): JsonObject =
         mapOf("0" to mapOf("texture" to texture, "resolution" to listOf(width, height), "start" to listOf(0, 0), "end" to listOf(end.first, end.second)))
 
-    fun register(gui: GUIRenderer) {
+    fun register(atlas: AtlasManager) {
         val data: MutableMap<String, Any> = HashMap()
         data["book"] = element("minecraft:gui/book", 256, 256, Pair(EditScreenSpec.BOOK_SIZE, EditScreenSpec.BOOK_SIZE))
         for (name in listOf("page_forward", "page_backward")) {
@@ -38,7 +39,7 @@ object EditScreenSprites {
             data["sign/$wood/wall"] = element("minecraft:${EditScreenSpec.signTexture(false, wood)}", 24, 26, Pair(24, 12))
             data["hanging_sign/$wood"] = element("minecraft:${EditScreenSpec.signTexture(true, wood)}", 16, 16)
         }
-        gui.atlas.load(ATLAS, data)
+        atlas.load(ATLAS, data)
     }
 
     operator fun get(gui: GUIRenderer, path: String): AtlasElement? = gui.atlas.getOrNull(ATLAS)?.get(path)

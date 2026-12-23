@@ -15,16 +15,17 @@
 package org.libreblock.gui.rendering.font.types.unicode.unihex
 
 import de.bixilon.kutil.json.JsonObject
-import de.bixilon.kutil.latch.AbstractLatch
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
 import it.unimi.dsi.fastutil.ints.IntSet
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.font.manager.FontBuild
 import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
+import org.libreblock.gui.rendering.font.renderer.code.GlyphRenderer
+import org.libreblock.gui.rendering.font.types.DynamicGlyphAtlas
 import org.libreblock.gui.rendering.font.types.GlyphAtlas
-import org.libreblock.gui.rendering.font.types.GlyphSheet
-import org.libreblock.gui.rendering.font.types.GlyphAtlas.Companion.updateArray
-import org.libreblock.gui.rendering.font.types.PostInitFontType
+import org.libreblock.gui.rendering.font.types.FontType
+import org.libreblock.gui.rendering.font.types.GlyphPages
+import org.libreblock.gui.rendering.font.types.LazyGlyph
 import org.libreblock.gui.rendering.font.types.empty.EmptyCodeRenderer
 import org.libreblock.gui.rendering.font.types.factory.FontCodecException
 import org.libreblock.gui.rendering.font.types.factory.FontCodecException.Companion.codePoint
@@ -35,24 +36,45 @@ import java.io.IOException
 import java.io.InputStream
 import java.util.zip.ZipInputStream
 
-class UnihexFontType(
-    val chars: Int2ObjectOpenHashMap<CodePointRenderer>,
-    private val sheets: List<GlyphSheet> = emptyList(),
-) : PostInitFontType {
-    private var postInit = false
+/** The metrics of every glyph are known, its pixels go to the atlas of [pages] when it is first drawn; glyphs of a closed font draw as the missing glyph. */
+class UnihexFontType private constructor(
+    private val chars: Int2ObjectOpenHashMap<CodePointRenderer>,
+    private val pages: GlyphPages,
+    private val missing: CodePointRenderer,
+) : FontType, AutoCloseable {
+    private var closed = false
     override val codePoints: IntSet get() = chars.keys
 
-    override fun sheets() = sheets
+    override fun sheets() = pages.sheets()
 
     override fun get(codePoint: Int): CodePointRenderer? {
         return chars[codePoint]
     }
 
     @Synchronized
-    override fun postInit(latch: AbstractLatch) {
-        if (postInit) return
-        for (char in chars.values) char.updateArray()
-        postInit = true
+    override fun close() {
+        closed = true
+    }
+
+    private inner class Glyph(
+        private val rows: IntArray,
+        private val column: Int,
+        override val pixelWidth: Int,
+    ) : LazyGlyph(pages, missing) {
+        override val advance get() = advance(pixelWidth)
+        override val pixelHeight get() = HEIGHT
+        override val oversample get() = OVERSAMPLE
+        override val boldOffset get() = OFFSET
+        override val shadowOffset get() = OFFSET
+        override val lock get() = this@UnihexFontType
+
+        override fun rasterize(): CodePointRenderer {
+            if (closed) return missing
+            return pages.atlas.add(pixelWidth, HEIGHT, advance, OVERSAMPLE, 0.0f, GlyphRenderer.BASELINE, OFFSET, OFFSET) { x, y ->
+                val column = column + x
+                if (column in 0..31 && (rows[y] ushr (31 - column)) and 1 != 0) 0xFF else 0
+            }
+        }
     }
 
     /** 16 rows, each left aligned in an int (column 0 is the highest bit) */
@@ -101,7 +123,7 @@ class UnihexFontType(
                     read(it.readAllBytes(), glyphs)
                 }
             }
-            return load(glyphs, overrides, GlyphAtlas(build), build.missingGlyph)
+            return load(glyphs, overrides, build.atlas, build.missingGlyph).also { build.register(it) }
         }
 
         /** [ZipInputStream] reads a file that is no ZIP archive as an empty one. */
@@ -165,8 +187,9 @@ class UnihexFontType(
 
         fun advance(width: Int) = (width / 2 + 1).toFloat()
 
-        fun load(glyphs: Int2ObjectOpenHashMap<HexGlyph>, overrides: List<SizeOverride>, atlas: GlyphAtlas, missing: CodePointRenderer): UnihexFontType {
+        fun load(glyphs: Int2ObjectOpenHashMap<HexGlyph>, overrides: List<SizeOverride>, atlas: DynamicGlyphAtlas, missing: CodePointRenderer): UnihexFontType {
             val chars = Int2ObjectOpenHashMap<CodePointRenderer>(glyphs.size)
+            val font = UnihexFontType(chars, GlyphPages(atlas), missing)
             val iterator = glyphs.int2ObjectEntrySet().fastIterator()
             while (iterator.hasNext()) {
                 val entry = iterator.next()
@@ -176,14 +199,11 @@ class UnihexFontType(
                 chars[entry.intKey] = when {
                     !GlyphAtlas.fits(width, HEIGHT) -> missing
                     width <= 0 -> EmptyCodeRenderer(advance(width), OFFSET, OFFSET)
-                    else -> atlas.add(width, HEIGHT, advance(width), OVERSAMPLE, 0.0f, 7.0f, OFFSET, OFFSET) { x, y ->
-                        val column = left + x
-                        if (column in 0..31 && (glyph.rows[y] ushr (31 - column)) and 1 != 0) 0xFF else 0
-                    }
+                    else -> font.Glyph(glyph.rows, left, width)
                 }
             }
             chars.trim()
-            return UnihexFontType(chars, atlas.sheets.toList())
+            return font
         }
     }
 }

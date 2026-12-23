@@ -36,6 +36,7 @@ import org.libreblock.data.world.particle.PendingParticles
 import org.libreblock.gui.rendering.events.WindowCloseEvent
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.atlas.AtlasManager
 import org.libreblock.gui.rendering.input.key.KeyDisplayNames
 import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.sound.AudioPlayer
@@ -233,6 +234,7 @@ class Rendering(
     private fun prepare(session: PlaySession, timings: JoinTimings?, onAttached: () -> Boolean, cancelled: () -> Boolean): Boolean {
         var baseShaders: Set<Shader> = emptySet()
         var registered = false
+        val atlas: AtlasManager?
 
         fun rollback(error: Throwable) {
             val cleanup = Cleanup(error.takeUnless { it is Cancelled })
@@ -276,7 +278,7 @@ class Rendering(
                     context.models.updateEnvironment()
                 }
             }
-            context.preparePlay(fonts, timings, step)
+            atlas = context.preparePlay(fonts, timings, step)
         } catch (error: Throwable) {
             rollback(error)
             return false
@@ -290,7 +292,7 @@ class Rendering(
                 try {
                     if (cancelled()) throw Cancelled()
                     try {
-                        context.joinStep(timings, "commit") { context.commitPlay() }
+                        context.joinStep(timings, "commit") { context.commitPlay(atlas) }
                     } finally {
                         // Record every shader the commit loaded, also when it throws after publishing the session.
                         playShaders = context.system.shader.toSet() - baseShaders - context.framebuffer.world.persistentShaders()
@@ -356,7 +358,9 @@ class Rendering(
         if (tasks.isStopped) return
         val current = context.session
         // the fonts of the menus are built here, the render thread only uploads them
-        val fonts = if (current != null && (expected == null || current === expected)) context.prepareFonts(environment.assets) else null
+        val leaving = current != null && (expected == null || current === expected)
+        val fonts = if (leaving) context.prepareFonts(environment.assets) else null
+        val atlas = if (leaving && Thread.currentThread() !== context.thread) context.renderer[GUIRenderer]?.prepareAtlas(environment.assets) else null
         // handed to the queued reload; closed when the detach does not get that far
         var queued = false
         try {
@@ -375,7 +379,7 @@ class Rendering(
                 context.session = null
                 context.environment = environment
                 cleanup.step { context.models.updateEnvironment() }
-                cleanup.step { context.renderer[GUIRenderer]?.syncAtlas() }
+                cleanup.step { context.renderer[GUIRenderer]?.syncAtlas(atlas) }
                 cleanup.step { session.onDetached() }
                 context.queue += { fonts.use { ignoreAll { if (fonts == null) context.reloadFonts() else context.reloadFonts(fonts) } } }
                 queued = true

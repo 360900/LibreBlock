@@ -33,6 +33,7 @@ import org.libreblock.data.container.creative.CreativeInventory
 import org.libreblock.data.container.creative.CreativeTabs
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.container.types.LecternMenu
+import org.libreblock.data.container.types.LoomMenu
 import org.libreblock.data.dialog.DialogCodec
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
@@ -40,6 +41,8 @@ import org.libreblock.data.entities.entities.player.local.Abilities
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.registries.synced.KnownPackRepository
+import org.libreblock.data.registries.registries.synced.SyncedRegistryCollector
 import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.narrator.Narrator
 import org.libreblock.gui.narrator.NarratorBackend
@@ -90,6 +93,7 @@ import org.libreblock.protocol.network.session.play.SessionTestUtil.createSessio
 import org.libreblock.protocol.packets.c2s.C2SPacket
 import org.libreblock.protocol.packets.c2s.play.container.CloseContainerC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.PlayerActionC2SP
+import org.libreblock.tags.TagManager
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -451,6 +455,9 @@ class ScreenInterruptionTest {
         // the layout puts B on the physical N key and another letter on the physical B key
         window.layout = mapOf(KeyCodes.KEY_N to "b", KeyCodes.KEY_B to "x")
         try {
+            // without the registry the creative tabs end the connection, and its screen can come before the key
+            SyncedRegistryCollector().apply { addEntries(LoomMenu.BANNER_PATTERN, listOf(minecraft("base") to mapOf("asset_id" to "minecraft:base", "translation_key" to "block.minecraft.banner.base"))) }
+                .finish(play.registries, TagManager(), KnownPackRepository.EMPTY, emptySet(), strict = false)
             play.player.abilities = Abilities(infiniteMaterials = true)
             CreativeInventory.selected = CreativeTabs.SEARCH
             run { ContainerGUIManager.setContainer(it, play.player.items.inventory) }

@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.models.block.state.baked
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertNotSame
 import org.junit.jupiter.api.Assertions.assertSame
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class BakedFaceArraysTest {
@@ -30,6 +31,14 @@ class BakedFaceArraysTest {
         assertNotSame(first, BakedFaceArrays.intern(floatArrayOf(0.0f, 1.0f, 0.25f)))
         BakedFaceArrays.clear()
         assertNotSame(first, BakedFaceArrays.intern(floatArrayOf(0.0f, 1.0f, 0.5f)))
+    }
+
+    /** Every corner on the 1/16 grid of a block: contentHashCode has 1637 hashes for these 4096 arrays */
+    @Test
+    fun `block coordinates spread over the hashes`() {
+        val hashes = HashSet<Int>()
+        for (x in 0 until 16) for (y in 0 until 16) for (z in 0 until 16) hashes += BakedFaceArrays.hash(floatArrayOf(x / 16.0f, y / 16.0f, z / 16.0f, 1.0f, y / 16.0f, z / 16.0f))
+        assertTrue(hashes.size > 4090, "${hashes.size} hashes")
     }
 
     @Test

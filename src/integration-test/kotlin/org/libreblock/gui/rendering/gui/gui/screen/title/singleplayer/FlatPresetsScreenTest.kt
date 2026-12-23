@@ -47,7 +47,7 @@ class FlatPresetsScreenTest {
         assets.push(minecraft("${ScreenSprites.HEADER_SEPARATOR}.png"), png(0xFF102030.toInt()))
         assets.push(minecraft("${ScreenSprites.FOOTER_SEPARATOR}.png"), png(0xFF405060.toInt()))
         session.assets += assets
-        ScreenSprites.register(gui)
+        ScreenSprites.register(gui.atlas)
         gui.atlas.load()
         gui.context::queue.forceSet(Queue())
         val screen = FlatPresetsScreen(gui, FlatWorldScreen(gui, FlatSettings.default()) {})

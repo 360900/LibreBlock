@@ -39,7 +39,7 @@ import java.nio.file.Path
  * Linked programs by the hash of their final sources.
  * The programs the last join used are linked again while no world is attached and drawn once per render state to an offscreen target, so the driver has compiled them and their variants before the next join takes them.
  * Driver binaries (GL_ARB_get_program_binary) are kept between runs in a [ProgramStore].
- * Software rasterizers have no driver stall to hide, but warming costs them seconds per program on the render thread: they link on demand, without warm-up or stored binaries.
+ * Software rasterizers link on demand, without this warm-up or stored binaries: they compile for the exact textures and render states of a draw, which the offscreen draws here do not have, so these would only cost time.
  */
 class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
     private var store: ProgramStore? = null

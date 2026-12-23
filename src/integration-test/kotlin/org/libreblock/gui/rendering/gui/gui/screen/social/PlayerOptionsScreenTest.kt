@@ -46,7 +46,7 @@ class PlayerOptionsScreenTest {
         assets.push(minecraft("${LanguageSettingsMenu.HEADER_IN_WORLD}.png"), png(0xFF102030.toInt()))
         assets.push(minecraft("${LanguageSettingsMenu.FOOTER_IN_WORLD}.png"), png(0xFF405060.toInt()))
         session.assets += assets
-        ScreenSprites.register(gui)
+        ScreenSprites.register(gui.atlas)
         gui.atlas.load()
         val textures = gui.context.textures
         textures::skins.forceSet(SkinManager(textures).apply { this::default.forceSet(DefaultSkinProvider(textures.dynamic)) })

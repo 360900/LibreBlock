@@ -114,7 +114,7 @@ class RecipeBookFixesTest {
         val texture = png(1, 1, 0xFF00FF00.toInt())
         for (sprite in sprites) assets.push(minecraft("textures/gui/sprites/$sprite.png"), texture)
         session.assets += assets
-        RecipeBookSprites.register(gui)
+        RecipeBookSprites.register(gui.atlas)
         gui.atlas.load()
     }
 

@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.gui.atlas
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.json.JsonObject
 import de.bixilon.kutil.json.MutableJsonObject
+import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.identified.ResourceLocationUtil.extend
@@ -32,25 +33,29 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
-class AtlasLoader(val context: RenderContext) {
+class AtlasLoader(val context: RenderContext, private val source: () -> AssetsManager) {
+    private val assets get() = source()
     private val raw: MutableMap<ResourceLocation, Map<String, RawAtlasElement>> = HashMap()
 
-    /** The GUI atlas of the current assets; null when it can not be built, the sprite files are then drawn as they are */
-    private val gui: BuiltTextureAtlas? by lazy {
-        val assets = context.environment.assets
-        val atlas = context.textures.atlases?.takeIf { it.assets === assets }?.get(TextureAtlasType.GUI) ?: try {
+    /** The GUI atlas of [assets]; null when it can not be built, the sprite files are then drawn as they are */
+    private val built = lazy {
+        context.textures.atlases?.takeIf { it.assets === assets }?.get(TextureAtlasType.GUI) ?: try {
             BuiltTextureAtlas.build(TextureAtlasType.GUI, assets, maxSide = AtlasStitcher.computeMaxAtlasSide(context.system.maxTextureSize, context.system.maxSingleAllocationBytes), base = TextureAtlasType.GUI.vanillaSources, composite = false)
         } catch (error: Exception) {
             Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Can not build the GUI atlas: $error" }
             null
         }
-        atlas.also { context.textures.gui = it }
+    }
+    private val gui: BuiltTextureAtlas? by built
+
+    /** Makes the GUI atlas the one whose animations run, if an element asked for it */
+    fun publish() {
+        if (built.isInitialized()) context.textures.gui = gui
     }
 
     fun loadElement(data: JsonObject): RawAtlasElement? {
         val textureName = data["texture"]?.toResourceLocation()?.texture() ?: throw IllegalArgumentException("Missing texture!")
 
-        val assets = context.environment.assets
         if (textureName != MissingTexture.TEXTURE && !TextureAssetAccess.existsTop(assets, textureName) && AtlasTextureManager.spriteId(textureName)?.let { gui?.contains(it) } != true) return null
 
         return RawAtlasElement.deserialize(textureName, assets, data)
@@ -74,14 +79,14 @@ class AtlasLoader(val context: RenderContext) {
         val elements: MutableMap<String, RawAtlasElement> = hashMapOf()
 
         for ((id, element) in data) {
-            elements[id] = loadElement(element.unsafeCast(), context.models.packFormat) ?: continue
+            elements[id] = loadElement(element.unsafeCast(), assets.properties!!.pack.format) ?: continue
         }
 
         raw[name] = elements
     }
 
     fun load(name: ResourceLocation) {
-        val all = context.environment.assets.getAllOrNull(name.atlas()) ?: return
+        val all = assets.getAllOrNull(name.atlas()) ?: return
         val data: MutableJsonObject = mutableMapOf()
 
         for (file in all) {
@@ -91,7 +96,8 @@ class AtlasLoader(val context: RenderContext) {
         load(name, data)
     }
 
-    fun load(): Map<ResourceLocation, Atlas> {
+    /** The elements by atlas, with the decoded textures they use */
+    fun prepare(): Pair<Map<ResourceLocation, Atlas>, AtlasTextureManager> {
         val map: MutableMap<ResourceLocation, Atlas> = HashMap()
         val textures = AtlasTextureManager(context) { gui }
 
@@ -104,9 +110,9 @@ class AtlasLoader(val context: RenderContext) {
             map[atlasName] = Atlas(data)
         }
 
-        textures.load()
+        textures.prepare()
 
-        return map
+        return Pair(map, textures)
     }
 
     fun ResourceLocation.atlas(): ResourceLocation {
