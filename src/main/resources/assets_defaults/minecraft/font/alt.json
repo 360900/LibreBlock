@@ -2,15 +2,14 @@
   "providers": [
     {
       "type": "bitmap",
-      "file": "minecraft:font/asciillager.png",
+      "file": "minecraft:font/sga.png",
       "height": 8,
       "ascent": 7,
       "chars": [
         "ABCDEFGHIJKLMNOP",
         "QRSTUVWXYZ\u0000\u0000\u0000\u0000\u0000\u0000",
         "abcdefghijklmnop",
-        "qrstuvwxyz\u0000\u0000\u0000\u0000\u0000\u0000",
-        "0123456789\u0000\u0000\u0000\u0000\u0000\u0000"
+        "qrstuvwxyz\u0000\u0000\u0000\u0000\u0000\u0000"
       ]
     },
     {

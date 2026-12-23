@@ -12,6 +12,7 @@ from PIL import Image
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 TEXTURES = ROOT / "pack" / "assets" / "minecraft" / "textures"
+DEFAULTS = ROOT / "src/main/resources/assets_defaults/minecraft"
 
 
 def load(name):
@@ -221,8 +222,9 @@ def souls():
 
 def runes():
     """The letters of our own rune font, one per particle."""
-    sheet = load("font/ascii_sga")
-    rows = json.loads((TEXTURES.parent / "font" / "alt.json").read_text())["providers"][0]["chars"]
+    with Image.open(DEFAULTS / "textures/font/sga.png") as image:
+        sheet = image.convert("RGBA")
+    rows = json.loads((DEFAULTS / "font/alt.json").read_text())["providers"][0]["chars"]
     size = sheet.width // len(rows[0])
     for letter in "abcdefghijklmnopqrstuvwxyz":
         row, column = next((y, line.index(letter)) for y, line in enumerate(rows) if letter in line)

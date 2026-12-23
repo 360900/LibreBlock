@@ -146,7 +146,7 @@ class CloudRenderer(
         val pending = this.pending ?: return
         this.pending = null
         unload = mesh
-        mesh = pending.bake().apply { load() }
+        mesh = if (pending.data.isEmpty) null.also { pending.drop() } else pending.bake().apply { load() }
     }
 
     private fun draw() {

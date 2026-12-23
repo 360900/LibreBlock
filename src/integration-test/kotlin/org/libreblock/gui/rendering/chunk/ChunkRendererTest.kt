@@ -82,6 +82,7 @@ import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMesh
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshes
+import org.libreblock.gui.rendering.chunk.mesh.TerrainMeshBuilder
 import org.libreblock.gui.rendering.chunk.mesh.TerrainPacking
 import org.libreblock.gui.rendering.chunk.mesh.cache.ChunkMeshCache
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypeMap
@@ -128,6 +129,7 @@ import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.gui.rendering.tint.TintManager
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.MeshStates
+import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
 import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.physics.entities.living.player.PlayerPhysics
@@ -444,6 +446,16 @@ class ChunkRendererTest {
         return position
     }
 
+    fun `translucent faces bake without the camera once the world is left`() {
+        val context = create().context
+        val builder = TerrainMeshBuilder(context, SectionPosition(0, 0, 0), sorted = true)
+        builder.add(Vec3f.EMPTY, FloatArray(12), PackedUVArray(), 0, IntArray(4), 0, IntArray(4))
+        context::camera.forceSet(unsafeNull())
+        val mesh = builder.bake()!!
+        assertEquals(mesh.faces, 1)
+        mesh.drop()
+    }
+
     fun `dirty section in the visible list is meshed and uploaded`() {
         val renderer = create()
         renderer.loadAround()
@@ -453,6 +465,20 @@ class ChunkRendererTest {
         assertTrue(renderer.frames { renderer.loaded[section] != null })
         assertTrue(section in renderer.sections.visible)
         assertFalse(renderer.sections.tracker.isDirty(section))
+    }
+
+    fun `graph passes through empty sections right after a reset with a still camera`() {
+        val renderer = create()
+        renderer.loadAround()
+        val center = renderer.camera()
+        val diagonal = SectionPosition(center.x + 1, center.y + 1, center.z + 1)
+        assertTrue(renderer.frames { renderer.sections.graph != null })
+        assertTrue(diagonal in renderer.sections.graph!!)
+
+        val previous = renderer.sections.graph
+        renderer.sections.requestReset()
+        assertTrue(renderer.frames { renderer.sections.graph.let { it != null && it !== previous } })
+        assertTrue(diagonal in renderer.sections.graph!!)
     }
 
     fun `visible list is kept while the cull frustum is captured`() {

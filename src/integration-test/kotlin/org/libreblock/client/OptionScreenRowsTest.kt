@@ -589,6 +589,17 @@ class OptionScreenRowsTest {
         assertTrue(top<VideoSettingsMenu>() === screen)
     }
 
+    /** The scale of GUI Settings is the GUI Scale option: 0 is automatic, and no value goes past the largest scale of the window. */
+    fun `HUD scale steps through automatic and the scales that fit`() = run { _ ->
+        val screen = open { GUISettingsMenu(gui) }
+        val key = "menu.options.gui.hud_scale"
+        for ((from, to, value) in listOf(Triple(t("options.guiScale.auto"), "1x", 1), Triple("1x", "2x", 2), Triple("2x", t("options.guiScale.auto"), 0))) {
+            press(screen, value(key, from))
+            assertEquals(options.guiScale.value, value)
+            assertTrue(value(key, to) in rows(screen), rows(screen).first())
+        }
+    }
+
     fun `video rows expose supported features and preserve unsupported options`() = run { profiles ->
         val screen = open { VideoSettingsMenu(gui) }
         val rows = rows(screen)

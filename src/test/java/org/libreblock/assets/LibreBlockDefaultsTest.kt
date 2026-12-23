@@ -204,4 +204,18 @@ class LibreBlockDefaultsTest {
             assertEquals(emptyList<String>(), invalid, prefix)
         }
     }
+
+    /** Font definitions of all packs are joined, so a sheet named like one of the game's would be cut by its grid too. */
+    @Test
+    fun `our font sheets have names of their own`() {
+        load()
+        val game = setOf("ascii", "accented", "nonlatin_european", "ascii_sga", "asciillager").map { "minecraft:font/$it.png" }
+        val fonts = listOf("include/default", "alt", "illageralt")
+        val sheets = fonts.flatMap { font ->
+            val providers = IntegratedAssets.DEFAULTS[ResourceLocation(Namespaces.MINECRAFT, "font/$font.json")].readJsonObject()["providers"] as List<*>
+            providers.mapNotNull { (it as Map<*, *>)["file"] as String? }
+        }
+        assertEquals(emptyList<String>(), sheets.filter { it in game })
+        for (sheet in sheets) assertNotNull(IntegratedAssets.DEFAULTS.getOrNull(ResourceLocation(Namespaces.MINECRAFT, "textures/${sheet.substringAfter(':')}")), sheet)
+    }
 }

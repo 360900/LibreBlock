@@ -116,6 +116,11 @@ class EntityTypeTest {
         assertEquals(listOf("player", "fishing_bobber").map { registries.entityType.getId(type(it)) }, listOf(161, 162))
     }
 
+    fun `every type names its translation`() {
+        assertEquals(type("pig").translationKey, minecraft("entity.minecraft.pig"))
+        for (type in types()) assertEquals(type.translationKey, minecraft("entity.minecraft.${type.identifier.path}"))
+    }
+
     fun `categories and fire immunity`() {
         assertEquals(type("villager").category, SpawnCategory.MISC)
         assertEquals(type("camel_husk").category, SpawnCategory.MONSTER)

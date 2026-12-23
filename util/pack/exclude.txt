@@ -145,6 +145,7 @@ textures/entity/zombie_villager/profession/fisherman.png.mcmeta
 textures/entity/zombie_villager/profession/fletcher.png.mcmeta
 textures/entity/zombie_villager/profession/librarian.png.mcmeta
 textures/entity/zombie_villager/profession/shepherd.png.mcmeta
+textures/font/ascii.png
 textures/gui/presets/chaos.png
 textures/gui/presets/delight.png
 textures/gui/presets/drought.png

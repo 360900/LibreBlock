@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 
+import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
@@ -25,12 +26,14 @@ class GUISettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer,
     private val wawlaProfile = guiProfile.hud.wawla
 
     init {
-        fun scaleLabel() = "${tr("menu.options.gui.hud_scale").message}: ${guiProfile.scale.toInt().coerceIn(1, 4)}x"
+        fun scaleLabel(): String {
+            val scale = guiProfile.scale.toInt()
+            return tr("options.generic_value", tr("menu.options.gui.hud_scale"), if (scale == 0) tr("options.guiScale.auto") else "${scale}x").message
+        }
         lateinit var hudScaleButton: ButtonElement
         hudScaleButton = ButtonElement(guiRenderer, scaleLabel()) {
-            val currentIndex = HUD_SCALE_OPTIONS.indexOf(guiProfile.scale).let { if (it == -1) 0 else it }
-            val nextIndex = (currentIndex + 1) % HUD_SCALE_OPTIONS.size
-            guiProfile.scale = HUD_SCALE_OPTIONS[nextIndex]
+            val next = guiProfile.scale.toInt() + 1
+            guiProfile.scale = if (next > GameOptionsManager.options.maxGuiScale()) 0.0f else next.toFloat()
             hudScaleButton.textElement.text = scaleLabel()
         }
         big(hudScaleButton)
@@ -58,8 +61,6 @@ class GUISettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer,
     }
 
     companion object : GUIBuilder<LayoutedGUIElement<GUISettingsMenu>> {
-        private val HUD_SCALE_OPTIONS = listOf(1.0f, 2.0f, 3.0f, 4.0f)
-
         override fun build(guiRenderer: GUIRenderer): LayoutedGUIElement<GUISettingsMenu> {
             return LayoutedGUIElement(GUISettingsMenu(guiRenderer))
         }

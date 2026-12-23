@@ -25,6 +25,7 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.types.FontType
 import org.libreblock.gui.rendering.font.types.empty.EmptyCodeRenderer
+import org.libreblock.gui.rendering.font.renderer.code.GlyphRenderer
 import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
@@ -35,7 +36,6 @@ import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
-import java.io.File
 
 @Test(groups = ["font"])
 class AltFontTest {
@@ -47,7 +47,6 @@ class AltFontTest {
         val assets = SessionAssetsManager(AssetsManagerProperties(PackProperties(session.version.packFormat)))
         assets += IntegratedAssets.DEFAULTS
         assets += MemoryAssetsManager().apply {
-            for (path in PACK_FILES) push(path.toResourceLocation(), File("pack/assets/minecraft/$path").readBytes())
             push("font/glyph_sizes.bin".toResourceLocation(), ByteArray(0))
         }
         session::assets.forceSet(assets)
@@ -101,25 +100,12 @@ class AltFontTest {
 
     fun `uniform only exposes unifont`() {
         val renderer = load().second["minecraft:uniform".toResourceLocation()]!!['\u0416'.code]
-        assertTrue(renderer is TextureGlyph && renderer.oversample == 2.0f, "uniform should resolve to unifont")
+        assertTrue(renderer is GlyphRenderer && renderer.oversample == 2.0f, "uniform should resolve to unifont")
     }
 
     fun `uniform takes the space from the space font`() {
         val renderer = load().second["minecraft:uniform".toResourceLocation()]!![' '.code]
         assertTrue(renderer is EmptyCodeRenderer)
         assertEquals((renderer as EmptyCodeRenderer).advance, 3.0f)
-    }
-
-    companion object {
-        private val PACK_FILES = listOf(
-            "font/alt.json",
-            "font/illageralt.json",
-            "font/include/default.json",
-            "font/uniform.json",
-            "textures/font/accented.png",
-            "textures/font/ascii_sga.png",
-            "textures/font/asciillager.png",
-            "textures/font/nonlatin_european.png",
-        )
     }
 }

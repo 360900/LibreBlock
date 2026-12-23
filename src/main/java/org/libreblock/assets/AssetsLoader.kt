@@ -24,6 +24,7 @@ import org.libreblock.assets.properties.manager.pack.PackProperties
 import org.libreblock.assets.properties.version.AssetsVersionProperties
 import org.libreblock.assets.properties.version.AssetsVersionProperty
 import org.libreblock.assets.resource.DefaultResourcePack
+import org.libreblock.assets.resource.FontlessAssets
 import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.assets.sounds.DefaultSounds
 import org.libreblock.client.resourcepack.PackService
@@ -33,7 +34,7 @@ import org.libreblock.config.profile.profiles.resources.assets.packs.ResourcePac
 import org.libreblock.protocol.versions.Version
 
 internal fun orderedResourcePacks(packs: List<ResourcePack>, defaultPack: ResourcePack?, defaultSounds: AssetsManager?, defaults: AssetsManager? = null): List<AssetsManager> {
-    return packs.reversed().map { it.type.creator(it) } + listOfNotNull(defaults, defaultPack?.let { it.type.creator(it) }, defaultSounds)
+    return packs.reversed().map { it.type.creator(it) } + listOfNotNull(defaults, defaultPack?.let { FontlessAssets(it.type.creator(it)) }, defaultSounds)
 }
 
 object AssetsLoader {

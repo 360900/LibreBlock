@@ -98,4 +98,17 @@ class CloudReloadTest {
         assertNull(clouds.mesh)
         clouds.unload()
     }
+
+    fun `no cloud cells in range make no mesh`() {
+        val files = mutableMapOf(path to png(4, 2, 0xFFFFFFFF.toInt()))
+        val clouds = create(files)
+        assertNotNull(clouds.frame())
+
+        files[path] = png(4, 2, 0x00000000)
+        clouds.reload()
+        assertNotNull(clouds.texture)
+        assertNull(clouds.frame())
+        assertNull(clouds.frame())
+        clouds.unload()
+    }
 }

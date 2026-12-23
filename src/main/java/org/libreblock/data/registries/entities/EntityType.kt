@@ -22,6 +22,7 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.language.LanguageUtil.translation
 import org.libreblock.data.language.translate.Translatable
 import org.libreblock.data.registries.effects.attributes.AttributeType
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
@@ -167,7 +168,7 @@ class EntityType(
             val height = (data["height"] as Number).toFloat()
             return EntityType(
                 identifier = identifier,
-                translationKey = data["translation_key"]?.toResourceLocation(),
+                translationKey = data["translation_key"]?.toResourceLocation() ?: identifier.translation("entity"),
                 width = (data["width"] as Number).toFloat(),
                 height = height,
                 attributes = attributes,

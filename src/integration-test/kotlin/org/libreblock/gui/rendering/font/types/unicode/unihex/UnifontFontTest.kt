@@ -23,6 +23,7 @@ import org.libreblock.assets.properties.manager.pack.PackProperties
 import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.font.manager.FontManager
+import org.libreblock.gui.rendering.font.renderer.code.GlyphRenderer
 import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
@@ -56,13 +57,19 @@ class UnifontFontTest {
     private fun assertUnifont(font: FontManager, char: String) {
         val renderer = font.default[char.codePointAt(0)]
         assertNotNull(renderer, "missing glyph $char")
-        assertTrue(renderer is TextureGlyph && renderer.oversample == 2.0f, "$char should resolve to unifont")
-        assertTrue((renderer as TextureGlyph).width > 0.0f, "width of $char")
+        assertTrue(renderer is GlyphRenderer && renderer.oversample == 2.0f, "$char should resolve to unifont")
+        assertTrue((renderer as GlyphRenderer).width > 0.0f, "width of $char")
     }
 
     fun `scripts missing from galmuri fall back to unifont`() {
         val font = load()
-        for (char in listOf("Ж", "ع", "ह", "ก", "龘")) assertUnifont(font, char)
+        for (char in listOf("ع", "ह", "ก", "龘")) assertUnifont(font, char)
+    }
+
+    fun `cyrillic comes from the bundled sheet`() {
+        val glyph = load().default['Ж'.code] as TextureGlyph
+        assertTrue(glyph.oversample == 1.0f)
+        assertTrue(glyph.width > 0.0f)
     }
 
     fun `upper planes are included`() {

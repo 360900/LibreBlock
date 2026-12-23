@@ -96,4 +96,34 @@ class AssetsLoaderTest {
             root.toFile().deleteRecursively()
         }
     }
+
+    @Test
+    fun `fonts of the default pack do not replace the sheets of lower definitions`() {
+        val root = Files.createTempDirectory("libreblock-pack-fonts")
+        try {
+            fun pack(name: String): ResourcePack {
+                for (path in listOf("font/include/default.json", "textures/font/nonlatin_european.png", "textures/block/stone.png")) {
+                    val asset = root.resolve(name).resolve("assets/minecraft").resolve(path)
+                    Files.createDirectories(asset.parent)
+                    Files.writeString(asset, name)
+                }
+                return createPack(root, name)
+            }
+
+            val default = pack("default")
+            val vanilla = pack("vanilla")
+            val manager = PriorityAssetsManager()
+            for (assets in orderedResourcePacks(emptyList(), default, null)) manager += assets
+            manager += vanilla.type.creator(vanilla)
+            manager.load()
+
+            fun read(path: String) = manager.getAll(ResourceLocation("minecraft", path)).map { it.readBytes().decodeToString() }
+            assertEquals(listOf("vanilla"), read("font/include/default.json"))
+            assertEquals(listOf("vanilla"), read("textures/font/nonlatin_european.png"))
+            assertEquals(listOf("default", "vanilla"), read("textures/block/stone.png"))
+            assertEquals("vanilla", manager[ResourceLocation("minecraft", "textures/font/nonlatin_european.png")].readBytes().decodeToString())
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
 }
