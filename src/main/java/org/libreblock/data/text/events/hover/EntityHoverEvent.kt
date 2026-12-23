@@ -99,7 +99,7 @@ data class EntityHoverEvent(
             val rawUUID = if (modern) json["uuid"] else json["id"]
             val uuid = if (rawUUID is IntArray) InByteBuffer(OutByteBuffer().apply { writeBareIntArray(rawUUID) }.toArray()).readUUID() else rawUUID.toString().toUUID()
 
-            return EntityHoverEvent(uuid, type, json["name"]?.let { ChatComponent.of(it, translator, restricted = restricted) })
+            return EntityHoverEvent(uuid, type, json["name"]?.let { if (modern) ChatComponent.ofTree(it, translator, null, restricted) else ChatComponent.of(it, translator, restricted = restricted) })
         }
     }
 }

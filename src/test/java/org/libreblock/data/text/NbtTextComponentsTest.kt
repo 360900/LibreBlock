@@ -304,6 +304,16 @@ class NbtTextComponentsTest {
     }
 
     @Test
+    fun `an explicit discriminator in a nested component fails only its own candidate`() {
+        for (separator in listOf(mapOf("object" to "bad"), mapOf("nbt" to "a", "source" to "bad"))) {
+            val node = mapOf("selector" to "@p", "separator" to separator, "nbt" to "a", "storage" to "t:s")
+            assertEquals("nbt", (TextComponentDecoder.decode(node) as Map<*, *>)["type"])
+            assertThrows<IllegalArgumentException> { TextComponentDecoder.decode(node + ("type" to "selector")) }
+        }
+        assertThrows<IllegalArgumentException> { TextComponentDecoder.decode(mapOf("nbt" to "a", "source" to "bad", "storage" to "t:s", "object" to "atlas", "sprite" to "a")) }
+    }
+
+    @Test
     fun `empty root text uses no budget`() {
         val component = decode(mapOf("text" to "", "extra" to List(TextVisit.MAX_PIECES) { "a" }))
         assertEquals(TextVisit.MAX_PIECES, component.message.length)
@@ -792,6 +802,16 @@ class NbtTextComponentsTest {
         val entity = assertIs<EntityHoverEvent>(hover(mapOf("action" to "show_entity", "id" to "minecraft:pig", "uuid" to intArrayOf(0, 0, 0, 1), "name" to "https://example.org")))
         assertEquals("https://example.org", entity.name?.message)
         assertTrue(entity.name!!.texts().all { it.clickEvent == null })
+    }
+    @Test
+    fun `string hover values are literal text`() {
+        fun hover(event: Map<String, Any>) = (decode(mapOf("text" to "x", "hover_event" to event)) as TextComponent).hoverEvent
+        for (value in listOf("\"Hello\"", "[1]", """{"text":"a"}""")) {
+            for (text in listOf(value, mapOf("text" to value))) {
+                assertEquals(value, assertIs<TextHoverEvent>(hover(mapOf("action" to "show_text", "value" to text))).text.message)
+                assertEquals(value, assertIs<EntityHoverEvent>(hover(mapOf("action" to "show_entity", "id" to "minecraft:pig", "uuid" to intArrayOf(0, 0, 0, 1), "name" to text))).name?.message)
+            }
+        }
     }
     @Test
     fun `chat without colors keeps network text free of links`() {

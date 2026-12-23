@@ -33,6 +33,7 @@ import org.libreblock.data.text.events.hover.EntityHoverEvent
 import org.libreblock.data.text.events.hover.ItemHoverEvent
 import org.libreblock.data.text.events.hover.TextHoverEvent
 import org.libreblock.data.text.formatting.FormattingCodes
+import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.chat.ChatHistory
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
@@ -151,6 +152,14 @@ class ChatWrapperTest {
         assertTrue(indent.formatting.isEmpty())
         assertTrue(FormattingCodes.BOLD in lines[1].pieces[1].formatting)
         assertEquals(7.0f, advance.advance('a'.code, bold))
+    }
+
+    @Test
+    fun `reset codes on a continued line return to the style at the break`() {
+        fun colors(text: String, parent: TextComponent?) = ChatWrapper.wrap(LegacyComponentReader.parse(parent, text, links = false), 20, advance).map { line -> line.content.map { it.message to it.color } }
+        assertEquals(listOf(listOf("aaa" to ChatColors.RED), listOf("bbb" to null)), colors("§raaa bbb", TextComponent("").color(ChatColors.RED)))
+        assertEquals(listOf(listOf("aaa" to ChatColors.RED), listOf("bb" to ChatColors.RED, "c" to ChatColors.RED), listOf("cc" to null)), colors("§caaa bb§rc cc", null))
+        assertEquals(listOf(listOf("a" to ChatColors.RED), listOf("b" to ChatColors.RED)), colors("a\n§rb", TextComponent("").color(ChatColors.RED)))
     }
 
     @Test

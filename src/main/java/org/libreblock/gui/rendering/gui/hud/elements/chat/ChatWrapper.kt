@@ -20,6 +20,7 @@ import org.libreblock.data.text.ObjectComponent
 import org.libreblock.data.text.TextCodePoints
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.TextVisit
+import org.libreblock.data.text.WrapStyle
 import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.gui.rendering.font.text.TextLayout
 
@@ -64,6 +65,7 @@ object ChatWrapper {
         }
         val limit = maxOf(width, 1).toFloat()
         val lines = mutableListOf<Line>()
+        var breakPiece: TextComponent? = null
         fun emit(start: Int, end: Int, indent: Boolean) {
             val line = mutableListOf<TextComponent>()
             if (indent) line += TextComponent(" ")
@@ -73,7 +75,8 @@ object ChatWrapper {
                 var stop = index
                 while (stop < end && owners[stop] == owner) stop++
                 val fragment = index > 0 && owners[index - 1] == owner
-                line += if (pieces[owner] is ObjectComponent) pieces[owner] else pieces[owner].copy(message = String(chars.subList(index, stop).toCharArray())).also { it.insertion = pieces[owner].insertion; it.font = pieces[owner].font; if (fragment) it.continuation = true }
+                val piece = WrapStyle.after(breakPiece, pieces[owner])
+                line += if (piece is ObjectComponent) piece else piece.copy(message = String(chars.subList(index, stop).toCharArray())).also { if (fragment) it.continuation = true }
                 index = stop
             }
             lines += Line(line, indent)
@@ -90,6 +93,7 @@ object ChatWrapper {
             val char = chars[index]
             if (char == '\n') {
                 emit(start, index, indent)
+                breakPiece = pieces[owners[index]]
                 start = index + 1; x = 0.0f; space = -1; glyph = false; indent = false; newline = true
                 index++
                 continue
@@ -102,9 +106,11 @@ object ChatWrapper {
             if (x > limit && glyph) {
                 if (space >= 0) {
                     emit(start, space, indent)
+                    breakPiece = pieces[owners[space]]
                     start = space + 1
                 } else {
                     emit(start, index, indent)
+                    breakPiece = pieces[owners[index]]
                     start = index
                 }
                 index = start; x = 0.0f; space = -1; glyph = false; indent = true; newline = false

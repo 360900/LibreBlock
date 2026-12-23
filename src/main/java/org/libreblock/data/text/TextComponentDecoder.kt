@@ -75,8 +75,6 @@ object TextComponentDecoder {
         else -> fail("Invalid shadow color $value")
     }
 
-    private class ExplicitDiscriminator(message: String, cause: Throwable? = null) : IllegalArgumentException(message, cause)
-
     private fun channel(value: Float): Int {
         val product = value * 255.0f
         val int = when {
@@ -142,9 +140,8 @@ object TextComponentDecoder {
                     if (!present(candidate, node)) continue
                     try {
                         out.putAll(content(candidate, node, depth)); break
-                    } catch (exception: ExplicitDiscriminator) {
-                        throw exception
                     } catch (exception: Exception) {
+                        if (explicit(candidate, node)) throw exception
                         error = exception
                     }
                 }
@@ -165,6 +162,9 @@ object TextComponentDecoder {
             "object" -> "object" in node || "sprite" in node || "player" in node
             else -> type in node
         }
+
+        /** Whether [node] names its source or object kind itself, so a failure of [type] is final. */
+        private fun explicit(type: String, node: Map<*, *>) = type == "nbt" && node["source"] != null || type == "object" && node["object"] != null
 
         private fun string(node: Map<*, *>, key: String) = node[key] as? String ?: fail("Missing string $key")
 
@@ -209,7 +209,7 @@ object TextComponentDecoder {
                     node["separator"]?.let { out["separator"] = component(it, depth + 1) }
                 }
 
-                "nbt" -> if ("source" in node) try { nbt(node, out, depth) } catch (e: ExplicitDiscriminator) { throw e } catch (e: IllegalArgumentException) { throw ExplicitDiscriminator(e.message ?: "Invalid nbt component", e) } else nbt(node, out, depth)
+                "nbt" -> nbt(node, out, depth)
                 "object" -> objectContent(node, out, depth)
             }
             return out
@@ -232,7 +232,7 @@ object TextComponentDecoder {
             node["separator"]?.let { separator -> runCatching { component(separator, depth + 1) }.getOrNull()?.let { out["separator"] = it } }
             val source = node["source"]
             if (source != null) {
-                if (source !is String || source !in SOURCES) throw ExplicitDiscriminator("Unknown nbt source $source")
+                if (source !is String || source !in SOURCES) fail("Unknown nbt source $source")
                 out[source] = source(source, node)
                 return
             }
@@ -258,7 +258,9 @@ object TextComponentDecoder {
         private fun objectContent(node: Map<*, *>, out: MutableMap<String, Any?>, depth: Int) {
             val kind = node["object"]
             if (kind != null) {
-                try { if (kind !is String || kind !in OBJECTS) fail("Unknown object type $kind"); objectInfo(kind, node, out); node["fallback"]?.let { out["fallback"] = component(it, depth + 1) } } catch (e: ExplicitDiscriminator) { throw e } catch (e: IllegalArgumentException) { throw ExplicitDiscriminator(e.message ?: "Invalid object component", e) }
+                if (kind !is String || kind !in OBJECTS) fail("Unknown object type $kind")
+                objectInfo(kind, node, out)
+                node["fallback"]?.let { out["fallback"] = component(it, depth + 1) }
                 return
             }
             val candidateOut = linkedMapOf<String, Any?>()

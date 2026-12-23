@@ -16,10 +16,10 @@ package org.libreblock.gui.rendering.font.text
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
-import org.libreblock.data.text.LegacyComponentReader
 import org.libreblock.data.text.ObjectComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.TextVisit
+import org.libreblock.data.text.WrapStyle
 import org.libreblock.data.text.bidi.BidiUtil
 import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.data.text.formatting.color.RGBAColor
@@ -132,8 +132,9 @@ object TextLayout {
     }
 
     fun wrapAdvance(fonts: FontManager, text: TextComponent, codePoint: Int): Float {
-        if (text !is LegacyComponentReader.ResetPiece) return advance(fonts, text, codePoint)
-        return fonts.glyph(fonts.default, codePoint).getAdvance(text.wrapBold)
+        val wrap = text.wrap
+        if (wrap == null || wrap.resets == 0) return advance(fonts, text, codePoint)
+        return fonts.glyph(fonts.default, codePoint).getAdvance(FormattingCodes.BOLD in wrap.formatting)
     }
 
     fun widthF(text: ChatComponent, fonts: FontManager): Float {
@@ -246,6 +247,7 @@ object TextLayout {
         var pieceIndex = 0
         var charIndex = 0
         var lineStart = 0 to 0
+        var breakPiece: TextComponent? = null
         while (pieceIndex < pieces.size) {
             val piece = pieces[pieceIndex]
             val text = glyphs(piece)
@@ -259,9 +261,10 @@ object TextLayout {
             val codePoint = if (Character.isSurrogate(text[charIndex]) && next == charIndex + 1) TextComponentRenderer.REPLACEMENT else raw
 
             if (codePoint == '\n'.code) {
-                current = slice(pieces, lineStart, pieceIndex to charIndex)
+                current = slice(pieces, lineStart, pieceIndex to charIndex, breakPiece)
                 end(false)
                 pending = true
+                breakPiece = piece
                 lineStart = pieceIndex to next
                 charIndex = next
                 continue
@@ -275,13 +278,14 @@ object TextLayout {
             } else if (lineWidth > limit) {
                 val breakAt = space
                 if (breakAt != null) {
-                    current = slice(pieces, lineStart, breakAt)
+                    current = slice(pieces, lineStart, breakAt, breakPiece)
                     val after = breakAt.second + 1
                     lineStart = breakAt.first to after
                 } else {
-                    current = slice(pieces, lineStart, pieceIndex to charIndex)
+                    current = slice(pieces, lineStart, pieceIndex to charIndex, breakPiece)
                     lineStart = pieceIndex to charIndex
                 }
+                breakPiece = pieces[lineStart.first]
                 end(true)
                 pieceIndex = lineStart.first
                 charIndex = lineStart.second
@@ -289,7 +293,7 @@ object TextLayout {
             }
             charIndex = next
         }
-        val rest = slice(pieces, lineStart, pieces.size to 0)
+        val rest = slice(pieces, lineStart, pieces.size to 0, breakPiece)
         if (rest.parts.isNotEmpty()) {
             current = rest
             end(false)
@@ -299,15 +303,16 @@ object TextLayout {
         return lines
     }
 
-    private fun slice(pieces: List<TextComponent>, start: Pair<Int, Int>, end: Pair<Int, Int>): BaseComponent {
+    private fun slice(pieces: List<TextComponent>, start: Pair<Int, Int>, end: Pair<Int, Int>, breakPiece: TextComponent?): BaseComponent {
         val result = BaseComponent()
         for (index in start.first until minOf(end.first + 1, pieces.size)) {
             val piece = pieces[index]
             val from = if (index == start.first) start.second else 0
             val text = glyphs(piece)
+            val styled = WrapStyle.after(breakPiece, piece)
             val to = if (index == end.first) end.second else text.length
             if (from >= to) continue
-            result += if (from == 0 && to == text.length) piece else piece.copy(message = text.substring(from, to)).also { if (from > 0) it.continuation = true }
+            result += if (from == 0 && to == text.length) styled else styled.copy(message = text.substring(from, to)).also { if (from > 0) it.continuation = true }
         }
         return result
     }

@@ -51,6 +51,9 @@ open class TextComponent(
     /** Shares the budget slot of the piece right before it in the same parts list, as a later part of one source piece */
     var continuation = false
 
+    /** The style line wrapping reads this piece in, set when its source text has a reset code */
+    var wrap: WrapStyle? = null
+
     /** Set on a piece decoded inside an argument of a translatable text, null elsewhere. */
     var argument: TranslationArgument? = null
 
@@ -163,7 +166,7 @@ open class TextComponent(
         hoverEvent = hoverEvent,
         shadowColor = shadowColor,
         insertion = insertion,
-    ).also { it.continuation = continuation }
+    ).also { it.continuation = continuation; it.wrap = wrap }
 
     override val length: Int
         get() = message.length

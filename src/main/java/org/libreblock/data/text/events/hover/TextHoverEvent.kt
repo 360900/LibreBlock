@@ -62,7 +62,7 @@ class TextHoverEvent(
         override fun build(json: JsonObject, restricted: Boolean) = build(json, restricted, null)
 
         override fun build(json: JsonObject, restricted: Boolean, translator: Translator?): TextHoverEvent {
-            return TextHoverEvent(ChatComponent.of(json.data, translator, restricted = restricted))
+            return TextHoverEvent(ChatComponent.ofTree(json.data, translator, null, restricted))
         }
     }
 }

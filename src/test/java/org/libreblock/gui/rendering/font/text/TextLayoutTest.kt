@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test
 import org.libreblock.data.language.lang.LanguageFile
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.EmptyPiece
@@ -153,6 +154,34 @@ class TextLayoutTest {
         val lines = TextLayout.split(BaseComponent(TextComponent("aa"), TextComponent(" bb").bold()), 12.0f, fonts)
         assertEquals(listOf("aa", "bb"), lines.map { it.text.message })
         assertTrue(FormattingCodes.BOLD in (lines[1].text.parts.single() as TextComponent).formatting)
+    }
+
+    @Test
+    fun `reset codes on a continued line return to the style at the break`() {
+        fun lines(text: String, width: Float) = TextLayout.split(json(text), width, fonts).map { line -> line.text.parts.map { it as TextComponent } }
+        fun colors(text: String, width: Float) = lines(text, width).map { line -> line.map { it.message to it.color } }
+
+        assertEquals(listOf(listOf("aa" to ChatColors.RED), listOf("bb" to null)), colors("""{"text":"§raa bb","color":"red"}""", 10.0f))
+        assertEquals(listOf(listOf("aa" to ChatColors.RED), listOf("bb" to ChatColors.RED, "c" to ChatColors.RED), listOf("cc" to null)), colors("""{"text":"§caa bb§rc cc"}""", 11.0f))
+        assertEquals(listOf(listOf("a" to ChatColors.RED), listOf("b" to ChatColors.RED)), colors("""{"text":"a\n§rb","color":"red"}""", 100.0f))
+        assertEquals(listOf(listOf("aa" to ChatColors.RED), listOf("bb" to ChatColors.GREEN)), colors("""{"text":"§raa §abb","color":"red"}""", 10.0f))
+        assertEquals(listOf("aa" to ChatColors.RED, "bb" to ChatColors.RED), colors("""[{"text":"§raa","color":"red"},{"text":" "},{"text":"§rbb","color":"red"}]""", 10.0f).map { it.first() })
+
+        val (first, second) = lines("""{"text":"§raa bb","bold":true,"font":"test:none","shadow_color":1,"insertion":"i"}""", 10.0f).map { it.single() }
+        assertEquals(listOf(ResourceLocation("test", "none"), 1, "i"), listOf(first.font, first.shadowColor, first.insertion))
+        assertTrue(FormattingCodes.BOLD in first.formatting)
+        assertTrue(second.sameStyle(TextComponent()))
+
+        val (_, kept) = lines("""{"text":"aa §r§lbb","italic":true,"color":"red","insertion":"i"}""", 10.0f).map { it.single() }
+        assertEquals(listOf(ChatColors.RED, "i"), listOf(kept.color, kept.insertion))
+        assertTrue(FormattingCodes.BOLD in kept.formatting && FormattingCodes.ITALIC in kept.formatting)
+    }
+
+    @Test
+    fun `a detected link after a reset code stays clickable on a continued line`() {
+        val lines = TextLayout.split(ChatComponent.of("§raa https://b.test c"), 20.0f, fonts)
+        val pieces = lines.flatMap { line -> line.text.parts.map { it as TextComponent } }
+        assertEquals("https://b.test", pieces.filter { it.clickEvent != null }.joinToString("") { it.message })
     }
 
     @Test
