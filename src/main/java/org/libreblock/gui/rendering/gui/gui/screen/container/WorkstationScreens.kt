@@ -779,7 +779,7 @@ class SmithingScreen(gui: GUIRenderer, container: SmithingMenu) : ContainerScree
             rotateX(25.0f)
             rotateZ(180.0f)
         }
-        drawPortrait(canvas, portrait.quads(EntityPortrait.Pose(210.0f, 0.0f, 25.0f)), matrix, 121, 20, 161, 80)
+        drawPortrait(canvas, portrait.quads(EntityPortrait.Pose(210.0f, 0.0f, 25.0f)), matrix, 121, 20, 161, 80, portrait.tree)
     }
 
     private val stand by lazy {

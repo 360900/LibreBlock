@@ -27,6 +27,7 @@ import org.libreblock.gui.rendering.system.base.texture.data.MipmapTextureData
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.loader.TextureLoader
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
+import org.libreblock.gui.rendering.system.base.texture.texture.VisibleTexels
 import org.libreblock.gui.rendering.textures.TextureUtil.readTexture
 import org.libreblock.gui.rendering.textures.atlas.MissingTexture
 import org.libreblock.util.logging.Log
@@ -78,6 +79,9 @@ abstract class DynamicTextureArray(
         return null
     }
 
+    /** The coordinates of a texture span its layer, which a smaller image does not fill alone. */
+    private fun visible(buffer: TextureBuffer) = if (buffer.size.x == resolution && buffer.size.y == resolution) VisibleTexels.of(buffer) else null
+
     private fun DynamicTexture.load(index: Int, creator: () -> TextureBuffer, single: Boolean = false) {
         val buffer = try {
             creator.invoke()
@@ -90,6 +94,7 @@ abstract class DynamicTextureArray(
 
         val data = MipmapTextureData(buffer, if (single) 0 else mipmaps)
         this.data = data
+        this.visible = visible(buffer)
         this.transparency = data.buffer.getTransparency()
         if (single) {
             sampler = TextureSampler.STANDALONE
@@ -112,6 +117,7 @@ abstract class DynamicTextureArray(
             sampler = result?.let { TextureSampler.of(it.texture) } ?: TextureSampler.STANDALONE
             samplerFlags = sampler.flags(buffer.size.x, buffer.size.y, resolution)
             data = MipmapTextureData(buffer, 0)
+            visible = visible(buffer)
             transparency = buffer.getTransparency()
         }
         if (!strict) upload(index, this) // a reload uploads every layer afterwards
@@ -170,6 +176,7 @@ abstract class DynamicTextureArray(
         }
         val data = MipmapTextureData(buffer, mipmaps)
         texture.data = data
+        texture.visible = null // may change often
         texture.transparency = data.buffer.getTransparency()
         lock.unlock()
         upload(index, texture)

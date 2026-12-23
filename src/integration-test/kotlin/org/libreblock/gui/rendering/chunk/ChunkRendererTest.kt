@@ -1210,6 +1210,7 @@ class ChunkRendererTest {
         }
         assertEquals(drawn, listOf("model", "glow", "block"))
         assertTrue(elements.first().layer.priority in EntityLayer.Shadow.priority + 1 until EntityLayer.Translucent.priority)
+        assertTrue(elements[1].layer.priority in EntityLayer.Translucent.priority + 1 until EntityLayer.TranslucentBlocks.priority)
         renderer.postPrepareDraw()
         assertTrue(elements.all { it.skipped() })
     }

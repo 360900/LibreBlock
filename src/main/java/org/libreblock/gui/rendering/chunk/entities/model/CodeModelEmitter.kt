@@ -33,8 +33,8 @@ import kotlin.math.sqrt
 /** Emits code-built models as block quads in block space, for item forms and block-state forms. */
 object CodeModelEmitter {
 
-    /** A transformed quad: block-space positions, model UVs (0 to 1) and its complete texture file. */
-    class EmittedQuad(val part: String, val texture: ResourceLocation, val direction: Directions, val positions: FloatArray, val uvs: FloatArray)
+    /** A transformed quad: block-space positions, model UVs (0 to 1) and its complete texture file. The quads of one cube follow each other and share its number [cube]. */
+    class EmittedQuad(val part: String, val texture: ResourceLocation, val direction: Directions, val positions: FloatArray, val uvs: FloatArray, val cube: Int = -1)
 
     /**
      * The quads of [model] under [matrix]. [texture] replaces every cube texture with a complete texture file.
@@ -52,6 +52,7 @@ object CodeModelEmitter {
         val matrix = partMatrix(parent, part, poses[path])
         for (cube in part.cubes) {
             val texture = override ?: cube.texture.texture()
+            val number = output.size
             for (quad in cube.quads()) {
                 val positions = FloatArray(12)
                 for (vertex in 0 until 4) {
@@ -60,7 +61,7 @@ object CodeModelEmitter {
                     positions[vertex * 3 + 1] = point.y
                     positions[vertex * 3 + 2] = point.z
                 }
-                output += EmittedQuad(path, texture, quad.direction, positions, quad.uvs)
+                output += EmittedQuad(path, texture, quad.direction, positions, quad.uvs, number)
             }
         }
         for ((name, child) in part.children) {

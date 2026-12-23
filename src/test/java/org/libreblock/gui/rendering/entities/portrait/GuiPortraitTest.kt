@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.entities.portrait
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.entities.entities.player.SkinParts
 import org.libreblock.data.text.formatting.color.RGBAColor
@@ -30,8 +31,13 @@ import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerFormulas
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.GuiBlend
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.system.base.texture.TextureSampler
+import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
+import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
+import org.libreblock.gui.rendering.system.base.texture.texture.VisibleTexels
+import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import java.lang.reflect.Proxy
 import kotlin.math.sqrt
@@ -140,6 +146,20 @@ class GuiPortraitTest {
         val flying = LivingRenderState().apply { fallFlying = true }
         flying.portrait(EntityPortrait.Pose(180.0f, 0.0f, -15.0f))
         assertEquals(0.0f, flying.headPitch)
+    }
+
+    @Test
+    fun `faces without a visible texel are left out`() {
+        val image = RGBA8Buffer(Vec2i(64, 64)).apply { for (y in 0 until 64) for (x in 0 until 64) setRGBA(x, y, 255, 255, 255, if (x < 32) 255 else 0) }
+        fun texture(image: RGBA8Buffer?, sampler: TextureSampler = TextureSampler.SPRITE) = object : DynamicTexture("skin") {
+            override val shaderId = 0
+        }.apply { visible = image?.let(VisibleTexels::of); this.sampler = sampler }
+        fun uv(x0: Float, x1: Float) = PackedUVArray().apply { for (vertex in 0 until 4) this[vertex] = PackedUV(if (vertex < 2) x0 else x1, if (vertex % 3 == 0) 0.0f else 0.5f) }
+        assertTrue(EntityPortrait.blank(texture(image), uv(0.5f, 1.0f)))
+        assertFalse(EntityPortrait.blank(texture(image), uv(0.25f, 0.75f)))
+        assertFalse(EntityPortrait.blank(texture(image, TextureSampler(linear = true)), uv(0.5f, 1.0f)))
+        assertFalse(EntityPortrait.blank(texture(null), uv(0.5f, 1.0f)))
+        assertFalse(EntityPortrait.blank(TEXTURE, uv(0.5f, 1.0f)))
     }
 
     @Test

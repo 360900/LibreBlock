@@ -66,6 +66,10 @@ class Texture(
 
     var data: TextureData = unsafeNull()
 
+    /** The texels of a standalone texture that show, known while [data] is dropped; null if not known */
+    var visible: VisibleTexels? = null
+        private set
+
     override val shaderId get() = renderData.shaderTextureId
 
     /** The mipmap levels the texture has whatever the video option, 0 when it follows the option */
@@ -95,9 +99,10 @@ class Texture(
         val sampler: TextureSampler,
         val transparency: TextureTransparencies?,
         val data: TextureData?,
+        val visible: VisibleTexels?,
     )
 
-    fun snapshot() = Snapshot(state, _size, sprite, atlas, animation, sampler, transparency, data)
+    fun snapshot() = Snapshot(state, _size, sprite, atlas, animation, sampler, transparency, data, visible)
 
     fun restore(snapshot: Snapshot) {
         state = snapshot.state
@@ -108,6 +113,7 @@ class Texture(
         sampler = snapshot.sampler
         transparency = snapshot.transparency ?: unsafeNull()
         data = snapshot.data ?: unsafeNull()
+        visible = snapshot.visible
     }
 
     /** Loads the texture again, from the current atlases and with the array's current mipmap levels; registering the animation is up to the caller. */
@@ -127,6 +133,7 @@ class Texture(
         try {
             state = TextureStates.DECLARED
             animation = null
+            visible = null
             val (sprite, atlas) = when (val loader = loader) {
                 is SpriteTextureLoader -> {
                     val atlases = if (current) context.textures.atlases else explicit
@@ -158,6 +165,7 @@ class Texture(
         state = TextureStates.UNLOADED
         animation = null
         renderData = unsafeNull()
+        visible = null
         data = TextureData.NULL
     }
 
@@ -182,6 +190,7 @@ class Texture(
             this.data = createData(mipmaps, buffer)
             return
         }
+        this.visible = VisibleTexels.of(buffer)
         val image = buffer as RGBA8Buffer
         val chain: Array<out TextureBuffer> = if (loader.file == WORLD_BORDER) {
             MipmapGenerator.generate(loader.file, image, ownLevels, MipmapStrategy.AUTO)

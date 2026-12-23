@@ -26,7 +26,7 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions.Companion.glint
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.models.item.ItemStackDrawer
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
-import org.libreblock.gui.rendering.util.DepthOrder
+import org.libreblock.gui.rendering.util.DepthTree
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import kotlin.math.cos
@@ -41,7 +41,16 @@ object GuiPortrait {
     val LIGHT_0 = normalize(0.2f, -1.0f, 1.0f)
     val LIGHT_1 = normalize(-0.2f, -1.0f, 0.0f)
 
-    private class Projected(val positions: FloatArray, val z: FloatArray, val quad: EntityPortrait.Quad, val diffuse: Float, val uv: PackedUVArray = quad.uv, val glintUV: FloatArray? = quad.glintUV)
+    private class Projected(val positions: FloatArray, val z: FloatArray, val quad: EntityPortrait.Quad, val diffuse: Float, val uv: PackedUVArray = quad.uv, val glintUV: FloatArray? = quad.glintUV, val whole: Projected? = null) {
+        /** How the whole face draws, shared by its parts. */
+        var style: Style? = null
+
+        /** The (u, v) of the four corners. */
+        val corners by lazy(LazyThreadSafetyMode.NONE) { FloatArray(8) { if (it % 2 == 0) uv[it / 2].u else uv[it / 2].v } }
+    }
+
+    /** The [tint] and [options] of a face, and the [mask] with the colour [added] on top of it. */
+    private class Style(val tint: RGBAColor, val options: GUIVertexOptions?, val mask: ShaderTexture?, val added: RGBAColor)
 
     /**
      * inventory/containers follow rule: a model point p goes to centre + (s, s, −s) × (Rz(180°) × Rx([tilt] degrees) × p + (0, [t], 0)),
@@ -103,11 +112,12 @@ object GuiPortrait {
     /**
      * Draws [quads] under [matrix] at [offset], clipped to the rectangle ([x0], [y0]) to ([x1], [y1]) in GUI pixels; see-through text last, in order.
      * The other quads are split and ordered so that every pixel shows the nearest face, as a depth-tested target would, with [cull] without the faces turned away from the viewer.
+     * A model drawn every frame keeps its [tree].
      */
-    fun draw(quads: List<EntityPortrait.Quad>, matrix: Mat4f, x0: Int, y0: Int, x1: Int, y1: Int, offset: Vec2f, scale: Float, consumer: GuiVertexConsumer, options: GUIVertexOptions?, cull: Boolean = false) {
+    fun draw(quads: List<EntityPortrait.Quad>, matrix: Mat4f, x0: Int, y0: Int, x1: Int, y1: Int, offset: Vec2f, scale: Float, consumer: GuiVertexConsumer, options: GUIVertexOptions?, cull: Boolean = false, tree: DepthTree = DepthTree()) {
         val tested = ArrayList<Projected>(quads.size)
         val seeThrough = ArrayList<Projected>()
-        for (quad in quads) {
+        for (quad in if (options == null || (options.alpha == 1.0f && options.tint == null)) shown(quads, matrix) else quads) {
             val normal = if (quad.text != null) null else normal(matrix, quad, cull) ?: continue
             val positions = FloatArray(8)
             val z = FloatArray(4)
@@ -121,59 +131,96 @@ object GuiPortrait {
             if (quad.text?.seeThrough == true) seeThrough += entry else tested += entry
         }
         val bounds = floatArrayOf(offset.x + x0 * scale, offset.y + y0 * scale, offset.x + x1 * scale, offset.y + y1 * scale)
-        val projected = depthOrdered(tested, bounds[0], bounds[1])
+        val projected = depthOrdered(tested, tree, bounds[0], bounds[1])
         projected += seeThrough
         for (entry in projected) {
             if (entry.quad.text != null) {
                 ItemStackDrawer.clip(entry.positions, entry.uv, bounds) { positions, uv -> consumer.addQuad(positions, uv, entry.quad.texture, tint(entry.quad.color), options) }
                 continue
             }
-            val glint = options.glint(entry.quad.glint)
+            val face = entry.whole ?: entry
+            val style = face.style ?: style(face, options).also { face.style = it }
             if (entry.quad.pass) {
-                ItemStackDrawer.clip(entry.positions, entry.uv, bounds) { positions, uv -> consumer.addQuad(positions, uv, pass(entry.quad.texture), WHITE, glint) }
+                ItemStackDrawer.clip(entry.positions, entry.uv, bounds) { positions, uv -> consumer.addQuad(positions, uv, style.mask!!, WHITE, style.options) }
                 continue
             }
-            val (color, added) = overlay(entry.quad.color, entry.diffuse, entry.quad.overlay)
-            ItemStackDrawer.clip(entry.positions, entry.uv, entry.glintUV, bounds) { positions, uv, glintUV -> consumer.addQuad(positions, uv, entry.quad.texture, tint(color), glint, glintUV) }
-            if (added == null) continue
-            val mask = GuiBlend.ADD.texture(GuiBlend.flat(entry.quad.texture))
-            ItemStackDrawer.clip(entry.positions, entry.uv, bounds) { positions, uv -> consumer.addQuad(positions, uv, mask, tint(added), options) }
+            ItemStackDrawer.clip(entry.positions, entry.uv, entry.glintUV, bounds) { positions, uv, glintUV -> consumer.addQuad(positions, uv, entry.quad.texture, style.tint, style.options, glintUV) }
+            if (style.mask == null) continue
+            ItemStackDrawer.clip(entry.positions, entry.uv, bounds) { positions, uv -> consumer.addQuad(positions, uv, style.mask, style.added, options) }
         }
     }
 
-    /** Back to front through a BSP tree of the faces, each face split on the planes before it, so overlapping and crossing faces draw as a depth test shows them; taken from ([x], [y]), which keeps the planes precise far from the screen origin. */
-    private fun depthOrdered(entries: List<Projected>, x: Float, y: Float): ArrayList<Projected> {
-        val pieces = DepthOrder.sort(entries.map { entry ->
-            val glint = entry.glintUV
-            DepthOrder.Piece(List(4) { vertex ->
-                floatArrayOf(
-                    entry.positions[vertex * 2] - x,
-                    entry.positions[vertex * 2 + 1] - y,
-                    entry.z[vertex],
-                    entry.uv[vertex].u,
-                    entry.uv[vertex].v,
-                    glint?.get(vertex * 2) ?: 0.0f,
-                    glint?.get(vertex * 2 + 1) ?: 0.0f,
-                )
-            }, entry, true)
-        })
-        return ArrayList<Projected>(pieces.size).apply {
-            for (piece in pieces) {
-                if (piece.whole) {
-                    add(piece.source)
-                    continue
-                }
-                val points = piece.points
-                add(Projected(
-                    FloatArray(8) { points[it / 2][it % 2] + if (it % 2 == 0) x else y },
-                    FloatArray(4) { points[it][2] },
-                    piece.source.quad,
-                    piece.source.diffuse,
-                    PackedUVArray(FloatArray(4) { PackedUV.pack(points[it][3], points[it][4]) }),
-                    if (piece.source.glintUV == null) null else FloatArray(8) { points[it / 2][5 + it % 2] },
-                ))
-            }
+    /** [quads] without the ones hidden by a box of the model. The viewer looks along the depth row of [matrix], a rotation with a uniform scale. */
+    fun shown(quads: List<EntityPortrait.Quad>, matrix: Mat4f): List<EntityPortrait.Quad> {
+        val length = sqrt(matrix[2, 0] * matrix[2, 0] + matrix[2, 1] * matrix[2, 1] + matrix[2, 2] * matrix[2, 2])
+        val x = matrix[2, 0] / length
+        val y = matrix[2, 1] / length
+        val z = matrix[2, 2] / length
+        val boxes = ArrayList<PortraitBox>()
+        var last: PortraitBox? = null
+        for (quad in quads) {
+            val box = quad.box ?: continue
+            if (box === last) continue
+            last = box
+            if (box.hides(x, y, z)) boxes += box
         }
+        if (boxes.isEmpty()) return quads
+        return quads.filter { quad -> quad.text != null || boxes.none { if (it === quad.box) it.away(quad.face, x, y, z) else it.contains(quad.positions) } }
+    }
+
+    private fun style(face: Projected, options: GUIVertexOptions?): Style {
+        val glint = options.glint(face.quad.glint)
+        if (face.quad.pass) return Style(WHITE, glint, pass(face.quad.texture), WHITE)
+        val (color, added) = overlay(face.quad.color, face.diffuse, face.quad.overlay)
+        if (added == null) return Style(tint(color), glint, null, WHITE)
+        return Style(tint(color), glint, pass(face.quad.texture), tint(added))
+    }
+
+    /** Back to front, faces split where they cross, so overlapping and crossing faces draw as a depth test shows them; taken from ([x], [y]), which keeps the planes precise far from the screen origin. */
+    private fun depthOrdered(entries: List<Projected>, tree: DepthTree, x: Float, y: Float): ArrayList<Projected> {
+        val pieces = tree.sort(entries.map { entry ->
+            FloatArray(12) {
+                val vertex = it / 3
+                when (it % 3) {
+                    0 -> entry.positions[vertex * 2] - x
+                    1 -> entry.positions[vertex * 2 + 1] - y
+                    else -> entry.z[vertex]
+                }
+            }
+        })
+        val ordered = ArrayList<Projected>(pieces.size)
+        for (piece in pieces) {
+            val entry = entries[piece.face]
+            ordered += piece.points?.let { cut(entry, it, x, y) } ?: entry
+        }
+        return ordered
+    }
+
+    /** The part of [entry] at the four [points] of a [DepthTree.Piece], its texture coordinates weighted from the four corners. */
+    private fun cut(entry: Projected, points: FloatArray, x: Float, y: Float): Projected {
+        val positions = FloatArray(8)
+        val z = FloatArray(4)
+        val uv = PackedUVArray()
+        val corners = entry.corners
+        val glint = entry.glintUV
+        val glintUV = if (glint == null) null else FloatArray(8)
+        for (vertex in 0 until 4) {
+            val point = vertex * DepthTree.POINT
+            positions[vertex * 2] = points[point] + x
+            positions[vertex * 2 + 1] = points[point + 1] + y
+            z[vertex] = points[point + 2]
+            var u = 0.0f; var v = 0.0f
+            for (corner in 0 until 4) {
+                val weight = points[point + 3 + corner]
+                u += weight * corners[corner * 2]
+                v += weight * corners[corner * 2 + 1]
+                if (glint == null || glintUV == null) continue
+                glintUV[vertex * 2] += weight * glint[corner * 2]
+                glintUV[vertex * 2 + 1] += weight * glint[corner * 2 + 1]
+            }
+            uv[vertex] = PackedUV(u, v)
+        }
+        return Projected(positions, z, entry.quad, entry.diffuse, uv, glintUV, entry)
     }
 
     /**

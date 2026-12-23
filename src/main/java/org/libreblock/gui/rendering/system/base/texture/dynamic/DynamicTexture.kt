@@ -22,6 +22,7 @@ import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.base.texture.data.MipmapTextureData
 import org.libreblock.gui.rendering.system.base.texture.loader.TextureLoader
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.system.base.texture.texture.VisibleTexels
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 
 abstract class DynamicTexture(
@@ -32,6 +33,12 @@ abstract class DynamicTexture(
     override var transparency = TextureTransparencies.OPAQUE
 
     var data: MipmapTextureData? = null
+
+    /** The texels of the layer that show, null if not known */
+    @Volatile
+    var visible: VisibleTexels? = null
+        internal set
+
     @Volatile
     var sampler = TextureSampler.SPRITE
         internal set

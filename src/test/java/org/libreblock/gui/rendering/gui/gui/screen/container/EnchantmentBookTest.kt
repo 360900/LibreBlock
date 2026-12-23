@@ -33,6 +33,7 @@ import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -97,7 +98,7 @@ class EnchantmentBookTest {
         override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) = Unit
     }
 
-    /** The depth at ([x], [y]) strictly inside the quad with corners (x, y, z) in [points] widened by [margin], null outside it. */
+    /** The depth at ([x], [y]) strictly inside the quad with corners (x, y, z) in [points] widened by the barycentric [margin], but at most [MARGIN] pixels, null outside it. */
     private fun depth(points: List<FloatArray>, x: Float, y: Float, margin: Float = 0.0f): Float? {
         for ((b, c) in listOf(Pair(1, 2), Pair(2, 3))) {
             val p = points[0]; val q = points[b]; val r = points[c]
@@ -106,7 +107,8 @@ class EnchantmentBookTest {
             val l1 = ((q[1] - r[1]) * (x - r[0]) + (r[0] - q[0]) * (y - r[1])) / area
             val l2 = ((r[1] - p[1]) * (x - r[0]) + (p[0] - r[0]) * (y - r[1])) / area
             val l3 = 1.0f - l1 - l2
-            if (l1 > -margin && l2 > -margin && l3 > -margin) return l1 * p[2] + l2 * q[2] + l3 * r[2]
+            fun limit(a: FloatArray, b: FloatArray) = -minOf(margin, MARGIN * hypot(b[0] - a[0], b[1] - a[1]) / abs(area))
+            if (l1 > limit(q, r) && l2 > limit(r, p) && l3 > limit(p, q)) return l1 * p[2] + l2 * q[2] + l3 * r[2]
         }
         return null
     }
@@ -167,5 +169,6 @@ class EnchantmentBookTest {
 
     private companion object {
         const val SCALE = 3
+        const val MARGIN = 1.0e-4f
     }
 }

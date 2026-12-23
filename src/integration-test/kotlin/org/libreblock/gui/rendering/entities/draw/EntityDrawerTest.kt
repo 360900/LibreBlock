@@ -24,6 +24,7 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.LightningBolt
 import org.libreblock.data.entities.entities.animal.Pig
 import org.libreblock.data.entities.entities.decoration.ItemFrame
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -40,12 +41,15 @@ import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
 import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
 import org.libreblock.gui.rendering.entities.feature.text.WorldText
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
+import org.libreblock.gui.rendering.entities.renderer.decoration.LightningBoltRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
 import org.libreblock.gui.rendering.system.base.RenderingCapabilities
+import org.libreblock.gui.rendering.system.base.layer.OpaqueLayer
+import org.libreblock.gui.rendering.system.base.layer.TranslucentLayer
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
 import org.libreblock.gui.rendering.util.mesh.Mesh
@@ -404,6 +408,33 @@ class EntityDrawerTest {
         val model = drawer.feature(EntityLayer.Translucent)
         drawer.prepare()
         assertEquals(drawer[EntityLayer.Translucent], listOf(model.drawable, tag.drawable, text.drawable, rays, collar.drawable))
+    }
+
+    fun `lightning draws after the models and texts of its bucket, before later buckets, items, water and see-through texts`() {
+        val drawer = create()
+        val bolt = LightningBoltRenderer(drawer.renderer, LightningBolt(drawer.renderer.session, EntityRendererTestUtil.PIG, EntityData(drawer.renderer.session, Int2ObjectOpenHashMap()), Vec3d())).features.filterIsInstance<LightningBoltRenderer.BoltFeature>().single()
+        drawer += bolt
+        val seeThrough = drawer.feature(EntityLayer.SeeThrough)
+        val pickup = drawer.feature(EntityLayer.Pickup)
+        val item = drawer.feature(EntityLayer.TranslucentBlocks)
+        val collar = drawer.feature(EntityLayer.Translucent, order = 1)
+        val text = drawer.feature(EntityLayer.Translucent, priority = BillboardTextFeature.TEXT_PRIORITY)
+        val tag = drawer.feature(EntityLayer.Translucent, priority = BillboardTextFeature.PRIORITY)
+        val far = drawer.feature(EntityLayer.Translucent, distance = 50.0)
+        val near = drawer.feature(EntityLayer.Translucent)
+        val shadow = drawer.feature(EntityLayer.Shadow)
+        val below = drawer.feature(EntityLayer.TranslucentBelow, order = -1)
+        val solidText = drawer.feature(EntityLayer.OpaqueText)
+        val opaque = drawer.feature(EntityLayer.Opaque)
+        drawer.renderer::layers.forceSet(LayerSettings())
+        drawer.registerLayers()
+        drawer.prepare()
+
+        val layers = drawer.renderer.layers.elements.sorted().map { it.layer }
+        val drawn = layers.flatMap { drawer[it as EntityLayer] }
+        assertEquals(drawn, listOf(opaque, solidText, below, shadow, far, near, tag, text).map { it.drawable } + bolt + listOf(collar, item, pickup, seeThrough).map { it.drawable })
+        assertTrue(bolt.layer.priority < TranslucentLayer.priority)
+        assertTrue(bolt.layer.priority > OpaqueLayer.priority)
     }
 
     // TODO: test if type is respected

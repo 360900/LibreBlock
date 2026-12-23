@@ -49,10 +49,15 @@ import org.libreblock.gui.rendering.models.item.DisplayContext
 import org.libreblock.gui.rendering.models.item.EntityItemOwner
 import org.libreblock.gui.rendering.models.item.ItemStackDrawer
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
+import org.libreblock.gui.rendering.system.base.texture.TextureSampler
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
+import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+import org.libreblock.gui.rendering.system.base.texture.texture.VisibleTexels
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
+import org.libreblock.gui.rendering.util.DepthTree
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import kotlin.math.PI
@@ -64,14 +69,17 @@ import kotlin.math.PI
 class EntityPortrait(private val entities: EntitiesRenderer, val entity: Entity) {
     private val renderer = entities.renderers.create(entity)
 
+    /** The remembered face order of [GuiPortrait.draw]. */
+    val tree = DepthTree()
+
     /** The body yaw, head yaw (relative to the body) and head pitch in degrees. */
     data class Pose(val bodyYaw: Float, val headYaw: Float, val headPitch: Float)
 
     /**
      * A quad in the entity's own space (blocks, y up, origin at the feet); [normal] is set for single-sided lighting. A [pass] quad is the separate glint pass
-     * of [glint] over the quad drawn before it at the same place, masked by its [texture].
+     * of [glint] over the quad drawn before it at the same place, masked by its [texture]. A quad of a closed [box] is its face number [face].
      */
-    class Quad(val positions: FloatArray, val uv: PackedUVArray, val texture: ShaderTexture, val color: Int, val glint: Int = 0, val normal: Vec3f? = null, val overlay: Int = OverlayTexture.NO_OVERLAY, val pass: Boolean = false, val text: Text? = null, val glintUV: FloatArray? = null)
+    class Quad(val positions: FloatArray, val uv: PackedUVArray, val texture: ShaderTexture, val color: Int, val glint: Int = 0, val normal: Vec3f? = null, val overlay: Int = OverlayTexture.NO_OVERLAY, val pass: Boolean = false, val text: Text? = null, val glintUV: FloatArray? = null, val box: PortraitBox? = null, val face: Int = 0)
 
     /** A name tag quad, unshaded; a [seeThrough] quad is drawn after every other quad, in order (other/gaps-14 statement 20.4). */
     enum class Text(val seeThrough: Boolean) { DEPTH_TESTED(false), SEE_THROUGH(true) }
@@ -167,12 +175,14 @@ class EntityPortrait(private val entities: EntitiesRenderer, val entity: Entity)
         val pass = draw.glint and ItemGlint.OVERLAY != 0
         val textures = entities.context.textures.static
         val color = color(draw.tint, draw.alpha)
+        val boxes = Boxes(quads)
         for (quad in CodeModelEmitter.quads(EntityModels.definition(draw.name) ?: draw.definition, draw.matrix, draw.poses)) {
             val layer = textures[quad.texture]?.takeIf { it.state == TextureStates.LOADED }
             val texture = draw.texture?.texture ?: layer ?: continue
             val uv = draw.texture?.let { override -> layer?.let { uv(it, override, quad.uvs) } } ?: uv(texture, quad.uvs)
-            quads += Quad(quad.positions, uv, texture, color, draw.glint, overlay = draw.overlay, pass = pass)
+            boxes.add(quad.cube, Quad(quad.positions, uv, texture, color, draw.glint, overlay = draw.overlay, pass = pass))
         }
+        boxes.flush()
     }
 
     /** The avatar body: the render parts of the frame's mask, the cape and player-textured elytra from the cape layer; lit by the white UI lightmap. */
@@ -180,12 +190,14 @@ class EntityPortrait(private val entities: EntitiesRenderer, val entity: Entity)
         val frame = model.frame ?: return
         val skin = (model.renderer as? AvatarRenderer<*>)?.skin ?: return
         val passes = frame.passes
+        val boxes = Boxes(quads)
         for (quad in CodeModelEmitter.quads(model.definition, frame.matrix, frame.poses)) {
             val part = PlayerModelMeshBuilder.part(quad.part)
             if (passes.none { PlayerModelMeshBuilder.shown(part, it.mask) && (!it.wings || part == PlayerModelMeshBuilder.WINGS) }) continue
             val texture = (if (PlayerModelMeshBuilder.cape(part)) frame.wings ?: skin.cape else skin.texture)?.takeIf { it.state == DynamicTextureState.LOADED } ?: continue
-            quads += Quad(quad.positions, uv(texture, quad.uvs), texture, WHITE, overlay = frame.overlay)
+            boxes.add(quad.cube, Quad(quad.positions, uv(texture, quad.uvs), texture, WHITE, overlay = frame.overlay))
         }
+        boxes.flush()
     }
 
     private fun item(renderer: EntityRenderer<*>, feature: ItemFeature, quads: MutableList<Quad>) {
@@ -228,6 +240,29 @@ class EntityPortrait(private val entities: EntitiesRenderer, val entity: Entity)
         entities.queue += { renderer.unload() }
     }
 
+    /** Hands the quads of each cube to [target], with the box they form and without the blank ones. */
+    private class Boxes(val target: MutableList<Quad>) {
+        private val quads = ArrayList<Quad>(PortraitBox.FACES)
+        private var cube = -1
+
+        fun add(cube: Int, quad: Quad) {
+            if (cube != this.cube) flush()
+            this.cube = cube
+            quads += quad
+        }
+
+        fun flush() {
+            val box = if (quads.size != PortraitBox.FACES || quads[0].pass) null else {
+                PortraitBox.of(quads.map { it.positions }, BooleanArray(PortraitBox.FACES) { opaque(quads[it]) })
+            }
+            for ((face, quad) in quads.withIndex()) {
+                if (blank(quad.texture, quad.uv)) continue
+                target += if (box == null) quad else Quad(quad.positions, quad.uv, quad.texture, quad.color, quad.glint, overlay = quad.overlay, box = box, face = face)
+            }
+            quads.clear()
+        }
+    }
+
     private class ItemCollector(val matrix: Mat4f, val quads: MutableList<Quad>) : BlockVertexConsumer {
         override fun ensureSize(primitives: Int) = Unit
 
@@ -245,15 +280,44 @@ class EntityPortrait(private val entities: EntitiesRenderer, val entity: Entity)
         }
     }
 
-    private companion object {
-        const val WHITE = -1
+    internal companion object {
+        private const val WHITE = -1
 
-        fun color(tint: RGBColor, alpha: Float) = ((alpha.coerceIn(0.0f, 1.0f) * 255.0f).toInt() shl 24) or (tint.rgb and 0xFFFFFF)
+        /** Whether a face with [uv] in [texture] shows only fully transparent texels: it draws nothing, but would cut the faces around it. */
+        fun blank(texture: ShaderTexture, uv: PackedUVArray) = texels(texture, uv) { u0, v0, u1, v1 -> blank(u0, v0, u1, v1) }
 
-        fun uv(texture: ShaderTexture, uvs: FloatArray) = PackedUVArray().apply { for (vertex in 0 until 4) this[vertex] = texture.transformUV(uvs[vertex * 2], uvs[vertex * 2 + 1]) }
+        /** Whether nothing shows through [quad]. */
+        fun opaque(quad: Quad) = quad.color ushr 24 == 0xFF && texels(quad.texture, quad.uv) { u0, v0, u1, v1 -> opaque(u0, v0, u1, v1) }
+
+        /** The [check] of the part of [texture] spanned by [uv], false where its texels are not known. */
+        private inline fun texels(texture: ShaderTexture, uv: PackedUVArray, check: VisibleTexels.(Float, Float, Float, Float) -> Boolean): Boolean {
+            val visible: VisibleTexels?
+            val sampler: TextureSampler
+            when (texture) {
+                is Texture -> { visible = texture.visible; sampler = texture.sampler }
+                is DynamicTexture -> { visible = texture.visible; sampler = texture.sampler }
+                else -> return false
+            }
+            if (visible == null || sampler.linear) return false // linear filtering blends in the texels around the face
+            val width = texture.transformU(1.0f)
+            val height = texture.transformV(1.0f)
+            var u0 = Float.POSITIVE_INFINITY; var u1 = Float.NEGATIVE_INFINITY
+            var v0 = Float.POSITIVE_INFINITY; var v1 = Float.NEGATIVE_INFINITY
+            for (vertex in 0 until 4) {
+                val u = uv[vertex].u / width
+                val v = uv[vertex].v / height
+                u0 = minOf(u0, u); u1 = maxOf(u1, u)
+                v0 = minOf(v0, v); v1 = maxOf(v1, v)
+            }
+            return visible.check(u0, v0, u1, v1)
+        }
+
+        private fun color(tint: RGBColor, alpha: Float) = ((alpha.coerceIn(0.0f, 1.0f) * 255.0f).toInt() shl 24) or (tint.rgb and 0xFFFFFF)
+
+        private fun uv(texture: ShaderTexture, uvs: FloatArray) = PackedUVArray().apply { for (vertex in 0 until 4) this[vertex] = texture.transformUV(uvs[vertex * 2], uvs[vertex * 2 + 1]) }
 
         /** The uv of the mesh's own [layer] mapped into the texture of [override]. */
-        fun uv(layer: ShaderTexture, override: SkeletalInstance.TextureOverride, uvs: FloatArray) = PackedUVArray().apply {
+        private fun uv(layer: ShaderTexture, override: SkeletalInstance.TextureOverride, uvs: FloatArray) = PackedUVArray().apply {
             for (vertex in 0 until 4) {
                 val own = layer.transformUV(Vec2f(uvs[vertex * 2], uvs[vertex * 2 + 1]))
                 this[vertex] = PackedUV(own.x * override.scale.x + override.offset.x, own.y * override.scale.y + override.offset.y)

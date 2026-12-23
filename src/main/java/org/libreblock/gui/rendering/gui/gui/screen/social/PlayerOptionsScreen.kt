@@ -178,7 +178,7 @@ class PlayerOptionsScreen(guiRenderer: GUIRenderer, private val entry: SocialLis
             val portrait = portrait() ?: return
             val pose = EntityPortrait.Pose(180.0f + yaw, yaw, pitch)
             val matrix = GuiPortrait.follow(0, 0, PORTRAIT_WIDTH, PORTRAIT_HEIGHT, SCALE, PLAYER_HEIGHT / 2.0f + OFFSET, -pitch)
-            GuiPortrait.draw(portrait.quads(pose), matrix, 0, 0, PORTRAIT_WIDTH, PORTRAIT_HEIGHT, offset, 1.0f, consumer, options)
+            GuiPortrait.draw(portrait.quads(pose), matrix, 0, 0, PORTRAIT_WIDTH, PORTRAIT_HEIGHT, offset, 1.0f, consumer, options, tree = portrait.tree)
         }
 
         override fun forceSilentApply() {
