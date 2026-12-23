@@ -21,12 +21,14 @@ import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.properties.PlayerProperties
+import org.libreblock.data.entities.entities.player.properties.textures.PlayerTextures
 import org.libreblock.data.entities.entities.player.local.Abilities
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.effects.attributes.integrated.IntegratedAttributeModifiers
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.scoreboard.ScoreboardObjective
+import org.libreblock.data.scoreboard.team.Team
 import org.libreblock.data.world.World
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.util.SessionUtil
@@ -244,6 +246,23 @@ class AbilityRewriteTest {
         assertEquals(player.additional.ping, 0)
         assertNull(player.additional.displayName)
         assertEquals(player.additional.properties, account.properties)
+    }
+
+    fun `login keeps the name and properties the server gave the player`() = session().run {
+        val properties = PlayerProperties(PlayerTextures("ServerName"))
+        player.additional.name = "ServerName"
+        player.additional.displayName = ChatComponent.of("ServerName")
+        player.additional.properties = properties
+        login(Gamemodes.SURVIVAL)
+        assertEquals(player.additional.name, "ServerName")
+        assertNull(player.additional.displayName)
+        assertEquals(player.additional.properties, properties)
+        val team = Team("red")
+        scoreboard.teams[team.name] = team
+        scoreboard.join(team, "ServerName")
+        assertTrue(player.team === team)
+        respawn(Gamemodes.SURVIVAL)
+        assertTrue(player.team === team)
     }
 
     fun `a play phase starts with an empty store and player list`() = session().run {

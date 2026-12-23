@@ -299,7 +299,8 @@ class LocalPlayerEntity(
 
     fun login(): LocalPlayerEntity {
         items.opened?.close(force = true); items.reset(); sounds.removed = true; session.world.entities.remove(this)
-        val next = LocalPlayerEntity(session.account, session, keyManagement)
+        val nextProfile = PlayerAdditional(profile.name, ping = 0, properties = profile.properties, scoreboard = session.scoreboard)
+        val next = LocalPlayerEntity(session.account, session, keyManagement, nextProfile)
         next.random = random; next.startInit()
         session.player = next; session.camera.set(next); session.notifyPlayerChanged()
         return next
