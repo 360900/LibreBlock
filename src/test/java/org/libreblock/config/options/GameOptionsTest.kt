@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
@@ -317,6 +318,78 @@ class GameOptionsTest {
         clean.fullscreen.set(true)
         assertTrue(clean.beginStartup())
         assertTrue(clean.fullscreen.value)
+    }
+
+    @Test
+    fun `a crashed startup clears fullscreen in a newer file and keeps its other lines`(@TempDir dir: Path) {
+        val file = dir.resolve("options.txt")
+        Files.writeString(file, "version:6000\nfullscreen:true\nstartedCleanly:true\nfullscreenResolution:{}\nfutureOption:keep:this\n")
+        assertTrue(GameOptions(file).apply { load() }.beginStartup())
+        assertEquals(listOf("version:6000", "fullscreen:true", "startedCleanly:false", "fullscreenResolution:{}", "futureOption:keep:this"), Files.readAllLines(file))
+
+        val options = GameOptions(file).apply { load() }
+        assertFalse(options.beginStartup())
+        assertFalse(options.fullscreen.value)
+        options.finishStartup()
+        assertEquals(listOf("version:6000", "fullscreen:false", "startedCleanly:true", "futureOption:keep:this"), Files.readAllLines(file))
+        assertTrue(GameOptions(file).apply { load() }.beginStartup())
+    }
+
+    @Test
+    fun `a newer file whose load aborts stays windowed after a crash`(@TempDir dir: Path) {
+        val file = dir.resolve("options.txt")
+        for (flag in listOf("startedCleanly:true\n", "")) {
+            Files.writeString(file, "version:6000\nfullscreen:true\ngamma:[1\nfutureOption:keep:this\n$flag")
+            val first = GameOptions(file)
+            assertFalse(first.load())
+            assertTrue(first.beginStartup())
+            assertTrue(first.fullscreen.value)
+
+            // every start from here on crashes before it finishes
+            repeat(4) {
+                val crashed = GameOptions(file)
+                assertFalse(crashed.load())
+                assertFalse(crashed.beginStartup())
+                assertFalse(crashed.fullscreen.value)
+                assertEquals(listOf("version:6000", "fullscreen:false", "gamma:[1", "futureOption:keep:this", "startedCleanly:false"), Files.readAllLines(file))
+            }
+
+            val recovered = GameOptions(file).apply { load(); beginStartup(); finishStartup() }
+            recovered.fullscreen.set(true)
+            recovered.save()
+            val next = GameOptions(file)
+            assertTrue(next.load())
+            assertTrue(next.beginStartup())
+            assertTrue(next.fullscreen.value)
+            assertEquals(listOf("version:6000", "fullscreen:true", "gamma:0.5", "futureOption:keep:this", "startedCleanly:false"), Files.readAllLines(file).take(5))
+        }
+    }
+
+    @Test
+    fun `a file a newer version wrote since the load keeps its unknown lines`(@TempDir dir: Path) {
+        val file = dir.resolve("options.txt")
+        Files.writeString(file, "version:5136\nfov:0.5\n")
+        val options = GameOptions(file).apply { load() }
+        Files.writeString(file, "version:6000\nfutureOption:keep:this\nfov:0.0\n")
+        options.save()
+        assertEquals(listOf("version:6000", "futureOption:keep:this", "fov:0.5"), Files.readAllLines(file).take(3))
+        Files.writeString(file, "version:5136\noldOption:1\n")
+        options.save()
+        assertEquals(options.lines(), Files.readAllLines(file))
+    }
+
+    @Test
+    fun `saving replaces the file in one step and keeps a link`(@TempDir dir: Path) {
+        val target = Files.createDirectory(dir.resolve("dotfiles")).resolve("options.txt")
+        Files.writeString(target, "fov:0.5\n")
+        val link = dir.resolve("options.txt")
+        assumeTrue(runCatching { Files.createSymbolicLink(link, target) }.isSuccess)
+        val options = GameOptions(link)
+        options.load()
+        options.save()
+        assertTrue(Files.isSymbolicLink(link))
+        assertTrue("fov:0.5" in Files.readAllLines(target))
+        assertEquals(listOf("options.txt"), Files.list(target.parent).use { files -> files.map { it.fileName.toString() }.toList() })
     }
 
     @Test

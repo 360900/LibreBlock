@@ -20,6 +20,7 @@ import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
 import org.libreblock.assets.AssetsManager
+import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.config.options.OptionsSpec
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.builtin.BuiltinRegistries
@@ -66,8 +67,12 @@ class AudioPlayer(
     val definitions = SoundManager()
     override fun knownSounds() = definitions.sounds.keys
     val captions = SoundCaptions<ChatComponent>()
+
+    /** Whether the definitions come from the integrated assets before the first resource reload; what they lack is not missing yet. */
+    @Volatile
+    private var preReload = true
     val backend = OpenALBackend({ assets }, queue, { profile.directional }, { profile.device.ifEmpty { null } })
-    val engine = SoundEngine(definitions, backend, profile.volume::get, captions, { environment.profiles.gui.hud.subtitles }, enabled = { profile.enabled }, events = { BuiltinRegistries["sound_event"].entries }, translate = { (session?.language ?: IntegratedLanguage.LANGUAGE).forceTranslate(minecraft(it)) })
+    val engine = SoundEngine(definitions, backend, profile.volume::get, captions, { environment.profiles.gui.hud.subtitles }, enabled = { profile.enabled }, events = { if (preReload) emptyList() else BuiltinRegistries["sound_event"].entries }, translate = { (session?.language ?: IntegratedLanguage.LANGUAGE).forceTranslate(minecraft(it)) })
     val music: MusicManager = MusicManager({ this }, ::situational, ::targetVolume, frequency = profile.musicFrequency)
     var initialized = false
         private set
@@ -141,10 +146,15 @@ class AudioPlayer(
         latch.dec()
     }
 
+    private fun define(assets: SessionAssetsManager) {
+        definitions.load(assets)
+        preReload = assets.preReload
+    }
+
     /** Builds the definitions from the current assets and starts playing; the device is already open. */
     fun load() {
         val assets = this.assets
-        definitions.load(assets)
+        define(assets)
         loaded = assets
         backend.preload(definitions.preload())
         engine.reload()
@@ -232,7 +242,7 @@ class AudioPlayer(
         synchronized(engine) {
             val assets = this.assets
             trying(assets)
-            engine.restart { definitions.load(assets) }
+            engine.restart { define(assets) }
             loaded = assets
         }
         backend.preload(definitions.preload())

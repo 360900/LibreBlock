@@ -23,6 +23,7 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 import java.util.*
 
 /** The vanilla option set persisted in `options.txt` (ui/options-video). */
@@ -254,6 +255,8 @@ class GameOptions(
         } catch (exception: Exception) {
             if (exception !is OptionsSyntaxException && exception !is IndexOutOfBoundsException) throw exception
             keysBeforeAbortedLoad = previousKeys.filter { (id, name) -> keys.getValue(id).value != name }
+            // startup keeps the line that aborts the load of a newer file, so the flag behind it must count at every start
+            if (fromDisk && fileFromNewerVersion) raw[startedCleanly.key]?.let { startedCleanly.read(it) }
             Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Failed to load options: ${exception.message}" }
             return false
         }
@@ -296,18 +299,71 @@ class GameOptions(
         return true
     }
 
+    /** Writes all options; a file from a newer version keeps its version and the lines this client does not know. */
     @Synchronized
-    fun save() {
+    fun save() = save(ordered)
+
+    /** Writes the lines of [changed] into a file from a newer version, or all options into any other. */
+    private fun save(changed: List<GameOption<*>>) {
         val file = file ?: return
         if (fileReadFailed) return
         try {
             file.parent?.let { Files.createDirectories(it) }
-            Files.writeString(file, lines().joinToString(separator = System.lineSeparator(), postfix = System.lineSeparator()), Charsets.UTF_8)
-            fileFromNewerVersion = false
+            val newer = readNewer(file)
+            fileFromNewerVersion = newer != null
+            replace(file, if (newer != null) update(newer, changed) else lines().joinToString(separator = System.lineSeparator(), postfix = System.lineSeparator()))
         } catch (exception: Exception) {
             Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Failed to save options: $exception" }
         }
     }
+
+    /** Replaces the content in one step, so a crash while saving never leaves half a file; a linked file stays linked. */
+    private fun replace(file: Path, text: String) {
+        val target = if (Files.exists(file)) file.toRealPath() else file
+        val temporary = target.resolveSibling("${target.fileName}.tmp")
+        try {
+            Files.writeString(temporary, text, Charsets.UTF_8)
+            Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } catch (_: IOException) { // read-only folder, or a file system without atomic moves
+            Files.deleteIfExists(temporary)
+            Files.writeString(target, text, Charsets.UTF_8)
+        }
+    }
+
+    /** The text of [file] if a newer version wrote it. */
+    private fun readNewer(file: Path): String? {
+        if (Files.notExists(file)) return null
+        val text = try {
+            Files.readString(file, Charsets.UTF_8)
+        } catch (exception: IOException) {
+            if (fileFromNewerVersion) throw exception
+            return null
+        }
+        val version = text.lineSequence().filter { it.startsWith("$VERSION:") }.associate { VERSION to it.substringAfter(':') }
+        return if (OptionsFixer.version(version) > DATA_VERSION) text else null
+    }
+
+    /** [text] with the lines of [changed] replaced in place, or added at the end; all other lines stay as they are. */
+    private fun update(text: String, changed: List<GameOption<*>>): String {
+        val separator = if ("\r\n" in text) "\r\n" else "\n"
+        val lines = text.lines().let { if (it.last().isEmpty()) it.dropLast(1) else it }
+        val missing = changed.associateByTo(LinkedHashMap()) { it.key }
+        val options = missing.toMap()
+        val next = ArrayList<String>(lines.size)
+        for (line in lines) {
+            val option = if (':' in line) options[line.substringBefore(':')] else null
+            if (option == null) {
+                next += line
+                continue
+            }
+            missing -= option.key
+            next += savedLine(option) ?: continue
+        }
+        for (option in missing.values) next += savedLine(option) ?: continue
+        return next.joinToString(separator, postfix = separator)
+    }
+
+    private fun savedLine(option: GameOption<*>) = if (option === fullscreenResolution && fullscreenResolution.value == null) null else "${option.key}:${option.write()}"
 
     /** Clean-boot guard run right after loading at startup; returns the previous clean-startup flag. */
     @Synchronized
@@ -318,14 +374,14 @@ class GameOptions(
             fullscreen.value = false
             fullscreenResolution.value = null
         }
-        if (!fileFromNewerVersion) save()
+        save(if (clean) listOf(startedCleanly) else listOf(startedCleanly, fullscreen, fullscreenResolution))
         return clean
     }
 
     @Synchronized
     fun finishStartup() {
         startedCleanly.value = true
-        if (!fileFromNewerVersion) save()
+        save(listOf(startedCleanly))
     }
 
     companion object {

@@ -44,6 +44,7 @@ import org.libreblock.config.profile.profiles.rendering.textures.TextureFilterin
 import org.libreblock.config.profile.profiles.resources.ResourcesProfile
 import org.libreblock.config.profile.profiles.session.SessionProfile
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.tutorial.Tutorial
 import org.libreblock.data.world.audio.MusicFrequencies
 import org.libreblock.terminal.RunConfiguration
 import java.net.URI
@@ -82,6 +83,60 @@ class GameOptionsManagerTest {
         } finally {
             GameOptionsManager.enabled = enabled
         }
+    }
+
+    private fun withHome(dir: Path, test: (Path) -> Unit) {
+        val home = RunConfiguration.home
+        val enabled = GameOptionsManager.enabled
+        try {
+            RunConfiguration.home = dir
+            GameOptionsManager.enabled = true
+            test(dir.resolve(GameOptionsManager.FILE))
+        } finally {
+            GameOptionsManager.enabled = enabled
+            RunConfiguration.home = home
+        }
+    }
+
+    private fun rebound(key: KeyCodes) = newProfiles().apply { controls.bindings[FORWARD] = KeyBinding(KeyActions.CHANGE to setOf(key)) }
+
+    @Test
+    fun `another controls profile selected at start keeps its keys`(@TempDir dir: Path) = withHome(dir) { file ->
+        Files.writeString(file, "version:5136\nkey_key.forward:key.keyboard.w\n")
+        for (key in listOf(KeyCodes.KEY_W, KeyCodes.KEY_R)) {
+            val profiles = rebound(key)
+            GameOptionsManager.boot(profiles)
+            val binding = profiles.controls.bindings[FORWARD]!!
+            assertFalse(GameOptionsManager.syncKey(FORWARD, binding))
+            assertEquals(setOf(key), binding.action[KeyActions.CHANGE])
+            GameOptionsManager.finishStartup()
+        }
+        assertTrue("key_key.forward:key.keyboard.r" in Files.readAllLines(file))
+    }
+
+    @Test
+    fun `a load that aborts after a rebound key keeps the key of the profile`(@TempDir dir: Path) = withHome(dir) { file ->
+        for (version in listOf(5136, 6000)) {
+            Files.writeString(file, "version:$version\nkey_key.forward:key.keyboard.r\nkey_key.jump:key.keyboard\n")
+            repeat(2) {
+                val profiles = rebound(KeyCodes.KEY_R)
+                GameOptionsManager.boot(profiles)
+                val binding = profiles.controls.bindings[FORWARD]!!
+                assertFalse(GameOptionsManager.syncKey(FORWARD, binding))
+                assertEquals(setOf(KeyCodes.KEY_R), binding.action[KeyActions.CHANGE])
+                GameOptionsManager.finishStartup()
+                assertTrue("key_key.forward:key.keyboard.r" in Files.readAllLines(file))
+            }
+        }
+    }
+
+    @Test
+    fun `a key changed by a profile reload reaches its line`(@TempDir dir: Path) = withHome(dir) { file ->
+        Files.writeString(file, "version:5136\nkey_key.forward:key.keyboard.w\n")
+        val controls = rebound(KeyCodes.KEY_W).also { GameOptionsManager.boot(it) }.controls
+        GameOptionsManager.reloaded(controls) { controls.bindings[FORWARD] = KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_R)) }
+        assertFalse(GameOptionsManager.syncKey(FORWARD, controls.bindings[FORWARD]!!))
+        assertTrue("key_key.forward:key.keyboard.r" in Files.readAllLines(file))
     }
 
     @Test
@@ -347,10 +402,10 @@ class GameOptionsManagerTest {
     }
 
     @Test
-    fun `startup keeps a newer options file until an explicit save`(@TempDir dir: Path) {
+    fun `a newer options file keeps its version and unknown lines through startup and saves`(@TempDir dir: Path) {
         val home = RunConfiguration.home
         val enabled = GameOptionsManager.enabled
-        val original = "version:6000\r\ngraphicsMode:0\r\nfov:0.5\r\nfutureOption:keep:this"
+        val original = "version:6000\r\ngraphicsMode:0\r\nfov:0.5\r\nno colon\r\n\r\nfutureOption:keep:this"
         val file = dir.resolve(GameOptionsManager.FILE)
         Files.writeString(file, original)
         try {
@@ -362,27 +417,55 @@ class GameOptionsManagerTest {
             assertEquals(90f, profiles.rendering.camera.fov)
             assertEquals(GameOptions.FANCY, options.graphicsPreset.value)
             assertFalse(options.startedCleanly.value)
-            assertEquals(original, Files.readString(file))
+            assertEquals("$original\r\nstartedCleanly:false\r\n", Files.readString(file))
 
             GameOptionsManager.afterWindow()
             assertTrue(options.load(listOf("version:${GameOptions.DATA_VERSION}")))
             GameOptionsManager.finishStartup()
             assertTrue(options.startedCleanly.value)
-            assertEquals(original, Files.readString(file))
+            assertEquals("$original\r\nstartedCleanly:true\r\n", Files.readString(file))
 
             profiles.rendering.camera.fov = 80f
             assertEquals(80, options.fov.value)
-            assertEquals(original, Files.readString(file))
+            assertEquals("$original\r\nstartedCleanly:true\r\n", Files.readString(file))
 
             GameOptionsManager.save()
             val saved = Files.readAllLines(file)
-            assertEquals(options.lines(), saved)
-            assertEquals("version:${GameOptions.DATA_VERSION}", saved.first())
-            assertTrue("fov:0.25" in saved)
+            assertEquals(listOf("version:6000", "graphicsMode:0", "fov:0.25", "no colon", "", "futureOption:keep:this", "startedCleanly:true"), saved.take(7))
+            assertEquals(options.lines().drop(1).toSet(), saved.drop(6).toSet() + "fov:0.25")
+            assertEquals(saved.filter { ':' in it }.size, saved.filter { ':' in it }.map { it.substringBefore(':') }.toSet().size)
+
+            GameOptionsManager.save()
+            assertEquals(saved, Files.readAllLines(file))
+            val restarted = newProfiles()
+            GameOptionsManager.boot(restarted)
+            assertEquals(80f, restarted.rendering.camera.fov)
+            assertEquals(saved.map { if (it == "startedCleanly:true") "startedCleanly:false" else it }, Files.readAllLines(file))
         } finally {
             GameOptionsManager.enabled = enabled
             RunConfiguration.home = home
         }
+    }
+
+    @Test
+    fun `a tutorial step keeps the unknown lines of a newer options file`(@TempDir dir: Path) = withHome(dir) { file ->
+        Files.writeString(file, "version:6000\nfutureOption:keep:this\ntutorialStep:movement\nautoJump:true\nlaterOption:[1,2]\n")
+        GameOptionsManager.boot(newProfiles())
+        GameOptionsManager.finishStartup()
+        try {
+            Tutorial.instance.set(Tutorial.Steps.FIND_TREE)
+        } finally {
+            Tutorial.instance.set(Tutorial.Steps.NONE, persist = false)
+        }
+        val head = listOf("version:6000", "futureOption:keep:this", "tutorialStep:find_tree", "autoJump:true", "laterOption:[1,2]")
+        assertEquals(head, Files.readAllLines(file).take(5))
+
+        val profiles = newProfiles()
+        GameOptionsManager.boot(profiles)
+        assertEquals("find_tree", GameOptionsManager.options.tutorialStep.value)
+        assertTrue(profiles.controls.autoJump)
+        GameOptionsManager.finishStartup()
+        assertEquals(head, Files.readAllLines(file).take(5))
     }
 
     @Test
@@ -898,5 +981,9 @@ class GameOptionsManagerTest {
         assertFalse(GameOptionsManager.restartRequired())
         options.preferDXGIPresent.set(false)
         assertTrue(GameOptionsManager.restartRequired())
+    }
+
+    private companion object {
+        val FORWARD = libreblock("move_forward")
     }
 }

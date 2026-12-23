@@ -820,8 +820,8 @@ abstract class ContainerScreen<C : Container>(
             }
             // a key the focused text field does not use is no slot key; it goes on to the F3 keys
             if (capturesTextInput && key != KeyCodes.KEY_TAB) return false
-            // The inventory key closes the screen (unless a text field captured it above)
-            if (type == KeyChangeTypes.PRESS && ContainerGUIManager.bound(guiRenderer, ContainerGUIManager.INVENTORY, key)) {
+            // The inventory key closes the screen (unless a text field captured it above); a key repeat is a press
+            if (ContainerGUIManager.bound(guiRenderer, ContainerGUIManager.INVENTORY, key)) {
                 closeFromClient()
                 return true
             }

@@ -129,6 +129,13 @@ class ContainerFocusAndClickFixesTest {
         assertNull(screen.tabOrder.focused)
     }
 
+    fun `a repeat of the inventory key closes the screen`() {
+        val s = createSession()
+        val screen = PlayerInventoryScreen(gui(s), ContainerTestUtil.createInventory(s)).apply { onOpen() }
+        assertTrue(screen.key(KeyCodes.KEY_E, KeyChangeTypes.REPEAT))
+        assertTrue(screen.canPop)
+    }
+
     fun `arrow presses run the key steps, so Return after moving away and back is no double press`() {
         val s = createSession()
         val inv = ContainerTestUtil.createInventory(s)

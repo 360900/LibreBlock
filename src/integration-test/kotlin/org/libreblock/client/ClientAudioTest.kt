@@ -21,6 +21,7 @@ import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.SoundCategories
+import org.libreblock.data.builtin.BuiltinRegistries
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.TextComponent
@@ -33,6 +34,7 @@ import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
 import org.libreblock.gui.rendering.gui.widgets.WidgetSound
 import org.libreblock.gui.rendering.sound.AudioPlayer
 import org.libreblock.gui.rendering.sound.SoundBackend
+import org.libreblock.gui.rendering.sound.SoundEngine
 import org.libreblock.gui.rendering.sound.SoundVoice
 import org.libreblock.gui.rendering.sound.sounds.ResolvedSound
 import org.libreblock.properties.LibreBlockPropertiesLoader
@@ -164,6 +166,34 @@ class ClientAudioTest {
             assertTrue(backend.releases > releases)
         } finally {
             client.rendering.audioPlayer = null
+            client.stop()
+            audio?.exit()
+        }
+    }
+
+    /** What the integrated assets before the first resource reload lack is not missing yet. */
+    fun `missing sounds are only reported from the first resource reload on`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        var audio: AudioPlayer? = null
+        try {
+            client.start(audio = false, assets = false)
+            audio = AudioPlayer(client.rendering).apply {
+                engine.backend = Backend()
+                load()
+            }
+            val warned = SoundEngine::class.java.getDeclaredField("warned").apply { isAccessible = true }.get(audio.engine) as Set<*>
+            assertEquals(warned.size, 0)
+            audio.engine.restart()
+            assertEquals(warned.size, 0)
+
+            client.environment.assets.preReload = false
+            audio.reload()
+            val missing = BuiltinRegistries["sound_event"].entries.filter { audio.definitions[it] == null }
+            assertFalse(missing.isEmpty())
+            assertEquals(warned, missing.toSet())
+        } finally {
             client.stop()
             audio?.exit()
         }

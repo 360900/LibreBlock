@@ -24,7 +24,6 @@ import org.libreblock.data.registries.blocks.BlockStateTestUtil.state
 import org.libreblock.data.registries.effects.attributes.AttributeOperations
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.effects.attributes.container.AttributeModifier
-import org.libreblock.data.registries.effects.attributes.integrated.IntegratedAttributeModifiers
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
@@ -37,6 +36,7 @@ import java.util.*
 /** A strider standing on lava at a chunk edge, with a different block at the same in-chunk position of its own chunk. */
 @Test(groups = ["physics"])
 class StriderLavaEdgeIT {
+    private val SLOWNESS = minecraft("powder_snow")
     private val lava = BlockPosition(15, 64, 0)
     private val mirror = BlockPosition(31, 64, 0)
 
@@ -69,7 +69,7 @@ class StriderLavaEdgeIT {
         assertEquals(strider.physics.velocity.z, -0.1)
     }
 
-    private val Strider.slowness get() = attributes.getOrCreate(MinecraftAttributes.MOVEMENT_SPEED).firstOrNull { it.id == IntegratedAttributeModifiers.POWDER_SNOW_SLOW }
+    private val Strider.slowness get() = attributes.getOrCreate(MinecraftAttributes.MOVEMENT_SPEED).firstOrNull { it.id == SLOWNESS }
 
     private fun Entity.freeze(ticks: Int) {
         data[Entity.TICKS_FROZEN_DATA] = ticks
@@ -89,7 +89,7 @@ class StriderLavaEdgeIT {
         for (frozen in listOf(0, 140)) {
             val strider = strider("stone")
             strider.landOnLava()
-            val synced = AttributeModifier(null, IntegratedAttributeModifiers.POWDER_SNOW_SLOW, -0.025, AttributeOperations.ADD)
+            val synced = AttributeModifier(null, SLOWNESS, -0.025, AttributeOperations.ADD)
             strider.attributes.getOrCreate(MinecraftAttributes.MOVEMENT_SPEED).add(synced)
             strider.freeze(frozen)
             strider.tickAcrossMirror { assertEquals(strider.slowness, synced, "$it, frozen $frozen") }
@@ -100,6 +100,6 @@ class StriderLavaEdgeIT {
         val strider = strider("stone")
         strider.landOnLava()
         strider.freeze(70)
-        strider.tickAcrossMirror { assertFalse(IntegratedAttributeModifiers.POWDER_SNOW_SLOW in strider.attributes.getOrCreate(MinecraftAttributes.MOVEMENT_SPEED), it) }
+        strider.tickAcrossMirror { assertFalse(SLOWNESS in strider.attributes.getOrCreate(MinecraftAttributes.MOVEMENT_SPEED), it) }
     }
 }

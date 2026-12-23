@@ -242,10 +242,6 @@ class PlayInByteBuffer : InByteBuffer {
     /** Direct value lookup of a registry with a default: an id out of range reads as [default]. */
     fun <T> readRegistryItem(registry: AbstractRegistry<T>, default: T?): T = readValue(registry, default)
 
-    fun <T> readRegistryItemOrNull(registry: AbstractRegistry<T>): T? {
-        return registry.getOrNull(readVarInt())
-    }
-
     fun <T : RegistryItem> readLegacyRegistryItem(registry: Registry<T>): T? {
         val identifier = readResourceLocation()
         return registry[identifier]

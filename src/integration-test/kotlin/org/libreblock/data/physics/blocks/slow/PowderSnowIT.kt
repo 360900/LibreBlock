@@ -29,7 +29,7 @@ import org.libreblock.data.registries.blocks.types.pixlyzer.snow.PowderSnowBlock
 import org.libreblock.data.registries.effects.attributes.AttributeOperations
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.effects.attributes.container.AttributeModifier
-import org.libreblock.data.registries.effects.attributes.integrated.IntegratedAttributeModifiers
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.items.armor.materials.LeatherArmor
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.shape.Shape
@@ -46,6 +46,7 @@ import org.testng.annotations.Test
 
 @Test(groups = ["physics"], dependsOnGroups = ["block"])
 class PowderSnowIT : SlowMovementIT() {
+    private val SLOWNESS = minecraft("powder_snow")
 
     @Test(priority = -1)
     fun getPowderSnow() {
@@ -55,10 +56,10 @@ class PowderSnowIT : SlowMovementIT() {
     private fun LocalPlayerEntity.setFrozenTicks(ticks: Int) {
         this.data[Entity.TICKS_FROZEN_DATA] = ticks
         val container = attributes.getOrCreate(MinecraftAttributes.MOVEMENT_SPEED)
-        container -= IntegratedAttributeModifiers.POWDER_SNOW_SLOW
+        container -= SLOWNESS
         if (ticks > 0) {
             val scale = minOf(ticks, 140) / 140.0f
-            container += AttributeModifier(null, IntegratedAttributeModifiers.POWDER_SNOW_SLOW, (scale * -0.05f).toDouble(), AttributeOperations.ADD)
+            container += AttributeModifier(null, SLOWNESS, (scale * -0.05f).toDouble(), AttributeOperations.ADD)
         }
     }
 
@@ -319,7 +320,7 @@ class PowderSnowIT : SlowMovementIT() {
         player.runTicks(2)
 
         val container = player.attributes.getOrCreate(MinecraftAttributes.MOVEMENT_SPEED)
-        assertFalse(IntegratedAttributeModifiers.POWDER_SNOW_SLOW in container)
+        assertFalse(SLOWNESS in container)
         assertEquals(player.attributes[MinecraftAttributes.MOVEMENT_SPEED], 0.1, 1.0E-6)
     }
 
@@ -329,11 +330,11 @@ class PowderSnowIT : SlowMovementIT() {
         player.session.world[BlockPosition(5, 10, 5)] = block
         player.session.world[BlockPosition(5, 9, 5)] = IT.BLOCK_1
         player.data[Entity.TICKS_FROZEN_DATA] = 140
-        val synced = AttributeModifier(null, IntegratedAttributeModifiers.POWDER_SNOW_SLOW, -0.025, AttributeOperations.ADD)
+        val synced = AttributeModifier(null, SLOWNESS, -0.025, AttributeOperations.ADD)
         val container = player.attributes.getOrCreate(MinecraftAttributes.MOVEMENT_SPEED)
         container += synced
         player.runTicks(2)
 
-        assertEquals(container.firstOrNull { it.id == IntegratedAttributeModifiers.POWDER_SNOW_SLOW }, synced)
+        assertEquals(container.firstOrNull { it.id == SLOWNESS }, synced)
     }
 }

@@ -323,6 +323,24 @@ class OptionScreenRowsTest {
         assertTrue(saved().contains("gamma:0.25"))
     }
 
+    fun `an options screen keeps the unknown lines of a newer options file`() = run { _ ->
+        Files.writeString(options.file!!, "version:6000\nfutureOption:keep:this\nautoSuggestions:true\ngamma:0.25\nlaterOption:[1,2]\n")
+        assertTrue(options.load())
+        val screen = open { ChatSettingsMenu(gui) }
+        press(screen, on("options.autoSuggestCommands", true))
+        val head = listOf("version:6000", "futureOption:keep:this", "autoSuggestions:false", "gamma:0.25", "laterOption:[1,2]")
+        assertEquals(saved().take(5), head)
+        fire { gui.gui.pop() }
+        awaitFrames(2)
+        assertEquals(saved().take(5), head)
+
+        val restarted = reloaded()
+        assertFalse(restarted.autoSuggestions.value)
+        assertEquals(restarted.gamma.value, 0.25)
+        restarted.save()
+        assertEquals(saved().take(5), head)
+    }
+
     fun `accessibility rows`() = run { profiles ->
         val screen = open { AccessibilityMenu(gui) }
         assertEquals(rows(screen), listOf(
@@ -787,6 +805,30 @@ class OptionScreenRowsTest {
         }
         awaitFrames(1)
         assertEquals(profiles.eros.general.language, language.code)
+    }
+
+    /** Entering backwards without a selection picks the last language; past the ends and on Left or Right selection and focus drop. */
+    fun `the language list selection follows keyboard focus`() = run { _ ->
+        fire { gui.gui.push(LanguageSettingsMenu(gui)) }
+        awaitFrames(2)
+        val screen = top<LanguageSettingsMenu>()
+        val list = screen.list
+        fun press(key: KeyCodes) = fire { screen.onKey(key, KeyChangeTypes.PRESS) }
+        fire { list.chosen = null; screen.focus(screen.widgets.first { it is AbstractButtonElement }); screen.onKey(KeyCodes.KEY_UP, KeyChangeTypes.PRESS) }
+        assertTrue(screen.focusedElement === list)
+        assertTrue(list.chosen === list.entries.last())
+        press(KeyCodes.KEY_DOWN)
+        assertFalse(screen.focusedElement === list)
+        assertEquals(list.chosen, null)
+
+        fire { screen.focus(screen.search); screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS) }
+        assertTrue(list.chosen === list.entries.first())
+        press(KeyCodes.KEY_TAB)
+        assertTrue(list.chosen === list.entries.first())
+        fire { screen.focus(list) }
+        press(KeyCodes.KEY_RIGHT)
+        assertEquals(list.chosen, null)
+        assertFalse(screen.focusedElement === list)
     }
 
     private fun fire(action: () -> Unit) = context.rendering.runOnRenderThread(action)
