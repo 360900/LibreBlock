@@ -46,6 +46,13 @@ class BreakingMeshBuilder(context: RenderContext, private val sorted: Boolean = 
         quads += Quad(world, decal)
     }
 
+    /** The baked mesh, or null without any quad. */
+    fun bakeOrNull(): Mesh? {
+        if (quads.isNotEmpty()) return bake()
+        drop()
+        return null
+    }
+
     override fun bake(): Mesh {
         ensureSize(quads.size)
         val centres = FloatArray(quads.size * 3)

@@ -114,7 +114,7 @@ class BlockBreakRenderer(
             val random = RANDOM.get().apply { setSeed(TerrainSeeds.seedPosition(state, position).hash) }
             val blockModel = state.model ?: state.block.model
             blockModel?.render(builder, state, null, origin + randomOffset, null, random)
-            parts += Part(builder.bake(), BreakingOverlayLogic.translucent(state))
+            builder.bakeOrNull()?.let { parts += Part(it, BreakingOverlayLogic.translucent(state)) }
         }
         for (part in crumbling.sortedBy { it.order }) {
             val builder = BreakingMeshBuilder(context, sorted)
@@ -122,7 +122,7 @@ class BlockBreakRenderer(
             val skin = part.skin
             if (skin != null) CodeModelEmitter.emit(part.model, part.matrix, consumer, skin, poses = part.poses)
             else CodeModelEmitter.emit(context.textures.static, part.model, part.matrix, consumer, poses = part.poses, texture = part.texture)
-            parts += Part(builder.bake(), part.blending)
+            builder.bakeOrNull()?.let { parts += Part(it, part.blending) }
         }
         return Instance(key, parts)
     }
