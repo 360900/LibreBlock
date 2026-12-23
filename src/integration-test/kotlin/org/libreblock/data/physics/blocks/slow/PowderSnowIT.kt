@@ -275,6 +275,20 @@ class PowderSnowIT : SlowMovementIT() {
         player.assertGround(false)
     }
 
+    fun powderSnowUpperBodyClimb() {
+        fun climb(boots: Boolean): LocalPlayerEntity {
+            val player = createPlayer(createSession(3))
+            if (boots) player.addLeatherBoots()
+            player.forceTeleport(Vec3d(5.5, 10.0, 5.5))
+            player.session.world[BlockPosition(5, 11, 5)] = block
+            player.input = PlayerMovementInput(jump = true)
+            player.runTicks(2)
+            return player
+        }
+        climb(true).assertVelocity(0.0, 0.11760000228881837, 0.0)
+        assertTrue(climb(false).physics.velocity.y < 0.0)
+    }
+
     fun powderSnowUnfreeze() {
         val player = createPlayer(createSession(3))
         player.forceTeleport(Vec3d(5.0, 10.0, 5.0))

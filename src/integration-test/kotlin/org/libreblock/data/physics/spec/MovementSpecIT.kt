@@ -25,6 +25,7 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.StatusEffectInstance
 import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.animal.horse.Camel
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
@@ -59,6 +60,9 @@ import org.libreblock.data.world.WorldTestUtil.initialize
 import org.libreblock.data.world.chunk.chunk.ChunkData
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
+import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
+import org.libreblock.input.camera.MovementInputActions
 import org.libreblock.input.camera.PlayerMovementInput
 import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.physics.input.MovementInput
@@ -96,6 +100,7 @@ import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.UUID
+import kotlin.time.Duration
 
 @Test(groups = ["physics"], dependsOnGroups = ["block"])
 class MovementSpecIT {
@@ -718,6 +723,36 @@ class MovementSpecIT {
         assertTrue(exit(true) < 0.3)
     }
 
+    fun `46 a waterlogged block above the ledge stops the fluid exit push`() {
+        fun exit(waterlogged: Boolean): Double {
+            val session = world()
+            session.world.fill(BlockPosition(-8, 64, -8), BlockPosition(8, 64, 8), session.state("water"))
+            session[0, 64, 1] = IT.BLOCK_1
+            session[0, 66, 0] = session.state("oak_sign").withProperties(BlockProperties.WATERLOGGED to waterlogged)
+            val player = session.spawn(y = FLOOR + 0.5, z = 0.69, input = PlayerMovementInput(forward = true, jump = true))
+            player.tick()
+            return player.physics.velocity.y
+        }
+        assertEquals(exit(false), 0.30000001192092896, 1.0E-9)
+        assertTrue(exit(true) < 0.3)
+    }
+
+    fun `46 a fence reaching up into the moved box is a collision`() {
+        val session = world()
+        session[0, 64, 1] = session.state("oak_fence")
+        val player = session.spawn(y = FLOOR + 1.1)
+        assertFalse(player.physics().doesNotCollide(Vec3d(0.0, 0.0, 0.7)))
+        assertTrue(player.physics().doesNotCollide(Vec3d(0.0, 0.5, 0.7)))
+    }
+
+    fun `46 an unloaded chunk next to the box does not hide its collisions`() {
+        val session = createSession(0)
+        session.world.initialize(0)
+        session[0, 64, 0] = IT.BLOCK_1
+        val player = session.spawn()
+        assertFalse(session.world.isSpaceEmpty(player, AABB(0.1, 64.1, 0.1, 0.9, 64.9, 0.9)))
+    }
+
     fun `123c a collidable entity at the target stops the boat landing snap`() {
         fun land(blocked: Boolean): Double {
             val session = world()
@@ -849,6 +884,15 @@ class MovementSpecIT {
     fun `85 and 86 edge protection in the air`() {
         assertEquals(edge(true, FLOOR + 0.3, false, 0.2f).x, 0.75, 1.0E-9)
         assertEquals(edge(true, FLOOR + 0.5, false, 0.2f).x, 0.8)
+    }
+
+    fun `113 and 114 floor probe finds a fence reaching up from the cell below`() {
+        val session = world(null)
+        session[0, 63, 0] = session.state("oak_fence")
+        val player = session.spawn(y = FLOOR + 0.9, input = PlayerMovementInput(sneak = true))
+        val movement = MVec3d(0.95, 0.0, 0.0)
+        player.physics().adjustMovementForSneaking(movement)
+        assertEquals(movement.x, 0.4, 1.0E-9)
     }
 
     fun `114 floor probe includes a collidable entity`() {
@@ -1137,6 +1181,34 @@ class MovementSpecIT {
         player.tick()
         assertEquals(player.physics().input.forwards, 0.98f * 0.98f * 0.98f)
         assertTrue(player.physics().input.jumping)
+    }
+
+    fun `17 and 128 keys are read while the camera is another entity`() {
+        val session = world()
+        val context = EntityRendererTestUtil.createContext(session)
+        val player = session.spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true)
+        player.testGamemode(Gamemodes.SPECTATOR)
+        session.camera.entity = session.boat(Vec3d(8.5, FLOOR, 8.5))
+        val keys = PlayerMovementInput(forward = true, sprint = true)
+        FirstPersonView(context.camera).onInput(keys, MovementInputActions(), Duration.ZERO)
+        session.packets()
+        player.tick(1)
+        assertTrue(player.isSprinting)
+        assertEquals(player.physics().input.forwards, 0.0f)
+        assertEquals(session.packets().filterIsInstance<VehicleInputC2SP>().map { it.flags }, listOf(VehicleInputC2SP.flagsOf(keys)))
+    }
+
+    private val bed = LivingEntity::class.java.getDeclaredField("BED_POSITION_DATA").apply { isAccessible = true }.get(null) as EntityDataField
+
+    fun `101 entering sleep zeroes the velocity once`() {
+        val player = world().spawn(velocity = Vec3d(0.3, 0.0, 0.3))
+        player.data[bed] = BlockPosition(0, 64, 0)
+        player.tick()
+        assertEquals(player.physics().velocity.x, 0.0)
+        assertEquals(player.physics().velocity.z, 0.0)
+        player.physics().velocity.x = 0.3
+        player.tick()
+        assertTrue(player.physics().velocity.x > 0.0)
     }
 
     fun `109 sideways input`() {

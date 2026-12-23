@@ -297,12 +297,11 @@ class World(
     }
 
     fun isSpaceEmpty(entity: Entity? = null, aabb: AABB, chunk: Chunk? = null, fluids: Boolean = false, entities: Boolean = false): Boolean {
-        val iterator = WorldIterator(aabb, this, chunk)
-
         if (entity == null) {
-            return !iterator.hasCollisions(fluids)
+            return !WorldIterator(aabb, this, chunk).hasCollisions(fluids)
         }
-        if (iterator.hasCollisions(entity, aabb, fluids)) return false
+        // shapes can reach out of their own cell, e.g. fences
+        if (WorldIterator(aabb.grow(1.0), this, chunk ?: entity.physics.positionInfo.chunk).hasCollisions(entity, aabb, fluids)) return false
         if (hasBorderCollision(entity, aabb)) return false
         if (entities && hasEntityCollision(entity, aabb)) return false
         return true

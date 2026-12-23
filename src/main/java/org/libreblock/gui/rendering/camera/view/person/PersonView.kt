@@ -63,18 +63,15 @@ interface PersonView : CameraView {
     }
 
     override fun onInput(input: PlayerMovementInput, actions: MovementInputActions, delta: Duration) {
-        val isCamera = camera.context.requireSession().camera.entity is LocalPlayerEntity
         val player = camera.context.requireSession().player
 
-        player.input = if (isCamera) input else PlayerMovementInput()
+        player.input = input
 
         val inputActions = player.inputActions
-        if (isCamera) {
-            player.inputActions = MovementInputActions(
-                toggleFly = inputActions.toggleFly || actions.toggleFly,
-                startElytraFly = inputActions.startElytraFly || actions.startElytraFly,
-            )
-        }
+        player.inputActions = MovementInputActions(
+            toggleFly = inputActions.toggleFly || actions.toggleFly,
+            startElytraFly = inputActions.startElytraFly || actions.startElytraFly,
+        )
     }
 
     fun handleMouse(delta: Vec2f): EntityRotation? {

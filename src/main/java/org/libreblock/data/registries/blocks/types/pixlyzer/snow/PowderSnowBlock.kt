@@ -46,10 +46,10 @@ open class PowderSnowBlock(identifier: ResourceLocation = PowderSnowBlock.identi
 
 
     override fun onEntityCollision(entity: Entity, physics: EntityPhysics<*>, position: BlockPosition, state: BlockState) {
+        physics.inPowderSnow = true
         if (entity is LivingEntity && physics.positionInfo.state?.block !is PowderSnowBlock) {
             return
         }
-        physics.inPowderSnow = true
         physics.slowMovement(state, SLOW)
     }
 

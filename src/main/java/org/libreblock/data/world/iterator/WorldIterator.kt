@@ -21,7 +21,6 @@ import org.libreblock.data.registries.blocks.shapes.collision.context.EntityColl
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
-import org.libreblock.data.registries.blocks.types.fluid.FluidHolder
 import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.aabb.AABBIterator
@@ -111,7 +110,7 @@ class WorldIterator(
     fun hasCollisions(aabb: AABB?, context: CollisionContext?, fluids: Boolean = true, predicate: CollisionPredicate? = null): Boolean {
         for ((position, state) in this) {
             if (context is EntityCollisionContext && context.isMinecartBlocked(position)) continue
-            if (fluids && (BlockStateFlags.FLUID in state.flags && state.block is FluidHolder)) {
+            if (fluids && BlockStateFlags.FLUID in state.flags && (aabb == null || position in aabb)) {
                 //   val height = state.block.fluid.getHeight(state)
                 //   if (position.y + height > aabb.min.y) {
                 return true
