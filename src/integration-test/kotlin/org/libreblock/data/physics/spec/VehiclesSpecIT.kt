@@ -1460,6 +1460,35 @@ class VehiclesSpecIT {
         assertEquals(camel.physics().velocity.z, 0.0)
     }
 
+    fun `a horse jump released in the air is performed after landing`() {
+        val session = world()
+        val player = session.spawn(yaw = 0.0f, pitch = 0.0f)
+        val horse = session.spawnEntity("horse", Vec3d(0.0, 64.5, 0.0), id = 159) as Horse
+        horse.equipment[EquipmentSlots.SADDLE] = session.saddleStack()
+        horse.attributes.getOrCreate(MinecraftAttributes.HORSE_JUMP_STRENGTH).base = 0.7
+        player.attachment.vehicle = horse
+        horse.forceTick()
+        assertFalse(horse.physics().onGround)
+        horse.onPlayerJump(90)
+
+        var ticks = 0
+        while (!horse.physics().onGround && ticks++ < 20) horse.forceTick()
+        assertTrue(horse.physics().onGround)
+        assertEquals(horse.physics().position.y, 64.0, 1.0E-9)
+        assertEquals(horse.physics().jumpPending, 1.0f)
+
+        horse.forceTick()
+        assertEquals(horse.physics().position.y, 64.7, 1.0E-6)
+        assertEquals(horse.physics().jumpPending, 0.0f)
+        assertTrue(horse.physics().isJumping)
+
+        ticks = 0
+        while (!horse.physics().onGround && ticks++ < 40) horse.forceTick()
+        assertFalse(horse.physics().isJumping)
+        horse.forceTick()
+        assertEquals(horse.physics().position.y, 64.0, 1.0E-9)
+    }
+
     fun `pig and strider boost advances while ridden without local control`() {
         val session = world()
         val player = session.spawn()

@@ -113,10 +113,7 @@ abstract class AbstractHorsePhysics<E : AbstractHorse>(entity: E) : LivingEntity
 
             super.travel(MovementInput(forwards = riddenInput.forwards, upwards = input.upwards, sideways = riddenInput.sideways))
 
-            if (onGround) {
-                jumpPending = 0.0f
-                isJumping = false
-            }
+            if (onGround) isJumping = false
         } else if (entity.isAlive) {
             velocity.clear()
         }
