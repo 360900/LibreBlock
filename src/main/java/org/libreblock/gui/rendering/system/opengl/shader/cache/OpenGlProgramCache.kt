@@ -47,16 +47,19 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
     private var parallel = false
     private var blockBinding = -1
     private var software = false
+    private var compiler: ProgramCompiler? = null
 
     @Volatile
     private var loaded: List<Entry>? = null
     private var reading = false
     private val queue = ArrayDeque<Entry>()
     private val compiling = ArrayList<Pending>()
-    private val warmed = HashMap<String, Int>()
+    private val warmed = HashMap<String, ArrayDeque<Int>>() // more than one renderer can use the same code
     private val drawn = HashSet<Int>()
     private val retrieve = LinkedHashMap<Int, String>()
     private val linked = HashSet<String>()
+    private val requested = HashMap<String, Int>()
+    private var remembered: Map<String, Int> = emptyMap()
 
     private var target: OpenGlFramebuffer? = null
     private var zero = -1
@@ -68,6 +71,7 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
         if (capabilities.GL_KHR_parallel_shader_compile) gl { KHRParallelShaderCompile.glMaxShaderCompilerThreadsKHR(-1) } else if (capabilities.GL_ARB_parallel_shader_compile) gl { ARBParallelShaderCompile.glMaxShaderCompilerThreadsARB(-1) }
         blockBinding = gl { glGetInteger(GL_MAX_UNIFORM_BUFFER_BINDINGS) } - 1
         software = software(system.gpuType)
+        if (!software && blocksLink(system.version)) compiler = createCompiler()
         if (root == null || software) return
         if (capabilities.OpenGL41 || capabilities.GL_ARB_get_program_binary) formats = gl { glGetInteger(GL_NUM_PROGRAM_BINARY_FORMATS) }
         val store = ProgramStore(root, listOf(system.vendorString, system.gpuType, system.version, formats).joinToString("\n"))
@@ -80,11 +84,16 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
     fun link(source: ProgramSource, files: List<Any>, name: String): Int {
         val key = source.key
         linked += key
-        warmed.remove(key)?.let { return it }
-        compiling.firstOrNull { it.source.key == key }?.let { compiling -= it; finish(it)?.let { program -> return program } }
-        if (formats > 0) store?.readBinary(key)?.let { binary -> load(binary)?.let { return it } }
+        requested.computeIfPresent(key) { _, count -> if (count > 1) count - 1 else null }
+        warmed[key]?.removeFirstOrNull()?.let { return it }
+        var started = compiling.firstOrNull { it.source.key == key }?.also { compiling -= it }
+        started?.job?.let { job ->
+            compiler?.take(job)?.let { return it }
+            started = null
+        }
+        if (started == null && formats > 0) store?.readBinary(key)?.let { binary -> load(binary)?.let { return it } }
 
-        val pending = start(source)
+        val pending = started ?: start(source)
         for ((index, shader) in pending.shaders.withIndex()) {
             if (gl { glGetShaderi(shader, GL_COMPILE_STATUS) } != GL_FALSE) continue
             val log = gl { glGetShaderInfoLog(shader) }
@@ -108,6 +117,37 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
         return pending.program
     }
 
+    /** Starts [source] for a later [link], drawn once unless its targets are others than those of the warm-up ([draw]), when the driver or the [compiler] works on other threads; a driver of the first kind loads a stored binary fast enough without */
+    fun compile(source: ProgramSource, draw: Boolean = true) {
+        if (software || (!parallel && compiler == null)) return
+        val key = source.key
+        if (started(key) <= (requested[key] ?: 0)) {
+            if (compiler == null && formats > 0 && store?.hasBinary(key) == true) return
+            queue.indexOfFirst { it.source.key == key }.let { if (it >= 0) queue.removeAt(it) }
+            compiling += begin(source).also { it.draw = draw }
+        }
+        requested.merge(key, 1, Int::plus)
+    }
+
+    private fun started(key: String) = (warmed[key]?.size ?: 0) + compiling.count { it.source.key == key }
+
+    /** The [compile]d programs that were not linked are not needed any more, their join was undone. The next one takes them; what neither it nor the warm-up can use is deleted. */
+    fun cancel() {
+        val left = HashMap(remembered)
+        for ((key, count) in requested) left.merge(key, count, ::maxOf)
+        requested.clear()
+        fun unused(key: String) = left.merge(key, -1, Int::plus)!! < 0
+        for ((key, programs) in warmed) programs.removeIf { program -> unused(key).also { if (it) delete(program) } }
+        warmed.values.removeIf { it.isEmpty() }
+        compiling.removeIf { pending -> unused(pending.source.key).also { if (it) discard(pending) } }
+    }
+
+    /** Whether a program of [compile] is not ready to [link] yet; readies those the driver finished */
+    val busy: Boolean get() {
+        collect()
+        return compiling.any { it.source.key in requested }
+    }
+
     /** Forgets [program] before it is deleted */
     fun release(program: Int) {
         drawn -= program
@@ -120,34 +160,42 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
      */
     fun remember(programs: Map<Int, ProgramSource>) {
         for ((program, source) in programs) draw(program, source)
-        for (program in warmed.values) delete(program)
+        for (programs in warmed.values) for (program in programs) delete(program)
         for (pending in compiling) discard(pending)
         warmed.clear()
         compiling.clear()
+        requested.clear()
         queue.clear()
         reading = false
         loaded = null
-        val sources = programs.values.distinctBy { it.key }
+        val sources = programs.values.toList()
+        remembered = count(sources)
         queue += sources.map { Entry(it, null) }
         val store = store ?: return
         val keep = linked.toSet()
         DefaultThreadPool += {
-            for (source in sources) store.writeSource(source)
+            for (source in sources.distinct()) store.writeSource(source)
             store.writeManifest(sources.map { it.key })
             store.prune(keep)
         }
     }
 
+    private fun count(sources: List<ProgramSource>) = sources.groupingBy { it.key }.eachCount()
+
     /** Saves one binary and, while [warm], links and draws the next remembered program: one a frame, as a driver may compile it after the calls returned */
     fun frame(warm: Boolean) {
         save()
         if (!warm || software) return
-        if (reading) loaded?.let { queue += it; reading = false; loaded = null }
-        compiling.removeIf { pending -> (!parallel || gl { glGetProgrami(pending.program, COMPLETION_STATUS) } == GL_TRUE).also { if (it) finish(pending)?.let { program -> warm(pending.source, program) } } }
+        if (reading) loaded?.let { entries -> queue += entries; remembered = count(entries.map { it.source }); reading = false; loaded = null }
+        collect()
         while (queue.isNotEmpty() && compiling.size < MAX_COMPILING) {
             val entry = queue.removeFirst()
             val key = entry.source.key
-            if (key in warmed || compiling.any { it.source.key == key }) continue
+            if (started(key) >= (remembered[key] ?: 0)) continue // a cancelled join left it
+            if (compiler != null) {
+                compiling += begin(entry.source)
+                continue
+            }
             val binary = entry.binary ?: if (formats > 0) store?.readBinary(key) else null
             binary?.let { load(it) }?.let { warm(entry.source, it); break }
             val pending = start(entry.source)
@@ -156,25 +204,35 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
         }
     }
 
-    private fun warm(source: ProgramSource, program: Int) {
-        draw(program, source)
-        warmed.put(source.key, program)?.let { delete(it) }
+    /** Warms the programs the driver finished, as many as fit into [FRAME_BUDGET] */
+    private fun collect() {
+        val start = System.nanoTime()
+        compiling.removeIf { pending -> (System.nanoTime() - start < FRAME_BUDGET && ready(pending)).also { if (it) finish(pending)?.let { program -> warm(pending.source, program, pending.draw) } } }
+    }
+
+    private fun warm(source: ProgramSource, program: Int, draw: Boolean = true) {
+        if (draw) draw(program, source)
+        warmed.getOrPut(source.key) { ArrayDeque() } += program
     }
 
     private fun save() {
         val store = store ?: return
         val (program, key) = retrieve.entries.firstOrNull()?.toPair() ?: return
         retrieve -= program
+        val binary = binary(program) ?: return
+        DefaultThreadPool += { store.writeBinary(key, binary) }
+    }
+
+    private fun binary(program: Int): ProgramStore.Binary? {
         val length = gl { glGetProgrami(program, GL_PROGRAM_BINARY_LENGTH) }
-        if (length <= 0) return
+        if (length <= 0) return null
         val data = MemoryUtil.memAlloc(length)
         try {
-            val binary = MemoryStack.stackPush().use { stack ->
+            return MemoryStack.stackPush().use { stack ->
                 val format = stack.mallocInt(1)
                 gl { glGetProgramBinary(program, null, format, data) }
                 ProgramStore.Binary(format[0], ByteArray(length).also { data.get(0, it) })
             }
-            DefaultThreadPool += { store.writeBinary(key, binary) }
         } finally {
             MemoryUtil.memFree(data)
         }
@@ -207,7 +265,42 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
         return Pending(source, program, shaders)
     }
 
+    private fun begin(source: ProgramSource): Pending {
+        val compiler = compiler ?: return start(source)
+        return Pending(source, -1, emptyList(), compiler.submit(source))
+    }
+
+    private fun ready(pending: Pending) = pending.job?.done ?: (!parallel || gl { glGetProgrami(pending.program, COMPLETION_STATUS) } == GL_TRUE)
+
+    private fun createCompiler(): ProgramCompiler? {
+        val threads = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, MAX_CONTEXTS)
+        val contexts = List(threads) { system.context.window.createSharedContext() }.filterNotNull()
+        if (contexts.isEmpty()) return null
+        return ProgramCompiler(contexts, attach = { GL.createCapabilities() }, build = ::build, delete = { glDeleteProgram(it) })
+    }
+
+    /** Compiler thread: the finished program of [source], from its stored binary if there is one */
+    private fun build(source: ProgramSource): Int? {
+        if (formats > 0) store?.readBinary(source.key)?.let { load(it) }?.let { glFinish(); return it }
+        val pending = start(source)
+        val linked = glGetProgrami(pending.program, GL_LINK_STATUS) == GL_TRUE
+        for (shader in pending.shaders) glDeleteShader(shader)
+        if (!linked) {
+            glDeleteProgram(pending.program)
+            return null
+        }
+        glFinish() // the other contexts see the program once this one is done with it
+        store?.takeIf { formats > 0 }?.let { store -> binary(pending.program)?.let { store.writeBinary(source.key, it) } }
+        return pending.program
+    }
+
+    fun destroy() {
+        compiler?.close()
+        compiler = null
+    }
+
     private fun finish(pending: Pending): Int? {
+        pending.job?.let { return it.program }
         if (gl { glGetProgrami(pending.program, GL_LINK_STATUS) } == GL_FALSE) {
             discard(pending)
             return null
@@ -218,6 +311,7 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
     }
 
     private fun discard(pending: Pending) {
+        pending.job?.let { compiler?.discard(it); return }
         for (shader in pending.shaders) gl { glDeleteShader(shader) }
         gl { glDeleteProgram(pending.program) }
     }
@@ -294,10 +388,15 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
     }
 
     private class Entry(val source: ProgramSource, val binary: ProgramStore.Binary?)
-    private class Pending(val source: ProgramSource, val program: Int, val shaders: List<Int>)
+    /** A program the driver works on, or the [job] of the [compiler] that will have it */
+    private class Pending(val source: ProgramSource, val program: Int, val shaders: List<Int>, val job: ProgramCompiler.Job? = null) {
+        var draw = true
+    }
 
     companion object {
         private const val MAX_COMPILING = 8
+        private const val MAX_CONTEXTS = 4
+        private const val FRAME_BUDGET = 8_000_000L
         private val SOFTWARE = listOf("llvmpipe", "softpipe", "swiftshader", "software rasterizer")
         private const val COMPLETION_STATUS = KHRParallelShaderCompile.GL_COMPLETION_STATUS_KHR
         // LWJGL 3.4.1 defines GL_GEOMETRY_INPUT_TYPE as the ARB/EXT token (0x8DDB), not the OpenGL 3.2 core token.
@@ -316,6 +415,9 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
             if (source.stages.none { it.type == GL_GEOMETRY_SHADER }) return GL_TRIANGLES
             return query(GEOMETRY_INPUT_TYPE_CORE)
         }
+
+        /** Mesa offers parallel compiling but links, and loads binaries, on the calling thread, up to a second per program */
+        fun blocksLink(version: String) = "Mesa" in version
 
         fun software(renderer: String) = renderer.lowercase().let { name -> SOFTWARE.any { it in name } }
     }

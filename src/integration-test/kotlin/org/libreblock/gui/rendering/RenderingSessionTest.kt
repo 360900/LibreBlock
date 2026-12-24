@@ -37,6 +37,8 @@ import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.RenderLoop
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
+import org.libreblock.gui.rendering.chunk.shader.ChunkShader
+import org.libreblock.gui.rendering.chunk.shader.TerrainShader
 import org.libreblock.gui.rendering.debug.WorldDebugRenderer
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.layout.ScrollListElement
@@ -63,7 +65,9 @@ import org.libreblock.gui.rendering.system.base.layer.OpaqueLayer
 import org.libreblock.gui.rendering.system.base.layer.TranslucentLayer
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
+import org.libreblock.gui.rendering.system.base.shader.NativeShader
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
+import org.libreblock.gui.rendering.system.dummy.shader.DummyShaderManagement
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.tick.FrameTicks
@@ -281,6 +285,74 @@ class RenderingSessionTest {
         assertEquals(smoothing.eye, eye)
         assertEquals(smoothing.fov, fov)
         assertEquals(rendererTicks(session), 1)
+    }
+
+    fun `joining hands every shader to the driver and loads them once it is done, with frames in between`() {
+        val rendering = RenderTestUtil.rendering
+        val context = RenderTestUtil.context
+        val session = context.session!!
+        val shaders = context.system.shader as DummyShaderManagement
+        rendering.detachSession()
+
+        val compiled = LinkedHashSet<NativeShader>()
+        val early = ArrayList<DummyNativeShader>()
+        var polls = 0
+        var first = 0L
+        var last = 0L
+        shaders.onLoad = { if (it in compiled && polls < 4) early += it }
+        shaders.onCompile = {
+            assertEquals((it as DummyNativeShader).prepares, 1)
+            assertEquals(it.loads, 0)
+            compiled += it
+        }
+        shaders.onCompiling = {
+            last = context.renderStats.totalFrames
+            if (polls == 0) first = last
+            ++polls < 4
+        }
+        try {
+            rendering.attachSession(session)
+        } finally {
+            shaders.onLoad = null
+            shaders.onCompile = null
+            shaders.onCompiling = null
+        }
+        assertEquals(polls, 4)
+        assertTrue(early.isEmpty(), "loaded before the driver was done: ${early.size}")
+        assertTrue(last - first >= 2, "no frames while waiting: $first to $last")
+        val terrain = context.system.shader.filter { it is TerrainShader || it is ChunkShader }
+        assertTrue(terrain.size >= 5, "$terrain")
+        for (shader in terrain + BlockEntityRenderSystem.of(context).block + context.skeletal.shader) {
+            assertTrue(shader.native in compiled, "$shader")
+            assertEquals((shader.native as DummyNativeShader).loads, 1, "$shader")
+        }
+    }
+
+    fun `a cancelled join takes its shaders back from the driver before the next one`() {
+        val rendering = RenderTestUtil.rendering
+        val context = RenderTestUtil.context
+        val session = context.session!!
+        val shaders = context.system.shader as DummyShaderManagement
+        rendering.detachSession()
+        val before = shaders.toSet()
+        var compiled = 0
+        val left = ArrayList<Int>()
+        shaders.onCompile = { compiled++ }
+        shaders.onCancel = { left += (shaders.toSet() - before - context.framebuffer.world.persistentShaders()).size }
+        try {
+            repeat(2) {
+                compiled = 0
+                assertFalse(rendering.attachSession(session, cancelled = { compiled > 0 }))
+                assertNull(context.preparing)
+            }
+            assertEquals(left, listOf(0, 0))
+            assertTrue(shaders.takeUnloaded().isEmpty(), "the next join would compile the shaders of this one")
+        } finally {
+            shaders.onCompile = null
+            shaders.onCancel = null
+            rendering.attachSession(session)
+        }
+        assertSame(context.session, session)
     }
 
     private fun rendererTicks(session: PlaySession) = (SessionTicker::class.java.getDeclaredField("renderer").apply { isAccessible = true }.get(session.ticker) as Set<*>).size

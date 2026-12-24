@@ -68,13 +68,22 @@ class RendererManager(
         }
     }
 
-    /** Builds the play renderers; they are initialized while pending and only drawn after [commitPlay] */
-    fun registerPlay() {
-        for (builder in DefaultRenderer.play) {
-            val renderer = builder.build(context) ?: continue
-            renderers.put(builder, renderer)?.let { Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Renderer $it ($builder) got replaced by $renderer!" } }
-            pending += renderer
+    /** The steps that build and then initialize the play renderers, in their order; they stay pending and are only drawn after [commitPlay] */
+    fun playSteps(latch: AbstractLatch): Sequence<() -> Unit> = sequence {
+        for (builder in DefaultRenderer.play) yield { registerPlay(builder) }
+        val added = ArrayList<Renderer>()
+        yield {
+            added += (list + pending).filter { it !in initialized }
+            prepareInit(latch, added)
         }
+        for (renderer in added) yield { renderer.init(latch) }
+        yield { initialized += added }
+    }
+
+    private fun registerPlay(builder: RendererBuilder<*>) {
+        val renderer = builder.build(context) ?: return
+        renderers.put(builder, renderer)?.let { Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Renderer $it ($builder) got replaced by $renderer!" } }
+        pending += renderer
     }
 
     /** The play renderers left to post initialize */
@@ -135,8 +144,7 @@ class RendererManager(
         worker.work(inner)
     }
 
-    private fun init(latch: AbstractLatch, renderers: List<Renderer>) {
-        if (renderers.isEmpty()) return
+    private fun prepareInit(latch: AbstractLatch, renderers: List<Renderer>) {
         for (renderer in renderers) {
             if (renderer !is WorldRenderer) continue
             renderer.registerLayers()
@@ -144,7 +152,11 @@ class RendererManager(
         pipeline.world.rebuild()
 
         runAsync(latch, renderers, Renderer::asyncInit)
+    }
 
+    private fun init(latch: AbstractLatch, renderers: List<Renderer>) {
+        if (renderers.isEmpty()) return
+        prepareInit(latch, renderers)
         for (renderer in renderers) {
             renderer.init(latch)
         }
@@ -153,10 +165,6 @@ class RendererManager(
 
     fun init(latch: AbstractLatch) {
         init(latch, list.filter { it !in initialized })
-    }
-
-    fun initPlay(latch: AbstractLatch) {
-        init(latch, (list + pending).filter { it !in initialized })
     }
 
     private fun postInit(latch: AbstractLatch, renderers: List<Renderer>) {

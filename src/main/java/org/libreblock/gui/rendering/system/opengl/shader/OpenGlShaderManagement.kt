@@ -13,17 +13,26 @@
 
 package org.libreblock.gui.rendering.system.opengl.shader
 
+import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.shader.Shader
+import org.libreblock.gui.rendering.system.base.buffer.frame.TransparencyTargets
+import org.libreblock.gui.rendering.system.base.shader.NativeShader
 import org.libreblock.gui.rendering.system.base.shader.NativeShader.Companion.shader
 import org.libreblock.gui.rendering.system.base.shader.ShaderManagement
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem.Companion.gl
+import org.libreblock.gui.rendering.system.opengl.buffer.frame.OpenGlTransparencyTargets
 import org.libreblock.gui.rendering.system.opengl.shader.cache.ProgramSource
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 import org.lwjgl.opengl.GL30.glUseProgram
+import java.util.concurrent.CopyOnWriteArraySet
 
 class OpenGlShaderManagement(val system: OpenGlRenderSystem) : ShaderManagement {
-    private val shaders: MutableSet<Shader> = mutableSetOf()
+    private val shaders: MutableSet<Shader> = CopyOnWriteArraySet() // a reload copies it off the render thread
+    private val created = ArrayList<OpenGlNativeShader>()
 
     override var shader: Shader? = null
         set(value) {
@@ -55,7 +64,7 @@ class OpenGlShaderManagement(val system: OpenGlRenderSystem) : ShaderManagement 
 
 
     override fun create(vertex: ResourceLocation, geometry: ResourceLocation?, fragment: ResourceLocation): OpenGlNativeShader {
-        return OpenGlNativeShader(system, vertex.shader(), geometry?.shader(), fragment.shader())
+        return OpenGlNativeShader(system, vertex.shader(), geometry?.shader(), fragment.shader()).also { created += it }
     }
 
     override fun plusAssign(shader: Shader) {
@@ -68,6 +77,104 @@ class OpenGlShaderManagement(val system: OpenGlRenderSystem) : ShaderManagement 
 
     override fun iterator() = shaders.iterator()
 
+    override fun takeUnloaded(): List<NativeShader> {
+        val unloaded = created.filter { !it.loaded }
+        created.clear()
+        return unloaded
+    }
+
+    override fun forget(shader: NativeShader) {
+        created.removeIf { it === shader }
+    }
+
+    override fun cancel() {
+        created.clear()
+        cancelStages()
+        system.programs.cancel()
+    }
+
+    override fun reload() {
+        super.reload()
+        cancelStages()
+        system.programs.cancel()
+    }
+
+    override fun compile(shader: NativeShader) {
+        system.programs.compile((shader as OpenGlNativeShader).code ?: return)
+    }
+
+    override val compiling get() = system.programs.busy
+
+    private var preparing = false
+    private val starting = ArrayDeque<OpenGlNativeShader.Stage>()
+    private val loading = ArrayDeque<OpenGlNativeShader.Stage>()
+    private val started = ArrayList<OpenGlNativeShader.Stage>()
+
+    override fun startStages(shaders: List<NativeShader>, targets: TransparencyTargets): List<() -> Unit> {
+        if (targets !is OpenGlTransparencyTargets) return emptyList()
+        val stages = shaders.flatMap { (it as OpenGlNativeShader).missing(targets::defines) }
+        for (stage in stages) ignoreAll { stage.variant.prepare() } // loading reports the error
+        return stages.filter { it.variant.code != null }.map { stage -> { started += stage; system.programs.compile(stage.variant.code!!, draw = false) } }
+    }
+
+    override var stagesFailed = false
+        private set
+
+    /** The variant of [shader] for a stage does not compile */
+    fun failStages(shader: OpenGlNativeShader, error: Exception) {
+        cancelStages()
+        stagesFailed = true
+        Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Improved transparency is not available with these resource packs, $shader does not compile for it: $error" }
+    }
+
+    override fun prepareStages(targets: TransparencyTargets): Boolean {
+        if (stagesFailed) return false
+        if (targets !is OpenGlTransparencyTargets) return true
+        if (!preparing) {
+            preparing = true
+            val own = created.filter { !it.loaded }
+            for (shader in own) ignoreAll { shader.prepare(); compile(shader) } // loading reports the error
+            for (shader in LinkedHashSet(shaders.map { it.native as OpenGlNativeShader }.filter { it.loaded }) + own) {
+                for (stage in shader.missing(targets::defines)) started.firstOrNull { it.matches(stage) }?.let { loading += it } ?: run { starting += stage }
+            }
+            started.clear()
+        }
+        if (starting.isNotEmpty() || loading.isNotEmpty()) return false // the frames go on with them
+        preparing = false
+        return true
+    }
+
+    private fun advanceStages(budget: Long) {
+        val start = System.nanoTime()
+        while (starting.isNotEmpty()) {
+            if (System.nanoTime() - start > budget) return
+            val stage = starting.removeFirst()
+            ignoreAll {
+                stage.variant.prepare()
+                system.programs.compile(stage.variant.code!!, draw = false)
+            }
+            loading += stage
+        }
+        if (loading.isEmpty() || compiling) return
+        while (loading.isNotEmpty() && System.nanoTime() - start < budget) {
+            val stage = loading.removeFirst()
+            try {
+                stage.load()
+            } catch (error: Exception) {
+                return failStages(stage.variant, error)
+            }
+        }
+    }
+
+    /** Forgets what [prepareStages] did not finish or could not */
+    fun cancelStages() {
+        stagesFailed = false
+        preparing = false
+        started.clear()
+        starting.clear()
+        loading.clear()
+    }
+
     override fun remember(shaders: Collection<Shader>) {
         val programs = LinkedHashMap<Int, ProgramSource>()
         for (shader in shaders) {
@@ -75,7 +182,16 @@ class OpenGlShaderManagement(val system: OpenGlRenderSystem) : ShaderManagement 
             if (native.loaded) programs[native.program] = native.source ?: continue
         }
         system.programs.remember(programs)
+        created.clear()
     }
 
-    override fun prepare(warm: Boolean) = system.programs.frame(warm)
+    override fun prepare(warm: Boolean) {
+        advanceStages(if (warm) JOIN_BUDGET else FRAME_BUDGET)
+        system.programs.frame(warm)
+    }
+
+    private companion object {
+        const val FRAME_BUDGET = 8_000_000L
+        const val JOIN_BUDGET = 16_000_000L // no world is drawn, the player waits for it
+    }
 }

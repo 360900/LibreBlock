@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering
 
+import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import org.libreblock.client.Client
 import org.libreblock.client.notifications.PeriodicNotifications
 import org.libreblock.client.resourcepack.PackService
@@ -21,6 +22,7 @@ import org.libreblock.data.language.LanguageUtil
 import org.libreblock.data.language.translate.Translator
 import org.libreblock.gui.rendering.RenderLoader.applyAtlases
 import org.libreblock.gui.rendering.RenderLoader.reloadRegisteredTextures
+import org.libreblock.gui.rendering.RenderLoader.reloadShaders
 import org.libreblock.gui.rendering.chunk.ChunkRenderer
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
@@ -96,6 +98,8 @@ fun RenderContext.prepareReload(fonts: RenderContext.PreparedFonts? = null): Res
     val atlasAnisotropy = textureProfile.anisotropy
     val maxAtlasSide = AtlasStitcher.computeMaxAtlasSide(system.maxTextureSize, system.maxSingleAllocationBytes)
 
+    val shaders = system.shader.toList()
+
     val pipeline = ReloadPipeline()
     val preparedAtlases = AtomicReference<TextureAtlasRegistry?>(null)
     val preparedFonts = AtomicReference<RenderContext.PreparedFonts?>(fonts)
@@ -114,8 +118,8 @@ fun RenderContext.prepareReload(fonts: RenderContext.PreparedFonts? = null): Res
             if (session != null && session.world.loaded) session.player.items.creative.search.reload(session)
         },
         pipeline.step({ Unit }) { context.reloadRegisteredTextures(preparedAtlases.get()) },
-        pipeline.step({ Unit }) {
-            context.system.shader.reload()
+        pipeline.step({ for (shader in shaders) ignoreAll { shader.native.prepare() } }) { // reloading reports the error
+            context.reloadShaders()
             context.framebuffer.post.reload()
         },
         pipeline.step({ Unit }) { context.rendering.audioPlayer?.reload() },
@@ -148,7 +152,11 @@ fun RenderContext.prepareReload(fonts: RenderContext.PreparedFonts? = null): Res
         },
         pipeline.step({ Unit }) { context.renderer[EntitiesRenderer]?.trims?.reload() },
         pipeline.step({ Unit }) { context.renderer[EntitiesRenderer]?.reload() },
-        pipeline.step({ Unit }) { BlockEntityRenderSystem.unload(context) },
+        pipeline.step({ Unit }) {
+            BlockEntityRenderSystem.unload(context)
+            if (context.session != null) ignoreAll { BlockEntityRenderSystem.of(context) } // improved transparency compiles its shaders with the others
+            context.transparency.reload()
+        },
         pipeline.step({ Unit }) { context.renderer[ParticleRenderer]?.removeAll() },
         pipeline.step({ Unit }) { context.framebuffer.post.retryFailed() },
         pipeline.step({ Unit }) { context.renderer[SkyRenderer]?.reload() },

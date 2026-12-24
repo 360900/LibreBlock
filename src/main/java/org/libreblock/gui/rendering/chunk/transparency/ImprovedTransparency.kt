@@ -40,19 +40,36 @@ class ImprovedTransparency(private val context: RenderContext) {
     val waterMask = WaterMask(context)
     private var targets: TransparencyTargets? = null
     private var unavailable = false
+    @Volatile
+    private var ready = false
 
     /** The option is on and wireframe terrain is off; off without an environment */
     val enabled: Boolean get() = (context.environmentOrNull ?: context.session?.let { context.environment })?.profiles?.gui?.hud?.oit == true && active(true, context.framebuffer.world.polygonMode)
 
-    /** [enabled] and the render system has the targets */
+    /** [enabled], the render system has the targets and the shaders have their variants, which it compiles without stopping the frames that ask */
     val active: Boolean
         get() {
             if (!enabled) {
                 unavailable = false // Retry a failed allocation on the next enable, not every frame.
+                ready = false
                 return false
             }
-            return targets() != null
+            val targets = targets() ?: return false
+            if (!ready && Thread.currentThread() === context.thread) ready = context.system.shader.prepareStages(targets)
+            if (context.system.shader.stagesFailed) ready = false
+            return ready
         }
+
+    /** The targets if the pass is on, to start its shaders ahead of [prepare] */
+    fun allocate() = if (enabled) targets() else null
+
+    /** Readies the pass while a world loads; true when there is nothing left to wait for */
+    fun prepare() = active || !enabled || unavailable || context.system.shader.stagesFailed
+
+    /** The shaders were reloaded: the changed ones have no variants */
+    fun reload() {
+        ready = false
+    }
 
     private fun targets(): TransparencyTargets? {
         targets?.let { return it }
@@ -76,7 +93,7 @@ class ImprovedTransparency(private val context: RenderContext) {
     }
 
     fun fog(shader: NativeShader) {
-        val clouds = targets?.takeIf { enabled }
+        val clouds = targets?.takeIf { enabled && ready }
         val color = clouds?.cloudUnit ?: -1
         val depth = clouds?.cloudDepthUnit ?: -1
         shader.setUInt("uFogClouds", color)
@@ -124,6 +141,7 @@ class ImprovedTransparency(private val context: RenderContext) {
         targets?.unload()
         targets = null
         unavailable = false
+        ready = false
     }
 
     companion object {

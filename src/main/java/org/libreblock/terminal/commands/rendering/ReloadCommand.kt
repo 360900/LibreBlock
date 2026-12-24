@@ -18,12 +18,13 @@ import org.libreblock.commands.stack.CommandStack
 import org.libreblock.data.chat.message.internal.DebugChatMessage
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.RenderLoader.reloadShaders
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.terminal.commands.CommandException
 
 object ReloadCommand : RenderingCommand {
     override var node = LiteralNode("reload", setOf("rl"))
-        .addChild(LiteralNode("shaders", executor = { it.reload("Shaders") { system.shader.reload() } }))
+        .addChild(LiteralNode("shaders", executor = { it.reload("Shaders") { reloadShaders() } }))
         .addChild(LiteralNode("textures", executor = { it.reload("Textures") { textures.reload() } }))
 
     private fun CommandStack.reload(name: String, reload: RenderContext.() -> Unit) {

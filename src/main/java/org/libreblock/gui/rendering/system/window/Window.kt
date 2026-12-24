@@ -100,6 +100,9 @@ interface Window : ObserverOwner {
         maxSize = DEFAULT_MAXIMUM_WINDOW_SIZE
     }
 
+    /** Creates another context for a worker thread; null when the window can not, from the render thread only */
+    fun createSharedContext(): SharedContext? = null
+
     fun begin()
     fun end()
 

@@ -57,6 +57,8 @@ class ProgramStore(val root: Path, driver: String) {
         Binary(format, data)
     }
 
+    fun hasBinary(key: String) = (driver / "$key.bin").exists()
+
     fun writeBinary(key: String, binary: Binary) = write(driver / "$key.bin") {
         writeInt(BINARY_MAGIC)
         writeInt(binary.format)

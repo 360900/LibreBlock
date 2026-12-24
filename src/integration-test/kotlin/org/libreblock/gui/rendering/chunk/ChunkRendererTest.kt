@@ -95,6 +95,7 @@ import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.entities.visibility.VisibilityManager
 import org.libreblock.gui.rendering.chunk.sorting.TranslucentSorting
 import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
+import org.libreblock.gui.rendering.RenderLoader.reloadShaders
 import org.libreblock.gui.rendering.chunk.util.ChunkRendererChangeListener
 import org.libreblock.gui.rendering.debug.WorldDebugRenderer
 import org.libreblock.gui.rendering.framebuffer.FramebufferManager
@@ -122,6 +123,7 @@ import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyFramebuffer
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyTexelBuffer
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
+import org.libreblock.gui.rendering.system.dummy.shader.DummyShaderManagement
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureLoader
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureRenderData
@@ -155,6 +157,7 @@ import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.util.concurrent.CompletableFuture
 import java.util.BitSet
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -298,6 +301,7 @@ class ChunkRendererTest {
         context::framebuffer.forceSet(FramebufferManager::class.java.allocate().apply {
             this::world.forceSet(WorldFramebuffer::class.java.allocate().apply { polygonMode = PolygonModes.FILL })
         })
+        context::thread.forceSet(Thread.currentThread())
         // Use the real OpenGL target constructor. GPU storage is lazy and no GL calls are needed for allocation or release.
         val gl = OpenGlRenderSystem(context, log = false)
         val units = gl.textureUnits
@@ -367,6 +371,60 @@ class ChunkRendererTest {
         assertEquals(units.used, units.limit - 4)
     }
 
+    /** Compiling the variants of all shaders at the first use stopped a frame for seconds */
+    fun `improved transparency starts once the shaders have their variants`() {
+        val renderer = create()
+        val context = renderer.context
+        val hud = context.environment.profiles.gui.hud
+        context::framebuffer.forceSet(FramebufferManager::class.java.allocate().apply {
+            this::world.forceSet(WorldFramebuffer::class.java.allocate().apply { polygonMode = PolygonModes.FILL })
+        })
+        context::thread.forceSet(Thread.currentThread())
+        val gl = OpenGlRenderSystem(context, log = false)
+        context::system.forceSet(object : RenderSystem by context.system {
+            override fun createTransparencyTargets(): TransparencyTargets = gl.createTransparencyTargets()
+        })
+        val shaders = context.system.shader as DummyShaderManagement
+        var calls = 0
+        shaders.onStages = { ++calls % 3 == 0 }
+        try {
+            hud.oit = false
+            assertTrue(context.transparency.prepare(), "nothing to wait for while it is off")
+            assertEquals(calls, 0)
+            hud.oit = true
+            val shader = DummyNativeShader(context)
+            repeat(2) {
+                assertFalse(context.transparency.active)
+                context.transparency.fog(shader)
+                assertEquals(shader.uints["uFogClouds"], -1)
+            }
+            CompletableFuture.runAsync { assertFalse(context.transparency.active) }.get()
+            assertEquals(calls, 2, "only the render thread compiles")
+            assertTrue(context.transparency.prepare())
+            assertTrue(context.transparency.active)
+            assertEquals(calls, 3)
+            context.transparency.fog(shader)
+            assertTrue(shader.uints["uFogClouds"]!! >= 0)
+
+            context.reloadShaders()
+            assertFalse(context.transparency.active, "drawn before the reloaded shaders have their variants")
+            assertFalse(context.transparency.prepare())
+            assertTrue(context.transparency.active)
+            assertEquals(calls, 6)
+
+            shaders.stagesFailed = true
+            assertFalse(context.transparency.active)
+            assertTrue(context.transparency.prepare(), "a join does not wait for shaders that do not compile")
+            context.transparency.fog(shader)
+            assertEquals(shader.uints["uFogClouds"], -1)
+        } finally {
+            shaders.stagesFailed = false
+            shaders.onStages = null
+            hud.oit = false
+            context.transparency.unload()
+        }
+    }
+
     /** The water mask's extra unit leaves the partial OIT capacity fallback and later enable intact. */
     fun `water mask unit shares capacity with the partial OIT fallback`() {
         val renderer = create()
@@ -375,6 +433,7 @@ class ChunkRendererTest {
         context::framebuffer.forceSet(FramebufferManager::class.java.allocate().apply {
             this::world.forceSet(WorldFramebuffer::class.java.allocate().apply { polygonMode = PolygonModes.FILL })
         })
+        context::thread.forceSet(Thread.currentThread())
         val gl = OpenGlRenderSystem(context, log = false)
         val units = gl.textureUnits
         var maskUnloaded = false
@@ -1508,6 +1567,22 @@ class ChunkRendererTest {
 
         assertTrue(renderer.frames { sections.graph != null && sections.hasMesh(found) })
         assertNotNull(renderer.loaded.fadeStart(found))
+    }
+
+    /** A far view has many thousands of empty sections and drops a row of columns at once. */
+    fun `discarding a column does not go through the empty sections of the others`() {
+        val renderer = create()
+        val sections = renderer.sections
+        val field = SectionMeshManager::class.java.getDeclaredField("empty").apply { isAccessible = true }
+        val left = SectionPosition(0, 1, 0)
+        val kept = SectionPosition(1, 1, 0)
+        field[sections] = object : HashSet<Any>(listOf(left, kept)) {
+            override fun iterator() = throw AssertionError("went through every section")
+            override fun removeIf(filter: java.util.function.Predicate<in Any>) = throw AssertionError("went through every section")
+        }
+        SectionMeshManager::class.java.declaredMethods.single { it.name.startsWith("discard") && it.parameterTypes.contentEquals(arrayOf(Long::class.javaPrimitiveType)) }.apply { isAccessible = true }(sections, ChunkPosition(0, 0).raw)
+        assertFalse(sections.hasMesh(left))
+        assertTrue(sections.hasMesh(kept))
     }
 
     /** Reset and column discards cancel builds with commits held off, so a commit in progress finishes first and none publishes after them. */

@@ -209,6 +209,7 @@ class OpenGlRenderSystem(
     }
 
     override fun destroy() {
+        programs.destroy()
         active = false
     }
 

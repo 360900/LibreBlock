@@ -26,25 +26,20 @@ import org.lwjgl.system.MemoryUtil.memAllocFloat
 class SkeletalManager(
     val context: RenderContext,
 ) {
-    val buffer = context.system.createFloatUniformBuffer(memAllocFloat(MAX_TRANSFORMS * Mat4f.LENGTH))
+    val buffer = context.system.createFloatUniformBuffer(memAllocFloat(MAX_TRANSFORMS * Mat4f.LENGTH)).apply { init() } // a join can be undone after any step
     val shader = context.system.shader.create(libreblock("skeletal/normal")) { SkeletalShader(it, buffer) }
     val lightmapShader = context.system.shader.create(libreblock("skeletal/lightmap")) { LightmapSkeletalShader(it, buffer) }
     val outlineShader = context.system.shader.create(libreblock("skeletal/outline")) { OutlineSkeletalShader(it, buffer) }
     val waterMaskShader = context.system.shader.create(libreblock("skeletal/normal")) { WaterMaskShader(it, buffer) }
 
     /** [lightmapShader] for the energy swirl, an additive surface of the improved transparency pass */
-    val swirlShader = context.system.shader.create(libreblock("skeletal/lightmap")) { LightmapSkeletalShader(it, buffer) }
-
-    fun init() {
-        buffer.init()
-    }
+    val swirlShader = context.system.shader.create(libreblock("skeletal/lightmap")) { LightmapSkeletalShader(it, buffer) }.also { it.native.defines["OIT_ADDITIVE"] = "" }
 
     fun postInit() {
         shader.load()
         lightmapShader.load()
         outlineShader.load()
         waterMaskShader.load()
-        swirlShader.native.defines["OIT_ADDITIVE"] = ""
         swirlShader.load()
     }
 

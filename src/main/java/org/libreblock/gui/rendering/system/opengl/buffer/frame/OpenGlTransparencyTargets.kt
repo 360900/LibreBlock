@@ -280,6 +280,7 @@ class OpenGlTransparencyTargets(private val system: OpenGlRenderSystem) : Transp
     }
 
     override fun unload() {
+        system.shader.cancelStages()
         if (system.transparency === this) leave()
         delete()
         if (vao >= 0) {

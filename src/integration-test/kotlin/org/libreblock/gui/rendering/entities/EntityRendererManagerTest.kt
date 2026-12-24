@@ -22,6 +22,8 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.animal.Pig
 import org.libreblock.gui.rendering.entities.draw.EntityDrawer
+import org.libreblock.data.entities.entities.player.RemotePlayerEntity
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.createEntity
 import org.libreblock.gui.rendering.entities.factory.DefaultEntityModels
 import org.libreblock.gui.rendering.entities.factory.RegisteredEntityModelFactory
@@ -38,6 +40,7 @@ import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration.Companion.seconds
 
 @Test(groups = ["entity_renderer", "rendering"])
 class EntityRendererManagerTest {
@@ -87,6 +90,24 @@ class EntityRendererManagerTest {
         renderer.renderer.session.world.entities.remove(3)
         renderer.renderer.queue.work()
         assertEquals(renderer.size, 0)
+    }
+
+    /** The build, the init and the post init are separate steps of a join, which can be undone after any of them */
+    fun `a renderer unloads after each step of a join`() {
+        for (step in 0..3) for (factory in listOf(Pig, RemotePlayerEntity)) {
+            val renderer = EntityRendererTestUtil.create()
+            renderer::visibility.forceSet(VisibilityManager(renderer))
+            renderer::drawer.forceSet(EntityDrawer(renderer))
+            renderer::pickups.forceSet(PickupAnimations(renderer))
+            if (step >= 1) {
+                val entity = renderer.create(factory)
+                entity.entity.draw()
+                if (step >= 2) entity.hitbox.update(0.0.seconds)
+                if (step >= 3) entity.hitbox.prepare()
+            }
+            renderer.unload()
+            assertEquals(renderer.renderers.size, 0, "step $step")
+        }
     }
 
     fun `parallel entity update collects visible entities in insertion order`() {

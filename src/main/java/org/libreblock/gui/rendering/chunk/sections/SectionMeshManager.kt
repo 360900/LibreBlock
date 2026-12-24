@@ -146,11 +146,14 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
     /** Drops a column that left the mesh grid; commits wait until it is done, so none of its cancelled builds publishes after it. */
     private fun discard(column: ChunkPosition) = queue.paused {
         renderer.discard(column)
-        empty.removeIf { it.chunkPosition == column }
+        for (y in minSection until minSection + sections) { // by key: a far view has many thousands of sections and drops a whole row of columns in one frame
+            val position = SectionPosition.of(column, y)
+            empty -= position
+            snapshots -= position
+        }
         if (column !in loadedColumns) forget(column)
         queue.cancelIf { it.chunkPosition == column }
         selection.removeIf { it.position.chunkPosition == column }
-        snapshots.keys.removeIf { it.chunkPosition == column }
         for ((position, task) in running) if (position.chunkPosition == column) task.cancelled = true
         changed = true
     }

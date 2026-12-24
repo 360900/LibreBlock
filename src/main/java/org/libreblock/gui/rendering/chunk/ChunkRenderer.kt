@@ -104,6 +104,7 @@ class ChunkRenderer(
     private var fluidTags = session.tags[MinecraftTagTypes.FLUID]
 
     private fun registerMeshLayer(layer: RenderLayer, shader: TerrainShader, type: ChunkMeshTypes) {
+        shader.native.defines += layerDefines(type)
         layers.register(layer, shader, { drawMeshes(shader, type) }, skip = { meshes.meshes[type.ordinal].isEmpty() })
     }
 
@@ -157,10 +158,7 @@ class ChunkRenderer(
 
     override fun postInit(latch: AbstractLatch) {
         shader.load()
-        for ((shader, type) in arrayOf(solidShader to ChunkMeshTypes.OPAQUE, cutoutShader to ChunkMeshTypes.CUTOUT, translucentShader to ChunkMeshTypes.TRANSLUCENT, textShader to ChunkMeshTypes.TEXT)) {
-            shader.native.defines += layerDefines(type)
-            shader.load()
-        }
+        for (shader in arrayOf(solidShader, cutoutShader, translucentShader, textShader)) shader.load()
 
         ChunkRendererChangeListener.register(this)
         context.renderer[EntitiesRenderer]?.let { it.lateSubmitters += this::submitSpawnerEntities }

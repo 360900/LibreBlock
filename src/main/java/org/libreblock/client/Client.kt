@@ -221,13 +221,14 @@ class Client(
                 val loaded = ClientAssets.loadVersion(profiles, progress, selection)
                 val fonts = loaded?.let { context.prepareFonts(it.assets) }
                 val atlas = loaded?.let { gui()?.prepareAtlas(it.assets) }
+                val language = loaded?.let { ScreenText.prepareClient(it.assets, profiles.eros.general.language) }
                 var installed = false
                 // closed unless the install uploaded it: a superseded startup, a stopped render loop or a failed install drop it
                 fonts.use {
                     rendering.runOnRenderThread {
                         if (!selection.commit()) return@runOnRenderThread
                         if (loaded != null) {
-                            installEnvironment(loaded, fonts, atlas)
+                            installEnvironment(loaded, fonts, atlas, language)
                             installed = true
                         }
                         selection.finish(loaded != null)
@@ -249,6 +250,7 @@ class Client(
         val installs = context.session == null && context.preparing == null && Thread.currentThread() !== context.thread
         val fonts = if (installs) context.prepareFonts(environment.assets) else null
         val atlas = if (installs) gui()?.prepareAtlas(environment.assets) else null
+        val language = if (installs) ScreenText.prepareClient(environment.assets, this.environment.profiles.eros.general.language) else null
         // closed unless the install uploaded it: quitting, a queued environment or a stopped render loop do not use it
         val applied = fonts.use {
             rendering.runOnRenderThread {
@@ -266,14 +268,14 @@ class Client(
                             context.environment = sessionEnvironment
                         }
                     }
-                    else -> installEnvironment(environment, fonts, atlas)
+                    else -> installEnvironment(environment, fonts, atlas, language)
                 }
             }
         }
         if (!applied) environment.assets.unload()
     }
 
-    private fun installEnvironment(environment: RenderEnvironment, fonts: RenderContext.PreparedFonts?, atlas: AtlasManager?) {
+    private fun installEnvironment(environment: RenderEnvironment, fonts: RenderContext.PreparedFonts?, atlas: AtlasManager?, language: ScreenText.ClientLoad?) {
         pendingEnvironment?.takeIf { it !== environment }?.assets?.unload()
         pendingEnvironment = null
         val previous = this.environment
@@ -282,6 +284,7 @@ class Client(
         this.environment = environment
         rendering.environment = environment
         context.environment = environment
+        language?.let(ScreenText::applyClient)
         context.models.updateEnvironment()
         val gui = context.renderer[GUIRenderer]
         var failure: Exception? = null

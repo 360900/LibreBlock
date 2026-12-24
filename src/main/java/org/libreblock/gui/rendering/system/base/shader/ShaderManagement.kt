@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.system.base.shader
 
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.shader.Shader
+import org.libreblock.gui.rendering.system.base.buffer.frame.TransparencyTargets
 import org.libreblock.util.KUtil.toResourceLocation
 
 interface ShaderManagement : Iterable<Shader> {
@@ -46,6 +47,30 @@ interface ShaderManagement : Iterable<Shader> {
 
     /** Remembers [shaders] as the ones a world needs, to have them ready before the next join */
     fun remember(shaders: Collection<Shader>) = Unit
+
+    /** The shaders created since the last call that are not loaded yet */
+    fun takeUnloaded(): List<NativeShader> = emptyList()
+
+    /** [shader] is not used any more and was never loaded */
+    fun forget(shader: NativeShader) = Unit
+
+    /** The join that created and [compile]d shaders was undone */
+    fun cancel() = Unit
+
+    /** Starts compiling [shader], which is [prepared][NativeShader.prepare], without waiting for the driver */
+    fun compile(shader: NativeShader) = Unit
+
+    /** Whether the driver still works on shaders of [compile]; loading them now would wait for it */
+    val compiling: Boolean get() = false
+
+    /** Builds the code of the variants [shaders], which are [prepared][NativeShader.prepare], need for the stages of [targets], off the render thread; the steps it returns start compiling them, ahead of [prepareStages] */
+    fun startStages(shaders: List<NativeShader>, targets: TransparencyTargets): List<() -> Unit> = emptyList()
+
+    /** Compiles the variants the loaded shaders need for the stages of [targets], a part of them in every frame's [prepare]; true once they are loaded */
+    fun prepareStages(targets: TransparencyTargets) = true
+
+    /** Whether a shader has no variant for a stage because it does not compile; no stage is drawn until the shaders reload */
+    val stagesFailed: Boolean get() = false
 
     /** The work of one frame: while [warm], gets the next remembered shader ready */
     fun prepare(warm: Boolean) = Unit

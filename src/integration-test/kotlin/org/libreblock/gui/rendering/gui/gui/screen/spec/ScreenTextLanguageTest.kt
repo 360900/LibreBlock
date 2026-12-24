@@ -14,8 +14,10 @@
 package org.libreblock.gui.rendering.gui.gui.screen.spec
 
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.assets.multi.PriorityAssetsManager
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.data.language.lang.LanguageFile
+import org.libreblock.data.language.manager.Language
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.gui.rendering.RenderLoader.followLanguage
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -31,6 +33,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
@@ -64,6 +67,29 @@ class ScreenTextLanguageTest {
         assertEquals(text.message, "Second a")
         assertEquals(known.message, "Second b")
         assertNull(ScreenText.trOrNull(context, "menu.unknown_test_key"))
+    }
+
+    /** The connect screen is drawn with the session's assets, and the title after it with the client's: neither may read a language file again */
+    fun `the menus take the language of a session and get their own back`() {
+        val session = createSession()
+        val language = Language(arrayOf(language("session", "menu.test" to "Session")))
+        session.language = language
+        val code = session.profiles.eros.general.language
+        val assets = PriorityAssetsManager()
+        val menus = language("menus", "menu.test" to "Menus")
+        try {
+            ScreenText.applyClient(ScreenText.ClientLoad(assets, code, menus, null))
+            assertSame(ScreenText.client(assets, code), menus)
+            ScreenText.attach(session, code)
+            assertSame(ScreenText.client(session.assets, code), language)
+            assertSame(ScreenText.client(assets, code), menus)
+            assertSame(ScreenText.loadedLanguage(), menus)
+
+            ScreenText.attach(session, "other")
+            assertSame(ScreenText.loadedLanguage(), menus)
+        } finally {
+            ScreenText.invalidate()
+        }
     }
 
     /** Counts how often a translation formats it */

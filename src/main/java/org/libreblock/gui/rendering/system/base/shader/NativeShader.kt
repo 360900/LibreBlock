@@ -32,6 +32,9 @@ interface NativeShader {
     /** Uniforms and uniform blocks this variant's compiler may drop are set only when present, without an error */
     var optionalUniforms: Boolean
 
+    /** Builds the final code on any thread, once every define is set; [load] builds it itself without this or after a later define */
+    fun prepare() = Unit
+
     fun load()
     fun unload()
 

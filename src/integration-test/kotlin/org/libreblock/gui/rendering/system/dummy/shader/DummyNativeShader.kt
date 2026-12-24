@@ -25,6 +25,7 @@ import org.libreblock.gui.rendering.system.base.shader.NativeShader
 
 class DummyNativeShader(
     override val context: RenderContext,
+    private val onLoad: (DummyNativeShader) -> Unit = {},
 ) : NativeShader {
     override var loaded: Boolean = true
         private set
@@ -37,7 +38,18 @@ class DummyNativeShader(
     val booleans: MutableMap<String, Boolean> = mutableMapOf()
     val vec4s: MutableMap<String, Vec4f> = mutableMapOf()
 
+    var loads = 0
+        private set
+    var prepares = 0
+        private set
+
+    override fun prepare() {
+        prepares++
+    }
+
     override fun load() {
+        onLoad(this)
+        loads++
         loaded = true
     }
 

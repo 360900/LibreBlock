@@ -39,7 +39,7 @@ import org.libreblock.protocol.network.session.play.tick.TickTimer
 
 /** Per context and session state shared by block entity renderers: shaders, partial tick and lighting. Dropped when the session leaves the context, as its shaders and fog belong to that session. */
 class BlockEntityRenderSystem private constructor(val context: RenderContext) {
-    private val session = context.session
+    private val session = context.sessionOrPreparing
     val block = context.system.shader.create(libreblock("entities/features/block"), ::MovingBlockShader)
     val item = ItemShader(context.system.shader.create(vertex = libreblock("entities/player/held_item.vsh"), fragment = libreblock("entities/features/block.fsh")))
     val beam = context.system.shader.create(libreblock("block_entities/beam"), ::BeamShader)
@@ -115,7 +115,7 @@ class BlockEntityRenderSystem private constructor(val context: RenderContext) {
     private fun unload() {
         if (cube.isInitialized()) cube.value.unload()
         if (outlineCube.isInitialized()) outlineCube.value.unload()
-        if (loaded) arrayOf<Shader>(block, item, beam, portal, text, line).forEach { it.unload() }
+        for (shader in arrayOf<Shader>(block, item, beam, portal, text, line)) if (loaded) shader.unload() else context.system.shader.forget(shader.native)
     }
 
     companion object {
@@ -124,10 +124,10 @@ class BlockEntityRenderSystem private constructor(val context: RenderContext) {
 
         // kept on the context, not in a static map: a system refers to its context, so it would keep it alive
         fun of(context: RenderContext): BlockEntityRenderSystem = synchronized(lock) {
-            context.blockEntitySystem?.takeIf { it.session === context.session } ?: BlockEntityRenderSystem(context).also { context.blockEntitySystem?.unload(); context.blockEntitySystem = it }
+            context.blockEntitySystem?.takeIf { it.session === context.sessionOrPreparing } ?: BlockEntityRenderSystem(context).also { context.blockEntitySystem?.unload(); context.blockEntitySystem = it }
         }
 
-        /** Drops the system of [context] when its session leaves. Its shaders load when the session attaches (or on first use), after the session's play shaders are recorded, so it unloads them itself. */
+        /** Drops the system of [context] when its session leaves or the resources reload. It unloads its shaders itself: they load with the session's play shaders, but after a reload only on first use, when nothing records them. */
         fun unload(context: RenderContext) = synchronized(lock) {
             val system = context.blockEntitySystem
             context.blockEntitySystem = null

@@ -17,6 +17,9 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalModel
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalTransform
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
+import org.libreblock.gui.rendering.system.base.RenderSystem
+import org.libreblock.gui.rendering.system.base.buffer.GpuBufferStates
 import org.libreblock.gui.rendering.system.base.buffer.uniform.FloatUniformBuffer
 import org.libreblock.gui.rendering.system.dummy.buffer.uniform.DummyFloatUniformBuffer
 import org.libreblock.gui.rendering.util.mesh.Mesh
@@ -27,6 +30,33 @@ import org.testng.annotations.Test
 import java.nio.FloatBuffer
 
 class SkeletalManagerTest {
+    /** A join undone right after the step that created it unloads it */
+    @Test(groups = ["rendering", "skeletal"])
+    fun `a new manager can be unloaded at once`() {
+        val context = EntityRendererTestUtil.createContext()
+        val states = ArrayList<GpuBufferStates>()
+        context::system.forceSet(object : RenderSystem by context.system {
+            override fun createFloatUniformBuffer(data: FloatBuffer): FloatUniformBuffer = object : FloatUniformBuffer by DummyFloatUniformBuffer(data) {
+                override var state = GpuBufferStates.PREPARING
+                    private set
+
+                override fun init() {
+                    check(state == GpuBufferStates.PREPARING) { "Already initialized" }
+                    state = GpuBufferStates.INITIALIZED
+                    states += state
+                }
+
+                override fun unload() {
+                    check(state == GpuBufferStates.INITIALIZED) { "Not uploaded" }
+                    state = GpuBufferStates.UNLOADED
+                    states += state
+                }
+            }
+        })
+        SkeletalManager(context).unload()
+        assertEquals(states, listOf(GpuBufferStates.INITIALIZED, GpuBufferStates.UNLOADED))
+    }
+
     @DataProvider
     fun transformCounts() = arrayOf(0, 1, 7, 63, SkeletalManager.MAX_TRANSFORMS)
 

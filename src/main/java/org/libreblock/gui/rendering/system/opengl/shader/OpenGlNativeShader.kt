@@ -19,6 +19,8 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kmath.vec.vec4.f.Vec4f
 import de.bixilon.kutil.exception.ExceptionUtil.catchAll
 import de.bixilon.kutil.stream.InputStreamUtil.readAsString
+import org.libreblock.assets.AssetsManager
+import org.libreblock.assets.session.packRevision
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBColor
@@ -86,7 +88,18 @@ class OpenGlNativeShader(
         return ProgramSource.Stage(type.native, code.code)
     }
 
-    override fun load() {
+    /** The built code, valid while the defines and the assets are the same */
+    private class Code(val assets: AssetsManager, val revision: Any?, val defines: Map<String, Any>, val source: ProgramSource, val files: List<ResourceLocation>, val transparent: Boolean)
+
+    @Volatile
+    private var prepared: Code? = null
+
+    /** The code of [prepare] until it is loaded */
+    val code: ProgramSource? get() = prepared?.source
+
+    private fun build(): Code {
+        val assets = context.environment.assets
+        val revision = assets.packRevision
         val geometryCode = geometry?.let { catchAll { context.environment.assets[it].readAsString() } }
         if (geometryCode != null) {
             defines["HAS_GEOMETRY_SHADER"] = " "
@@ -101,16 +114,32 @@ class OpenGlNativeShader(
         }
         val fragmentCode = context.environment.assets[fragment].readAsString()
         stages += stage(fragment, ShaderType.FRAGMENT, fragmentCode); files += fragment
-        transparent = parent == null && TRANSPARENCY in fragmentCode
 
-        val source = ProgramSource(stages)
-        handler = system.programs.link(source, files, "$vertex with $geometry with $fragment")
-        this.source = source
+        return Code(assets, revision, defines.toMap(), ProgramSource(stages), files, parent == null && TRANSPARENCY in fragmentCode)
+    }
+
+    override fun prepare() {
+        prepared = build().also { it.source.key }
+    }
+
+    /** The code of [prepare] if it is still valid, else built now */
+    private fun code(): Code {
+        val assets = context.environment.assets
+        return prepared?.takeIf { it.defines == defines && it.assets === assets && it.revision == assets.packRevision } ?: build()
+    }
+
+    override fun load() {
+        val code = code()
+        prepared = null
+        transparent = code.transparent
+        handler = system.programs.link(code.source, code.files, "$vertex with $geometry with $fragment")
+        source = code.source
         loaded = true
     }
 
     override fun unload() {
         check(loaded) { "Not loaded!" }
+        system.shader.forget(this)
         for (variant in variants) if (variant != null && variant.loaded) variant.unload()
         variants = EMPTY
         versions.clear()
@@ -121,7 +150,11 @@ class OpenGlNativeShader(
         this.handler = -1
     }
 
+    /** Only a changed code is another program: most packs have no shaders, and linking all of them again stops the frame */
     override fun reload() {
+        val code = code()
+        prepared = if (loaded && code.source == source) null else code
+        if (prepared == null) return
         unload()
         load()
     }
@@ -134,15 +167,47 @@ class OpenGlNativeShader(
             warned = true
             return this
         }
-        if (variants.isEmpty()) variants = arrayOfNulls(ImprovedTransparency.STAGES)
-        variants[stage - 1]?.let { return it }
+        variants.getOrNull(stage - 1)?.let { return it }
+        if (system.shader.stagesFailed) return this // the rest of the frame
+        val variant = createVariant(system.transparency?.defines(stage) ?: return this)
+        try {
+            load(stage, variant)
+        } catch (error: Exception) {
+            system.shader.failStages(this, error)
+            return this
+        }
+        return variant
+    }
+
+    private fun createVariant(stage: Map<String, Any>): OpenGlNativeShader {
         val variant = OpenGlNativeShader(system, vertex, geometry, fragment, this)
         variant.defines += defines
-        variant.defines += system.transparency?.defines(stage) ?: return this
+        variant.defines += stage
         variant.optionalUniforms = true
-        variant.load()
-        variants[stage - 1] = variant
         return variant
+    }
+
+    private fun load(stage: Int, variant: OpenGlNativeShader) {
+        variant.load()
+        if (variants.isEmpty()) variants = arrayOfNulls(ImprovedTransparency.STAGES)
+        variants[stage - 1] = variant
+    }
+
+    /** A [variant] to compile before its first use */
+    class Stage(private val shader: OpenGlNativeShader, private val stage: Int, val variant: OpenGlNativeShader) {
+        /** Whether this is [other] with the same defines */
+        fun matches(other: Stage) = shader === other.shader && stage == other.stage && variant.defines == other.variant.defines
+
+        /** Unless [shader] was unloaded or drew the stage meanwhile */
+        fun load() {
+            if (shader.loaded && shader.variants.getOrNull(stage - 1) == null) shader.load(stage, variant)
+        }
+    }
+
+    /** The stages this shader, loaded or [prepared][prepare], has no [variant] for yet */
+    fun missing(defines: (stage: Int) -> Map<String, Any>): List<Stage> {
+        if (!(prepared?.transparent ?: transparent)) return emptyList()
+        return (1..ImprovedTransparency.STAGES).filter { variants.getOrNull(it - 1) == null }.map { Stage(this, it, createVariant(defines(it))) }
     }
 
     /** Sets on [program], this shader or one of its variants, the uniforms set on this shader since it last got them */

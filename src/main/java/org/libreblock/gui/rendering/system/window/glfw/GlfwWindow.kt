@@ -47,6 +47,7 @@ import org.libreblock.gui.rendering.system.window.CursorModes
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.system.window.KeymapWatcher
+import org.libreblock.gui.rendering.system.window.SharedContext
 import org.libreblock.gui.rendering.system.window.Window
 import org.libreblock.gui.rendering.system.window.WindowCreationException
 import org.libreblock.gui.rendering.system.window.Window.Companion.DEFAULT_MAXIMUM_WINDOW_SIZE
@@ -504,8 +505,13 @@ class GlfwWindow(
             standardCursors.clear()
             glfwFreeCallbacks(window)
             glfwSetMonitorCallback(null)?.free()
-            glfwDestroyWindow(window)
-            window = MemoryUtil.NULL
+            if (sharedContexts.isEmpty()) {
+                glfwDestroyWindow(window)
+                window = MemoryUtil.NULL
+            } else { // a thread still works with one of them: the driver keeps what they share until the process ends
+                if (glfwGetWindowMonitor(window) != MemoryUtil.NULL) glfwSetWindowMonitor(window, MemoryUtil.NULL, windowedPos.x, windowedPos.y, windowedSize.x, windowedSize.y, GLFW_DONT_CARE)
+                glfwHideWindow(window)
+            }
         }
 
         glfwSetErrorCallback(null)?.free()
@@ -521,6 +527,24 @@ class GlfwWindow(
     override fun forceClose() {
         if (!created) return
         glfwSetWindowShouldClose(window, true)
+    }
+
+    private val sharedContexts = HashSet<Long>()
+
+    override fun createSharedContext(): SharedContext? {
+        if (window == MemoryUtil.NULL || PlatformInfo.OS == OSTypes.MAC) return null
+        glfwWindowHint(GLFW_VISIBLE, false.glfw)
+        val shared = glfwCreateWindow(1, 1, RunConfiguration.APPLICATION_NAME, MemoryUtil.NULL, window)
+        if (shared == MemoryUtil.NULL) return null
+        sharedContexts += shared
+        return object : SharedContext {
+            override fun bind() = glfwMakeContextCurrent(shared)
+            override fun unbind() = glfwMakeContextCurrent(MemoryUtil.NULL)
+            override fun destroy() {
+                glfwDestroyWindow(shared)
+                sharedContexts -= shared
+            }
+        }
     }
 
     override fun begin() = applyTextInput()

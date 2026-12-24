@@ -15,6 +15,8 @@ package org.libreblock.gui.rendering.system.dummy.shader
 
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.shader.Shader
+import org.libreblock.gui.rendering.system.base.buffer.frame.TransparencyTargets
+import org.libreblock.gui.rendering.system.base.shader.NativeShader
 import org.libreblock.gui.rendering.system.base.shader.ShaderManagement
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 
@@ -38,7 +40,7 @@ class DummyShaderManagement(val system: DummyRenderSystem) : ShaderManagement {
 
 
     override fun create(vertex: ResourceLocation, geometry: ResourceLocation?, fragment: ResourceLocation): DummyNativeShader {
-        return DummyNativeShader(system.context)
+        return DummyNativeShader(system.context, onLoad = { onLoad?.invoke(it) }).also { created += it }
     }
 
     override fun plusAssign(shader: Shader) {
@@ -48,6 +50,32 @@ class DummyShaderManagement(val system: DummyRenderSystem) : ShaderManagement {
     override fun minusAssign(shader: Shader) {
         this.shaders -= shader
     }
+
+    private val created = ArrayList<DummyNativeShader>()
+    var onLoad: ((DummyNativeShader) -> Unit)? = null
+    var onCompile: ((NativeShader) -> Unit)? = null
+    var onCompiling: (() -> Boolean)? = null
+
+    override fun takeUnloaded(): List<NativeShader> = created.filter { it.loads == 0 }.also { created.clear() }
+
+    override fun compile(shader: NativeShader) {
+        onCompile?.invoke(shader)
+    }
+
+    override val compiling get() = onCompiling?.invoke() ?: false
+
+    var onStages: (() -> Boolean)? = null
+
+    override fun prepareStages(targets: TransparencyTargets) = onStages?.invoke() ?: true
+
+    var onCancel: (() -> Unit)? = null
+
+    override fun cancel() {
+        created.clear()
+        onCancel?.invoke()
+    }
+
+    override var stagesFailed = false
 
     var onRemember: (() -> Unit)? = null
 

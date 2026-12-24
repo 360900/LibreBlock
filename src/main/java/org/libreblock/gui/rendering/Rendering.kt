@@ -37,6 +37,7 @@ import org.libreblock.gui.rendering.events.WindowCloseEvent
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasManager
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.input.key.KeyDisplayNames
 import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.sound.AudioPlayer
@@ -275,6 +276,7 @@ class Rendering(
                         assets = session.assets,
                         account = session.account,
                     )
+                    ScreenText.attach(session, environment.profiles.eros.general.language)
                     audioPlayer?.attach(session)
                     context.models.updateEnvironment()
                 }
@@ -342,6 +344,7 @@ class Rendering(
         cleanup.step { context.input.bindings.removeAllExcept(playBindings) }
         cleanup.step { context.input.unloadPlay() }
         cleanup.step { unloadShaders(context.system.shader.toSet() - baseShaders - context.framebuffer.world.persistentShaders()) }
+        cleanup.step { context.system.shader.cancel() }
         playShaders = emptySet()
         context.session = null
         context.preparing = null

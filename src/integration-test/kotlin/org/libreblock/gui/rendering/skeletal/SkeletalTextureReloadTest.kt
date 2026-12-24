@@ -113,7 +113,6 @@ class SkeletalTextureReloadTest {
             context::thread.forceSet(Thread.currentThread())
             context::system.forceSet(buffers)
             context.profile = context.environment.profiles.rendering
-            context.skeletal.init()
             val assets = context.environment.assets
             if (initial != 0) metadata(initial)
             assets += upper

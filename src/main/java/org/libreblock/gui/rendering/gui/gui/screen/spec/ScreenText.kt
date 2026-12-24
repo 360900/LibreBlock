@@ -40,6 +40,10 @@ object ScreenText {
             ClientLanguage.current = value?.language
         }
 
+    /** The load [attach] replaced, for the menus after the session */
+    @Volatile
+    private var menus: Loaded? = null
+
     /** Counts the resource reloads, for screens that keep translated labels */
     @Volatile
     var revision = 0
@@ -104,9 +108,23 @@ object ScreenText {
     fun client(assets: AssetsManager, code: String): Translator? {
         val loaded = loaded
         if (loaded != null && loaded.assets === assets && loaded.code == code) return loaded.language
+        menus?.takeIf { it.assets === assets && it.code == code }?.let {
+            this.loaded = it
+            menus = null
+            return it.language
+        }
         val load = prepareClient(assets, code, loaded?.language)
         applyClient(load)
         return load.language
+    }
+
+    /** The menus read the assets of [session] from now on, and it already loaded their language [code]: loading it again would stop the frame */
+    fun attach(session: PlaySession, code: String) {
+        val profiles = session.profiles
+        if ((profiles.session.language ?: profiles.eros.general.language) != code) return
+        val language = session.languageOrNull?.takeUnless { it.preReload } ?: return // the builtin one stands for a failed load, which keeps the previous
+        menus = menus ?: loaded
+        loaded = Loaded(session.assets, code, language)
     }
 
     fun prepareClient(assets: AssetsManager, code: String, previous: Translator? = loaded?.language): ClientLoad {
@@ -117,6 +135,7 @@ object ScreenText {
 
     fun applyClient(load: ClientLoad) {
         loaded = Loaded(load.assets, load.code, load.language)
+        menus = null
         load.missing?.let { missing ->
             Client.active?.openScreen { LanguageErrorMenu.open(it, load.language ?: LanguageUtil.loadBuiltin(load.assets), missing) }
         }
@@ -125,6 +144,7 @@ object ScreenText {
     /** A resource reload finished: the next lookup loads the language again. */
     fun invalidate() {
         loaded = loaded?.let { Loaded(null, it.code, it.language) }
+        menus = null
         revision++
     }
 }

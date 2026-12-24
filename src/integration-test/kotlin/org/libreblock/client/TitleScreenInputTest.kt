@@ -15,11 +15,13 @@ package org.libreblock.client
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
 import org.libreblock.assets.pack.PackDetector
 import org.libreblock.assets.pack.PackOptions
 import org.libreblock.assets.pack.PackRepository
+import org.libreblock.assets.pack.PackResources
 import org.libreblock.assets.pack.PackSources
 import org.libreblock.assets.pack.SymlinkAllowList
 import org.libreblock.assets.properties.version.AssetsVersionProperties
@@ -63,6 +65,7 @@ import org.testng.annotations.Test
 import java.awt.image.BufferedImage
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.Collections
 import javax.imageio.ImageIO
 import kotlin.io.path.div
 import kotlin.time.Duration.Companion.seconds
@@ -421,7 +424,31 @@ class TitleScreenInputTest {
         assertNotNull(screen<TitleScreen>(gui))
     }
 
-    private fun withButtonPack(validButton: Boolean = false, test: (Client, GUIRenderer, RenderEnvironment, Path) -> Unit) {
+    fun `an environment switch reads its language off the render thread`() {
+        val readers = Collections.synchronizedSet(HashSet<Thread>())
+        withButtonPack(validButton = true, open = { resources ->
+            object : PackResources by resources {
+                override fun readAll(namespace: String, path: String): List<ByteArray> {
+                    if (path == "lang/en_us.json") readers += Thread.currentThread()
+                    return resources.readAll(namespace, path)
+                }
+
+                override fun read(namespace: String, path: String): ByteArray? {
+                    if (path == "lang/en_us.json") readers += Thread.currentThread()
+                    return resources.read(namespace, path)
+                }
+            }
+        }) { client, _, replacement, _ ->
+            readers.clear()
+            client.applyEnvironment(replacement)
+            awaitFrames(client.context, 2)
+            assertSame(client.context.environment, replacement)
+            assertTrue(readers.isNotEmpty())
+            assertFalse(client.context.thread in readers)
+        }
+    }
+
+    private fun withButtonPack(validButton: Boolean = false, open: (PackResources) -> PackResources = { it }, test: (Client, GUIRenderer, RenderEnvironment, Path) -> Unit) {
         LibreBlockSIT.setup()
         LibreBlockPropertiesLoader.load()
         IntegratedLanguage.load("en_us")
@@ -451,6 +478,9 @@ class TitleScreenInputTest {
             val base = PackSources.vanilla { error("Opened by the assets manager") }
             val repository = PackRepository(listOf(PackSources.builtIn(base, emptyList(), detector), PackSources.folder(folder, detector)))
             repository.refresh()
+            val probe = repository["file/probe"]!!
+            val opener = probe.opener
+            probe::opener.forceSet { open(opener()) }
             PackOptions(options.selectedPacks, options.incompatiblePacks).apply(repository)
 
             client.context.window.size = Vec2i(854, 480)

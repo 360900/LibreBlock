@@ -36,6 +36,8 @@ import org.libreblock.gui.rendering.input.key.DefaultKeyBindings
 import org.libreblock.gui.rendering.map.GpuMapTextureBackend
 import org.libreblock.gui.rendering.map.WorldMapDrawer
 import org.libreblock.gui.rendering.skeletal.SkeletalManager
+import org.libreblock.gui.rendering.system.base.buffer.frame.TransparencyTargets
+import org.libreblock.gui.rendering.system.base.shader.NativeShader
 import org.libreblock.gui.rendering.textures.atlas.AtlasStitcher
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
 import org.libreblock.modding.event.events.LanguageChangeEvent
@@ -154,6 +156,11 @@ object RenderLoader {
         fontRevision++
     }
 
+    fun RenderContext.reloadShaders() {
+        system.shader.reload()
+        transparency.reload()
+    }
+
     /** The render thread part of a pack or video reload; models and terrain belong to an attached session. */
     fun RenderContext.reloadResources(fonts: RenderContext.PreparedFonts? = null) {
         prepareReload(fonts).use { reload ->
@@ -177,34 +184,33 @@ object RenderLoader {
         val prepared = joinStep(timings, "font build") { prepareFonts(session.assets, fonts) }
         // cancelled before the fonts step, or the render loop stopped: the build is not used
         prepared.use {
-            gl {
-                joinStep(timings, "fonts") { reloadFonts(prepared) }
-                joinStep(timings, "camera, tints, skins, maps") {
-                    session.world.maps.textures.backend = GpuMapTextureBackend(textures.maps)
-                    camera = Camera(this)
-                    skeletal = SkeletalManager(this)
-                    camera.init()
-                    tints.init(environment.assets)
-                    textures.initializeSkins(environment)
-                    mapAtlas.load()
-                    mapDrawer = WorldMapDrawer(this, mapAtlas)
-                    framebuffer.initWorld()
-                    light.init()
-                    skeletal.init()
-                }
-            }
+            gl { joinStep(timings, "fonts") { reloadFonts(prepared) } }
         }
+        val setup = sequenceOf(
+            {
+                session.world.maps.textures.backend = GpuMapTextureBackend(textures.maps)
+                camera = Camera(this)
+                skeletal = SkeletalManager(this)
+                camera.init()
+            },
+            { tints.init(environment.assets) },
+            { textures.initializeSkins(environment) },
+            {
+                mapAtlas.load()
+                mapDrawer = WorldMapDrawer(this, mapAtlas)
+            },
+            { framebuffer.initWorld() },
+            { light.init() },
+        )
+        spread(setup.map { "camera, tints, skins, maps" to it }, timings, gl)
         joinStep(timings, "registry models") { models.loadRegistry(latch) }
-        gl {
-            joinStep(timings, "renderers init") {
-                renderer.registerPlay()
-                renderer.initPlay(latch)
-            }
-        }
+        spread(renderer.playSteps(latch).map { "renderers init" to it }, timings, gl)
+        compileShaders(timings, gl)
         joinStep(timings, "dynamic models") { models.loadDynamic(latch) }
         joinStep(timings, "texture load") { textures.static.load(latch) }
         gl { joinStep(timings, "texture upload") { textures.static.place(latch) } }
         joinStep(timings, "model bake") { models.bake(latch) }
+        awaitShaders(timings, gl)
         val steps = ArrayList<Pair<String, () -> Unit>>()
         for (upload in textures.static.uploads()) steps += "texture upload" to upload
         for (model in models.skeletal.uploads()) steps += "model upload" to model
@@ -213,7 +219,12 @@ object RenderLoader {
         steps += "renderers post init" to { mapDrawer?.postInit() }
         for (pending in renderer.pendingPostInit()) steps += "renderers post init" to { renderer.postInit(pending, latch) }
         steps += "framebuffer post init" to { framebuffer.postInitWorld() }
-        spread(steps, timings, gl)
+        steps += "block entities" to { ignoreAll { BlockEntityRenderSystem.of(this).load() } }
+        spread(steps.asSequence(), timings, gl)
+        joinStep(timings, "transparency") {
+            var ready = false
+            while (!ready) gl { ready = transparency.prepare() }
+        }
         val atlas = joinStep(timings, "GUI atlas") { renderer[GUIRenderer]?.prepareAtlas(session.assets) }
         joinStep(timings, "wait") {
             latch.dec()
@@ -223,15 +234,40 @@ object RenderLoader {
     }
 
     /** Runs [steps] through [gl], as many in one frame as fit into [FRAME_BUDGET] */
-    private fun RenderContext.spread(steps: List<Pair<String, () -> Unit>>, timings: JoinTimings?, gl: (() -> Unit) -> Unit) {
-        val queue = ArrayDeque(steps)
-        while (queue.isNotEmpty()) gl {
+    private fun RenderContext.spread(steps: Sequence<Pair<String, () -> Unit>>, timings: JoinTimings?, gl: (() -> Unit) -> Unit) {
+        val left = steps.iterator()
+        var done = false
+        while (!done) gl {
             val start = System.nanoTime()
-            do {
-                val (name, step) = queue.removeFirst()
+            while (System.nanoTime() - start < FRAME_BUDGET) {
+                if (!left.hasNext()) {
+                    done = true
+                    break
+                }
+                val (name, step) = left.next()
                 joinStep(timings, name, step)
-            } while (queue.isNotEmpty() && System.nanoTime() - start < FRAME_BUDGET)
+            }
         }
+    }
+
+    /** Hands the shaders of the created renderers to the driver, which compiles them on its own threads while the join goes on; without such threads they compile when they are loaded */
+    private fun RenderContext.compileShaders(timings: JoinTimings?, gl: (() -> Unit) -> Unit) {
+        var shaders: List<NativeShader> = emptyList()
+        gl {
+            joinStep(timings, "block entities") { ignoreAll { BlockEntityRenderSystem.of(this) } }
+            shaders = system.shader.takeUnloaded()
+        }
+        joinStep(timings, "shader code") { for (shader in shaders) ignoreAll { shader.prepare() } } // loading reports the error
+        spread(shaders.asSequence().map { "shader start" to { system.shader.compile(it) } }, timings, gl)
+        var targets: TransparencyTargets? = null
+        gl { targets = transparency.allocate() }
+        val stages = joinStep(timings, "shader code") { targets?.let { system.shader.startStages(shaders, it) } } ?: return
+        spread(stages.asSequence().map { "shader start" to it }, timings, gl)
+    }
+
+    private fun RenderContext.awaitShaders(timings: JoinTimings?, gl: (() -> Unit) -> Unit) = joinStep(timings, "shader wait") {
+        var compiling = true
+        while (compiling) gl { compiling = system.shader.compiling }
     }
 
     private const val FRAME_BUDGET = 16_000_000L

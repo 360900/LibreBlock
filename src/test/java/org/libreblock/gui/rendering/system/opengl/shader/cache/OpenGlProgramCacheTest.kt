@@ -13,8 +13,11 @@
 
 package org.libreblock.gui.rendering.system.opengl.shader.cache
 
+import de.bixilon.kutil.unsafe.UnsafeUtil
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
+import org.libreblock.gui.rendering.system.window.SharedContext
 import org.lwjgl.opengl.GL32.*
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -64,5 +67,36 @@ class OpenGlProgramCacheTest {
         assertFalse(OpenGlProgramCache.software("AMD Radeon RX 7900 XTX (radeonsi, navi31, LLVM 23.1.5, DRM 3.64)"))
         assertFalse(OpenGlProgramCache.software("NVIDIA GeForce RTX 4070/PCIe/SSE2"))
         assertFalse(OpenGlProgramCache.software("Mesa Intel(R) Graphics (ADL GT2)"))
+    }
+
+    @Test
+    fun `only Mesa needs threads of its own to link`() {
+        assertTrue(OpenGlProgramCache.blocksLink("4.6 (Core Profile) Mesa 26.3.3-arch1.1"))
+        assertFalse(OpenGlProgramCache.blocksLink("4.6.0 NVIDIA 620.85.02"))
+    }
+
+    /** Without a GL context, so a call of the driver on this thread fails the test */
+    @Test
+    fun `two shaders of the same code both get a program the compiler linked`() {
+        val context = object : SharedContext {
+            override fun bind() = Unit
+            override fun unbind() = Unit
+            override fun destroy() = Unit
+        }
+        val programs = AtomicInteger()
+        val cache = OpenGlProgramCache(UnsafeUtil.UNSAFE.allocateInstance(OpenGlRenderSystem::class.java) as OpenGlRenderSystem)
+        val compiler = ProgramCompiler(listOf(context), {}, { programs.incrementAndGet() }, {})
+        OpenGlProgramCache::class.java.getDeclaredField("compiler").apply { isAccessible = true }.set(cache, compiler)
+        try {
+            val source = ProgramSource(listOf(ProgramSource.Stage(GL_VERTEX_SHADER, "same")))
+            repeat(2) { cache.compile(source) }
+            val jobs = (OpenGlProgramCache::class.java.getDeclaredField("compiling").apply { isAccessible = true }.get(cache) as List<*>).size
+            assertEquals(2, jobs)
+            val end = System.nanoTime() + 5_000_000_000L
+            while (programs.get() < 2 && System.nanoTime() < end) Thread.sleep(1)
+            assertEquals(setOf(1, 2), setOf(cache.link(source, listOf("a"), "a"), cache.link(source, listOf("b"), "b")))
+        } finally {
+            cache.destroy()
+        }
     }
 }
