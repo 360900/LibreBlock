@@ -109,10 +109,18 @@ class ScreenFocusInputTest {
             awaitFrames(context, 1)
             fire(context) { screen.focus(first) }
             awaitFrames(context, 1)
-            assertTrue(first.hovered)
+            assertSame(screen.focusedElement, first)
+            assertFalse(first.hovered)
 
             fire(context) { guiRenderer.onMouseMove(Vec2f(10.0f, 20.0f) * scale) }
             awaitFrames(context, 1)
+            key(context, KeyCodes.KEY_TAB)
+            assertNotSame(screen.focusedElement, first)
+            assertFalse(first.hovered)
+
+            fire(context) { screen.focus(first) }
+            awaitFrames(context, 1)
+            assertTrue(first.hovered)
             key(context, KeyCodes.KEY_TAB)
             assertNotSame(screen.focusedElement, first)
             assertFalse(first.hovered)

@@ -133,10 +133,7 @@ class EditWorldScreen(
         val first = !built
         built = true
         super.onOpen()
-        if (first) {
-            focus(name)
-            name.editMode = true
-        }
+        if (first) focus(name, editing = true)
     }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {

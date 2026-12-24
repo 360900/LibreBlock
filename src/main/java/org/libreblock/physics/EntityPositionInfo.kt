@@ -76,7 +76,7 @@ class EntityPositionInfo(
 
 
             val block = chunk?.get(blockPosition.inChunkPosition)
-            val velocityBlock = chunk?.get(blockPosition.with(y = (position.y - VELOCITY_POSITION_OFFSET).toInt()).inChunkPosition)
+            val velocityBlock = chunk?.get(blockPosition.with(y = (position.y - VELOCITY_POSITION_OFFSET).floor).inChunkPosition)
 
             return EntityPositionInfo(revision, chunkPosition, eyePosition, blockPosition, chunk, block, velocityBlock)
         }

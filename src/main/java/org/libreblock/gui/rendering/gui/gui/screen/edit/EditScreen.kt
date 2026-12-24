@@ -177,6 +177,8 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
         guiRenderer.popper += popper
     }
 
+    override fun onKeyboardInput() = updateTooltip()
+
     private fun Widget?.focusChange(focused: Boolean) {
         val element = this?.element ?: return
         if (element is PageButtonElement) element.isFocused = focused else element.onFocusChange(focused)
@@ -196,6 +198,12 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
         onFocus(previous, widget)
         updateTooltip()
         cacheUpToDate = false
+    }
+
+    /** Focuses the text field the screen opens with, in edit mode. */
+    protected fun focusField(widget: Widget?) {
+        focus(widget)
+        widget?.element?.startEditing()
     }
 
     protected open fun onFocus(previous: Widget?, widget: Widget?) = Unit

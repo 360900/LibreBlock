@@ -130,7 +130,6 @@ abstract class PlayerEntity(
     override val isNameVisible get() = true
     override val name: ChatComponent?
         get() {
-            additional.displayName?.let { return it }
             val name = ChatComponent.of(profile.name)
             return team?.formatting?.decorate(name) ?: name
         }

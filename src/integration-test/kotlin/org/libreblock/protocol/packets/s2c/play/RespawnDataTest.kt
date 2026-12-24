@@ -13,6 +13,7 @@
 
 package org.libreblock.protocol.packets.s2c.play
 
+import de.bixilon.kmath.vec.vec2.d.Vec2d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.SoundCategories
@@ -239,10 +240,12 @@ class RespawnDataTest {
 
     fun `the move up runs in the new level`() = session().run {
         world.initialize(1)
+        world.dimension = DimensionProperties(minY = -64, height = 384) // the old level would move the player up from 0
+        world.border.center = Vec2d(100.0, 100.0)
         world.border.setSize(20.0)
         player.forceTeleport(Vec3d(10.5, 64.0, 0.5))
         read(this, "00 11 6D 69 6E 65 63 72 61 66 74 3A 74 68 65 5F 65 6E 64 00 00 00 00 00 3F 00", ::RespawnS2CP).handle(this)
-        assertEquals(player.physics.position, Vec3d(10.5, 64.0, 0.5))
+        assertEquals(player.physics.position, Vec3d.EMPTY)
     }
 
     /** Without dragon music the stop still reads the previous level's background music cached by the camera probe. */

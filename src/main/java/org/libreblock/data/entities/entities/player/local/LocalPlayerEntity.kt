@@ -65,8 +65,7 @@ class LocalPlayerEntity(
     session: PlaySession,
     val keyManagement: SignatureKeyManagement,
     additional: PlayerAdditional = PlayerAdditional(account.username, ping = 0, properties = account.properties, scoreboard = session.scoreboard),
-    initialPosition: Vec3d = Vec3d.EMPTY,
-) : PlayerEntity(session, session.registries.entityType[identifier]!!, EntityData(session), initialPosition, EntityRotation.EMPTY, additional), EntityModelFactory<LocalPlayerEntity> {
+) : PlayerEntity(session, session.registries.entityType[identifier]!!, EntityData(session), Vec3d.EMPTY, EntityRotation.EMPTY, additional), EntityModelFactory<LocalPlayerEntity> {
     override fun handleEvent(id: Int): Boolean {
         if (id == 9) using = null
         if (id !in 24..28) return super.handleEvent(id)
@@ -273,7 +272,7 @@ class LocalPlayerEntity(
 
         val entry = additional
         val nextProfile = PlayerAdditional(profile.name, ping = 0, displayName = entry.displayName, properties = entry.properties, scoreboard = session.scoreboard)
-        val next = LocalPlayerEntity(session.account, session, keyManagement, nextProfile, physics.position)
+        val next = LocalPlayerEntity(session.account, session, keyManagement, nextProfile)
         next.localGamemode = localGamemode; next.previousGamemode = previousGamemode; next.random = random
         next.startInit(); next.spawnHead(); next.id = oldId ?: -1
         next.statistics = statistics; next.recipeBook = recipeBook; next.items.respawned(items); next.reducedDebugInfo = reducedDebugInfo; next.showDeathScreen = showDeathScreen

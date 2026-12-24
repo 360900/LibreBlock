@@ -446,7 +446,7 @@ class CreateWorldScreen(
         built = true
         super.onOpen()
         if (!first) return
-        focus(name)
+        focus(name, editing = true)
         if (packFolder != null) load()
     }
 

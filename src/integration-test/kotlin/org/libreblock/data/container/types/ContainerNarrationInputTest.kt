@@ -90,6 +90,7 @@ class ContainerNarrationInputTest {
 
     private fun ContainerScreen<*>.point(x: Int, y: Int) {
         val position = Vec2f(x, y)
+        guiRenderer.widgetInput.onMouseMove(position.x.toDouble(), position.y.toDouble()) // as the GUI does before
         onMouseMove(position, position)
     }
 

@@ -201,6 +201,11 @@ class AnvilScreen(gui: GUIRenderer, container: AnvilMenu) : ContainerScreen<Anvi
         if (tabOrder.focused === RENAME_STOP) field.focused = true
     }
 
+    override fun onFocusMoved(prev: Any?, next: Any?) {
+        super.onFocusMoved(prev, next)
+        field.focused = next === RENAME_STOP
+    }
+
     override fun onResize() {
         super.onResize()
         field.rebuild(keyboardInput)

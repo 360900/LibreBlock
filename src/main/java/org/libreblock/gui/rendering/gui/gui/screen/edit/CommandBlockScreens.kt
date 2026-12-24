@@ -123,7 +123,7 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
         buttons.add(0, track)
         buttons.add(0, button(translate("gui.done"), EditScreenSpec.commandDone(width, height)) { done() }.element as ButtonElement)
         button(translate("gui.cancel"), EditScreenSpec.commandCancel(width, height)) { close() }
-        focus(commandBox)
+        focusField(commandBox)
         updateButtons()
         suggest(true)
     }

@@ -213,10 +213,7 @@ class SelectWorldScreen(
         super.onOpen()
         if (first || reloadOnReturn) reload()
         reloadOnReturn = false
-        if (first) {
-            focus(search)
-            search.editMode = true
-        }
+        if (first) focus(search, editing = true)
     }
 
     override fun relayoutKeep() {

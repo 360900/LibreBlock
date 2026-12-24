@@ -287,10 +287,18 @@ abstract class Menu(
         }
     }
 
-    fun focus(element: Element?) {
+    override fun onKeyboardInput() = focus(focused)
+
+    /** In mouse mode the hover stays with the pointer; [editing] puts a text field into edit mode. */
+    fun focus(element: Element?, editing: Boolean = false) {
+        if (!guiRenderer.widgetInput.inputType.isKeyboard) {
+            focused = element
+            return
+        }
         activeElement?.onMouseLeave()
         activeElement = element
         focused = element
+        if (editing) element?.startEditing()
         val node = layoutRects().find { it.element === element } ?: return
         node.element.onMouseEnter(Vec2f.EMPTY, layoutOffset + Vec2f(node.rect.x, node.rect.y))
     }
@@ -357,7 +365,7 @@ abstract class Menu(
     protected open val initialFocus: Element? get() = null
 
     private fun applyInitialFocus() {
-        initialFocus?.let { return focus(it) }
+        initialFocus?.let { return focus(it, editing = true) }
         if (guiRenderer.widgetInput.inputType.isKeyboard) navigate(FocusNavigationEvent.Tab(true))
     }
 

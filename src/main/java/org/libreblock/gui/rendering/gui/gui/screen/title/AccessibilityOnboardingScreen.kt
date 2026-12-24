@@ -75,6 +75,7 @@ class AccessibilityOnboardingScreen(guiRenderer: GUIRenderer, private val next: 
     val proceed = trButton("gui.continue") { fades.startOut(System.currentTimeMillis()) }
     private val grid = listOf(narratorButton, sounds, accessibility, language)
     private var done = false
+    private var opened = false
 
     init {
         Panorama.stopped = true
@@ -85,6 +86,7 @@ class AccessibilityOnboardingScreen(guiRenderer: GUIRenderer, private val next: 
     }
 
     override val animated get() = true
+    override val keepsState get() = true
     override val narrationTitle get() = tr("accessibility.onboarding.screen.title").plain
 
     override fun syncNarrator() {
@@ -103,7 +105,8 @@ class AccessibilityOnboardingScreen(guiRenderer: GUIRenderer, private val next: 
     override fun onOpen() {
         super.onOpen()
         syncNarrator()
-        if (speaks && guiRenderer.widgetInput.inputType.isKeyboard) focus(narratorButton)
+        if (!opened && speaks) focus(narratorButton)
+        opened = true
     }
 
     override fun layout(width: Int, height: Int) {

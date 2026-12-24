@@ -123,6 +123,7 @@ object ContainerGUIManager {
         }
         if (session.player.items.serverChanges != chosenAt) return
         if (container !is PlayerInventory) return renderer.gui.openFromServer(screen)
+        if (shown.isNotEmpty() && shown.size == renderer.gui.elementOrder.size) return renderer.gui.open(screen)
         val index = shown.firstOrNull()?.let { renderer.gui.elementOrder.indexOf(it) } ?: 0
         close()
         renderer.gui.insert(index, screen)

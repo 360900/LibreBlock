@@ -27,6 +27,7 @@ import org.libreblock.data.world.environment.MusicTrack
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
 import org.libreblock.gui.rendering.events.input.FileDropEvent
+import org.libreblock.gui.rendering.events.input.MouseEnterEvent
 import org.libreblock.gui.rendering.events.input.PreeditInputEvent
 import org.libreblock.gui.rendering.framebuffer.IntegratedFramebuffer
 import org.libreblock.gui.rendering.gui.atlas.AtlasManager
@@ -145,6 +146,7 @@ class GUIRenderer(
 
     override fun init(latch: AbstractLatch) {
         context.events.listen<FileDropEvent> { onFileDrop(it.paths, it.rejected) }
+        context.events.listen<MouseEnterEvent> { widgetInput.onMouseEnter() }
         context.events.listen<PreeditInputEvent> { preedit.route(it.composition) }
         context.narrator.toast = { title, message -> systemToast(ScreenText.tr(context, title), message.firstOrNull()?.let { ScreenText.tr(context, it) }, ToastsElement.Kinds.NARRATOR) }
         gui.init()
@@ -243,6 +245,7 @@ class GUIRenderer(
         halfSize = windowSize / (2.0f * size.scale)
         resolutionUpdate = true
         currentMousePosition = pointer.scale()
+        widgetInput.onResize(currentMousePosition.x.toDouble(), currentMousePosition.y.toDouble())
 
         gui.onScreenChange()
         hud?.onScreenChange()
@@ -311,6 +314,7 @@ class GUIRenderer(
             updateCursorVisibility()
             return true
         }
+        val keyboard = widgetInput.inputType.isKeyboard
         if (MouseButtons[code] != null) {
             widgetInput.onMouseButton()
             if (change == KeyChangeTypes.PRESS) widgetInput.onButtonPressed()
@@ -318,6 +322,7 @@ class GUIRenderer(
             widgetInput.onKeyEvent(WidgetKeys.fromKeyCode(code, repeat = change == KeyChangeTypes.REPEAT), true, gui.capturesTextInput)
         }
         updateCursorVisibility()
+        if (keyboard != widgetInput.inputType.isKeyboard) if (keyboard) hover() else gui.onKeyboardInput()
         if (code != KeyCodes.KEY_ESCAPE || change != KeyChangeTypes.PRESS) return popper.onKey(code, change) || dragged.onKey(code, change) || gui.onKey(code, change)
         val top = gui.elementOrder.firstOrNull()
         gui.escapeTaken = false
@@ -327,9 +332,11 @@ class GUIRenderer(
     }
 
     override fun onScroll(scrollOffset: Vec2f): Boolean {
+        val keyboard = widgetInput.inputType.isKeyboard
         widgetInput.onMouseWheel()
         updateCursorVisibility()
         if (overlay != null) return true
+        if (keyboard) hover()
         return popper.onScroll(scrollOffset) || dragged.onScroll(scrollOffset) || gui.onScroll(scrollOffset)
     }
 

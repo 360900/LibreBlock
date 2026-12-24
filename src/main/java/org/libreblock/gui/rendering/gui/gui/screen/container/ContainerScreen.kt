@@ -97,8 +97,10 @@ abstract class ContainerScreen<C : Container>(
         protected set
     var mouseY = 0.0
         protected set
-    var hoveredSlot: MenuSlot? = null
-        protected set
+    private var pointedSlot: MenuSlot? = null
+
+    /** The slot under the pointer while the last input was the mouse; the keyboard acts on [focusedSlot] alone. */
+    val hoveredSlot: MenuSlot? get() = if (keyboardInput) null else pointedSlot
 
     /** Whether the last input was the keyboard: the client's input type (ui/widgets "Input model"), which the events this screen gets keep current. */
     val keyboardInput get() = guiRenderer.widgetInput.inputType.isKeyboard
@@ -141,10 +143,7 @@ abstract class ContainerScreen<C : Container>(
 
     override var canPop = false
 
-    val focusedSlot: MenuSlot? get() = if (keyboardInput) heldSlot else null
-
-    /** The slot holding keyboard focus whatever the last input, while it is active. */
-    private val heldSlot: MenuSlot? get() = if (bookCovers) null else (tabOrder.focused as? MenuSlot)?.takeIf { it.active }
+    val focusedSlot: MenuSlot? get() = if (!keyboardInput || bookCovers) null else (tabOrder.focused as? MenuSlot)?.takeIf { it.active }
 
     /** Whether active effects are shown beside the screen, hiding HUD effects. */
     open fun hidesHudEffects(): Boolean {
@@ -628,7 +627,7 @@ abstract class ContainerScreen<C : Container>(
     /** Hit-tests the pointer again and leaves a bundle slot no longer under it; returns whether a narrow-screen recipe book covers the slots. */
     private fun refreshHover(): Boolean {
         val narrowBook = bookCovers
-        hoveredSlot = if (narrowBook) null else slotAt(mouseX, mouseY)
+        pointedSlot = if (narrowBook) null else slotAt(mouseX, mouseY)
         updateBundleHover()
         return narrowBook
     }
@@ -637,7 +636,7 @@ abstract class ContainerScreen<C : Container>(
     private fun leaveRebuiltSlots() {
         if (lastHoveredBundle >= 0) ContainerClicks.deselectBundle(container, lastHoveredBundle)
         lastHoveredBundle = -1
-        hoveredSlot = null
+        pointedSlot = null
     }
 
     private fun updateBundleHover() {
@@ -653,7 +652,6 @@ abstract class ContainerScreen<C : Container>(
     override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
         mouseX = absolute.x.toDouble()
         mouseY = absolute.y.toDouble()
-        guiRenderer.widgetInput.onMouseMove(mouseX, mouseY)
         val narrowBook = refreshHover()
         if (guiRenderer.pointerDrags) {
             if (!narrowBook) input.drag(hoveredSlot)
@@ -686,7 +684,7 @@ abstract class ContainerScreen<C : Container>(
         val code = KeyCodes.entries.first { MouseButtons[it] == button }
         val pick = ContainerGUIManager.bound(guiRenderer, ContainerGUIManager.PICK_ITEM, code)
         var narrowBook = bookCovers
-        hoveredSlot = if (narrowBook) null else slotAt(mouseX, mouseY)
+        pointedSlot = if (narrowBook) null else slotAt(mouseX, mouseY)
 
         if (action == MouseActions.PRESS) {
             pressCount = count
@@ -700,7 +698,7 @@ abstract class ContainerScreen<C : Container>(
                 // A toggle press changes the image position (and narrow state); route the rest of this press with the new layout.
                 updateLayout()
                 narrowBook = bookCovers
-                hoveredSlot = if (narrowBook) null else slotAt(mouseX, mouseY)
+                pointedSlot = if (narrowBook) null else slotAt(mouseX, mouseY)
                 if (taken) {
                     cacheUpToDate = false
                     return true
@@ -711,7 +709,8 @@ abstract class ContainerScreen<C : Container>(
                 return true
             }
             if (narrowBook) return true
-            onSlotPress(btn, hoveredSlot, isOutside(mouseX, mouseY), mods, System.currentTimeMillis(), pick, ContainerGUIManager.swapButton(guiRenderer, code), heldSlot)
+            onSlotPress(btn, hoveredSlot, isOutside(mouseX, mouseY), mods, System.currentTimeMillis(), pick, ContainerGUIManager.swapButton(guiRenderer, code))
+            if (btn == 0) hoveredSlot?.let { moveFocus(it) }
             cacheUpToDate = false
             return true
         }
@@ -734,8 +733,8 @@ abstract class ContainerScreen<C : Container>(
         ContainerClicks.click(container, slot, button, mode)
     }
 
-    protected open fun onSlotPress(button: Int, slot: MenuSlot?, outside: Boolean, mods: ContainerInput.Modifiers, time: Long, pickItem: Boolean, swap: Int? = null, focused: MenuSlot? = null) {
-        input.press(button, slot, outside, mods, time, pickItem, swap, focused)
+    protected open fun onSlotPress(button: Int, slot: MenuSlot?, outside: Boolean, mods: ContainerInput.Modifiers, time: Long, pickItem: Boolean, swap: Int? = null) {
+        input.press(button, slot, outside, mods, time, pickItem, swap)
     }
 
     protected open fun onSlotRelease(button: Int, slot: MenuSlot?, outside: Boolean, mods: ContainerInput.Modifiers, pickItem: Boolean) {
@@ -837,7 +836,7 @@ abstract class ContainerScreen<C : Container>(
                 } else {
                     val prev = tabOrder.focused
                     val next = tabOrder.step(backward = mods.shift)
-                    if (prev != next) recipeBook?.onFocusChanged(prev, next)
+                    if (prev != next) onFocusMoved(prev, next)
                 }
                 tabOrder.focused?.let { reveal(it) }
             }
@@ -925,15 +924,27 @@ abstract class ContainerScreen<C : Container>(
     /** Whether button [id] is highlighted: when hovered with the mouse, when focused with the keyboard. */
     protected fun highlighted(id: Any, hovered: Boolean) = guiRenderer.widgetInput.isHighlighted(hovered, tabOrder.focused == id)
 
+    /** The focus went from [prev] to [next]. */
+    protected open fun onFocusMoved(prev: Any?, next: Any?) {
+        recipeBook?.onFocusChanged(prev, next)
+    }
+
+    private fun moveFocus(slot: MenuSlot) {
+        val prev = tabOrder.focused
+        if (prev === slot) return
+        tabOrder.focus(slot)
+        onFocusMoved(prev, slot)
+    }
+
     private fun moveFocus(key: KeyCodes) {
         val focused = tabOrder.focused
         if (focused != null && focused !is MenuSlot) {
             val next = listStep(focused, key) ?: spatialStep(focused, key) ?: return
             tabOrder.focus(next)
-            recipeBook?.onFocusChanged(focused, next)
+            onFocusMoved(focused, next)
             return
         }
-        val current = focused as? MenuSlot ?: run { tabOrder.focusFirst(); return }
+        val current = focused as? MenuSlot ?: return onFocusMoved(null, tabOrder.focusFirst())
         val candidates = container.slots.filter { it.active && it !== current }
         val best = candidates.filter { s ->
             when (key) {

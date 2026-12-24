@@ -176,13 +176,13 @@ class EntityNameFeatureTest {
         assertNotEquals(name.text, text)
     }
 
-    fun `remote player using tab name`() {
+    fun `remote player not using tab name`() {
         val name = create(RemotePlayerEntity)
         val additional = name.renderer.entity.unsafeCast<RemotePlayerEntity>().additional
         val text = TextComponent("Me")
         additional.displayName = text
         name.updateName()
-        assertSame(name.text, text)
+        assertEquals(name.text?.message, additional.name)
     }
 
     fun `armor stand without name`() {

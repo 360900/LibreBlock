@@ -294,10 +294,18 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
         onNavigated(navigated)
     }
 
-    fun focus(element: Element?) {
+    override fun onKeyboardInput() = focus(focused)
+
+    /** In mouse mode the hover stays with the pointer; [editing] puts a text field into edit mode. */
+    fun focus(element: Element?, editing: Boolean = false) {
+        if (!guiRenderer.widgetInput.inputType.isKeyboard) {
+            focused = element
+            return
+        }
         activeElement?.takeIf { it !== element }?.onMouseLeave()
         activeElement = element
         focused = element
+        if (editing) element?.startEditing()
         val entry = placed.find { it.element === element } ?: return
         entry.element.onMouseEnter(Vec2f.EMPTY, layoutOffset + Vec2f(entry.x, entry.y))
     }

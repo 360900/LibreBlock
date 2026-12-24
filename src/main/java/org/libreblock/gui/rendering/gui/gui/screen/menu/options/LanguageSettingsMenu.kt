@@ -123,7 +123,7 @@ class LanguageSettingsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
         super.onOpen()
         if (!first) return
         list.resize()
-        focus(search)
+        focus(search, editing = true)
     }
 
     override fun relayoutKeep() {

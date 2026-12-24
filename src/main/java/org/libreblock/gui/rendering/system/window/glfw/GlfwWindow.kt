@@ -34,6 +34,7 @@ import org.libreblock.gui.rendering.events.WindowCloseEvent
 import org.libreblock.gui.rendering.events.input.CharInputEvent
 import org.libreblock.gui.rendering.events.input.FileDropEvent
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
+import org.libreblock.gui.rendering.events.input.MouseEnterEvent
 import org.libreblock.gui.rendering.events.input.MouseMoveEvent
 import org.libreblock.gui.rendering.events.input.MouseScrollEvent
 import org.libreblock.gui.rendering.events.input.PreeditInputEvent
@@ -613,6 +614,7 @@ class GlfwWindow(
     private fun onCursorEnter(window: Long, entered: Boolean) {
         if (window != this.window) return
         skipMouse = true
+        if (entered) fire(MouseEnterEvent(context))
     }
 
     private fun onDrop(window: Long, count: Int, names: Long) {

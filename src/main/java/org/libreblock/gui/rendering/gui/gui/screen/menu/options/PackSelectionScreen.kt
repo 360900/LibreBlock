@@ -223,7 +223,7 @@ class PackSelectionScreen(guiRenderer: GUIRenderer, private val target: Target =
         super.onOpen()
         if (!first) return
         refresh()
-        focus(search)
+        focus(search, editing = true)
     }
 
     /** Statement 40: the lists get their rectangles again and run the list resize step (ui/gaps A5). */

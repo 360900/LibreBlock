@@ -54,6 +54,11 @@ import org.libreblock.protocol.packets.s2c.play.chat.UnsignedChatMessageS2CP
 import org.libreblock.data.chat.ChatTextPositions
 import org.libreblock.data.chat.message.internal.InternalChatMessage
 import org.libreblock.protocol.network.session.play.PlaySessionStates
+import org.libreblock.protocol.packets.s2c.play.bossbar.BossbarS2CF
+import org.libreblock.protocol.packets.s2c.play.title.HotbarTextS2CP
+import org.libreblock.protocol.packets.s2c.play.title.SubtitleS2CP
+import org.libreblock.protocol.packets.s2c.play.title.TitleTextS2CP
+import org.libreblock.protocol.packets.s2c.play.title.TitleTimesS2CP
 import org.libreblock.singleplayer.SingleplayerManager
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.test.ITUtil.allocate
@@ -94,7 +99,7 @@ class SessionChatTest {
                 return PlaceholderUtil.format(format, parent, restricted, *data)
             }
         }
-        session.tabList.uuid[steve] = PlayerAdditional("Steve")
+        session.tabList.uuid[steve] = PlayerAdditional("Player")
         session.tabList.seen["Steve"] = steve
         session.tabList.uuid[alex] = PlayerAdditional("Alex")
         session.tabList.seen["Alex"] = alex
@@ -134,7 +139,7 @@ class SessionChatTest {
     /** ui/chat 4b, protocol/secure-chat 31 and ui/hud 64a: the local player's own chat is trusted, and so carries no tag, only on the integrated server. */
     fun `own chat is evaluated on a remote server and secure on the integrated one`() = setup {
         val own = session.player.uuid
-        session.tabList.uuid[own] = PlayerAdditional("Steve")
+        session.tabList.uuid[own] = PlayerAdditional("Player")
         player(own, "hi")
         assertEquals((shown.single() as SignedChatMessage).trust, ChatTrust.NOT_SECURE)
         SingleplayerSessions.attach(session, SingleplayerManager::class.java.allocate())
@@ -324,5 +329,48 @@ class SessionChatTest {
         SocialInteractionsScreen.open(renderer, true)
         assertEquals(spoken.size, 1)
         assertEquals(immediate, spoken)
+    }
+
+    fun `own unsigned chat is hidden with only secure chat on a remote server and shown by a lan host`() = setup {
+        val own = session.player.uuid
+        session.tabList.uuid[own] = PlayerAdditional("Player")
+        val chat = session.profiles.gui.chat
+        chat.onlyShowSecureChat = true
+        try {
+            player(own, "hi")
+            assertTrue(shown.isEmpty())
+            assertTrue(spoken.isEmpty())
+            SingleplayerSessions.attach(session, SingleplayerManager::class.java.allocate().apply { this::published.forceSet(true) })
+            player(own, "hi")
+            assertEquals((shown.single() as SignedChatMessage).trust, ChatTrust.SECURE)
+        } finally {
+            chat.onlyShowSecureChat = false
+        }
+    }
+
+    fun `overlay system chat is spoken on every arrival`() {
+        for ((mode, count) in listOf(NarratorModes.OFF to 0, NarratorModes.ALL to 2, NarratorModes.CHAT to 0, NarratorModes.SYSTEM to 2)) setup(mode) {
+            val interrupts = mutableListOf<Boolean>()
+            session.chat.narrator.speaker = ChatNarrator.Speaker { text, interrupt, _ -> spoken += text; interrupts += interrupt }
+            repeat(2) { read(session, "${text("overlay")} 01", ::ChatMessageS2CP).handle(session) }
+            assertEquals(spoken, List(count) { "overlay" }, "$mode")
+            assertEquals(interrupts, List(count) { false })
+        }
+    }
+
+    fun `titles boss bars and the action bar packet are never spoken`() {
+        for (mode in NarratorModes.entries) setup(mode) {
+            val bar = repeat("07", 16)
+            read(session, text("Title"), ::TitleTextS2CP).handle(session)
+            read(session, text("Subtitle"), ::SubtitleS2CP).handle(session)
+            read(session, "00 00 00 0A 00 00 00 46 00 00 00 14", ::TitleTimesS2CP).handle(session)
+            read(session, "$bar 00 ${text("Boss")} 3F 80 00 00 00 00 00", BossbarS2CF::create).handle(session)
+            read(session, "$bar 03 ${text("Other")}", BossbarS2CF::create).handle(session)
+            read(session, "$bar 02 3F 00 00 00", BossbarS2CF::create).handle(session)
+            read(session, "$bar 01", BossbarS2CF::create).handle(session)
+            read(session, text("Bar"), ::HotbarTextS2CP).handle(session)
+            assertEquals(shown.map { it.text.message }, listOf("Bar"))
+            assertTrue(spoken.isEmpty(), "$mode")
+        }
     }
 }

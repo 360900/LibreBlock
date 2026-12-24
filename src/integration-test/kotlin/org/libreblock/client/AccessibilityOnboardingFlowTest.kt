@@ -52,7 +52,6 @@ import org.libreblock.gui.rendering.title.Panorama
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
-import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -193,7 +192,8 @@ class AccessibilityOnboardingFlowTest {
             option.set(true)
             context.rendering.runOnRenderThread { AccessibilityOnboardingScreen.openOrNext(gui) { gui.gui.open(TitleScreen) } }
             val screen = gui.gui.screens.single() as AccessibilityOnboardingScreen
-            assertNull(screen.focusedElement)
+            assertSame(screen.focusedElement, screen.narratorButton)
+            assertFalse(screen.narratorButton.hovered)
             context.rendering.runOnRenderThread {
                 gui.widgetInput.setType(InputType.KEYBOARD_TAB)
                 gui.gui.push(MusicSettingsMenu(gui))

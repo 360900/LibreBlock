@@ -275,6 +275,9 @@ abstract class Element(val guiRenderer: GUIRenderer, estimate: Int = 32) : Input
 
     open fun onFocusChange(focused: Boolean) = Unit
 
+    /** Puts a focused text field into edit mode, whatever gave it the focus. */
+    open fun startEditing() = Unit
+
     /** Keyboard navigation [event] focused this element. */
     open fun onFocusNavigation(event: FocusNavigationEvent) = Unit
 

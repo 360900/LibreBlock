@@ -103,6 +103,9 @@ abstract class Screen(
     /** Draws what stays unblurred after the menu blur pass, before the screen's own mesh. */
     open fun drawAfterBlur() = Unit
 
+    /** The input changed from the mouse to the keyboard. */
+    open fun onKeyboardInput() = Unit
+
     /** The relayout step of the current screen on a GUI resize, after its widgets were placed for the new size. */
     open fun onGuiResize() = Unit
 }

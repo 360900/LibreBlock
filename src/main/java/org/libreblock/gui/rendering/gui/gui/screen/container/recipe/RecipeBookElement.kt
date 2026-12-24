@@ -124,13 +124,15 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
     private val previousShown get() = widget.page > 0
     private val nextShown get() = widget.page < widget.pages - 1
 
+    fun pageShown(next: Boolean) = if (next) nextShown else previousShown
+
     fun toggleHovered(x: Int, y: Int) = inside(x, y, widget.toggleX, widget.toggleY, 20, 18)
 
     /** Whether (x, y) is on the search box. */
     fun searchHovered(x: Int, y: Int) = inside(x, y, panelX + 25, panelY + 13, 81, 14)
 
     /** Whether (x, y) is on the next ([next]) or previous page button while it is shown. */
-    fun pageHovered(next: Boolean, x: Int, y: Int) = (if (next) nextShown else previousShown) && inside(x, y, panelX + if (next) 93 else 38, panelY + 137, 12, 17)
+    fun pageHovered(next: Boolean, x: Int, y: Int) = pageShown(next) && inside(x, y, panelX + if (next) 93 else 38, panelY + 137, 12, 17)
 
     /** The toggle button. */
     fun drawToggle(canvas: RecipeBookCanvas, mouseX: Int, mouseY: Int) {

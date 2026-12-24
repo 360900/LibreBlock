@@ -102,7 +102,7 @@ class BookEditScreen(guiRenderer: GUIRenderer, val hand: Hands, pages: List<Stri
         forward = add(PageButtonElement(guiRenderer, true, true) { next() }, EditScreenSpec.pageForward(width), focusOnClick = false)
         button(translate("book.signButton"), EditScreenSpec.leftButton(width)) { replace(signing) }
         button(translate("gui.done"), EditScreenSpec.rightButton(width)) { done() }
-        focus(box)
+        focusField(box)
         update()
     }
 
@@ -171,7 +171,7 @@ class BookSignScreen(guiRenderer: GUIRenderer, val editor: BookEditScreen) : Edi
         titleBox = add(title, EditScreenSpec.titleBox(width), centered = true)
         sign = button(translate("book.finalizeButton"), EditScreenSpec.leftButton(width)) { sign() }.element as ButtonElement
         button(translate("gui.cancel"), EditScreenSpec.rightButton(width)) { cancel() }
-        focus(titleBox)
+        focusField(titleBox)
         update()
     }
 

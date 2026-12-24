@@ -255,7 +255,7 @@ class RecipeBookPanel(
     }
 
     fun drawToggle(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int, focused: Any?) {
-        val sprite = if (toggleHovered(mouseX, mouseY) || (screen.keyboardInput && focused === STOP_TOGGLE)) "recipe_book/button_highlighted" else "recipe_book/button"
+        val sprite = if (if (screen.keyboardInput) focused === STOP_TOGGLE else toggleHovered(mouseX, mouseY)) "recipe_book/button_highlighted" else "recipe_book/button"
         canvas.sprite(sprite, toggleX, toggleY, 20, 18)
     }
 
@@ -277,7 +277,8 @@ class RecipeBookPanel(
     }
 
     fun draw(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
-        element.draw(canvas.hud.offset, canvas.hud.consumer, canvas.hud.options, mouseX, mouseY, focus())
+        val pointer = !screen.keyboardInput
+        element.draw(canvas.hud.offset, canvas.hud.consumer, canvas.hud.options, if (pointer) mouseX else Int.MIN_VALUE, if (pointer) mouseY else Int.MIN_VALUE, focus())
     }
 
     fun drawGhost(canvas: ContainerSprites.Canvas, left: Int, top: Int) {
@@ -310,6 +311,7 @@ class RecipeBookPanel(
             ContainerTooltips.drawButton(canvas, listOf(element.tabTooltip(tab)), mouseX, mouseY, bounds, keyboard)
             return true
         }
+        if ((id === STOP_PREV || id === STOP_NEXT) && !element.pageShown(id === STOP_NEXT)) return false
         val key = when (id) {
             STOP_FILTER -> RecipeBookWidget.filterTooltip(widget.type, widget.filterButton)
             STOP_PREV -> "gui.recipebook.previous_page"

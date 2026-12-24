@@ -189,6 +189,9 @@ class WidgetInputTracker(
     var mouseY: Double = 0.0
         private set
 
+    /** The next movement sets the anchor instead of being measured against it. */
+    private var anchorPending = false
+
     /** A mouse button was released under the reload overlay: the screen missed it, and motion drags nothing until the next press. */
     var releaseMissed = false
         private set
@@ -201,12 +204,29 @@ class WidgetInputTracker(
     fun setType(type: InputType) {
         if (type.isKeyboard && !inputType.isKeyboard) {
             cursorHidden = true
-            anchorX = mouseX
-            anchorY = mouseY
+            anchor()
         } else if (type == InputType.MOUSE) {
             cursorHidden = false
         }
         inputType = type
+    }
+
+    /** A screen opens: the distance that ends a keyboard mode counts from the resting pointer. */
+    fun anchor() {
+        anchorX = mouseX
+        anchorY = mouseY
+    }
+
+    /** The GUI size changed, which moves the resting pointer to ([guiX], [guiY]). */
+    fun onResize(guiX: Double, guiY: Double) {
+        mouseX = guiX
+        mouseY = guiY
+        anchor()
+        anchorPending = true
+    }
+
+    fun onMouseEnter() {
+        anchorPending = true
     }
 
     fun onScreenOpened(hadScreenOpen: Boolean) {
@@ -243,6 +263,10 @@ class WidgetInputTracker(
     fun onMouseMove(guiX: Double, guiY: Double, grabbed: Boolean = false) {
         mouseX = guiX
         mouseY = guiY
+        if (anchorPending) {
+            anchorPending = false
+            anchor()
+        }
         if (inputType != InputType.MOUSE && !grabbed) {
             val dx = guiX - anchorX
             val dy = guiY - anchorY

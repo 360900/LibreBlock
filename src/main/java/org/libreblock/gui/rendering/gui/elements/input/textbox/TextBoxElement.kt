@@ -188,6 +188,11 @@ open class TextBoxElement(
         cacheUpToDate = false
     }
 
+    override fun startEditing() {
+        model.editMode = true
+        onFocusChange(true)
+    }
+
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
         hovered = true
         guiRenderer.requestCursor(this) { CursorRequestTracker.editBoxCursor(hovered, model.editable) }

@@ -67,7 +67,7 @@ class SignEditScreen(guiRenderer: GUIRenderer, val position: BlockPosition, val 
         }
         val done = EditScreenSpec.signDone(width, height)
         this.done?.let { it.rect = done } ?: run { this.done = button(translate("gui.done"), done) { close() } }
-        if (!resize) focus(boxes[0])
+        if (!resize) focusField(boxes[0])
     }
 
     /** A focused sign line is always in edit mode, also after Up or Down arrow navigation. */

@@ -100,7 +100,7 @@ class JigsawScreen(guiRenderer: GUIRenderer, val entity: JigsawBlockEntity) : Ed
         generate = button(translate("jigsaw_block.generate"), EditScreenSpec.jigsawGenerate(width)) { generate() }.element as ButtonElement
         doneButton = button(translate("gui.done"), EditScreenSpec.technicalDone(width)) { done() }.element as ButtonElement
         button(translate("gui.cancel"), EditScreenSpec.technicalCancel(width)) { close() }
-        focus(poolBox)
+        focusField(poolBox)
         update()
     }
 
@@ -199,7 +199,7 @@ class StructureBlockScreen(guiRenderer: GUIRenderer, val entity: StructureBlockE
         add(seed, Rect(center - 72, 120, 80, 20), bordered = true).modes(LOAD)
         add(data, Rect(center - 152, 120, 240, 20), bordered = true).modes(DATA)
         update()
-        if (nameBox.visible) focus(nameBox)
+        if (nameBox.visible) focusField(nameBox)
     }
 
     private fun Widget.modes(vararg modes: StructureBlockModes): Widget {
@@ -309,7 +309,7 @@ class TestBlockScreen(guiRenderer: GUIRenderer, val entity: TestBlockBlockEntity
         }
         button(translate("gui.cancel"), EditScreenSpec.technicalCancel(width)) { close() }
         update()
-        if (messageBox.visible) focus(messageBox)
+        if (messageBox.visible) focusField(messageBox)
     }
 
     private fun update() {

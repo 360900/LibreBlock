@@ -358,10 +358,19 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
         super.onOpen()
         if (stale) return
         container.creative.sync.attach()
-        if (container.tab == CreativeTabs.SEARCH) {
-            searchFocused = true
-            tabOrder.focus(SEARCH_STOP)
-        }
+        focusSearch()
+    }
+
+    /** The search box takes the focus on its tab, whatever the last input. */
+    private fun focusSearch() {
+        if (container.tab != CreativeTabs.SEARCH) return
+        searchFocused = true
+        tabOrder.focus(SEARCH_STOP)
+    }
+
+    override fun onFocusMoved(prev: Any?, next: Any?) {
+        super.onFocusMoved(prev, next)
+        searchFocused = next === SEARCH_STOP
     }
 
     override fun onClose() {
@@ -373,6 +382,7 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
         if (toSurvival()) return
         container.initTabs()
         super.onResize()
+        focusSearch()
     }
 
     override fun onTick() {
@@ -399,6 +409,7 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
     private fun updateSearch(text: String) {
         container.search(text)
         rebuildTabOrder()
+        if (searchFocused) tabOrder.focus(SEARCH_STOP)
     }
 
     override fun drawBackground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
@@ -526,7 +537,7 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
         if (container.tab == CreativeTabs.SEARCH) {
             val inSearch = inSearch(x, y)
             if (inSearch) {
-                searchFocused = true
+                focusSearch()
                 search.press(x, mods.shift, pressCount)
                 return true
             }
@@ -544,7 +555,7 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
     override fun onScreenMouseRelease(x: Double, y: Double, button: Int) {
         if (button != 0) return
         draggingScrollbar = false
-        if (container.tab == CreativeTabs.SEARCH && !isOutside(x, y)) searchFocused = true
+        if (!isOutside(x, y)) focusSearch()
     }
 
     override fun onScreenScroll(x: Double, y: Double, dx: Double, dy: Double): Boolean = container.scrollWheel(dy)

@@ -125,6 +125,46 @@ class WidgetInputFocusTest {
         assertFalse(tracker.computeHover(rect, 15.0, 15.0, outer))
     }
 
+    private fun WidgetInputTracker.window(x: Int, y: Int) = WidgetInputTracker.scaleMouse(x.toDouble(), y.toDouble(), 854, 440, 427, 220).let { onMouseMove(it.first, it.second) }
+
+    @Test
+    fun `keyboard mode ends beyond 7 GUI pixels from the anchor`() {
+        for ((keyboard, moves) in listOf(true to listOf(14 to 0), false to listOf(15 to 0), false to listOf(10 to 10), true to listOf(12 to 0, 0 to 0, 12 to 0))) {
+            val tracker = WidgetInputTracker()
+            tracker.onScreenOpened(hadScreenOpen = false)
+            tracker.window(200, 100)
+            tracker.setType(InputType.KEYBOARD_TAB)
+            for ((x, y) in moves) tracker.window(200 + x, 100 + y)
+            assertEquals(keyboard, tracker.inputType.isKeyboard, "$moves")
+        }
+    }
+
+    @Test
+    fun `further keys keep the anchor, screens, resizes and entering set it`() {
+        val tracker = WidgetInputTracker()
+        tracker.onScreenOpened(hadScreenOpen = false)
+        tracker.onMouseMove(100.0, 100.0)
+        tracker.setType(InputType.KEYBOARD_TAB)
+        tracker.onMouseMove(106.0, 100.0)
+        tracker.setType(InputType.KEYBOARD_ARROW)
+        assertEquals(100.0, tracker.anchorX)
+        tracker.anchor()
+        assertEquals(106.0, tracker.anchorX)
+        tracker.onMouseMove(112.0, 100.0)
+        assertTrue(tracker.inputType.isKeyboard)
+
+        tracker.onResize(56.0, 50.0)
+        assertEquals(56.0, tracker.anchorX)
+        tracker.onMouseMove(90.0, 50.0)
+        assertTrue(tracker.inputType.isKeyboard)
+        assertEquals(90.0, tracker.anchorX)
+        tracker.onMouseEnter()
+        tracker.onMouseMove(10.0, 10.0)
+        assertTrue(tracker.inputType.isKeyboard)
+        tracker.onMouseMove(18.0, 10.0)
+        assertEquals(InputType.MOUSE, tracker.inputType)
+    }
+
     @Test
     fun `wheel scaling and discrete scroll`() {
         assertEquals(1.0, ScrollInput.wheelSensitivity(0), 1e-9)

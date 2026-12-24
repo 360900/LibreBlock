@@ -177,7 +177,7 @@ class GameRulesScreen(guiRenderer: GUIRenderer, private val creation: Creation? 
         val first = !opened
         opened = true
         super.onOpen()
-        if (first) focus(search)
+        if (first) focus(search, editing = true)
     }
 
     private fun listHeight(height: Int) = max(0, height - HEADER - ScreenSpec.FOOTER)

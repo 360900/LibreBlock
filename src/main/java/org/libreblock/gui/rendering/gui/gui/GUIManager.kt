@@ -168,6 +168,14 @@ class GUIManager(
         (top as? LayoutedGUIElement<*>)?.hover()
     }
 
+    /** The keyboard became the input: the open screen hovers nothing and shows its focus. */
+    fun onKeyboardInput() {
+        orderLock.acquire()
+        val top = elementOrder.firstOrNull()
+        orderLock.release()
+        ((top as? LayoutedGUIElement<*>)?.layout as? Screen)?.onKeyboardInput()
+    }
+
     fun unloadPlay() {
         dropPreservedChat()
         context.narrator.clear()
@@ -558,6 +566,7 @@ class GUIManager(
         orderLock.lock()
         elementOrder.add(0, element)
         orderLock.unlock()
+        guiRenderer.widgetInput.anchor()
         element.onOpen()
         narrateTop()
         placeMouse()
@@ -716,6 +725,7 @@ class GUIManager(
         } else {
             val toOpen = elementOrder.firstOrNull()
             orderLock.release()
+            guiRenderer.widgetInput.anchor()
             toOpen?.onOpen()
         }
         narrateTop()

@@ -763,14 +763,16 @@ class ContainerFocusAndClickFixesTest {
         assertEquals(loom[1]?.count, 1)
     }
 
-    fun `extra mouse buttons keep their number and a bound swap falls back to the focused slot`() {
+    fun `extra mouse buttons keep their number and a bound swap needs a slot under the pointer`() {
         assertEquals(listOf(MouseButtons.BUTTON_4, MouseButtons.BUTTON_5, MouseButtons.BUTTON_8).map { ContainerScreen.mapMouseButton(it) }, listOf(4, 5, 8))
         val s = createSession()
         val inv = ContainerTestUtil.createInventory(s)
         val sent = ArrayList<Triple<Int, Int, Int>>()
         val input = ContainerInput(inv) { slot, button, mode -> sent += Triple(slot, button, mode) }
         inv.setItem(9, s.item("stone"))
-        input.press(4, null, false, ContainerInput.Modifiers(), 0L, swap = 0, focused = inv.slots[9])
+        input.press(4, null, false, ContainerInput.Modifiers(), 0L, swap = 0)
+        assertTrue(sent.isEmpty())
+        input.press(4, inv.slots[9], false, ContainerInput.Modifiers(), 0L, swap = 0)
         assertEquals(sent, listOf(Triple(9, 0, Container.SWAP)))
     }
 

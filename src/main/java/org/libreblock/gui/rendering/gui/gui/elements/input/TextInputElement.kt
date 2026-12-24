@@ -231,6 +231,11 @@ open class TextInputElement(
         if (editable) textInput(editMode)
     }
 
+    override fun startEditing() {
+        editMode = true
+        onFocusChange(true)
+    }
+
     fun hideCursor() {
         cursorHidden = true
         cacheUpToDate = false

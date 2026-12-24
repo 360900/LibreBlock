@@ -435,7 +435,10 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
     private fun updatePose() {
         if (wouldPoseCollide(Poses.SWIMMING)) return
 
-        entity.pose = calculatePose()
+        val pose = calculatePose()
+        if (entity.pose == pose) return
+        entity.pose = pose
+        aabb = entity.defaultAABB?.let { it + position }
     }
 
     override fun slowMovement(state: BlockState, multiplier: Vec3d) {

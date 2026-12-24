@@ -50,14 +50,13 @@ class ContainerInput(val container: Container, private val send: (slot: Int, but
     private val carried get() = container.floating
     private val infinite get() = container.infiniteMaterials
 
-    /** A mouse press reaching the slot handling (rule 4). [swap] is the swap button this mouse button is bound to (40 or 0 to 8), if any, acting on [focused] when no slot is hovered. */
-    fun press(button: Int, slot: MenuSlot?, outside: Boolean, mods: Modifiers, time: Long, pickItem: Boolean = false, swap: Int? = null, focused: MenuSlot? = null) {
+    /** A mouse press reaching the slot handling. [swap] is the swap button this mouse button is bound to (40 or 0 to 8), if any. */
+    fun press(button: Int, slot: MenuSlot?, outside: Boolean, mods: Modifiers, time: Long, pickItem: Boolean = false, swap: Int? = null) {
         val clone = pickItem && infinite
         if (button != 0 && button != 1 && !clone) {
             skipRelease = false
             if (carried != null || swap == null) return
-            val target = slot ?: focused ?: return
-            send(target.index, swap, Container.SWAP)
+            send(slot?.index ?: return, swap, Container.SWAP)
             return
         }
         if (dragging) return
