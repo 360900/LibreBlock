@@ -23,6 +23,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
 import org.libreblock.gui.rendering.font.types.FontType
 import org.libreblock.gui.rendering.font.types.ReferenceFontType
+import org.libreblock.gui.rendering.font.types.bitmap.BitmapFontType
 import org.libreblock.gui.rendering.font.types.factory.FontCodecException
 import org.libreblock.gui.rendering.font.types.factory.FontTypeFactory
 import org.libreblock.gui.rendering.font.types.factory.FontTypes
@@ -42,6 +43,11 @@ import java.util.concurrent.ConcurrentHashMap
 object FontLoader {
     const val DIRECTORY = "font"
     val DEFAULT = minecraft("default")
+    private val LETTERS = listOf(DEFAULT, minecraft("include/default"))
+    private val GAME_SHEET = minecraft("textures/font/ascii.png")
+
+    /** Advances of our space provider that replace its own while a pack's letters are drawn */
+    private const val GAME_ADVANCES = "libreblock:game_advances"
     private val TYPE = Regex("[a-z_]+")
 
     class Entry(
@@ -78,57 +84,113 @@ object FontLoader {
         }
     }
 
-    /** The providers of every font in all packs, the highest pack first; skipped files leave an empty font */
-    fun definitions(assets: AssetsManager): Map<ResourceLocation, List<Entry>> {
-        val fonts: MutableMap<ResourceLocation, MutableList<Entry>> = LinkedHashMap()
+    /** Whether the copy of [file] that is read comes from a pack the user added */
+    private fun supplied(layers: List<AssetsManager>, file: ResourceLocation): Boolean {
+        for (layer in layers) {
+            if (file in layer) return !layer.builtin
+            if (layer.blocksLower(file)) return false
+        }
+        return false
+    }
+
+    /** Every readable copy of the definition [path] and whether it is one of the built-in copies, the highest pack first */
+    private fun copies(layers: List<AssetsManager>, path: ResourceLocation, failed: (Exception) -> Unit): List<Pair<ByteArray, Boolean>> {
+        val copies = ArrayList<Pair<ByteArray, Boolean>>()
+        for (layer in layers) {
+            try {
+                for (stream in layer.getAllOrNull(path) ?: emptyList()) {
+                    try {
+                        copies += stream.use { it.readAllBytes() } to layer.builtin
+                    } catch (error: Exception) {
+                        failed(error)
+                    }
+                }
+            } catch (error: Exception) {
+                failed(error)
+            }
+            if (layer.blocksLower(path)) break
+        }
+        return copies
+    }
+
+    /**
+     * The providers of every font in all packs, the highest pack first; skipped files leave an empty font.
+     * Most texture packs only ship a sheet that the game's definition names, while the built-in definition above it has the same letters in sheets of other names:
+     * the game's provider of such a sheet goes before the built-in ones, unless a pack cuts the sheet itself with its own copy of the definition.
+     */
+    fun definitions(assets: AssetsManager): Map<ResourceLocation, List<Entry>> = assets.useLayers { layers ->
+        val fonts: MutableMap<ResourceLocation, List<Entry>> = LinkedHashMap()
+        var letters = false // default text draws the letters of a pack's copy of the game's sheet
         for (path in assets.list(DIRECTORY)) {
             if (!path.path.endsWith(".json")) continue
             val id = ResourceLocation(path.namespace, path.path.removePrefix("$DIRECTORY/").removeSuffix(".json"))
-            val entries = fonts.getOrPut(id) { ArrayList() }
-            val streams = (try {
-                assets.getAllOrNull(path)
-            } catch (error: Exception) {
-                if (skipped(id, null, error)) Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Skipping a copy of font $id: $error" }
-                null
-            }) ?: continue
-            for (stream in streams) {
-                var data: ByteArray? = null
-                try {
-                    data = stream.use { it.readAllBytes() }
-                    entries += parse(data)
-                } catch (error: Exception) {
-                    if (skipped(id, data, error)) Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Skipping a copy of font $id: $error" }
-                }
+            fun skip(data: ByteArray?, error: Exception) {
+                if (skipped(id, data, error)) Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Skipping a copy of font $id: $error" }
             }
+
+            val entries = ArrayList<Entry>()
+            val cut = HashSet<ResourceLocation>()
+            var front = -1
+            for ((data, builtin) in copies(layers, path) { skip(null, it) }) {
+                val providers = try {
+                    parse(data)
+                } catch (error: Exception) {
+                    skip(data, error)
+                    continue
+                }
+                if (!builtin) {
+                    providers.flatMapTo(cut) { it.factory.files(it.data) }
+                    entries += providers
+                    if (front < 0 && id in LETTERS && providers.hasGameSheet()) letters = true
+                    continue
+                }
+                if (front < 0) {
+                    front = entries.size
+                    entries += providers
+                    continue
+                }
+                val (sheets, others) = providers.partition { entry -> entry.factory === BitmapFontType && entry.factory.files(entry.data).all { it !in cut && supplied(layers, it) } }
+                entries.addAll(front, sheets)
+                front += sheets.size
+                if (id in LETTERS && sheets.hasGameSheet()) letters = true
+                entries += others
+            }
+            fonts[id] = entries
         }
-        return fonts
+        return@useLayers if (letters) fonts.mapValues { (_, entries) -> entries.map(::gameAdvances) } else fonts
     }
 
-    /** A digest of everything a font load reads from [assets]: every definition copy and the files its providers name; equal keys build equal fonts */
-    fun key(assets: AssetsManager): String {
+    private fun List<Entry>.hasGameSheet() = any { it.factory === BitmapFontType && GAME_SHEET in it.factory.files(it.data) }
+
+    /** Our space fits our narrower letters: next to the game's it gets the width of the game's definition. */
+    private fun gameAdvances(entry: Entry): Entry {
+        val game = entry.data[GAME_ADVANCES] as? Map<*, *> ?: return entry
+        return Entry(entry.factory, entry.data + ("advances" to (entry.data["advances"] as Map<*, *>) + game), entry.filter)
+    }
+
+    /** A digest of everything a font load reads from [assets]: every definition copy, the files its providers name and whether a pack of the user supplies them; equal keys build equal fonts */
+    fun key(assets: AssetsManager): String = assets.useLayers { layers ->
         val digest = MessageDigest.getInstance("SHA-256")
-        fun add(path: ResourceLocation, data: ByteArray?) {
+        fun add(path: ResourceLocation, data: ByteArray?, builtin: Boolean) {
             digest.update(path.toString().toByteArray())
-            digest.update(ByteBuffer.allocate(4).putInt(data?.size ?: -1).array())
+            digest.update(ByteBuffer.allocate(5).putInt(data?.size ?: -1).put(if (builtin) 1 else 0).array())
             data?.let { digest.update(it) }
         }
         for (path in assets.list(DIRECTORY).sortedBy { it.toString() }) {
             if (!path.path.endsWith(".json")) continue
-            val streams = (try { assets.getAllOrNull(path) } catch (_: Exception) { null }) ?: continue
-            for (stream in streams) {
-                val data = try { stream.use { it.readAllBytes() } } catch (_: Exception) { continue }
-                add(path, data)
+            for ((data, builtin) in copies(layers, path) {}) {
+                add(path, data, builtin)
                 val entries = try { parse(data) } catch (_: Exception) { continue }
                 for (entry in entries) {
                     val files = try { entry.factory.files(entry.data) } catch (_: Exception) { continue }
                     for (file in files) {
                         val bytes = try { assets.getOrNull(file)?.use { it.readAllBytes() } } catch (_: Exception) { null }
-                        add(file, bytes)
+                        add(file, bytes, !supplied(layers, file))
                     }
                 }
             }
         }
-        return HexFormat.of().formatHex(digest.digest())
+        return@useLayers HexFormat.of().formatHex(digest.digest())
     }
 
     private val skipped: MutableSet<Triple<ResourceLocation, Int?, String>> = ConcurrentHashMap.newKeySet()

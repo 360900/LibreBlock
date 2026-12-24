@@ -20,8 +20,10 @@ import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import it.unimi.dsi.fastutil.ints.IntSet
 import it.unimi.dsi.fastutil.ints.IntSets
+import org.libreblock.assets.IntegratedAssets
 import org.libreblock.assets.MemoryAssetsManager
 import org.libreblock.assets.minecraft.MinecraftPackFormat.packFormat
+import org.libreblock.assets.multi.PriorityAssetsManager
 import org.libreblock.assets.pack.AssetsManagerPackResources
 import org.libreblock.assets.pack.Pack
 import org.libreblock.assets.pack.PackPosition
@@ -53,6 +55,7 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.font.types.FontType
 import org.libreblock.gui.rendering.font.types.GlyphAtlas
+import org.libreblock.gui.rendering.font.types.LazyGlyph
 import org.libreblock.gui.rendering.font.types.font.Font
 import org.libreblock.gui.rendering.font.types.font.FontOptions
 import org.libreblock.gui.rendering.font.types.font.FontProvider
@@ -146,6 +149,64 @@ class FontReloadTest {
         stack.reload(listOf(stack.packs.first()))
         reload(context)
         assertEquals(context.font.default['a'.code]!!.advance, 5.0f)
+    }
+
+    /** A sheet of one row, cell i of [cell] by [cell] pixels opaque in its first widths[i] eighths */
+    private fun sheet(cell: Int, vararg widths: Int): ByteArray {
+        val image = BufferedImage(cell * widths.size, cell, BufferedImage.TYPE_INT_ARGB)
+        for ((index, width) in widths.withIndex()) for (x in 0 until width * cell / 8) for (y in 0 until cell) image.setRGB(index * cell + x, y, -1)
+        return ByteArrayOutputStream().also { ImageIO.write(image, "png", it) }.toByteArray()
+    }
+
+    /** The game's fonts under ours, as in the client: a pack that only holds pictures under the game's names replaces our letters while it is selected, whatever its resolution */
+    fun `sheets of a pack under the names of the game replace our letters`() {
+        if (!IntegratedAssets.DEFAULTS.loaded) IntegratedAssets.DEFAULTS.load(null)
+        fun provider(file: String, chars: String, height: Int = 8, ascent: Int = 7) = """{"type":"bitmap","file":"minecraft:font/$file.png","height":$height,"ascent":$ascent,"chars":["$chars"]}"""
+        val game = MemoryAssetsManager().apply {
+            push("font/include/default.json".toResourceLocation(), """{"providers":[${provider("nonlatin_european", "\u0416")},${provider("accented", "\u00C9", 12, 10)},${provider("ascii", "AB")}]}""")
+            push("font/alt.json".toResourceLocation(), """{"providers":[${provider("ascii_sga", "A")}]}""")
+            push("font/illageralt.json".toResourceLocation(), """{"providers":[${provider("asciillager", "A")}]}""")
+            for (name in listOf("nonlatin_european", "accented", "ascii_sga", "asciillager")) push("textures/font/$name.png".toResourceLocation(), sheet(8, 1))
+            push("textures/font/ascii.png".toResourceLocation(), sheet(8, 1, 1))
+        }
+        val vanillaPack = PackSources.vanilla { throw IllegalStateException("base") }
+        fun pack(source: PackSource, vararg sheets: Pair<String, ByteArray>): Pack {
+            val assets = MemoryAssetsManager().apply { for ((name, data) in sheets) push("textures/font/$name.png".toResourceLocation(), data) }
+            return Pack("user", "user", source, false, PackPosition.TOP, false, null, PackSources.VANILLA_METADATA) { AssetsManagerPackResources(assets, "user") }
+        }
+        val stack = PackStackAssetsManager(PriorityAssetsManager(IntegratedAssets.DEFAULTS, game), listOf(vanillaPack)).apply { load(null) }
+        val context = context(stack)
+        context.font = FontManager.create(context, SimpleLatch(0))
+        fun glyph(char: Char, font: String = "default") = context.font["minecraft:$font".toResourceLocation()]!![char.code] as TextureGlyph
+        /** Advance, drawn width without the transparent columns, height and ascent */
+        fun state() = listOf("A" to "default", "B" to "default", "\u00C9" to "default", "\u0416" to "default", "a" to "default", "A" to "alt", "A" to "illageralt").map { (char, font) -> glyph(char[0], font).let { listOf(it.advance, it.width, it.height, it.ascent) } }
+        fun space() = context.font["minecraft:default".toResourceLocation()]!![' '.code]!!.advance
+        val ours = state()
+        assertEquals(space(), 3.0f)
+
+        for (source in listOf(PackSource.FOLDER, PackSource.SERVER, PackSource.WORLD)) for (cell in listOf(8, 16, 32, 64)) {
+            stack.reload(listOf(vanillaPack, pack(source, "ascii" to sheet(cell, 7, 2), "accented" to sheet(cell, 4), "nonlatin_european" to sheet(cell, 6), "ascii_sga" to sheet(cell, 7), "asciillager" to sheet(cell, 3))))
+            reload(context)
+            val expected = listOf(listOf(8.0f, 7.0f, 8.0f, 7.0f), listOf(3.0f, 2.0f, 8.0f, 7.0f), listOf(7.0f, 6.0f, 12.0f, 10.0f), listOf(7.0f, 6.0f, 8.0f, 7.0f), ours[4], listOf(8.0f, 7.0f, 8.0f, 7.0f), listOf(4.0f, 3.0f, 8.0f, 7.0f))
+            assertEquals(state(), expected, "$source with cells of $cell pixels")
+            assertEquals(space(), 4.0f, "the letters of the game come with its space")
+
+            context.font.options = setOf(FontOptions.UNIFORM)
+            assertTrue(context.font["minecraft:default".toResourceLocation()]!!['A'.code] is LazyGlyph, "Force Unicode draws the unifont")
+            context.font.options = setOf(FontOptions.JAPANESE_VARIANTS)
+            assertEquals(state(), expected)
+            context.font.options = emptySet()
+        }
+
+        // only the sheets of the pack give way, and all of ours are back without it
+        stack.reload(listOf(vanillaPack, pack(PackSource.FOLDER, "accented" to sheet(16, 4), "ascii_sga" to sheet(16, 7))))
+        reload(context)
+        assertEquals(state(), ours.toMutableList().apply { this[2] = listOf(7.0f, 6.0f, 12.0f, 10.0f); this[5] = listOf(8.0f, 7.0f, 8.0f, 7.0f) })
+        assertEquals(space(), 3.0f)
+        stack.reload(listOf(vanillaPack))
+        reload(context)
+        assertEquals(state(), ours)
+        assertEquals(space(), 3.0f)
     }
 
     /** A bitmap sheet of one 8 by 8 cell, the pixel at 1, 1 opaque with the red [red] */

@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.multi.PriorityAssetsManager
 import org.libreblock.assets.pack.FormatRange
 import org.libreblock.assets.pack.Pack
@@ -28,6 +29,7 @@ import org.libreblock.assets.pack.PackPosition
 import org.libreblock.assets.pack.PackSource
 import org.libreblock.assets.pack.PackSources
 import org.libreblock.assets.pack.PackStackAssetsManager
+import org.libreblock.assets.pack.ResourceFilter
 import org.libreblock.data.language.lang.GameLanguageTest.MemoryPack
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.font.types.FontType
@@ -251,5 +253,74 @@ class FontLoaderTest {
         assertNotEquals(key(bitmap("glyphs")), key(bitmap("other glyphs")))
         assertNotEquals(key(bitmap("glyphs")), key(pack("minecraft:default" to providers(space("a" to 7))), bitmap("glyphs")))
         assertNotEquals(key(pack("minecraft:default" to providers(space("a" to 7)))), key(pack("minecraft:default" to providers(space("a" to 8)))))
+    }
+
+    private fun sheet(file: String, chars: String = "ab", height: Int = 8) = """{"type":"bitmap","file":"minecraft:font/$file.png","height":$height,"ascent":7,"chars":["$chars"]}"""
+
+    private fun files(vararg files: Pair<String, String>, builtin: Boolean = true) = MemoryPack(files.associate { (path, data) -> "minecraft:$path" to data }, builtin)
+
+    private val ours = files("font/letters.json" to providers(sheet("ours_0"), sheet("ours_1")), "textures/font/ours_0.png" to "0", "textures/font/ours_1.png" to "1")
+    private val game = files("font/letters.json" to providers(sheet("european"), sheet("accented", height = 12), space("c" to 4), sheet("ascii")), "textures/font/european.png" to "e", "textures/font/accented.png" to "c", "textures/font/ascii.png" to "a")
+
+    /** The sheets of the font in the order of their providers, by file name; a space provider is a dash */
+    private fun order(assets: AssetsManager) = FontLoader.definitions(assets)[font("letters")]!!.map { (it.data["file"] as String?)?.removePrefix("minecraft:font/")?.removeSuffix(".png") ?: "-" }
+
+    private fun order(vararg packs: MemoryPack) = order(PriorityAssetsManager().apply { packs.forEach { this += it } })
+
+    @Test
+    fun `a sheet of a user pack goes before our letters with the measures of the game`() {
+        val lowest = listOf("european", "accented", "-", "ascii")
+        assertEquals(listOf("ours_0", "ours_1") + lowest, order(ours, game))
+
+        assertEquals(listOf("ascii", "ours_0", "ours_1", "european", "accented", "-"), order(files("textures/font/ascii.png" to "pack", builtin = false), ours, game))
+        val both = files("textures/font/ascii.png" to "pack", "textures/font/accented.png" to "pack", builtin = false)
+        assertEquals(listOf("accented", "ascii", "ours_0", "ours_1", "european", "-"), order(both, ours, game))
+        val accented = FontLoader.definitions(PriorityAssetsManager().apply { listOf(both, ours, game).forEach { this += it } })[font("letters")]!!.first()
+        assertEquals(12, BitmapFontType.parse(accented.data).height)
+
+        // bundled packs, packs below ours and other files change nothing
+        assertEquals(listOf("ours_0", "ours_1") + lowest, order(files("textures/font/ascii.png" to "bundled"), ours, game))
+        assertEquals(listOf("ours_0", "ours_1") + lowest, order(ours, game, files("textures/font/ascii.png" to "pack", builtin = false)))
+        assertEquals(listOf("ours_0", "ours_1") + lowest, order(files("textures/font/ours_1.png" to "pack", "textures/block/stone.png" to "pack", builtin = false), ours, game))
+        assertEquals(lowest, order(files("textures/font/ascii.png" to "pack", builtin = false), game))
+    }
+
+    @Test
+    fun `a user pack with its own definition keeps the order of the packs`() {
+        val cut = files("font/letters.json" to providers(sheet("ascii", "a")), "textures/font/ascii.png" to "pack", builtin = false)
+        assertEquals(listOf("ascii", "ours_0", "ours_1", "european", "accented", "-", "ascii"), order(cut, ours, game))
+        val icons = files("font/letters.json" to providers(sheet("icons", "x")), "textures/font/icons.png" to "i", "textures/font/ascii.png" to "pack", builtin = false)
+        assertEquals(listOf("icons", "ascii", "ours_0", "ours_1", "european", "accented", "-"), order(icons, ours, game))
+        val other = files("font/icons.json" to providers(sheet("ascii", "a")), "textures/font/ascii.png" to "pack", builtin = false)
+        assertEquals(listOf("ascii", "ours_0", "ours_1", "european", "accented", "-"), order(other, ours, game))
+    }
+
+    @Test
+    fun `sheets and definitions hidden by a pack filter are not taken from the packs below`() {
+        val metadata = PackMetadata("d", FormatRange(PackFormat.GAME, PackFormat.GAME))
+        fun order(filter: String?): List<String>? {
+            val hiding = if (filter == null) metadata else PackMetadata("d", FormatRange(PackFormat.GAME, PackFormat.GAME), filter = ResourceFilter(listOf(null to Regex(filter))))
+            val packs = listOf(
+                PackSources.vanilla { throw IllegalStateException("base") },
+                Pack("file/sheet", "sheet", PackSource.FOLDER, false, PackPosition.TOP, false, null, metadata) { resources(mapOf("textures/font/ascii.png" to "pack")) },
+                Pack("file/filter", "filter", PackSource.FOLDER, false, PackPosition.TOP, false, null, hiding) { resources(emptyMap()) },
+            )
+            val manager = PackStackAssetsManager(PriorityAssetsManager(ours, game), packs).apply { load() }
+            try {
+                return if (FontLoader.definitions(manager).isEmpty()) null else order(manager)
+            } finally {
+                manager.unload()
+            }
+        }
+        assertEquals(listOf("ascii", "ours_0", "ours_1", "european", "accented", "-"), order(null as String?))
+        assertEquals(listOf("ours_0", "ours_1", "european", "accented", "-", "ascii"), order("textures/font/ascii.png"))
+        assertEquals(null, order("font/letters.json"))
+    }
+
+    /** A pack can hold the very picture of the game, which looks different from no pack as our letters give way */
+    @Test
+    fun `the key changes with the pack that supplies a sheet`() {
+        assertNotEquals(key(ours, game), key(files("textures/font/ascii.png" to "a", builtin = false), ours, game))
+        assertEquals(key(ours, game), key(files("textures/font/other.png" to "a", builtin = false), ours, game))
     }
 }
