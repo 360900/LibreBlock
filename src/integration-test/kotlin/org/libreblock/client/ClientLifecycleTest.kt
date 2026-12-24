@@ -1068,7 +1068,7 @@ class ClientLifecycleTest {
             val timeout = TimeSource.Monotonic.markNow() + 30.seconds
             var open = false
             while (!open) {
-                check(!timeout.hasPassedNow()) { "The packet was not handled while minimized" }
+                check(!timeout.hasPassedNow()) { "No death screen while minimized: screens ${gui.elementOrder.map { (it as? LayoutedGUIElement<*>)?.layout ?: it }}, state ${session.state}, health ${session.player.healthCondition}, attached ${context.session === session}" }
                 awaitLoopStep(context)
                 context.rendering.runOnRenderThread { open = respawnMenu() }
             }
