@@ -46,6 +46,7 @@ import org.libreblock.physics.ItemUsing
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.*
@@ -214,6 +215,23 @@ class UseAnimationsTest {
         state.extract(player, 0.0f, 0.0f, 0.0f, false)
         layer.submit(player, state, MMat4f()) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) }
         assertMatrix(resting, left.transform!!)
+    }
+
+    fun `an equal stack from the server stays the used stack by identity`() {
+        val renderer = EntityRendererTestUtil.create().create(Pig)
+        val layer = HeldItems.Layer(renderer)
+        val player = world().spawn()
+        val pose = ModelPose(PlayerMeshes.WIDE).apply { reset() }
+        val state = LivingRenderState()
+        val item = stack("trident").item
+        for (stack in listOf(ItemStack(item), ItemStack(item))) {
+            player.equipment[EquipmentSlots.MAIN_HAND] = stack
+            state.extract(player, 0.0f, 0.0f, 0.0f, false)
+            layer.submit(player, state, MMat4f()) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) }
+        }
+
+        val feature = HeldItems.Layer::class.java.getDeclaredField("right").apply { isAccessible = true }.get(layer) as ItemFeature
+        assertSame(feature.stack, player.equipment[EquipmentSlots.MAIN_HAND])
     }
 
     fun `use ticks of the item owner follow the entity`() {

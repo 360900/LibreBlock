@@ -71,11 +71,12 @@ open class ItemFeature(
     private var identity: List<Any?>? = null
     var hasLayers = false
         private set
+    /** An equal stack replaces the old object too: item conditions compare stacks by identity. */
     var stack: ItemStack? = stack
         set(value) {
-            if (field == value) return
+            val changed = field != value
             field = value
-            unload = true
+            if (changed) unload = true
         }
     var display: DisplayPositions? = display
         set(value) {
