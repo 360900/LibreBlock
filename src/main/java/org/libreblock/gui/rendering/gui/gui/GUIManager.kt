@@ -377,6 +377,7 @@ class GUIManager(
     fun closeInPortal() {
         val screen = elementOrder.firstOrNull()?.screen ?: return
         if (screen is TerrainScreen || guiRenderer.joining || ScreenInterruption.allowedInPortal(screen)) return
+        if (screen !is ContainerScreen<*>) ContainerGUIManager.keepMenus(guiRenderer)
         clear()
     }
 

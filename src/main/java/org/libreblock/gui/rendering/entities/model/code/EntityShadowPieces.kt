@@ -25,6 +25,9 @@ import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.World
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampX
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampY
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampZ
 import kotlin.math.floor
 import kotlin.math.min
 
@@ -69,8 +72,8 @@ object EntityShadowPieces {
         for (z in (ez - r).floor..(ez + r).floor) {
             for (x in (ex - r).floor..(ex + r).floor) {
                 for (y in (ey - depth).floor..ey.floor) {
-                    val bounds = floor(BlockPosition(x, y - 1, z)) ?: continue
-                    val level = light(BlockPosition(x, y, z))
+                    val bounds = floor(BlockPosition(x.clampX(), (y - 1).clampY(), z.clampZ())) ?: continue
+                    val level = light(BlockPosition(x.clampX(), y.clampY(), z.clampZ()))
                     if (level < MIN_LIGHT) continue
                     pieces += Piece(x, y, z, EntityRenderLogic.shadowPieceAlpha(s, ey, y, brightness(level, ambient)), bounds)
                 }

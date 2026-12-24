@@ -14,13 +14,12 @@
 package org.libreblock.physics
 
 import de.bixilon.kutil.math.simple.DoubleMath.floor
-import de.bixilon.kutil.math.simple.IntMath.clamp
 import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampY
 import org.libreblock.data.world.positions.ChunkPosition
-import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
 import org.libreblock.physics.entities.EntityPhysics
 
 class EntityPositionInfo(
@@ -47,11 +46,10 @@ class EntityPositionInfo(
             val position = physics.position
             val world = physics.entity.session.world
 
-            if (!position.x.isFinite() || !position.z.isFinite() || position.x < BlockPosition.MIN_X || position.x > BlockPosition.MAX_X || position.z < BlockPosition.MIN_Z || position.z > BlockPosition.MAX_Z) {
-                // chunk position invalid; this should really not happen because the physics position is clamped at that
-                throw IllegalStateException("Invalid physics position: $position")
-            }
-            val chunkPosition = BlockPosition(position.x.floor, 0, position.z.floor).chunkPosition
+            // a server can send any position: not-a-number counts as block 0, everything outside as the outermost block
+            val x = position.x.coerceIn(BlockPosition.MIN_X.toDouble(), BlockPosition.MAX_X.toDouble()).floor
+            val z = position.z.coerceIn(BlockPosition.MIN_Z.toDouble(), BlockPosition.MAX_Z.toDouble()).floor
+            val chunkPosition = BlockPosition(x, 0, z).chunkPosition
 
             val revision = world.chunks.revision
             val dx = chunkPosition.x - previous.chunkPosition.x
@@ -64,15 +62,14 @@ class EntityPositionInfo(
 
             if (!position.y.isFinite() || position.y - VELOCITY_POSITION_OFFSET < BlockPosition.MIN_Y || position.y > BlockPosition.MAX_Y) {
                 // invalid height; can easily happen when you fly around
-                val y = if (position.y.isFinite()) position.y.floor.clamp(BlockPosition.MIN_Y, BlockPosition.MAX_Y) else BlockPosition.MIN_Y
-                val blockPosition = BlockPosition(position.x.floor, y, position.z.floor)
+                val blockPosition = BlockPosition(x, position.y.coerceIn(BlockPosition.MIN_Y.toDouble(), BlockPosition.MAX_Y.toDouble()).floor, z)
 
                 return EntityPositionInfo(revision, chunkPosition, blockPosition, blockPosition, chunk, null, null)
             }
 
 
-            val blockPosition = position.blockPosition
-            val eyePosition = BlockPosition(position.x.floor, (position.y + physics.entity.eyeHeight).floor, position.z.floor)
+            val blockPosition = BlockPosition(x, position.y.floor, z)
+            val eyePosition = BlockPosition(x, (position.y + physics.entity.eyeHeight).floor.clampY(), z)
 
 
             val block = chunk?.get(blockPosition.inChunkPosition)

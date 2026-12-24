@@ -27,6 +27,9 @@ import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampX
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampY
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampZ
 import org.libreblock.gui.rendering.entities.renderer.display.DisplayRenderLogic
 import org.libreblock.gui.rendering.entities.renderer.living.creature.CreatureAnimation
 
@@ -63,7 +66,7 @@ object EntityLight {
         for (z in (position.z - half).floor..(position.z + half).floor) {
             for (y in position.y.floor..(position.y + height).floor) {
                 for (x in (position.x - half).floor..(position.x + half).floor) {
-                    val cell = BlockPosition(x, y, z)
+                    val cell = BlockPosition(x.clampX(), y.clampY(), z.clampZ())
                     val level = light(cell).let { maxOf(it.block, it.sky) }
                     if (level == LightLevel.MAX_LEVEL) return cell
                     if (level > max) {
@@ -80,7 +83,7 @@ object EntityLight {
     fun cell(entity: Entity, partial: Float, light: (BlockPosition) -> LightLevel): BlockPosition {
         if (entity is ArmorStand && entity.isMarker) return markerCell(entity.physics.position, entity.isSmall, light)
         val probe = probe(entity, partial)
-        return BlockPosition(probe.x.floor, probe.y.floor, probe.z.floor)
+        return BlockPosition(probe.x.floor.clampX(), probe.y.floor.clampY(), probe.z.floor.clampZ())
     }
 
     /** A7: the block level of [entity] from its A6 level. */
@@ -111,7 +114,7 @@ object EntityLight {
     /** A11: the leash end light, block level from the entity light at its eye cell, sky level plain. */
     fun leash(entity: Entity, partial: Float, light: (BlockPosition) -> LightLevel): LightLevel {
         val probe = probe(entity, partial)
-        val base = light(BlockPosition(probe.x.floor, probe.y.floor, probe.z.floor))
+        val base = light(BlockPosition(probe.x.floor.clampX(), probe.y.floor.clampY(), probe.z.floor.clampZ()))
         val brightness = (entity as? DisplayEntity)?.interpolation?.current?.brightness?.let(DisplayRenderLogic::brightness)
         return (brightness ?: light(entity, base)).with(sky = base.sky)
     }

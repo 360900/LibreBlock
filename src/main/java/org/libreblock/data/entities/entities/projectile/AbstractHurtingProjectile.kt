@@ -51,8 +51,8 @@ abstract class AbstractHurtingProjectile(session: PlaySession, entityType: Entit
         }
         val length = sqrt(current.length2())
         val accelerated = if (length == 0.0) current else current + current / length * power
-        val motion = accelerated * inertia.toDouble()
-        velocity.put(motion)
+        setVelocity(accelerated * inertia.toDouble())
+        val motion = Vec3d(velocity.x, velocity.y, velocity.z)
         val hit = hitTest(motion)
         ProjectileMotion.ruleB(motion, physics.oldRotation, 0.2f)?.let { physics.forceSetRotation(it) }
         physics.forceTeleport(hit?.position ?: (physics.position + motion))

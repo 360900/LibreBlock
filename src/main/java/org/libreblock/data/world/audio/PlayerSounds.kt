@@ -25,6 +25,9 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampX
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampY
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampZ
 import org.libreblock.util.math.LegacyRandom
 import java.util.*
 import kotlin.math.floor
@@ -110,9 +113,9 @@ class PlayerSounds(val player: LocalPlayerEntity) {
         val span = 2 * mood.extent + 1
         val eye = Vec3d(position.x, player.physics.eyeY, position.z)
         val sample = BlockPosition(
-            floor(position.x + world.random.nextInt(span) - mood.extent).toInt(),
-            floor(eye.y + world.random.nextInt(span) - mood.extent).toInt(),
-            floor(position.z + world.random.nextInt(span) - mood.extent).toInt(),
+            floor(position.x + world.random.nextInt(span) - mood.extent).toInt().clampX(),
+            floor(eye.y + world.random.nextInt(span) - mood.extent).toInt().clampY(),
+            floor(position.z + world.random.nextInt(span) - mood.extent).toInt().clampZ(),
         )
         val light = world.getLight(sample)
         moodiness = mood(moodiness, light.sky, light.block, mood.delay)

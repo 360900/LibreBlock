@@ -26,6 +26,9 @@ import org.libreblock.data.registries.identified.ResourceLocationUtil.validate
 import org.libreblock.data.scoreboard.team.TeamFormatting
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampX
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampY
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampZ
 import org.libreblock.protocol.packets.s2c.play.scoreboard.format.NumberFormat
 import org.libreblock.protocol.packets.s2c.play.scoreboard.format.StyledFormat
 import org.libreblock.util.math.SineTable
@@ -197,7 +200,7 @@ object HudSpec {
     fun nearPlaneBlocks(box: DoubleArray): List<BlockPosition> {
         val positions = mutableListOf<BlockPosition>()
         for (x in floor(box[0]).toInt()..floor(box[3]).toInt()) for (y in floor(box[1]).toInt()..floor(box[4]).toInt()) for (z in floor(box[2]).toInt()..floor(box[5]).toInt()) {
-            positions += BlockPosition(x, y, z)
+            positions += BlockPosition(x.clampX(), y.clampY(), z.clampZ())
         }
         return positions.sortedWith(compareBy({ it.x shr 4 }, { it.z shr 4 }, { it.y shr 4 }, { it.y }, { it.z }, { it.x }))
     }

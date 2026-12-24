@@ -18,7 +18,6 @@ import de.bixilon.kutil.collections.map.bi.SynchronizedBiMap
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import org.libreblock.data.abilities.ItemCooldowns
-import org.libreblock.data.container.ClientContainer
 import org.libreblock.data.container.Container
 import org.libreblock.data.container.creative.CreativeInventory
 import org.libreblock.data.container.equipment.EquipmentSlots
@@ -89,7 +88,7 @@ class PlayerItemManager(private val player: LocalPlayerEntity) {
     fun closeForRespawn() {
         synchronized(this) {
             val opened = opened ?: return
-            if (opened is ClientContainer) return opened.close(force = true)
+            if (opened is PlayerInventory) return opened.close(force = true)
             serverChanges++
             screenCloses++
             opened.close()

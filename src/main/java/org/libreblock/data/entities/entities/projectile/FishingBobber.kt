@@ -33,6 +33,9 @@ import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampX
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampY
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampZ
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -106,7 +109,7 @@ class FishingBobber(session: PlaySession, entityType: EntityType, data: EntityDa
 
     private fun liquidHeight(): Float {
         val position = physics.position
-        val block = BlockPosition(position.x.floor, position.y.floor, position.z.floor)
+        val block = BlockPosition(position.x.floor.clampX(), position.y.floor.clampY(), position.z.floor.clampZ())
         val state = session.world[block] ?: return 0.0f
         val water = session.registries.fluid[WaterFluid] ?: return 0.0f
         if (!water.matches(state)) return 0.0f

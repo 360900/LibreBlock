@@ -33,7 +33,7 @@ class PlayerRotationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         session.player.physics.resetOldRotation()
         @Suppress("SENSELESS_COMPARISON")
         if (session.player.renderInfo != null) session.player.renderInfo.sync()
-        session.connection.send(RotationC2SP(rotation, false, false))
+        session.connection.send(RotationC2SP(session.player.physics.rotation, false, false))
     }
 
     override fun log(reducedLog: Boolean) {

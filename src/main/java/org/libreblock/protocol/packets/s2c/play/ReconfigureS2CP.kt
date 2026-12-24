@@ -32,6 +32,7 @@ class ReconfigureS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         session.load.cancel() // the next login starts it again
         session.secureChat.reconfigure()
         Client.active?.showScreen { ReconfigureScreen.open(it, session) }
+        session.player.items.opened?.close(force = true)
         session.deferred.clear()
         session.util.resetWorld()
         session.waypoints.clear()

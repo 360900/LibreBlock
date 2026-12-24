@@ -66,8 +66,24 @@ class CollisionShape(
     private val offset = MVec3d()
 
 
-    /** Cells of the collision query over the box swept by [movement], one cell beyond it on every side (physics/movement 32b). */
+    /** Cells of the collision query over the box swept by [movement], one cell beyond it on every side (physics/movement 32b). A server can send an endless movement: of a longer one only the part at its start collides. */
     private fun iterator(aabb: AABB, movement: Vec3d): AABBIterator {
+        val cells = cells(aabb, movement)
+        if (cells.count <= MAX_CELLS) return cells
+        var near = Vec3d(movement.x.bounded(), movement.y.bounded(), movement.z.bounded())
+        for (i in 0 until MAX_HALVINGS) {
+            near *= 0.5
+            val cells = cells(aabb, near)
+            if (cells.count <= MAX_CELLS) return cells
+        }
+        return cells(aabb, Vec3d.EMPTY)
+    }
+
+    private fun Double.bounded() = if (isNaN()) 0.0 else coerceIn(-MAX_MOVEMENT, MAX_MOVEMENT)
+
+    private val AABBIterator.count get() = (max.x - min.x + 1L) * (max.y - min.y + 1L) * (max.z - min.z + 1L)
+
+    private fun cells(aabb: AABB, movement: Vec3d): AABBIterator {
         val area = aabb.extend(movement)
         val min = BlockPosition(((area.min.x - 1.0E-7).floor - 1).clampX(), ((area.min.y - 1.0E-7).floor - 1).clampY(), ((area.min.z - 1.0E-7).floor - 1).clampZ())
         val max = BlockPosition(((area.max.x + 1.0E-7).floor + 1).clampX(), ((area.max.y + 1.0E-7).floor + 1).clampY(), ((area.max.z + 1.0E-7).floor + 1).clampZ())
@@ -226,6 +242,9 @@ class CollisionShape(
 
 
     companion object {
+        private const val MAX_CELLS = 1L shl 20
+        private const val MAX_MOVEMENT = 6.0E7
+        private const val MAX_HALVINGS = 32
         private val POSITIONS = LongAllocator()
         private val SHAPES = object : TemporaryAllocator<Array<Shape?>>() {
             override fun getSize(value: Array<Shape?>) = value.size

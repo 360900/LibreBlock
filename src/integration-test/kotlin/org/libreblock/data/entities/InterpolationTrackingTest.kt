@@ -693,7 +693,7 @@ class InterpolationTrackingTest {
         zombie.assertPosition(10.0, 64.0, 0.0)
     }
 
-    fun `a snapped teleport ignores a non-finite rotation`() {
+    fun `a snapped teleport keeps the rotation and stores a non-finite previous one`() {
         val session = createSession()
         val zombie = spawn<Entity>(session, "zombie", Vec3d(0.0, 64.0, 0.0), EntityRotation(30.0f, 10.0f), id = 3)
         zombie.physics.oldRotation = EntityRotation(20.0f, 5.0f)
@@ -701,33 +701,33 @@ class InterpolationTrackingTest {
         zombie.assertPosition(200.0, 64.0, 0.0)
         assertEquals(zombie.physics.oldPosition, Vec3d(200.0, 64.0, 0.0))
         assertEquals(zombie.physics.rotation, EntityRotation(30.0f, 10.0f))
-        assertEquals(zombie.physics.oldRotation, EntityRotation(20.0f, 5.0f))
+        assertEquals(zombie.physics.oldRotation, EntityRotation(Float.POSITIVE_INFINITY, Float.NaN))
     }
 
-    fun `a snapped teleport keeps only the finite rotation components`() {
+    fun `a snapped teleport takes the previous rotation unchecked`() {
         val session = createSession()
         val zombie = spawn<Entity>(session, "zombie", Vec3d(0.0, 64.0, 0.0), EntityRotation(30.0f, 10.0f), id = 3)
         zombie.physics.oldRotation = EntityRotation(20.0f, 5.0f)
 
         session.snapTeleport(3, Vec3d(200.0, 64.0, 0.0), 50.0f, Float.NaN)
         assertEquals(zombie.physics.rotation, EntityRotation(50.0f, 10.0f))
-        assertEquals(zombie.physics.oldRotation, EntityRotation(50.0f, 5.0f))
+        assertEquals(zombie.physics.oldRotation, EntityRotation(50.0f, Float.NaN))
 
         session.snapTeleport(3, Vec3d(400.0, 64.0, 0.0), Float.NEGATIVE_INFINITY, -40.0f)
         assertEquals(zombie.physics.rotation, EntityRotation(50.0f, -40.0f))
-        assertEquals(zombie.physics.oldRotation, EntityRotation(50.0f, -40.0f))
+        assertEquals(zombie.physics.oldRotation, EntityRotation(Float.NEGATIVE_INFINITY, -40.0f))
 
         session.snapTeleport(3, Vec3d(600.0, 64.0, 0.0), Float.NaN, Float.NaN)
         assertEquals(zombie.physics.rotation, EntityRotation(50.0f, -40.0f))
-        assertEquals(zombie.physics.oldRotation, EntityRotation(50.0f, -40.0f))
+        assertEquals(zombie.physics.oldRotation, EntityRotation(Float.NaN, Float.NaN))
 
         // the teleport clamps pitch to [-90, 90] first, so an infinite pitch arrives finite
         session.snapTeleport(3, Vec3d(800.0, 64.0, 0.0), Float.NaN, Float.POSITIVE_INFINITY)
         assertEquals(zombie.physics.rotation, EntityRotation(50.0f, 90.0f))
-        assertEquals(zombie.physics.oldRotation, EntityRotation(50.0f, 90.0f))
+        assertEquals(zombie.physics.oldRotation, EntityRotation(Float.NaN, 90.0f))
     }
 
-    fun `old rotation writes ignore non-finite components`() {
+    fun `old rotation writes ignore non-finite components, a teleport stores them`() {
         val session = createSession()
         val zombie = spawn<Entity>(session, "zombie", Vec3d(0.0, 64.0, 0.0), EntityRotation(30.0f, 10.0f), id = 3)
         val physics = zombie.physics
@@ -738,7 +738,7 @@ class InterpolationTrackingTest {
         assertEquals(physics.oldRotation, EntityRotation(25.0f, 7.0f))
         physics.setOld(Vec3d(1.0, 64.0, 0.0), EntityRotation(Float.POSITIVE_INFINITY, Float.NaN))
         assertEquals(physics.oldPosition, Vec3d(1.0, 64.0, 0.0))
-        assertEquals(physics.oldRotation, EntityRotation(25.0f, 7.0f))
+        assertEquals(physics.oldRotation, EntityRotation(Float.POSITIVE_INFINITY, Float.NaN))
     }
 
     fun `a rider is drawn between its previous and its final seat`() {

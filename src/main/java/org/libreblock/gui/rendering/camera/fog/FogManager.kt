@@ -27,6 +27,9 @@ import org.libreblock.data.registries.fluid.fluids.LavaFluid
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampX
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampY
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampZ
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.shader.AbstractShader
 import org.libreblock.gui.rendering.shader.types.FogShader
@@ -56,7 +59,7 @@ class FogManager(
     }
 
     private fun fluid(x: Int, y: Int, z: Int): FogCalculator.Fluid? {
-        val position = BlockPosition(x, y, z)
+        val position = BlockPosition(x.clampX(), y.clampY(), z.clampZ())
         val fluids = session.registries.fluid
         val fluid = when (session.world[position].fluidKind) {
             FluidKind.WATER -> fluids.water
@@ -74,7 +77,7 @@ class FogManager(
         val up = Vec3d(right.y * forward.z - right.z * forward.y, right.z * forward.x - right.x * forward.z, right.x * forward.y - right.y * forward.x)
         val window = context.window.size
         val (height, width) = FogCalculator.nearPlane(profile.camera.fov, window.x, maxOf(window.y, 1))
-        return FogCalculator.type(camera, forward, up, right * -1.0, height, width, ::fluid) { x, y, z -> session.world[BlockPosition(x, y, z)]?.block is PowderSnowBlock }
+        return FogCalculator.type(camera, forward, up, right * -1.0, height, width, ::fluid) { x, y, z -> session.world[BlockPosition(x.clampX(), y.clampY(), z.clampZ())]?.block is PowderSnowBlock }
     }
 
     private fun input(partial: Float, type: FogType): FogInput {
@@ -86,7 +89,7 @@ class FogManager(
         val nightVision = living?.effects?.get(VisionEffect.NightVision)
         val weather = session.world.weather
         val local = entity == session.player
-        val position = BlockPosition(floor(camera.x).toInt(), floor(camera.y).toInt(), floor(camera.z).toInt())
+        val position = BlockPosition(floor(camera.x).toInt().clampX(), floor(camera.y).toInt().clampY(), floor(camera.z).toInt().clampZ())
         rainFog = FogCalculator.rainFog(rainFog, weather.rain, session.world.getLight(position).sky, session.world.biomes.lookup(position)?.hasPrecipitation == true, session.ticker.timer.delta)
         fun <T : Any> get(attribute: org.libreblock.data.world.environment.EnvironmentAttribute<T>) = environment[attribute, partial]
         return FogInput(

@@ -15,7 +15,7 @@ package org.libreblock.data.container
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
-import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import de.bixilon.kutil.observer.map.MapObserver.Companion.observeMap
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
@@ -875,11 +875,19 @@ class ContainerFocusAndClickFixesTest {
                 ContainerGUIManager.setContainer(this)
                 assertTrue(gui.screens.single() is PlayerInventoryScreen)
                 s.player.abilities = creative
-                // leaving the survival screen clears the open menu, between choosing and opening the creative screen
-                if (interrupted) s.player.items::opened.observe(this) { if (it == null) s.serverClose(0) }
+                // leaving the survival screen clears the crafting result, between choosing and opening the creative screen
+                val inventory = s.player.items.inventory
+                inventory.slots[0].stack = s.item("stone")
+                var closed = false
+                if (interrupted) inventory.items::slots.observeMap(this) {
+                    if (closed || inventory[0] != null) return@observeMap
+                    closed = true
+                    s.serverClose(0)
+                }
                 ContainerGUIManager.setContainer(this)
                 context.queue.work()
                 assertSame(s.player.items.containers[0], s.player.items.inventory)
+                assertEquals(closed, interrupted)
                 if (interrupted) {
                     assertTrue(gui.screens.isEmpty())
                     assertNull(s.player.items.opened)

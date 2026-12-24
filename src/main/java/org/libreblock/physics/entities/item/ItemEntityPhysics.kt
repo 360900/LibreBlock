@@ -19,6 +19,9 @@ import org.libreblock.data.entities.entities.item.ItemEntity
 import org.libreblock.data.registries.fluid.fluids.LavaFluid
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampX
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampY
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampZ
 import org.libreblock.physics.PhysicsConstants
 import org.libreblock.physics.entities.EntityPhysics
 
@@ -43,7 +46,7 @@ class ItemEntityPhysics(entity: ItemEntity) : EntityPhysics<ItemEntity>(entity) 
     private fun updateFriction() {
         var friction = PhysicsConstants.AIR_RESISTANCEf
         if (onGround) {
-            val frictionPosition = BlockPosition(position.x.floor, (position.y - 0.999999).floor, position.z.floor)
+            val frictionPosition = BlockPosition(position.x.floor.clampX(), (position.y - 0.999999).floor.clampY(), position.z.floor.clampZ())
             friction *= entity.session.world[frictionPosition]?.block?.friction ?: BlockBase.DEFAULT_FRICTION
         }
         this.velocity.x *= friction

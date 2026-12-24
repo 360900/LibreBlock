@@ -16,6 +16,9 @@ package org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.simple
 
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampX
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampY
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampZ
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.framebuffer.world.overlay.OverlayFactory
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
@@ -71,7 +74,7 @@ class VignetteOverlay(context: RenderContext) : SimpleOverlay(context) {
 
         fun eye(session: PlaySession): BlockPosition {
             val physics = session.camera.entity.physics
-            return BlockPosition(floor(physics.position.x).toInt(), floor(physics.eyeY).toInt(), floor(physics.position.z).toInt())
+            return BlockPosition(floor(physics.position.x).toInt().clampX(), floor(physics.eyeY).toInt().clampY(), floor(physics.position.z).toInt().clampZ())
         }
 
         fun borderStrength(session: PlaySession): Float {

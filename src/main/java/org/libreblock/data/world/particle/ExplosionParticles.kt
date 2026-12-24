@@ -16,6 +16,9 @@ package org.libreblock.data.world.particle
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.registries.particle.data.ParticleData
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampX
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampY
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampZ
 import java.util.*
 import kotlin.math.cbrt
 import kotlin.math.floor
@@ -65,7 +68,7 @@ class ExplosionParticles {
         val distance = cbrt(random.nextFloat().toDouble()).toFloat() * explosion.radius
         val offset = Vec3d(direction.x * distance, direction.y * distance, direction.z * distance)
         val center = explosion.center
-        if (!air(BlockPosition(floor(center.x + offset.x).toInt(), floor(center.y + offset.y).toInt(), floor(center.z + offset.z).toInt()))) return
+        if (!air(BlockPosition(floor(center.x + offset.x).toInt().clampX(), floor(center.y + offset.y).toInt().clampY(), floor(center.z + offset.z).toInt().clampZ()))) return
         val speed = 0.5f / (distance / explosion.radius + 0.1f) * random.nextFloat() * random.nextFloat() + 0.3f
         var w = random.nextInt(explosion.totalWeight)
         val entry = explosion.particles.first { w -= it.weight; w < 0 }

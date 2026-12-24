@@ -51,6 +51,8 @@ import org.libreblock.data.registries.shapes.aabb.AABBIterator
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.iterator.WorldIterator
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampX
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampZ
 import org.libreblock.data.world.positions.BlockPosition.Companion.clampY
 import org.libreblock.physics.EntityPositionInfo
 import org.libreblock.physics.handlers.general.AbstractEntityPhysics
@@ -139,10 +141,11 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
 
     open fun resetOld() = storeOld()
 
+    /** Takes the values unchecked, non-finite ones too. */
     fun setOld(position: Vec3d, rotation: EntityRotation) {
         oldPosition = position
         tickOldPosition = position
-        oldRotation = rotation
+        previousRotation = rotation
     }
 
     fun resetOldPosition() {
@@ -242,7 +245,7 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
     fun getOnPosition(offset: Float): BlockPosition {
         val position = this.position
         val y = (position.y - offset).floor.clampY()
-        val supporting = supportingBlock ?: return BlockPosition(position.x.floor, y, position.z.floor)
+        val supporting = supportingBlock ?: return BlockPosition(position.x.floor.clampX(), y, position.z.floor.clampZ())
         if (offset <= SUPPORT_OFFSET) return supporting
         val state = entity.session.world[supporting]
         if ((offset <= 0.5f && (state?.block is FenceBlock || state?.stateFlags?.rule == StateFlags.Rule.FENCE)) || state.isIn(entity.session.tags, WALLS) || state.isIn(entity.session.tags, FENCE_GATES)) return supporting
@@ -253,7 +256,7 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
 
     private fun findSupportingBlock(area: AABB): BlockPosition? {
         val world = entity.session.world
-        val iterator = AABBIterator(BlockPosition((area.min.x - 1.0E-7).floor - 1, (area.min.y - 1.0E-7).floor - 1, (area.min.z - 1.0E-7).floor - 1), BlockPosition((area.max.x + 1.0E-7).floor + 1, (area.max.y + 1.0E-7).floor + 1, (area.max.z + 1.0E-7).floor + 1))
+        val iterator = AABBIterator(BlockPosition(((area.min.x - 1.0E-7).floor - 1).clampX(), ((area.min.y - 1.0E-7).floor - 1).clampY(), ((area.min.z - 1.0E-7).floor - 1).clampZ()), BlockPosition(((area.max.x + 1.0E-7).floor + 1).clampX(), ((area.max.y + 1.0E-7).floor + 1).clampY(), ((area.max.z + 1.0E-7).floor + 1).clampZ()))
         val context = EntityCollisionContext(entity, this, area)
         var best: BlockPosition? = null
         var distance = Double.MAX_VALUE

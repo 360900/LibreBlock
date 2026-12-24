@@ -17,6 +17,8 @@ package org.libreblock.protocol.network.session.play.load
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampX
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampZ
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.Rendering
@@ -88,7 +90,7 @@ class ClientLoad(private val session: PlaySession) {
         if (player.gamemode == Gamemodes.SPECTATOR) return true
         if (player.health <= 0.0) return true
         if (Rendering.current != null) return false // also while the renderer still prepares this session
-        return session.world.chunks[ChunkPosition(floor(camera.x).toInt() shr 4, floor(camera.z).toInt() shr 4)] != null
+        return session.world.chunks[ChunkPosition(floor(camera.x).toInt().clampX() shr 4, floor(camera.z).toInt().clampZ() shr 4)] != null
     }
 
     companion object {

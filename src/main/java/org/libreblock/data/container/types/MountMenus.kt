@@ -40,7 +40,7 @@ import org.libreblock.data.text.events.hover.EntityHoverEvent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.tags.entity.MinecraftEntityTags.isIn
 
-/** The horse and nautilus menus opened by the mount-screen packet (Screens and menu ids rule 4, Menu layouts). */
+/** The horse and nautilus menus opened by the mount-screen packet; the saddle and body slots are the equipment of [mount] itself. */
 abstract class MountMenu(session: PlaySession, id: Int, val columns: Int, val mount: Entity, type: ContainerType) : Container(session, type, title(session, mount), id) {
     abstract fun saddleActive(): Boolean
     abstract fun bodyActive(): Boolean
@@ -49,11 +49,21 @@ abstract class MountMenu(session: PlaySession, id: Int, val columns: Int, val mo
     protected fun adult() = (mount as? AgeableMob)?.isBaby != true
 
     protected fun mountSlot(index: Int, y: Int, equipment: EquipmentSlots, icon: () -> String, active: () -> Boolean) = add(object : MenuSlot(items, index, 8, y, SlotSection.EQUIPMENT, limit = 1) {
+        override var stack: ItemStack?
+            get() = (mount as? LivingEntity)?.equipment?.get(equipment)
+            set(value) {
+                (mount as? LivingEntity)?.let { it.equipment[equipment] = value }
+            }
         override val icon get() = icon()
         override val active get() = active()
         override fun mayPlace(stack: ItemStack) = (mount as? LivingEntity)?.let { VehicleEquipment.equippable(it, stack, equipment) } == true
         override fun mayPickup() = stack.let { it == null || infiniteMaterials || !ItemRules.preventsArmorChange(session, it) }
     })
+
+    override fun saveState(): Any = MOUNT_SLOTS.map { this[it] }
+    override fun restoreState(state: Any?) {
+        for ((slot, stack) in MOUNT_SLOTS.zip(state as List<*>)) slots[slot].stack = stack as ItemStack?
+    }
 
     override fun quickMove(index: Int): ItemStack? {
         val start = playerStart
@@ -75,6 +85,8 @@ abstract class MountMenu(session: PlaySession, id: Int, val columns: Int, val mo
     }
 
     companion object {
+        private val MOUNT_SLOTS = 0..1
+
         /**
          * The title, taken once when the mount-screen packet builds the screen: the custom name without click events except those set inside translatable arguments, else the translated type name,
          * between the prefix and suffix of the mount's team and in its colour where a part sets none, with the mount's show_entity hover and its UUID as insertion.

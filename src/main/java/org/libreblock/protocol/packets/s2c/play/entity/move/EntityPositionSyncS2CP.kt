@@ -56,7 +56,7 @@ class EntityPositionSyncS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         if (entity.isLocallyAuthoritative) return
 
         entity.lerpHeadTo(headRotation)
-        if (entity.isTicking && Vec3dUtil.distance2(entity.physics.position, path.end) <= SNAP_DISTANCE) {
+        if (entity.isTicking && !isFar(entity.physics.position, path.end)) {
             entity.moveOrInterpolate(path, rotation.yaw, rotation.pitch)
         } else {
             entity.snap(path.end, rotation.yaw, rotation.pitch)
@@ -87,5 +87,8 @@ class EntityPositionSyncS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     companion object {
         const val SNAP_DISTANCE = 4096.0
+
+        /** Whether a move is too far to interpolate; one from or to not-a-number is not. */
+        fun isFar(from: Vec3d, to: Vec3d) = Vec3dUtil.distance2(from, to) > SNAP_DISTANCE
     }
 }

@@ -17,7 +17,6 @@ import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.math.simple.DoubleMath.ceil
 import de.bixilon.kutil.math.simple.DoubleMath.floor
-import de.bixilon.kutil.math.simple.IntMath.clamp
 import org.libreblock.data.Tickable
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.entities.player.PlayerEntity
@@ -35,6 +34,9 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.iterator.WorldIterator
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampX
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampY
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampZ
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import org.libreblock.physics.VanillaMath.vanillaNormalizeAssign
 import org.libreblock.physics.entities.EntityPhysics
@@ -178,7 +180,7 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
         eye = null
         val eyeHeight = physics.eyeY
         val position = physics.position
-        val eyePosition = BlockPosition(position.x.floor, eyeHeight.floor.clamp(BlockPosition.MIN_Y, BlockPosition.MAX_Y), position.z.floor)
+        val eyePosition = BlockPosition(position.x.floor.clampX(), eyeHeight.floor.clampY(), position.z.floor.clampZ())
 
         val block = world[eyePosition] ?: return
         val fluids = physics.entity.session.registries.fluid
@@ -265,12 +267,12 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
         eye = null
         val aabb = physics.aabb ?: return
         val box = clipFluidBox(aabb.shrink(0.001)) ?: return
-        val minX = box.min.x.floor
-        val minY = box.min.y.floor
-        val minZ = box.min.z.floor
-        val maxX = box.max.x.ceil - 1
-        val maxY = box.max.y.ceil - 1
-        val maxZ = box.max.z.ceil - 1
+        val minX = box.min.x.floor.clampX()
+        val minY = box.min.y.floor.clampY()
+        val minZ = box.min.z.floor.clampZ()
+        val maxX = box.max.x.ceil.clampX() - 1
+        val maxY = box.max.y.ceil.clampY() - 1
+        val maxZ = box.max.z.ceil.clampZ() - 1
         if (!world.hasFluid(AABB(minX - 1.0, minY.toDouble(), minZ - 1.0, maxX + 2.0, maxY + 1.0, maxZ + 2.0))) return
 
         val water = physics.entity.session.registries.fluid.water
@@ -278,8 +280,8 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
         val contacts = arrayOf(Contact(), Contact())
         val fluids = arrayOf<Fluid?>(water, lava)
         val pushable = physics.fluidPushable
-        val eyeX = physics.position.x.floor
-        val eyeZ = physics.position.z.floor
+        val eyeX = physics.position.x.floor.clampX()
+        val eyeZ = physics.position.z.floor.clampZ()
         val eyeY = physics.eyeY
         val flow = MVec3d()
         var eyeWater = false

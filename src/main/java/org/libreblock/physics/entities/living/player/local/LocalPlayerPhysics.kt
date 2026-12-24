@@ -42,6 +42,9 @@ import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.audio.LandingSounds
 import org.libreblock.data.world.iterator.WorldIterator
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampX
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampY
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampZ
 import org.libreblock.gui.rendering.camera.fog.FogCalculator
 import org.libreblock.input.camera.PlayerMovementInput
 import org.libreblock.physics.entities.living.player.PlayerPhysics
@@ -351,7 +354,7 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
 
     private fun travelSwimming(input: MovementInput) {
         val look = rotation.front.y.toDouble()
-        val above = entity.session.world[BlockPosition(position.x.floor, (position.y + 0.9).floor, position.z.floor)]
+        val above = entity.session.world[BlockPosition(position.x.floor.clampX(), (position.y + 0.9).floor.clampY(), position.z.floor.clampZ())]
 
         if (look <= 0.0 || input.jumping || above?.fluidContent?.empty == false) {
             val speed = if (look < -0.2) 0.085 else 0.06

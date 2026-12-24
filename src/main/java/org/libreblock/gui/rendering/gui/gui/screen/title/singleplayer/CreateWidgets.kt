@@ -29,6 +29,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageSettings
 import org.libreblock.gui.rendering.gui.gui.screen.spec.BarScrolled
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ListScrollBar
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenRelayout
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
@@ -153,7 +154,9 @@ class RowList(guiRenderer: GUIRenderer, var rowWidth: Int, private val count: ()
     override var size: Vec2f
         get() = super.size
         set(value) {
+            val resized = value != super.size
             super.size = value
+            if (resized) amount = ScreenRelayout.resize(amount, 0, value.y.toInt(), List(count(), height), selected) // the selected row stays in view
             forceSilentApply()
         }
     var selected: Int? = null

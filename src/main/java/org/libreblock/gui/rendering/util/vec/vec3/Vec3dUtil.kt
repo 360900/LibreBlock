@@ -26,6 +26,9 @@ import de.bixilon.kutil.math.simple.DoubleMath.floor
 import de.bixilon.kutil.primitive.DoubleUtil.toDouble
 import org.libreblock.data.Axes
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampX
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampY
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampZ
 import kotlin.math.abs
 
 object Vec3dUtil {
@@ -38,7 +41,7 @@ object Vec3dUtil {
         get() = BlockPosition(this.x.ceil, this.y.ceil, this.z.ceil)
 
     inline val _Vec3d.blockPosition: BlockPosition
-        get() = BlockPosition(this.x.floor, this.y.floor, this.z.floor)
+        get() = BlockPosition(this.x.floor.clampX(), this.y.floor.clampY(), this.z.floor.clampZ())
 
     inline fun Any?.toVec3d(default: Vec3d? = null): Vec3d {
         return toVec3dN() ?: default ?: throw IllegalArgumentException("Not a Vec3: $this")

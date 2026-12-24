@@ -52,6 +52,9 @@ import org.libreblock.data.world.map.WorldMaps
 import org.libreblock.data.world.particle.AbstractParticleRenderer
 import org.libreblock.gui.rendering.particle.ParticleRandom
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampX
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampY
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampZ
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.prediction.BlockPredictionTable
 import org.libreblock.data.world.time.TickRateManager
@@ -344,12 +347,12 @@ class World(
 
     /** Whether a section overlapped by [aabb] has a positive fluid count and every overlapped chunk is loaded. */
     fun hasFluid(aabb: AABB): Boolean {
-        val minX = aabb.min.x.floor.toInt() shr 4
-        val maxX = (kotlin.math.ceil(aabb.max.x).toInt() - 1) shr 4
-        val minZ = aabb.min.z.floor.toInt() shr 4
-        val maxZ = (kotlin.math.ceil(aabb.max.z).toInt() - 1) shr 4
-        val minSection = aabb.min.y.floor.toInt() shr 4
-        val maxSection = (kotlin.math.ceil(aabb.max.y).toInt() - 1) shr 4
+        val minX = aabb.min.x.floor.clampX() shr 4
+        val maxX = (kotlin.math.ceil(aabb.max.x).toInt().clampX() - 1) shr 4
+        val minZ = aabb.min.z.floor.clampZ() shr 4
+        val maxZ = (kotlin.math.ceil(aabb.max.z).toInt().clampZ() - 1) shr 4
+        val minSection = aabb.min.y.floor.clampY() shr 4
+        val maxSection = (kotlin.math.ceil(aabb.max.y).toInt().clampY() - 1) shr 4
 
         var fluid = false
         for (chunkX in minX..maxX) {

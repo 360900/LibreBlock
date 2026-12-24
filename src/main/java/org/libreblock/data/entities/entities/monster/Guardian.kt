@@ -104,8 +104,9 @@ open class Guardian(session: PlaySession, entityType: EntityType, data: EntityDa
         val progress = (clientAttackTime / attackDuration.toFloat()).toDouble()
         val y = to.y + target.dimensions.y * 0.5 - eye
         val distance = sqrt(x * x + y * y + z * z)
+        if (!distance.isFinite()) return
         var s = random.nextDouble()
-        while (s < distance) {
+        while (s < minOf(distance, MAX_BUBBLE_DISTANCE)) {
             s += 1.8 - progress + random.nextDouble() * (1.7 - progress)
             particle(ProjectileMotion.BUBBLE, Vec3d(position.x + x / distance * s, eye + y / distance * s, position.z + z / distance * s))
         }
@@ -158,6 +159,7 @@ open class Guardian(session: PlaySession, entityType: EntityType, data: EntityDa
         private val IS_MOVING_DATA = EntityDataField("GUARDIAN_IS_MOVING")
         private val TARGET_DATA = EntityDataField("GUARDIAN_TARGET_ENTITY_ID")
         private val FLOP = minecraft("entity.guardian.flop")
+        private const val MAX_BUBBLE_DISTANCE = 1024.0
 
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): Guardian {

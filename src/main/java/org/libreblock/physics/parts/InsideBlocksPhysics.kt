@@ -27,6 +27,8 @@ import org.libreblock.data.registries.fluid.fluids.LavaFluid
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampX
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampZ
 import org.libreblock.physics.entities.EntityPhysics
 import kotlin.math.abs
 
@@ -40,6 +42,8 @@ object InsideBlocksPhysics {
     private const val SHRINK = 1.0E-5f.toDouble()
     private const val SHORT = 1.0E-5f.toDouble()
     private const val PRECISE_LENGTH = 0.99999
+    /** A move can be endless: of a longer one only the boxes at its start and end count. */
+    private const val MAX_SWEPT_CELLS = 1048576.0
     private const val CLOSING = 9.9999994E-11
     private val COLLISION_ORDER = intArrayOf(1, 0, 2)
 
@@ -54,8 +58,8 @@ object InsideBlocksPhysics {
     private fun range(min: IntArray, max: IntArray, direction: IntArray, axis: Int) = if (direction[axis] < 0) (max[axis] downTo min[axis]) else (min[axis]..max[axis])
 
     private inline fun forEachCell(box: AABB, order: IntArray, direction: IntArray, consumer: (BlockPosition) -> Unit) {
-        val min = intArrayOf(box.min.x.floor, maxOf(box.min.y.floor, BlockPosition.MIN_Y), box.min.z.floor)
-        val max = intArrayOf(box.max.x.floor, minOf(box.max.y.floor, BlockPosition.MAX_Y), box.max.z.floor)
+        val min = intArrayOf(box.min.x.floor.clampX(), maxOf(box.min.y.floor, BlockPosition.MIN_Y), box.min.z.floor.clampZ())
+        val max = intArrayOf(box.max.x.floor.clampX(), minOf(box.max.y.floor, BlockPosition.MAX_Y), box.max.z.floor.clampZ())
         val cell = IntArray(3)
         for (a in range(min, max, direction, order[0])) {
             cell[order[0]] = a
@@ -72,6 +76,8 @@ object InsideBlocksPhysics {
     private fun AABB.contains(cell: BlockPosition): Boolean {
         return cell.x >= min.x.floor && cell.x <= max.x.floor && cell.y >= min.y.floor && cell.y <= max.y.floor && cell.z >= min.z.floor && cell.z <= max.z.floor
     }
+
+    private fun AABB.cells() = (max.x - min.x + 1.0) * (max.y - min.y + 1.0) * (max.z - min.z + 1.0)
 
     private fun AABB.cover(other: AABB) = AABB(minOf(min.x, other.min.x), minOf(min.y, other.min.y), minOf(min.z, other.min.z), maxOf(max.x, other.max.x), maxOf(max.y, other.max.y), maxOf(max.z, other.max.z))
 
@@ -162,7 +168,8 @@ object InsideBlocksPhysics {
             val long = length > PRECISE_LENGTH
             val direction = IntArray(3) { if (delta[it] < 0.0) -1 else 1 }
             forEachCell(from, order, direction) { visit(it, to, long) }
-            forEachCell(from.cover(to), order, direction) { if (!to.contains(it)) visit(it, to, long) }
+            val swept = from.cover(to)
+            if (swept.cells() <= MAX_SWEPT_CELLS) forEachCell(swept, order, direction) { if (!to.contains(it)) visit(it, to, long) }
             forEachCell(to, order, direction) { visit(it, to, long) }
             burning.apply()
         }

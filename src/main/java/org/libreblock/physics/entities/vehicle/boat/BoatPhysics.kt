@@ -33,6 +33,9 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampX
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampY
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampZ
 import org.libreblock.physics.VanillaMath
 import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.physics.parts.EntityPushPhysics.pushEntities
@@ -89,12 +92,12 @@ class BoatPhysics(entity: Boat) : EntityPhysics<Boat>(entity), SwimmingVehicle {
         val world = entity.session.world
         val water = entity.session.registries.fluid.water ?: return null
         val top = aabb.max.y + 0.001
-        val minX = aabb.min.x.floor
-        val maxX = aabb.max.x.ceil
-        val minY = aabb.max.y.floor
-        val maxY = top.ceil
-        val minZ = aabb.min.z.floor
-        val maxZ = aabb.max.z.ceil
+        val minX = aabb.min.x.floor.clampX()
+        val maxX = aabb.max.x.ceil.clampX()
+        val minY = aabb.max.y.floor.clampY()
+        val maxY = top.ceil.clampY()
+        val minZ = aabb.min.z.floor.clampZ()
+        val maxZ = aabb.max.z.ceil.clampZ()
         var underwater = false
         for (x in minX until maxX) {
             for (y in minY until maxY) {
@@ -123,12 +126,12 @@ class BoatPhysics(entity: Boat) : EntityPhysics<Boat>(entity), SwimmingVehicle {
         val aabb = aabb ?: return false
         val world = entity.session.world
         val water = entity.session.registries.fluid.water ?: return false
-        val minX = aabb.min.x.floor
-        val maxX = aabb.max.x.ceil
-        val minY = aabb.min.y.floor
-        val maxY = (aabb.min.y + 0.001).ceil
-        val minZ = aabb.min.z.floor
-        val maxZ = aabb.max.z.ceil
+        val minX = aabb.min.x.floor.clampX()
+        val maxX = aabb.max.x.ceil.clampX()
+        val minY = aabb.min.y.floor.clampY()
+        val maxY = (aabb.min.y + 0.001).ceil.clampY()
+        val minZ = aabb.min.z.floor.clampZ()
+        val maxZ = aabb.max.z.ceil.clampZ()
         var found = false
         var maxSurface = Double.NEGATIVE_INFINITY
         for (x in minX until maxX) {
@@ -150,12 +153,12 @@ class BoatPhysics(entity: Boat) : EntityPhysics<Boat>(entity), SwimmingVehicle {
     fun getGroundFriction(): Float {
         val aabb = aabb ?: return Float.NaN
         val slab = AABB(aabb.min.x, aabb.min.y - 0.001, aabb.min.z, aabb.max.x, aabb.min.y, aabb.max.z)
-        val minX = slab.min.x.floor - 1
-        val maxX = slab.max.x.ceil
-        val minY = slab.min.y.floor - 1
-        val maxY = slab.max.y.ceil
-        val minZ = slab.min.z.floor - 1
-        val maxZ = slab.max.z.ceil
+        val minX = slab.min.x.floor.clampX() - 1
+        val maxX = slab.max.x.ceil.clampX()
+        val minY = slab.min.y.floor.clampY() - 1
+        val maxY = slab.max.y.ceil.clampY()
+        val minZ = slab.min.z.floor.clampZ() - 1
+        val maxZ = slab.max.z.ceil.clampZ()
         val world = entity.session.world
         val context = EntityCollisionContext(entity, this, aabb)
         var sum = 0.0f
@@ -198,12 +201,12 @@ class BoatPhysics(entity: Boat) : EntityPhysics<Boat>(entity), SwimmingVehicle {
         val aabb = aabb ?: return position.y
         val world = entity.session.world
         val water = entity.session.registries.fluid.water ?: return aabb.max.y
-        val minX = aabb.min.x.floor
-        val maxX = aabb.max.x.ceil
-        val minY = aabb.max.y.floor
-        val maxY = (aabb.max.y - lastYd).ceil
-        val minZ = aabb.min.z.floor
-        val maxZ = aabb.max.z.ceil
+        val minX = aabb.min.x.floor.clampX()
+        val maxX = aabb.max.x.ceil.clampX()
+        val minY = aabb.max.y.floor.clampY()
+        val maxY = (aabb.max.y - lastYd).ceil.clampY()
+        val minZ = aabb.min.z.floor.clampZ()
+        val maxZ = aabb.max.z.ceil.clampZ()
         for (y in minY until maxY) {
             var maxH = 0.0f
             for (x in minX until maxX) {

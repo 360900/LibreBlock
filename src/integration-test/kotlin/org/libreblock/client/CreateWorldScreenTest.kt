@@ -430,7 +430,7 @@ class CreateWorldScreenTest {
         assertEquals(pos(screen, screen.search), Vec2f(113, 19))
         assertEquals(pos(screen, screen.list), Vec2f(0, 40))
         assertEquals(screen.list.size, Vec2f(427, 167))
-        assertEquals(screen.list.top(1) + 40, 57)
+        assertEquals(screen.list.top(1) + screen.list.scroll + 40, 57)
         assertEquals(pos(screen, screen.doneButton), Vec2f(59, 214))
         assertEquals(screen.remembered, minecraft("desert"))
         fire { screen.search.value = "zzzz" }
@@ -438,6 +438,25 @@ class CreateWorldScreenTest {
         assertFalse(screen.doneButton.disabled)
         fire { screen.doneButton.onSubmit() }
         assertEquals(chosen, minecraft("desert"))
+    }
+
+    fun `the biome list opens with the current biome in view`() = run {
+        val biomes = (10 until 60).map { ResourceLocation("lb", "biome_$it") }
+        for ((index, scroll) in listOf(0 to 0, 9 to 0, 10 to 2, 40 to 452, 49 to 587)) {
+            val screen = open(SingleBiomeScreen(gui, biomes[index], biomes) {})
+            assertEquals(screen.list.selected, index)
+            assertEquals(screen.list.scroll, scroll, "index $index")
+            fire { screen.list.scroll = 0; screen.forceSilentApply() }
+            assertEquals(screen.list.scroll, 0)
+            fire { screen.list.size = Vec2f(427, 100) }
+            assertEquals(screen.list.scroll, maxOf(0, 15 * (index + 1) + 4 - 100))
+        }
+        val screen = open(SingleBiomeScreen(gui, biomes[40], biomes) {})
+        fire { screen.search.value = "lb" }
+        assertNull(screen.list.selected)
+        val scroll = screen.list.scroll
+        fire { screen.list.size = Vec2f(427, 100) }
+        assertEquals(screen.list.scroll, scroll)
     }
 
     fun `experimental confirmation and details`() = run {

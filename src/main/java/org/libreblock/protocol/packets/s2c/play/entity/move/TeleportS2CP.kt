@@ -15,7 +15,6 @@ package org.libreblock.protocol.packets.s2c.play.entity.move
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.interpolation.InterpolationPath
-import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.play.entity.move.vehicle.MoveVehicleC2SP
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
@@ -44,7 +43,7 @@ class TeleportS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         }
         val source = Triple(entity.currentPosition, entity.knownMovement, entity.currentRotation)
         val (target, velocity, rotation) = PositionRotationS2CP.resolve(source.first, source.second, source.third, position, velocity, rotation, flags)
-        val interpolate = (entity.isTicking || !entity.isLocallyAuthoritative || flags and RELATIVE_POSITION != 0) && Vec3dUtil.distance2(source.first, target) <= EntityPositionSyncS2CP.SNAP_DISTANCE
+        val interpolate = (entity.isTicking || !entity.isLocallyAuthoritative || flags and RELATIVE_POSITION != 0) && !EntityPositionSyncS2CP.isFar(source.first, target)
         if (interpolate) {
             entity.moveOrInterpolate(InterpolationPath.linear(target), rotation.yaw, rotation.pitch)
             entity.setVelocity(velocity)

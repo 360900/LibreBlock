@@ -36,7 +36,7 @@ class AvatarCloak {
 
     private fun axis(cloak: Double, target: Double): Pair<Double, Boolean> {
         val delta = target - cloak
-        if (delta > SNAP || delta < -SNAP) return Pair(target, true)
+        if (!(delta <= SNAP && delta >= -SNAP)) return Pair(target, true)
         return Pair(cloak + delta * SPRING, false)
     }
 

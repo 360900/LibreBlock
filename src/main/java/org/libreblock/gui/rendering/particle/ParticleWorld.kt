@@ -32,6 +32,9 @@ import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampX
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampY
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampZ
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.models.block.state.render.BlockRender
 import org.libreblock.gui.rendering.models.item.DisplayContext
@@ -52,7 +55,7 @@ import kotlin.math.sqrt
 /** World queries the particle ticks of spec `rendering/particles` make. */
 object ParticleWorld {
 
-    fun position(x: Double, y: Double, z: Double) = BlockPosition(floor(x).toInt(), floor(y).toInt(), floor(z).toInt())
+    fun position(x: Double, y: Double, z: Double) = BlockPosition(floor(x).toInt().clampX(), floor(y).toInt().clampY(), floor(z).toInt().clampZ())
 
     fun state(session: PlaySession, position: BlockPosition): BlockState? = if (session.world.isValidPosition(position)) session.world[position] else null
 
@@ -146,7 +149,8 @@ object ParticleWorld {
         for (bx in floor(min(startX, endX)).toInt()..floor(max(startX, endX)).toInt()) {
             for (by in floor(min(startY, endY)).toInt()..floor(max(startY, endY)).toInt()) {
                 for (bz in floor(min(startZ, endZ)).toInt()..floor(max(startZ, endZ)).toInt()) {
-                    for (box in collision(state(session, BlockPosition(bx, by, bz)), BlockPosition(bx, by, bz), ShapeContext.EMPTY)) {
+                    val position = BlockPosition(bx.clampX(), by.clampY(), bz.clampZ())
+                    for (box in collision(state(session, position), position, ShapeContext.EMPTY)) {
                         if (segment(startX - bx, startY - by, startZ - bz, endX - bx, endY - by, endZ - bz, box)) return true
                     }
                 }

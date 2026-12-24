@@ -21,6 +21,9 @@ import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampX
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampY
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampZ
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.framebuffer.world.overlay.OverlayFactory
 import org.libreblock.gui.rendering.framebuffer.world.overlay.OverlayManager.Companion.OVERLAY_Z
@@ -68,7 +71,7 @@ class WaterOverlay(context: RenderContext) : SimpleOverlay(context) {
     override fun draw() {
         val physics = player.physics
         val position = physics.position
-        val eye = BlockPosition(floor(position.x).toInt(), floor(physics.eyeY).toInt(), floor(position.z).toInt())
+        val eye = BlockPosition(floor(position.x).toInt().clampX(), floor(physics.eyeY).toInt().clampY(), floor(position.z).toInt().clampZ())
         val brightness = context.requireSession().world.getBrightness(eye)
         val color = HudSpec.waterColor(brightness).let { RGBAColor(it ushr 16 and 0xFF, it ushr 8 and 0xFF, it and 0xFF, it ushr 24 and 0xFF) }
         val rotation = physics.rotation

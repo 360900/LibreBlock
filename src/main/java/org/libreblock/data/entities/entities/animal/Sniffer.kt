@@ -36,6 +36,9 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.misc.event.world.LevelEventHandler
 import org.libreblock.data.registries.sound.BlockSoundSet
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampX
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampY
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampZ
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Sniffer(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation) {
@@ -107,7 +110,7 @@ class Sniffer(session: PlaySession, entityType: EntityType, data: EntityData, po
         if (elapsed <= 1700L || elapsed >= 6000L) return
         val position = physics.position
         val forward = EntityEffects.viewVector(physics.rotation.pitch, physics.rotation.yaw)
-        val head = BlockPosition((position.x + forward.x * 2.25).floor, (position.y + 0.2).floor, (position.z + forward.z * 2.25).floor)
+        val head = BlockPosition((position.x + forward.x * 2.25).floor.clampX(), (position.y + 0.2).floor.clampY(), (position.z + forward.z * 2.25).floor.clampZ())
         val below = session.world[head + Directions.DOWN] ?: return
         if (below.isAir() || below.block.identifier in LevelEventHandler.INVISIBLE_RENDER) return
         val data = blockData(below)

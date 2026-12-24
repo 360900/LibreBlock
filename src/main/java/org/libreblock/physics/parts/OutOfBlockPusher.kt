@@ -22,6 +22,8 @@ import org.libreblock.data.registries.blocks.shapes.collision.context.EntityColl
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.iterator.WorldIterator
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampX
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampZ
 import org.libreblock.physics.entities.living.player.local.LocalPlayerPhysics
 
 object OutOfBlockPusher {
@@ -45,7 +47,7 @@ object OutOfBlockPusher {
     private val ORDER = arrayOf(Directions.WEST, Directions.EAST, Directions.NORTH, Directions.SOUTH)
 
     private fun LocalPlayerPhysics.pushOutOfBlocks(x: Double, z: Double) {
-        val position = BlockPosition(x.floor, this.position.y.floor.clamp(BlockPosition.MIN_Y, BlockPosition.MAX_Y), z.floor)
+        val position = BlockPosition(x.floor.clampX(), this.position.y.floor.clamp(BlockPosition.MIN_Y, BlockPosition.MAX_Y), z.floor.clampZ())
         if (!wouldCollidePushable(position)) {
             return
         }

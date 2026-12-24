@@ -123,6 +123,8 @@ object ContainerGUIManager {
         }
         if (session.player.items.serverChanges != chosenAt) return
         if (container !is PlayerInventory) return renderer.gui.openFromServer(screen)
+        // the creative and survival screens replace each other without a close packet
+        for (element in shown) element.element.let { if (it is CreativeScreen || it is PlayerInventoryScreen) (it as ContainerScreen<*>).keepsMenu = true }
         if (shown.isNotEmpty() && shown.size == renderer.gui.elementOrder.size) return renderer.gui.open(screen)
         val index = shown.firstOrNull()?.let { renderer.gui.elementOrder.indexOf(it) } ?: 0
         close()

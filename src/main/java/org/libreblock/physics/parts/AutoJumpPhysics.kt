@@ -24,6 +24,9 @@ import org.libreblock.data.registries.shapes.aabb.AABBList
 import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.world.iterator.WorldIterator
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampX
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampY
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampZ
 import org.libreblock.physics.VanillaMath
 import org.libreblock.physics.entities.living.player.local.LocalPlayerPhysics
 import org.libreblock.physics.parts.JumpPhysics.getBlockJumpFactor
@@ -60,8 +63,8 @@ object AutoJumpPhysics {
             val box = other.physics.aabb ?: continue
             if (box.intersects(scanned) && (box.hit(leftStart, leftEnd) || box.hit(rightStart, rightEnd))) return box
         }
-        val min = BlockPosition((scanned.min.x - 1.0E-7).floor - 1, (scanned.min.y - 1.0E-7).floor - 1, (scanned.min.z - 1.0E-7).floor - 1)
-        val max = BlockPosition((scanned.max.x + 1.0E-7).floor + 1, (scanned.max.y + 1.0E-7).floor + 1, (scanned.max.z + 1.0E-7).floor + 1)
+        val min = BlockPosition(((scanned.min.x - 1.0E-7).floor - 1).clampX(), ((scanned.min.y - 1.0E-7).floor - 1).clampY(), ((scanned.min.z - 1.0E-7).floor - 1).clampZ())
+        val max = BlockPosition(((scanned.max.x + 1.0E-7).floor + 1).clampX(), ((scanned.max.y + 1.0E-7).floor + 1).clampY(), ((scanned.max.z + 1.0E-7).floor + 1).clampZ())
         for (z in min.z..max.z) for (y in min.y..max.y) for (x in min.x..max.x) {
             val faces = (if (x == min.x || x == max.x) 1 else 0) + (if (y == min.y || y == max.y) 1 else 0) + (if (z == min.z || z == max.z) 1 else 0)
             if (faces == 3) continue
@@ -109,7 +112,7 @@ object AutoJumpPhysics {
         val pitchCos = VanillaMath.cos(pitch)
         if (lookX * (-sin * pitchCos) + lookZ * (cos * pitchCos) < -0.15f) return
 
-        val ceiling = BlockPosition(position.x.floor, aabb.max.y.floor, position.z.floor)
+        val ceiling = BlockPosition(position.x.floor.clampX(), aabb.max.y.floor.clampY(), position.z.floor.clampZ())
         if (collides(ceiling) != null || collides(ceiling + BlockPosition(0, 1, 0)) != null) return
 
         val width = entity.dimensions.x
@@ -129,7 +132,7 @@ object AutoJumpPhysics {
         val jumpHeight = if (jumpBoost == null) 1.2f else 1.2f + 0.75f * (jumpBoost.amplifier + 1)
         val obstacle = findObstacle(scanned, leftStart, leftEnd, rightStart, rightEnd) ?: return
         var top = obstacle.max.y.toFloat()
-        val center = BlockPosition(((obstacle.min.x + obstacle.max.x) / 2).floor, ((obstacle.min.y + obstacle.max.y) / 2).floor, ((obstacle.min.z + obstacle.max.z) / 2).floor)
+        val center = BlockPosition(((obstacle.min.x + obstacle.max.x) / 2).floor.clampX(), ((obstacle.min.y + obstacle.max.y) / 2).floor.clampY(), ((obstacle.min.z + obstacle.max.z) / 2).floor.clampZ())
         var head = ceiling
         var level = 1
         while (level < jumpHeight) {

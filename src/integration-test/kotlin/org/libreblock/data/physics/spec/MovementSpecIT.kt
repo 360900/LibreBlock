@@ -85,6 +85,7 @@ import org.libreblock.protocol.network.session.play.SessionTestUtil.createSessio
 import org.libreblock.protocol.network.session.play.tick.Ticks.Companion.ticks
 import org.libreblock.protocol.network.session.play.util.SessionUtil
 import org.libreblock.protocol.packets.c2s.play.entity.EntityActionC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.move.ConfirmTeleportC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.PositionC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.PositionRotationC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.RotationC2SP
@@ -1860,5 +1861,34 @@ class MovementSpecIT {
         }
         assertEquals(session.packets(), emptyList<Any>())
         assertEquals(listOf(hands.armYaw0, hands.armYaw, hands.armPitch0, hands.armPitch), lag)
+    }
+
+    fun `the rotation of a teleport is sent again by the next movement send`() {
+        val session = world()
+        val player = session.spawn(yaw = 0.0f)
+        player.tick(2)
+        fun teleport(yaw: Float, flags: Int) = PositionRotationS2CP(PlayInByteBuffer(PlayOutByteBuffer(session).apply {
+            writeVarInt(3)
+            repeat(2) { writeVec3d(if (it == 0) Vec3d(0.5, FLOOR, 0.5) else Vec3d.EMPTY) }
+            writeFloat(yaw)
+            writeFloat(0.0f)
+            writeInt(flags)
+        }.toArray(), session)).handle(session)
+        fun rotations() = session.packets().mapNotNull { (it as? RotationC2SP)?.rotation ?: (it as? PositionRotationC2SP)?.rotation }
+        session.packets()
+
+        teleport(90.0f, 0)
+        assertEquals(session.packets().filterIsInstance<ConfirmTeleportC2SP>().single().rotation.yaw, 90.0f)
+        player.tick(1)
+        assertEquals(rotations().map { it.yaw }, listOf(90.0f))
+        player.tick(1)
+        assertEquals(rotations(), emptyList<Any>())
+
+        player.forceRotate(EntityRotation(100.0f, 0.0f))
+        teleport(5.0f, PositionRotationS2CP.RELATIVE_YAW)
+        assertEquals(session.packets().filterIsInstance<ConfirmTeleportC2SP>().single().rotation.yaw, 105.0f)
+        player.forceRotate(EntityRotation(110.0f, 0.0f))
+        player.tick(1)
+        assertEquals(rotations().map { it.yaw }, listOf(110.0f))
     }
 }

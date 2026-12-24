@@ -15,6 +15,7 @@ package org.libreblock.data.registries.registries.synced
 
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.client.resourcepack.PackService
 import org.libreblock.data.builtin.BlockStateTable
 import org.libreblock.data.builtin.BuiltinRegistries
 import org.libreblock.data.builtin.CorePackTable
@@ -50,12 +51,17 @@ import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.data.world.environment.SkyBox
 import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.NetworkConnection
+import org.libreblock.protocol.network.network.client.ClientNetwork
 import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.util.SessionUtil
+import org.libreblock.protocol.packets.c2s.C2SPacket
+import org.libreblock.protocol.packets.c2s.common.ResourcepackC2SP
 import org.libreblock.protocol.packets.c2s.configuration.KnownPacksC2SP
+import org.libreblock.protocol.packets.c2s.configuration.ReadyC2SP
+import org.libreblock.protocol.packets.registry.DefaultPackets
 import org.libreblock.protocol.packets.s2c.configuration.KnownPacksS2CP
 import org.libreblock.protocol.packets.s2c.configuration.KnownPacksS2CP.KnownPack
 import org.libreblock.protocol.packets.s2c.configuration.ReadyS2CP
@@ -67,11 +73,16 @@ import org.libreblock.tags.TagManager
 import org.libreblock.test.LogCapture
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertThrows
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.lang.reflect.Proxy
 import java.util.Random
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** Entries a server lists without data resolve from the tables of specs `data/core-pack-world`, `data/core-pack-items`, `data/core-pack-variants` and `data/core-pack-blocks`. */
 @Test(groups = ["registries"])
@@ -211,6 +222,55 @@ class CorePackTest {
         InitializeS2CP(PlayInByteBuffer(login.toArray(), session)).handle(session)
         assertNull(session.error)
         assertEquals(session.state, PlaySessionStates.SPAWNING)
+    }
+
+    /** Records each packet with the protocol state it leaves in. */
+    private fun PlaySession.record(): List<Pair<C2SPacket, ProtocolStates?>> {
+        val connection = connection as NetworkConnection
+        connection.state = ProtocolStates.CONFIGURATION
+        val sent = ArrayList<Pair<C2SPacket, ProtocolStates?>>()
+        connection::client.forceSet(Proxy.newProxyInstance(ClientNetwork::class.java.classLoader, arrayOf(ClientNetwork::class.java)) { _, method, arguments ->
+            if (method.name == "send") sent += (arguments[0] as C2SPacket) to connection.state
+            null
+        } as ClientNetwork)
+        return sent
+    }
+
+    fun `finish configuration is answered while a pack reload runs`() {
+        val session = session()
+        val sent = session.record()
+        session.configuration = server(tags = allTags)
+        val running = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val done = CountDownLatch(1)
+        PackService.run {
+            running.countDown()
+            release.await(30, TimeUnit.SECONDS)
+            session.connection.send(ResourcepackC2SP(UUID(0L, 1L), ResourcepackC2SP.ResourcePackStates.SUCCESSFULLY))
+            done.countDown()
+        }
+        try {
+            assertTrue(running.await(30, TimeUnit.SECONDS))
+            ReadyS2CP(PlayInByteBuffer(ByteArray(0), session)).handle(session)
+            assertTrue(sent.single().first is ReadyC2SP)
+            assertEquals(sent.single().second, ProtocolStates.CONFIGURATION)
+            assertEquals((session.connection as NetworkConnection).state, ProtocolStates.PLAY)
+        } finally {
+            release.countDown()
+        }
+        assertTrue(done.await(30, TimeUnit.SECONDS))
+        assertTrue(sent.last().first is ResourcepackC2SP)
+        assertEquals(sent.last().second, ProtocolStates.PLAY)
+        assertNotNull(DefaultPackets.C2S[ProtocolStates.PLAY]!![ResourcepackC2SP::class])
+    }
+
+    fun `failed registries are not answered`() {
+        val session = session()
+        val sent = session.record()
+        session.configuration = server(tags = allTags, listed = mapOf("frog_variant" to listOf("tropical")))
+        assertThrows { ReadyS2CP(PlayInByteBuffer(ByteArray(0), session)).handle(session) }
+        assertEquals(sent, emptyList<Any>())
+        assertEquals((session.connection as NetworkConnection).state, ProtocolStates.CONFIGURATION)
     }
 
     fun `finish configuration keeps enchantment effects, conditions and numbers of unknown types`() {

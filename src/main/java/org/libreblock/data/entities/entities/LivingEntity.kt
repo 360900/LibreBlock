@@ -405,7 +405,7 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
         val old = physics.oldPosition
         val x = position.x - old.x
         val z = position.z - old.z
-        if ((x * x + z * z).toFloat() <= WALK_DIRECTION_THRESHOLD) return bodyYaw
+        if (!((x * x + z * z).toFloat() > WALK_DIRECTION_THRESHOLD)) return bodyYaw // also not-a-number, which would stay
         val walk = atan2(z, x).toFloat() * (180.0f / PI.toFloat()) - 90.0f
         val difference = abs(EntityAngles.wrap(yaw) - walk)
         return if (difference > 95.0f && difference < 265.0f) walk - 180.0f else walk

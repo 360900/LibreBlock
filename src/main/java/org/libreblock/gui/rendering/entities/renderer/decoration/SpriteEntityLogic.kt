@@ -18,6 +18,9 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampX
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampY
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampZ
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.Lcg48
 import kotlin.math.PI
 import kotlin.math.floor
@@ -88,7 +91,7 @@ object SpriteEntityLogic {
                 Directions.EAST -> z = floor(position.z + u).toInt()
                 else -> Unit
             }
-            return BlockPosition(x, floor(position.y + v).toInt(), z)
+            return BlockPosition(x.clampX(), floor(position.y + v).toInt().clampY(), z.clampZ())
         }
     }
 

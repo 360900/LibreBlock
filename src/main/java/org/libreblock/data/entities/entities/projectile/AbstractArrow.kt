@@ -35,6 +35,9 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.iterator.WorldIterator
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampX
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampY
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampZ
 import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
@@ -103,7 +106,7 @@ abstract class AbstractArrow(session: PlaySession, entityType: EntityType, data:
 
     private fun isInsideBlock(): Boolean {
         val position = physics.position
-        val block = BlockPosition(position.x.floor, position.y.floor, position.z.floor)
+        val block = BlockPosition(position.x.floor.clampX(), position.y.floor.clampY(), position.z.floor.clampZ())
         val state = session.world[block] ?: return false
         val area = AABB(block.x.toDouble(), block.y.toDouble(), block.z.toDouble(), block.x + 1.0, block.y + 1.0, block.z + 1.0)
         val shape = WorldIterator(area, session.world).getCollisionShape(block, state, EntityCollisionContext(this, aabb = area)) ?: return false

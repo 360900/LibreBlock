@@ -26,6 +26,9 @@ import org.libreblock.data.entities.block.BlockEntityRenderGate
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.world.World
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampX
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampY
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampZ
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.data.world.view.ViewDistanceChangeEvent
@@ -274,7 +277,7 @@ class ChunkRenderer(
         }
         val position = context.camera.matrix.position
         val offset = context.camera.offset.offset
-        val block = BlockPosition(floor(position.x).toInt() + offset.x, floor(position.y).toInt() + offset.y, floor(position.z).toInt() + offset.z)
+        val block = BlockPosition((floor(position.x).toInt() + offset.x).clampX(), (floor(position.y).toInt() + offset.y).clampY(), (floor(position.z).toInt() + offset.z).clampZ())
         val section = block.sectionPosition
         val moved = block != sortCamera
         sortCamera = block

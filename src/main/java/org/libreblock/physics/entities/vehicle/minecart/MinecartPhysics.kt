@@ -24,6 +24,9 @@ import org.libreblock.data.registries.blocks.properties.Shapes
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampX
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampY
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampZ
 import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.physics.parts.EntityPushPhysics.pushBy
 import org.libreblock.physics.parts.InsideBlocksPhysics.applyInsideBlocksAtEnd
@@ -47,9 +50,9 @@ class MinecartPhysics(entity: AbstractMinecart) : EntityPhysics<AbstractMinecart
     private fun railShapeOf(state: BlockState): Shapes? = state.properties[BlockProperties.RAILS_SHAPE] as? Shapes
 
     fun getPos(x: Double, y: Double, z: Double): Vec3d? {
-        val xt = x.floor
-        var yt = y.floor
-        val zt = z.floor
+        val xt = x.floor.clampX()
+        var yt = y.floor.clampY()
+        val zt = z.floor.clampZ()
         if (isRailAt(xt, yt - 1, zt)) yt--
         val state = entity.session.world[BlockPosition(xt, yt, zt)] ?: return null
         if (!isRail(state)) return null
@@ -79,9 +82,9 @@ class MinecartPhysics(entity: AbstractMinecart) : EntityPhysics<AbstractMinecart
     }
 
     fun getPosOffs(x: Double, y: Double, z: Double, offset: Double): Vec3d? {
-        val xt = x.floor
-        var yt = y.floor
-        val zt = z.floor
+        val xt = x.floor.clampX()
+        var yt = y.floor.clampY()
+        val zt = z.floor.clampZ()
         if (isRailAt(xt, yt - 1, zt)) yt--
         val state = entity.session.world[BlockPosition(xt, yt, zt)] ?: return null
         if (!isRail(state)) return null
@@ -108,10 +111,10 @@ class MinecartPhysics(entity: AbstractMinecart) : EntityPhysics<AbstractMinecart
     }
 
     fun railPosition(): BlockPosition? {
-        val x = position.x.floor
-        val z = position.z.floor
-        val below = (position.y - 0.1 - 0.00001f).floor
-        val y = if (isRailAt(x, below, z)) below else position.y.floor
+        val x = position.x.floor.clampX()
+        val z = position.z.floor.clampZ()
+        val below = (position.y - 0.1 - 0.00001f).floor.clampY()
+        val y = if (isRailAt(x, below, z)) below else position.y.floor.clampY()
         return if (isRailAt(x, y, z)) BlockPosition(x, y, z) else null
     }
 

@@ -106,7 +106,7 @@ abstract class AbstractMinecart(session: PlaySession, entityType: EntityType, da
         for ((i, step) in track.withIndex()) {
             if (step.weight <= 0.0f) continue
             accumulated += step.weight
-            if (accumulated.toDouble() < trackWeight * alpha.toDouble()) continue
+            if (!(accumulated.toDouble() >= trackWeight * alpha.toDouble())) continue // a not-a-number weight selects no step
             delta = ((alpha.toDouble() * trackWeight - (accumulated - step.weight).toDouble()) / step.weight.toDouble()).toFloat()
             index = i
             break

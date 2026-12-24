@@ -24,6 +24,9 @@ import org.libreblock.data.registries.blocks.types.fluid.FluidHolder
 import org.libreblock.data.registries.fluid.fluids.LavaFluid
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampX
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampY
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampZ
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import org.libreblock.physics.entities.EntityPhysics
 import java.util.*
@@ -41,7 +44,7 @@ class ExperienceOrbPhysics(entity: ExperienceOrb) : EntityPhysics<ExperienceOrb>
     override fun getGravity(vertical: Double) = if (entity.hasGravity) 0.03 else 0.0
     override fun pushedSpeedFactor() = blockSpeedFactor(ItemEntityPhysics.LOW_OFFSET)
 
-    private fun blockPosition() = BlockPosition(position.x.floor, position.y.floor, position.z.floor)
+    private fun blockPosition() = BlockPosition(position.x.floor.clampX(), position.y.floor.clampY(), position.z.floor.clampZ())
 
     private fun updateTarget() {
         val target = this.target
@@ -88,7 +91,7 @@ class ExperienceOrbPhysics(entity: ExperienceOrb) : EntityPhysics<ExperienceOrb>
         val vertical = velocity.y
         move()
         var drag = 0.98
-        if (onGround) drag *= (entity.session.world[BlockPosition(position.x.floor, (position.y - 0.999999).floor, position.z.floor)]?.block?.friction ?: BlockBase.DEFAULT_FRICTION).toDouble()
+        if (onGround) drag *= (entity.session.world[BlockPosition(position.x.floor.clampX(), (position.y - 0.999999).floor.clampY(), position.z.floor.clampZ())]?.block?.friction ?: BlockBase.DEFAULT_FRICTION).toDouble()
         velocity *= drag
         if (onGround && vertical < -0.03) velocity.y = -vertical * 0.4
         if (++age >= LIFETIME) entity.discard()

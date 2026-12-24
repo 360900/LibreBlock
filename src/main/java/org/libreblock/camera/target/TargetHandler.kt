@@ -205,6 +205,8 @@ class TargetHandler(
     private fun traverse(start: Vec3d, end: Vec3d, mode: FluidModes, shape: (BlockState, BlockPosition) -> Shape? = ::outline): Ray {
         val miss = Ray(miss(end, sqrt(distance2(start, end)), InteractionMath.approximate(start - end)))
         if (start == end) return miss
+        // the steps never pass the end when a coordinate is not finite
+        if (!distance2(start, end).isFinite()) return miss
         val ex = end.x + -1.0E-7 * (start.x - end.x)
         val ey = end.y + -1.0E-7 * (start.y - end.y)
         val ez = end.z + -1.0E-7 * (start.z - end.z)

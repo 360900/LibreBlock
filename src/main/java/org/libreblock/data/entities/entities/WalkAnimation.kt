@@ -27,6 +27,7 @@ class WalkAnimation {
         private set
 
     fun update(target: Float, factor: Float, scale: Float) {
+        if (target.isNaN()) return stop()
         oldSpeed = speed
         speed += (target - speed) * factor
         position += speed

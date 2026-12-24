@@ -23,6 +23,9 @@ import org.libreblock.data.registries.blocks.shapes.collision.context.ParticleCo
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.collision.CollisionShape
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampX
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampY
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampZ
 import org.libreblock.gui.rendering.particle.ParticleGroups
 import org.libreblock.gui.rendering.particle.ParticleRandom
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -232,7 +235,7 @@ abstract class Particle(
         return renderer.insert(session, type, Vec3d(x, y, z), MVec3d(velocityX, velocityY, velocityZ), data?.invoke(type) ?: type.default(), alwaysVisible, override)
     }
 
-    val blockPosition get() = BlockPosition(floor(x).toInt(), floor(y).toInt(), floor(z).toInt())
+    val blockPosition get() = BlockPosition(floor(x).toInt().clampX(), floor(y).toInt().clampY(), floor(z).toInt().clampZ())
 
     companion object {
         const val JITTER = 0.4f
