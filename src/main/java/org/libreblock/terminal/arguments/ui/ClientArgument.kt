@@ -21,10 +21,10 @@ import org.libreblock.client.ClientOptions
 import org.libreblock.terminal.arguments.AppliedArgument
 
 class ClientArgument : OptionGroup(), AppliedArgument {
-    private val _noEros by option("--no-eros").flag(default = ClientOptions.skipTitle).deprecated("--no-eros is deprecated, use --no-title instead")
-    val noTitle by option("--no-title").flag(default = ClientOptions.skipTitle)
-    val disableMultiplayer by option("--disableMultiplayer").flag(default = ClientOptions.disableMultiplayer)
-    val offlineDeveloperMode by option("--offlineDeveloperMode").flag(default = ClientOptions.offlineDeveloperMode)
+    private val _noEros by option("--no-eros", help = "Old name of --no-title").flag(default = ClientOptions.skipTitle).deprecated("--no-eros is deprecated, use --no-title instead")
+    val noTitle by option("--no-title", help = "Skip the title screen, together with --connect, --local or --singleplayer").flag(default = ClientOptions.skipTitle)
+    val disableMultiplayer by option("--disableMultiplayer", help = "Switch multiplayer off in the menu").flag(default = ClientOptions.disableMultiplayer)
+    val offlineDeveloperMode by option("--offlineDeveloperMode", help = "Do not contact the account services").flag(default = ClientOptions.offlineDeveloperMode)
 
     override fun apply() {
         ClientOptions.skipTitle = _noEros || noTitle

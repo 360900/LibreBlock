@@ -22,6 +22,7 @@ import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.protocol.protocol.buffers.codec.ComponentDataForm
 import org.libreblock.protocol.protocol.buffers.codec.HashNode
+import org.libreblock.singleplayer.server.ServerFiles
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.util.KUtil.toResourceLocation
 import org.libreblock.util.logging.Log
@@ -88,7 +89,7 @@ class SavedHotbars(val path: Path) {
         Files.createDirectories(path.parent)
         if (backup && Files.exists(path)) Files.copy(path, path.resolveSibling("${path.fileName}.bak"), StandardCopyOption.REPLACE_EXISTING)
         backup = false
-        Files.write(path, buffer.toArray())
+        ServerFiles.write(if (Files.exists(path)) path.toRealPath() else path, buffer.toArray())
     }
 
     companion object {

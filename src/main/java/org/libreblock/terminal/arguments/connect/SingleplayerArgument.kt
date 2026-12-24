@@ -15,6 +15,7 @@ package org.libreblock.terminal.arguments.connect
 
 import com.github.ajalt.clikt.parameters.groups.OptionGroup
 import com.github.ajalt.clikt.parameters.options.option
+import com.github.ajalt.clikt.parameters.options.validate
 import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.data.accounts.Account
 import org.libreblock.protocol.address.ServerAddress
@@ -34,20 +35,16 @@ import org.libreblock.util.logging.LogMessageType
 import java.util.UUID
 
 class SingleplayerArgument : OptionGroup(), AutoConnectFactory {
-    val world by option("--singleplayer")
+    val world by option("--singleplayer", help = "Start the world with this id (UUID)").validate { if (parse(it) == null) fail("expected a world id (UUID), got \"$it\"") }
 
     val factory: AutoConnectFactory? get() = if (world == null) null else this
 
     override fun create(version: Version, account: Account): PlaySession {
         val raw = world ?: throw IllegalArgumentException("--singleplayer requires a world id")
-        val id = try {
-            UUID.fromString(raw)
-        } catch (_: IllegalArgumentException) {
-            throw IllegalArgumentException("--singleplayer expects a world id (UUID), got '$raw'")
-        }
+        val id = parse(raw) ?: throw IllegalArgumentException("--singleplayer expects a world id (UUID), got '$raw'")
 
         val store = WorldStore()
-        val world = store.get(id) ?: throw IllegalArgumentException("No singleplayer world with id $id")
+        val world = store.get(id) ?: throw SingleplayerException("No singleplayer world with id $id")
         Log.log(LogMessageType.AUTO_CONNECT, LogLevels.INFO) { "Starting singleplayer world \"${world.name}\" ($id)..." }
 
         val manager = SingleplayerManager(store)
@@ -83,5 +80,11 @@ class SingleplayerArgument : OptionGroup(), AutoConnectFactory {
         manager.attach(play)
         SingleplayerSessions.attach(play, manager)
         return play
+    }
+
+    private fun parse(id: String) = try {
+        UUID.fromString(id)
+    } catch (_: IllegalArgumentException) {
+        null
     }
 }

@@ -23,10 +23,6 @@ import org.libreblock.config.profile.storage.StorageProfileManager
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.kordamp.ikonli.Ikon
 import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid
-import java.io.File
-import java.io.IOException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 
 class SingleplayerProfile(
     override var storage: ProfileStorage? = null,
@@ -53,16 +49,6 @@ class SingleplayerProfile(
 class SingleplayerProfileManager : StorageProfileManager<SingleplayerProfile>() {
     override val type get() = SingleplayerProfile
     override val latestVersion get() = 1
-
-    override fun onLoadError(file: File, error: Throwable): Boolean {
-        if (error !is IOException && error !is IllegalArgumentException) return false
-        return try {
-            Files.move(file.toPath(), File(file.parentFile, file.name + ".corrupt").toPath(), StandardCopyOption.REPLACE_EXISTING)
-            true
-        } catch (_: IOException) {
-            false
-        }
-    }
 
     companion object {
         val INSTANCE = SingleplayerProfileManager()

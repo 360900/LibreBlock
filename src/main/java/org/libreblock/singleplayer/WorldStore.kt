@@ -16,8 +16,13 @@ package org.libreblock.singleplayer
 import org.libreblock.assets.pack.SymlinkAllowList
 import org.libreblock.config.profile.storage.FileStorage
 import org.libreblock.config.profile.storage.StorageProfileManager
+import org.libreblock.singleplayer.server.LevelData
+import org.libreblock.singleplayer.server.ServerFiles
 import org.libreblock.singleplayer.server.ServerConfig
 import org.libreblock.terminal.RunConfiguration
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
@@ -42,7 +47,7 @@ class WorldStore(
     fun get(id: UUID): SingleplayerWorld? = profile.worlds.firstOrNull { it.id == id }
 
     /** A world with a [SingleplayerWorld.directory] (the folder proposal of spec ui/world-create statement 79) gets that folder and may have an empty name. */
-    fun create(world: SingleplayerWorld = SingleplayerWorld()): SingleplayerWorld {
+    fun create(world: SingleplayerWorld = SingleplayerWorld()): SingleplayerWorld = synchronized(LOCK) {
         val name = world.name.trim { it <= ' ' }
         require(name.isNotEmpty() || world.directory != null) { "World name must not be blank" }
         require(get(world.id) == null) { "World ${world.id} already exists" }
@@ -50,6 +55,8 @@ class WorldStore(
         world.name = name
         world.directory = world.directory ?: uniqueDirectory(name)
         Files.createDirectories(directory(world))
+        // a scan may have found the new folder first
+        for (other in worlds) if (other.directoryName == world.directoryName) profile.worlds.remove(other)
         profile.worlds += world
         persist()
         return world
@@ -87,7 +94,7 @@ class WorldStore(
         } catch (_: IOException) {
             return false
         }
-        if (deleted && profile.worlds.remove(world)) persist()
+        if (deleted) synchronized(LOCK) { if (profile.worlds.remove(world)) persist() }
         return deleted
     }
 
@@ -113,6 +120,38 @@ class WorldStore(
 
     /** The save folder the server keeps the world in. */
     fun saveFolder(world: SingleplayerWorld): Path = directory(world).resolve(ServerConfig.WORLD)
+
+    /** Whether commands were allowed: our servers keep that in their operators only, a world from elsewhere in its level data. */
+    private fun commands(directory: Path, level: LevelData?): Boolean {
+        if (Files.exists(directory.resolve(ServerFiles.OPERATORS))) return ServerFiles.operators(directory).any { it.level >= 4 }
+        return level?.allowCommands == true
+    }
+
+    /** Gives every world folder without an entry one, as after a damaged or lost profile, and leaves one entry for each folder. */
+    fun adopt(): Unit = synchronized(LOCK) {
+        if (!Files.isDirectory(saves)) return
+        val known = HashSet<String>()
+        val twice = worlds.filter { !known.add(it.directoryName) }
+        val found = Files.newDirectoryStream(saves) { it.fileName.toString() !in known && Files.isDirectory(it) }.use { it.map { folder -> SingleplayerWorld(directory = folder.fileName.toString()) } }
+            .filter { WorldFiles.candidate(saveFolder(it)) }
+        if (found.isEmpty() && twice.isEmpty()) return
+        for (world in twice) profile.worlds.removeAt(profile.worlds.indexOfLast { it === world })
+        for (world in found) {
+            val level = try {
+                LevelData.read(LevelData.file(saveFolder(world)))
+            } catch (_: IOException) {
+                null
+            }
+            world.name = level?.name?.trim { it <= ' ' }?.takeIf { it.isNotEmpty() } ?: world.directoryName
+            world.allowCommands = commands(directory(world), level)
+        }
+        profile.worlds += found
+        try {
+            persist()
+        } catch (error: IOException) {
+            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not save the world list: $error" }
+        }
+    }
 
     /**
      * The sorted summaries of every store world, read in parallel; fails when the folder can not be listed.
@@ -221,6 +260,8 @@ class WorldStore(
     }
 
     private companion object {
+        /** Every screen has its own store, but they all share the profile and the folders. */
+        val LOCK = Any()
         val INVALID_FILENAME_CHARS = Regex("[<>:\"/\\\\|?*\\x00-\\x1F\\x7F]")
     }
 }

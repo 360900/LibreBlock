@@ -19,7 +19,7 @@ import com.github.ajalt.clikt.parameters.options.option
 import org.libreblock.updater.LibreBlockUpdater
 
 class UpdateArgument : OptionGroup(), AppliedArgument {
-    val disable by option("--no-updater").flag(default = LibreBlockUpdater.disabled)
+    val disable by option("--no-updater", help = "Do not look for updates").flag(default = LibreBlockUpdater.disabled)
 
     override fun apply() {
         LibreBlockUpdater.disabled = disable

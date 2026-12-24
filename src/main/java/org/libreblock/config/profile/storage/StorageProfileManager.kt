@@ -34,6 +34,8 @@ import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import de.bixilon.kutil.observer.map.bi.BiMapObserver.Companion.observedBiMap
 import de.bixilon.kutil.stream.InputStreamUtil.readAsString
+import org.libreblock.config.KeptFiles
+import org.libreblock.config.SettingsNotices
 import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.config.profile.ProfileType
 import org.libreblock.config.profile.ProfileUtil.isValidName
@@ -46,7 +48,6 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.io.File
 import java.io.FileInputStream
-import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
@@ -75,12 +76,11 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
 
 
     open fun migrate(version: Int, data: ObjectNode) = Unit
-    open fun onLoadError(file: File, error: Throwable): Boolean = false
     open fun migrate(data: ObjectNode): Int {
         val version = data[VERSION]?.intValue() ?: throw IllegalArgumentException("Data has no version set!")
         when {
             version == latestVersion -> return -1
-            version > latestVersion -> throw IllegalArgumentException("Profile was created with a newer version!")
+            version > latestVersion -> throw NewerProfileException(version, latestVersion)
             version < latestVersion -> {
                 for (version in version until latestVersion) {
                     migrate(version, data)
@@ -98,32 +98,33 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
 
     private fun load(name: String, path: File): P {
         Log.log(LogMessageType.PROFILES, LogLevels.VERBOSE) { "Loading profile from $path" }
-        val content = FileInputStream(path).use { stream ->
-            Jackson.MAPPER.readTree(stream).unsafeCast<ObjectNode>()
+        val bytes = try {
+            Files.readAllBytes(path.toPath())
+        } catch (error: IOException) {
+            return defaults(name, path, error, null) // may be healthy
         }
-        val storage = FileStorage(name, this, path)
-        try {
-            return load(storage, content)
-        } catch (error: Throwable) {
-            Log.log(LogMessageType.PROFILES, LogLevels.FATAL) { "Error loading profile: $path: $error" }
-            throw error
+        return try {
+            load(FileStorage(name, this, path), Jackson.MAPPER.readTree(bytes).unsafeCast<ObjectNode>())
+        } catch (error: Exception) {
+            defaults(name, path, error, keep(path, error))
         }
     }
 
     private fun loadSelected(root: File): String? {
         val file = root / SELECTED
         if (!file.isFile) return null
-        return FileInputStream(file).use { stream -> stream.readAsString() }
+        return try {
+            FileInputStream(file).use { stream -> stream.readAsString() }
+        } catch (error: IOException) {
+            Log.log(LogMessageType.PROFILES, LogLevels.WARN) { "Can not read $file, using $DEFAULT_NAME: $error" }
+            DEFAULT_NAME
+        }
     }
 
     fun saveSelected(name: String? = this.selected.storage?.nullCast<FileStorage>()?.name) {
         val file = root / SELECTED
         file.mkdirParent()
-        FileOutputStream(file).use { stream ->
-            if (name != null) {
-                stream.write(name.encodeNetwork())
-            }
-        }
+        write(file.toPath(), name?.encodeNetwork() ?: ByteArray(0))
     }
 
     open fun load() {
@@ -153,15 +154,7 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
             }
             lock.lock()
             try {
-                val profile = load(name, file)
-                profiles[name] = profile
-            } catch (error: Throwable) {
-                if (onLoadError(file, error)) {
-                    Log.log(LogMessageType.PROFILES, LogLevels.WARN) { "Skipping profile $file: $error" }
-                } else {
-                    Log.log(LogMessageType.PROFILES, LogLevels.FATAL) { error }
-                    throw error
-                }
+                profiles[name] = load(name, file)
             } finally {
                 lock.unlock()
             }
@@ -169,6 +162,31 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
 
         this.selected = this[selected] ?: create(selected)
         observe()
+    }
+
+    /** Sets the damaged or newer [file] aside; null where that fails. */
+    private fun keep(file: File, error: Exception): Path? = try {
+        KeptFiles.move(file.toPath(), if (error is NewerProfileException) ".newer" else ".corrupt")
+    } catch (failure: IOException) {
+        Log.log(LogMessageType.PROFILES, LogLevels.WARN) { "Can not rename $file: $failure" }
+        null
+    }
+
+    /** Defaults for the [file] that can not be loaded; unless it was [kept] under another name it stays as it is and the profile is not saved. */
+    private fun defaults(name: String, file: File, error: Exception, kept: Path?): P {
+        Log.log(LogMessageType.PROFILES, LogLevels.WARN) { "Can not load profile $file, using defaults. ${if (kept == null) "Changes to it are not saved" else "The file was kept as $kept"}: ${error.toString().lineSequence().first()}" }
+        val key = when {
+            kept == null -> SettingsNotices.UNREADABLE
+            error is NewerProfileException -> SettingsNotices.NEWER
+            else -> SettingsNotices.BROKEN
+        }
+        SettingsNotices += SettingsNotices.Notice(key, "${identifier.path}/${(kept ?: file.toPath()).fileName}")
+
+        val storage = FileStorage(name, this, file)
+        val profile = type.create(storage)
+        storage.profile = profile
+        if (kept == null) storage.locked = true else storage.invalidate()
+        return profile
     }
 
     private fun observe() {
@@ -276,7 +294,7 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
     }
 
     private fun save(profile: P, storage: FileStorage) {
-        if (!storage.invalid) return
+        if (!storage.invalid || storage.locked) return
         val path = storage.path
         path.mkdirParent()
 
@@ -284,8 +302,6 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
         profile.lock.acquire()
         storage.invalid = false // do it before actually saving it. If the data changes while writing it gets saved another time
 
-        val target = path.toPath()
-        val temporary = target.resolveSibling("${target.fileName}.tmp")
         val previous = storage.written
         try {
             val node = Jackson.MAPPER.valueToTree<ObjectNode>(profile) // TODO: cache jacksonType
@@ -293,6 +309,20 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
             val string = Jackson.MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(node)
             val bytes = string.encodeNetwork()
             storage.written = bytes
+            write(path.toPath(), bytes)
+        } catch (error: Throwable) {
+            storage.written = previous
+            storage.invalid = true
+            throw error
+        } finally {
+            profile.lock.release()
+        }
+    }
+
+    /** Replaces [target] in one step: a failed write leaves the old content. */
+    private fun write(target: Path, bytes: ByteArray) {
+        val temporary = KeptFiles.temporary(target)
+        try {
             FileChannel.open(temporary, StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING).use { channel ->
                 val buffer = ByteBuffer.wrap(bytes)
                 while (buffer.hasRemaining()) channel.write(buffer)
@@ -305,11 +335,7 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
             }
         } catch (error: Throwable) {
             ignoreAll { Files.deleteIfExists(temporary) }
-            storage.written = previous
-            storage.invalid = true
             throw error
-        } finally {
-            profile.lock.release()
         }
     }
 

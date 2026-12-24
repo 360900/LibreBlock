@@ -21,7 +21,7 @@ import org.libreblock.gui.rendering.RenderingOptions
 import org.libreblock.terminal.arguments.AppliedArgument
 
 class UiArgument() : OptionGroup(), AppliedArgument {
-    val headless by option("--headless").flag(default = false)
+    val headless by option("--headless", help = "Start without any window or menu").flag(default = false)
 
 
     override fun apply() {

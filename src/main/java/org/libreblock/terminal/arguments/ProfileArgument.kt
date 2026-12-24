@@ -19,8 +19,8 @@ import com.github.ajalt.clikt.parameters.options.option
 import org.libreblock.config.profile.ProfileOptions
 
 class ProfileArgument : OptionGroup(), AppliedArgument {
-    val disableSaving by option("--no-profile-saving").flag(default = !ProfileOptions.saving)
-    val disableHotReloading by option("--no-profile-reloading").flag(default = !ProfileOptions.hotReloading)
+    val disableSaving by option("--no-profile-saving", help = "Do not save changed settings profiles").flag(default = !ProfileOptions.saving)
+    val disableHotReloading by option("--no-profile-reloading", help = "Do not load settings profiles again when their files change").flag(default = !ProfileOptions.hotReloading)
 
 
     override fun apply() {

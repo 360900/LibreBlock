@@ -27,6 +27,13 @@ class DesktopAPITest {
     }
 
     @Test
+    fun `java's desktop classes stay off in a pure wayland session`() {
+        assertEquals(true, DesktopAPI.headless(OSTypes.LINUX, mapOf("WAYLAND_DISPLAY" to "wayland-0")))
+        assertEquals(false, DesktopAPI.headless(OSTypes.LINUX, mapOf("DISPLAY" to ":0")))
+        assertEquals(false, DesktopAPI.headless(OSTypes.WINDOWS, emptyMap()))
+    }
+
+    @Test
     fun `opens urls with the same command`() {
         assertEquals(listOf("xdg-open", "https://example.com"), DesktopAPI.command(OSTypes.LINUX, "https://example.com"))
     }

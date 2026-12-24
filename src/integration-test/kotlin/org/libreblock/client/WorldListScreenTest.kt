@@ -51,6 +51,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.WorldListSpec
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.account.AccountsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.DisconnectedScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.BackupConfirmScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.CreateWorldScreen
@@ -154,6 +155,7 @@ class WorldListScreenTest {
         try {
             client.context.window.size = Vec2i(854, 480)
             client.start(audio = false, assets = false)
+            client.context.environment.profiles.account.apply { OfflineAccount("Player", null).let { entries[it.id] = it; selected = it } }
             OtherProfileManager.selected = client.context.environment.profiles.other
             OtherProfileManager.selected.singleplayer.eula = false
             val guiRenderer = client.context.renderer[GUIRenderer]!!
@@ -1293,6 +1295,26 @@ class WorldListScreenTest {
         assertTrue(ServerDownloadScreen.accepted)
     }
 
+    fun `a world folder without a profile entry is listed`() = run { context, gui, store ->
+        level(Files.createDirectories(store.saveFolder(SingleplayerWorld(directory = "Lost"))), "Castle", 100)
+        val list = open(context, gui, SelectWorldScreen(gui, store))
+        await { !list.model.loading }
+        assertEquals(list.model.entries.map { it.displayName }, listOf("Castle"))
+    }
+
+    fun `playing without an account opens the accounts screen`() = run { context, gui, store ->
+        gui.environment.profiles.account.selected = null
+        val alpha = world(store, "Alpha", 100)
+        val list = open(context, gui, SelectWorldScreen(gui, store))
+        await { !list.model.loading }
+        fire(context) { list.open(list.model.entries.single()) }
+        await { screen<AccountsScreen>(gui) != null || screen<ServerDownloadScreen>(gui) != null }
+        assertNotNull(screen<AccountsScreen>(gui))
+        assertFalse(clientLocked(store, alpha))
+        fire(context) { gui.gui.popOrPause() }
+        await { screen<SelectWorldScreen>(gui) === list }
+    }
+
     /** data/resource-packs 70: leaving the open before the world was joined removes the world's pack. */
     fun `declining the server download drops the world pack`() = run { context, gui, store ->
         val alpha = world(store, "Alpha", 100)
@@ -1358,7 +1380,7 @@ class WorldListScreenTest {
         fire(context) { download.onEscape() }
         await { screen<TitleScreen>(gui) != null }
         assertNull(screen<DisconnectedScreen>(gui))
-        assertTrue(store.worlds.isEmpty())
+        assertEquals(store.worlds.map { it.directoryName }, listOf("World")) // the start keeps its state in the entry
     }
 
     fun `quick play singleplayer chooses the most recently played save`() = run { context, gui, store ->

@@ -21,6 +21,7 @@ import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHan
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketReadException
 import org.libreblock.protocol.network.session.status.StatusPingException
 import org.libreblock.protocol.protocol.ProtocolDefinition
+import org.libreblock.singleplayer.SingleplayerException
 import io.netty.channel.ConnectTimeoutException
 import io.netty.handler.codec.DecoderException
 import io.netty.handler.codec.EncoderException
@@ -121,8 +122,12 @@ object DisconnectMessages {
         return plain(cause.message ?: cause.toString())
     }
 
-    /** The log text when a join ended before its session existed because the network did, null when [error] is anything else. */
-    fun joinFailed(error: Throwable): String? = unreachable(error) ?: if (error is StatusPingException) expected(error.cause, connection = true) else null
+    /** The log text when a join ended before its session existed because of the network or the own world, null when [error] is anything else. */
+    fun joinFailed(error: Throwable): String? = unreachable(error) ?: when {
+        error is StatusPingException -> expected(error.cause, connection = true)
+        error is SingleplayerException && error.cause == null -> error.message
+        else -> null
+    }
 
     /** Whether [error] is a packet handling error or an internal exception, which get a disconnection report. */
     fun reportable(error: Throwable?): Boolean = when (cause(error)) {

@@ -273,6 +273,27 @@ libreblock:options.monochromeLogo=Monochrome Logo
 
 ### Singleplayer
 
+libreblock:assets.missing.title=The assets could not be downloaded
+libreblock:assets.missing.message=LibreBlock needs them for blocks, items, sounds and most texts. Check the internet connection and try again.
+libreblock:assets.missing.details=Details: %1$s
+libreblock:assets.missing.retry=Try Again
+libreblock:assets.missing.continue=Continue Without Them
+
+libreblock:settings.broken.title=Damaged settings file
+libreblock:settings.broken.message=Default settings are used instead. The old file was kept as %1$s
+libreblock:settings.newer.title=Settings from a newer version
+libreblock:settings.newer.message=Default settings are used instead. The old file was kept as %1$s
+libreblock:settings.partial.title=Damaged settings file
+libreblock:settings.partial.message=Part of %1$s can not be read. The file was left as it is.
+libreblock:settings.unreadable.title=Unreadable settings file
+libreblock:settings.unreadable.message=%1$s can not be read. The file was left as it is, changes are not saved.
+libreblock:settings.pack.title=Damaged resource pack
+libreblock:settings.pack.message=%1$s can not be read and was switched off.
+libreblock:settings.not_saved.title=Settings are not saved
+libreblock:settings.not_saved.message=The system reports: %1$s
+libreblock:settings.denied.title=Settings are not saved
+libreblock:settings.denied.message=LibreBlock is not allowed to write %1$s
+
 libreblock:singleplayer.restarting.title=Restarting the World
 libreblock:singleplayer.force_game_mode.rejected=The world's server did not take the Force Game Mode change.
 libreblock:singleplayer.force_game_mode.rejected.publish=The world's server did not take the Force Game Mode change, so the world was not opened to LAN.

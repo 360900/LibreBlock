@@ -36,6 +36,7 @@ import org.libreblock.assets.pack.server.ServerPackStatus
 import org.libreblock.assets.pack.server.ServerPackUi
 import org.libreblock.assets.resource.DownloadedAssetsManager
 import org.libreblock.client.crash.ClientCrashes
+import org.libreblock.config.SettingsNotices
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.profiles.resources.ResourcesProfile
 import org.libreblock.gui.rendering.profiling.ProfilingSources
@@ -266,7 +267,10 @@ object PackService {
             Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not clean $downloads: $error" }
         }
         repository.refresh()
-        profile.assets.let { PackOptions(it.selectedPacks, it.incompatiblePacks) }.apply(repository)
+        profile.assets.let { PackOptions(it.selectedPacks, it.incompatiblePacks) }.apply(repository) {
+            val name = it.removePrefix(PackSources.FOLDER_PREFIX)
+            if (Files.exists(folder.resolve(name))) SettingsNotices += SettingsNotices.Notice(SettingsNotices.PACK, name)
+        }
         // Published last: a failed discovery leaves startup to retry.
         this.profile = profile
     }

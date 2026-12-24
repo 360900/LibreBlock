@@ -19,7 +19,7 @@ import com.github.ajalt.clikt.parameters.options.option
 import org.libreblock.util.yggdrasil.YggdrasilUtil
 
 class MojangArgument : OptionGroup(), AppliedArgument {
-    val ignoreYggdrasil by option("--ignore-yggdrasil").flag(default = YggdrasilUtil.ignore)
+    val ignoreYggdrasil by option("--ignore-yggdrasil", help = "Do not check the signatures of player keys and skins").flag(default = YggdrasilUtil.ignore)
 
     override fun apply() {
         YggdrasilUtil.ignore = ignoreYggdrasil

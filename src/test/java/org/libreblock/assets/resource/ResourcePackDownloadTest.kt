@@ -19,15 +19,18 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.libreblock.assets.AssetsProgress
 import org.libreblock.assets.util.AssetsOptions
 import org.libreblock.assets.util.FileAssetsTypes
 import org.libreblock.assets.util.HashTypes
 import org.libreblock.assets.util.PathUtil
 import org.libreblock.terminal.RunConfiguration
+import org.libreblock.util.http.DownloadUtil
 import org.libreblock.util.logging.LogLevels
 import java.io.ByteArrayInputStream
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.io.InputStream
 import java.io.InterruptedIOException
 import java.net.InetSocketAddress
 import java.net.Proxy
@@ -96,6 +99,39 @@ class ResourcePackDownloadTest {
         assertEquals(LogLevels.WARN, level)
         for (part in listOf("the default resource pack", "offline", "without it", "again")) assertTrue(part in message, message)
         assertNotNull(download.path { packA.inputStream() })
+    }
+
+    @Test
+    fun `counts the downloaded bytes and completes the count on every way out`() {
+        val data = ByteArray(1_000_000) { it.toByte() }
+        val download = ResourcePackDownload(data.size.toLong(), sha512(data))
+        fun counted(source: (AssetsProgress) -> InputStream): AssetsProgress {
+            val progress = AssetsProgress()
+            progress.addTotal(download.steps)
+            download.path(progress) { source(progress) }
+            assertEquals(progress.total, progress.done)
+            return progress
+        }
+        counted { throw IOException("offline") }
+        val seen = ArrayList<Float>()
+        counted { progress ->
+            object : ByteArrayInputStream(data) {
+                override fun read(buffer: ByteArray, offset: Int, length: Int) = super.read(buffer, offset, length).also { seen += progress.fraction }
+            }
+        }
+        assertTrue(seen.any { it > 0.3f && it < 0.7f }, "$seen")
+        counted { throw AssertionError("stored already") }
+    }
+
+    @Test
+    fun `an earlier download is found without the network, a damaged one is not used`() {
+        val download = ResourcePackDownload(packA.size.toLong(), sha512(packA))
+        assertNull(download.stored())
+        val path = download.path { packA.inputStream() }!!
+        assertEquals(path, download.stored())
+        Files.write(path, packB)
+        assertNull(download.stored())
+        assertContentEquals(packB, Files.readAllBytes(path))
     }
 
     @Test
@@ -317,7 +353,7 @@ class ResourcePackDownloadTest {
             var opened = false
 
             assertNull(download.path {
-                DefaultResourcePack.open(url.openConnection(Proxy.NO_PROXY), connectTimeoutMillis = 1000, readTimeoutMillis = 500).also { opened = true }
+                DownloadUtil.open(url.openConnection(Proxy.NO_PROXY), connectTimeout = 1000, readTimeout = 500).also { opened = true }
             })
             assertTrue(opened, "Expected a timeout during the copy, after receiving headers")
             assertTrue(logged.single().contains("SocketTimeoutException"))

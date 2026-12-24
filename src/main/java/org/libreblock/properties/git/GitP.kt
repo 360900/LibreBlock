@@ -14,7 +14,8 @@
 package org.libreblock.properties.git
 
 data class GitP(
-    val branch: String,
+    /** Null for a detached head, a checked out tag for example. */
+    val branch: String?,
     val commit: String,
     val commitShort: String,
     val dirty: Boolean,

@@ -99,6 +99,16 @@ class SavedHotbarsTest {
         assertNull(stacks[2])
     }
 
+    fun `a save replaces the file in one step`() {
+        val path = file()
+        write(path, mapOf("DataVersion" to 5136, "0" to listOf(stone) + List(8) { emptyMap<String, Any>() }))
+        val before = Files.readAllBytes(path)
+        val earlier = Files.createLink(path.resolveSibling("earlier"), path) // sees every write into the old file
+        SavedHotbars(path).set(1, List(9) { null }, registries)
+        assertEquals(Files.readAllBytes(earlier), before)
+        assertFalse(Files.isSameFile(earlier, path))
+    }
+
     fun `save writes the data version, count and components`() {
         val path = file()
         val hotbars = SavedHotbars(path)

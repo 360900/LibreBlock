@@ -19,9 +19,9 @@ import com.github.ajalt.clikt.parameters.options.option
 import org.libreblock.util.logging.LogOptions
 
 class LogArgument : OptionGroup(), AppliedArgument {
-    val noColor by option("--no-color").flag(default = !LogOptions.color)
-    val relative by option("--relative-log").flag(default = LogOptions.relative)
-    val verbose by option("--verbose").flag(default = LogOptions.verbose)
+    val noColor by option("--no-color", help = "Print the log without colors").flag(default = !LogOptions.color)
+    val relative by option("--relative-log", help = "Print the time since the start in the log instead of the date and time").flag(default = LogOptions.relative)
+    val verbose by option("--verbose", help = "Print more details in the log").flag(default = LogOptions.verbose)
 
 
     override fun apply() {

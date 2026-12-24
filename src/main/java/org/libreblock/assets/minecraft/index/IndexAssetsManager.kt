@@ -39,6 +39,7 @@ import org.libreblock.assets.util.FileAssetsUtil.toAssetName
 import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.config.profile.profiles.resources.ResourcesProfile
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.util.http.DownloadUtil
 import org.libreblock.util.json.Jackson
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -155,7 +156,7 @@ class IndexAssetsManager(
                     profile.source.mojangPackages.formatPlaceholder(
                         "fullHash" to hash,
                         "filename" to "$version.json",
-                    ).toURL().openStream()
+                    ).toURL().let(DownloadUtil::open)
                 }
                 Jackson.MAPPER.readValue(FileAssetsUtil.read(hash, FileAssetsTypes.GAME, verify = profile.verify), Jackson.JSON_MAP_TYPE)
             }
@@ -169,7 +170,7 @@ class IndexAssetsManager(
                     "fullHash" to hash,
                 ).toURL()
                 Log.log(LogMessageType.ASSETS, LogLevels.VERBOSE) { "Downloading asset $url" }
-                url.openStream()
+                DownloadUtil.open(url)
             }
         }
     }

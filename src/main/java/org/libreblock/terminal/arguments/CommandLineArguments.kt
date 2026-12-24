@@ -16,6 +16,7 @@ package org.libreblock.terminal.arguments
 import com.github.ajalt.clikt.core.CliktCommand
 import com.github.ajalt.clikt.core.CliktError
 import com.github.ajalt.clikt.core.ProgramResult
+import com.github.ajalt.clikt.core.UsageError
 import com.github.ajalt.clikt.core.parse as cliktParse
 import com.github.ajalt.clikt.parameters.groups.groupSwitch
 import com.github.ajalt.clikt.parameters.groups.provideDelegate
@@ -56,7 +57,7 @@ object CommandLineArguments : CliktCommand(RunConfiguration.APPLICATION_NAME), A
     val singleplayer by SingleplayerArgument()
     val quickPlay by QuickPlayArgument()
 
-    private val connector: AutoConnectFactory? by option().groupSwitch(
+    private val connector: AutoConnectFactory? by option(help = "Join a test world without a server, or the server at --address").groupSwitch(
         "--local" to LocalArgument(),
         "--connect" to ConnectArgument(),
     )
@@ -74,12 +75,26 @@ object CommandLineArguments : CliktCommand(RunConfiguration.APPLICATION_NAME), A
         try {
             cliktParse(args)
         } catch (error: CliktError) {
-            echoFormattedHelp(error)
-            exitProcess(if (error.statusCode == 0) 0 else -5)
+            exit(error)
         }
     }
 
+    /** Starts the join the arguments ask for; some values can only be checked now. */
+    fun join() = try {
+        connect.connect()
+    } catch (error: UsageError) {
+        error.context = currentContext
+        exit(error)
+    }
+
+    private fun exit(error: CliktError): Nothing {
+        echoFormattedHelp(error)
+        exitProcess(if (error.statusCode == 0) 0 else -5)
+    }
+
     override fun apply() {
+        if (connector != null && singleplayer.world != null) throw UsageError("--singleplayer can not be combined with --local or --connect")
+
         log.apply()
         mod.apply()
         mojang.apply()
@@ -90,11 +105,8 @@ object CommandLineArguments : CliktCommand(RunConfiguration.APPLICATION_NAME), A
         client.apply()
         rendering.apply()
         ui.apply()
+        rendering.check()
         quickPlay.apply()
-
-        if (connector != null && singleplayer.world != null) {
-            throw IllegalArgumentException("--singleplayer can not be combined with --local or --connect")
-        }
     }
 
     override fun run() {

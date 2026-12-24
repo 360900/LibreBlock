@@ -32,6 +32,7 @@ import org.libreblock.config.profile.profiles.resources.ResourcesProfile
 import org.libreblock.config.profile.profiles.resources.assets.packs.ResourcePack
 import org.libreblock.config.profile.profiles.resources.assets.packs.ResourcePackType
 import org.libreblock.protocol.versions.Version
+import java.nio.file.Path
 
 internal fun orderedResourcePacks(packs: List<ResourcePack>, defaultPack: AssetsManager?, defaultSounds: AssetsManager?, defaults: AssetsManager? = null): List<AssetsManager> {
     return packs.reversed().map { it.type.creator(it) } + listOfNotNull(defaults, defaultPack, defaultSounds)
@@ -48,13 +49,25 @@ object AssetsLoader {
         return AssetsManagerProperties(PackProperties(packFormat))
     }
 
-    private fun PriorityAssetsManager.addResourcePacks(profile: ResourcesProfile, defaults: AssetsManager? = null) {
-        val defaultPack = if (profile.assets.defaultResourcePack) {
-            DownloadedAssetsManager { DefaultResourcePack.path()?.let { ResourcePack(ResourcePackType.ZIP, it.toString()) }?.let { it.type.creator(it) } }
-        } else {
-            null
+    private fun Path.zip() = ResourcePack(ResourcePackType.ZIP, toString()).let { it.type.creator(it) }
+
+    /** Without [download] only packs that are stored already: the first window does not wait for the network. */
+    private fun PriorityAssetsManager.addResourcePacks(profile: ResourcesProfile, defaults: AssetsManager? = null, download: Boolean = true, progress: AssetsProgress? = null) {
+        val pack = profile.assets.defaultResourcePack
+        val sounds = profile.assets.defaultSounds
+        if (download) progress?.addTotal((if (pack) DefaultResourcePack.steps else 0) + (if (sounds) DefaultSounds.steps else 0))
+        var first = progress // a later retry has no progress
+        val defaultPack = when {
+            !pack -> null
+            download -> DownloadedAssetsManager { DefaultResourcePack.path(first)?.zip() }
+            else -> DefaultResourcePack.stored()?.zip()
         }
-        val defaultSounds = if (profile.assets.defaultSounds) DownloadedAssetsManager(DefaultSounds::pack) else null
+        val defaultSounds = when {
+            !sounds -> null
+            download -> DownloadedAssetsManager { DefaultSounds.pack(first) }
+            else -> DefaultSounds.stored()
+        }
+        first = null
         for (pack in orderedResourcePacks(emptyList(), defaultPack, defaultSounds, defaults)) {
             this += pack
         }
@@ -68,7 +81,7 @@ object AssetsLoader {
         val legacy = LegacyOverrideAssets(IntegratedAssets.OVERRIDE, vanilla)
         base += legacy
 
-        base.addResourcePacks(profile, IntegratedAssets.DEFAULTS)
+        base.addResourcePacks(profile, IntegratedAssets.DEFAULTS, progress = progress)
         if (!profile.assets.disableIndexAssets) {
             base.addOptional(IndexAssetsManager(profile, property.indexVersion, property.indexHash, profile.assets.indexAssetsTypes.toSet(), version.packFormat, progress))
         }
@@ -88,7 +101,7 @@ object AssetsLoader {
 
         manager += IntegratedAssets.OVERRIDE
         manager += IntegratedAssets.DEFAULTS
-        manager.addResourcePacks(profile)
+        manager.addResourcePacks(profile, download = false)
         manager += IntegratedAssets.DEFAULT
 
         return manager

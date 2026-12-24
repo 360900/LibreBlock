@@ -26,6 +26,10 @@ class FileStorage(
     var updating = false
     var invalid = false
 
+    /** The file could not be read nor set aside: it is never written. */
+    @Volatile
+    var locked = false
+
     /** What the last save wrote: a change event that finds it is the program's own. */
     @Volatile
     var written: ByteArray? = null

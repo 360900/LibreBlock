@@ -17,7 +17,8 @@ import kotlin.time.TimeSource
 import kotlin.time.Duration.Companion.seconds
 import de.bixilon.kutil.file.watcher.FileWatcherService
 import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
-import com.fasterxml.jackson.core.JsonParseException
+import org.libreblock.config.KeptFiles
+import org.libreblock.config.SettingsNotices
 import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.config.profile.test.TestProfileManager
 import org.libreblock.protocol.ProtocolUtil.encodeNetwork
@@ -56,6 +57,9 @@ class ProfileStorageRecoveryTest {
         ProfileOptions.path = temp
         ProfileOptions.hotReloading = false
         ProfileOptions.saving = true
+        for (name in listOf("known", "waiting")) { // each is shown once, also over several tests
+            (SettingsNotices::class.java.getDeclaredField(name).apply { isAccessible = true }.get(SettingsNotices) as MutableCollection<*>).clear()
+        }
     }
 
     @AfterMethod
@@ -251,22 +255,161 @@ class ProfileStorageRecoveryTest {
         assertEquals(reloaded["Default"]!!.key, 1)
     }
 
-    fun `corrupt json fails without replacing the original profile`() {
+    /** Loads the test profile from [content]; the defaults are used and [content] is kept under [kept]. */
+    private fun replaced(content: ByteArray, kept: String) {
         val default = testRoot.resolve("Default.json")
-        val selected = testRoot.resolve("selected")
-        val corrupt = """{"version": 2, "key": """.encodeNetwork()
-        writeBytes(default, corrupt)
+        writeBytes(default, content)
         writeSelected(testRoot, "Default")
-        val originalSelected = bytes(selected)
         val manager = TestProfileManager()
 
-        expectThrows(IOException::class.java) { manager.load() }
+        manager.load()
         flushProfileIO()
 
+        assertEquals(manager.selected.storage?.name, "Default")
+        assertEquals(manager["Default"]!!.key, 1)
+        assertBytes(content, testRoot.resolve(kept))
+        assertTrue(String(bytes(default)).contains("\"key\""))
+        assertEquals(String(bytes(testRoot.resolve("selected"))), "Default")
+    }
+
+    fun `a damaged profile is kept and replaced by the defaults`() {
+        replaced("""{"version": 2, "key": """.encodeNetwork(), "Default.json.corrupt")
+        replaced(ByteArray(0), "Default.json.corrupt.1")
+        replaced("[]".encodeNetwork(), "Default.json.corrupt.2")
+        assertBytes("""{"version": 2, "key": """.encodeNetwork(), testRoot.resolve("Default.json.corrupt"))
+    }
+
+    fun `a profile of a newer version is kept and replaced by the defaults`() {
+        replaced("""{"version": 99, "key": 7}""".encodeNetwork(), "Default.json.newer")
+    }
+
+    fun `the player is told about a damaged profile`() {
+        writeBytes(testRoot.resolve("Default.json"), "{".encodeNetwork())
+        val shown = ArrayList<SettingsNotices.Notice>()
+        TestProfileManager().load()
+        SettingsNotices.attach { shown += it }
+        try {
+            assertTrue(SettingsNotices.Notice(SettingsNotices.BROKEN, "test/Default.json.corrupt") in shown, "$shown")
+        } finally {
+            SettingsNotices.attach(null)
+        }
+    }
+
+    fun `a damaged profile that can not be renamed is never overwritten`() {
+        val default = testRoot.resolve("Default.json")
+        val corrupt = "{".encodeNetwork()
+        writeBytes(default, corrupt)
+        writeSelected(testRoot, "Default")
+        val previous = Files.getPosixFilePermissions(testRoot)
+        Files.setPosixFilePermissions(testRoot, PosixFilePermissions.fromString("r-x------"))
+        val manager = TestProfileManager()
+        try {
+            if (Files.isWritable(testRoot)) throw SkipException("Directory permissions are not enforced")
+            manager.load()
+        } finally {
+            Files.setPosixFilePermissions(testRoot, previous)
+        }
+        manager.selected.key = 5
+        flushProfileIO()
         assertBytes(corrupt, default)
-        assertBytes(originalSelected, selected)
-        assertNull(manager["Default"])
-        assertTrue(manager.profiles.isEmpty())
+        assertEquals(shown().filter { it.detail == "test/Default.json" }.map { it.key }, listOf(SettingsNotices.UNREADABLE)) // nothing was kept
+    }
+
+    private fun shown(): List<SettingsNotices.Notice> {
+        val shown = ArrayList<SettingsNotices.Notice>()
+        SettingsNotices.attach { shown += it }
+        SettingsNotices.attach(null)
+        return shown
+    }
+
+    fun `a healthy profile that can not be read stays where it is`() {
+        val file = testRoot.resolve("Closed.json")
+        write(file, """{"version": 2, "key": 11}""")
+        writeSelected(testRoot, "Closed")
+        val healthy = bytes(file)
+        val previous = Files.getPosixFilePermissions(file)
+        Files.setPosixFilePermissions(file, emptySet())
+        if (Files.isReadable(file)) throw SkipException("File permissions are not enforced")
+        val manager = TestProfileManager()
+        manager.load()
+        manager.selected.key = 5
+        flushProfileIO()
+        Files.setPosixFilePermissions(file, previous)
+        assertBytes(healthy, file)
+        assertFalse(Files.exists(testRoot.resolve("Closed.json.corrupt")))
+        assertTrue(SettingsNotices.Notice(SettingsNotices.UNREADABLE, "test/Closed.json") in shown())
+
+        // once it can be read again, its values are back and changes are saved
+        ProfileIOManager.reload(manager.selected.storage as FileStorage)
+        flushProfileIOReload()
+        assertEquals(manager.selected.key, 11)
+        manager.selected.key = 12
+        flushProfileIO()
+        assertEquals(TestProfileManager().apply { load() }.selected.key, 12)
+    }
+
+    fun `the name of the selected profile can not be read`() {
+        write(testRoot.resolve("Default.json"), """{"version": 2, "key": 11}""")
+        writeSelected(testRoot, "Default")
+        val selected = testRoot.resolve("selected")
+        Files.setPosixFilePermissions(selected, emptySet())
+        if (Files.isReadable(selected)) throw SkipException("File permissions are not enforced")
+        assertEquals(TestProfileManager().apply { load() }.selected.key, 11)
+    }
+
+    fun `a profile deleted after its save failed does not stop the other saves`() {
+        val manager = TestProfileManager()
+        manager.load()
+        val other = manager.create("Other")
+        flushProfileIO()
+        val blocker = Files.createDirectory(KeptFiles.temporary(testRoot.resolve("Other.json")))
+        Files.writeString(blocker.resolve("keep"), "keep")
+        other.key = 5
+        flushProfileIO()
+        manager.delete(other)
+        val delete = ProfileIOManager::class.java.getDeclaredMethod("delete").apply { isAccessible = true }
+        delete.invoke(ProfileIOManager)
+
+        manager.selected.key = 6
+        flushProfileIO()
+        assertFalse(Files.exists(testRoot.resolve("Other.json")))
+        assertEquals(TestProfileManager().apply { load() }.selected.key, 6)
+    }
+
+    fun `a profile deleted right before the end is gone`() {
+        val manager = TestProfileManager()
+        manager.load()
+        val other = manager.create("Other")
+        flushProfileIO()
+        assertTrue(Files.exists(testRoot.resolve("Other.json")))
+        manager.delete(other)
+        ProfileIOManager.flush()
+        assertFalse(Files.exists(testRoot.resolve("Other.json")))
+    }
+
+    fun `a profile that could not be saved is saved with the next change and at exit`() {
+        val manager = TestProfileManager()
+        manager.load()
+        flushProfileIO()
+        val default = testRoot.resolve("Default.json")
+        val blocker = Files.createDirectory(KeptFiles.temporary(default)) // every write fails
+        Files.writeString(blocker.resolve("keep"), "keep")
+        manager.selected.key = 5
+        flushProfileIO()
+        assertFalse(String(bytes(default)).contains("5"))
+        blocker.toFile().deleteRecursively()
+
+        manager.selected.key = 6
+        flushProfileIO()
+        assertEquals(TestProfileManager().apply { load() }.selected.key, 6)
+
+        Files.createDirectory(blocker)
+        Files.writeString(blocker.resolve("keep"), "keep")
+        manager.selected.key = 7
+        flushProfileIO()
+        blocker.toFile().deleteRecursively()
+        ProfileIOManager.flush()
+        assertEquals(TestProfileManager().apply { load() }.selected.key, 7)
     }
 
     fun `reload closes stream when profile json is malformed and keeps the loaded profile`() {
@@ -323,27 +466,29 @@ class ProfileStorageRecoveryTest {
         assertBytes(originalSelected, selected)
     }
 
-    fun `failed singleplayer quarantine does not replace the original profile`() {
+    fun `a save leaves the unfinished file of a second client alone`() {
+        val other = testRoot.resolve("Default.json.tmp")
+        write(other, "other")
+        TestProfileManager().load()
+        flushProfileIO()
+        assertEquals(Files.readString(other), "other")
+        assertTrue(Files.isRegularFile(testRoot.resolve("Default.json")))
+    }
+
+    fun `an earlier kept file is not replaced`() {
         val default = singleplayerRoot.resolve("Default.json")
-        val selected = singleplayerRoot.resolve("selected")
         val corrupt = """{"version": 1, "worlds": [""".encodeNetwork()
         writeBytes(default, corrupt)
         writeSelected(singleplayerRoot, "Default")
-        val originalSelected = bytes(selected)
         val quarantine = singleplayerRoot.resolve("Default.json.corrupt")
         Files.createDirectories(quarantine)
         Files.writeString(quarantine.resolve("keep"), "keep")
-        val manager = SingleplayerProfileManager()
 
-        expectThrows(JsonParseException::class.java) { manager.load() }
+        SingleplayerProfileManager().load()
         flushProfileIO()
 
-        assertBytes(corrupt, default)
-        assertBytes(originalSelected, selected)
-        assertTrue(Files.isDirectory(quarantine))
+        assertBytes(corrupt, singleplayerRoot.resolve("Default.json.corrupt.1"))
         assertEquals(Files.readString(quarantine.resolve("keep")), "keep")
-        assertNull(manager["Default"])
-        assertTrue(manager.profiles.isEmpty())
     }
 
     fun `a change during the first launch is picked up`() {

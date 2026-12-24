@@ -436,6 +436,7 @@ class GUIRenderer(
         hud?.unload()
         gui.unload()
         menuToasts?.unload()
+        menuToasts = null // the next toast makes another
     }
 
     fun Vec2f.scale(): Vec2f {

@@ -36,6 +36,7 @@ import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.versions.Version
 import org.libreblock.util.KUtil.toResourceLocation
+import org.libreblock.util.http.DownloadUtil
 import org.libreblock.util.json.Jackson
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -89,7 +90,7 @@ class JarAssetsManager(
             profile.source.pistonObjects.formatPlaceholder(
                 "fullHash" to clientJarHash,
                 "filename" to "client.jar",
-            ).toURL().openStream()
+            ).toURL().let(DownloadUtil::open)
         }
 
         return ByteArrayInputStream(FileAssetsUtil.read(clientJarHash, FileAssetsTypes.GAME, verify = profile.verify, compress = false)).readZipArchive(filter = ::isAsset)

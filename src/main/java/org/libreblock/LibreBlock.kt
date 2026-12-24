@@ -174,7 +174,7 @@ object LibreBlock {
         checkForUpdates()
 
         if (CommandLineArguments.connect.requested) {
-            CommandLineArguments.connect.connect()
+            CommandLineArguments.join()
         } else if (titleScreen() && Client.active == null) {
             stage = "Initializing game"
             Client.obtain()

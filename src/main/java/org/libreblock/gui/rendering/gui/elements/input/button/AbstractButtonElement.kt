@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
 import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.gui.screen.title.TitleButtonElement
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
@@ -150,11 +151,13 @@ abstract class AbstractButtonElement(
     open val labelRight: Int get() = size.x.toInt() - ScrollingLabel.MARGIN
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+        val highlighted = guiRenderer.widgetInput.isHighlighted(hovered, focused)
         val texture = when {
             disabled -> disabledAtlas
-            guiRenderer.widgetInput.isHighlighted(hovered, focused) -> hoveredAtlas
+            highlighted -> hoveredAtlas
             else -> normalAtlas
-        } ?: guiRenderer.context.textures.whiteTexture
+        } ?: guiRenderer.atlas.getOrNull(TitleButtonElement.ATLAS)?.get(if (disabled) "disabled" else if (highlighted) "hovered" else "normal") // LibreBlock's own while the game's are missing
+        ?: guiRenderer.context.textures.whiteTexture
 
         val size = size
         val background = AtlasImageElement(guiRenderer, texture)

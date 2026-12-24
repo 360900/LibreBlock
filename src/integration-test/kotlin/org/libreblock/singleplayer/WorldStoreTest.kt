@@ -13,8 +13,10 @@
 
 package org.libreblock.singleplayer
 
+import java.util.concurrent.CyclicBarrier
 import com.fasterxml.jackson.databind.node.ArrayNode
 import com.fasterxml.jackson.databind.node.ObjectNode
+import org.libreblock.config.KeptFiles
 import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.config.profile.manager.ProfileManagers
 import org.libreblock.config.profile.storage.StorageProfileManager
@@ -22,6 +24,7 @@ import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.singleplayer.process.ManagedProcess
 import org.libreblock.singleplayer.process.ProcessTestChild
 import org.libreblock.singleplayer.server.FabricServer
+import org.libreblock.singleplayer.server.ServerFiles
 import org.libreblock.util.json.Jackson
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -89,7 +92,7 @@ class WorldStoreTest {
         assertTrue(Files.isDirectory(store.directory(world)))
         assertEquals(world, store.get(world.id))
         assertTrue(Files.isRegularFile(profileFile()))
-        assertFalse(Files.exists(profileFile().resolveSibling("Default.json.tmp")))
+        assertFalse(Files.exists(KeptFiles.temporary(profileFile())))
 
         val node = Jackson.MAPPER.readTree(Files.readString(profileFile()))
         assertEquals(1, node["version"].asInt())
@@ -127,13 +130,81 @@ class WorldStoreTest {
         assertEquals(setOf("Gone", "Here"), reloaded.summaries().map { it.displayName }.toSet())
     }
 
+    fun `worlds survive a damaged profile`() {
+        val first = store()
+        val world = first.create(SingleplayerWorld(name = "Castle", directory = "Folder"))
+        writeLevel(Files.createDirectories(first.saveFolder(world)), "Castle")
+        Files.createDirectories(first.saves.resolve("Not a world"))
+        Files.writeString(profileFile(), "{")
+
+        val store = store(TestWorldProfileManager())
+        store.adopt()
+        store.adopt()
+        val summary = store.summaries().single()
+        assertEquals("Folder", summary.folder)
+        assertEquals("Castle", summary.displayName)
+        assertTrue(summary.editable)
+        assertEquals(listOf("Castle"), store(TestWorldProfileManager()).worlds.map { it.name })
+    }
+
+    fun `a folder that gets a new entry keeps whether commands are allowed`() {
+        val store = store()
+        for (folder in listOf("Operator", "Guest", "Copied", "Plain")) {
+            writeLevel(Files.createDirectories(store.saves.resolve(folder).resolve("world")), folder, commands = folder == "Copied" || folder == "Guest")
+        }
+        ServerFiles.operators(store.saves.resolve("Operator"), "Player", true)
+        ServerFiles.operators(store.saves.resolve("Guest"), "Player", false)
+        store.adopt()
+        assertEquals(store.worlds.filter { it.allowCommands }.map { it.name }.toSet(), setOf("Operator", "Copied"))
+    }
+
+    fun `scans of two screens at once add each folder once`() {
+        val saves = store().saves
+        repeat(40) { writeLevel(Files.createDirectories(saves.resolve("World $it/world")), "World $it") }
+        repeat(10) {
+            val manager = TestWorldProfileManager().also { it.load() }
+            manager.selected.worlds.clear()
+            val start = CyclicBarrier(4)
+            val scans = List(4) { Thread { val store = WorldStore(data, manager); start.await(); store.adopt() }.apply { start() } }
+            scans.forEach(Thread::join)
+            assertEquals(manager.selected.worlds.map { it.directoryName }.sorted(), List(40) { "World $it" }.sorted())
+        }
+    }
+
+    fun `a folder listed twice keeps its first entry`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Castle", directory = "Folder"))
+        writeLevel(Files.createDirectories(store.saveFolder(world)), "Castle")
+        val file = profileFile()
+        val node = Jackson.MAPPER.readTree(Files.readString(file)) as ObjectNode
+        val worlds = node["worlds"] as ArrayNode
+        worlds.add((worlds[0] as ObjectNode).deepCopy().put("id", "00000000-0000-0000-0000-000000000001"))
+        Files.writeString(file, node.toString())
+
+        val again = store(TestWorldProfileManager())
+        assertEquals(again.worlds.size, 2)
+        again.adopt()
+        assertEquals(again.worlds.map { it.id }, listOf(world.id))
+        assertTrue(Files.isDirectory(again.saveFolder(world)))
+        assertEquals(store(TestWorldProfileManager()).worlds.map { it.id }, listOf(world.id))
+    }
+
+    fun `a created world replaces the entry a scan gave its folder`() {
+        val store = store()
+        val world = SingleplayerWorld(name = "Castle", directory = "Folder", seed = "42")
+        writeLevel(Files.createDirectories(store.saveFolder(world)), "Castle")
+        store.adopt()
+        store.create(world)
+        assertEquals(store.worlds.map { it.id }, listOf(world.id))
+    }
+
     fun `level names keep characters above U+0020`() {
         assertEquals(" Castle ", store().create(SingleplayerWorld(name = "  Castle \t", directory = "Castle")).name)
     }
 
-    private fun writeLevel(save: Path, name: String) {
+    private fun writeLevel(save: Path, name: String, commands: Boolean = false) {
         val buffer = OutByteBuffer()
-        buffer.writeNBT(mapOf("Data" to mapOf("version" to 19133, "DataVersion" to 5136, "LevelName" to name)), false, true)
+        buffer.writeNBT(mapOf("Data" to mapOf("version" to 19133, "DataVersion" to 5136, "LevelName" to name, "allowCommands" to (if (commands) 1 else 0).toByte())), false, true)
         GZIPOutputStream(Files.newOutputStream(save.resolve(WorldFiles.LEVEL))).use { it.write(buffer.toArray()) }
     }
 
@@ -174,7 +245,7 @@ class WorldStoreTest {
         val world = store.create(SingleplayerWorld(name = "Old"))
         val save = Files.createDirectories(store.saveFolder(world))
         writeLevel(save, "Old")
-        val temporary = Files.createDirectory(profileFile().resolveSibling("Default.json.tmp"))
+        val temporary = Files.createDirectory(KeptFiles.temporary(profileFile()))
         try {
             store.access(world).use { access -> assertThrows(IOException::class.java) { access.rename("New") } }
         } finally {

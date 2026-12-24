@@ -13,11 +13,23 @@
 
 package org.libreblock.terminal.arguments
 
+import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.libreblock.properties.git.GitP
+import org.libreblock.properties.general.GeneralP
+import org.libreblock.properties.LibreBlockP
+import org.libreblock.gui.rendering.system.window.WindowFactory
+import org.libreblock.gui.rendering.system.base.RenderSystemFactory
+import org.libreblock.gui.eros.Eros
 import com.github.ajalt.clikt.core.CliktCommand
 import com.github.ajalt.clikt.core.ProgramResult
+import com.github.ajalt.clikt.core.UsageError
 import com.github.ajalt.clikt.core.parse
 import com.github.ajalt.clikt.parameters.groups.provideDelegate
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
@@ -54,6 +66,66 @@ class CommandLineArgumentsTest {
     fun `a version value is a launcher option and does not print the version`() {
         CommandLineArguments.parse(listOf("--version", "26.4", "--gameDir", "game"))
         assertEquals(0, assertThrows<ProgramResult> { CommandLineArguments.parse(listOf("--version", "--no-color")) }.statusCode)
+    }
+
+    @Test
+    fun `two worlds to join are a usage error`() {
+        try {
+            assertThrows<UsageError> { CommandLineArguments.parse(listOf("--local", "--singleplayer", "00000000-0000-0000-0000-000000000001")) }
+        } finally {
+            CommandLineArguments.parse(listOf())
+        }
+    }
+
+    @Test
+    fun `without a window or graphics library rendering has to be off`() {
+        val window = WindowFactory.factory
+        val system = RenderSystemFactory.factory
+        val eros = Eros.disabled
+        try {
+            for (option in listOf("--window-api", "--render-api")) {
+                val error = assertThrows<UsageError> { CommandLineArguments.parse(listOf(option, "none")) }
+                assertEquals(option, error.paramName)
+                CommandLineArguments.parse(listOf(option, "none", "--no-rendering"))
+                CommandLineArguments.parse(listOf(option, "none", "--headless"))
+            }
+        } finally {
+            CommandLineArguments.parse(listOf())
+            Eros.disabled = eros
+            WindowFactory.factory = window
+            RenderSystemFactory.factory = system
+        }
+    }
+
+    @Test
+    fun `every option has a description`() {
+        assertEquals(emptyList<String>(), CommandLineArguments.registeredOptions().filter { it.optionHelp(CommandLineArguments.currentContext).isBlank() }.map { it.names.toString() })
+    }
+
+    @Test
+    fun `a build from a tag looks for updates, one from another branch does not`() {
+        val previous: LibreBlockP? = LibreBlockProperties
+        fun canUpdate(branch: String?, updates: Boolean = true, dirty: Boolean = false): Boolean {
+            LibreBlockProperties = LibreBlockP(GeneralP("1.0", 0L, true, updates), GitP(branch, "0123456789abcdef", "0123456789", dirty))
+            return LibreBlockProperties.canUpdate()
+        }
+        try {
+            assertTrue(canUpdate(null))
+            assertTrue(canUpdate("master"))
+            assertFalse(canUpdate("feature"))
+            assertFalse(canUpdate(null, updates = false))
+            assertFalse(canUpdate(null, dirty = true))
+        } finally {
+            LibreBlockProperties = previous ?: LibreBlockPropertiesLoader.UNKNOWN
+        }
+    }
+
+    @Test
+    fun `the build info names the commit, also of a checked out tag`() {
+        assumeTrue(Files.exists(Path.of(".git")))
+        val git = LibreBlockPropertiesLoader.read()!!.git
+        assertNotNull(git)
+        assertNotEquals("HEAD", git!!.branch)
     }
 
     private class Storage : CliktCommand() {

@@ -26,10 +26,10 @@ import java.io.File
 import kotlin.io.path.div
 
 class StorageArgument : OptionGroup(), AppliedArgument {
-    private val homeOption by option("--home").file(mustExist = false, canBeFile = false, mustBeReadable = true)
-    private val assetsOption by option("--assets").file(mustExist = false, canBeFile = false, mustBeReadable = true)
-    private val profilesOption by option("--profiles", "--config").file(mustExist = false, canBeFile = false, mustBeReadable = true)
-    val resourcePacks by option("--resource-packs").file(mustExist = false, canBeFile = false)
+    private val homeOption by option("--home", help = "Folder for everything LibreBlock stores").file(mustExist = false, canBeFile = false, mustBeReadable = true)
+    private val assetsOption by option("--assets", help = "Folder for downloaded assets").file(mustExist = false, canBeFile = false, mustBeReadable = true)
+    private val profilesOption by option("--profiles", "--config", help = "Folder for the settings profiles").file(mustExist = false, canBeFile = false, mustBeReadable = true)
+    val resourcePacks by option("--resource-packs", help = "Folder for resource packs").file(mustExist = false, canBeFile = false)
 
     val home: File get() = homeOption ?: RunConfiguration.home.toFile()
 

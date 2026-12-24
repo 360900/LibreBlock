@@ -13,6 +13,9 @@
 
 package org.libreblock.client.server
 
+import de.bixilon.kutil.exception.ExceptionUtil.catchAll
+import org.libreblock.config.KeptFiles
+import org.libreblock.config.SettingsNotices
 import org.libreblock.gui.rendering.profiling.ProfilingSources
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
@@ -20,6 +23,7 @@ import org.libreblock.terminal.RunConfiguration
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -29,6 +33,9 @@ import java.util.concurrent.Future
 class ServerList(val directory: Path = RunConfiguration.home) {
     private val servers: MutableList<ServerData> = ArrayList()
     private val hidden: MutableList<ServerData> = ArrayList()
+
+    /** The file could neither be read nor kept: saving would lose it, until a load works. */
+    private var blocked = false
 
     val file: Path get() = directory.resolve(FILE)
     val size get() = servers.size
@@ -41,8 +48,9 @@ class ServerList(val directory: Path = RunConfiguration.home) {
         servers.clear()
         hidden.clear()
         try {
-            if (!Files.exists(file)) return
-            val root = InByteBuffer(Files.readAllBytes(file)).readNBTTag(false, true) as? Map<*, *> ?: return
+            blocked = false
+            if (Files.notExists(file)) return // not for a file that only can not be reached
+            val root = InByteBuffer(Files.readAllBytes(file)).readNBTTag(false, true) as? Map<*, *> ?: throw IOException("Not a server list")
             for (entry in root["servers"] as? List<*> ?: return) {
                 @Suppress("UNCHECKED_CAST")
                 val nbt = entry as? Map<String, Any> ?: continue
@@ -50,11 +58,15 @@ class ServerList(val directory: Path = RunConfiguration.home) {
                 if ((nbt["hidden"] as? Number)?.toInt() ?: 0 != 0) hidden += server else servers += server
             }
         } catch (error: Throwable) {
-            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Could not load the server list: $error" }
+            val kept = catchAll { KeptFiles.copy(file, ".corrupt") } // two saves would replace the backup too
+            blocked = kept == null
+            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Could not load the server list: $error. ${if (kept == null) "Changes to it are not saved" else "The file was kept as $kept"}" }
+            SettingsNotices += if (kept == null) SettingsNotices.Notice(SettingsNotices.UNREADABLE, FILE) else SettingsNotices.Notice(SettingsNotices.BROKEN, kept.fileName.toString())
         }
     }
 
     fun save() {
+        if (blocked) return Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Not saving the server list: $file could not be read" }
         try {
             val list = ArrayList<Map<String, Any>>()
             for (server in servers) list += server.toNbt() + ("hidden" to 0.toByte())
@@ -62,11 +74,16 @@ class ServerList(val directory: Path = RunConfiguration.home) {
             val buffer = OutByteBuffer()
             buffer.writeNBT(mapOf("servers" to list), compressed = false, named = true)
             Files.createDirectories(directory)
-            val temp = Files.createTempFile(directory, "servers", ".dat")
-            Files.write(temp, buffer.toArray())
-            safeReplace(file, temp, directory.resolve(BACKUP))
+            val temp = KeptFiles.temporary(file)
+            try {
+                Files.write(temp, buffer.toArray())
+                safeReplace(file, temp, directory.resolve(BACKUP))
+            } finally {
+                Files.deleteIfExists(temp)
+            }
         } catch (error: Throwable) {
             Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Could not save the server list: $error" }
+            SettingsNotices += SettingsNotices.notSaved(error)
         }
     }
 

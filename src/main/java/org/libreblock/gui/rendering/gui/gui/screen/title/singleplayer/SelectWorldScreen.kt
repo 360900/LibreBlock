@@ -70,7 +70,10 @@ class SelectWorldScreen(
     val store: WorldStore = WorldStore(),
     /** The server manager the optimizer runs the world with. */
     val managers: (WorldStore) -> SingleplayerManager = { SingleplayerManager(it) },
-    private val loader: (WorldStore) -> List<WorldSummary> = { it.summaries() },
+    private val loader: (WorldStore) -> List<WorldSummary> = {
+        it.adopt()
+        it.summaries()
+    },
 ) : WorldScreen(guiRenderer), EscapeHandler {
     private val title = tr("selectWorld.title")
     val model = WorldListModel { guiRenderer.widgetInput.inputType.isKeyboard }

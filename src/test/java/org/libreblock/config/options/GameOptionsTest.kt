@@ -22,6 +22,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import org.libreblock.config.KeptFiles
+import org.libreblock.config.SettingsNotices
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.*
@@ -390,6 +392,46 @@ class GameOptionsTest {
         assertTrue(Files.isSymbolicLink(link))
         assertTrue("fov:0.5" in Files.readAllLines(target))
         assertEquals(listOf("options.txt"), Files.list(target.parent).use { files -> files.map { it.fileName.toString() }.toList() })
+    }
+
+    @Test
+    fun `a write that fails keeps the old file and tells the player once`(@TempDir dir: Path) {
+        val file = dir.resolve("options.txt")
+        Files.writeString(file, "fov:0.5\n")
+        val options = GameOptions(file)
+        options.load()
+        val before = Files.readString(file)
+        val blocker = Files.createDirectory(KeptFiles.temporary(file)) // fails like a full disk, not like a read-only folder
+        val shown = ArrayList<SettingsNotices.Notice>()
+        SettingsNotices.attach { shown += it }
+        try {
+            shown.clear()
+            Files.createFile(blocker.resolve("keep"))
+            assertFalse(options.save())
+            assertFalse(options.save())
+        } finally {
+            SettingsNotices.attach(null)
+        }
+        assertEquals(before, Files.readString(file))
+        assertEquals(listOf(SettingsNotices.NOT_SAVED), shown.map { it.key })
+    }
+
+    @Test
+    fun `a save leaves the unfinished file of a second client alone`(@TempDir dir: Path) {
+        val other = Files.writeString(dir.resolve("options.txt.tmp"), "other")
+        assertTrue(GameOptions(dir.resolve("options.txt")).save())
+        assertEquals("other", Files.readString(other))
+    }
+
+    @Test
+    fun `a full disk never writes into the old file`(@TempDir dir: Path) {
+        val file = dir.resolve("options.txt")
+        Files.writeString(file, "fov:0.5\n")
+        val options = GameOptions(file)
+        options.load()
+        Files.createDirectory(KeptFiles.temporary(file)) // the new file can not be written, the folder and the old one can
+        assertFalse(options.save())
+        assertEquals("fov:0.5\n", Files.readString(file))
     }
 
     @Test

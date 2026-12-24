@@ -13,6 +13,7 @@
 
 package org.libreblock.singleplayer.server
 
+import org.libreblock.config.KeptFiles
 import org.libreblock.data.entities.entities.player.properties.ResolvableProfile
 import java.io.IOException
 import java.io.StringReader
@@ -178,7 +179,7 @@ object ServerFiles {
 
     internal fun write(file: Path, content: ByteArray) {
         Files.createDirectories(file.parent)
-        val part = file.resolveSibling("${file.fileName}.tmp")
+        val part = KeptFiles.temporary(file)
         try {
             Files.write(part, content)
             move(part, file)

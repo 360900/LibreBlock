@@ -42,7 +42,7 @@ object LibreBlockPropertiesLoader {
         }
 
         RunConfiguration.APPLICATION_NAME += " ${LibreBlockProperties.general.name}"
-        Log.log(LogMessageType.OTHER, LogLevels.INFO) { "This is LibreBlock version ${LibreBlockProperties.general.name}${LibreBlockProperties.git?.let { ", built on ${it.commitShort}/${it.branch}" } ?: ""}!" }
+        Log.log(LogMessageType.OTHER, LogLevels.INFO) { "This is LibreBlock version ${LibreBlockProperties.general.name}${LibreBlockProperties.git?.let { ", built on ${it.commitShort}${it.branch?.let { branch -> "/$branch" } ?: ""}" } ?: ""}!" }
     }
 
     fun init() = Unit

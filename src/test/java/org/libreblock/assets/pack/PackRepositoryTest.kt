@@ -137,6 +137,15 @@ class PackRepositoryTest {
     }
 
     @Test
+    fun `startup reports a selected pack that can not be read`() {
+        val options = PackOptions(mutableListOf("vanilla", "file/bad.zip"))
+        val missing = ArrayList<String>()
+        options.apply(repository(vanilla)) { missing += it }
+        assertEquals(listOf("file/bad.zip"), missing)
+        assertEquals(listOf("vanilla"), options.selected)
+    }
+
+    @Test
     fun `startup drops incompatible packs that were not accepted`() {
         val (options, repository) = startup(listOf("file/b.zip"), emptyList(), folder("file/b.zip", old))
         assertEquals(emptyList<String>(), options.selected)

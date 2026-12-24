@@ -24,6 +24,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.ConfirmScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.spec.WorldListSpec
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.account.AccountsScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.singleplayer.SingleplayerWorld
 import org.libreblock.singleplayer.WorldFiles
@@ -330,6 +331,11 @@ class WorldFlows private constructor(
      */
     private fun start(world: SingleplayerWorld, lock: WorldStore.Access? = null, safeMode: Boolean = false, open: Boolean = true) {
         lock?.close()
+        if ((gui.environment.account ?: gui.environment.profiles.account.selected) == null) {
+            abandon()
+            host.back(true)
+            return AccountsScreen.open(gui)
+        }
         host.back(false)
         host.reloadOnReturn()
         ServerDownloadScreen.open(gui, ::abandon) { gui.gui.push(StartingWorldScreen(gui, world, store, flows = this, open = open, safeMode = safeMode, onFailure = host.onFailure)) }

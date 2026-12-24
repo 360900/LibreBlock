@@ -14,8 +14,30 @@
 package org.libreblock.util.http
 
 import de.bixilon.kutil.json.JsonObject
+import java.io.IOException
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLConnection
 
 object DownloadUtil {
+    private const val CONNECT_TIMEOUT = 10_000
+    private const val READ_TIMEOUT = 30_000
+
+    /** Opens [connection]; a network that stays silent ends the download instead of blocking it forever. */
+    fun open(connection: URLConnection, connectTimeout: Int = CONNECT_TIMEOUT, readTimeout: Int = READ_TIMEOUT): InputStream {
+        connection.connectTimeout = connectTimeout
+        connection.readTimeout = readTimeout
+        return try {
+            connection.inputStream
+        } catch (error: IOException) {
+            // no stream was handed out to close (a missing release, for example)
+            if (connection is HttpURLConnection) connection.disconnect()
+            throw error
+        }
+    }
+
+    fun open(url: URL): InputStream = open(url.openConnection())
 
     fun retry(urls: List<String>, loader: (String) -> JsonObject): Map<String, Any> {
         if (urls.isEmpty()) throw IllegalArgumentException("No urls provided!")

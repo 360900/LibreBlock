@@ -13,11 +13,9 @@
 
 package org.libreblock.assets.resource
 
-import java.io.IOException
-import java.io.InputStream
-import java.net.HttpURLConnection
+import org.libreblock.assets.AssetsProgress
+import org.libreblock.util.http.DownloadUtil
 import java.net.URI
-import java.net.URLConnection
 import java.nio.file.Path
 
 object DefaultResourcePack {
@@ -27,20 +25,15 @@ object DefaultResourcePack {
 
     private val download = ResourcePackDownload(SIZE, SHA512, name = "the default resource pack")
 
-    fun path(): Path? {
-        if (System.getenv("LIBREBLOCK_DEFAULT_PACK") == "off") return null
-        return download.path { open(URI.create(URL).toURL().openConnection()) }
+    private val enabled get() = System.getenv("LIBREBLOCK_DEFAULT_PACK") != "off"
+
+    val steps get() = if (enabled) download.steps else 0
+
+    fun path(progress: AssetsProgress? = null): Path? {
+        if (!enabled) return null
+        return download.path(progress) { DownloadUtil.open(URI.create(URL).toURL()) }
     }
 
-    internal fun open(connection: URLConnection, connectTimeoutMillis: Int = 5_000, readTimeoutMillis: Int = 30_000): InputStream {
-        connection.connectTimeout = connectTimeoutMillis
-        connection.readTimeout = readTimeoutMillis
-        return try {
-            connection.inputStream
-        } catch (error: IOException) {
-            // No stream was handed to the downloader to close (e.g. a missing release).
-            if (connection is HttpURLConnection) connection.disconnect()
-            throw error
-        }
-    }
+    /** The pack if it was downloaded before. */
+    fun stored(): Path? = if (enabled) download.stored() else null
 }

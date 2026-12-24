@@ -16,10 +16,13 @@ package org.libreblock.config.options
 
 import de.bixilon.kutil.os.OSTypes
 import de.bixilon.kutil.os.PlatformInfo
+import org.libreblock.config.KeptFiles
+import org.libreblock.config.SettingsNotices
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.io.IOException
+import java.nio.file.AccessDeniedException
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
@@ -42,6 +45,9 @@ class GameOptions(
     /** The last disk load could not read the file, so [save] must not replace it. */
     internal var fileReadFailed = false
         private set
+
+    /** The last save failed: the player is told once until one works again. */
+    private var saveFailed = false
 
     private var fileFromNewerVersion = false
 
@@ -296,6 +302,7 @@ class GameOptions(
             if (fromDisk) for (option in listOf(startedCleanly, controlsProfile)) unread.remove(option.key)?.let { option.read(it) }
             this.unread = unread
             Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Failed to load options: ${exception.message}" }
+            if (fromDisk) SettingsNotices += SettingsNotices.Notice(SettingsNotices.PARTIAL, file?.fileName.toString())
             return false
         }
         keysBeforeAbortedLoad = emptyMap()
@@ -329,6 +336,7 @@ class GameOptions(
         } catch (exception: IOException) {
             fileReadFailed = true
             Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Failed to load options, saving disabled until reload: $exception" }
+            SettingsNotices += SettingsNotices.Notice(SettingsNotices.UNREADABLE, file.fileName.toString())
             return false
         }
         fileReadFailed = false
@@ -358,19 +366,29 @@ class GameOptions(
             replace(file, if (kept != null) update(kept, changed) else lines().joinToString(separator = System.lineSeparator(), postfix = System.lineSeparator()))
         } catch (exception: Exception) {
             Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Failed to save options: $exception" }
+            if (!saveFailed) SettingsNotices += SettingsNotices.notSaved(exception)
+            saveFailed = true
             return false
         }
+        saveFailed = false
         return true
     }
 
     /** Replaces the content in one step, so a crash while saving never leaves half a file; a linked file stays linked. */
     private fun replace(file: Path, text: String) {
         val target = if (Files.exists(file)) file.toRealPath() else file
-        val temporary = target.resolveSibling("${target.fileName}.tmp")
+        val temporary = KeptFiles.temporary(target)
         try {
             Files.writeString(temporary, text, Charsets.UTF_8)
+        } catch (error: IOException) {
+            Files.deleteIfExists(temporary)
+            if (error !is AccessDeniedException) throw error // on a full disk, writing in place would leave the file empty
+            Files.writeString(target, text, Charsets.UTF_8) // read-only folder
+            return
+        }
+        try {
             Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-        } catch (_: IOException) { // read-only folder, or a file system without atomic moves
+        } catch (_: IOException) { // a file system without atomic moves
             Files.deleteIfExists(temporary)
             Files.writeString(target, text, Charsets.UTF_8)
         }

@@ -13,12 +13,14 @@
 
 package org.libreblock.assets.resource
 
+import org.libreblock.assets.AssetsProgress
 import org.libreblock.assets.util.FileAssetsTypes
 import org.libreblock.assets.util.FileAssetsUtil
 import org.libreblock.assets.util.PathUtil
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.InterruptedIOException
@@ -29,6 +31,7 @@ import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.attribute.BasicFileAttributes
 import java.util.concurrent.CancellationException
+import java.util.concurrent.atomic.AtomicInteger
 
 class ResourcePackDownload(
     private val size: Long,
@@ -38,6 +41,46 @@ class ResourcePackDownload(
     private val log: (LogLevels, String) -> Unit = { level, message -> Log.log(LogMessageType.ASSETS, level, message) },
 ) {
     private val failures: MutableSet<String> = mutableSetOf()
+
+    /** What the download counts in an [AssetsProgress]. */
+    val steps get() = (size / STEP).toInt() + 1
+
+    /** The file of an earlier download, null without one. */
+    @Synchronized
+    fun stored(): Path? = PathUtil.getAssetsPath(hash, type).let { file -> optional { file.takeIf(::verify) } }
+
+    /** Counts [steps] in [progress], whose total the caller added, also when there is nothing to download or it fails. */
+    fun path(progress: AssetsProgress?, source: () -> InputStream): Path? {
+        if (progress == null) return path(source)
+        val counted = AtomicInteger()
+        fun count(steps: Int) {
+            while (counted.get() < steps) {
+                counted.incrementAndGet()
+                progress.step()
+            }
+        }
+        try {
+            return path {
+                log(LogLevels.INFO, "Downloading $name (${size / 1_000_000} MB)")
+                Counting(source()) { count((it / STEP).toInt().coerceAtMost(steps)) }
+            }
+        } finally {
+            count(steps)
+        }
+    }
+
+    private class Counting(stream: InputStream, private val read: (Long) -> Unit) : FilterInputStream(stream) {
+        private var bytes = 0L
+
+        private fun add(count: Int) {
+            if (count <= 0) return
+            bytes += count
+            read(bytes)
+        }
+
+        override fun read() = super.read().also { if (it >= 0) add(1) }
+        override fun read(buffer: ByteArray, offset: Int, length: Int) = super.read(buffer, offset, length).also(::add)
+    }
 
     @Synchronized
     fun path(source: () -> InputStream): Path? {
@@ -86,5 +129,9 @@ class ResourcePackDownload(
         } catch (_: NoSuchFileException) {
             return false
         }
+    }
+
+    private companion object {
+        const val STEP = 64 * 1024
     }
 }

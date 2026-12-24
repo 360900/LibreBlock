@@ -68,6 +68,7 @@ object QuickPlayJoin {
     fun singleplayer(guiRenderer: GUIRenderer, id: String, store: WorldStore = WorldStore()) {
         val worlds = try {
             store.load()
+            store.adopt()
             store.summaries()
         } catch (error: Throwable) {
             Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Could not load the worlds: $error" }

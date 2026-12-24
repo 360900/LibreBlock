@@ -20,6 +20,10 @@ import org.libreblock.assets.IntegratedAssets
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import org.lwjgl.glfw.GLFW.glfwGetClipboardString
+import org.lwjgl.glfw.GLFW.glfwSetClipboardString
+import org.lwjgl.system.MemoryUtil
+import java.awt.GraphicsEnvironment
 import java.awt.Taskbar
 import java.awt.Toolkit
 import java.awt.datatransfer.DataFlavor
@@ -51,12 +55,14 @@ open class DesktopAPI : SystemAPI {
     }
 
     override fun getClipboard(): String? {
+        if (GraphicsEnvironment.isHeadless()) return glfwGetClipboardString(MemoryUtil.NULL)
         val clipboard = Toolkit.getDefaultToolkit().systemClipboard
 
         return clipboard.getData(DataFlavor.stringFlavor).toString()
     }
 
     override fun setClipboard(data: String) {
+        if (GraphicsEnvironment.isHeadless()) return glfwSetClipboardString(MemoryUtil.NULL, data)
         val clipboard = Toolkit.getDefaultToolkit().systemClipboard
 
         clipboard.setContents(StringSelection(data), null)
@@ -73,13 +79,16 @@ open class DesktopAPI : SystemAPI {
     }
 
     private fun setTaskbarIcon() {
-        System.setProperty("java.awt.headless", false.toString())
+        System.setProperty("java.awt.headless", headless(PlatformInfo.OS, System.getenv()).toString())
         if (Taskbar.isTaskbarSupported()) {
             Taskbar.getTaskbar().initialize()
         }
     }
 
     companion object {
+        /** The desktop classes of Java only know X11 on Linux and fail in a pure Wayland session. */
+        fun headless(os: OSTypes, environment: Map<String, String>) = os == OSTypes.LINUX && environment["DISPLAY"].isNullOrEmpty()
+
         fun command(os: OSTypes, target: String): List<String> = when (os) {
             OSTypes.WINDOWS -> listOf("explorer", target)
             OSTypes.MAC -> listOf("open", target)

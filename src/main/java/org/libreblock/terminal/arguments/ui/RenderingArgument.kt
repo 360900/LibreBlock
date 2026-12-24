@@ -13,6 +13,7 @@
 
 package org.libreblock.terminal.arguments.ui
 
+import com.github.ajalt.clikt.core.UsageError
 import com.github.ajalt.clikt.parameters.groups.OptionGroup
 import com.github.ajalt.clikt.parameters.options.deprecated
 import com.github.ajalt.clikt.parameters.options.flag
@@ -26,21 +27,21 @@ import org.libreblock.terminal.arguments.AppliedArgument
 import org.libreblock.util.collections.MemoryOptions
 
 class RenderingArgument : OptionGroup(), AppliedArgument {
-    private val _disable by option("--disable_rendering").flag(default = RenderingOptions.disabled).deprecated("--disable_rendering is deprecated, use --no-rendering instead")
-    val disable by option("--no-rendering").flag(default = RenderingOptions.disabled)
-    val _noCursorCatch by option("--disable_cursor_catch").flag(default = !RenderingOptions.cursorCatch).deprecated("--disable_cursor_catch is deprecated, use --no-cursor-catch instead")
-    val noCursorCatch by option("--no-cursor-catch").flag(default = !RenderingOptions.cursorCatch)
-    val windowApi by option("--window-api").choice(choices = WindowFactory.factories.map { it.key }.toTypedArray() + NONE)
-    val renderApi by option("--render-api").choice(choices = RenderSystemFactory.factories.map { it.key }.toTypedArray() + NONE)
+    private val _disable by option("--disable_rendering", help = "Old name of --no-rendering").flag(default = RenderingOptions.disabled).deprecated("--disable_rendering is deprecated, use --no-rendering instead")
+    val disable by option("--no-rendering", help = "Start without a window").flag(default = RenderingOptions.disabled)
+    val _noCursorCatch by option("--disable_cursor_catch", help = "Old name of --no-cursor-catch").flag(default = !RenderingOptions.cursorCatch).deprecated("--disable_cursor_catch is deprecated, use --no-cursor-catch instead")
+    val noCursorCatch by option("--no-cursor-catch", help = "Leave the mouse pointer free while playing").flag(default = !RenderingOptions.cursorCatch)
+    val windowApi by option("--window-api", help = "Library for the window; none needs --no-rendering").choice(choices = WindowFactory.factories.map { it.key }.toTypedArray() + NONE)
+    val renderApi by option("--render-api", help = "Graphics library; none needs --no-rendering").choice(choices = RenderSystemFactory.factories.map { it.key }.toTypedArray() + NONE)
 
-    val noNativeMemory by option("--no-native-memory").flag(default = !MemoryOptions.native)
-    val profileFrames by option("--profile-frames").flag(default = RenderingOptions.profileFrames)
-    val debugGpuMemoryLeaks by option("--debug-gpu-memory-leaks").flag(default = RenderingOptions.debugGpuMemoryLeaks)
-    val debugGlErrors by option("--debug-gl-errors").flag(default = RenderingOptions.glErrors)
-    val noProgramCache by option("--no-program-cache").flag(default = !RenderingOptions.programCache)
-    val width by option("--width").int()
-    val height by option("--height").int()
-    val fullscreen by option("--fullscreen").flag()
+    val noNativeMemory by option("--no-native-memory", help = "Keep render data in the memory of Java").flag(default = !MemoryOptions.native)
+    val profileFrames by option("--profile-frames", help = "Log what slow frames spent their time on").flag(default = RenderingOptions.profileFrames)
+    val debugGpuMemoryLeaks by option("--debug-gpu-memory-leaks", help = "Report graphics memory that was never freed").flag(default = RenderingOptions.debugGpuMemoryLeaks)
+    val debugGlErrors by option("--debug-gl-errors", help = "Check for OpenGL errors after each call (slow)").flag(default = RenderingOptions.glErrors)
+    val noProgramCache by option("--no-program-cache", help = "Compile the shaders again at every start").flag(default = !RenderingOptions.programCache)
+    val width by option("--width", help = "Width of the window in pixels").int()
+    val height by option("--height", help = "Height of the window in pixels").int()
+    val fullscreen by option("--fullscreen", help = "Start in fullscreen").flag()
 
 
     override fun apply() {
@@ -57,6 +58,13 @@ class RenderingArgument : OptionGroup(), AppliedArgument {
         RenderingOptions.width = width
         RenderingOptions.height = height
         RenderingOptions.fullscreen = fullscreen
+    }
+
+    /** Runs once every option that switches rendering off is applied. */
+    fun check() {
+        if (RenderingOptions.disabled) return
+        if (windowApi == NONE) throw UsageError("--window-api none only works with --no-rendering or --headless", "--window-api")
+        if (renderApi == NONE) throw UsageError("--render-api none only works with --no-rendering or --headless", "--render-api")
     }
 
     companion object {

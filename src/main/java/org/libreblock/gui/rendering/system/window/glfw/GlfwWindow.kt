@@ -83,7 +83,7 @@ class GlfwWindow(
     private var mouse = Vec2f.EMPTY
     private var skipMouse = true
     private var window = -1L
-    private val keyNames = KeymapWatcher { code -> GlfwUtil.layoutName(code, ::glfwGetKeyScancode) { glfwGetKeyName(it, 0) } }
+    private val keyNames = KeymapWatcher { code -> GlfwUtil.layoutName(code, ::glfwGetKeyScancode, ::layoutKeyName) }
     private var keymapPoll = 0L
     override val keymap get() = keyNames.revision
     private val events = WindowEventOrder<RenderEvent> { it.context.events.fire(it) }
@@ -97,7 +97,7 @@ class GlfwWindow(
                 return
             }
             val released = field == CursorModes.DISABLED
-            GlfwUtil.changeCursorMode(field, value, { glfwSetCursorPos(window, _size.x / 2.0, _size.y / 2.0) }) {
+            GlfwUtil.changeCursorMode(field, value, ::centerCursor) {
                 glfwSetInputMode(window, GLFW_CURSOR, value.glfw)
                 if (glfwRawMouseMotionSupported()) glfwSetInputMode(window, GLFW_RAW_MOUSE_MOTION, (value == CursorModes.DISABLED).glfw)
             }
@@ -220,6 +220,12 @@ class GlfwWindow(
             fireSizeEvents()
             if (fullscreenValue != value) GameOptionsManager.options.fullscreen.set(fullscreenValue)
         }
+
+    private fun centerCursor() {
+        // without a pointer in the window, moving it ends the connection to the Wayland compositor
+        if (glfwGetPlatform() == GLFW_PLATFORM_WAYLAND && glfwGetWindowAttrib(window, GLFW_HOVERED) != GLFW_TRUE) return
+        glfwSetCursorPos(window, _size.x / 2.0, _size.y / 2.0)
+    }
 
     private fun saveWindowed() {
         val x = IntArray(1)
@@ -344,6 +350,7 @@ class GlfwWindow(
 
     override fun init(profile: RenderingProfile, initialSize: Vec2i) {
         initLatch.await() // wait for async glfw init
+        initFailure?.let { throw unavailable(it) }
         glfwDefaultWindowHints()
         if (context.profile.advanced.preferQuads) {
             // yes, this is dirty. We can only use a geometry shader in 3.3+, but in 3.3+ we can not use GL_QUAD.
@@ -474,7 +481,7 @@ class GlfwWindow(
     }
 
     override fun destroy() {
-        if (initLatch.count > 0) return
+        if (initLatch.count > 0 || initFailure != null) return
         if (window != MemoryUtil.NULL) {
             for (cursor in standardCursors.values) {
                 if (cursor != MemoryUtil.NULL) glfwDestroyCursor(cursor)
@@ -770,19 +777,44 @@ class GlfwWindow(
         private const val KEYMAP_POLL_NANOS = 250_000_000L
         private val initLatch = SimpleLatch(1)
 
+        @Volatile
+        private var initFailure: Throwable? = null
+
+        /** Ends the start with one line: the reason is the system's, not a fault to report. */
+        internal fun unavailable(reason: Throwable) = WindowCreationException("Can not open a window: ${reason.message ?: reason}")
+
+        /** Set while a key is named: a key without a character is an error on Wayland. */
+        private var naming = false
+
+        private fun layoutKeyName(key: Int): String? {
+            naming = true
+            try {
+                return glfwGetKeyName(key, 0)
+            } finally {
+                naming = false
+            }
+        }
+
         init {
             if (PlatformInfo.OS == OSTypes.MAC) {
                 Configuration.GLFW_LIBRARY_NAME.set("glfw_async")
             }
             DefaultThreadPool += {
-                log { "Initializing library..." }
-                val print = GLFWErrorCallback.createPrint(Log.FATAL_PRINT_STREAM)
-                GLFWErrorCallback.create { error, description -> if (GlfwUtil.isFatal(error)) print.invoke(error, description) }.set()
-                if (PlatformInfo.OS == OSTypes.LINUX) {
-                    glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_X11)
+                try {
+                    log { "Initializing library..." }
+                    var reason: String? = null
+                    val print = GLFWErrorCallback.createPrint(Log.FATAL_PRINT_STREAM)
+                    GLFWErrorCallback.create { error, description ->
+                        if (initLatch.count > 0) reason = MemoryUtil.memUTF8Safe(description) else if (GlfwUtil.isFatal(error) && !naming) print.invoke(error, description)
+                    }.set()
+                    if (PlatformInfo.OS == OSTypes.LINUX) {
+                        glfwInitHint(GLFW_PLATFORM, GlfwUtil.linuxPlatform(System.getenv()))
+                    }
+                    check(glfwInit()) { reason ?: "Unable to initialize GLFW" }
+                    log { "Initialized library!" }
+                } catch (error: Throwable) {
+                    initFailure = error
                 }
-                check(glfwInit()) { "Unable to initialize GLFW" }
-                log { "Initialized library!" }
                 initLatch.dec()
             }
         }

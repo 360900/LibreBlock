@@ -13,11 +13,22 @@
 
 package org.libreblock.assets
 
+import kotlin.test.assertNull
+import kotlin.test.assertIs
+import org.libreblock.assets.properties.version.AssetsVersionProperty
 import org.junit.jupiter.api.Test
 import org.libreblock.assets.multi.PriorityAssetsManager
+import org.libreblock.assets.util.AssetsOptions
+import org.libreblock.config.profile.profiles.resources.ResourcesProfile
 import org.libreblock.config.profile.profiles.resources.assets.packs.ResourcePack
 import org.libreblock.config.profile.profiles.resources.assets.packs.ResourcePackType
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.protocol.versions.Versions
+import java.io.IOException
+import java.net.Proxy
+import java.net.ProxySelector
+import java.net.SocketAddress
+import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.assertEquals
@@ -40,6 +51,56 @@ class AssetsLoaderTest {
         manager += vanilla.type.creator(vanilla)
         manager.load()
         return manager[ResourceLocation("minecraft", "test.txt")].readBytes().decodeToString()
+    }
+
+    @Test
+    fun `the assets of the first window need no network`() {
+        val root = Files.createTempDirectory("libreblock-first-window")
+        val previous = ProxySelector.getDefault()
+        val path = AssetsOptions.path
+        val asked = ArrayList<URI>()
+        ProxySelector.setDefault(object : ProxySelector() {
+            override fun select(uri: URI): List<Proxy> {
+                asked += uri
+                throw IllegalArgumentException("No network")
+            }
+            override fun connectFailed(uri: URI, address: SocketAddress, exception: IOException) = Unit
+        })
+        AssetsOptions.path = root
+        try {
+            AssetsLoader.createIntegrated(ResourcesProfile(), Versions.AUTOMATIC)
+            assertEquals(emptyList(), asked)
+        } finally {
+            ProxySelector.setDefault(previous)
+            AssetsOptions.path = path
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `assets that could not be downloaded are reported`() {
+        val root = Files.createTempDirectory("libreblock-missing-assets")
+        val previous = AssetsOptions.path
+        AssetsOptions.path = root
+        try {
+            val profile = ResourcesProfile()
+            profile.assets.defaultResourcePack = false
+            profile.assets.defaultSounds = false
+            profile.assets.disableIndexAssets = true
+            profile.source.pistonObjects = "http://127.0.0.1:1/\${fullHash}/\${filename}"
+            val property = AssetsVersionProperty("1", "0".repeat(40), "1".repeat(40), "2".repeat(40), 1000, null)
+            val missing = AssetsLoader.create(profile, Versions.AUTOMATIC, property, packs = emptyList())
+            missing.packs!!.vanilla.load()
+            assertIs<IOException>(missing.missing)
+
+            profile.assets.disableJarAssets = true
+            val complete = AssetsLoader.create(profile, Versions.AUTOMATIC, property, packs = emptyList())
+            complete.packs!!.vanilla.load()
+            assertNull(complete.missing)
+        } finally {
+            AssetsOptions.path = previous
+            root.toFile().deleteRecursively()
+        }
     }
 
     @Test

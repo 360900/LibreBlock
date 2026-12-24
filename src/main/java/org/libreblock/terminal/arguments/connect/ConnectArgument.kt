@@ -35,7 +35,7 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class ConnectArgument : OptionGroup(), AutoConnectFactory {
-    val address by option("--address").required()
+    val address by option("--address", help = "Address of the server, with an optional port").required()
 
     private fun create(account: Account): PlaySession {
         val latch = SimpleLatch(1)

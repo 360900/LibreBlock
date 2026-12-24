@@ -505,7 +505,7 @@ fun getEnv(name: String): String? = System.getenv(name)?.takeIf { it.isNotBlank(
 
 data class GitStatus(
     val commit: String,
-    val branch: String,
+    val branch: String?,
     val clean: Boolean,
     val tag: String?,
 )
@@ -537,7 +537,7 @@ fun executeGit(vararg args: String): String? {
 
 fun loadGitFromGit(): GitStatus? {
     val commit = executeGit("rev-parse", "HEAD") ?: return null
-    val branch = executeGit("branch", "--show-current") ?: return null
+    val branch = executeGit("branch", "--show-current") // none on a detached head, a checked out tag for example
     val clean = executeGit("status", "--porcelain", "--untracked-files=no") == null // like git describe --dirty
     val tag = executeGit("describe", "--exact-match", "--tags")
 
@@ -573,7 +573,7 @@ val versionJsonTask = tasks.register("versionJson") {
     val output = layout.buildDirectory.file("resources/main/assets/libreblock/version.json")
 
     doFirst {
-        fun generateGit(git: GitStatus): Map<String, Any> {
+        fun generateGit(git: GitStatus): Map<String, Any?> {
             return mapOf(
                 "branch" to git.branch,
                 "commit" to git.commit,

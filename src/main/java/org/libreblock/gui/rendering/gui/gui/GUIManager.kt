@@ -104,8 +104,12 @@ class GUIManager(
 
     private var order: Collection<GUIElement> = emptyList()
     private var preservedChat: GUIElement? = null
-    private val panoramaData = lazy { FloatListUtil.direct(512, false) }
-    private val panoramaIndex = lazy { IntListUtil.direct(128, false) }
+    // made again after an unload: the title goes on with new assets
+    private var panoramaData = panoramaData()
+    private var panoramaIndex = panoramaIndex()
+
+    private fun panoramaData() = lazy { FloatListUtil.direct(512, false) }
+    private fun panoramaIndex() = lazy { IntListUtil.direct(128, false) }
 
     val narration by lazy { ScreenNarrator(context.narrator, { guiRenderer.widgetInput.inputType.isKeyboard }) }
 
@@ -806,6 +810,8 @@ class GUIManager(
         }
         if (panoramaData.isInitialized()) panoramaData.value.free()
         if (panoramaIndex.isInitialized()) panoramaIndex.value.free()
+        panoramaData = panoramaData()
+        panoramaIndex = panoramaIndex()
     }
 
     fun <T : GUIElement> getOrNull(builder: GUIBuilder<T>): T? {

@@ -14,6 +14,10 @@
 
 package org.libreblock.terminal.arguments.connect
 
+import com.github.ajalt.clikt.core.CliktCommand
+import com.github.ajalt.clikt.core.UsageError
+import com.github.ajalt.clikt.core.parse
+import com.github.ajalt.clikt.parameters.groups.provideDelegate
 import de.bixilon.kutil.latch.AbstractLatch
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
@@ -31,6 +35,7 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertSame
@@ -48,6 +53,16 @@ class AutoConnectArgumentTest {
     fun restore() {
         RenderingOptions.disabled = disabled
         executor.shutdownNow()
+    }
+
+    @Test
+    fun `an unknown protocol version is a usage error`() {
+        val command = object : CliktCommand("test") {
+            val connect by AutoConnectArgument { null }
+            override fun run() = Unit
+        }
+        command.parse(arrayOf("--protocol-version", "nope"))
+        assertFailsWith<UsageError> { command.connect.connect() }
     }
 
     @Test

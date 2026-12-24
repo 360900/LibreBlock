@@ -37,8 +37,8 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class LocalArgument : OptionGroup(), AutoConnectFactory {
-    val generator by option("--world-generator").enum<WorldGenerators>().default(WorldGenerators.DEFAULT)
-    val storage by option("--world-storage").enum<WorldStorages>().defaultLazy { if (generator == WorldGenerators.DEBUG) WorldStorages.DEBUG else WorldStorages.MEMORY }
+    val generator by option("--world-generator", help = "Type of the --local world").enum<WorldGenerators>().default(WorldGenerators.DEFAULT)
+    val storage by option("--world-storage", help = "Storage of the --local world").enum<WorldStorages>().defaultLazy { if (generator == WorldGenerators.DEBUG) WorldStorages.DEBUG else WorldStorages.MEMORY }
 
 
     override fun create(version: Version, account: Account): PlaySession {

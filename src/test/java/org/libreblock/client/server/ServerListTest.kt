@@ -13,6 +13,8 @@
 
 package org.libreblock.client.server
 
+import org.junit.jupiter.api.Assumptions.assumeFalse
+import org.libreblock.config.SettingsNotices
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -99,6 +101,46 @@ class ServerListTest {
     fun `corrupt file leaves the lists empty`() {
         Files.write(directory.resolve("servers.dat"), byteArrayOf(10, 0, 0, 9, 0, 7, 's'.code.toByte()))
         assertEquals(0, list().size)
+    }
+
+    @Test
+    fun `a damaged file is still there after several saves`() {
+        for (damaged in listOf(byteArrayOf(10, 0, 0, 9, 0, 7, 's'.code.toByte()), ByteArray(0), byteArrayOf(1, 0, 0, 5))) {
+            val file = directory.resolve("servers.dat")
+            Files.write(file, damaged)
+            val list = list()
+            list.load() // read again: kept once
+            repeat(3) { list.save() }
+            val kept = Files.list(directory).use { files -> files.filter { ".corrupt" in it.fileName.toString() }.toList() }
+            assertEquals(1, kept.count { Files.readAllBytes(it).contentEquals(damaged) })
+        }
+    }
+
+    @Test
+    fun `a list that can neither be read nor kept is not replaced until it can be read`() {
+        list().apply { add(ServerData("A", "a"), false); save(); save() }
+        val file = directory.resolve("servers.dat")
+        val healthy = Files.readAllBytes(file)
+        val shown = ArrayList<SettingsNotices.Notice>()
+        val permissions = Files.getPosixFilePermissions(file)
+        Files.setPosixFilePermissions(file, emptySet())
+        assumeFalse(Files.isReadable(file)) // root
+        SettingsNotices.attach { shown += it }
+        shown.clear() // of earlier tests
+        val list = try {
+            list().apply { add(ServerData("B", "b"), false); repeat(3) { save() } }
+        } finally {
+            SettingsNotices.attach(null)
+            Files.setPosixFilePermissions(file, permissions)
+        }
+        assertArrayEquals(healthy, Files.readAllBytes(file))
+        assertTrue(SettingsNotices.Notice(SettingsNotices.UNREADABLE, "servers.dat") in shown, "$shown")
+        assertFalse(shown.any { it.key == SettingsNotices.BROKEN }, "$shown")
+
+        list.load()
+        list.add(ServerData("C", "c"), false)
+        list.save()
+        assertEquals(listOf("A", "C"), list().visible.map { it.name })
     }
 
     @Test

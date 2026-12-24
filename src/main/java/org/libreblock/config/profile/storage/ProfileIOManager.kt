@@ -18,7 +18,9 @@ import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.concurrent.lock.Lock
 import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import de.bixilon.kutil.latch.SimpleLatch
+import de.bixilon.kutil.shutdown.ShutdownManager
 import de.bixilon.kutil.time.TimeUtil.sleep
+import org.libreblock.config.SettingsNotices
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.config.profile.profiles.Profile
@@ -33,6 +35,8 @@ object ProfileIOManager {
     private val lock = Lock.lock()
     private val notify = SimpleLatch(0)
     private val save: MutableSet<FileStorage> = mutableSetOf()
+    /** Saves that failed, tried again with the next one and at exit. */
+    private val failed: MutableSet<FileStorage> = mutableSetOf()
     private val delete: MutableSet<FileStorage> = mutableSetOf()
     private val reload: MutableSet<FileStorage> = mutableSetOf()
     private val selected: MutableSet<StorageProfileManager<*>> = mutableSetOf()
@@ -40,6 +44,7 @@ object ProfileIOManager {
 
     fun init() {
         Thread({ while (true) observe() }, "ProfileIO").start()
+        ShutdownManager.addHook { flush() }
     }
 
     private fun observe() {
@@ -64,7 +69,7 @@ object ProfileIOManager {
         while (iterator.hasNext()) {
             val storage = iterator.next()
             iterator.remove()
-            val profile = storage.profile ?: throw IllegalArgumentException("Storage has no profile set!")
+            val profile = storage.profile ?: continue // deleted
             val manager = storage.manager.unsafeCast<StorageProfileManager<Profile>>()
             ignoreAll { worker.invoke(profile, storage, manager) }
         }
@@ -78,8 +83,34 @@ object ProfileIOManager {
     }
 
     private fun save() {
+        if (save.isEmpty()) return
+        val retry = failed.toList()
+        for (storage in retry) storage.invalid = true
+        save += retry
+        failed.clear()
         save.work { profile, storage, manager ->
-            manager.save(profile)
+            try {
+                manager.save(profile)
+            } catch (error: Exception) {
+                storage.invalid = false // or no later change would be saved
+                failed += storage
+                val first = storage !in retry
+                Log.log(LogMessageType.PROFILES, if (first) LogLevels.WARN else LogLevels.VERBOSE) { "Can not save $storage: $error" }
+                if (first && failed.size == 1) SettingsNotices += SettingsNotices.notSaved(error)
+            }
+        }
+    }
+
+    /** Writes what still waits, before the process ends. */
+    fun flush() {
+        lock.lock()
+        try {
+            ignoreAll { delete() }
+            save += failed
+            ignoreAll { save() }
+            ignoreAll { selected() }
+        } finally {
+            lock.unlock()
         }
     }
 
@@ -92,6 +123,10 @@ object ProfileIOManager {
                 Jackson.MAPPER.readTree(bytes).unsafeCast<ObjectNode>().also { storage.written = null }
             }
             GameOptionsManager.reloaded(profile) { manager.update(profile, content) }
+            if (storage.locked) { // the file can be read again
+                storage.invalid = false
+                storage.locked = false
+            }
         }
     }
 
@@ -116,6 +151,9 @@ object ProfileIOManager {
 
     fun delete(storage: FileStorage) {
         lock.lock()
+        save -= storage
+        failed -= storage
+        reload -= storage
         delete += storage
         lock.unlock()
         notify.countUp()

@@ -18,14 +18,17 @@ import java.util.Locale
 /** The options lists: [selected] (R) and accepted [incompatible] ids (I) */
 class PackOptions(val selected: MutableList<String> = mutableListOf(), val incompatible: MutableList<String> = mutableListOf()) {
 
-    /** Startup: cleans both lists and selects the resulting packs */
-    fun apply(repository: PackRepository) {
+    /** Startup: cleans both lists and selects the resulting packs; [missing] gets each selected id no pack has */
+    fun apply(repository: PackRepository, missing: (String) -> Unit = {}) {
         val ids = ArrayList<String>()
         for (entry in selected.toList()) {
             val pack = repository[entry] ?: if (!entry.startsWith(PackSources.FOLDER_PREFIX)) repository[PackSources.FOLDER_PREFIX + entry] else null
             val compatible = pack?.compatibility?.compatible == true
             when {
-                pack == null -> selected.remove(entry)
+                pack == null -> {
+                    selected.remove(entry)
+                    missing(entry)
+                }
                 !compatible && entry !in incompatible -> selected.remove(entry)
                 compatible && entry in incompatible -> incompatible.remove(entry)
                 else -> ids += pack.id

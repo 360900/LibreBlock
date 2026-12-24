@@ -29,10 +29,10 @@ import kotlin.system.exitProcess
 
 /** The quick play launch options (spec ui/world-options-remote statements 25, 26 and 31). */
 class QuickPlayArgument : OptionGroup(), AppliedArgument {
-    private val path by option("--quickPlayPath").multiple()
-    private val singleplayer by option("--quickPlaySingleplayer").optionalValue("").multiple()
-    private val multiplayer by option("--quickPlayMultiplayer").multiple()
-    private val realms by option("--quickPlayRealms").multiple()
+    private val path by option("--quickPlayPath", help = "File for a record of the world joined, inside the home folder").multiple()
+    private val singleplayer by option("--quickPlaySingleplayer", help = "Open the world with this folder name, or the last one played without a value").optionalValue("").multiple()
+    private val multiplayer by option("--quickPlayMultiplayer", help = "Join the server with this address").multiple()
+    private val realms by option("--quickPlayRealms", help = "Accepted for launchers; Realms are not supported").multiple()
 
     /** Runs once, after `--home`; an invalid combination writes a crash report and exits before the window opens. */
     override fun apply() {

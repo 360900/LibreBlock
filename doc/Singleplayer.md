@@ -35,6 +35,8 @@ Inside `singleplayer`:
 - `runtimes/manifest.json`: the selected versions, URLs and hashes.
 - `worlds/<world>/`: the server's working directory: `server.properties`, `eula.txt`, `ops.json`, `world/`, `logs/` (`logs/server.log` is the captured console), `crash/`, `mods/` (LibreBlock's mods are linked in and listed in `mods/.libreblock-managed`; other jars are left alone), and the hard-linked `libraries/`, `versions/` and `.fabric/server/<game>-server.jar`. A leftover `pumpkin.toml` from older versions is deleted when the world is opened.
 
+The world list shows every folder in `worlds/` with a `world/level.dat` or `level.dat_old`. One without an entry in the `singleplayer` profile (a damaged or lost profile, a copied folder) gets a new entry when the list opens. A damaged profile file is kept as `Default.json.corrupt`, one of a newer version as `Default.json.newer`.
+
 ## Start and stop
 
 The server is launched as `java -Xmx<heap> <Fabric JVM options> -Dfabric.gameJarPath=.fabric/server/<game>-server.jar -cp <Fabric libraries> <Fabric main class> --nogui --universe . --world world`. The heap is a quarter of the system memory, rounded down to 256 MiB, within 1 to 4 GiB; `singleplayer.memory` in the `other` profile (MiB, 0 for automatic) overrides it.

@@ -17,6 +17,7 @@ import de.bixilon.kutil.array.ByteArrayUtil.toHex
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.libreblock.assets.util.HashTypes
+import org.libreblock.util.http.DownloadUtil
 import org.libreblock.util.json.Jackson
 import java.io.FileNotFoundException
 import java.io.InputStream
@@ -44,7 +45,7 @@ class DefaultResourcePackTest {
             }
         }
 
-        assertFailsWith<FileNotFoundException> { DefaultResourcePack.open(connection) }
+        assertFailsWith<FileNotFoundException> { DownloadUtil.open(connection) }
         assertTrue(connection.disconnected)
     }
 

@@ -14,13 +14,18 @@
 package org.libreblock.terminal.arguments.connect
 
 import com.github.ajalt.clikt.core.CliktCommand
+import com.github.ajalt.clikt.core.UsageError
 import com.github.ajalt.clikt.core.parse
 import com.github.ajalt.clikt.parameters.groups.provideDelegate
 import org.junit.jupiter.api.Test
+import org.libreblock.client.DisconnectMessages
+import org.libreblock.singleplayer.SingleplayerException
 import java.util.UUID
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class SingleplayerArgumentTest {
     @Test
@@ -42,6 +47,17 @@ class SingleplayerArgumentTest {
 
         assertNull(command.singleplayer.world)
         assertNull(command.singleplayer.factory)
+    }
+
+    @Test
+    fun `something else than a world id is a usage error`() {
+        val error = assertFailsWith<UsageError> { TestCommand().parse(arrayOf("--singleplayer", "nope")) }
+        assertTrue("nope" in error.message!!, error.message)
+    }
+
+    @Test
+    fun `a missing world is one line in the log`() {
+        assertEquals("No singleplayer world", DisconnectMessages.joinFailed(SingleplayerException("No singleplayer world")))
     }
 
     private class TestCommand : CliktCommand("test") {

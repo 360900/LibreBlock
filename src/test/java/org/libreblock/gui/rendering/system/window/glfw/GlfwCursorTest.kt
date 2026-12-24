@@ -21,6 +21,7 @@ import org.libreblock.gui.rendering.system.window.CursorModes
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.glfw.GlfwUtil.standardCursor
 import org.lwjgl.glfw.GLFW.GLFW_CURSOR_UNAVAILABLE
+import org.lwjgl.glfw.GLFW.GLFW_FEATURE_UNAVAILABLE
 import org.lwjgl.glfw.GLFW.GLFW_HAND_CURSOR
 import org.lwjgl.glfw.GLFW.GLFW_IBEAM_CURSOR
 import org.lwjgl.glfw.GLFW.GLFW_PLATFORM_ERROR
@@ -51,6 +52,7 @@ class GlfwCursorTest {
     @Test
     fun `only an unavailable cursor shape is not a fatal error`() {
         assertFalse(GlfwUtil.isFatal(GLFW_CURSOR_UNAVAILABLE))
+        assertFalse(GlfwUtil.isFatal(GLFW_FEATURE_UNAVAILABLE))
         assertTrue(GlfwUtil.isFatal(GLFW_PLATFORM_ERROR))
     }
 

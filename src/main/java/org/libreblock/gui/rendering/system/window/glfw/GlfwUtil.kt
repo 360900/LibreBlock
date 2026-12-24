@@ -24,6 +24,11 @@ import org.lwjgl.system.MemoryUtil
 
 object GlfwUtil {
 
+    /** X11 as long as there is an X server, also in a Wayland session. */
+    fun linuxPlatform(environment: Map<String, String>): Int {
+        return if (environment["DISPLAY"].isNullOrEmpty() && !environment["WAYLAND_DISPLAY"].isNullOrEmpty()) GLFW_PLATFORM_WAYLAND else GLFW_PLATFORM_X11
+    }
+
     val KEY_CODE_MAPPING = mapOf(
         GLFW_KEY_SPACE to KeyCodes.KEY_SPACE,
         GLFW_KEY_APOSTROPHE to KeyCodes.KEY_APOSTROPHE,
@@ -203,8 +208,8 @@ object GlfwUtil {
             CursorShapes.NOT_ALLOWED -> GLFW_NOT_ALLOWED_CURSOR
         }
 
-    /** A standard cursor shape the platform lacks is no error: the window falls back to the arrow (see [standardCursor]). */
-    fun isFatal(error: Int) = error != GLFW_CURSOR_UNAVAILABLE
+    /** What the platform lacks is no error: a standard cursor shape falls back to the arrow (see [standardCursor]), Wayland has no window positions or icons. */
+    fun isFatal(error: Int) = error != GLFW_CURSOR_UNAVAILABLE && error != GLFW_FEATURE_UNAVAILABLE
 
     /** The cursor of [shape], created once; the arrow and a shape the platform lacks are NULL, which GLFW draws as the arrow. */
     fun MutableMap<CursorShapes, Long>.standardCursor(shape: CursorShapes, missing: (CursorShapes) -> Unit, create: (Int) -> Long): Long = getOrPut(shape) {

@@ -19,6 +19,7 @@ import de.bixilon.kutil.string.StringUtil.formatPlaceholder
 import de.bixilon.kutil.uuid.UUIDUtil.trim
 import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.data.entities.entities.player.properties.textures.PlayerTextures
+import org.libreblock.util.http.DownloadUtil
 import java.net.URL
 import java.util.*
 
@@ -33,7 +34,7 @@ data class PlayerProperties(
 
         fun fetch(uuid: UUID): PlayerProperties {
             val url = URL.formatPlaceholder("uuid" to uuid.trim())
-            val data = URL(url).openStream().readJsonObject()
+            val data = DownloadUtil.open(URL(url)).readJsonObject()
 
             var textures: PlayerTextures? = null
 

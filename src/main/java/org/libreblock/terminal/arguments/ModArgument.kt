@@ -22,10 +22,10 @@ import org.libreblock.modding.loader.mod.source.ModSource
 import org.libreblock.modding.loader.phase.DefaultModPhases
 
 class ModArgument : OptionGroup(), AppliedArgument {
-    val disable by option("--no-mods").flag(default = ModOptions.disabled)
-    val ignoreMods by option("--ignore-mod").multiple(required = false).unique()
-    val ignorePhases by option("--ignore-mod-phase").choice(DefaultModPhases.PRE.name, DefaultModPhases.BOOT.name, DefaultModPhases.POST.name).multiple(required = false).unique()
-    val sources by option("--mod-source").splitPair("=").convert { pair -> Pair(pair.first, ModSource.of(pair.second.toURI())) }.multiple(required = false).unique()
+    val disable by option("--no-mods", help = "Start without mods").flag(default = ModOptions.disabled)
+    val ignoreMods by option("--ignore-mod", help = "Do not load the mod with this name (can be repeated)").multiple(required = false).unique()
+    val ignorePhases by option("--ignore-mod-phase", help = "Do not load the mods of this phase (can be repeated)").choice(DefaultModPhases.PRE.name, DefaultModPhases.BOOT.name, DefaultModPhases.POST.name).multiple(required = false).unique()
+    val sources by option("--mod-source", help = "Load mods from another place, as PHASE=URI (can be repeated)").splitPair("=").convert { pair -> Pair(pair.first, ModSource.of(pair.second.toURI())) }.multiple(required = false).unique()
 
     override fun apply() {
         ModOptions.disabled = disable

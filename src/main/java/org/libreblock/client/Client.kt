@@ -30,6 +30,7 @@ import org.libreblock.client.quickplay.QuickPlayJoin
 import org.libreblock.client.quickplay.QuickPlayLog
 import org.libreblock.client.resourcepack.ClientPacks
 import org.libreblock.client.resourcepack.PackService
+import org.libreblock.config.SettingsNotices
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.data.accounts.Account
@@ -37,6 +38,8 @@ import org.libreblock.data.accounts.AccountAccess
 import org.libreblock.data.accounts.AccountStates
 import org.libreblock.data.chat.ChatNarrator
 import org.libreblock.data.chat.signature.ChatDisconnectException
+import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.social.SocialManager
 import org.libreblock.data.text.ChatComponent
@@ -55,6 +58,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.TerrainScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.OutOfMemoryScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.title.AccessibilityOnboardingScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.MissingAssetsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.account.MicrosoftAccountScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.ConnectScreen
@@ -193,6 +197,7 @@ class Client(
         } else {
             GameOptionsManager.finishStartup()
         }
+        afterStartup { SettingsNotices.attach(::showNotice) }
     }
 
     private fun loadAssets(progress: AssetsProgress) {
@@ -724,6 +729,13 @@ class Client(
         if (!started) rendering.runOnRenderThread { accountToast("account.refresh.running") }
     }
 
+    private fun showNotice(notice: SettingsNotices.Notice) {
+        context.queue += {
+            val language = IntegratedLanguage.LANGUAGE
+            gui()?.systemToast(language.forceTranslate(libreblock("${notice.key}.title")), language.forceTranslate(libreblock("${notice.key}.message"), notice.detail), long = true)
+        }
+    }
+
     private fun accountToast(key: String) {
         gui()?.systemToast(ScreenText.tr(context, "$key.title"), ScreenText.tr(context, "$key.message"))
     }
@@ -831,6 +843,25 @@ class Client(
         if ((gui.gui.elementOrder.singleOrNull() as? LayoutedGUIElement<*>)?.layout !is TitleScreen) return
         if (startupFinished) return
         startupFinished = true
+        val missing = environment.assets.missing ?: return leaveStartup(gui)
+        gui.gui.open(MissingAssetsScreen(gui, missing, retry = { context.queue += { retryAssets() } }) { leaveStartup(gui) })
+    }
+
+    /** Loads the startup assets again, from the title as the first time. */
+    private fun retryAssets() {
+        val progress = AssetsProgress()
+        synchronized(lock) {
+            if (state != ClientStates.TITLE) return
+            startup = progress
+            startupFinished = false
+            context.assetsProgress = progress
+        }
+        openTitle()
+        startupOverlay(null, progress)
+        loadAssets(progress)
+    }
+
+    private fun leaveStartup(gui: GUIRenderer) {
         if (GameOptionsManager.options.onboardAccessibility.value) {
             AccessibilityOnboardingScreen.openOrNext(gui) {
                 if (!QuickPlayJoin.run(gui, QuickPlay.requested)) {
@@ -940,6 +971,7 @@ class Client(
             cleanup.step { accountObserver.heldObservers.clear() }
             cleanup.step { accountRefresh.stop() }
             cleanup.step { notifications.stop() }
+            SettingsNotices.attach(null)
         } finally {
             shutdownPrepared.countDown()
         }

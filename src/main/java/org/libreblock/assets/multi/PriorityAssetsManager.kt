@@ -31,6 +31,11 @@ open class PriorityAssetsManager(
 ) : MultiAssetsManager {
     private val managers: MutableSet<AssetsManager> = mutableSetOf()
     private val optional: MutableSet<AssetsManager> = mutableSetOf()
+
+    /** Why the first optional source was left out, null while there is none. */
+    @Volatile
+    var failure: Exception? = null
+        private set
     override val namespaces: Set<String> get() = managers.flatMapTo(HashSet()) { it.namespaces }
     override val loaded: Boolean
         get() {
@@ -104,6 +109,7 @@ open class PriorityAssetsManager(
             } catch (error: Exception) {
                 Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Could not load ${manager::class.simpleName}, continuing without it: $error" }
                 managers -= manager
+                if (failure == null) failure = error
             }
         }
     }

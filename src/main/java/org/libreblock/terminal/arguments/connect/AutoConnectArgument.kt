@@ -13,6 +13,7 @@
 
 package org.libreblock.terminal.arguments.connect
 
+import com.github.ajalt.clikt.core.UsageError
 import com.github.ajalt.clikt.parameters.groups.OptionGroup
 import com.github.ajalt.clikt.parameters.options.default
 import com.github.ajalt.clikt.parameters.options.option
@@ -41,8 +42,8 @@ class AutoConnectArgument(
     private val refresh: AccountRefresh = AccountRefresh(),
     val connect: () -> AutoConnectFactory?,
 ) : OptionGroup() {
-    val version by option("--protocol-version").default(Versions.AUTOMATIC.name) // Versions might not be loaded yet
-    val account by option("--account")
+    val version by option("--protocol-version", help = "Game version to join with, found out by itself by default").default(Versions.AUTOMATIC.name) // Versions might not be loaded yet
+    val account by option("--account", help = "Id of a saved account, or a name to play offline")
 
     val requested: Boolean get() = connect.invoke() != null
 
@@ -64,7 +65,7 @@ class AutoConnectArgument(
 
     /** Starts the join once the startup assets are loaded, with the account's cached token: login never waits on the account service. */
     fun connect() {
-        val version = Versions[version] ?: throw IllegalArgumentException("No such protocol version: $version")
+        val version = Versions[version] ?: throw UsageError("no such protocol version: $version", "--protocol-version")
 
         val connect = connect.invoke() ?: return
         val profile = AccountProfileManager.selected

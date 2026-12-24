@@ -44,7 +44,7 @@ object PixLyzerUtil {
         ).toURL()
 
         Log.log(LogMessageType.ASSETS, LogLevels.VERBOSE) { "Downloading pixlyzer data $url" }
-        val data = FileAssetsUtil.read(url.openStream(), type = FileAssetsTypes.PIXLYZER, compress = false, hash = HashTypes.SHA1)
+        val data = FileAssetsUtil.read(DownloadUtil.open(url), type = FileAssetsTypes.PIXLYZER, compress = false, hash = HashTypes.SHA1)
 
         if (data.hash != hash) {
             throw IllegalStateException("Pixlyzer data mismatch (expected=$hash, hash=${data.hash}!")

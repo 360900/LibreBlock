@@ -29,6 +29,7 @@ import de.bixilon.kutil.url.URLUtil.toURL
 import org.libreblock.config.profile.profiles.other.OtherProfileManager
 import org.libreblock.properties.LibreBlockProperties
 import org.libreblock.terminal.arguments.CommandLineArguments
+import org.libreblock.util.http.DownloadUtil
 import org.libreblock.util.http.HTTP2.get
 import org.libreblock.util.http.HTTPResponse
 import org.libreblock.util.http.exceptions.HTTPException
@@ -134,7 +135,7 @@ object LibreBlockUpdater {
 
         var temp: File? = null
         try {
-            val stream = download.url.openStream()
+            val stream = DownloadUtil.open(download.url)
             val digest = MessageDigest.getInstance(HashUtil.SHA_512)
             temp = File("./LibreBlock-${update.id}.jar.tmp")
             val signature = UpdateKey.createInstance()
