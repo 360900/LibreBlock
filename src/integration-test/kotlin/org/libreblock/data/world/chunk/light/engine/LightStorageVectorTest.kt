@@ -61,6 +61,23 @@ class LightStorageVectorTest {
         assertEquals(world.light.sky(0, 80, 0), 15)
     }
 
+    /** A section is stored exactly while its flag or a neighbour's is set, at every moment and in every order. */
+    fun `any order of flag changes stores what the flags ask for`() {
+        val world = world()
+        val random = java.util.Random(5)
+        val flags = HashSet<Triple<Int, Int, Int>>()
+        repeat(400) { step ->
+            val section = Triple(random.nextInt(5), random.nextInt(5), random.nextInt(5))
+            val set = random.nextInt(step / 100 + 2) == 0
+            if (set) flags += section else flags -= section
+            world.light.setEmpty(section.first, section.second, section.third, !set)
+            if (random.nextInt(6) == 0) world.light.run()
+            val expected = HashSet<Long>()
+            for ((x, y, z) in flags) expected += cube(x - 1..x + 1, y - 1..y + 1, z - 1..z + 1)
+            for (storage in listOf(world.light.block, world.light.sky)) assertEquals(stored(storage), expected, "step $step")
+        }
+    }
+
     /** Sections far from the origin over many columns, whose keys share hash buckets under [Long.hashCode]. */
     fun `a large far region stores, publishes and removes like one section`() {
         val world = world()

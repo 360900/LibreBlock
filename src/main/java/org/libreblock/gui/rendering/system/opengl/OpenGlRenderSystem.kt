@@ -75,6 +75,7 @@ import org.lwjgl.opengl.GL31.GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT
 import org.lwjgl.opengl.GL32
 import org.lwjgl.opengl.GL33
 import org.lwjgl.opengl.GL43.GL_DEBUG_OUTPUT
+import org.lwjgl.opengl.GL43.GL_MAX_DEBUG_LOGGED_MESSAGES
 import org.lwjgl.opengl.GL45
 import org.lwjgl.opengl.GL15C.nglBufferSubData
 import org.lwjgl.system.MemoryUtil.memAddress0
@@ -196,7 +197,7 @@ class OpenGlRenderSystem(
         if (OpenGlOptions.DEBUG_OUTPUT || GlDebugMessages.enabled(if (GameOptionsManager.enabled) GameOptionsManager.options.glDebugVerbosity.value else 0, capabilities.OpenGL43 || capabilities.GL_KHR_debug)) {
             gl { glEnable(GL_DEBUG_OUTPUT) }
             val log = DriverDebugLog()
-            debugMessages = GlDebugMessages { add ->
+            debugMessages = GlDebugMessages(gl { glGetInteger(GL_MAX_DEBUG_LOGGED_MESSAGES) }.coerceAtLeast(1)) { add ->
                 log.next { source, type, id, severity, message ->
                     add(source, type, id, severity, message)
                     Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "OpenGL error: source=$source, type=$type, id=$id, severity=$severity, message=$message" }
@@ -215,6 +216,10 @@ class OpenGlRenderSystem(
 
     override fun pollDebugMessages() {
         debugMessages?.poll()
+    }
+
+    override fun frameDebugMessages(nanos: Long) {
+        debugMessages?.frame(nanos)
     }
 
     override fun enable(capability: RenderingCapabilities) {

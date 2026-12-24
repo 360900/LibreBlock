@@ -28,6 +28,7 @@ class FloatOpenGlUniformBuffer(
     bindingIndex: Int,
     override var data: FloatBuffer,
 ) : OpenGlUniformBuffer(system, bindingIndex), FloatUniformBuffer {
+    private var ring: UniformRing? = null
     override val size get() = data.limit()
     override val bytes get() = size.toLong() * Float.SIZE_BYTES
 
@@ -53,8 +54,24 @@ class FloatOpenGlUniformBuffer(
         unbind()
     }
 
+    override fun stream(count: Int) {
+        check(initialSize == size) { "Can not change buffer size!" }
+        if (count < 0 || count > size) throw IndexOutOfBoundsException(count)
+        bind()
+        val capacity = maxOf(STREAM_BYTES, bytes.toInt())
+        val fresh = ring == null
+        val ring = ring ?: UniformRing(capacity, bytes.toInt(), system.uniformBufferAlignment).also { ring = it }
+        if (ring.advance(count * Float.SIZE_BYTES) || fresh) gl { glBufferData(glType, capacity.toLong(), GL_STREAM_DRAW) }
+        gl { nglBufferSubData(glType, ring.offset.toLong(), Integer.toUnsignedLong(count * Float.SIZE_BYTES), MemoryUtil.memAddress(data, 0)) }
+        bind(ring.offset, bytes.toInt())
+    }
+
     override fun unsafeDrop() {
         if (data.isDirect) memFree(data)
         this::data.forceSet(null)
+    }
+
+    private companion object {
+        const val STREAM_BYTES = 1 shl 20
     }
 }

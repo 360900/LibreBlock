@@ -236,7 +236,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
     /** Fullscreen Resolution: the monitor's video modes, −1 being the current desktop mode; applied when the screen closes. */
     private fun resolution(): SliderElement {
         val caption = tr("options.fullscreen.resolution").message
-        fun current(): Int = options.fullscreenResolution.mode()?.let { mode -> modes.indexOfFirst { it.width == mode.width && it.height == mode.height && it.red == mode.redBits && it.green == mode.greenBits && it.blue == mode.blueBits && it.refreshRate.toFloat() == mode.refreshRate } } ?: -1
+        fun current(): Int = options.fullscreenResolution.mode()?.let { mode -> modes.indexOfFirst { it.matches(mode) } } ?: -1
         val slider = intSlider(caption, -1, maxOf(modes.size - 1, -1), current(), {
             OptionsSpec.generic(caption, when {
                 modes.isEmpty() -> tr("options.fullscreen.unavailable").message

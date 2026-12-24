@@ -93,7 +93,7 @@ abstract class LightStorage(protected val engine: LightEngine) {
             val neighbour = key(sx + dx, sy + dy, sz + dz)
             val count = (counts[neighbour] ?: 0) + delta
             if (count == 0) counts.remove(neighbour) else counts[neighbour] = count
-            evaluate(neighbour, sx + dx, sy + dy, sz + dz)
+            if (count == (if (empty) 0 else 1)) evaluate(neighbour, sx + dx, sy + dy, sz + dz) // any other count keeps it stored
         }
     }
 

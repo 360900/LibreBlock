@@ -22,6 +22,7 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import java.util.IllegalFormatException
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicReference
 
 interface Translator {
     val rightToLeft: Boolean get() = false
@@ -84,4 +85,13 @@ class DynamicTranslator(private val current: () -> Translator) : Translator {
     override fun identity(key: ResourceLocation?): Any? = current().identity(key)
     override fun template(key: ResourceLocation?): String? = current().template(key)
     override fun translate(key: ResourceLocation?, parent: TextComponent?, restricted: Boolean, vararg data: Any?): ChatComponent? = current().translate(key, parent, restricted, *data)
+}
+
+/** The translator view of a session. Texts that outlive the session keep this view, so it must not refer to the session. */
+class LanguageView private constructor(private val active: AtomicReference<Translator>) : Translator by DynamicTranslator(active::get) {
+    var language: Translator
+        get() = active.get()
+        set(value) = active.set(value)
+
+    constructor(language: Translator) : this(AtomicReference(language))
 }

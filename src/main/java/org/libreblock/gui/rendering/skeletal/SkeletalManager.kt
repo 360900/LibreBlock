@@ -47,7 +47,7 @@ class SkeletalManager(
         val count = instance.model.transformCount
         if (count == 0) return
         instance.transform.pack(buffer.data)
-        buffer.upload(0, count * Mat4f.LENGTH - 1) // inclusive last float
+        buffer.stream(count * Mat4f.LENGTH)
     }
 
     fun unload() {

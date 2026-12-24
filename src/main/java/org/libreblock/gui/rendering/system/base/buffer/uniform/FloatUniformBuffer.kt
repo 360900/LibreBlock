@@ -17,4 +17,7 @@ import java.nio.FloatBuffer
 
 interface FloatUniformBuffer : UniformBuffer {
     val data: FloatBuffer
+
+    /** Binds the first [count] floats of [data] for the next draws, without touching what earlier draws read; the rest of the block is undefined. */
+    fun stream(count: Int) = upload(0, count - 1)
 }

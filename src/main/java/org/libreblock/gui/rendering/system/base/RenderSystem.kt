@@ -207,6 +207,9 @@ interface RenderSystem {
     /** Collects the driver's debug messages for crash reports. */
     fun pollDebugMessages() = Unit
 
+    /** [pollDebugMessages] after a frame, only as often as it costs no frame time */
+    fun frameDebugMessages(nanos: Long) = Unit
+
     @Deprecated("There should not be any errors, or they should directly crash the render system")
     fun getErrors(): List<RenderSystemError>
 

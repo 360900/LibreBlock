@@ -145,6 +145,22 @@ class LongMapTest {
     }
 
     @Test
+    fun `a table grown once does not stay large for small uses`() {
+        val map = LongMap<Int>()
+        for (x in 0 until 100000) map[LightStorage.key(x, 0, 0)] = x
+        map.clear()
+        repeat(8) {
+            map[0L] = -1
+            for (x in 1..9) map[LightStorage.key(x, 0, 0)] = x
+            assertEquals((1..9).associateBy { LightStorage.key(it, 0, 0) } + (0L to -1), map.entries())
+            map.clear()
+            assertEquals(emptyMap<Long, Int>(), map.entries())
+        }
+        assertTrue(map.table.size <= 1024)
+        assertEquals(map.table.size, map.items.size)
+    }
+
+    @Test
     fun `add all merges sets`() {
         val a = LongSet()
         val b = LongSet()

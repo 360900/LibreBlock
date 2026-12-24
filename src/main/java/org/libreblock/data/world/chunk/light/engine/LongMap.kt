@@ -135,8 +135,13 @@ class LongMap<V : Any>(capacity: Int = 16) {
 
     fun clear() {
         if (size == 0) return
-        table.fill(0L)
-        items.fill(null)
+        if (table.size > SHRINK_ABOVE && size < table.size / 16) { // one large use must not make every later clear slow
+            table = LongArray(table.size / 4)
+            items = arrayOfNulls(table.size)
+        } else {
+            table.fill(0L)
+            items.fill(null)
+        }
         zero = null
         size = 0
     }
@@ -165,5 +170,9 @@ class LongMap<V : Any>(capacity: Int = 16) {
             }
             index++
         }
+    }
+
+    private companion object {
+        const val SHRINK_ABOVE = 1024
     }
 }

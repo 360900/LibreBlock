@@ -24,7 +24,7 @@ import org.libreblock.data.entities.entities.player.local.HealthCondition
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.world.World
 import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.data.world.positions.ChunkPosition
+import org.libreblock.data.world.chunk.light.engine.LongMap
 import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.Rendering
@@ -76,8 +76,8 @@ class ClientLoadTest {
         sections.setField("empty", empty)
         val loaded = LoadedMeshes::class.java.allocate()
         loaded.setField("lock", RWLock.rwlock())
-        loaded.setField("meshes", HashMap<ChunkPosition, Int2ObjectOpenHashMap<ChunkMeshes>>())
-        loaded.setField("fades", HashMap<ChunkPosition, Int2LongOpenHashMap>())
+        loaded.setField("meshes", LongMap<Int2ObjectOpenHashMap<ChunkMeshes>>())
+        loaded.setField("fades", LongMap<Int2LongOpenHashMap>())
         chunkRenderer.setField("sections", sections)
         chunkRenderer.setField("loaded", loaded)
         chunkRenderer.setField("profile", createProfiles().block)
@@ -135,8 +135,8 @@ class ClientLoadTest {
             empty -= section
             val meshes = ChunkMeshes::class.java.allocate()
             meshes.setField("fadeStart", System.currentTimeMillis() + 60_000L)
-            val loadedMeshes = loaded.javaClass.getDeclaredField("meshes").apply { isAccessible = true }.get(loaded) as MutableMap<ChunkPosition, Int2ObjectOpenHashMap<ChunkMeshes>>
-            loadedMeshes[section.chunkPosition] = Int2ObjectOpenHashMap<ChunkMeshes>().apply { put(section.y, meshes) }
+            val loadedMeshes = loaded.javaClass.getDeclaredField("meshes").apply { isAccessible = true }.get(loaded) as LongMap<Int2ObjectOpenHashMap<ChunkMeshes>>
+            loadedMeshes[section.chunkPosition.raw] = Int2ObjectOpenHashMap<ChunkMeshes>().apply { put(section.y, meshes) }
             assertFalse(chunkRenderer.isReady(position))
 
             meshes.setField("fadeStart", System.currentTimeMillis() - 60_000L)

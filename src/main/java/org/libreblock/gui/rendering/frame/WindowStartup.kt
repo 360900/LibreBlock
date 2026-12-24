@@ -15,13 +15,19 @@ package org.libreblock.gui.rendering.frame
 
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.config.options.FullscreenResolutionOption
+import kotlin.math.roundToInt
 
 object WindowStartup {
     const val MIN_WIDTH = 320
     const val MIN_HEIGHT = 240
     const val WINDOWS_BORDERLESS_PADDING = 1
 
-    data class VideoMode(val width: Int, val height: Int, val red: Int, val green: Int, val blue: Int, val refreshRate: Int)
+    /** [refreshRate] is in whole hertz, as the window library reports it. */
+    data class VideoMode(val width: Int, val height: Int, val red: Int, val green: Int, val blue: Int, val refreshRate: Int) {
+        fun matches(stored: FullscreenResolutionOption.VideoMode) = width == stored.width && height == stored.height && red == stored.redBits && green == stored.greenBits && blue == stored.blueBits &&
+            refreshRate == stored.refreshRate.roundToInt()
+    }
+
     data class FullscreenOptions(val fullscreen: Boolean, val exclusive: Boolean)
 
     fun clampSize(width: Int, height: Int): Vec2i = Vec2i(maxOf(width, MIN_WIDTH), maxOf(height, MIN_HEIGHT))
@@ -41,9 +47,6 @@ object WindowStartup {
 
     fun chooseVideoMode(modes: List<VideoMode>, preferred: FullscreenResolutionOption.VideoMode?, desktop: VideoMode): VideoMode {
         if (preferred == null) return desktop
-        return modes.firstOrNull {
-            it.width == preferred.width && it.height == preferred.height && it.red == preferred.redBits && it.green == preferred.greenBits && it.blue == preferred.blueBits &&
-                it.refreshRate.toFloat() == preferred.refreshRate && it.red >= 8 && it.green >= 8 && it.blue >= 8
-        } ?: desktop
+        return modes.firstOrNull { it.matches(preferred) && it.red >= 8 && it.green >= 8 && it.blue >= 8 } ?: desktop
     }
 }

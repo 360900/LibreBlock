@@ -18,6 +18,7 @@ import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import de.bixilon.kutil.concurrent.lock.RWLock
 import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
+import org.libreblock.data.world.chunk.light.engine.LongMap
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshes
@@ -26,42 +27,44 @@ import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshes
 class LoadedMeshes(
     private val renderer: ChunkRenderer,
 ) {
-    private val meshes: MutableMap<ChunkPosition, Int2ObjectOpenHashMap<ChunkMeshes>> = HashMap(1000)
+    /** Looked up for every visible section when the visible list changes: a hash map puts the columns of a square into few buckets. */
+    private val meshes = LongMap<Int2ObjectOpenHashMap<ChunkMeshes>>(2048)
 
     /** Fade starts of sections with the empty mesh by column and section height: a first empty mesh starts the fade, an empty recompile keeps it until the column is dropped. */
-    private val fades: MutableMap<ChunkPosition, Int2LongOpenHashMap> = HashMap()
+    private val fades = LongMap<Int2LongOpenHashMap>()
     private val lock = RWLock.rwlock()
 
 
     val size get() = meshes.size
-    val sections get() = lock.acquired { meshes.values.sumOf { it.size } }
+    val sections get() = lock.acquired { var sum = 0; meshes.forEach { _, column -> sum += column.size }; sum }
 
-    fun hasColumn(position: ChunkPosition) = lock.acquired { meshes[position]?.isNotEmpty() == true }
+    fun hasColumn(position: ChunkPosition) = lock.acquired { meshes[position.raw]?.isNotEmpty() == true }
 
-    operator fun get(position: SectionPosition) = lock.acquired { meshes[position.chunkPosition]?.get(position.y) }
+    operator fun get(position: SectionPosition) = lock.acquired { meshes[position.chunkPosition.raw]?.get(position.y) }
 
     /** The wall-clock ms the section first got a mesh, empty or not, or null without one. */
     fun fadeStart(position: SectionPosition): Long? = lock.acquired {
-        meshes[position.chunkPosition]?.get(position.y)?.let { return@acquired it.fadeStart }
-        fades[position.chunkPosition]?.let { if (it.containsKey(position.y)) it.get(position.y) else null }
+        meshes[position.chunkPosition.raw]?.get(position.y)?.let { return@acquired it.fadeStart }
+        fades[position.chunkPosition.raw]?.let { if (it.containsKey(position.y)) it.get(position.y) else null }
     }
 
     fun forEach(column: ChunkPosition, action: (ChunkMeshes) -> Unit) {
-        val meshes = lock.acquired { meshes[column]?.values?.toList() } ?: return
+        val meshes = lock.acquired { meshes[column.raw]?.values?.toList() } ?: return
         meshes.forEach(action)
     }
 
     private fun takeFade(position: SectionPosition): Long? {
-        val column = fades[position.chunkPosition] ?: return null
+        val column = fades[position.chunkPosition.raw] ?: return null
         if (!column.containsKey(position.y)) return null
         val fade = column.remove(position.y)
-        if (column.isEmpty()) fades -= position.chunkPosition
+        if (column.isEmpty()) fades.remove(position.chunkPosition.raw)
         return fade
     }
 
     operator fun plusAssign(mesh: ChunkMeshes) {
+        val column = mesh.position.chunkPosition.raw
         val previous = lock.locked {
-            val previous = meshes.getOrPut(mesh.position.chunkPosition) { Int2ObjectOpenHashMap() }.put(mesh.position.y, mesh)
+            val previous = (meshes[column] ?: Int2ObjectOpenHashMap<ChunkMeshes>().also { meshes[column] = it }).put(mesh.position.y, mesh)
             mesh.fadeStart = previous?.fadeStart ?: takeFade(mesh.position) ?: System.currentTimeMillis()
             previous
         }
@@ -71,13 +74,14 @@ class LoadedMeshes(
 
     /** The section got the empty mesh: its mesh is dropped and its fade start kept, or the fade starts now if it had no mesh. */
     operator fun minusAssign(position: SectionPosition) {
+        val column = position.chunkPosition.raw
         val mesh = lock.locked {
-            val meshes = this.meshes[position.chunkPosition]
+            val meshes = this.meshes[column]
             val mesh = meshes?.remove(position.y)
             if (meshes != null && meshes.isEmpty()) {
-                this.meshes -= position.chunkPosition
+                this.meshes.remove(column)
             }
-            val fades = fades.getOrPut(position.chunkPosition) { Int2LongOpenHashMap() }
+            val fades = fades[column] ?: Int2LongOpenHashMap().also { fades[column] = it }
             if (mesh != null) fades.put(position.y, mesh.fadeStart) else if (!fades.containsKey(position.y)) fades.put(position.y, System.currentTimeMillis())
             mesh
         } ?: return
@@ -89,8 +93,8 @@ class LoadedMeshes(
 
     operator fun minusAssign(position: ChunkPosition) {
         val meshes = lock.locked {
-            fades -= position
-            meshes.remove(position)
+            fades.remove(position.raw)
+            meshes.remove(position.raw)
         } ?: return
 
         renderer.unloadingQueue += meshes.values
@@ -99,9 +103,7 @@ class LoadedMeshes(
     }
 
     fun clear() = lock.locked {
-        for (meshes in meshes.values) {
-            renderer.unloadingQueue += meshes.values
-        }
+        meshes.forEach { _, column -> renderer.unloadingQueue += column.values }
         meshes.clear()
         fades.clear()
         renderer.sections.changed = true

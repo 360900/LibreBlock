@@ -17,7 +17,6 @@ import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.json.JsonObject
 import de.bixilon.kutil.latch.SimpleLatch
-import de.bixilon.kutil.reflection.ReflectionUtil.field
 import org.libreblock.LibreBlockSIT
 import org.libreblock.data.chat.ChatTextPositions
 import org.libreblock.data.chat.type.DefaultMessageTypes
@@ -105,7 +104,7 @@ object CreativeTestUtil {
         session.registries.messageType.add(2, ChatMessageType(DefaultMessageTypes.GAME, TypeProperties("%s", listOf(ChatParameter.CONTENT), emptyMap()), null, ChatTextPositions.HOTBAR))
         session.features = VANILLA
         session.tags = tags()
-        PlaySession::language.field.set(session, language)
+        session.languageView.language = language
         session.player.abilities = Abilities(infiniteMaterials = true)
         session.player.permissionLevel = 2
         return session

@@ -52,7 +52,7 @@ import org.libreblock.data.entities.entities.player.tab.TabList
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.LanguageUtil
 import org.libreblock.data.language.manager.Language
-import org.libreblock.data.language.translate.DynamicTranslator
+import org.libreblock.data.language.translate.LanguageView
 import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.fallback.tags.FallbackTags
 import org.libreblock.data.registries.fixer.RegistriesFixer
@@ -176,14 +176,14 @@ class PlaySession(
         private set
     val assetsOrNull: SessionAssetsManager? get() = if (this::assets.isInitialized) assets else null
 
-    @Volatile
-    var language: Translator = UNLOADED_LANGUAGE
+    val languageView = LanguageView(UNLOADED_LANGUAGE)
+    var language: Translator
+        get() = languageView.language
         set(value) {
-            field = value
+            languageView.language = value
             events.fire(LanguageChangeEvent(this))
         }
     val languageOrNull: Translator? get() = language.takeUnless { it === UNLOADED_LANGUAGE }
-    val languageView: Translator = DynamicTranslator { language }
 
 
     @Volatile

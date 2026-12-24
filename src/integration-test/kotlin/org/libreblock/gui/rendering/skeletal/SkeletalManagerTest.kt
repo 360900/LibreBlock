@@ -78,12 +78,13 @@ class SkeletalManagerTest {
 
             override fun upload() = error("Expected a ranged upload")
 
-            override fun upload(start: Int, end: Int) {
+            override fun upload(start: Int, end: Int) = error("Earlier draws still read this range")
+
+            override fun stream(count: Int) {
                 uploads++
-                assertEquals(start, 0)
-                assertEquals(end, expected.lastIndex, "inclusive end for $count transforms")
+                assertEquals(count, expected.size)
                 val actual = FloatArray(expected.size)
-                data.get(start, actual)
+                data.get(0, actual)
                 assertEquals(actual, expected)
             }
         }

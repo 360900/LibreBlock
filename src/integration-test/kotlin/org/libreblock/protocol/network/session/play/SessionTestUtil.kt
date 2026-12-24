@@ -38,7 +38,7 @@ import org.libreblock.data.entities.entities.player.tab.TabList
 import org.libreblock.data.social.SocialManager
 import org.libreblock.data.social.SocialSession
 import org.libreblock.data.language.manager.LanguageManager
-import org.libreblock.data.language.translate.DynamicTranslator
+import org.libreblock.data.language.translate.LanguageView
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.fallback.FallbackRegistries
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -73,7 +73,6 @@ object SessionTestUtil {
     fun PlaySession.coreDialogs() = apply { dialogs.entries = CorePackTable.entries("dialog").map { (path, data) -> minecraft(path) to data } }
     private val profiles = createProfiles()
 
-    private val LANGUAGE = PlaySession::language.field
     private val LANGUAGE_VIEW = PlaySession::languageView.field
     private val ACCOUNT = PlaySession::account.field
     private val VERSION = PlaySession::version.field
@@ -124,8 +123,7 @@ object SessionTestUtil {
     fun createSession(worldSize: Int = 0, light: Boolean = false, version: String? = null, dimension: DimensionProperties? = null): PlaySession {
         // TODO: Init with local world
         val session = PlaySession::class.java.allocate()
-        LANGUAGE.set(session, language)
-        LANGUAGE_VIEW.set(session, DynamicTranslator { session.language })
+        LANGUAGE_VIEW.set(session, LanguageView(language))
         val version = if (version == null) IT.VERSION else Versions[version] ?: throw IllegalArgumentException("Can not find version: $version")
         ACCOUNT.set(session, TestAccount)
         VERSION.set(session, version)

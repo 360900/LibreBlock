@@ -49,6 +49,17 @@ class StartupLifecycleTest {
     }
 
     @Test
+    fun `a stored fractional refresh rate selects the mode the window library reports in whole hertz`() {
+        val desktop = WindowStartup.VideoMode(1920, 1080, 8, 8, 8, 60)
+        val fast = WindowStartup.VideoMode(1280, 720, 8, 8, 8, 144)
+        val slow = WindowStartup.VideoMode(1280, 720, 8, 8, 8, 60)
+        fun choose(rate: String) = WindowStartup.chooseVideoMode(listOf(desktop, fast, slow), resolution("""{"width":1280,"height":720,"red_bits":8,"green_bits":8,"blue_bits":8,"refresh_rate":$rate}"""), desktop)
+        assertEquals(slow, choose("59.96"))
+        assertEquals(fast, choose("143.856"))
+        assertEquals(desktop, choose("75.0"))
+    }
+
+    @Test
     fun `windows borderless padding and monitor fullscreen reconciliation`() {
         assertEquals(1921, WindowStartup.borderlessWidth(1920, windows = true, dxgi = false))
         assertEquals(1920, WindowStartup.borderlessWidth(1920, windows = false, dxgi = false))

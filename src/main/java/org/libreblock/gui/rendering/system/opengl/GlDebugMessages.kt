@@ -19,7 +19,7 @@ import java.util.ArrayDeque
 import java.util.Locale
 
 /** The 10 most recent OpenGL debug messages for crash reports (spec other/gaps-9 statement 6.3, `GL debug messages`). */
-class GlDebugMessages(private val log: Log = Log { false }) {
+class GlDebugMessages(private val capacity: Int = MAX_POLL, private val log: Log = Log { false }) {
     /** Where the messages wait until [poll] takes them; a callback instead would attach driver threads to the JVM, which then never finishes exiting. */
     fun interface Log {
         /** Gives the oldest message to [add]; false when there is none. */
@@ -36,11 +36,23 @@ class GlDebugMessages(private val log: Log = Log { false }) {
 
     private val thread = Thread.currentThread()
     private val messages = ArrayDeque<Message>()
+    private var polled = false
+    private var full = false
+    private var last = 0L
 
-    /** Takes what the driver has kept; only on the thread of the context. */
-    fun poll() {
-        if (Thread.currentThread() !== thread) return
-        for (index in 0 until MAX_POLL) if (!log.next(::add)) return
+    /** Takes what the driver has kept and returns how many; only on the thread of the context. */
+    fun poll(): Int {
+        if (Thread.currentThread() !== thread) return 0
+        for (index in 0 until MAX_POLL) if (!log.next(::add)) return index
+        return MAX_POLL
+    }
+
+    /** Polls after a frame. A threaded driver works off its whole queue to answer, so it is asked once per [INTERVAL], and again in the next frame only if its log of [capacity] messages was full. */
+    fun frame(nanos: Long) {
+        if (polled && !full && nanos - last < INTERVAL) return
+        polled = true
+        last = nanos
+        full = poll() >= capacity
     }
 
     @Synchronized
@@ -62,6 +74,7 @@ class GlDebugMessages(private val log: Log = Log { false }) {
     companion object {
         const val LIMIT = 10
         private const val MAX_POLL = 1000
+        const val INTERVAL = 1_000_000_000L
         @Volatile var active: GlDebugMessages? = null
 
         /** Whether to ask the driver for debug messages: only with a nonzero verbosity setting, and only when the driver supports it. */
