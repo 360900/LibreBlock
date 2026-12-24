@@ -23,6 +23,7 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.util.MonotonicClock
 import java.util.Locale
 import java.util.concurrent.CompletableFuture
 import java.util.regex.Pattern
@@ -327,13 +328,23 @@ object CoordinateSuggester {
     private fun format2(value: Double): String = String.format(Locale.ROOT, "%.2f", value)
 }
 
-/** Rule 20: Server-requested suggestions state machine. */
+/**
+ * Rule 20: Server-requested suggestions state machine.
+ * [single]: the answers do not say which request they belong to, so only one is on the way at a time and the latest text waits for its answer.
+ */
 class ServerSuggestionManager(
+    private val single: () -> Boolean = { false },
+    private val millis: () -> Long = { MonotonicClock.millis },
     private val sendRequest: (id: Int, fullInput: String) -> Unit,
 ) {
     var currentId: Int = -1
         private set
     private var pending: CompletableFuture<SuggestionResult.Local>? = null
+
+    /** The request without an answer yet, when it was sent, and the text waiting behind it. */
+    private var sentId = NONE
+    private var sentAt = 0L
+    private var held: String? = null
 
     @Synchronized
     fun request(fullInput: String): CompletableFuture<SuggestionResult.Local> {
@@ -341,12 +352,25 @@ class ServerSuggestionManager(
         currentId += 1
         val future = CompletableFuture<SuggestionResult.Local>()
         pending = future
-        sendRequest(currentId, fullInput)
+        if (sentId != NONE && single() && millis() - sentAt < LOST_MILLIS) {
+            held = fullInput
+        } else {
+            send(fullInput)
+        }
         return future
+    }
+
+    private fun send(fullInput: String) {
+        held = null
+        sentId = currentId
+        sentAt = millis()
+        sendRequest(currentId, fullInput)
     }
 
     @Synchronized
     fun onResponse(id: Int, start: Int, length: Int, items: List<SuggestionItem>): Boolean {
+        if (id == sentId) sentId = NONE
+        held?.let { send(it); return false }
         if (id != currentId) return false
         val future = pending
             ?: throw IllegalStateException("Received command_suggestions for id $id with no pending request")
@@ -354,6 +378,13 @@ class ServerSuggestionManager(
         currentId = -1
         future.complete(SuggestionResult.Local(start, start + length, items))
         return true
+    }
+
+    private companion object {
+        const val NONE = -1
+
+        /** Without an answer for this long, none is expected any more. */
+        const val LOST_MILLIS = 1000L
     }
 }
 

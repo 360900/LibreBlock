@@ -13,6 +13,7 @@
  */
 package org.libreblock.protocol.packets.s2c.play
 
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
 import de.bixilon.kutil.bit.BitByte.isBitMask
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.entities.player.local.Abilities
@@ -28,6 +29,7 @@ import org.libreblock.protocol.network.session.play.load.WorldLoadReasons
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.readSpawnInfo
+import org.libreblock.protocol.via.ViaTranslation
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -62,6 +64,10 @@ class RespawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     override fun handle(session: PlaySession) {
         val previousLocal = session.player.localGamemode
         session.load.start(WorldLoadReasons.respawn(session.state == PlaySessionStates.DEAD || session.player.health <= 0.0, session.world.name, world))
+        // servers before 1.16 do not tell a death from a dimension change, the translation always keeps everything
+        val fresh = session.player.isDeadOrDying && ViaTranslation.older(session.connection, ProtocolVersion.v1_16)
+        val keepAttributes = keepAttributes && !fresh
+        val keepEntityData = keepEntityData && !fresh
         session.player.respawn(keepAttributes, keepEntityData)
         session.player.lastDeathLocation = lastDeathPosition
         session.player.portalCooldown = portalCooldown

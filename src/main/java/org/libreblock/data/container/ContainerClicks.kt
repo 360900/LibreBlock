@@ -14,6 +14,7 @@
 
 package org.libreblock.data.container
 
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
 import it.unimi.dsi.fastutil.ints.Int2ObjectLinkedOpenHashMap
 import org.libreblock.data.container.menu.ItemRules
 import org.libreblock.data.container.stack.ItemStack
@@ -22,6 +23,7 @@ import org.libreblock.protocol.packets.c2s.play.container.ContainerButtonC2SP
 import org.libreblock.protocol.packets.c2s.play.container.ContainerClickC2SP
 import org.libreblock.protocol.packets.c2s.play.item.BundleItemSelectedC2SP
 import org.libreblock.protocol.protocol.buffers.codec.ComponentDataForm
+import org.libreblock.protocol.via.ViaTranslation
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -34,6 +36,8 @@ object ContainerClicks {
     fun click(container: Container, slot: Int, button: Int, mode: Int) {
         require(button in Byte.MIN_VALUE..Byte.MAX_VALUE) { "Click button $button out of range" }
         require(slot in Short.MIN_VALUE..Short.MAX_VALUE) { "Click slot $slot out of range" }
+        // the off hand key over a slot is newer than 1.15, older servers ignore it without a correction
+        if (mode == Container.SWAP && button == Container.OFFHAND_BUTTON && ViaTranslation.older(container.session.connection, ProtocolVersion.v1_16)) return
         if (mode == Container.QUICK_MOVE || mode == Container.SWAP) deselectBundle(container, slot)
         container.beforeClick(slot, button, mode)
         val snapshot = container.snapshot()

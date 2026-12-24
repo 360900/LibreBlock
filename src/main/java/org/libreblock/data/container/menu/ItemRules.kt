@@ -27,6 +27,7 @@ import org.libreblock.data.registries.item.items.Item
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
+import org.libreblock.protocol.via.ViaTranslation
 import org.libreblock.tags.MinecraftTagTypes
 
 /** Item tests used by slot restrictions, quick moves and the bundle override (spec inventory/containers). */
@@ -49,6 +50,7 @@ object ItemRules {
     val UNBREAKABLE = minecraft("unbreakable")
     val REPAIR_COST = minecraft("repair_cost")
     val BREWING_POTION_INPUTS = minecraft("brewing_potion_inputs")
+    private val OLD_POTION_INPUTS = setOf(minecraft("potion"), minecraft("splash_potion"), minecraft("lingering_potion"), minecraft("glass_bottle"))
     val BUCKET = minecraft("bucket")
     val PAPER = minecraft("paper")
     val MAP = minecraft("map")
@@ -115,10 +117,13 @@ object ItemRules {
     fun cookingFuel(session: PlaySession, stack: ItemStack) = has(session, stack, COOKING_FUEL)
     fun brewingFuel(session: PlaySession, stack: ItemStack) = has(session, stack, BREWING_FUEL)
 
-    /** The brewing bottle filter: items in the minecraft:brewing_potion_inputs item tag. */
-    fun potionInput(session: PlaySession, stack: ItemStack) = inTag(session, BREWING_POTION_INPUTS, stack)
+    /** The brewing bottle filter: items in the minecraft:brewing_potion_inputs item tag, which older servers do not have. */
+    fun potionInput(session: PlaySession, stack: ItemStack): Boolean {
+        if (inTag(session, BREWING_POTION_INPUTS, stack)) return true
+        return stack.item.identifier in OLD_POTION_INPUTS && !session.tags.bound(MinecraftTagTypes.ITEM, BREWING_POTION_INPUTS) && ViaTranslation.older(session.connection, ViaTranslation.CLIENT)
+    }
 
-    fun enabled(session: PlaySession, stack: ItemStack) = CreativeTabOutput.VANILLA in session.features
+    fun enabled(session: PlaySession, stack: ItemStack) = CreativeTabOutput.VANILLA in session.features && ViaTranslation.hasItem(session.connection.serverProtocol, session.registries.item.getId(stack.item))
 
     /** Damageable: has max_damage and damage and lacks unbreakable (inventory/anvil Terms, item/client-behavior). */
     fun damageable(session: PlaySession, stack: ItemStack) = has(session, stack, MAX_DAMAGE) && has(session, stack, DAMAGE) && !has(session, stack, UNBREAKABLE)

@@ -24,6 +24,9 @@ import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.network.network.client.test.TestNetwork
+import org.libreblock.protocol.packets.c2s.play.container.ContainerClickC2SP
+import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.Tag
@@ -100,6 +103,60 @@ class WorkstationRulesTest {
         s.setItemTags(ItemRules.BREWING_POTION_INPUTS to setOf(stone.item))
         assertTrue(menu.slots[0].mayPlace(stone))
         assertFalse(menu.slots[0].mayPlace(potion))
+    }
+
+    /** A brewing stand of an older server, which has no brewing_potion_inputs tag, with [items] from slot 32 on. */
+    private fun oldBrewing(protocol: Int, vararg items: Pair<String, Int>): BrewingStandMenu {
+        val s = createSession()
+        s.setItemTags(minecraft("other") to setOf(s.item("stone").item))
+        (s.connection as TestNetwork).serverProtocol = protocol
+        s.player.items.recipes.propertySets = mapOf(BrewingStandMenu.REAGENT to setOf("blaze_powder", "nether_wart").map { s.registries.item.getId(s.item(it).item) }.toSet())
+        val menu = BrewingStandMenu(s, ContainerTestUtil.menuType("brewing_stand"), null, 1)
+        for ((index, item) in items.withIndex()) menu.setItem(32 + index, s.item(item.first, item.second, if (item.first == "blaze_powder") ItemComponents(added = mapOf(ItemRules.BREWING_FUEL to mapOf("uses" to 20))) else ItemComponents.EMPTY))
+        for (index in items.indices) menu.quickMove(32 + index)
+        return menu
+    }
+
+    private fun BrewingStandMenu.name(slot: Int) = this[slot]?.let { "${it.item.identifier.path} ${it.count}" }
+
+    fun `brewing bottles of an older server without the tag`() {
+        for (protocol in listOf(404, 754, 763)) {
+            val menu = oldBrewing(protocol)
+            for (item in listOf("potion", "splash_potion", "lingering_potion", "glass_bottle")) assertTrue(menu.slots[0].mayPlace(menu.session.item(item)), item)
+            for (item in listOf("stone", "experience_bottle", "tipped_arrow")) assertFalse(menu.slots[0].mayPlace(menu.session.item(item)), item)
+        }
+        val current = oldBrewing(ProtocolDefinition.PROTOCOL_VERSION)
+        assertFalse(current.slots[0].mayPlace(current.session.item("potion")))
+    }
+
+    /** Measured on 1.13.2, 1.14.4 (498), 1.15.2 (578) and 1.16.5 (754). */
+    fun `brewing stand quick move on servers that do not correct it`() {
+        for (protocol in listOf(404, 498, 578, 754)) {
+            val menu = oldBrewing(protocol, "potion" to 1, "potion" to 1, "glass_bottle" to 2, "blaze_powder" to 4, "nether_wart" to 2, "stone" to 2)
+            assertEquals(menu.name(0), "potion 1")
+            assertEquals(menu.name(1), "potion 1")
+            assertNull(menu[2])
+            assertEquals(menu.name(5), "glass_bottle 2")
+            assertEquals(menu.name(6), "stone 2")
+            if (protocol < 550) {
+                assertEquals(menu.name(3), "blaze_powder 4")
+                assertNull(menu[4])
+                assertEquals(menu.name(36), "nether_wart 2")
+            } else {
+                assertEquals(menu.name(3), "nether_wart 2")
+                assertEquals(menu.name(4), "blaze_powder 4")
+            }
+        }
+    }
+
+    fun `the off hand key over a slot does nothing on servers before 1_16`() {
+        for ((protocol, swaps) in listOf(47 to false, 498 to false, 578 to false, 754 to true, ProtocolDefinition.PROTOCOL_VERSION to true)) {
+            val menu = oldBrewing(protocol)
+            menu.setItem(32, menu.session.item("stone", 5))
+            ContainerClicks.click(menu, 32, Container.OFFHAND_BUTTON, Container.SWAP)
+            assertEquals(menu[32] == null, swaps, "$protocol")
+            assertEquals((menu.session.connection as TestNetwork).take() is ContainerClickC2SP, swaps, "$protocol")
+        }
     }
 
     fun `loom quick move uses the dye and pattern slot filters`() {

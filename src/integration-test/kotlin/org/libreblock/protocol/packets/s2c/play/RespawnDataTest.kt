@@ -49,6 +49,7 @@ import org.libreblock.data.world.environment.DimensionEnvironment
 import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.data.world.environment.MusicTrack
 import org.libreblock.physics.ItemUsing
+import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.util.SessionUtil
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.read
@@ -98,6 +99,26 @@ class RespawnDataTest {
     }
 
     private fun PlaySession.respawn(keep: Int) = read(this, "00 $overworld 00 00 00 00 00 3F ${"%02x".format(keep)}", ::RespawnS2CP).handle(this)
+
+    private fun PlaySession.server(protocol: Int) = this::connection.forceSet(TestNetwork(this).apply { serverProtocol = protocol })
+
+    /** The translation sets both bits for servers without the flag. */
+    fun `a respawn after death on a server before 1_16 keeps nothing of the dead player`() {
+        for ((protocol, fresh) in listOf(47 to true, 404 to true, 578 to true, 754 to false)) {
+            val session = session()
+            session.server(protocol)
+            session.old()
+            session.player.applySetHealth(0.0f, 20, 5.0f)
+            session.respawn(3)
+            assertEquals(session.player.isDeadOrDying, !fresh, "$protocol")
+            assertEquals(session.player.health, if (fresh) 20.0 else 0.0, "$protocol")
+        }
+        val session = session()
+        session.server(404)
+        session.old()
+        session.respawn(3)
+        assertEquals(session.player.health, 7.0)
+    }
 
     fun `every respawn keeps the recipes of the connection`() {
         for (keep in listOf(0, 3)) {

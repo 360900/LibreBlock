@@ -350,6 +350,36 @@ class CommandTreeAndChatTest {
         assertEquals(listOf("all", "Alice"), ctrl.suggestions.map { it.text })
     }
 
+    /** Servers before 1.13 answer without an id, so the newest request would get the answer to an older one. */
+    @Test
+    fun `one server suggestion request at a time where answers carry no id`() {
+        val sent = mutableListOf<Pair<Int, String>>()
+        var now = 0L
+        val manager = ServerSuggestionManager({ true }, { now }) { id, input -> sent += id to input }
+        val bob = listOf(SuggestionItem(5, 5, "Bob"))
+
+        val first = manager.request("/tell B")
+        val second = manager.request("/tell Bo")
+        val third = manager.request("/tell Bob")
+        assertTrue(first.isCancelled && second.isCancelled)
+        assertEquals(listOf(0 to "/tell B"), sent)
+        assertFalse(manager.onResponse(0, 6, 1, bob))
+        assertFalse(third.isDone)
+        assertEquals(listOf(0 to "/tell B", 2 to "/tell Bob"), sent)
+        assertTrue(manager.onResponse(2, 6, 3, bob))
+        assertEquals(SuggestionResult.Local(6, 9, bob), third.get())
+
+        // an answer that never comes holds the next one up only for a while
+        sent.clear()
+        manager.request("/tell A")
+        now += 500
+        manager.request("/tell Al")
+        assertEquals(1, sent.size)
+        now += 501
+        manager.request("/tell Ale")
+        assertEquals(listOf("/tell A", "/tell Ale"), sent.map { it.second })
+    }
+
     private fun pendingController(): Triple<CommandBoxController, ServerSuggestionManager, MutableList<() -> Unit>> {
         val root = CommandNode26.Root()
         root.addChild(CommandNode26.Literal("give")

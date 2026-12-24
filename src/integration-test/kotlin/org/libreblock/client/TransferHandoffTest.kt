@@ -31,6 +31,8 @@ import org.libreblock.client.quickplay.QuickPlayLog
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.client.server.ServerData
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.config.profile.profiles.other.OtherProfile
+import org.libreblock.config.profile.profiles.other.OtherProfileManager
 import org.libreblock.data.container.creative.CreativeTestUtil
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.builtin.CorePackTable
@@ -124,6 +126,13 @@ class TransferHandoffTest {
             assertEquals(client.state, ClientStates.CONNECTING)
             assertTrue(screen<DisconnectedScreen>(gui) == null)
             receiver.paused = false
+        }
+    }
+
+    fun `the next connection speaks the protocol of the destination`() = withClient { client, gui ->
+        handoff(client, gui, ProtocolStates.PLAY, protocol = 766) { source, destination, _ ->
+            source.send(STORE[ProtocolStates.PLAY]!!) { store(byteArrayOf(2)) }
+            source.send(TRANSFER[ProtocolStates.PLAY]!!) { transfer(destination.port) }
         }
     }
 
@@ -666,9 +675,10 @@ class TransferHandoffTest {
 
     /**
      * Connects to a source server with the cookie `01` and an active pack, runs [server], then lets the destination server ask for the cookie at login.
+     * The destination is asked for its [protocol] first.
      * The next connection is held while it is checked; [kept] is whether the pack survived the transfer.
      */
-    private fun handoff(client: Client, gui: GUIRenderer, state: ProtocolStates, kept: Boolean = true, onCreate: (PlaySession) -> Unit = {}, server: (FakeServer, FakeServer, PlaySession) -> Unit) {
+    private fun handoff(client: Client, gui: GUIRenderer, state: ProtocolStates, kept: Boolean = true, protocol: Int = 778, onCreate: (PlaySession) -> Unit = {}, server: (FakeServer, FakeServer, PlaySession) -> Unit) {
         val pack = testPack(Files.createTempDirectory("transfer-handoff"))
         // The pack's status replies are not what these tests read.
         FakeServer(skip = setOf(PLAY_PACK_STATUS, CONFIGURATION_PACK_STATUS)).use { source ->
@@ -690,7 +700,9 @@ class TransferHandoffTest {
                 }
                 try {
                     server(source, destination, first)
+                    destination.answerPing(protocol)
                     val next = created.get(30, SECONDS)
+                    assertEquals(next.connection.serverProtocol, protocol)
                     assertEquals(first.transfer, TransferStates.HANDED_OFF)
                     if (kept) {
                         assertEquals(packs.get(30, SECONDS), ActivationState.ACTIVE)
@@ -841,6 +853,15 @@ class TransferHandoffTest {
             writeBareByteArray(if (large) ByteArrayOutputStream().also { out -> DeflaterOutputStream(out).use { it.write(packet) } }.toByteArray() else packet)
         }.toArray()
 
+        /** Answers the ping that asks for the protocol. */
+        fun answerPing(protocol: Int) {
+            accept()
+            assertEquals(read()!!.body.last().toInt(), 1, "intent status")
+            assertEquals(read()!!.id, 0)
+            send(0) { writeString("""{"version":{"name":"Test","protocol":$protocol},"players":{"max":20,"online":0},"description":"Test"}""") }
+            connection!!.close()
+        }
+
         /** The next frame not to be skipped, null once the client closed the connection. */
         fun read(): Frame? {
             while (true) {
@@ -894,6 +915,8 @@ class TransferHandoffTest {
         LibreBlockPropertiesLoader.load()
         IntegratedLanguage.load("en_us")
         val client = Client(createProfiles(), accountRefresh = AccountRefresh())
+        val other: OtherProfile? = OtherProfileManager.selected // unset without a boot
+        OtherProfileManager.selected = client.profiles.other
         val previous = CLI.session
         val world = QuickPlayLog.world
         try {
@@ -903,6 +926,7 @@ class TransferHandoffTest {
             if (client.state != ClientStates.QUITTING) client.stop()
             CLI.session = previous
             QuickPlayLog.world = world
+            if (other != null) OtherProfileManager.selected = other
         }
     }
 

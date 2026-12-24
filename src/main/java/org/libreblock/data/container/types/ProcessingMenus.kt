@@ -14,6 +14,7 @@
 
 package org.libreblock.data.container.types
 
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
 import org.libreblock.data.container.Container
 import org.libreblock.data.container.menu.ItemRules
 import org.libreblock.data.container.menu.MenuSlot
@@ -23,6 +24,7 @@ import org.libreblock.data.registries.containers.ContainerType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.via.ViaTranslation
 
 /** furnace, blast_furnace and smoker: ingredient, fuel, result and four data slots (Menu layouts, Animated widgets). */
 class FurnaceMenu(session: PlaySession, type: ContainerType, title: ChatComponent?, id: Int, val kind: Kind) : Container(session, type, title, id, 4) {
@@ -78,6 +80,7 @@ class BrewingStandMenu(session: PlaySession, type: ContainerType, title: ChatCom
     override fun quickMove(index: Int): ItemStack? {
         val stack = slots[index].stack ?: return null
         if (index in 0..4) return move(index, 5, 41, true)
+        if (ViaTranslation.older(session.connection, ProtocolVersion.v1_17)) return oldQuickMove(index, stack)
         return when {
             ItemRules.brewingFuel(session, stack) -> {
                 if (move(index, 4, 5, false) != null) return null
@@ -91,6 +94,15 @@ class BrewingStandMenu(session: PlaySession, type: ContainerType, title: ChatCom
             index in 32 until 41 -> move(index, 5, 32, false)
             else -> move(index, 5, 41, false)
         }
+    }
+
+    /** Servers before 1.17 do not correct a wrong prediction: single bottles only, and before 1.15 no way into the fuel slot. */
+    private fun oldQuickMove(index: Int, stack: ItemStack): ItemStack? = when {
+        !ViaTranslation.older(session.connection, ProtocolVersion.v1_15) && ItemRules.brewingFuel(session, stack) -> move(index, 4, 5, false) ?: if (ingredient(stack)) move(index, 3, 4, false) else null
+        ingredient(stack) -> move(index, 3, 4, false)
+        stack.count == 1 && ItemRules.potionInput(session, stack) -> move(index, 0, 3, false)
+        index < 32 -> move(index, 32, 41, false)
+        else -> move(index, 5, 32, false)
     }
 
     companion object {

@@ -22,6 +22,7 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.versions.Versions
 import org.libreblock.test.IT
@@ -37,6 +38,7 @@ class SignBlockEntityTest {
         session::version.forceSet(Versions[version]!!)
         session::language.forceSet(LanguageFile("", Namespaces.MINECRAFT, mutableMapOf()))
         session::languageView.forceSet(DynamicTranslator { session.language })
+        session::connection.forceSet(TestNetwork(session))
         return SignBlockEntity(session, BlockPosition.EMPTY, IT.BLOCK_1)
     }
 
@@ -167,6 +169,18 @@ class SignBlockEntityTest {
         }
         entity.updateNBT(mapOf("front_text" to mapOf("messages" to lines, "filtered_messages" to listOf("e", "f", "g", invalid))))
         assertEquals(entity.front.filtered.map { it.message }, listOf("a", "b", "c", "d"))
+    }
+
+    /** The translation leaves out the lines that a server before 1.20 never set. */
+    fun `missing lines of an older server's sign are empty`() {
+        val entity = create("26.4")
+        val network = entity.session.connection as TestNetwork
+        val nbt = mapOf("front_text" to mapOf("messages" to listOf(mapOf("text" to "Click"), "two"), "color" to "red"))
+        for ((protocol, lines) in listOf(404 to listOf("Click", "two", "", ""), 762 to listOf("Click", "two", "", ""), 763 to listOf("", "", "", ""))) {
+            network.serverProtocol = protocol
+            entity.updateNBT(nbt)
+            assertEquals(entity.front.text.map { it.message }, lines, "$protocol")
+        }
     }
 
     fun `waxed and op features are any numeric tag read as a byte`() {

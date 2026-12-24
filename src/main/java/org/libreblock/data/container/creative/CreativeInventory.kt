@@ -13,6 +13,7 @@
 
 package org.libreblock.data.container.creative
 
+import org.libreblock.data.container.menu.ItemRules
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.container.types.PlayerInventory
@@ -37,7 +38,7 @@ class CreativeInventory(val player: LocalPlayerEntity) {
 
     fun parameters(operatorItemsTab: Boolean): CreativeParameters {
         val session = player.session
-        return CreativeParameters(session.features, hasPermissions(operatorItemsTab), session.registries, session.tags)
+        return CreativeParameters(session.features, hasPermissions(operatorItemsTab), session.registries, session.tags, session.connection.serverProtocol)
     }
 
     /** Rule 11: rebuilds every tab when the parameters changed; true when it did. */
@@ -57,13 +58,15 @@ class CreativeInventory(val player: LocalPlayerEntity) {
         val entries = ArrayList<ItemStack?>(SavedHotbars.HOTBARS * SavedHotbars.SLOTS)
         for (index in 0 until SavedHotbars.HOTBARS) {
             if (!hotbars.isEmpty(index)) {
-                entries += hotbars.get(index, registries)
+                entries += hotbars.get(index, registries).map { enabled(it) }
                 continue
             }
             for (slot in 0 until SavedHotbars.SLOTS) entries += if (slot == index) placeholder(saveKey, hotbarKeys[index]) else null
         }
         return entries
     }
+
+    private fun enabled(stack: ItemStack?) = stack?.takeIf { ItemRules.enabled(player.session, it) }
 
     fun placeholder(saveKey: String, hotbarKey: String): ItemStack? {
         val paper = player.session.registries.item[PAPER] ?: return null
@@ -82,7 +85,7 @@ class CreativeInventory(val player: LocalPlayerEntity) {
     /** Rule 46. */
     fun loadHotbar(index: Int, hotbars: SavedHotbars) {
         val inventory = player.items.inventory
-        val stacks = hotbars.get(index, player.session.registries)
+        val stacks = hotbars.get(index, player.session.registries).map { enabled(it) }
         for (slot in 0 until SavedHotbars.SLOTS) inventory.setHotbarSlot(slot, stacks[slot])
         for (slot in 0 until SavedHotbars.SLOTS) sync.send(PlayerInventory.HOTBAR_OFFSET + slot, stacks[slot])
         sync.broadcast()

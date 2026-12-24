@@ -19,6 +19,8 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.registries.Registries
+import org.libreblock.protocol.protocol.ProtocolDefinition
+import org.libreblock.protocol.via.ViaTranslation
 import org.libreblock.tags.TagManager
 
 /** Inputs of a content build (ui/creative-inventory rules 5 and 11); registries compare by identity and revision. */
@@ -27,10 +29,11 @@ class CreativeParameters(
     val hasPermissions: Boolean,
     val registries: Registries,
     val tags: TagManager = TagManager(),
+    val protocol: Int = ProtocolDefinition.PROTOCOL_VERSION,
 ) {
     private val revision = registries.revision
 
-    fun matches(other: CreativeParameters?) = other != null && other.features == features && other.hasPermissions == hasPermissions && other.registries === registries && other.revision == revision
+    fun matches(other: CreativeParameters?) = other != null && other.features == features && other.hasPermissions == hasPermissions && other.protocol == protocol && other.registries === registries && other.revision == revision
 }
 
 /** Two stacks are the same entry when item and components are equal (rule 6). */
@@ -68,8 +71,8 @@ class CreativeTabOutput(val parameters: CreativeParameters) {
         if (visibility != CreativeVisibility.PARENT) search.putIfAbsent(entry, stack)
     }
 
-    /** In 26.4 every item requires only `minecraft:vanilla` (rule 9). */
-    private fun enabled(item: Item) = VANILLA in parameters.features
+    /** In 26.4 every item requires only `minecraft:vanilla` (rule 9); an older server has fewer items. */
+    private fun enabled(item: Item) = VANILLA in parameters.features && ViaTranslation.hasItem(parameters.protocol, registries.item.getId(item))
 
     fun item(id: String) = registries.item[minecraft(id)]
 

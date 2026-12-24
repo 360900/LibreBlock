@@ -37,6 +37,7 @@ import java.util.concurrent.atomic.AtomicReference
 object ServerConnector {
     /** A server that keeps silent must not hold up the join for long. */
     private const val ASK_SECONDS = 10L
+    private const val TRANSFER_ASK_SECONDS = 3L
 
     /** [fromList]: the join is made from the server list on the screen stack, which a return reopens as it was. */
     fun connect(guiRenderer: GUIRenderer, server: ServerData, starter: (PlaySession) -> Unit = { it.connect() }, quickPlay: Boolean = false, fromList: Boolean = false, create: (ServerData) -> PlaySession = { createSession(guiRenderer.environment.profiles, it, quickPlay) }) {
@@ -64,15 +65,21 @@ object ServerConnector {
         return server.protocol
     }
 
+    /** The protocol of the server at [host], where another one of [previous] sends the player; without an answer it speaks the same. */
+    fun transferProtocol(host: String, port: Int, previous: Int): Int {
+        val bare = host.removeSurrounding("[", "]")
+        return ask(if (':' in bare) "[$bare]:$port" else "$bare:$port", TRANSFER_ASK_SECONDS) ?: previous
+    }
+
     /** The answer counts even when the server hangs up right after it; an address that fails leaves the others their turn. */
-    private fun ask(address: String): Int? {
+    private fun ask(address: String, seconds: Long = ASK_SECONDS): Int? {
         val done = CountDownLatch(1)
         val protocol = AtomicReference<Int?>()
         val session = StatusSession(address)
         session::status.observe(this) { if (it != null) { protocol.set(it.protocolId); done.countDown() } }
         session::error.observe(this) { if (it != null && session.state == StatusSessionStates.ERROR) done.countDown() }
         session.ping()
-        done.await(ASK_SECONDS, TimeUnit.SECONDS)
+        done.await(seconds, TimeUnit.SECONDS)
         session.cancel()
         return protocol.get()
     }

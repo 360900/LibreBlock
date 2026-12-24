@@ -25,10 +25,12 @@ import org.libreblock.protocol.packets.c2s.PlayC2SPacket
 import org.libreblock.protocol.packets.registry.DefaultPackets
 import org.libreblock.protocol.packets.s2c.play.container.ContainerItemS2CP
 import org.libreblock.protocol.packets.s2c.play.container.ContainerItemsS2CP
+import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.protocol.versions.Versions
+import org.libreblock.protocol.via.ViaTranslation
 import org.libreblock.test.testInfiniteMaterials
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -95,6 +97,50 @@ class CreativeInventorySyncTest {
         session.inventory.items[36] = session.registries.stack("stone")
         session.sync.attach()
         assertEquals(session.sent(), listOf("39 00 24 01 01 00 00"))
+    }
+
+    fun `items the release of the server lacks are neither offered nor sent`() {
+        val session = session()
+        (session.connection as TestNetwork).serverProtocol = 774
+        ViaTranslation.prepare(session.connection.serverProtocol)
+        val creative = session.player.items.creative
+        creative.update(false)
+        val offered = creative.contents!![CreativeTabs.SEARCH].items.map { it.id }.toSet()
+        assertFalse("sulfur" in offered)
+        assertTrue("stone" in offered && "copper_spear" in offered)
+
+        assertFalse(session.sync.send(38, session.registries.stack("sulfur")))
+        assertTrue(session.sync.send(38, session.registries.stack("stone")))
+        assertEquals(session.sent(), listOf("39 00 26 01 01 00 00"))
+
+        val hotbars = SavedHotbars(Files.createTempDirectory("libreblock-hotbar").resolve("hotbar.nbt"))
+        hotbars.set(0, List(SavedHotbars.SLOTS) { if (it == 0) session.registries.stack("sulfur") else session.registries.stack("stone") }, session.registries)
+        assertEquals(creative.hotbarEntries(hotbars, "C", List(9) { "$it" }).take(2).map { it?.id }, listOf(null, "stone"))
+        creative.loadHotbar(0, hotbars)
+        assertNull(session.inventory.getHotbarSlot(0))
+        assertEquals(session.inventory.getHotbarSlot(1)?.id, "stone")
+
+        (session.connection as TestNetwork).serverProtocol = ProtocolDefinition.PROTOCOL_VERSION
+        assertTrue(creative.update(false))
+        assertTrue("sulfur" in creative.contents!![CreativeTabs.SEARCH].items.map { it.id })
+    }
+
+    /** Releases before 1.13 share their numeric ids, so an id alone does not tell there. */
+    fun `items the servers before 1_13 lack are known`() {
+        val registries = session().registries
+        fun has(protocol: Int, item: String) = ViaTranslation.hasItem(protocol, registries.item.getId(registries.stack(item).item))
+        for (protocol in listOf(340, 110, 47)) {
+            ViaTranslation.prepare(protocol)
+            for (item in listOf("stone", "granite", "potion", "enchanted_book", "zombie_spawn_egg", "player_head", "red_bed", "white_banner", "oak_door")) {
+                assertTrue(has(protocol, item), "$item on protocol $protocol")
+            }
+            assertFalse(has(protocol, "kelp"), "kelp on protocol $protocol")
+        }
+        val newer = listOf("red_concrete", "shulker_box", "white_shulker_box", "totem_of_undying", "magma_block")
+        for (item in newer + listOf("shield", "elytra")) assertTrue(has(340, item), "$item on 1.12.2")
+        assertEquals(newer.filter { has(110, it) }, emptyList<String>())
+        for (item in listOf("shield", "elytra", "tipped_arrow")) assertTrue(has(110, item), "$item on 1.9.4")
+        assertEquals((newer + listOf("shield", "elytra", "tipped_arrow", "purpur_block")).filter { has(47, it) }, emptyList<String>())
     }
 
     fun `drop throttle`() {

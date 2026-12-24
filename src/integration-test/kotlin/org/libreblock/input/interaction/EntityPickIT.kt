@@ -42,7 +42,8 @@ import org.testng.annotations.Test
 @Test(groups = ["interaction"])
 class EntityPickIT {
 
-    private fun player(creative: Boolean = true, protocol: Int = 754): LocalPlayerEntity {
+    /** The item ids of these tests are not the client's: a near release has them all. */
+    private fun player(creative: Boolean = true, protocol: Int = 768): LocalPlayerEntity {
         val player = create()
         if (creative) player.creative()
         (player.session.connection as TestNetwork).serverProtocol = protocol
@@ -72,7 +73,7 @@ class EntityPickIT {
     }
 
     fun `middle click on a pig of an old server gives its egg`() {
-        val player = aim(768) // the item ids of these tests are not the client's: a near release has them all
+        val player = aim(768)
         assertTrue(player.clientTick().none { it is PickItemFromEntityC2SP })
         assertEquals(player.at(0), "pig_spawn_egg 1")
     }

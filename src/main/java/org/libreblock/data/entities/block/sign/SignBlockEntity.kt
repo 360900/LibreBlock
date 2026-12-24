@@ -13,6 +13,7 @@
 
 package org.libreblock.data.entities.block.sign
 
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
 import de.bixilon.kutil.json.JsonObject
 import de.bixilon.kutil.json.JsonUtil.asJsonList
 import de.bixilon.kutil.json.JsonUtil.toJsonObject
@@ -31,6 +32,7 @@ import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.protocol.ProtocolVersions
+import org.libreblock.protocol.via.ViaTranslation
 
 class SignBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : BlockEntity(session, position, state) {
     val front = SignTextProperties()
@@ -167,7 +169,10 @@ class SignBlockEntity(session: PlaySession, position: BlockPosition, state: Bloc
         }
 
         private fun lines(value: Any?, session: PlaySession): List<ChatComponent>? {
-            val lines = (value as? List<*>)?.takeIf { it.size == LINES } ?: return null
+            var lines = value as? List<*> ?: return null
+            // the translation leaves out lines that were never set
+            if (lines.size < LINES && ViaTranslation.older(session.connection, ProtocolVersion.v1_20)) lines = lines + List(LINES - lines.size) { "" }
+            if (lines.size != LINES) return null
             return lines.map { text(session, if (it is Map<*, *> && it.size == 1 && "" in it) it[""] else it) ?: return null }
         }
 

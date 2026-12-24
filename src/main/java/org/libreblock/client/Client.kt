@@ -30,6 +30,7 @@ import org.libreblock.client.quickplay.QuickPlayJoin
 import org.libreblock.client.quickplay.QuickPlayLog
 import org.libreblock.client.resourcepack.ClientPacks
 import org.libreblock.client.resourcepack.PackService
+import org.libreblock.client.server.ServerConnector
 import org.libreblock.config.SettingsNotices
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.SelectedProfiles
@@ -659,7 +660,9 @@ class Client(
                 if (!live(next)) return@ThreadPoolRunnable
                 val address = DNSUtil.resolveTransfer(host, port).firstOrNull() ?: throw UnknownHostException(host)
                 if (!live(next)) return@ThreadPoolRunnable
-                val connection = NetworkConnection(address, native, host, properties, transfer = true, transferPort = port, serverProtocol = serverProtocol)
+                val protocol = ServerConnector.transferProtocol(host, port, serverProtocol)
+                if (!live(next)) return@ThreadPoolRunnable
+                val connection = NetworkConnection(address, native, host, properties, transfer = true, transferPort = port, serverProtocol = protocol)
                 PlaySession(connection, account, version, profiles, cookies).apply {
                     this.server = server
                     tabList.seen += seen

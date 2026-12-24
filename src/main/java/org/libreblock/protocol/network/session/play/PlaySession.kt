@@ -13,6 +13,7 @@
 
 package org.libreblock.protocol.network.session.play
 
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import de.bixilon.kutil.collections.CollectionUtil.synchronizedSetOf
@@ -232,7 +233,7 @@ class PlaySession(
     var commands: SessionNode? = null
     val chat = SessionChat(this)
     var commandDispatcher: CommandDispatcher = CommandDispatcher()
-    val serverSuggestions: ServerSuggestionManager = ServerSuggestionManager { id, input ->
+    val serverSuggestions: ServerSuggestionManager = ServerSuggestionManager({ ViaTranslation.older(connection, ProtocolVersion.v1_13) }) { id, input ->
         connection.send(CommandSuggestionsC2SP(id, input))
     }
     val customChatCompletions = CustomChatCompletions()
