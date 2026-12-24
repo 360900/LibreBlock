@@ -74,6 +74,7 @@ class SessionTicker(private val session: PlaySession) {
     }
 
     private val entities = Runnable {
+        if (!session.world.loaded) return@Runnable // no level while reconfiguring, so no local player to move
         session.world.entities.tick()
         session.world.chunks.tick()
         session.player.physics().sendMovement()

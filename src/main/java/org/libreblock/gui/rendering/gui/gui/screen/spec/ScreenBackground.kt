@@ -26,7 +26,7 @@ import kotlin.math.roundToInt
 /** Screen backgrounds (spec ui/screens statement 4); the panorama itself is drawn behind the GUI when no world is loaded. */
 object ScreenBackground {
 
-    fun draw(canvas: HudCanvas, type: Backgrounds, blurred: Boolean = false, panorama: Boolean = canvas.gui.context.session == null) {
+    fun draw(canvas: HudCanvas, type: Backgrounds, blurred: Boolean = false, panorama: Boolean = !canvas.gui.context.inWorld) {
         when (type) {
             Backgrounds.MENU -> {
                 if (panorama && !blurred) panorama(canvas)
@@ -84,7 +84,7 @@ object ScreenBackground {
         canvas.sprite(ScreenSprites[canvas.gui, ScreenSprites.LIBREBLOCK_ICON], rect.x.toFloat(), rect.y.toFloat(), rect.width.toFloat(), rect.height.toFloat(), HudCanvas.alpha((alpha * 255.0f).toInt()))
     }
 
-    fun menu(canvas: HudCanvas, inWorld: Boolean = canvas.gui.context.session != null) {
+    fun menu(canvas: HudCanvas, inWorld: Boolean = canvas.gui.context.inWorld) {
         tile(canvas, if (inWorld) ScreenSprites.IN_WORLD_MENU_BACKGROUND else ScreenSprites.MENU_BACKGROUND, 0, 0, canvas.width, canvas.height, ScreenSpec.MENU_TILE)
     }
 

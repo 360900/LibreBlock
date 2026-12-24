@@ -357,6 +357,9 @@ class GUIRenderer(
     /** The loading-level screen is open: the HUD block, camera overlays included, is not drawn (ui/hud statement 2). */
     val levelLoading get() = (gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout is TerrainScreen
 
+    /** Whether the HUD block is left out: the level is loading, or there is none while the session is configured again. */
+    val levelHidden get() = levelLoading || !context.inWorld
+
     override fun prepareDrawAsync() {
         var overlay = overlay
         if (overlay != null && !overlay.update()) {
@@ -371,7 +374,7 @@ class GUIRenderer(
         if (phase != previous) {
             if (!pointerShown) gui.clearHover() else if (previous != null) hover()
         }
-        hud?.drawAsync(levelLoading)
+        hud?.drawAsync(levelHidden)
         gui.drawAsync()
         preedit.drawAsync()
         tooltipLayer = ((gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout as? Screen)?.tooltipLayer?.apply { prepareAsync() }

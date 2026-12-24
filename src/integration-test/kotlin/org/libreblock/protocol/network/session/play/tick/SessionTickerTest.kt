@@ -58,6 +58,8 @@ import org.libreblock.protocol.network.session.play.load.WorldLoadReasons
 import org.libreblock.protocol.network.session.play.util.SessionUtil
 import org.libreblock.protocol.packets.c2s.common.PongC2SP
 import org.libreblock.protocol.packets.c2s.play.ClientTickEndC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.move.PositionC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.move.PositionRotationC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.HotbarSlotC2SP
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.read
 import org.libreblock.protocol.packets.s2c.play.ReconfigureS2CP
@@ -278,6 +280,31 @@ class SessionTickerTest {
             session.world.create()
             tick(ticker)
             assertEquals(ticks, 2)
+        } finally {
+            TickTimer.GAME.paused = previous
+        }
+    }
+
+    /** While the session is configured again there is no local player: nothing moves and no play movement is sent. */
+    fun `local player does not tick during reconfiguration`() {
+        val player = create(floor = true)
+        val session = player.session
+        session::util.forceSet(SessionUtil(session))
+        session.world.loaded = true
+        player.physics().sendMovement()
+        session.packets()
+        val ticker = SessionTicker(session).apply { init() }
+        val previous = TickTimer.GAME.paused
+        try {
+            TickTimer.GAME.paused = false
+            read(session, "", ::ReconfigureS2CP).handle(session)
+            session.packets()
+            player.forceTeleport(player.physics.position + Vec3d(0.0, 3.0, 0.0))
+            val position = player.physics.position
+            tick(ticker)
+            assertEquals(player.physics.position, position)
+            val network = session.connection as TestNetwork
+            assertTrue(generateSequence { network.take() }.none { it is PositionC2SP || it is PositionRotationC2SP })
         } finally {
             TickTimer.GAME.paused = previous
         }

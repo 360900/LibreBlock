@@ -1014,6 +1014,7 @@ class MobClientTicksTest {
     /** The session ticker sends the movement packets after the entity ticks, so they carry a push from an entity ticked after the player. */
     fun `movement packets go out after every entity tick`() {
         val (session, _) = session(1)
+        session.world.loaded = true
         val shulker = spawn<Shulker>(session, "shulker", Vec3d(0.5, 64.0, 0.5))
         val player = session.spawn(y = 65.0)
         session.packets()
@@ -1036,6 +1037,7 @@ class MobClientTicksTest {
     /** The entity and block entity ticks run on worker threads; the movement send waits for the slowest of them. */
     fun `movement packets wait for slow entity and block entity ticks`() {
         val (session, _) = session(1)
+        session.world.loaded = true
         val player = session.spawn(y = 65.0)
         player.forceTick()
         session.packets()

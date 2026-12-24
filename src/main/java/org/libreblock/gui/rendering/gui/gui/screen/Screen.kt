@@ -72,8 +72,8 @@ abstract class Screen(
     /** The screen's deferred tooltip, drawn after the composition popup. */
     open val tooltipLayer: GUIMeshElement<*>? get() = null
 
-    /** Whether the screen uses the panorama even while a world is loaded (the terrain loading screen's Other background). */
-    open val panorama: Boolean get() = context.session == null
+    /** Whether the screen uses the panorama: without a world, or even while one is loaded (the terrain loading screen's Other background). */
+    open val panorama: Boolean get() = !context.inWorld
 
     override var _size: Vec2f
         get() = guiRenderer.scaledSize

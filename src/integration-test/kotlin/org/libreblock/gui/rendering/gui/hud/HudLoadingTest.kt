@@ -36,6 +36,7 @@ import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.TerrainScreen
 import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.gui.hud.elements.other.SavingIndicatorElement
+import org.libreblock.gui.rendering.gui.hud.elements.other.SleepOverlayElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntryOptions
@@ -113,6 +114,27 @@ class HudLoadingTest {
             system.onDraw = null
             gui.gui.elementOrder.clear()
             screen.unload()
+            hud.unload()
+            gui.context.queue.work()
+        }
+    }
+
+    /** The HUD block belongs to a rendered level: a session that is configured again has none. */
+    fun `hud block needs a level`() {
+        val session = createSession()
+        val gui = gui(session) {}
+        val hud = gui.hud!!
+        hud.register(SleepOverlayElement)
+        val block = HUDManager::class.java.getDeclaredField("values").apply { isAccessible = true }
+        fun drawn(loaded: Boolean): Collection<*> {
+            session.world.loaded = loaded
+            gui.prepareDrawAsync()
+            return block.get(hud) as Collection<*>
+        }
+        try {
+            assertEquals(drawn(true).toList(), listOf(hud[SleepOverlayElement]))
+            assertTrue(drawn(false).isEmpty())
+        } finally {
             hud.unload()
             gui.context.queue.work()
         }

@@ -139,7 +139,7 @@ class TerrainScreenTest {
     /** The generic message screen has no panorama inside a world and has a focusable box. */
     fun `generic message screen background and focus`() {
         val renderer = GuiRenderTestUtil.create()
-        renderer.context.session = createSession()
+        renderer.context.session = createSession().apply { world.loaded = true }
         val screen = WorldMessageScreen(renderer, TextComponent("Saving"))
         assertFalse(screen.panorama)
         assertEquals(below(screen), listOf("blur"))
@@ -161,6 +161,20 @@ class TerrainScreenTest {
         val alone = WorldMessageScreen(GuiRenderTestUtil.create(), TextComponent("Saving"))
         assertTrue(alone.panorama)
         assertEquals(below(alone), listOf("panorama", "blur"))
+    }
+
+    /** A session that is configured again has no level: its screens use the panorama and the menu background of the title. */
+    fun `screens use the panorama while the session has no level`() {
+        val renderer = GuiRenderTestUtil.create()
+        val session = createSession()
+        renderer.context.session = session
+        val screen = object : Screen(renderer) {}
+        session.world.loaded = true
+        assertEquals(below(screen), listOf("blur"))
+        assertFalse(HudCanvas.argb(ScreenBackground.PANORAMA_FALLBACK) in tints(screen))
+        session.world.loaded = false
+        assertEquals(below(screen), listOf("panorama", "blur"))
+        assertTrue(HudCanvas.argb(ScreenBackground.PANORAMA_FALLBACK) in tints(screen))
     }
 
     /** A popup without a screen behind uses the default background: the panorama, then the blur, then its own menu background. */

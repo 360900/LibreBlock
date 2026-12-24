@@ -57,7 +57,7 @@ class OverlayManager(
     fun draw(world: Boolean) {
         val gui = context.renderer[GUIRenderer]
         val hudHidden = gui?.hudHidden == true
-        val loading = gui?.levelLoading == true
+        val loading = gui?.levelHidden == true
         for (overlay in overlays) {
             if ((overlay in this.world) != world) continue
             overlay.update()

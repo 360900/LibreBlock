@@ -103,6 +103,9 @@ class RenderContext(
     /** The attached session, or the one being attached while it prepares. */
     val sessionOrPreparing: PlaySession? get() = session ?: preparing
 
+    /** Whether a level exists; a session that is configured again has none. */
+    val inWorld: Boolean get() = session?.world?.loaded == true
+
     fun requireSession(): PlaySession = sessionOrPreparing ?: throw IllegalStateException("No play session is attached to this render context")
 
     /** Client wide event bus. Does not belong to the environment, so it survives environment switches. */

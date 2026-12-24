@@ -228,7 +228,7 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float, private 
         val clipped = consumer.scissor(maxOf(offset.x, 0.0f), maxOf(offset.y, 0.0f), minOf(offset.x + size.x, screen.x), minOf(offset.y + height, screen.y))
         val canvas = if (rowWidth == null) null else HudCanvas(guiRenderer, offset, consumer, options)
         val left = -offset.x.toInt()
-        val inWorld = context.session != null
+        val inWorld = context.inWorld
         if (canvas != null) ScreenBackground.tile(canvas, if (inWorld) LanguageSettingsMenu.LIST_IN_WORLD else LanguageSettingsMenu.LIST, left, 0, screen.x.toInt(), height, ScreenSpec.MENU_TILE, 0, -(scroll.toInt() % ScreenSpec.MENU_TILE))
         for (index in items.indices) {
             if (isVisible(index)) items[index].render(offset + Vec2f(inset, entryTop(index).toFloat()), clipped, options)
