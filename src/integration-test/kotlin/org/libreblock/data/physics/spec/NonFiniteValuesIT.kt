@@ -16,12 +16,16 @@ package org.libreblock.data.physics.spec
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.camera.target.targets.MissTarget
 import org.libreblock.data.container.creative.CreativeTestUtil
+import org.libreblock.data.entities.EntityRenderInfo
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.monster.Guardian
+import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.entities.entities.player.RemotePlayerEntity
+import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.projectile.AbstractHurtingProjectile
 import org.libreblock.data.entities.entities.vehicle.AbstractMinecart
 import org.libreblock.data.entities.interpolation.InterpolationPath
@@ -36,6 +40,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.WorldTestUtil.fill
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
+import org.libreblock.input.controls.MouseTurn
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.packets.c2s.play.entity.move.ConfirmTeleportC2SP
@@ -488,7 +493,7 @@ class NonFiniteValuesIT {
         }
     }
 
-    fun `the body, legs and cape of a player at not-a-number are repaired`() {
+    fun `a finite position repairs the body of a player at not-a-number, not its swing and cape`() {
         val session = world()
         val player = session.spawn()
         session.playerPosition(nan)
@@ -496,8 +501,9 @@ class NonFiniteValuesIT {
         session.playerPosition(Vec3d(0.0, 64.0, 0.0))
         player.tick(3)
         assertTrue(player.bodyYaw.isFinite())
-        assertTrue(player.walk.position(1.0f).isFinite())
-        assertTrue(player.cloak.position.x.isFinite())
+        assertTrue(player.walk.position(1.0f).isNaN())
+        assertTrue(player.cloak.position.x.isNaN())
+        assertTrue(player.cloak.position.z.isFinite())
     }
 
     @Test(timeOut = 60_000)
@@ -549,6 +555,113 @@ class NonFiniteValuesIT {
             val player = session.spawn(yaw = 30.0f, pitch = pitch)
             player.forceTeleport(Vec3d(if (axis == 0) value else 0.0, if (axis == 1) value else 64.0, if (axis == 2) value else 0.0))
             assertTrue(session.camera.target.pick() is MissTarget)
+        }
+    }
+
+    private fun PlaySession.remote(position: Vec3d = Vec3d(0.0, 64.0, 0.0)): RemotePlayerEntity {
+        val player = RemotePlayerEntity(this, registries.entityType[PlayerEntity]!!, EntityData(this), position, EntityRotation.EMPTY, PlayerAdditional("Dummy"))
+        player.init()
+        world.entities.add(100, null, player)
+        player._id = 100
+        return player
+    }
+
+    fun `a snapped sync copies the kept rotation, a mouse turn keeps the broken previous one`() {
+        val session = world()
+        val zombie = session.entity("zombie", rotation = EntityRotation(30.0f, 0.0f))
+        session.sync(Vec3d(0.0, 200.0, 0.0) to 0, yaw = Float.NaN)
+        assertEquals(zombie.physics.position.y, 200.0)
+        assertEquals(zombie.physics.rotation.yaw, 30.0f)
+        assertEquals(zombie.physics.oldRotation.yaw, 30.0f)
+
+        assertTrue(MouseTurn.rotateOld(EntityRotation(Float.NaN, 0.0f), 10.0, 0.0).yaw.isNaN())
+    }
+
+    fun `a broken previous yaw is drawn until the next tick, except at the end of a tick`() {
+        val session = world()
+        val player = session.spawn(yaw = 30.0f)
+        session.playerPosition(Vec3d(0.0, 64.0, 0.0), yaw = Float.NaN)
+        assertEquals(player.physics.rotation.yaw, 30.0f)
+        val rotate = EntityRenderInfo::class.java.getDeclaredMethod("interpolateRotation", Float::class.java).apply { isAccessible = true }
+        player.renderInfo.sync()
+        rotate.invoke(player.renderInfo, 0.5f)
+        assertTrue(player.renderInfo.rotation.yaw.isNaN())
+        rotate.invoke(player.renderInfo, 1.0f)
+        assertEquals(player.renderInfo.rotation.yaw, 30.0f)
+        player.tick(1)
+        assertEquals(player.physics.oldRotation.yaw, 30.0f)
+    }
+
+    fun `the body at not-a-number still follows the yaw`() {
+        val session = world()
+        val player = session.spawn()
+        player.forceTeleport(nan)
+        player.rotateBody(0.0f)
+        player.forceRotate(EntityRotation(90.0f, 0.0f))
+        for (tick in 1..2) {
+            player.tick(1)
+            assertEquals(player.bodyYaw, 40.0f, 1.0E-4f, "tick $tick")
+        }
+    }
+
+    fun `the walking direction counts in the first tick after an absolute position`() {
+        val session = world()
+        val player = session.spawn()
+        player.forceTeleport(nan)
+        player.tick(2)
+        assertEquals(player.bodyYaw, 0.0f)
+        session.playerPosition(Vec3d(0.0, 64.0, 0.0), Vec3d(0.1, 0.0, 0.0))
+        player.tick(1)
+        assertEquals(player.x, 0.1, 1.0E-6)
+        assertEquals(player.bodyYaw, -27.0f, 1.0E-3f)
+    }
+
+    fun `the walking direction counts from the tick after the repairing waypoint`() {
+        val session = world()
+        val player = session.remote()
+        player.forceTeleport(nan)
+        player.rotateBody(0.0f)
+        session.sync(Vec3d(3.0, 64.0, 0.0) to 0)
+        var ticks = 0
+        while (player.x.isNaN() && ticks++ < 10) {
+            player.forceTick()
+            assertEquals(player.bodyYaw, 0.0f)
+        }
+        assertEquals(player.x, 3.0)
+        session.sync(Vec3d(6.0, 64.0, 0.0) to 0)
+        player.forceTick()
+        assertTrue(player.bodyYaw < 0.0f, "body yaw ${player.bodyYaw}")
+    }
+
+    fun `the swing of a remote player survives one tick at infinity`() {
+        val player = world().remote()
+        player.forceTeleport(Vec3d(INFINITY, 64.0, 0.0))
+        player.forceTick()
+        assertEquals(player.x, 29999999.0)
+        assertEquals(player.walk.speed, 0.4f, 1.0E-6f)
+        assertEquals(player.walk.position, 0.4f, 1.0E-6f)
+    }
+
+    fun `the swing of the local player breaks at infinity and not-a-number until it rides`() {
+        for (x in doubleArrayOf(INFINITY, NaN)) {
+            val session = world()
+            val player = session.spawn()
+            session.playerPosition(Vec3d(x, 64.0, 0.0))
+            player.tick(1)
+            session.playerPosition(Vec3d(0.0, 64.0, 0.0))
+            player.tick(3)
+            assertTrue(player.walk.speed.isNaN(), "speed at $x")
+            assertTrue(player.walk.position.isNaN(), "position at $x")
+            assertTrue(player.physics.walkDistance.isNaN(), "walked distance at $x")
+
+            player.attachment.vehicle = session.entity("oak_boat")
+            player.tickRiding()
+            assertEquals(player.walk.speed, 0.0f)
+            assertEquals(player.walk.position, 0.0f)
+            player.attachment.vehicle = null
+            player.tick(1)
+            assertTrue(player.walk.speed.isFinite())
+            assertTrue(player.physics.walkDistance.isNaN())
         }
     }
 

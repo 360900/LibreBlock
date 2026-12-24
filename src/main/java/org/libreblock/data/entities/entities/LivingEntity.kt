@@ -292,6 +292,10 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
         private set
     var oldSwimAmount = 0.0f
         private set
+
+    /** The swimming pose, or the gliding one without the gliding flag. */
+    val isVisuallySwimming get() = pose == Poses.SWIMMING || pose == Poses.ELYTRA_FLYING && !isFlyingWithElytra
+
     var fallFlyTicks = 0
         private set
 
@@ -360,7 +364,7 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
         oldHeadYaw = physics.headYaw
         oldBodyYaw = bodyYaw
         oldSwimAmount = swimAmount
-        swimAmount = (if (pose == Poses.SWIMMING) swimAmount + 0.09f else swimAmount - 0.09f).coerceIn(0.0f, 1.0f)
+        swimAmount = (if (isVisuallySwimming) swimAmount + 0.09f else swimAmount - 0.09f).coerceIn(0.0f, 1.0f)
         effects.tick()
         tickEffectParticles()
     }

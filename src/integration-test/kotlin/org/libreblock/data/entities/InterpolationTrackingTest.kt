@@ -680,16 +680,18 @@ class InterpolationTrackingTest {
         }).handle(this)
     }
 
-    fun `a snapped teleport seats an indirectly riding local player`() {
+    fun `a snapped teleport leaves an indirectly riding local player at its place`() {
         val session = createSession()
         val player = session.player
         val cart = spawn<Entity>(session, "minecart", Vec3d(10.0, 64.0, 0.0), id = 1)
         val zombie = spawn<Entity>(session, "zombie", Vec3d(10.0, 64.0, 0.0), id = 2)
         assertTrue(zombie.attachment.mount(cart))
         assertTrue(player.attachment.mount(zombie))
+        val place = player.physics.position
+        player.physics.setOld(Vec3d(9.0, 64.0, 0.0), player.physics.rotation)
         session.snapTeleport(1, Vec3d(200.0, 64.0, 0.0), 0.0f, 0.0f)
-        player.assertPosition(200.0, 63.5875, 0.0, 1.0E-9)
-        assertEquals(player.physics.oldPosition, player.physics.position)
+        assertEquals(player.physics.position, place)
+        assertEquals(player.physics.oldPosition, place)
         zombie.assertPosition(10.0, 64.0, 0.0)
     }
 

@@ -43,6 +43,12 @@ class HandState {
         armYaw += (yaw - armYaw) * 0.5f
     }
 
+    /** Degrees the hand lags behind the view [pitch]. */
+    fun swayPitch(pitch: Float, partial: Float) = (pitch - (armPitch0 + partial * (armPitch - armPitch0))) * SWAY
+
+    /** Degrees the hand lags behind the view [yaw]. */
+    fun swayYaw(yaw: Float, partial: Float) = (yaw - (armYaw0 + partial * (armYaw - armYaw0))) * SWAY
+
     fun resetSwap() {
         swapTicks = 0
     }
@@ -78,6 +84,7 @@ class HandState {
     companion object {
         const val STEP = 0.4f
         const val SWAP = 0.1f
+        const val SWAY = 0.1f
         private val DAMAGE = minecraft("damage")
 
         fun sameIgnoringDamage(a: ItemStack?, b: ItemStack?): Boolean {

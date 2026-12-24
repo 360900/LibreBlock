@@ -180,6 +180,28 @@ class EnvironmentTest {
     }
 
     @Test
+    fun `layers in order, each switched off alone`() {
+        fun off(input: EnvironmentInput, attribute: EnvironmentAttribute<*>, vararg indices: Int) = EnvironmentInput(input.dimension, input.dimensionKey, input.hasSkyLight, input.biomes, input.supplied, input.clock, input.rain, input.thunder, input.flash, input.clocks, mapOf(attribute to indices.toSet()))
+        val kinds = listOf(EnvironmentLayerKinds.BIOME, EnvironmentLayerKinds.TIMELINE, EnvironmentLayerKinds.TIME_BASED, EnvironmentLayerKinds.TIME_BASED, EnvironmentLayerKinds.TIME_BASED)
+        val night = input(18000, rain = 1.0f, flash = true)
+        val layers = Environment.layers(A.SKY_COLOR, night)
+        assertEquals(kinds, layers.takeLast(5))
+        assertEquals(layers, Environment.layers(A.SKY_COLOR, input(6000)))
+        val first = layers.size - 5
+        assertEquals(eval(A.SKY_COLOR, input(18000, flash = true)), eval(A.SKY_COLOR, off(night, A.SKY_COLOR, first + 2)))
+        assertEquals(eval(A.SKY_COLOR, night), eval(A.SKY_COLOR, off(night, A.SKY_COLOR, first + 3)))
+        assertEquals(eval(A.SKY_COLOR, input(18000, rain = 1.0f)), eval(A.SKY_COLOR, off(night, A.SKY_COLOR, first + 4)))
+        assertEquals(0x78a7ff, eval(A.SKY_COLOR, off(input(18000), A.SKY_COLOR, first + 1)).rgb())
+        assertEquals(0x000000, eval(A.SKY_COLOR, off(input(6000), A.SKY_COLOR, *layers.indices.toList().toIntArray())).rgb())
+        assertEquals(eval(A.FOG_COLOR, night), eval(A.FOG_COLOR, off(night, A.SKY_COLOR, *layers.indices.toList().toIntArray())))
+
+        val nether = input(6000, dimension = DimensionEnvironment.SHIPPED[DimensionEnvironment.NETHER]!!, biome = emptyMap())
+        assertEquals(listOf(EnvironmentLayerKinds.CONSTANT), Environment.layers(A.FOG_START, nether))
+        assertEquals(0.0f, eval(A.FOG_START, off(nether, A.FOG_START, 0)))
+        assertEquals(listOf("Timeline", "Biome", "Constant", "Time-based", "Positional"), EnvironmentLayerKinds.entries.map { it.text })
+    }
+
+    @Test
     fun `nether and end atmosphere`() {
         val nether = DimensionEnvironment.SHIPPED[DimensionEnvironment.NETHER]!!
         val wastes: AttributeMap = mapOf(A.FOG_COLOR to Override(EnvColor.rgb(0x330808)))

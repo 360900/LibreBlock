@@ -112,6 +112,7 @@ import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertNotEquals
 import org.testng.Assert.assertTrue
 import org.testng.SkipException
 import org.testng.annotations.Test
@@ -1115,6 +1116,8 @@ class WorldListScreenTest {
             for (y in listOf(64, 149, 161, 180)) assertTrue(after.text(y), "no text at $y")
             for (y in listOf(40, 52)) assertFalse(after.text(y), "text at $y")
             assertTrue(after.box(62, 159, 364, 171))
+            fun RecordingGuiConsumer.status() = chars.filter { it.start.y >= 149 && it.start.y < 158 }.map { it.start.x }
+            assertNotEquals(after.status(), before.status()) // counting, then upgrading
             assertTrue(after.box(63, 160, 63 + 255, 170))
         } finally {
             runtime.release.countDown()

@@ -30,9 +30,9 @@ import org.libreblock.gui.rendering.entities.model.code.HumanoidAnimation.arm
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
+import org.libreblock.gui.rendering.entities.model.code.cos
+import org.libreblock.gui.rendering.entities.model.code.sin
 import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
 /** Behaviors 55, 56 and 129: piglin, piglin brute and zombified piglin animation. */
 object PiglinAnimation {

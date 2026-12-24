@@ -13,12 +13,19 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.spec
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import java.util.UUID
+import org.libreblock.advancements.AdvancementFrames
 import org.libreblock.assets.multi.PriorityAssetsManager
 import org.libreblock.config.options.GameOptionsManager
+import org.libreblock.data.bossbar.Bossbar
+import org.libreblock.data.bossbar.BossbarFlags
 import org.libreblock.data.language.lang.LanguageFile
 import org.libreblock.data.language.manager.Language
 import org.libreblock.data.registries.identified.Namespaces
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.RenderLoader.followLanguage
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElement
@@ -26,8 +33,11 @@ import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.AccessibilityMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OptionsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.VideoSettingsMenu
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.hud.elements.bossbar.BossbarLayout
 import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
+import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
 import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
@@ -37,7 +47,7 @@ import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
-/** Screen texts and toasts made while a world is loaded show the language that is active when they are drawn */
+/** Texts made while a world is loaded show the language that is active when they are drawn, those with a fixed layout the one of their creation */
 @Test(groups = ["gui"])
 class ScreenTextLanguageTest {
 
@@ -174,19 +184,78 @@ class ScreenTextLanguageTest {
         }
     }
 
-    fun `toasts follow the session language`() {
+    fun `system and tutorial toasts keep the language, lines and size of their creation`() {
         val session = createSession()
-        session.language = language("first", "toast.test" to "zz")
+        session.language = language("first", "toast.test" to "zz", "toast.message" to "aa")
         val renderer = renderer(session)
         val toasts = ToastsElement(renderer)
-        val toast = toasts.SystemToast(null, ScreenText.tr(renderer.context, "toast.test"), null)
-        assertEquals(toast.title.message, "zz")
-        val height = toast.height
+        val title = ScreenText.tr(renderer.context, "toast.test")
+        val message = ScreenText.tr(renderer.context, "toast.message")
+        val toast = toasts.SystemToast("id", title, message)
+        val tutorial = toasts.TutorialToast(null, "toast/tree", title, message, false)
+        val sizes = listOf(toast.width, toast.height, tutorial.height)
 
         val revision = renderer.context.fontRevision
-        session.language = language("second", "toast.test" to "zzzzz zzzzz zzzzz zzzzz zzzzz zzzzz")
+        val long = "zzzzz zzzzz zzzzz zzzzz zzzzz zzzzz zzzzz zzzzz zzzzz zzzzz zzzzz zzzzz"
+        session.language = language("second", "toast.test" to long, "toast.message" to long)
         assertTrue(renderer.context.fontRevision > revision, "the language change did not start a new layout")
-        assertEquals(toast.title.message, "zzzzz zzzzz zzzzz zzzzz zzzzz zzzzz")
-        assertTrue(toast.height > height, "the toast kept the size of the old title: ${toast.height}")
+        assertEquals(toast.title.message, "zz")
+        assertEquals(toast.message!!.message, "aa")
+        assertEquals(listOf(toast.width, toast.height, tutorial.height), sizes)
+
+        toast.replace(title, message)
+        assertEquals(toast.title.message, long)
+        assertTrue(toast.height > sizes[1], "the updated toast kept its old lines: ${toast.height}")
+    }
+
+    fun `an advancement toast shows the new language at once`() {
+        val session = createSession()
+        session.language = language("first", "toast.test" to "zz", "advancements.toast.task" to "h")
+        val renderer = GuiRenderTestUtil.create(session)
+        renderer.context.font = GuiRenderTestUtil.font().apply { language = { session.languageOrNull } }
+        val toast = ToastsElement(renderer).AdvancementToast(ScreenText.tr(renderer.context, "toast.test"), AdvancementFrames.TASK, null)
+        fun drawn() = RecordingGuiConsumer().also { toast.draw(HudCanvas(renderer, Vec2f.EMPTY, it, null), 0.0f, 0.0f, 0) }.chars.size
+        assertEquals(drawn(), 3)
+        session.language = language("second", "toast.test" to "zzzz", "advancements.toast.task" to "hh")
+        renderer.context.fontRevision++
+        assertEquals(drawn(), 6)
+    }
+
+    fun `a boss bar shows the new language at once`() {
+        val session = createSession()
+        session.language = language("first", "boss.test" to "aa")
+        val renderer = GuiRenderTestUtil.create(session)
+        renderer.context.font = GuiRenderTestUtil.font()
+        val title = ChatComponent.of(mapOf("translate" to "boss.test"), session.languageView)
+        session.bossbarManager.bossbars[UUID(0L, 1L)] = Bossbar(title, flags = BossbarFlags(0))
+        session.bossbarManager.bossbars[UUID(0L, 2L)] = Bossbar(TextComponent("literal"), flags = BossbarFlags(0))
+        val element = BossbarLayout(renderer)
+        fun drawn() = RecordingGuiConsumer().also { element.forceRender(Vec2f.EMPTY, it, null) }.chars.groupBy { it.start.y }.map { it.value.size }.sorted()
+        assertEquals(drawn(), listOf(2, 7))
+        session.language = language("second", "boss.test" to "bbbb")
+        assertEquals(drawn(), listOf(4, 7))
+    }
+
+    fun `the options title keeps the box of its first text`() {
+        val session = createSession()
+        fun title(width: Int) = language("title", "options.title" to "a".repeat(width))
+        session.language = title(43)
+        val gui = GuiRenderTestUtil.create(session).apply { context.profile = session.profiles.rendering }
+        gui.context.font = GuiRenderTestUtil.font(1.0f)
+        val menu = OptionsMenu(gui)
+        assertEquals(menu.width, 427)
+        assertEquals(menu.title().message, "a".repeat(43))
+        val left = menu.titleX
+
+        session.language = title(60)
+        ScreenText.invalidate()
+        assertEquals(menu.title().message, "a".repeat(40) + "...")
+        assertEquals(menu.titleX, left)
+
+        session.language = title(10)
+        ScreenText.invalidate()
+        assertEquals(menu.title().message, "a".repeat(10))
+        assertEquals(menu.titleX, left)
+        assertTrue(OptionsMenu(gui).titleX > left)
     }
 }

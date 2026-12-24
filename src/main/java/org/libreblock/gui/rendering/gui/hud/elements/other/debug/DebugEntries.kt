@@ -122,9 +122,9 @@ class DebugEntryOptions(private val file: File? = null) {
         private set
     var overlayVisible by observed(false)
     var reduced: () -> Boolean = { false }
-    /** Currently selected attribute of the environment attribute HUD entry and world visualizer. */
+    /** Currently selected attribute, null for none, of the environment attribute HUD entry and world visualizer. */
     @Volatile
-    var selectedEnvironmentAttribute: EnvironmentAttribute<*> = EnvironmentAttributes.SKY_COLOR
+    var selectedEnvironmentAttribute: EnvironmentAttribute<*>? = null
     var version by observed(0)
         private set
 

@@ -90,7 +90,7 @@ class Painting(
         setHeadRotation(headYaw)
     }
 
-    override fun snap(position: Vec3d, yaw: Float, pitch: Float, keepTickOldPosition: Boolean) = super.snap(position, physics.rotation.yaw, physics.rotation.pitch, keepTickOldPosition)
+    override fun snap(position: Vec3d, yaw: Float, pitch: Float, keepOldPosition: Boolean) = super.snap(position, physics.rotation.yaw, physics.rotation.pitch, keepOldPosition)
 
     override fun setObjectData(data: Int) {
         val direction = Directions.VALUES[abs(data % 6)]

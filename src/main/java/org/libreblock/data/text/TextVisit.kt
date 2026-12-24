@@ -76,6 +76,12 @@ object TextVisit {
         }
     }
 
+    /** The text as it reads now, which no later language change reaches */
+    fun ChatComponent.fixed(): ChatComponent {
+        val pieces = styledPieces(this)
+        return if (pieces.isEmpty()) ChatComponent.EMPTY else BaseComponent(pieces.toMutableList<ChatComponent>())
+    }
+
     /** [lines] joined by line feeds, each line within its own budget: every piece after the first line shares the slot of the piece before it */
     fun lines(lines: List<ChatComponent>): List<ChatComponent> {
         val parts = ArrayList<ChatComponent>()

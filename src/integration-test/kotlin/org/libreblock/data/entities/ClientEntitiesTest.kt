@@ -32,6 +32,8 @@ import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.gui.rendering.entities.model.code.cos
+import org.libreblock.gui.rendering.entities.model.code.sin
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.protocol.buffers.play.EntityMoveStep
@@ -39,6 +41,7 @@ import org.libreblock.protocol.protocol.buffers.play.EntityMovement
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.test.IT
 import org.testng.Assert.*
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.*
 import kotlin.time.Duration.Companion.seconds
@@ -226,6 +229,22 @@ class ClientEntitiesTest {
         assertEquals(zombie.walk.speed(1.0f), 1.0f)
         assertEquals(zombie.damageCooldown, 20)
         assertEquals(zombie.hurtTime, 10)
+    }
+
+    fun `a damage event repairs only the current speed of a broken swing`() {
+        val walk = WalkAnimation()
+        walk.update(Float.NaN, 0.4f, 1.0f)
+        walk.update(0.0f, 0.4f, 1.0f)
+        assertTrue(walk.speed.isNaN())
+        walk.hurt()
+        for (partial in floatArrayOf(0.0f, 0.5f, 1.0f)) assertTrue(walk.speed(partial).isNaN(), "speed at $partial")
+        walk.update(0.0f, 0.4f, 1.0f)
+        assertEquals(walk.oldSpeed, 1.5f)
+        assertEquals(walk.speed, 0.9f, 1.0E-6f)
+        for ((partial, speed) in listOf(0.0f to 1.0f, 0.5f to 1.0f, 0.9f to 0.96f, 1.0f to 0.9f)) assertEquals(walk.speed(partial), speed, 1.0E-6f)
+        assertTrue(walk.position.isNaN())
+        assertEquals(cos(walk.position), 0.0f)
+        assertEquals(sin(walk.position), 0.0f)
     }
 
     fun `vector 14 creaking walk`() {

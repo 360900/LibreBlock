@@ -25,12 +25,12 @@ import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.rad
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
+import org.libreblock.gui.rendering.entities.model.code.cos
+import org.libreblock.gui.rendering.entities.model.code.sin
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.AgedSkin
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.PoseCache
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.sin
 
 /** Behavior 80: hoglin and zoglin adult and baby meshes and animation. */
 object HoglinModel {

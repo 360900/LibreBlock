@@ -89,17 +89,19 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
 
     init {
         @Suppress("USELESS_CAST")
-        (entity.session.profiles as SelectedProfiles?)?.controls?.let {
-            autoJump = it.autoJump
-            it::sprintWindow.observe(this, true) { value -> sprintWindow = value }
-            it::rotateWithMinecart.observe(this, true) { value -> entity.rotateWithMinecart = value }
+        (entity.session.profiles as SelectedProfiles?)?.let { profiles ->
+            profiles::controls.observe(this, true) { controls ->
+                autoJump = controls.autoJump
+                controls::sprintWindow.observe(this, true) { if (profiles.controls === controls) sprintWindow = it }
+                controls::rotateWithMinecart.observe(this, true) { if (profiles.controls === controls) entity.rotateWithMinecart = it }
+            }
         }
     }
 
     val hasForwardImpulse get() = moveVector.y > 1.0E-5f
     val eyeInWater get() = submersion.eye is WaterFluid
     val inShallowWater get() = inWater && !wasEyeInWater
-    val isVisuallyCrawling get() = (entity.pose == Poses.SWIMMING || entity.pose == Poses.ELYTRA_FLYING && !entity.isFlyingWithElytra) && !submersion.inSwimmable
+    val isVisuallyCrawling get() = entity.isVisuallySwimming && !submersion.inSwimmable
     val isMovingSlowly get() = crouching || isVisuallyCrawling
 
     override val movesAsSpectator: Boolean get() = entity.isLocalSpectator
@@ -117,12 +119,17 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
         if (entity.attachment.vehicle == null) entity.handsBusy = false
         if (movesAsSpectator) entity.setOnGround(false)
         super.tick()
+    }
+
+    override fun finishTick() {
+        super.finishTick()
         updatePose()
         ticked = true
     }
 
+    /** A rider reports its rotation and vehicle also while the vehicle does not tick. */
     fun sendMovement() {
-        if (!ticked) return
+        if (!ticked && (entity.attachment.vehicle == null || entity.session.load.tracker != null)) return
         ticked = false
         sender.tick()
     }

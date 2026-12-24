@@ -76,6 +76,20 @@ class WorldEnvironment(private val world: World) {
         return supplied
     }
 
+    /** The layers switched off with the attribute list, until the level is replaced. */
+    @Volatile
+    private var disabled: Map<EnvironmentAttribute<*>, Set<Int>> = emptyMap()
+
+    fun layers(attribute: EnvironmentAttribute<*>) = Environment.layers(attribute, input())
+
+    fun isLayerEnabled(attribute: EnvironmentAttribute<*>, index: Int) = disabled[attribute]?.contains(index) != true
+
+    fun setLayer(attribute: EnvironmentAttribute<*>, index: Int, enabled: Boolean) {
+        val layers = disabled[attribute] ?: emptySet()
+        val next = if (enabled) layers - index else layers + index
+        disabled = if (next.isEmpty()) disabled - attribute else disabled + (attribute to next)
+    }
+
     fun input(): EnvironmentInput {
         val dimension = world.dimension
         val weather = world.weather
@@ -90,6 +104,7 @@ class WorldEnvironment(private val world: World) {
             thunder = weather.thunderLevel,
             flash = flash > 0 && !hideFlash,
             clocks = { id -> world.session.clocks.total(id) },
+            disabled = disabled,
         )
     }
 
@@ -112,6 +127,7 @@ class WorldEnvironment(private val world: World) {
         sampledSources = null
         supplied = emptySet()
         suppliedSize = -1
+        disabled = emptyMap()
         flash = 0
         skyDarkening = 0
         endFlash = EndFlash()

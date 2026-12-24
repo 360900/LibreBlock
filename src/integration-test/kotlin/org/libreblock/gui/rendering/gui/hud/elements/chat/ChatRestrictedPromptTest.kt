@@ -17,6 +17,8 @@ import org.libreblock.LibreBlockSIT
 import org.libreblock.client.Client
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.language.lang.LanguageFile
+import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
@@ -154,5 +156,33 @@ class ChatRestrictedPromptTest {
         val clipped = pieces.first()
         assertEquals(clipped.color, ChatColors.RED)
         assertEquals((clipped.hoverEvent as TextHoverEvent).text.plain, full)
+    }
+
+    private fun language(vararg entries: Pair<String, String>) {
+        context.session!!.language = LanguageFile("test", Namespaces.MINECRAFT, mutableMapOf(*entries))
+        context.fontRevision++
+    }
+
+    fun `the prompt shows the new language at once`() = run(ChatModes.COMMANDS_ONLY) {
+        assertEquals((field(prompt!!, "text") as ChatComponent).plain, full)
+        language("chat_screen.restricted" to "anew")
+        chat.forceRender(Vec2f.EMPTY, Sizing(Recorder()), null)
+        assertEquals((field(prompt!!, "text") as ChatComponent).plain, "anew")
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    fun `chat lines take the new language at the next wrap`() = run(ChatModes.EVERYTHING) {
+        val session = context.session!!
+        val log = field(chat, "log") as ChatLog<ChatComponent, Any>
+        fun lines() = log.lines.map { line -> (field(line.content, "pieces") as List<TextComponent>).joinToString("") { it.message } }
+        language("line.test" to "old")
+        repeat(3) { log.add(ChatComponent.of(mapOf("translate" to "line.test"), session.languageView), ChatLog.Source.SERVER_SYSTEM, null, 0) }
+        assertEquals(lines(), List(3) { "old" })
+        language("line.test" to "new")
+        chat.forceRender(Vec2f.EMPTY, Sizing(Recorder()), null)
+        assertEquals(lines(), List(3) { "old" })
+        context.environment.profiles.gui.chat.width = 200.0f
+        context.queue.work()
+        assertEquals(lines(), List(3) { "new" })
     }
 }

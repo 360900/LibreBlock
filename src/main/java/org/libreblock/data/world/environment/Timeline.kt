@@ -211,6 +211,8 @@ class TimelineTrack<T : Any>(
 
 class Timeline(val identifier: ResourceLocation, val period: Int?, val tracks: List<TimelineTrack<*>>, val clock: ResourceLocation = minecraft("overworld")) {
 
+    operator fun contains(attribute: EnvironmentAttribute<*>) = tracks.any { it.attribute == attribute }
+
     fun modifier(attribute: EnvironmentAttribute<*>, time: Long): AttributeModifier? {
         for (index in tracks.indices) {
             val track = tracks[index]

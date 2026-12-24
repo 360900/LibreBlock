@@ -63,7 +63,7 @@ class AccessibilityOnboardingScreen(guiRenderer: GUIRenderer, private val next: 
     private val fades = Fades()
     private val prompt = Prompt()
     private val wordmark = TitleScreen.Wordmark(guiRenderer)
-    private val panel = add(TextPanel(IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("accessibility.onboarding.screen.title"))))
+    private val panel = add(TextPanel { IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("accessibility.onboarding.screen.title")) })
     val narratorButton = button("", ScreenSpec.BUTTON_WIDTH) { narrator.change(narrator.mode.next()); syncNarrator() }.apply {
         disabled = !speaks
         previousStep = { narrator.change(narrator.mode.previous()); syncNarrator() }
@@ -109,6 +109,12 @@ class AccessibilityOnboardingScreen(guiRenderer: GUIRenderer, private val next: 
         opened = true
     }
 
+    override fun relabel() {
+        super.relabel()
+        panel.refresh()
+        layout(width, height)
+    }
+
     override fun layout(width: Int, height: Int) {
         val layout = layout(width, height, panel.lines.size)
         move(panel, layout.panel.x, layout.panel.y)
@@ -143,12 +149,24 @@ class AccessibilityOnboardingScreen(guiRenderer: GUIRenderer, private val next: 
     }
 
     /** The focusable title text panel (statement 24.1), narrated as focusable text (ui/narration 34). */
-    private inner class TextPanel(val text: ChatComponent) : Element(guiRenderer), NarratableWidget {
-        val lines: List<String> = TextWrap.wrap(text.message, WRAP, GlyphWidths { context.font.default[it]?.advance ?: 0.0f }).map { text.message.substring(it.begin, it.end) }
+    private inner class TextPanel(private val source: () -> ChatComponent) : Element(guiRenderer), NarratableWidget {
+        var text = source()
+            private set
+        var lines = lines()
+            private set
         private var focused = false
 
         init {
             size = Vec2f(PANEL_WIDTH, panelHeight(lines.size))
+        }
+
+        private fun lines(): List<String> = TextWrap.wrap(text.message, WRAP, GlyphWidths { context.font.default[it]?.advance ?: 0.0f }).map { text.message.substring(it.begin, it.end) }
+
+        fun refresh() {
+            text = source()
+            lines = lines()
+            size = Vec2f(PANEL_WIDTH, panelHeight(lines.size))
+            cacheUpToDate = false
         }
 
         override val canFocus get() = true

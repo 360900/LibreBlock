@@ -26,8 +26,8 @@ class WalkAnimation {
     var scale = 1.0f
         private set
 
+    /** A not-a-number [target] sticks: only [stop] or a new entity repairs it. */
     fun update(target: Float, factor: Float, scale: Float) {
-        if (target.isNaN()) return stop()
         oldSpeed = speed
         speed += (target - speed) * factor
         position += speed

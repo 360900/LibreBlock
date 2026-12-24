@@ -33,9 +33,9 @@ import org.libreblock.gui.rendering.entities.model.code.HumanoidAnimation.ArmPos
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
+import org.libreblock.gui.rendering.entities.model.code.cos
+import org.libreblock.gui.rendering.entities.model.code.sin
 import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
 /** Behavior 53: illager poses and animation. */
 object IllagerAnimation {

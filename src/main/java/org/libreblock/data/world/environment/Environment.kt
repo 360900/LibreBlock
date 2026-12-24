@@ -31,8 +31,19 @@ class EnvironmentInput(
     val thunder: Float = 0.0f,
     val flash: Boolean = false,
     val clocks: ((ResourceLocation) -> Long)? = null,
+    /** The switched off layers of an attribute, as indices of [Environment.layers] */
+    val disabled: Map<EnvironmentAttribute<*>, Set<Int>> = emptyMap(),
 ) {
     val weather get() = hasSkyLight && !dimension.hasCeiling && dimensionKey != DimensionEnvironment.END
+}
+
+/** The kinds of the layers an attribute is made of. */
+enum class EnvironmentLayerKinds(val text: String) {
+    TIMELINE("Timeline"),
+    BIOME("Biome"),
+    CONSTANT("Constant"),
+    TIME_BASED("Time-based"),
+    POSITIONAL("Positional"),
 }
 
 /** One layer of an attribute evaluation, with its modifier, contributing sources or description and resulting value. */
@@ -48,6 +59,24 @@ data class EnvironmentLayer(
 class EnvironmentTrace<T : Any>(val attribute: EnvironmentAttribute<T>, val layers: List<EnvironmentLayer>, val result: T)
 
 object Environment {
+    private fun hasBiomeLayer(attribute: EnvironmentAttribute<*>, input: EnvironmentInput) = attribute.positional && input.biomes != null && attribute in input.supplied
+
+    /** The layers of [attribute] in evaluation order, those that change nothing at the moment included. */
+    fun layers(attribute: EnvironmentAttribute<*>, input: EnvironmentInput): List<EnvironmentLayerKinds> {
+        val layers = ArrayList<EnvironmentLayerKinds>()
+        if (attribute in input.dimension.attributes) layers += EnvironmentLayerKinds.CONSTANT
+        if (hasBiomeLayer(attribute, input)) layers += EnvironmentLayerKinds.BIOME
+        for (timeline in input.dimension.timelines) if (attribute in timeline) layers += EnvironmentLayerKinds.TIMELINE
+        if (input.weather) for (map in WeatherLayers.PASSES) if (attribute in map) layers += EnvironmentLayerKinds.TIME_BASED
+        if (WeatherLayers.flashes(attribute)) layers += EnvironmentLayerKinds.TIME_BASED
+        return layers
+    }
+
+    /** Counts the layers of one evaluation and tells which of them are on. */
+    private class Switches(val disabled: Set<Int>) {
+        private var index = 0
+        fun next() = index++ !in disabled
+    }
 
     /** One-dimensional Gaussian tap weights for offsets -2 to +3 at fraction [f]. */
     fun weights(f: Float) = FloatArray(6) { PAIRS[it * 2] + f * (PAIRS[it * 2 + 1] - PAIRS[it * 2]) }
@@ -143,12 +172,13 @@ object Environment {
     ): T {
         var value = attribute.default
         trace?.add(EnvironmentLayer("Default", value = value))
-        input.dimension.attributes[attribute]?.let {
+        val switches = input.disabled[attribute]?.let { Switches(it) }
+        input.dimension.attributes[attribute]?.takeIf { switches == null || switches.next() }?.let {
             value = it.apply(value) as T
             trace?.add(EnvironmentLayer("Dimension", it, value))
         }
         val biomes = input.biomes
-        if (attribute.positional && position != null && biomes != null && attribute in input.supplied) {
+        if (biomes != null && hasBiomeLayer(attribute, input) && (switches == null || switches.next()) && position != null) {
             if (spatial && attribute.spatial) {
                 val sources = cachedSources ?: sampleSources(position, biomes)
                 value = blend(attribute, value, sources)
@@ -166,20 +196,22 @@ object Environment {
             }
         }
         for (timeline in input.dimension.timelines) {
+            if (switches != null && attribute in timeline && !switches.next()) continue
             val time = input.clocks?.invoke(timeline.clock) ?: input.clock
             timeline.modifier(attribute, time)?.let {
                 value = it.apply(value) as T
                 trace?.add(EnvironmentLayer("Timeline (${timeline.identifier})", it, value))
             }
         }
+        val enabled = if (switches == null) null else fun() = switches.next()
         if (input.weather) {
             value = if (trace == null) {
-                WeatherLayers.weather(attribute, value, input.rain, input.thunder)
+                WeatherLayers.weather(attribute, value, input.rain, input.thunder, enabled = enabled)
             } else {
-                WeatherLayers.weather(attribute, value, input.rain, input.thunder) { name, modifier, result -> trace += EnvironmentLayer("Weather ($name)", modifier, result) }
+                WeatherLayers.weather(attribute, value, input.rain, input.thunder, enabled) { name, modifier, result -> trace += EnvironmentLayer("Weather ($name)", modifier, result) }
             }
         }
-        if (input.flash) {
+        if (input.flash && (switches == null || !WeatherLayers.flashes(attribute) || switches.next())) {
             val before = value
             value = WeatherLayers.flash(attribute, value)
             if (trace != null && value != before) trace += EnvironmentLayer("Flash", value = value, detail = "lightning flash")

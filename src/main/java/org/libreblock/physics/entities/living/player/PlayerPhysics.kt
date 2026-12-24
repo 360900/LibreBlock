@@ -40,11 +40,12 @@ open class PlayerPhysics<E : PlayerEntity>(entity: E) : LivingEntityPhysics<E>(e
         else -> 1.62f * entity.sizeScale
     }
 
-    override fun tick() {
-        super.tick()
+    /** Ends the player's tick, after the body turned: the border clamp, then the swing of a remote player. */
+    open fun finishTick() {
         val x = this.position.x.clamp(-2.9999999E7, 2.9999999E7)
         val z = this.position.z.clamp(-2.9999999E7, 2.9999999E7)
         forceTeleport(Vec3d(x, this.position.y, z))
+        if (entity is RemotePlayerEntity) entity.updateWalkAnimation()
     }
 
     override var movementSpeed: Float
@@ -68,7 +69,6 @@ open class PlayerPhysics<E : PlayerEntity>(entity: E) : LivingEntityPhysics<E>(e
             entity.tickVelocityLerp()
             tickBob()
             push()
-            entity.updateWalkAnimation()
             return
         }
         this.airSpeed = if (entity.isSprinting) 0.025999999f else 0.02f

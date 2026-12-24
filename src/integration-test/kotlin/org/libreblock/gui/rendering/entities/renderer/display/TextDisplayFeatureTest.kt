@@ -13,8 +13,13 @@
 
 package org.libreblock.gui.rendering.entities.renderer.display
 
+import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import org.libreblock.data.entities.data.EntityDataLayout
 import org.libreblock.data.entities.entities.display.TextDisplayEntity
+import org.libreblock.data.language.lang.LanguageFile
+import org.libreblock.data.registries.identified.Namespaces
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
@@ -26,6 +31,7 @@ import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureRenderData
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.system.base.layer.LayerTransparency
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNotEquals
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertSame
@@ -112,5 +118,35 @@ class TextDisplayFeatureTest {
         val text = feature(DisplayRenderLogic.SEE_THROUGH, 0, 0xFF)
         assertSame(text.layer, EntityLayer.SeeThrough)
         assertSame(text.layer.transparency, LayerTransparency.OPAQUE)
+    }
+
+    /** The text keeps its language until metadata of the text or of its look arrives, then takes the new one in the entity's next tick. */
+    fun `a new language shows after metadata and a tick`() {
+        val render = create()
+        EntityDataLayout.load(render.session.registries)
+        val entity = render.create(TextDisplayEntity).unsafeCast<TextDisplayRenderer>().entity
+        val session = render.session
+        fun language(text: String) {
+            session.language = LanguageFile("test", Namespaces.MINECRAFT, mutableMapOf("display.test" to text))
+        }
+        language("first")
+        entity.data[23] = ChatComponent.of(mapOf("translate" to "display.test"), session.languageView)
+        entity.forceTick()
+        assertEquals(entity.shownText.message, "first")
+
+        language("second")
+        entity.forceTick()
+        assertEquals(entity.shownText.message, "first")
+        entity.data[20] = 3.0f // width, not one of them
+        entity.forceTick()
+        assertEquals(entity.shownText.message, "first")
+
+        for ((index, value) in listOf(11 to Vec3f(1.0f, 2.0f, 3.0f), 12 to Vec3f(2.0f), 15 to 1.toByte(), 16 to 0x00F000F0, 18 to 2.0f, 19 to 2.0f, 24 to 100, 25 to 1, 26 to 5.toByte(), 27 to 1.toByte())) {
+            language("text $index")
+            entity.data[index] = value
+            assertNotEquals(entity.shownText.message, "text $index")
+            entity.forceTick()
+            assertEquals(entity.shownText.message, "text $index")
+        }
     }
 }

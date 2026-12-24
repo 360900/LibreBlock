@@ -96,6 +96,23 @@ class WorldEnvironmentTest {
         assertEquals(environment.splashes.counter, 0)
     }
 
+    fun `a switched off layer is on again in a new level`() {
+        val session = createSession()
+        val environment = session.world.environment
+        val attribute = EnvironmentAttributes.FOG_START
+        fun value() = environment.trace(attribute).result
+        session.world.dimension = DimensionProperties(environment = DimensionEnvironment(attributes = mapOf(attribute to AttributeModifier.Override(10.0f))))
+        assertEquals(value(), 10.0f)
+        environment.setLayer(attribute, 0, false)
+        assertFalse(environment.isLayerEnabled(attribute, 0))
+        assertEquals(value(), 0.0f)
+        environment.setLayer(attribute, 0, true)
+        assertEquals(value(), 10.0f)
+        environment.setLayer(attribute, 0, false)
+        session.world.clear()
+        assertTrue(environment.isLayerEnabled(attribute, 0))
+    }
+
     fun `the first camera tick of a new level samples attributes afresh`() {
         val session = createSession()
         val environment = session.world.environment

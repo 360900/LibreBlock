@@ -18,13 +18,13 @@ import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.rad
 import org.libreblock.gui.rendering.entities.model.code.KeyframeAnimation
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
+import org.libreblock.gui.rendering.entities.model.code.cos
+import org.libreblock.gui.rendering.entities.model.code.sin
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.QuadrupedAnimation
 import org.libreblock.util.math.SineTable
 import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sin
 
 /** Model animations of the creature families (behaviors 109 to 111, 114 to 117, 120, 121, 143 and 152). */
 object CreatureAnimation {

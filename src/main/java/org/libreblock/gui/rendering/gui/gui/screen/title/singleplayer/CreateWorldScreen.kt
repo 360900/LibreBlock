@@ -33,17 +33,13 @@ import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.PackSelectionScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.world.GameRulesScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ConfirmScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.MenuTabButton
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
-import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
-import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
-import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
-import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.WidgetSound
-import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.singleplayer.SingleplayerWorld
 import org.libreblock.singleplayer.WorldRecreation
@@ -349,17 +345,7 @@ class CreateWorldScreen(
     /** Statement 81: Control with a digit selects that tab, Control with Tab the next or, with Shift, the previous one. */
     private fun tabKey(key: KeyCodes): Boolean {
         if (!guiRenderer.isKeyDown(ModifierKeys.shortcut())) return false
-        if (key == KeyCodes.KEY_TAB) {
-            val delta = if (guiRenderer.isKeyDown(ModifierKeys.SHIFT)) -1 else 1
-            selectTab(Tab.entries[Math.floorMod(tab.ordinal + delta, Tab.entries.size)], true)
-            return true
-        }
-        val digit = when (key) {
-            in KeyCodes.KEY_0..KeyCodes.KEY_9 -> key.ordinal - KeyCodes.KEY_0.ordinal
-            in KeyCodes.KEY_KP_0..KeyCodes.KEY_KP_9 -> key.ordinal - KeyCodes.KEY_KP_0.ordinal
-            else -> return false
-        }
-        selectTab(Tab.entries[minOf(Math.floorMod(digit - 1, 10), Tab.entries.size - 1)], true)
+        selectTab(MenuTabButton.shortcut(key, tab.ordinal, tabs.size, guiRenderer.isKeyDown(ModifierKeys.SHIFT))?.let { Tab.entries[it] } ?: return false, true)
         return true
     }
 
@@ -387,7 +373,7 @@ class CreateWorldScreen(
     }
 
     override fun layout(width: Int, height: Int) {
-        val bar = tabBar(width)
+        val bar = MenuTabButton.bar(width, Tab.entries.size)
         for ((index, button) in tabs.withIndex()) {
             button.size = Vec2f(bar.second, TAB_HEIGHT)
             move(button, bar.first + index * bar.second, 0)
@@ -422,7 +408,7 @@ class CreateWorldScreen(
     }
 
     override fun drawForeground(canvas: HudCanvas) {
-        val bar = tabBar(width)
+        val bar = MenuTabButton.bar(width, Tab.entries.size)
         ScreenBackground.tile(canvas, ScreenSprites.HEADER_SEPARATOR, 0, TAB_HEIGHT - 2, bar.first, 2, ScreenSpec.MENU_TILE)
         val right = bar.first + Tab.entries.size * bar.second
         ScreenBackground.tile(canvas, ScreenSprites.HEADER_SEPARATOR, right, TAB_HEIGHT - 2, width - right, 2, ScreenSpec.MENU_TILE)
@@ -451,57 +437,10 @@ class CreateWorldScreen(
     }
 
     /** A menu tab button (ui/widgets statement 82). */
-    inner class TabButton(val tab: Tab) : Element(guiRenderer) {
-        private var hovered = false
-        private var focused = false
-        override val canFocus get() = true
-
-        override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-            val canvas = HudCanvas(guiRenderer, offset, consumer, options)
-            val width = size.x.toInt()
-            val selected = tab == this@CreateWorldScreen.tab
-            val highlighted = hovered || (focused && guiRenderer.widgetInput.inputType.isKeyboard)
-            canvas.sprite(ScreenSprites[guiRenderer, "widget/tab" + (if (selected) "_selected" else "") + (if (highlighted) "_highlighted" else "")], 0.0f, 0.0f, width.toFloat(), TAB_HEIGHT.toFloat())
-            if (selected) ScreenBackground.tile(canvas, ScreenSprites.MENU_BACKGROUND, 2, 2, width - 4, TAB_HEIGHT - 2, ScreenSpec.MENU_TILE)
-            val textWidth = canvas.label(tr(tab.key), 1, width - 1, if (selected) 0 else 3, TAB_HEIGHT, centre = width / 2)
-            if (selected) {
-                val underline = minOf(textWidth, width - 4)
-                val left = (width - underline) / 2
-                canvas.fill(left, TAB_HEIGHT - 2, left + underline, TAB_HEIGHT - 1, HudCanvas.WHITE)
-            }
-        }
-
-        override fun forceSilentApply() {
-            cacheUpToDate = false
-        }
-
-        override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
-            if (button == MouseButtons.LEFT && action == MouseActions.PRESS) selectTab(tab, true)
-            return true
-        }
-
-        override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
-            hovered = true
-            guiRenderer.requestCursor(this, CursorShapes.HAND)
-            cacheUpToDate = false
-            return true
-        }
-
-        override fun onMouseLeave(): Boolean {
-            hovered = false
-            guiRenderer.releaseCursor(this)
-            cacheUpToDate = false
-            return true
-        }
-
-        override fun onFocusChange(focused: Boolean) {
-            this.focused = focused
-            cacheUpToDate = false
-        }
-    }
+    inner class TabButton(val tab: Tab) : MenuTabButton(guiRenderer, { tr(tab.key) }, { tab == this@CreateWorldScreen.tab }, { selectTab(tab, true) })
 
     companion object {
-        const val TAB_HEIGHT = 24
+        const val TAB_HEIGHT = MenuTabButton.HEIGHT
         const val FOOTER = 33
         const val FOOTER_SEPARATOR = 35
         const val HEADER_TILE = 16
@@ -533,11 +472,5 @@ class CreateWorldScreen(
 
         /** The first switch row of the World tab (statement 18: a first row 0 high, then row gap 4). */
         fun switchTop(gridY: Int) = gridY + ScreenSpec.BUTTON_HEIGHT + ROW_GAP + PAIR + ROW_GAP + SWITCH_GAP
-
-        /** Statement 82 of ui/widgets: the first tab's x and the tab width. */
-        fun tabBar(width: Int): Pair<Int, Int> {
-            val tabs = minOf(400, width) - 28
-            return Pair(ScreenSpec.ceilEven(((width - tabs) / 2).toFloat()), ScreenSpec.ceilEven((tabs / Tab.entries.size).toFloat()))
-        }
     }
 }

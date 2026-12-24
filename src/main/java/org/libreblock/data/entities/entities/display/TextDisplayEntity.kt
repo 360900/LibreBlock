@@ -21,6 +21,7 @@ import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextVisit.fixed
 import org.libreblock.protocol.network.session.play.PlaySession
 
 @Deprecated("TODO")
@@ -53,18 +54,24 @@ class TextDisplayEntity(session: PlaySession, entityType: EntityType, data: Enti
     @Volatile var shownFlags: Int = 0
         private set
 
+    /** Counts the times the shown text was laid out anew */
+    @Volatile var shownRevision = 0
+        private set
+
     init {
-        shownText = text
+        shownText = text.fixed()
         shownLineWidth = lineWidth
         shownFlags = flags
         for (field in arrayOf(TEXT, LINE_WIDTH, BACKGROUND, TEXT_OPACITY, TEXT_DISPLAY_FLAGS)) {
             observeState(field)
             observeContent(field)
         }
+        STATE.forEach(::observeContent)
     }
 
     override fun updateContent() {
-        shownText = text
+        shownRevision++
+        shownText = text.fixed()
         shownLineWidth = lineWidth
         shownFlags = flags
     }

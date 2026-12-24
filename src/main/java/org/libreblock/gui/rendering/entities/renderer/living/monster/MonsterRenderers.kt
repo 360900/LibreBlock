@@ -61,6 +61,8 @@ import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
 import org.libreblock.gui.rendering.entities.model.code.ModelDrawFeature
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
+import org.libreblock.gui.rendering.entities.model.code.cos
+import org.libreblock.gui.rendering.entities.model.code.sin
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.gui.rendering.chunk.entities.model.BlockStateForms
 import org.libreblock.data.container.stack.ItemStack
@@ -80,11 +82,9 @@ import org.libreblock.gui.rendering.entities.renderer.living.quadruped.PoseCache
 import kotlin.math.PI
 import kotlin.math.acos
 import kotlin.math.atan2
-import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.time.Duration
 

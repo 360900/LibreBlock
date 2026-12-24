@@ -124,9 +124,9 @@ class LivingRenderState {
         sleeping = pose == Poses.SLEEPING
         bed = if (sleeping) entity.bedFacing else null
         sleepingEyeHeight = entity.standingEyeHeight
-        swimming = pose == Poses.SWIMMING
+        swimming = entity.isVisuallySwimming
         swimAmount = entity.oldSwimAmount + partial * (entity.swimAmount - entity.oldSwimAmount)
-        fallFlying = pose == Poses.ELYTRA_FLYING
+        fallFlying = pose == Poses.ELYTRA_FLYING && entity.isFlyingWithElytra
         speedDivisor = if (fallFlying) HumanoidAnimation.fallFlyingDivisor(entity.physics.velocity.length2().toFloat()) else 1.0f
         spinAttack = entity.isRiptideAttacking
         mainArm = when (entity) {

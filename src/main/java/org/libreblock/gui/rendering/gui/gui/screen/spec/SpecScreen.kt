@@ -161,6 +161,7 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
     }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+        checkLabels()
         relayout()
         val canvas = HudCanvas(guiRenderer, offset, consumer, options)
         drawBackground(canvas)
@@ -356,13 +357,21 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
     /** A button labelled with the translation of [key], see [relabelled]. */
     protected fun trButton(key: String, width: Int = ScreenSpec.BUTTON_WIDTH, onSubmit: () -> Unit) = relabelled(button(tr(key), width, onSubmit = onSubmit)) { tr(key) }
 
+    /** Shows the texts of a new language inside the old boxes. */
+    protected open fun relabel() {
+        for ((button, text) in relabels) button.textElement.text = text()
+        for (entry in placed) (entry.element as? SliderElement)?.refreshText()
+    }
+
+    private fun checkLabels() {
+        if (labels == ScreenText.revision) return
+        labels = ScreenText.revision
+        relabel()
+        cacheUpToDate = false
+    }
+
     override fun tick() {
-        if (labels != ScreenText.revision) {
-            labels = ScreenText.revision
-            for ((button, text) in relabels) button.textElement.text = text()
-            for (entry in placed) (entry.element as? SliderElement)?.refreshText()
-            cacheUpToDate = false
-        }
+        checkLabels()
         for (entry in placed.toList()) entry.element.tick()
         super.tick()
     }

@@ -29,9 +29,9 @@ import org.libreblock.gui.rendering.entities.model.code.HumanoidAnimation
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
+import org.libreblock.gui.rendering.entities.model.code.cos
+import org.libreblock.gui.rendering.entities.model.code.sin
 import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
 /** Behaviors 49, 51 and 102: villager, wandering trader and witch animations. */
 object VillagerAnimation {

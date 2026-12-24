@@ -437,6 +437,7 @@ class EntityModelLayersTest {
         pig.oldBodyYaw = 90.0f
         stand.entity.attachment.vehicle = pig
         stand.entity.forceRotate(EntityRotation(20.0f, 0.0f))
+        stand.entity.physics.resetOldRotation()
         stand.entity.renderInfo.reset()
         val plate = stand.draws().first().part("base_plate").rotation!!
         assertNotEquals(stand.state.bodyRotation, 20.0f)

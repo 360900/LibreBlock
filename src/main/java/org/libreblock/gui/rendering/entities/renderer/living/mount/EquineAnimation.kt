@@ -16,10 +16,10 @@ package org.libreblock.gui.rendering.entities.renderer.living.mount
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.lerp
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.rad
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
+import org.libreblock.gui.rendering.entities.model.code.cos
+import org.libreblock.gui.rendering.entities.model.code.sin
 import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.max
-import kotlin.math.sin
 
 /** Behavior 124: the equine animation of every equine mesh. */
 object EquineAnimation {

@@ -49,6 +49,9 @@ object WeatherLayers {
         A.BEES_STAY_IN_HIVE to Override(true),
     )
 
+    /** The rain pass, then the thunder pass */
+    val PASSES = arrayOf(RAIN, THUNDER)
+
     private val FLASH_SKY = EnvColor(0.8f, 0.8f, 1.0f)
 
     @Suppress("UNCHECKED_CAST")
@@ -57,18 +60,22 @@ object WeatherLayers {
         value: T,
         rain: Float,
         thunder: Float,
+        /** Asked for each pass that knows the attribute, in order */
+        enabled: (() -> Boolean)? = null,
         record: ((String, AttributeModifier, Any) -> Unit)? = null,
     ): T {
         var result = value
         for ((map, weight) in arrayOf(RAIN to rain - thunder, THUNDER to thunder)) {
-            if (weight <= 0.0f) continue
             val modifier = map[attribute] ?: continue
+            if (enabled?.invoke() == false || weight <= 0.0f) continue
             val modified = modifier.apply(result) as T
             result = if (attribute.kind.interpolates) attribute.kind.lerp(weight, result, modified) else modified
             record?.invoke(if (map === RAIN) "rain" else "thunder", modifier, result)
         }
         return result
     }
+
+    fun flashes(attribute: EnvironmentAttribute<*>) = attribute == A.SKY_COLOR || attribute == A.SKY_LIGHT_FACTOR
 
     @Suppress("UNCHECKED_CAST")
     fun <T : Any> flash(attribute: EnvironmentAttribute<T>, value: T): T = when (attribute) {

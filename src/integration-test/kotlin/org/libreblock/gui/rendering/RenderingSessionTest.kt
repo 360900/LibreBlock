@@ -41,7 +41,6 @@ import org.libreblock.gui.rendering.chunk.shader.ChunkShader
 import org.libreblock.gui.rendering.chunk.shader.TerrainShader
 import org.libreblock.gui.rendering.debug.WorldDebugRenderer
 import org.libreblock.gui.rendering.gui.GUIRenderer
-import org.libreblock.gui.rendering.gui.elements.layout.ScrollListElement
 import org.libreblock.gui.rendering.gui.gui.GUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen
@@ -770,11 +769,10 @@ class RenderingSessionTest {
             val options = gui.screens.first() as EnvironmentAttributeOptionsScreen
             assertSame(gui.screens[1], parent)
             assertEquals(debug.overlayVisible, overlay)
-            val list = options.narratables().mapNotNull { it.element as? ScrollListElement }.single()
-            options.focus(list)
+            options.focus(options.list)
             context.input.simulate(KeyCodes.KEY_DOWN, KeyChangeTypes.PRESS)
             context.input.simulate(KeyCodes.KEY_DOWN, KeyChangeTypes.RELEASE)
-            assertSame(debug.selectedEnvironmentAttribute, EnvironmentAttributes.FOG_START)
+            assertSame(debug.selectedEnvironmentAttribute, EnvironmentAttributes.FOG_END)
             visualizer.prepareDrawAsync()
             visualizer.postPrepareDraw()
             assertNotNull(visualizer.mesh)

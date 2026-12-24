@@ -68,7 +68,7 @@ class EntityRenderInfo(private val entity: Entity) : Tickable {
         val offset = trackOffset(delta)
         passengerOffset = offset ?: Vec3d.EMPTY
 
-        if (offset == null && position == position1 && eyeHeight0 == eyeHeight1) {
+        if (offset == null && position == position1 && position0 == position1 && eyeHeight0 == eyeHeight1) {
             interpolateAABB(false)
             return
         }
@@ -88,11 +88,12 @@ class EntityRenderInfo(private val entity: Entity) : Tickable {
 
     private fun interpolateRotation(delta: Float) {
         val rotation1 = this.rotation1
-        if (rotation == rotation1) {
+        val rotation0 = this.rotation0
+        if (rotation == rotation1 && rotation0 == rotation1) {
             return
         }
-        val rotation0 = this.rotation0
-        rotation = EntityRotation(EntityAngles.lerpAngle(delta, rotation0.yaw, rotation1.yaw), interpolateLinear(delta, rotation0.pitch, rotation1.pitch))
+        // a previous angle that is not finite must not reach the current one
+        rotation = if (delta >= 1.0f) rotation1 else EntityRotation(EntityAngles.lerpAngle(delta, rotation0.yaw, rotation1.yaw), interpolateLinear(delta, rotation0.pitch, rotation1.pitch))
     }
 
     var partial = 0.0f

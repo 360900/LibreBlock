@@ -233,21 +233,22 @@ abstract class Entity(
         if (renderInfo != null) renderInfo.sync()
     }
 
-    /** Sets position and rotation together with their old values; [keepTickOldPosition] leaves the tick-start position alone. */
-    open fun snap(position: Vec3d, yaw: Float, pitch: Float, keepTickOldPosition: Boolean = false) {
+    /** Sets position and rotation together with their old values; [keepOldPosition] leaves the previous position for drawing alone. */
+    open fun snap(position: Vec3d, yaw: Float, pitch: Float, keepOldPosition: Boolean = false) {
         physics.forceTeleport(position)
         physics.setRotation(yaw, pitch)
-        if (keepTickOldPosition) {
-            physics.resetOldPosition()
+        if (keepOldPosition) {
+            physics.tickOldPosition = physics.position
             physics.resetOldRotation()
-        } else {
-            physics.resetOld()
+            if (renderInfo != null) renderInfo.sync()
+            return
         }
+        physics.resetOld()
         if (renderInfo != null) renderInfo.reset()
     }
 
     /** Snap of an absolute position: x and z clamped, old values overwritten (entity/interpolation-tracking 10c and 15b). */
-    fun clampSnap(position: Vec3d, yaw: Float, pitch: Float, keepTickOldPosition: Boolean = false) = snap(Vec3d(position.x.coerceIn(-MAX_POSITION, MAX_POSITION), position.y, position.z.coerceIn(-MAX_POSITION, MAX_POSITION)), yaw, pitch.coerceIn(-90.0f, 90.0f), keepTickOldPosition)
+    fun clampSnap(position: Vec3d, yaw: Float, pitch: Float, keepOldPosition: Boolean = false) = snap(Vec3d(position.x.coerceIn(-MAX_POSITION, MAX_POSITION), position.y, position.z.coerceIn(-MAX_POSITION, MAX_POSITION)), yaw, pitch.coerceIn(-90.0f, 90.0f), keepOldPosition)
 
     private val activeInterpolator: EntityInterpolator? get() = interpolator?.takeIf { it.interpolating }
 
@@ -272,11 +273,11 @@ abstract class Entity(
         setOnGround(onGround)
     }
 
-    /** Puts the local player back on this vehicle after a snap (entity/interpolation-tracking 13d and 14c). */
+    /** Puts the local player back on this vehicle after a snap; one riding a passenger of it keeps its place. */
     fun repositionPlayer() {
         val player = session.player
         if (!player.isPassengerOf(this)) return
-        seat(player)
+        positionPassenger(player)
         player.physics.resetOld()
         if (player.renderInfo != null) player.renderInfo.reset()
     }

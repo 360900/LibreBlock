@@ -133,8 +133,8 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
             // rendering/camera rules 11 and 41: the pose of every hand turns by the view rotation at the partial tick.
             val viewRotation = viewRotation(player, partial)
             val pose = MMat4f(HandFog.pose(view, context.camera.matrix.shaking.hand)).apply {
-                rotateXAssign(((viewRotation.pitch - (hands.armPitch0 + partial * (hands.armPitch - hands.armPitch0))) * 0.1f).rad)
-                rotateYAssign(((viewRotation.yaw - (hands.armYaw0 + partial * (hands.armYaw - hands.armYaw0))) * 0.1f).rad)
+                rotateXAssign(hands.swayPitch(viewRotation.pitch, partial).rad)
+                rotateYAssign(hands.swayYaw(viewRotation.yaw, partial).rad)
             }
             val light = firstPerson.light
 

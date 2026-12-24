@@ -164,6 +164,11 @@ abstract class PlayerEntity(
 
     override fun createPhysics(): PlayerPhysics<*> = PlayerPhysics(this)
 
+    override fun tick() {
+        super.tick()
+        (physics as PlayerPhysics<*>).finishTick()
+    }
+
     protected fun tickCloak() = cloak.tick(physics.position)
 
     override fun createInterpolator(): EntityInterpolator = SteppedInterpolator(this, PLAYER_STEPS, PLAYER_WEIGHT)

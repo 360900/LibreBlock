@@ -91,4 +91,38 @@ class AvatarCloakTest {
         assertFalse(EntityEasterEggs.isFlipName("§4Dinnerbone".take(11)))
         assertFalse(EntityEasterEggs.isFlipName("dinnerbone"))
     }
+
+    @Test
+    fun `an infinite position repairs, not-a-number stays`() {
+        val infinite = AvatarCloak()
+        infinite.tick(Vec3d(5.0, 0.0, 0.0))
+        infinite.tick(Vec3d(Double.POSITIVE_INFINITY, 0.0, 0.0))
+        assertEquals(Double.POSITIVE_INFINITY, infinite.position.x)
+        infinite.tick(Vec3d(2.9999999E7, 0.0, 0.0))
+        assertEquals(2.9999999E7, infinite.position.x)
+
+        val broken = AvatarCloak()
+        broken.tick(Vec3d(5.0, 0.0, 0.0))
+        for (x in doubleArrayOf(Double.NaN, 5.0)) {
+            broken.tick(Vec3d(x, 0.0, 4.0))
+            assertTrue(broken.position.x.isNaN())
+        }
+        assertEquals(1.75, broken.position.z)
+
+        val twice = AvatarCloak()
+        repeat(2) { twice.tick(Vec3d(Double.POSITIVE_INFINITY, 0.0, 0.0)) }
+        assertTrue(twice.position.x.isNaN())
+    }
+
+    @Test
+    fun `a broken cloak axis passes the clamps`() {
+        val sideways = AvatarCloak.angles(Vec3d(Double.NaN, 0.1, 0.0), 0.0f, 0, 0.0f, 0.0f, 0.0f)
+        assertTrue(sideways.lean.isNaN())
+        assertTrue(sideways.lean2.isNaN())
+        assertEquals(1.0f, sideways.flap, 1.0E-5f)
+        val flap = AvatarCloak.angles(Vec3d(0.0, Double.NaN, 0.0), 0.0f, 0, 0.0f, 0.0f, 0.0f)
+        assertTrue(flap.flap.isNaN())
+        assertFalse(flap.lean.isNaN())
+        assertEquals(0.0f, AvatarCloak.angles(Vec3d.EMPTY, 0.0f, 0, 0.0f, Float.NaN, 1.0f).flap)
+    }
 }

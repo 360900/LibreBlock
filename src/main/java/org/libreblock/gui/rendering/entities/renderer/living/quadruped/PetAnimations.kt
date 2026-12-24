@@ -20,12 +20,12 @@ import org.libreblock.data.entities.entities.animation.AnimationState as Tracker
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
+import org.libreblock.gui.rendering.entities.model.code.cos
+import org.libreblock.gui.rendering.entities.model.code.sin
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.min
-import kotlin.math.sin
 
 /** Animations for rabbit, wolf, feline, fox, iron golem, snow golem, strider, armadillo, goat, panda and polar bear. */
 object PetAnimations {

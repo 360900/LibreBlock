@@ -34,10 +34,10 @@ import org.libreblock.gui.rendering.entities.model.code.HumanoidAnimation.ArmPos
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
+import org.libreblock.gui.rendering.entities.model.code.sin
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HumanoidMeshes.babyZombie
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HumanoidMeshes.humanoid
 import kotlin.math.PI
-import kotlin.math.sin
 
 /** Zombie, husk, drowned and frostbite (rendering/entity-models behaviors 43 to 45 and 127). */
 class ZombieRenderer<E : Zombie>(renderer: EntitiesRenderer, entity: E, private val skin: Skin) : LivingModelRenderer<E>(renderer, entity) {

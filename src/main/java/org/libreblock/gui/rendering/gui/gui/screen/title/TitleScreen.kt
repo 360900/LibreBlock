@@ -44,7 +44,6 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.IconButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec.Title
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
-import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.TransformedGuiConsumer
 import org.libreblock.gui.rendering.gui.gui.screen.title.account.AccountsScreen
@@ -141,11 +140,9 @@ class TitleScreen(
         splashChosen = false
     }
 
-    private var labels = ScreenText.revision
-
     /** Statements 13 and 16: the labels follow the game language and the packs, read again when the screen shows and after each resource reload. */
-    private fun relabel() {
-        labels = ScreenText.revision
+    override fun relabel() {
+        super.relabel()
         for ((button, key) in listOf(singleplayer to "menu.singleplayer", multiplayer to "menu.multiplayer", options to "menu.options", quit to "menu.quit")) button.textElement.text = tr(key)
         versionLabel.text = version()
         cacheUpToDate = false
@@ -223,7 +220,6 @@ class TitleScreen(
 
     override fun tick() {
         super.tick()
-        if (labels != ScreenText.revision) relabel()
         val name = context.environmentOrNull?.profiles?.account?.selected?.username ?: "menu.no_account".i18n()
         accountLabel.show(name)
 

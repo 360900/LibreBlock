@@ -149,6 +149,21 @@ class MovementSpecIT {
         player.velocity(0.0, -0.0784, 0.098675)
     }
 
+    fun `the position stays with the client while its packets are switched off`() {
+        val session = world()
+        val player = session.spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true, input = forward)
+        session.packets()
+        session.profiles.rendering.movement.packetSending = false
+        try {
+            player.tick(3)
+            assertEquals(session.packets().filter { it is PositionC2SP || it is PositionRotationC2SP || it is RotationC2SP }, emptyList<Any>())
+        } finally {
+            session.profiles.rendering.movement.packetSending = true
+        }
+        player.tick(count = 1)
+        assertTrue(session.packets().any { it is PositionC2SP || it is PositionRotationC2SP })
+    }
+
     fun `6 and 7 jumping`() {
         val player = world().spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true, input = PlayerMovementInput(jump = true))
         player.tick()
@@ -1890,5 +1905,50 @@ class MovementSpecIT {
         player.forceRotate(EntityRotation(110.0f, 0.0f))
         player.tick(1)
         assertEquals(rotations().map { it.yaw }, listOf(110.0f))
+    }
+
+    /** A player hovering in a space [height] blocks high. */
+    private fun low(height: Double, pose: Poses): LocalPlayerEntity {
+        val session = world()
+        session.world.fill(BlockPosition(-3, 68, -3), BlockPosition(3, 70, 3), IT.BLOCK_1)
+        val player = session.spawn(y = 68.0 - height)
+        player.abilities = player.abilities.copy(allowFly = true, flying = true)
+        player.pose = pose
+        return player
+    }
+
+    fun `the pose fits the space at the end of the tick`() {
+        for ((height, pose) in listOf(1.8 to Poses.STANDING, 1.5 to Poses.SNEAKING, 1.0 to Poses.SWIMMING, 0.5 to Poses.SWIMMING)) {
+            val player = low(height, Poses.SWIMMING)
+            player.tick()
+            assertEquals(player.pose, pose, "space of $height")
+        }
+        val stuck = low(0.5, Poses.SNEAKING)
+        stuck.tick()
+        assertEquals(stuck.pose, Poses.SNEAKING)
+    }
+
+    fun `gliding into a low place lies down when the flag is cleared`() {
+        val player = low(1.0, Poses.ELYTRA_FLYING)
+        player.isFlyingWithElytra = false
+        assertTrue(player.physics().isVisuallyCrawling)
+        player.tick()
+        assertEquals(player.swimAmount, 0.09f, 1.0E-6f)
+        assertEquals(player.pose, Poses.SWIMMING)
+
+        val free = low(3.0, Poses.ELYTRA_FLYING)
+        free.tick()
+        assertEquals(free.swimAmount, 0.09f, 1.0E-6f)
+        assertEquals(free.pose, Poses.STANDING)
+        free.tick()
+        assertEquals(free.swimAmount, 0.0f)
+    }
+
+    fun `a pose from the server lasts until the end of the next tick`() {
+        val player = low(3.0, Poses.STANDING)
+        player.data[Entity.POSE_DATA] = Poses.SWIMMING
+        assertEquals(player.pose, Poses.SWIMMING)
+        player.tick()
+        assertEquals(player.pose, Poses.STANDING)
     }
 }

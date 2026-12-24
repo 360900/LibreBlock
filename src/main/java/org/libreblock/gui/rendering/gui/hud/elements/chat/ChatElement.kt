@@ -115,6 +115,10 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
 
     @Volatile
     private var restricted: QueueLine? = null
+        get() {
+            if (field.let { it != null && it.fonts != context.fontRevision }) field = restrictedPrompt()
+            return field
+        }
     private var draft: String? = null
     private var restored = false
     private var setting = false

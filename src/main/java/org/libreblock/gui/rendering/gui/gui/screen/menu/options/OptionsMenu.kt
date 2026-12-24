@@ -15,6 +15,8 @@ package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.options.GameOptionsManager
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
@@ -46,6 +48,7 @@ class OptionsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
         add(slider)
     }
     private val online = trButton("options.online") { guiRenderer.gui.push(OnlineOptionsMenu(guiRenderer)) }
+    private val telemetry = TooltipButtonElement(guiRenderer, tr("options.telemetry"), tr(TELEMETRY_TOOLTIP)) {}.apply { size = Vec2f(ScreenSpec.BUTTON_WIDTH, ScreenSpec.BUTTON_HEIGHT); disabled = true }
     private val grid: List<Element> = listOf(
         trButton("options.skinCustomisation") { guiRenderer.gui.push(SkinCustomizationMenu(guiRenderer)) },
         trButton("options.sounds") { guiRenderer.gui.push(MusicSettingsMenu(guiRenderer)) },
@@ -55,7 +58,7 @@ class OptionsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
         trButton("options.chat") { guiRenderer.gui.push(ChatSettingsMenu(guiRenderer)) },
         trButton("options.resourcepack") { guiRenderer.gui.push(PackSelectionScreen(guiRenderer)) },
         trButton("options.accessibility") { guiRenderer.gui.push(AccessibilityMenu(guiRenderer)) },
-        relabelled(add(TooltipButtonElement(guiRenderer, tr("options.telemetry"), tr("options.telemetry.disabled")) {}.apply { size = Vec2f(ScreenSpec.BUTTON_WIDTH, ScreenSpec.BUTTON_HEIGHT); disabled = true })) { tr("options.telemetry") },
+        relabelled(add(telemetry)) { tr("options.telemetry") },
         trButton("options.credits_and_attribution") { guiRenderer.gui.push(CreditsAndAttributionScreen(guiRenderer)) },
     )
     private val done = trButton("gui.done", 200) { guiRenderer.gui.pop() }
@@ -65,6 +68,12 @@ class OptionsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
     }
 
     val buttons get() = grid
+    private val titleWidth by lazy(LazyThreadSafetyMode.NONE) { TextLayout.width(tr("options.title"), context.font) }
+
+    override fun relabel() {
+        super.relabel()
+        telemetry.tooltip = tr(TELEMETRY_TOOLTIP)
+    }
 
     override fun onHide() {
         super.onHide()
@@ -84,12 +93,21 @@ class OptionsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
         move(done, layout.done.x, layout.done.y)
     }
 
-    override fun drawForeground(canvas: HudCanvas) {
+    /** The title, cut to the box of its first text */
+    fun title(): ChatComponent {
         val title = tr("options.title")
-        canvas.text(title, ScreenSpec.stackX(width, 2 * ScreenSpec.BUTTON_WIDTH + 8, canvas.width(title)), OptionsSpec.optionsTitleY(height))
+        return if (TextLayout.width(title, context.font) > titleWidth) TextLayout.ellipsis(title, titleWidth.toFloat(), context.font) else title
+    }
+
+    val titleX get() = ScreenSpec.stackX(width, 2 * ScreenSpec.BUTTON_WIDTH + 8, titleWidth)
+
+    override fun drawForeground(canvas: HudCanvas) {
+        val title = title()
+        canvas.text(title, titleX, OptionsSpec.optionsTitleY(height))
     }
 
     companion object : GUIBuilder<LayoutedGUIElement<OptionsMenu>> {
+        private const val TELEMETRY_TOOLTIP = "options.telemetry.disabled"
 
         override fun build(guiRenderer: GUIRenderer): LayoutedGUIElement<OptionsMenu> {
             return LayoutedGUIElement(OptionsMenu(guiRenderer))

@@ -140,6 +140,6 @@ abstract class DisplayEntity(session: PlaySession, entityType: EntityType, data:
         private val CULLING_WIDTH = EntityDataField("CULLING_WIDTH", "WIDTH")
         private val CULLING_HEIGHT = EntityDataField("CULLING_HEIGHT", "HEIGHT")
         private val GLOW_COLOR_OVERRIDE = EntityDataField("GLOW_COLOR_OVERRIDE")
-        private val STATE = arrayOf(TRANSLATION, SCALE, LEFT_ROTATION, RIGHT_ROTATION, BILLBOARD, BRIGHTNESS, SHADOW_RADIUS, SHADOW_STRENGTH)
+        @JvmStatic protected val STATE = arrayOf(TRANSLATION, SCALE, LEFT_ROTATION, RIGHT_ROTATION, BILLBOARD, BRIGHTNESS, SHADOW_RADIUS, SHADOW_STRENGTH)
     }
 }

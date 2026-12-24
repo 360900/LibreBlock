@@ -35,7 +35,7 @@ class OptimizeScreen(
     override val animated get() = true
 
     @Volatile
-    private var stage = "optimizeWorld.stage.counting"
+    private var stage = COUNTING
 
     @Volatile
     private var finished = false
@@ -54,7 +54,6 @@ class OptimizeScreen(
     private val worker = Thread({
         try {
             val account = guiRenderer.environment.account ?: guiRenderer.environment.profiles.account.selected
-            stage = "optimizeWorld.stage.upgrading"
             manager.start(world, account?.username ?: PLAYER, SingleplayerManager.Optimize(eraseCache))
             stage = "optimizeWorld.stage.finished"
             manager.stop()
@@ -74,8 +73,9 @@ class OptimizeScreen(
     override fun drawForeground(canvas: HudCanvas) {
         val layout = WorldListSpec.Optimize.layout(width, height)
         centred(canvas, title, WorldListSpec.Optimize.TITLE)
-        centred(canvas, tr(stage), layout.status, WorldListSpec.Optimize.STATUS)
-        manager.optimized?.takeIf { it.total > 0 }?.let { progress(canvas, layout, it) }
+        val state = manager.optimized
+        centred(canvas, tr(if (state != null && stage == COUNTING) UPGRADING else stage), layout.status, WorldListSpec.Optimize.STATUS)
+        state?.takeIf { it.total > 0 }?.let { progress(canvas, layout, it) }
     }
 
     private fun progress(canvas: HudCanvas, layout: WorldListSpec.Optimize.Layout, state: WorldOptimize) {
@@ -123,6 +123,8 @@ class OptimizeScreen(
 
     private companion object {
         const val PLAYER = "Player"
+        const val COUNTING = "optimizeWorld.stage.counting"
+        const val UPGRADING = "optimizeWorld.stage.upgrading"
         const val BLACK = 0xFF000000.toInt()
     }
 }

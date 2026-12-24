@@ -37,6 +37,7 @@ import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.rad
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
+import org.libreblock.gui.rendering.entities.model.code.sin
 import org.libreblock.gui.rendering.entities.renderer.living.creature.CreatureAnimation.ParrotPose
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HeldItems
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.AgedSkin
@@ -44,7 +45,6 @@ import org.libreblock.gui.rendering.entities.renderer.living.quadruped.PoseCache
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.VariantSkins
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 import kotlin.math.abs
-import kotlin.math.sin
 
 /** Behaviors 75, 98 and 109: bat renderer with the state-driven flying and resting tables. */
 class BatRenderer(renderer: EntitiesRenderer, entity: Bat) : LivingModelRenderer<Bat>(renderer, entity) {

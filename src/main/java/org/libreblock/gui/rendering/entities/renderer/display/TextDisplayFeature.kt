@@ -60,6 +60,11 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<WorldTextM
         private set
 
     private var fonts = -1
+    private var revision = 0
+
+    /** The lines of the text, kept through reloads until the text is set anew */
+    private var lines: ChatComponent? = null
+    private var lineFonts = -1
     private var waiting = emptyList<ObjectCodePointRenderer>()
 
     /** The camera-relative text pose; nothing is drawn while null. */
@@ -85,9 +90,11 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<WorldTextM
     override val pages get() = mesh?.pages ?: emptyList()
     override val polygonOffset get() = true
 
-    fun set(text: ChatComponent?, lineWidth: Int, flags: Int, background: Int, alpha: Int) {
+    fun set(text: ChatComponent?, lineWidth: Int, flags: Int, background: Int, alpha: Int, revision: Int = 0) {
         val key = Key(text ?: EmptyComponent, lineWidth, flags, background, alpha)
-        if (key == this.key) return
+        if ((revision != this.revision && lineFonts != renderer.renderer.context.fontRevision) || key.text != this.key?.text || lineWidth != this.key?.lineWidth) lines = null
+        this.revision = revision
+        if (key == this.key && lines != null) return
         this.key = key
         unload = true
     }
@@ -105,7 +112,10 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<WorldTextM
         val context = renderer.renderer.context
         fonts = context.fontRevision
         val properties = properties(key.flags)
-        val text = layout(key.text, key.lineWidth, context.font)
+        val text = lines?.takeIf { waiting.isEmpty() } ?: layout(key.text, key.lineWidth, context.font).also {
+            lines = it
+            lineFonts = fonts
+        }
         val info = TextRenderInfo(Vec2f.MAX)
         ChatComponentRenderer.renderVisual(TextOffset(), context.font, properties, info, null, null, text)
         info.rewind()

@@ -34,9 +34,10 @@ class AvatarCloak {
         position = Vec3d(x.first, y.first, z.first)
     }
 
+    /** Not-a-number takes the spring and stays. */
     private fun axis(cloak: Double, target: Double): Pair<Double, Boolean> {
         val delta = target - cloak
-        if (!(delta <= SNAP && delta >= -SNAP)) return Pair(target, true)
+        if (delta > SNAP || delta < -SNAP) return Pair(target, true)
         return Pair(cloak + delta * SPRING, false)
     }
 

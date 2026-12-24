@@ -335,7 +335,7 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
 
             DebugEntries.ENVIRONMENT_ATTRIBUTE -> {
                 if (entity == null) return
-                environmentAttribute(builder, world.environment.trace(debug.selectedEnvironmentAttribute), singleplayer)
+                environmentAttribute(builder, world.environment.trace(debug.selectedEnvironmentAttribute ?: return), singleplayer)
             }
         }
     }

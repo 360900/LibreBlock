@@ -15,11 +15,15 @@ package org.libreblock.data.entities.entities.player
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
+import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
 import org.libreblock.physics.entities.living.player.PlayerPhysics
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.test.IT
+import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -38,5 +42,25 @@ class RemotePlayerEntityTest {
         assertTrue(player.noPhysics)
         player.forceTick()
         assertFalse(player.noPhysics)
+    }
+
+    fun `the body lies down in the swimming pose and in the gliding pose without its flag`() {
+        for (pose in listOf(Poses.SWIMMING, Poses.ELYTRA_FLYING)) {
+            val player = create()
+            player.data[Entity.POSE_DATA] = pose
+            for (tick in 1..12) {
+                player.forceTick()
+                assertEquals(player.swimAmount, minOf(0.09f * tick, 1.0f), 1.0E-5f, "$pose after tick $tick")
+            }
+            val state = LivingRenderState()
+            state.extract(player, 1.0f, 0.0f, 0.0f, false)
+            assertTrue(state.swimming)
+            assertFalse(state.fallFlying)
+        }
+        val gliding = create()
+        gliding.data[Entity.POSE_DATA] = Poses.ELYTRA_FLYING
+        gliding.isFlyingWithElytra = true
+        gliding.forceTick()
+        assertEquals(gliding.swimAmount, 0.0f)
     }
 }

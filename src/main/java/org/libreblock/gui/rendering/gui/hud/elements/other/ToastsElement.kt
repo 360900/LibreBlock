@@ -25,11 +25,15 @@ import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextVisit
+import org.libreblock.data.text.TextVisit.fixed
 import org.libreblock.data.world.audio.MusicToasts
 import org.libreblock.data.world.environment.MusicTrack
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
+import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.LayoutedElement
@@ -257,6 +261,13 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         if (wrap != null) prefMaxSize = Vec2f(wrap, 10000)
     }
 
+    /** [text] with the lines, the size and the language it has now, kept through every later change */
+    private inner class FixedText(text: ChatComponent, spacing: Float, wrap: Int) {
+        val lines = if (text.message.isEmpty()) emptyList() else TextLayout.split(text, wrap.toFloat(), context.font).map { it.text }
+        val element = text(BaseComponent(TextVisit.lines(lines).toMutableList()), spacing, Short.MAX_VALUE.toInt())
+        val width = element.textWidth
+    }
+
     private fun lines(element: TextElement) = if (element.chatComponent.message.isEmpty()) 0 else element.info.lines.size
 
     private fun item(canvas: HudCanvas, stack: ItemStack?, x: Float, y: Float, holder: Boolean = true, scale: Float = 1.0f, decorations: Boolean = true) {
@@ -313,41 +324,41 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
 
     inner class SystemToast(override val kind: Any?, title: ChatComponent, message: ChatComponent?, private val long: Boolean = false, private val duration: (() -> Long)? = null) : Toast() {
         var dismissed = false
-        var title = title
+        var title = title.fixed()
             private set
-        var message = message
+        var message = message?.fixed()
             private set
-        private var titleText = text(title, 4.0f, ToastSpec.System.WRAP)
-        private var messageText = message?.let { text(it, 4.0f, ToastSpec.System.WRAP) }
+        private var titleText = FixedText(this.title, 4.0f, ToastSpec.System.WRAP)
+        private var messageText = this.message?.let { FixedText(it, 4.0f, ToastSpec.System.WRAP) }
 
         fun replace(title: ChatComponent, message: ChatComponent?) {
-            this.title = title
-            this.message = message
-            titleText = text(title, 4.0f, ToastSpec.System.WRAP)
-            messageText = message?.let { text(it, 4.0f, ToastSpec.System.WRAP) }
+            this.title = title.fixed()
+            this.message = message?.fixed()
+            titleText = FixedText(this.title, 4.0f, ToastSpec.System.WRAP)
+            messageText = this.message?.let { FixedText(it, 4.0f, ToastSpec.System.WRAP) }
         }
 
-        override val width get() = ToastSpec.System.width(maxOf(titleText.textWidth, messageText?.textWidth ?: 0))
-        override val height get() = ToastSpec.System.height(maxOf(1, lines(titleText)), messageText?.let { lines(it) } ?: 0)
+        override val width get() = ToastSpec.System.width(maxOf(titleText.width, messageText?.width ?: 0))
+        override val height get() = ToastSpec.System.height(maxOf(1, titleText.lines.size), messageText?.lines?.size ?: 0)
 
         override fun wanted(time: Long) = if (!dismissed && time < (duration?.invoke() ?: ToastSpec.duration(multiplier, long))) Visibility.SHOW else Visibility.HIDE
 
         override fun draw(canvas: HudCanvas, x: Float, y: Float, time: Long) {
             canvas.sprite(ScreenSprites[guiRenderer, "toast/system"], x, y, width.toFloat(), height.toFloat())
             val message = messageText
-            canvas.element(colored(titleText, ToastSpec.System.TITLE), x + ToastSpec.System.X, y + ToastSpec.System.titleTop(message != null))
-            if (message != null) canvas.element(colored(message, HudCanvas.WHITE), x + ToastSpec.System.X, y + ToastSpec.System.messageTop(maxOf(1, lines(titleText))))
+            canvas.element(colored(titleText.element, ToastSpec.System.TITLE), x + ToastSpec.System.X, y + ToastSpec.System.titleTop(message != null))
+            if (message != null) canvas.element(colored(message.element, HudCanvas.WHITE), x + ToastSpec.System.X, y + ToastSpec.System.messageTop(maxOf(1, titleText.lines.size)))
         }
     }
 
     /** A tutorial toast: untimed ones show until hidden, timed ones for [duration] ms. */
     inner class TutorialToast(override val kind: Any?, private val icon: String, title: ChatComponent, message: ChatComponent?, private val bar: Boolean, duration: Long? = null) : Toast(), Tutorial.Toast {
-        private val titleText = text(title, 3.0f, ToastSpec.Tutorial.WRAP)
-        private val messageText = message?.let { text(it, 3.0f, ToastSpec.Tutorial.WRAP) }
+        private val titleText = FixedText(title.fixed(), 3.0f, ToastSpec.Tutorial.WRAP)
+        private val messageText = message?.let { FixedText(it.fixed(), 3.0f, ToastSpec.Tutorial.WRAP) }
         private val bars = ToastSpec.Tutorial.Progress(duration)
         @Volatile
         private var hidden = false
-        private val lines get() = lines(titleText) + (messageText?.let { lines(it) } ?: 0)
+        private val lines = titleText.lines.size + (messageText?.lines?.size ?: 0)
 
         override var progress: Float
             get() = bars.progress
@@ -369,8 +380,8 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
             canvas.sprite(ScreenSprites[guiRenderer, "toast/tutorial"], x, y, width.toFloat(), height.toFloat())
             canvas.sprite(ScreenSprites[guiRenderer, icon], x + ToastSpec.Tutorial.ICON_X, y + ToastSpec.Tutorial.ICON_X, ToastSpec.Tutorial.ICON.toFloat(), ToastSpec.Tutorial.ICON.toFloat())
             val top = y + ToastSpec.Tutorial.textTop(lines)
-            canvas.element(colored(titleText, ToastSpec.Tutorial.TITLE), x + ToastSpec.Tutorial.TEXT_X, top)
-            messageText?.let { canvas.element(colored(it, ToastSpec.Tutorial.TEXT), x + ToastSpec.Tutorial.TEXT_X, top + ToastSpec.Tutorial.LINE * lines(titleText)) }
+            canvas.element(colored(titleText.element, ToastSpec.Tutorial.TITLE), x + ToastSpec.Tutorial.TEXT_X, top)
+            messageText?.let { canvas.element(colored(it.element, ToastSpec.Tutorial.TEXT), x + ToastSpec.Tutorial.TEXT_X, top + ToastSpec.Tutorial.LINE * titleText.lines.size) }
             if (!bar) return
             val barY = y + ToastSpec.Tutorial.barY(height)
             canvas.fill(x + 3, barY, x + 157, barY + 1, HudCanvas.WHITE)

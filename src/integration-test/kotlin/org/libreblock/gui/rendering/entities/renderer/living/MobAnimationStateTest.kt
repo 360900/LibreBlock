@@ -658,6 +658,7 @@ class MobAnimationStateTest {
         val piglin = EntityRendererTestUtil.create().create(Piglin) as LivingModelRenderer<Piglin>
         val entity = piglin.entity
         entity.data[Entity.POSE_DATA] = Poses.ELYTRA_FLYING
+        entity.isFlyingWithElytra = true
         entity.physics.velocity.put(Vec3d(0.0, 0.0, sqrt(0.8)))
         repeat(3) { entity.walk.update(0.4f, 0.4f, 1.0f) }
         val flying = piglin.draw(0.0f)

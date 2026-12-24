@@ -140,7 +140,7 @@ class TextDisplayRenderer(renderer: EntitiesRenderer, entity: TextDisplayEntity)
         if (state == null) return
         val chat = renderer.session.profiles.gui.chat
         val flags = entity.shownFlags
-        text.set(entity.shownText, entity.shownLineWidth, flags, DisplayRenderLogic.background(flags, state.background, chat.backgroundForChatOnly, chat.textBackgroundOpacity), DisplayRenderLogic.textAlpha(state.textOpacity))
+        text.set(entity.shownText, entity.shownLineWidth, flags, DisplayRenderLogic.background(flags, state.background, chat.backgroundForChatOnly, chat.textBackgroundOpacity), DisplayRenderLogic.textAlpha(state.textOpacity), entity.shownRevision)
         text.transform = MMat4f(content).apply { DisplayRenderLogic.textPose(this) }
     }
 

@@ -22,6 +22,7 @@ import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
 import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.language.lang.LanguageFile
 import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.Namespaces.libreblock
@@ -312,6 +313,36 @@ class AccessibilityOnboardingFlowTest {
             assertEquals(wide.toInt(), width)
             assertEquals(lines, 1)
         } finally {
+            client.stop()
+        }
+    }
+
+    /** A longer title is wrapped anew: the panel keeps its width and grows. */
+    fun `the title panel takes the lines of a new language`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val gui = client.context.renderer[GUIRenderer]!!
+            GameOptionsManager.options.onboardAccessibility.set(true)
+            client.context.rendering.runOnRenderThread { AccessibilityOnboardingScreen.openOrNext(gui) { gui.gui.open(TitleScreen) } }
+            val screen = gui.gui.screens.single() as AccessibilityOnboardingScreen
+            var before = Vec2f.EMPTY
+            var after = Vec2f.EMPTY
+            client.context.rendering.runOnRenderThread {
+                screen.forceSilentApply()
+                before = screen.widgets.first().size
+                IntegratedLanguage.LANGUAGE.translators[Namespaces.LIBREBLOCK] = LanguageFile("test", Namespaces.LIBREBLOCK, mutableMapOf("accessibility.onboarding.screen.title" to "word ".repeat(200)))
+                ScreenText.invalidate()
+                screen.tick()
+                after = screen.widgets.first().size
+            }
+            assertEquals(after.x, before.x)
+            assertTrue(after.y > before.y, "$before -> $after")
+        } finally {
+            IntegratedLanguage.load("en_us")
             client.stop()
         }
     }
