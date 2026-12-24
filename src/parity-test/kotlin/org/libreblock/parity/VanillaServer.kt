@@ -23,8 +23,8 @@ import kotlin.concurrent.thread
 import org.libreblock.parity.ParityUtil.await
 import org.libreblock.parity.ParityUtil.deleteRecursively
 
-/** Vanilla server in a fresh temp dir: offline, flat, fixed seed, RCON on a free port. */
-class VanillaServer(val version: VanillaRelease) : AutoCloseable {
+/** Vanilla server in a fresh temp dir: offline, flat, fixed seed, RCON on a free port; [settings] are more lines of server.properties. */
+class VanillaServer(val version: VanillaRelease, settings: Map<String, String> = emptyMap()) : AutoCloseable {
     val dir: Path = Files.createTempDirectory("libreblock-parity-server-")
     val host = "127.0.0.1"
     val port = freePort()
@@ -55,7 +55,7 @@ class VanillaServer(val version: VanillaRelease) : AutoCloseable {
             "enable-rcon" to "true",
             "rcon.port" to rconPort.toString(),
             "rcon.password" to password,
-        )
+        ) + settings
         Files.writeString(dir.resolve("server.properties"), properties.entries.joinToString("\n", postfix = "\n") { "${it.key}=${it.value}" })
 
         process = ProcessBuilder(version.java, "-Xmx1G", "-jar", version.server.toString(), "nogui").directory(dir.toFile()).redirectErrorStream(true).start()

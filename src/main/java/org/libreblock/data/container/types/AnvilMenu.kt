@@ -30,15 +30,20 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.behavior.ItemTooltipGenerator
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.registries.registries.synced.SyncedData
+import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.ChatComponentUtil
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.play.block.AnvilItemNameC2SP
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
+import org.libreblock.protocol.via.ViaTranslation
 import org.libreblock.tags.MinecraftTagTypes
 
 /** anvil: input, addition, result and the cost data slot; the client evaluates result and cost itself (spec inventory/anvil). */
 class AnvilMenu(session: PlaySession, type: ContainerType, title: ChatComponent?, id: Int) : Container(session, type, title, id, 1) {
+    /** The two-slot smithing table of a server older than 1.20, which the translation opens as an anvil: no name, no cost, and only the server knows the result. */
+    val smithing = isSmithing(session, title)
+
     /** The stored name S, null while unset. */
     var name: String? = null
         private set
@@ -82,10 +87,11 @@ class AnvilMenu(session: PlaySession, type: ContainerType, title: ChatComponent?
     }
 
     val cost get() = data[0]
-    val takeable get() = cost > 0 && (infiniteMaterials || session.player.experienceCondition.level >= cost)
+    val takeable get() = smithing || cost > 0 && (infiniteMaterials || session.player.experienceCondition.level >= cost)
 
     /** A rename attempt with the field text [text]; returns true when a rename packet was sent. */
     fun rename(text: String): Boolean {
+        if (smithing) return false
         val stack = slots[0].stack ?: return false
         val normalized = if (!has(stack, CUSTOM_NAME) && text == hoverText(stack)) "" else text
         val filtered = filter(normalized) ?: return false
@@ -139,6 +145,7 @@ class AnvilMenu(session: PlaySession, type: ContainerType, title: ChatComponent?
 
     /** Evaluates the slots and the stored name and writes the result slot and the cost data slot. */
     fun evaluate() {
+        if (smithing) return
         val stack = slots[0].stack
         if (stack != input) {
             input = stack
@@ -159,6 +166,10 @@ class AnvilMenu(session: PlaySession, type: ContainerType, title: ChatComponent?
     }
 
     private fun take() {
+        if (smithing) {
+            for (index in 0 until 2) slots[index].let { slot -> slot.stack = slot.stack?.let { it.with(count = it.count - 1) } }
+            return
+        }
         val cost = data[0]
         val units = units
         val renameOnly = renameOnly
@@ -313,6 +324,11 @@ class AnvilMenu(session: PlaySession, type: ContainerType, title: ChatComponent?
         private val STORED_ENCHANTMENTS = minecraft("stored_enchantments")
         private val ENCHANTED_BOOK = minecraft("enchanted_book")
         private val ENCHANTMENT = minecraft("enchantment")
+        private const val SMITHING_TITLE = "container.upgrade"
+
+        /** The translation keeps the title the server sent; a smithing table under another title stays an anvil. */
+        private fun isSmithing(session: PlaySession, title: ChatComponent?) =
+            ViaTranslation.opensSmithingAsAnvil(session.connection.serverProtocol) && (title as? BaseComponent)?.translationKey == SMITHING_TITLE
 
         /** Drops U+00A7, controls below U+0020 and U+007F; null when more than [MAX_NAME] units remain. */
         fun filter(text: String): String? {

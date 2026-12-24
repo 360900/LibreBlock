@@ -29,6 +29,7 @@ import com.viaversion.viaversion.protocols.v1_18_2to1_19.Protocol1_18_2To1_19
 import com.viaversion.viaversion.protocols.v1_18_2to1_19.packet.ClientboundPackets1_19
 import io.netty.channel.Channel
 import org.libreblock.data.builtin.CorePackTable
+import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.ServerConnection
@@ -53,6 +54,12 @@ object ViaTranslation {
 
     private val INTRODUCED = mapOf(minecraft("zombie_nautilus_variant") to ProtocolVersion.v1_21_11)
 
+    private val ATTACK_RANGE = minecraft("attack_range")
+    private val TOOLTIP_DISPLAY = minecraft("tooltip_display")
+    private val CUSTOM_DATA = minecraft("custom_data")
+    /** Prefix of the keys ViaVersion keeps its notes under in the custom data. */
+    private const val NOTE = "VV|"
+
     /** Whether a server announcing [protocol] can be joined through the translation: an older release that ViaVersion has a path to (1.8 and later, except 1.9.1). */
     fun supports(protocol: Int): Boolean {
         if (protocol == ProtocolDefinition.PROTOCOL_VERSION || !ProtocolVersion.isRegistered(VersionType.RELEASE, protocol)) return false
@@ -63,10 +70,9 @@ object ViaTranslation {
     }
 
     /** Whether the server behind [connection] is joined through the translation and older than [release]. */
-    fun older(connection: ServerConnection, release: ProtocolVersion): Boolean {
-        val protocol = connection.serverProtocol
-        return supports(protocol) && ProtocolVersion.getProtocol(VersionType.RELEASE, protocol).olderThan(release)
-    }
+    fun older(connection: ServerConnection, release: ProtocolVersion) = older(connection.serverProtocol, release)
+
+    private fun older(protocol: Int, release: ProtocolVersion) = supports(protocol) && ProtocolVersion.getProtocol(VersionType.RELEASE, protocol).olderThan(release)
 
     /** The protocol of the release called [name] (1.8.9, 1.20.4), this client's own included; null when it can not be joined. */
     fun protocol(name: String): Int? {
@@ -92,6 +98,38 @@ object ViaTranslation {
         val since = INTRODUCED[registry] ?: return entries
         if (!supports(protocol) || !ProtocolVersion.getProtocol(VersionType.RELEASE, protocol).olderThan(since)) return entries
         return CorePackTable.entries(registry.path).map { (name, data) -> minecraft(name) to data }
+    }
+
+    /** Whether a server speaking [protocol] has the smithing table with two inputs (1.16 to 1.19.4), a menu this client lacks: the translation opens it as an anvil. */
+    fun opensSmithingAsAnvil(protocol: Int) = older(protocol, ProtocolVersion.v1_20) && !older(protocol, ProtocolVersion.v1_16)
+
+    /** Whether a server speaking [protocol] leaves picking an item to the client: the pick requests are newer (1.21.4), the translation drops them. */
+    fun picksOnClient(protocol: Int) = older(protocol, ProtocolVersion.v1_21_4)
+
+    /** Whether the release behind [protocol] has the item with this client's id [item]; the translation would hand the server another one. */
+    fun hasItem(protocol: Int, item: Int): Boolean {
+        if (!supports(protocol)) return true
+        var id = item
+        // from this client towards the server
+        for (entry in Via.getManager().protocolManager.getProtocolPath(CLIENT, ProtocolVersion.getProtocol(VersionType.RELEASE, protocol)) ?: return true) {
+            id = (entry.protocol().mappingData?.itemMappings ?: continue).inverse().getNewId(id)
+            if (id < 0) return false
+        }
+        return true
+    }
+
+    /** [components] of a stack without what the translation adds to it for servers older than 1.21.4: its notes, an attack range and a tooltip display that hides nothing. */
+    fun original(components: ItemComponents): ItemComponents {
+        val added = LinkedHashMap(components.added)
+        added -= ATTACK_RANGE
+        val display = added[TOOLTIP_DISPLAY] as? Map<*, *>
+        if (display != null && display["hide_tooltip"] != true && (display["hidden_components"] as? Collection<*>).isNullOrEmpty()) added -= TOOLTIP_DISPLAY
+        val data = added[CUSTOM_DATA] as? Map<*, *>
+        if (data != null) {
+            val own = data.filterKeys { !it.toString().startsWith(NOTE) }
+            if (own.isEmpty()) added -= CUSTOM_DATA else added[CUSTOM_DATA] = own
+        }
+        return components.copy(added = added)
     }
 
     /** Starts ViaVersion once and waits until the mappings for [protocol] are loaded, so that joining does not stall the network thread. */

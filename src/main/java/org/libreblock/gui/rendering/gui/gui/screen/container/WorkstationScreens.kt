@@ -106,13 +106,13 @@ class AnvilField(val menu: AnvilMenu, glyphs: GlyphWidths = GlyphWidths { 6f }) 
         menu.slots[0].stack?.let(::reset)
     }
 
-    val editable get() = menu.slots[0].stack != null
+    val editable get() = !menu.smithing && menu.slots[0].stack != null
 
     /** A change of slot 0 (inventory/anvil statement 3): the field becomes the hover-name text or empty through the change handler. */
     private fun reset(stack: ItemStack?) {
         last = stack
         changed = true
-        box.model.editable = stack != null
+        box.model.editable = editable
         set(stack?.let { menu.hoverText(it) } ?: "")
     }
 
@@ -122,7 +122,7 @@ class AnvilField(val menu: AnvilMenu, glyphs: GlyphWidths = GlyphWidths { 6f }) 
         if (current != last) reset(current)
         if (!changed) return
         changed = false
-        if (current != null && !keyboard) focused = true
+        if (editable && !keyboard) focused = true
     }
 
     fun set(value: String) = box.model.setValue(value)
@@ -137,7 +137,7 @@ class AnvilField(val menu: AnvilMenu, glyphs: GlyphWidths = GlyphWidths { 6f }) 
             focused = false
             return Press.SLOT
         }
-        if (!contains(x, y)) return Press.NONE
+        if (menu.smithing || !contains(x, y)) return Press.NONE
         focused = true
         return Press.FIELD
     }
@@ -232,12 +232,13 @@ class AnvilScreen(gui: GUIRenderer, container: AnvilMenu) : ContainerScreen<Anvi
         if ((container.slots[0].stack != null || container.slots[1].stack != null) && container.slots[2].stack == null) {
             canvas.sprite("container/anvil/error", left + 99, top + 45, 28, 21)
         }
+        if (container.smithing) return
         val sprite = if (field.editable) "container/anvil/text_field" else "container/anvil/text_field_disabled"
         canvas.sprite(sprite, left + 59, top + 20, 110, 16)
     }
 
     override fun drawWidgets(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
-        field.box.draw(canvas.hud, left + 62, top + 24, if (field.editable) HudCanvas.WHITE else 0xFFA0A0A0.toInt())
+        if (!container.smithing) field.box.draw(canvas.hud, left + 62, top + 24, if (field.editable) HudCanvas.WHITE else 0xFFA0A0A0.toInt())
     }
 
     override fun drawLabels(canvas: ContainerSprites.Canvas) {

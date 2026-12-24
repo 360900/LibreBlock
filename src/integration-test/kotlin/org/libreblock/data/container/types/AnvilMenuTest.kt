@@ -25,6 +25,7 @@ import org.libreblock.data.entities.entities.player.local.ExperienceCondition
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.registries.synced.KnownPackRepository
 import org.libreblock.data.registries.registries.synced.SyncedRegistryCollector
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.gui.gui.screen.container.AnvilField
 import org.libreblock.gui.rendering.gui.gui.screen.container.AnvilScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerInput
@@ -39,6 +40,7 @@ import org.libreblock.protocol.packets.c2s.play.block.AnvilItemNameC2SP
 import org.libreblock.protocol.packets.s2c.play.container.ContainerItemS2CP
 import org.libreblock.protocol.packets.s2c.play.container.ContainerItemsS2CP
 import org.libreblock.protocol.packets.s2c.play.container.ContainerPropertiesS2CP
+import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.tags.TagManager
@@ -129,6 +131,51 @@ class AnvilMenuTest {
     private fun AnvilMenu.serverSlot(slot: Int, stack: ItemStack?) = ContainerItemS2CP(session.buffer { writeVarInt(this@serverSlot.id); writeVarInt(0); writeShort(slot); writeItemStack(stack) }).handle(session)
     private fun AnvilMenu.serverContent(items: List<ItemStack?>) = ContainerItemsS2CP(session.buffer { writeVarInt(this@serverContent.id); writeVarInt(0); writeVarInt(this@serverContent.size); for (index in 0 until this@serverContent.size) writeItemStack(items.getOrNull(index)); writeItemStack(null) }).handle(session)
     private fun AnvilMenu.serverCost(value: Int) = ContainerPropertiesS2CP(session.buffer { writeVarInt(this@serverCost.id); writeShort(0); writeShort(value) }).handle(session)
+
+    /** The two-slot smithing table of 1.16 to 1.19.4, opened as an anvil that keeps its title. */
+    private fun old(protocol: Int, title: String): AnvilMenu {
+        val menu = anvil()
+        (menu.session.connection as TestNetwork).serverProtocol = protocol
+        return AnvilMenu(menu.session, ContainerTestUtil.menuType("anvil"), ChatComponent.of(mapOf("translate" to title), menu.session.languageView), 3).also {
+            menu.session.player.items.containers[3] = it
+            menu.session.player.items.opened = it
+        }
+    }
+
+    fun `smithing table of an old server takes no name and leaves the result to the server`() {
+        val menu = old(754, "container.upgrade")
+        assertTrue(menu.smithing)
+        menu.drain()
+        menu.setItem(0, menu.sword())
+        menu.setItem(1, menu.stack("netherite_ingot", 2))
+        val field = AnvilField(menu)
+        field.poll(false)
+        assertFalse(field.editable)
+        assertFalse(field.focused)
+        assertEquals(field.press(80.0, 30.0, 0, false), AnvilField.Press.NONE)
+        assertFalse(menu.rename("Foo"))
+        assertEquals(menu.drain(), emptyList<Any>())
+
+        val result = menu.stack("netherite_sword")
+        menu.serverSlot(2, result)
+        menu.setItem(1, menu.stack("netherite_ingot", 2))
+        assertEquals(menu.result, result)
+        val level = menu.s.player.experienceCondition.level
+        menu.take()
+        assertEquals(menu.floating, result)
+        assertNull(menu[0])
+        assertEquals(menu[1]!!.count, 1)
+        assertEquals(menu.s.player.experienceCondition.level, level)
+    }
+
+    fun `anvils of old and current servers keep their name`() {
+        for ((protocol, title) in listOf(754 to "container.repair", 47 to "container.upgrade", 763 to "container.upgrade", ProtocolDefinition.PROTOCOL_VERSION to "container.upgrade")) {
+            val menu = old(protocol, title)
+            assertFalse(menu.smithing, "$protocol $title")
+            menu.setItem(0, menu.sword())
+            assertTrue(menu.rename("Foo"), "$protocol $title")
+        }
+    }
 
     fun `material repair takes units of a quarter of max damage`() {
         val menu = anvil()

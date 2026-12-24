@@ -125,6 +125,25 @@ class ViaTranslationTest {
     }
 
     @Test
+    fun `servers before 1_21_4 leave picking to the client`() {
+        assertTrue(ViaTranslation.picksOnClient(47))
+        assertTrue(ViaTranslation.picksOnClient(754))
+        assertTrue(ViaTranslation.picksOnClient(768))
+        assertFalse(ViaTranslation.picksOnClient(769))
+        assertFalse(ViaTranslation.picksOnClient(777))
+        assertFalse(ViaTranslation.picksOnClient(778))
+    }
+
+    @Test
+    fun `the two-slot smithing table is known from 1_16 to 1_19_4`() {
+        assertFalse(ViaTranslation.opensSmithingAsAnvil(578))
+        assertTrue(ViaTranslation.opensSmithingAsAnvil(735))
+        assertTrue(ViaTranslation.opensSmithingAsAnvil(762))
+        assertFalse(ViaTranslation.opensSmithingAsAnvil(763))
+        assertFalse(ViaTranslation.opensSmithingAsAnvil(778))
+    }
+
+    @Test
     fun `the handshake announces the server's protocol`() {
         val channel = channel(774, ArrayList())
         channel.writeOutbound(handshake())

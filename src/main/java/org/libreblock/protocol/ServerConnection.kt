@@ -20,10 +20,10 @@ import org.libreblock.protocol.protocol.ProtocolDefinition
 interface ServerConnection {
     val identifier: String
 
-    val active: Boolean
-
-    /** The protocol the server speaks; an older release than ours is translated. */
+    /** The protocol the server announced; an older one than ours is joined through [org.libreblock.protocol.via.ViaTranslation]. */
     val serverProtocol: Int get() = ProtocolDefinition.PROTOCOL_VERSION
+
+    val active: Boolean
 
     fun connect(session: Session)
     fun disconnect()
