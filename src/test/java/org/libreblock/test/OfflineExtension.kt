@@ -16,7 +16,12 @@ package org.libreblock.test
 
 import org.junit.jupiter.api.extension.BeforeAllCallback
 import org.junit.jupiter.api.extension.ExtensionContext
+import org.libreblock.assets.IntegratedAssets
 
 class OfflineExtension : BeforeAllCallback {
-    override fun beforeAll(context: ExtensionContext) = OfflineNetwork.install()
+    override fun beforeAll(context: ExtensionContext) {
+        OfflineNetwork.install()
+        // the client loads them first thing; the lazy tables fail for good when they are read before
+        if (!IntegratedAssets.DEFAULT.loaded) IntegratedAssets.DEFAULT.load()
+    }
 }

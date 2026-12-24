@@ -500,6 +500,60 @@ class GeneratePackTest(unittest.TestCase):
             pack.check_pictures(files, {"gui/a": "a reason", "gui/b": "a reason"})
         self.assertTrue(all(pack.EMPTY.values()))
 
+    def test_a_box_with_holes_fails_without_a_reason(self):
+        from PIL import Image
+
+        def picture(hole):
+            image = Image.new("RGBA", (16, 16), (200, 180, 140, 255))
+            if hole:
+                image.putpixel((3, 3), (0, 0, 0, 0))
+            buffer = io.BytesIO()
+            image.save(buffer, format="PNG")
+            return buffer.getvalue(), "own"
+
+        def model(start, end, uv, texture="#shell", parent=None):
+            element = {"from": start, "to": end, "faces": {"up": {"uv": uv, "texture": texture}}}
+            return {**({"parent": parent} if parent else {}), "textures": {"shell": "block/egg", "base": "block/base"}, "elements": [element]}
+
+        def files(**models):
+            return {**{f"models/block/{name}.json": (json.dumps(data).encode(), "own") for name, data in models.items()},
+                    "textures/block/egg.png": picture(True), "textures/block/base.png": picture(False)}
+
+        hit = model([5, 0, 5], [8, 3, 8], [2, 2, 6, 6])
+        with self.assertRaisesRegex(ValueError, "block/egg_1: block/egg"):
+            pack.check_faces(files(egg_1=hit), {})
+        pack.check_faces(files(egg_1=hit), {r"block/egg_\d": "a reason"})
+        with self.assertRaisesRegex(ValueError, "block/other: no such model"):
+            pack.check_faces(files(egg_1=hit), {r"block/egg_\d": "a reason", "block/other": "a reason"})
+        child = {"parent": "minecraft:block/egg_1"}
+        self.assertEqual(set(pack.holes(files(egg_1=hit, child=child))), {"block/egg_1", "block/child"})
+
+        self.assertEqual(pack.holes(files(beside=model([5, 0, 5], [8, 3, 8], [4, 4, 8, 8]))), {})
+        self.assertEqual(pack.holes(files(flat=model([0, 1, 0], [16, 1, 16], [0, 0, 16, 16]))), {})
+        overlay = model([0, 0, 0], [16, 16, 16], [0, 0, 16, 16])
+        overlay["elements"] += model([0, 0, 0], [16, 16, 16], [0, 0, 16, 16], "#base")["elements"]
+        self.assertEqual(pack.holes(files(overlay=overlay)), {})
+        self.assertEqual(set(pack.holes(files(cube={"parent": "block/cube_all", "textures": {"all": "block/egg"}}))), {"block/cube"})
+        self.assertTrue(all(pack.SEE_THROUGH.values()))
+
+    def test_turtle_egg_shells_have_no_holes(self):
+        from PIL import Image
+
+        from art import world
+
+        pictures = [Image.open(pack.OWN / f"textures/block/turtle_egg{suffix}.png").convert("RGBA") for suffix in ("", "_slightly_cracked", "_very_cracked")]
+        self.assertEqual([image.getchannel("A").getextrema() for image in pictures], [(255, 255)] * 3)
+        self.assertEqual(len({image.tobytes() for image in pictures}), 3)
+        drawn = {}
+        with mock.patch.object(world, "save", lambda name, image: drawn.update({name: image})):
+            world.make_turtle_eggs()
+        self.assertEqual([image.tobytes() for image in drawn.values()], [image.tobytes() for image in pictures])
+
+    def test_own_models_name_no_shader_maps(self):
+        for name, data in pack.own_files().items():
+            if name.startswith("models/"):
+                self.assertNotRegex(data.decode(), r'"block/\w+_[ns]"', name)
+
     def test_a_blinking_heart_differs_from_the_plain_one(self):
         pack.check_pictures(self.picture_files(heart__full=(200, 0, 0, 255), heart__full_blinking=(255, 90, 90, 255)), {})
         with self.assertRaisesRegex(ValueError, "heart/full_blinking: the same as without blinking"):

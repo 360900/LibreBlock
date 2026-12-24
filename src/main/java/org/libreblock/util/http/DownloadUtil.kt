@@ -26,8 +26,7 @@ object DownloadUtil {
 
     /** Opens [connection]; a network that stays silent ends the download instead of blocking it forever. */
     fun open(connection: URLConnection, connectTimeout: Int = CONNECT_TIMEOUT, readTimeout: Int = READ_TIMEOUT): InputStream {
-        connection.connectTimeout = connectTimeout
-        connection.readTimeout = readTimeout
+        limit(connection, connectTimeout, readTimeout)
         return try {
             connection.inputStream
         } catch (error: IOException) {
@@ -38,6 +37,11 @@ object DownloadUtil {
     }
 
     fun open(url: URL): InputStream = open(url.openConnection())
+
+    fun limit(connection: URLConnection, connectTimeout: Int = CONNECT_TIMEOUT, readTimeout: Int = READ_TIMEOUT) {
+        connection.connectTimeout = connectTimeout
+        connection.readTimeout = readTimeout
+    }
 
     fun retry(urls: List<String>, loader: (String) -> JsonObject): Map<String, Any> {
         if (urls.isEmpty()) throw IllegalArgumentException("No urls provided!")

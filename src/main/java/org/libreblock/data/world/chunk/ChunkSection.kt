@@ -12,7 +12,6 @@
  */
 package org.libreblock.data.world.chunk
 
-import org.libreblock.data.Tickable
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.BlockEntityTypes
 import org.libreblock.data.registries.blocks.state.BlockState
@@ -32,7 +31,7 @@ import org.libreblock.data.world.positions.*
 class ChunkSection(
     val height: SectionHeight,
     val chunk: Chunk,
-) : Tickable {
+) {
     val blocks = BlockSectionDataProvider(chunk.lock, this)
     val biomes = BiomeSectionDataProvider(chunk.lock, this)
     val entities = BlockEntityDataProvider(chunk.lock, this)
@@ -40,10 +39,6 @@ class ChunkSection(
     private var cachedLight: SectionLight? = null
     val light: SectionLight get() = cachedLight ?: chunk.light.section(height)!!.also { cachedLight = it }
     val neighbours = arrayOfNulls<ChunkSection>(Directions.SIZE)
-
-    override fun tick() {
-        entities.tick()
-    }
 
     fun clear(defer: MutableList<() -> Unit>? = null) {
         blocks.clear()

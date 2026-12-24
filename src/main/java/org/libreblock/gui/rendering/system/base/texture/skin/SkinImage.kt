@@ -37,6 +37,8 @@ object SkinImage {
     )
     private const val HAT_THRESHOLD = 128
     private val SIGNATURE = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+    private const val CHUNK_FRAME = 12L // length, type and checksum
+    private const val IEND = 0x49454E44
     private val BIT_DEPTHS = setOf(1, 2, 4, 8, 16)
     private val COLOR_TYPES = setOf(0, 2, 3, 4, 6)
 
@@ -49,6 +51,21 @@ object SkinImage {
         val depth = bytes[24].toInt()
         if (depth !in BIT_DEPTHS || bytes[25].toInt() !in COLOR_TYPES) return false
         return depth != 16 || 4L * buffer.getInt(16) * buffer.getInt(20) * 2L <= Int.MAX_VALUE
+    }
+
+    /** Whether [bytes] is a PNG with every chunk up to the closing one: a download that was cut off lacks it. */
+    fun completePng(bytes: ByteArray): Boolean {
+        if (!validPng(bytes)) return false
+        val buffer = ByteBuffer.wrap(bytes)
+        var offset = SIGNATURE.size.toLong()
+        while (offset + CHUNK_FRAME <= bytes.size) {
+            val length = buffer.getInt(offset.toInt())
+            if (length < 0) return false
+            val type = buffer.getInt(offset.toInt() + 4)
+            offset += CHUNK_FRAME + length
+            if (type == IEND) return offset <= bytes.size
+        }
+        return false
     }
 
     fun process(image: TextureBuffer): TextureBuffer {

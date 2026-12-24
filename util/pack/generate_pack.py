@@ -9,6 +9,7 @@ import argparse
 import hashlib
 import io
 import json
+import math
 import os
 import pathlib
 import re
@@ -30,7 +31,7 @@ ORIGINS = pathlib.Path(__file__).resolve().parent / "origins.json"
 LICENSES = ROOT / "util" / "sounds" / "licenses"
 LOGO = ROOT / "doc" / "img" / "LibreBlock_logo.png"
 PACK_FORMAT_FILE = ROOT / "src" / "main" / "java" / "org" / "libreblock" / "assets" / "minecraft" / "MinecraftPackFormat.kt"
-DEFAULT_OUTPUT = ROOT / "build" / "pack" / "libreblock-pack-2.zip"
+DEFAULT_OUTPUT = ROOT / "build" / "pack" / "libreblock-pack-3.zip"
 CACHE = pathlib.Path(os.environ.get("XDG_CACHE_HOME", pathlib.Path.home() / ".cache")) / "libreblock" / "pack"
 PREFIX = "assets/minecraft/"
 CLIENT_ASSETS = ROOT / "src" / "main" / "resources"
@@ -158,6 +159,37 @@ EMPTY = {
     **{f"block/{name}": "the variant of the grass block with nothing growing on it" for name in ("grass_block_top_extra", "grass_block_top_extra1")},
     "block/sculk4_e": "the variant of the sculk that does not glow",
 }
+
+# Models with holes in the faces of their boxes, and why.
+SEE_THROUGH = {
+    r"block/(leaves/[\w/]+|\w+_leaves)": "leaves",
+    r"block/(\w+_)?rail(_\w+)?": "rails over the ground",
+    r"block/\w+_bed_(head|foot)": "gaps in the headboard, fringes, and the sides where both halves meet",
+    r"block/brewing_stand\w*": "the arms and bottles",
+    r"item/brewing_stand": "the arms and bottles",
+    r"block/cactus/\d": "gaps between the spines",
+    r"block/\w+_bars_side(_alt)?": "bars",
+    r"block/\w+_chain": "links",
+    r"block/(\w+_)?lantern(_hanging)?": "the handle and the glow",
+    r"block/(\w+_)?torch(_wall)?": "the flame around the head",
+    r"block/copper_bulb_lit": "the glow over the lamp",
+    r"block/enchanting_table": "the cloth over the sides",
+    r"(block|item)/end_crystal": "the glass",
+    r"block/grass_block/[24]": "plants on the top",
+    r"block/heavy_core": "the caps over the core",
+    r"item/(handheld_)?mace": "the caps over the core",
+    r"block/(iron|jungle)_(door|trapdoor)_\w+": "windows",
+    r"block/jack_o_lantern": "the carved face over the light",
+    r"block/pitcher_\w+": "leaves and petals",
+    r"item/pitcher_(plant|pod)": "leaves and petals",
+    r"block/potted_(flowering_)?azalea_bush": "leaves",
+    r"block/sculk_shrieker_can_summon": "the open top",
+    r"block/(trial_)?spawner(_\w+)?": "the cage",
+    r"block/(template_)?vault(_\w+)?": "the cage",
+}
+HOLE = 26  # alpha the cutout shader drops (0.1)
+BOX_PARENTS = re.compile(r"block/(cube|orientable|template_glazed)\w*")
+SIDE_AXIS = {"down": 1, "up": 1, "north": 2, "south": 2, "west": 0, "east": 0}
 
 # Parents of upstream models that draw elements of their own, and the same parent without the textures those never define.
 MODEL_PARENTS = {
@@ -441,6 +473,120 @@ def check_pictures(files, empty=None):
         raise ValueError("pictures that do not show what they should:\n" + "\n".join(problems))
 
 
+def resolve_model(files, name):
+    """The textures and elements of a model with those of its parents, and the first parent that is not in the pack."""
+    textures, elements, seen = {}, None, set()
+    while name not in seen:
+        seen.add(name)
+        if f"models/{name}.json" not in files:
+            return textures, elements, name
+        model = json.loads(files[f"models/{name}.json"][0])
+        textures = {**model.get("textures", {}), **textures}
+        elements = model.get("elements") if elements is None else elements
+        if "parent" not in model:
+            break
+        name = model["parent"].removeprefix("minecraft:")
+    return textures, elements, None
+
+
+def texture_name(textures, texture):
+    seen = set()
+    while (name := sprite(texture)).startswith("#"):
+        if name in seen or name[1:] not in textures:
+            return None
+        seen.add(name)
+        texture = textures[name[1:]]
+    return name
+
+
+def face_uv(element, side):
+    """The part of the picture a face shows without one of its own: the place of the face in the block."""
+    (x0, y0, z0), (x1, y1, z1) = element["from"], element["to"]
+    return {
+        "down": (x0, 16 - z1, x1, 16 - z0), "up": (x0, z0, x1, z1),
+        "north": (16 - x1, 16 - y1, 16 - x0, 16 - y0), "south": (x0, 16 - y1, x1, 16 - y0),
+        "west": (z0, 16 - y1, z1, 16 - y0), "east": (16 - z1, 16 - y1, 16 - z0, 16 - y0),
+    }[side]
+
+
+def has_hole(alpha, uv):
+    """Whether the part of a picture has a pixel that is not drawn."""
+    u0, v0, u1, v1 = uv
+    spans = []
+    for start, end, size in ((*sorted((u0, u1)), alpha.width), (*sorted((v0, v1)), alpha.height)):
+        first = min(size - 1, max(0, math.floor(start * size / 16 + 0.01)))
+        spans.append((first, min(size, max(first + 1, math.ceil(end * size / 16 - 0.01)))))
+    (x0, x1), (y0, y1) = spans
+    return alpha.crop((x0, y0, x1, y1)).getextrema()[0] < HOLE
+
+
+def behind(plane, other, gap=0.11):
+    """Whether the face [other] fills [plane] or lies right behind it."""
+    return (plane[0] == other[0] and abs(plane[1] - other[1]) <= gap and all(a <= b + gap for a, b in zip(other[2], plane[2]))
+            and all(a >= b - gap for a, b in zip(other[3], plane[3])))
+
+
+def holes(files):
+    """The models with box faces that show transparent pixels and nothing solid behind them, by the textures of these faces."""
+    alphas, found = {}, {}
+
+    def alpha(texture):
+        if texture not in alphas:
+            alphas[texture] = None
+            if texture and (picture := files.get(f"textures/{texture}.png")):
+                with Image.open(io.BytesIO(picture[0])) as image:
+                    channel = image.convert("RGBA").getchannel("A")
+                if b'"animation"' in files.get(f"textures/{texture}.png.mcmeta", (b"",))[0]:
+                    channel = channel.crop((0, 0, channel.width, min(channel.size)))
+                alphas[texture] = channel
+        return alphas[texture]
+
+    for path in sorted(files):
+        if not path.startswith("models/") or not path.endswith(".json"):
+            continue
+        name = path[len("models/"):-len(".json")]
+        textures, elements, missing = resolve_model(files, name)
+        bad = set()
+        if elements is None and missing and BOX_PARENTS.fullmatch(missing):  # the shape of the game's own parent is known, its elements are not
+            for slot in textures:
+                texture = texture_name(textures, f"#{slot}")
+                if slot != "particle" and alpha(texture) and has_hole(alpha(texture), (0, 0, 16, 16)):
+                    bad.add(texture)
+        solid, open_faces = [], []
+        for element in elements or ():
+            start, end = element["from"], element["to"]
+            for side, face in element.get("faces", {}).items():
+                texture = texture_name(textures, face["texture"])
+                if not alpha(texture):
+                    continue
+                axis = SIDE_AXIS[side]
+                rest = [index for index in range(3) if index != axis]
+                turn = json.dumps(element.get("rotation"), sort_keys=True)
+                plane = ((side, turn), (end if side in ("up", "south", "east") else start)[axis], [start[index] for index in rest], [end[index] for index in rest])
+                if not has_hole(alpha(texture), face.get("uv") or face_uv(element, side)):
+                    solid.append(plane)
+                elif all(a != b for a, b in zip(start, end)):  # flat elements are cut out pictures
+                    open_faces.append((plane, texture))
+        bad.update(texture for plane, texture in open_faces if not any(behind(plane, other) for other in solid))
+        if bad:
+            found[name] = bad
+    return found
+
+
+def check_faces(files, allowed=None):
+    """A box may only have holes where the block is meant to be cut out; else a picture does not fit its model."""
+    allowed = SEE_THROUGH if allowed is None else allowed
+    found, used, problems = holes(files), set(), []
+    for name, textures in found.items():
+        reasons = {pattern for pattern in allowed if re.fullmatch(pattern, name)}
+        used |= reasons
+        if not reasons:
+            problems.append(f"{name}: {', '.join(sorted(textures))}")
+    problems += [f"{pattern}: no such model has holes any more" for pattern in allowed if pattern not in used]
+    if problems:
+        raise ValueError("models with see-through faces:\n" + "\n".join(problems))
+
+
 def mcmeta(format, path=MCMETA):
     """Formats above 64 are named by min_format and max_format; the client's tests read the same file."""
     data = pathlib.Path(path).read_bytes()
@@ -553,6 +699,7 @@ def main():
     check_textures(files)
     recolored = recolor.recolor(files)
     check_pictures(files)
+    check_faces(files)
     size, sha = write(files, args.output, recolored=recolored)
     print(f"{args.output}: {size} bytes sha256={sha}")
 

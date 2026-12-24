@@ -34,6 +34,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFails
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Table and test vectors of spec `data/sound-events`. */
 class SoundEventsTest {
@@ -331,6 +332,29 @@ class SoundEventsTest {
         assertEquals(listOf("Events without a sound: $pig, ${SoundInstance.CLICK}"), details)
         engine.reload()
         assertEquals(List(2) { "Missing sounds for 2 events" }, warnings)
+    }
+
+    @Test
+    fun `events the default sounds lack are noted once per start without a warning`() {
+        val warnings = mutableListOf<String>()
+        val details = mutableListOf<String>()
+        val pig = minecraft("entity.pig.step")
+        var known = setOf(pig, SoundInstance.CLICK)
+        val noted = AtomicBoolean()
+        fun engine() = SoundEngine(SoundManager(), FakeSoundBackend(), { 1.0f }, events = { listOf(pig, SoundInstance.CLICK) }, known = { it in known }, noted = noted, warn = { warnings += it }, detail = { details += it })
+        val engine = engine()
+        engine.reload()
+        engine.reload()
+        engine().reload()
+        assertEquals(emptyList<String>(), warnings)
+        assertEquals(listOf("The default sounds have none for 2 events: $pig, ${SoundInstance.CLICK}"), details)
+        assertEquals(SoundEngine.StartResult.NOT_STARTED, engine.play(SoundInstance.ui(pig)))
+        assertEquals(emptyList<String>(), warnings)
+
+        known = setOf(pig)
+        engine.reload()
+        assertEquals(listOf("Missing sounds for 1 events"), warnings)
+        assertEquals("Events without a sound: ${SoundInstance.CLICK}", details.last())
     }
 
     @Test

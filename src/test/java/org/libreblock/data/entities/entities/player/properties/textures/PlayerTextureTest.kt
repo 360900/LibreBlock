@@ -16,16 +16,26 @@ package org.libreblock.data.entities.entities.player.properties.textures
 import de.bixilon.kutil.url.URLUtil.toURL
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.libreblock.assets.util.AssetsOptions
+import java.awt.image.BufferedImage
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
+import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.Proxy
 import java.net.ProxySelector
 import java.net.ServerSocket
 import java.net.SocketAddress
 import java.net.URI
+import java.nio.file.Files
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
+import javax.imageio.ImageIO
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 
 class PlayerTextureTest {
@@ -71,6 +81,73 @@ class PlayerTextureTest {
                 ProxySelector.setDefault(previous)
             }
         }
+    }
+
+    private open class Response(private val body: ByteArray, private val length: Int = body.size) : HttpURLConnection(URI("https://textures.minecraft.net/").toURL()) {
+        override fun connect() = Unit
+        override fun disconnect() = Unit
+        override fun usingProxy() = false
+        override fun getResponseCode() = 200
+        override fun getContentLengthLong() = length.toLong()
+        override fun getInputStream() = ByteArrayInputStream(body)
+    }
+
+    private class Served(hash: String, vararg responses: Response) : PlayerTexture("https://textures.minecraft.net/texture/$hash".toURL()) {
+        val left = ArrayDeque(responses.toList())
+        override fun connect() = left.removeFirst()
+    }
+
+    private val png = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB), "png", it) }.toByteArray()
+
+    private fun stored(action: (String, File) -> Unit) {
+        val previous = AssetsOptions.path
+        val root = Files.createTempDirectory("libreblock-skins")
+        AssetsOptions.path = root
+        try {
+            action("ab", PlayerTexture.path(PlayerTexture.digest("ab")).toFile())
+        } finally {
+            AssetsOptions.path = previous
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `a stored texture that was cut off is loaded again`() = stored { hash, file ->
+        for (size in listOf(0, 20, 40, png.size - 12, png.size - 1)) {
+            file.parentFile.mkdirs()
+            file.writeBytes(png.copyOf(size))
+            val texture = Served(hash, Response(png))
+            assertContentEquals(png, texture.read(), "$size bytes")
+            assertContentEquals(png, file.readBytes())
+            assertEquals(0, texture.left.size)
+        }
+        assertContentEquals(png, Served(hash).read())
+        assertEquals(listOf(file.name), file.parentFile.list()!!.toList())
+    }
+
+    @Test
+    fun `a download that is cut off is repeated once and never stored`() = stored { hash, file ->
+        val short = Response(png.copyOf(png.size / 2), png.size)
+        val unknown = Response(png.copyOf(png.size - 12), -1)
+        assertThrows<IOException> { Served(hash, short, unknown).read() }
+        assertEquals(false, file.exists())
+        assertContentEquals(png, Served(hash, short, Response(png, -1)).read())
+        assertContentEquals(png, file.readBytes())
+    }
+
+    @Test
+    fun `a connection that breaks off is tried once more, with a time limit`() = stored { hash, _ ->
+        val broken = object : Response(png) {
+            override fun getInputStream() = throw IOException("Connection reset")
+        }
+        assertContentEquals(png, Served(hash, broken, Response(png)).read())
+        assertTrue(broken.connectTimeout > 0 && broken.readTimeout > 0)
+    }
+
+    @Test
+    fun `an answer that is no picture is not stored`() = stored { hash, file ->
+        assertThrows<IOException> { Served(hash, Response("<html>".repeat(20).toByteArray())).read() }
+        assertEquals(false, file.exists())
     }
 
     @Test

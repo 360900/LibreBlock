@@ -81,7 +81,10 @@ class LibreBlockDefaultsTest {
 
     private fun Translator.text(key: String) = forceTranslate(key.toResourceLocation()).message
 
-    private fun ours(): LanguageData = LanguageUtil.loadJsonLanguage(IntegratedAssets.DEFAULTS[enUsPath].readJsonObject())
+    private fun ours(): LanguageData {
+        if (!IntegratedAssets.DEFAULTS.loaded) IntegratedAssets.DEFAULTS.load()
+        return LanguageUtil.loadJsonLanguage(IntegratedAssets.DEFAULTS[enUsPath].readJsonObject())
+    }
 
     private fun translate(assets: PriorityAssetsManager): Translator = LanguageUtil.loadLanguage("en_us", assets, json = true, languagePath)!!
 

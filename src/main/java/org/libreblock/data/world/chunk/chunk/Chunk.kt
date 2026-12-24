@@ -15,7 +15,6 @@ package org.libreblock.data.world.chunk.chunk
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import de.bixilon.kutil.concurrent.lock.locks.reentrant.ReentrantRWLock
-import org.libreblock.data.Tickable
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.block.BlockEntityTypes
 import org.libreblock.data.registries.blocks.state.BlockState
@@ -39,7 +38,7 @@ import org.libreblock.data.world.positions.SectionHeight
 class Chunk(
     val world: World,
     val position: ChunkPosition,
-) : Tickable {
+) {
     val lock = ReentrantRWLock()
     val light = ChunkLight(this)
     val heightmaps = ChunkHeightmaps(this)
@@ -152,10 +151,6 @@ class Chunk(
             sections.forEach { if (!it.entities.isEmpty) return true }
             return false
         }
-
-    override fun tick() {
-        sections.forEach { it.tick() }
-    }
 
     override fun toString() = "Chunk($position)"
 }

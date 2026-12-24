@@ -33,9 +33,12 @@ import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.util.account.microsoft.minecraft.MinecraftAPIException
 
-class MicrosoftAccountScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WIDTH) {
+class MicrosoftAccountScreen(
+    guiRenderer: GUIRenderer,
+    private val createFlow: (AccountProfile) -> MicrosoftAccountFlow = { MicrosoftAccountFlow(it) },
+) : Menu(guiRenderer, PREFERRED_WIDTH) {
     private val profile: AccountProfile = guiRenderer.context.environment.profiles.account
-    private var flow = MicrosoftAccountFlow(profile)
+    private var flow: MicrosoftAccountFlow? = null
     private val description = TextElement(guiRenderer, "", background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
     private val code = TextElement(guiRenderer, "", background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
     private val status = TextElement(guiRenderer, "", background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
@@ -56,24 +59,25 @@ class MicrosoftAccountScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFE
 
     override fun onOpen() {
         super.onOpen()
+        if (flow != null) return // back from a screen on top of this one: the code the player is typing in stays valid
         shownCode = null
         shownStage = null
         completed = false
         description.text = TextComponent("")
         code.text = TextComponent("")
         status.text = free(libreblock("main.account.add.microsoft.status.obtaining"))
-        flow.cancel()
-        flow = MicrosoftAccountFlow(profile)
-        flow.start()
+        flow = createFlow(profile).also { it.start() }
     }
 
     override fun onClose() {
-        flow.cancel()
+        flow?.cancel()
+        flow = null
         super.onClose()
     }
 
     override fun tick() {
         super.tick()
+        val flow = flow ?: return
         val code = flow.deviceCode
         if (code != null && shownCode != code.userCode) {
             shownCode = code.userCode
@@ -105,7 +109,7 @@ class MicrosoftAccountScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFE
     }
 
     private fun cancel() {
-        flow.cancel()
+        flow?.cancel()
         guiRenderer.gui.pop()
     }
 

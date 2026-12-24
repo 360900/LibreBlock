@@ -30,6 +30,7 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.util.*
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -44,6 +45,9 @@ class SoundEngine(
     private val time: () -> Long = System::currentTimeMillis,
     private val enabled: () -> Boolean = { true },
     private val events: () -> List<ResourceLocation> = { emptyList() },
+    /** Events the default sounds lack: silent on purpose, so noted once per start only. */
+    private val known: (ResourceLocation) -> Boolean = { false },
+    private val noted: AtomicBoolean = NOTED,
     private val warn: (String) -> Unit = { Log.log(LogMessageType.AUDIO, LogLevels.WARN, it) },
     private val detail: (String) -> Unit = { Log.log(LogMessageType.AUDIO, LogLevels.VERBOSE, it) },
     private val translate: (String) -> ChatComponent = { TextComponent(it) },
@@ -263,14 +267,17 @@ class SoundEngine(
         reload()
     }
 
-    /** On every engine reload, walks all built-in sound events in numeric order, marks each without a definition warned until the next reload and warns once with their number; [detail] gets the names. */
+    /** On every engine reload, walks all built-in sound events in numeric order, marks each without a definition warned until the next reload and warns once with the number of those that are not [known]; [detail] gets the names. */
     @Synchronized
     fun reload() {
         warned.clear()
         val missing = events().filter { definitions[it] == null && warned.add(it) }
-        if (missing.isEmpty()) return
-        warn("Missing sounds for ${missing.size} events")
-        detail("Events without a sound: ${missing.joinToString()}")
+        val (silent, unexpected) = missing.partition(known)
+        if (unexpected.isNotEmpty()) {
+            warn("Missing sounds for ${unexpected.size} events")
+            detail("Events without a sound: ${unexpected.joinToString()}")
+        }
+        if (silent.isNotEmpty() && noted.compareAndSet(false, true)) detail("The default sounds have none for ${silent.size} events: ${silent.joinToString()}")
     }
 
     /** Listener from the camera (sound/engine 4.6 and 5.6). */
@@ -292,6 +299,8 @@ class SoundEngine(
     }
 
     companion object {
+        private val NOTED = AtomicBoolean()
+
         val PREVIEW = mapOf(
             SoundCategories.RECORD to minecraft("block.note_block.guitar"),
             SoundCategories.WEATHER to minecraft("entity.lightning_bolt.thunder"),

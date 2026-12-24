@@ -61,6 +61,7 @@ object LanguageUtil {
     val PACK_META = ResourceLocation(Namespaces.MINECRAFT, "pack.mcmeta")
 
     val ENGLISH = LanguageInfo("English", "US")
+    private val ENGLISH_FILE = ResourceLocation(Namespaces.MINECRAFT, "lang/$FALLBACK_LANGUAGE.json")
     private val DEPRECATED = ResourceLocation(Namespaces.MINECRAFT, "lang/deprecated.json")
     private val FORMAT = Regex("%(\\d+\\$)?[\\d.]*[df]")
     private val NON_REPLACEABLE = arrayOf("menu.custom_options", "menu.custom_screen_info")
@@ -141,6 +142,15 @@ object LanguageUtil {
         }
     }
 
+    /** Our own texts cover the keys of all versions, older servers still send those the newest game dropped */
+    private fun MutableMap<String, String>.restoreOwn(all: Map<String, String>, assets: AssetsManager) {
+        val dropped = all.keys - keys
+        if (dropped.isEmpty() || IntegratedAssets.DEFAULTS !in assets.layers()) return
+        val own = HashMap<String, String>()
+        readTranslations(IntegratedAssets.DEFAULTS.read(ENGLISH_FILE) ?: return, own)
+        for (key in dropped) if (key in own) this[key] = all.getValue(key)
+    }
+
     private fun AssetsManager.read(path: ResourceLocation): ByteArray? = getOrNull(path)?.use { it.readAllBytes() }
 
     /** Visits every copy of [path], the lowest pack first, reading each only when asked; a session reads its pack stack */
@@ -151,7 +161,10 @@ object LanguageUtil {
         }
     }
 
-    private fun AssetsManager.jar(): AssetsManager? = ((this as? SessionAssetsManager)?.packs?.vanilla ?: this).packs().firstOrNull { it is JarAssetsManager } ?: IntegratedAssets.DEFAULTS
+    /** The packs of the game itself and of LibreBlock */
+    private fun AssetsManager.layers() = ((this as? SessionAssetsManager)?.packs?.vanilla ?: this).packs()
+
+    private fun AssetsManager.jar(): AssetsManager? = layers().firstOrNull { it is JarAssetsManager } ?: IntegratedAssets.DEFAULTS
 
     /** The translations of [code] on top of en_us, from every namespace and pack (lowest priority first) */
     fun stack(code: String, languages: Map<String, LanguageInfo>): List<String> {
@@ -186,7 +199,9 @@ object LanguageUtil {
             }
             if (!found) throw MissingTranslationsException(language)
         }
+        val all = HashMap(data)
         data.applyDeprecations(jar?.let { try { it.read(DEPRECATED) } catch (_: IOException) { null } })
+        data.restoreOwn(all, assets)
 
         return GameLanguage(data, stack.size > 1 && languages[code]!!.bidirectional, preReload)
     }
@@ -195,7 +210,7 @@ object LanguageUtil {
     fun builtin(jar: AssetsManager?): GameLanguage {
         val data: MutableMap<String, String> = HashMap()
         try {
-            jar?.read(ResourceLocation(Namespaces.MINECRAFT, "lang/$FALLBACK_LANGUAGE.json"))?.let { readTranslations(it, data) }
+            jar?.read(ENGLISH_FILE)?.let { readTranslations(it, data) }
             data.applyDeprecations(jar?.read(DEPRECATED))
         } catch (error: Exception) {
             Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not load built-in translations: $error" }

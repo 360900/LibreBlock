@@ -84,14 +84,14 @@ class SectionWorkTest {
         session.place(low, ticks)
         val entities = session.section(low).entities
         entities.count()
-        entities.tick()
+        session.world.chunks.tick()
         reads = 0
-        repeat(10) { entities.tick() }
-        assertEquals(ticks, List(11) { listOf(low, high) }.flatten())
+        repeat(10) { session.world.chunks.tick() }
+        assertEquals(ticks, List(11) { listOf(high, low) }.flatten())
         assertTrue(reads <= 10 * 8, "reads: $reads")
     }
 
-    fun `a block entity tick sees entries that an earlier one placed or removed`() {
+    fun `a block entity tick leaves out entries that an earlier one removed, and new ones start with the next tick`() {
         val session = session()
         val ticks = ArrayList<BlockPosition>()
         val first = BlockPosition(3, 65, 3)
@@ -99,21 +99,23 @@ class SectionWorkTest {
         val before = BlockPosition(3, 64, 3)
         val behind = BlockPosition(3, 70, 3)
         val last = BlockPosition(3, 72, 3)
-        val entities = session.apply {
+        var placed = false
+        session.apply {
             place(first, ticks) {
-                if (ticks.size > 1) return@place
+                if (placed) return@place
+                placed = true
                 section(removed).entities[removed.inSectionPosition] = null
                 place(before, ticks)
                 place(behind, ticks)
             }
             place(removed, ticks)
             place(last, ticks)
-        }.section(first).entities
-        entities.tick()
-        assertEquals(ticks, listOf(first, behind, last))
+        }
+        session.world.chunks.tick()
+        assertEquals(ticks, listOf(first, last))
         ticks.clear()
-        entities.tick()
-        assertEquals(ticks, listOf(before, first, behind, last))
+        session.world.chunks.tick()
+        assertEquals(ticks, listOf(first, last, before, behind))
     }
 
     fun `only chunks with block entities are ticked`() {

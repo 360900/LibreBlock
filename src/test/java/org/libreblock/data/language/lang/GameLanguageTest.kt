@@ -210,8 +210,7 @@ class GameLanguageTest {
         override fun list(namespace: String, directory: String) = files.keys.filter { it.startsWith("$directory/") }
     }
 
-    private fun languageStack(vararg resources: PackResources): PackStackAssetsManager {
-        val base = MemoryPack(emptyMap())
+    private fun languageStack(vararg resources: PackResources, base: AssetsManager = MemoryPack(emptyMap())): PackStackAssetsManager {
         val packs = mutableListOf<Pack>(PackSources.vanilla { throw IllegalStateException("the vanilla pack uses the base manager") })
         resources.forEachIndexed { index, resource ->
             packs += Pack("file/lang$index", "lang$index", PackSource.FOLDER, false, PackPosition.TOP, false, null, PackMetadata("d", FormatRange(PackFormat.GAME, PackFormat.GAME))) { resource }
@@ -222,6 +221,18 @@ class GameLanguageTest {
     private fun languageSession(manager: PackStackAssetsManager) = SessionAssetsManager(AssetsManagerProperties(PackProperties(0))).apply {
         this += manager
         packs = manager
+    }
+
+    @Test
+    fun `dropped keys of our own texts stay with the pack stack of a session`() {
+        if (!IntegratedAssets.DEFAULTS.loaded) IntegratedAssets.DEFAULTS.load()
+        val manager = languageStack(base = PriorityAssetsManager().apply { this += IntegratedAssets.DEFAULTS })
+        val rules = MemoryPack(mapOf("minecraft:lang/deprecated.json" to """{"removed":["commands.item.entity.set.success.single"],"renamed":{}}"""))
+        try {
+            assertEquals("Put %2\$s on %1\$s", LanguageUtil.loadGame("en_us", languageSession(manager), rules).data["commands.item.entity.set.success.single"])
+        } finally {
+            manager.unload()
+        }
     }
 
     @Test

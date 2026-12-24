@@ -67,6 +67,15 @@ class DefaultSoundsTest {
         assertEquals(listOf("first", "second"), resolved.map { pack[it].readBytes().decodeToString() })
     }
 
+    @Test
+    fun `the loaded pack tells which events it lacks`() {
+        val zip = TestPacks.zip(root / "sounds.zip", mapOf("assets/minecraft/sounds.json" to """{"block.stone.break": {"sounds": ["a"]}}""")).toFile()
+        DefaultSounds.Pack(zip).load()
+        assertEquals(false, DefaultSounds.lacks(minecraft("block.stone.break")))
+        assertEquals(true, DefaultSounds.lacks(minecraft("block.stone.hit")))
+        assertEquals(false, DefaultSounds.lacks(ResourceLocation("custom", "block.stone.hit")))
+    }
+
     companion object {
         @JvmStatic
         @BeforeAll

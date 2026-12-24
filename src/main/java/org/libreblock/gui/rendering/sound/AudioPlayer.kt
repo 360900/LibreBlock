@@ -21,6 +21,7 @@ import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
 import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.session.SessionAssetsManager
+import org.libreblock.assets.sounds.DefaultSounds
 import org.libreblock.config.options.OptionsSpec
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.builtin.BuiltinRegistries
@@ -72,7 +73,7 @@ class AudioPlayer(
     @Volatile
     private var preReload = true
     val backend = OpenALBackend({ assets }, queue, { profile.directional }, { profile.device.ifEmpty { null } })
-    val engine = SoundEngine(definitions, backend, profile.volume::get, captions, { environment.profiles.gui.hud.subtitles }, enabled = { profile.enabled }, events = { if (preReload) emptyList() else BuiltinRegistries["sound_event"].entries }, translate = { (session?.language ?: IntegratedLanguage.LANGUAGE).forceTranslate(minecraft(it)) })
+    val engine = SoundEngine(definitions, backend, profile.volume::get, captions, { environment.profiles.gui.hud.subtitles }, enabled = { profile.enabled }, events = { if (preReload) emptyList() else BuiltinRegistries["sound_event"].entries }, known = { !environment.profiles.resources.assets.vanillaSounds && DefaultSounds.lacks(it) }, translate = { (session?.language ?: IntegratedLanguage.LANGUAGE).forceTranslate(minecraft(it)) })
     val music: MusicManager = MusicManager({ this }, ::situational, ::targetVolume, frequency = profile.musicFrequency)
     var initialized = false
         private set

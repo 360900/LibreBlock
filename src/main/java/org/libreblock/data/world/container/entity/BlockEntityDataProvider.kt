@@ -16,7 +16,6 @@ package org.libreblock.data.world.container.entity
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.concurrent.lock.Lock
 import de.bixilon.kutil.json.JsonObject
-import org.libreblock.data.Tickable
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.block.BlockEntityTypes
 import org.libreblock.data.registries.blocks.entites.BlockEntityType
@@ -34,7 +33,7 @@ import java.util.stream.IntStream
 class BlockEntityDataProvider(
     lock: Lock? = null,
     val section: ChunkSection,
-) : SectionDataProvider<BlockEntity>(lock, true), Tickable {
+) : SectionDataProvider<BlockEntity>(lock, true) {
 
     override fun create() = ArraySectionStorage(arrayOfNulls<BlockEntity?>(ChunkSize.BLOCKS_PER_SECTION))
 
@@ -127,20 +126,5 @@ class BlockEntityDataProvider(
     fun collect(target: MutableList<BlockEntity>) {
         if (isEmpty) return
         for (index in occupied()) target += this[InSectionPosition(index)] ?: continue
-    }
-
-    override fun tick() {
-        if (isEmpty) return
-        var indices = occupied()
-        var next = 0
-        while (next < indices.size) {
-            val index = indices[next++]
-            section.chunk.world.chunks.ticker.tick(this[InSectionPosition(index)] ?: continue)
-            val current = occupied()
-            if (current === indices) continue
-            // the tick changed the section: go on behind this entry
-            indices = current
-            next = current.binarySearch(index + 1).let { if (it < 0) -it - 1 else it }
-        }
     }
 }

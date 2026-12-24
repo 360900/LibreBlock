@@ -21,6 +21,8 @@ import org.libreblock.assets.resource.ResourcePackDownload
 import org.libreblock.assets.util.FileAssetsTypes
 import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.data.builtin.SoundSubtitles
+import org.libreblock.data.registries.identified.Namespaces
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.util.http.DownloadUtil
 import org.libreblock.util.json.Jackson
 import org.libreblock.util.logging.Log
@@ -42,6 +44,13 @@ object DefaultSounds {
 
     val steps get() = if (enabled) download.steps else 0
 
+    /** The events of the default sounds, once they were loaded. */
+    @Volatile
+    private var events: Set<String>? = null
+
+    /** Whether the loaded default sounds have no entry for [event]. */
+    fun lacks(event: ResourceLocation) = event.namespace == Namespaces.MINECRAFT && events?.let { event.path !in it } == true
+
     fun pack(progress: AssetsProgress? = null) = open { download.path(progress) { DownloadUtil.open(URI.create(URL).toURL()) } }
 
     /** The sounds if they were downloaded before. */
@@ -61,7 +70,9 @@ object DefaultSounds {
     internal class Pack(file: File) : LazyZipAssetsManager(file) {
         override fun replace(name: String, stream: () -> InputStream): ByteArray? {
             if (name != SOUNDS) return null
-            return stream().use { Jackson.MAPPER.writeValueAsBytes(names(SoundSubtitles.fill(it.readJsonObject(false)))) }
+            val file = stream().use { it.readJsonObject(false) }
+            events = file.keys.toSet()
+            return Jackson.MAPPER.writeValueAsBytes(names(SoundSubtitles.fill(file)))
         }
     }
 

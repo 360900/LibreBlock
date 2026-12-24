@@ -21,13 +21,18 @@ import de.bixilon.kutil.url.URLUtil.checkWeb
 import org.libreblock.assets.util.AssetsOptions
 import org.libreblock.assets.util.FileAssetsTypes
 import org.libreblock.assets.util.HashTypes
+import org.libreblock.config.KeptFiles
+import org.libreblock.gui.rendering.system.base.texture.skin.SkinImage
+import org.libreblock.util.http.DownloadUtil
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import kotlin.io.path.div
 
@@ -70,21 +75,53 @@ open class PlayerTexture(
     fun read(): ByteArray {
         this.data?.let { return it }
         val file = path(digest).toFile()
-        if (file.isFile) return file.readBytes().also { this.data = it }
+        if (file.isFile) {
+            val stored = file.readBytes()
+            if (SkinImage.completePng(stored)) return stored.also { this.data = it }
+            Log.log(LogMessageType.ASSETS, LogLevels.VERBOSE) { "The stored player texture is cut off, loading it again ($url)" }
+        }
 
-        val connection = url.openConnection() as HttpURLConnection
-        val status = connection.responseCode
-        if (status !in 200..299) throw IOException("Can not download player texture ($url): HTTP $status")
-        val data = connection.inputStream.use { it.readBytes() }
+        val data = download() ?: download() ?: throw IOException("Can not download player texture ($url): cut off")
         try {
-            file.parentFile.mkdirs()
-            file.writeBytes(data)
+            store(file.toPath(), data)
         } catch (error: IOException) {
             Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not cache player texture ($url): $error" }
         }
         Log.log(LogMessageType.ASSETS, LogLevels.VERBOSE) { "Downloaded player texture ($url)" }
         this.data = data
         return data
+    }
+
+    protected open fun connect() = url.openConnection() as HttpURLConnection
+
+    /** null if the data ends too early. */
+    private fun download(): ByteArray? {
+        val connection = connect()
+        DownloadUtil.limit(connection)
+        val status = connection.responseCode
+        if (status !in 200..299) throw IOException("Can not download player texture ($url): HTTP $status")
+        val data = try {
+            connection.inputStream.use { it.readBytes() }
+        } catch (error: IOException) {
+            Log.log(LogMessageType.ASSETS, LogLevels.VERBOSE) { "The download of a player texture broke off ($url): $error" }
+            return null
+        }
+        val length = connection.contentLengthLong
+        if (length >= 0 && data.size < length) return null
+        if (!SkinImage.validPng(data)) throw IOException("Can not download player texture ($url): not a PNG")
+        return data.takeIf { SkinImage.completePng(it) }
+    }
+
+    /** In one step, so that a kill leaves no partial file. */
+    private fun store(file: Path, data: ByteArray) {
+        Files.createDirectories(file.parent)
+        val temporary = KeptFiles.temporary(file)
+        try {
+            Files.write(temporary, data)
+            Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            Files.deleteIfExists(temporary)
+        }
     }
 
     companion object {

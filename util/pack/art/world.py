@@ -901,6 +901,34 @@ def make_soulshale():
     save("block/chiseled_soulshale.png", image)
 
 
+def make_turtle_eggs():
+    """Speckled shell over the whole picture: the egg models take parts of every corner of it."""
+    shell = ((206, 184, 146), (222, 203, 162), (234, 219, 178), (243, 231, 196), (250, 241, 215))
+    spots = {(2, 3): 0, (3, 3): 1, (8, 1): 1, (13, 2): 0, (13, 3): 1, (5, 7): 1, (6, 7): 0, (6, 8): 1, (11, 6): 1, (1, 10): 1, (9, 11): 0, (10, 11): 1, (14, 9): 1, (4, 13): 0, (4, 14): 1, (13, 14): 1}
+    tones = ((68, 92, 92), (112, 146, 128))
+    cracks = (
+        ((0, 5), (1, 6), (2, 5), (3, 6), (4, 5), (8, 13), (9, 14), (10, 13), (11, 13), (12, 12), (9, 4), (10, 3), (11, 4), (12, 5), (7, 9), (8, 9)),
+        ((5, 4), (6, 5), (7, 4), (8, 5), (13, 5), (14, 6), (15, 5), (0, 12), (1, 13), (2, 12), (3, 11), (5, 12), (6, 13), (7, 13), (13, 11), (14, 12), (15, 12), (9, 8), (10, 9), (11, 8), (12, 9), (3, 0), (4, 1), (5, 0), (10, 0), (2, 8), (3, 8)),
+    )
+    rng = random.Random(7)
+    noise = [[rng.random() for _ in range(16)] for _ in range(16)]
+
+    plain = Image.new("RGBA", (16, 16))
+    for y in range(16):
+        for x in range(16):
+            near = sum(noise[(y + dy) % 16][(x + dx) % 16] for dx, dy in ((0, 0), (0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))) / 6
+            step = min(len(shell) - 1, max(0, int(((near - 0.5) * 1.9 + 0.55) * len(shell))))
+            plain.putpixel((x, y), (*(tones[spots[x, y]] if (x, y) in spots else shell[step]), 255))
+    for name, count in (("turtle_egg", 0), ("turtle_egg_slightly_cracked", 1), ("turtle_egg_very_cracked", 2)):
+        image = plain.copy()
+        for line in cracks[:count]:
+            for x, y in line:
+                image.putpixel((x, y), (124, 100, 80, 255))
+                if y < 15 and (x, y + 1) not in line:
+                    image.putpixel((x, y + 1), (*shell[4], 255))  # the lit lower edge
+        save(f"block/{name}", image)
+
+
 def main():
     make_trims()
     make_palettes()
@@ -912,6 +940,7 @@ def main():
     make_end_flash()
     make_soulshale()
     make_end_sky()
+    make_turtle_eggs()
 
 
 if __name__ == "__main__":

@@ -91,6 +91,7 @@ class LanguageLayersTest {
         assertEquals("Mannequin", ours()["entity.minecraft.mannequin"])
         assertEquals("NPC", ours()["entity.minecraft.mannequin.label"])
         for (language in listOf("en_au", "en_ca", "en_gb", "en_nz", "en_pt", "enp", "enws")) assertEquals("NPC", ours(language)["entity.minecraft.mannequin.label"], language)
+        for ((language, label) in mapOf("de_de" to "NPC", "ja_jp" to "NPC", "pt_br" to "NPC", "fr_fr" to "PNJ", "es_es" to "PNJ", "it_it" to "PNG")) assertEquals(label, ours(language)["entity.minecraft.mannequin.label"], language)
     }
 
     /** rendering/text rule 56: a renamed `.new` item key replaces the item's name. */

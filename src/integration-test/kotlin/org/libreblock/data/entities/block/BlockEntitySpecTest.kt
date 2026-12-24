@@ -241,7 +241,7 @@ class BlockEntitySpecTest {
         session.extend(position.plusX(-2), slab)
         val entity = session.world.getBlockEntityOrNull(position) as PistonBlockEntity
         assertEquals(entity.movedState, slab)
-        repeat(8) { session.world.chunks[position.chunkPosition]!!.tick() }
+        repeat(8) { session.world.chunks.tick() }
         assertNull(session.world.getBlockEntityOrNull(position))
         val placed = session.world[position]!!
         assertEquals(placed.block, slab.block)
@@ -255,11 +255,10 @@ class BlockEntitySpecTest {
         val entity = session.world.getBlockEntity(position) as ChestBlockEntity
         entity.setBlockActionData(1, 1)
         session.world.border.setSize(2.0)
-        val section = session.world.chunks[position.chunkPosition]!![position.sectionHeight]!!
-        repeat(10) { section.entities.tick() }
+        repeat(10) { session.world.chunks.tick() }
         assertEquals(entity.openness, 0.0f)
         session.world.border.setSize(200.0)
-        repeat(10) { section.entities.tick() }
+        repeat(10) { session.world.chunks.tick() }
         assertEquals(entity.openness, 1.0f)
     }
 
@@ -630,12 +629,11 @@ class BlockEntitySpecTest {
     fun `10 a piston can remove itself and settle during the chunk tick`() {
         val session = session()
         val position = BlockPosition(3, 64, 3)
-        val chunk = session.world.chunks[position.chunkPosition]!!
         val honey = state("honey_block")
         val piston = session.moving(position, honey, Directions.EAST, source = false)
-        repeat(7) { chunk.tick() }
+        repeat(7) { session.world.chunks.tick() }
         assertSame(session.world.getBlockEntityOrNull(position), piston)
-        chunk.tick()
+        session.world.chunks.tick()
         assertNull(session.world.getBlockEntityOrNull(position))
         assertEquals(session.world[position], honey)
     }
@@ -689,15 +687,10 @@ class BlockEntitySpecTest {
         val stone = fence.plusX()
         session.block(fence, state("stone"))
         session.extend(fence.plusX(-2), oakFence)
-        val west = session.world.chunks[fence.chunkPosition]!!
-        val east = session.world.chunks[stone.chunkPosition]!!
-        repeat(7) {
-            west.tick()
-            east.tick()
-        }
-        val finish = Contender { east.tick() }
+        repeat(7) { session.world.chunks.tick() }
+        val finish = Contender { session.world.chunks.tick() }
         session.afterRead(stone) { finish.start() }
-        west.tick()
+        session.world.chunks.tick()
         finish.finish()
         assertEquals(session.world[stone], state("stone"))
         val placed = session.world[fence]!!
@@ -732,9 +725,8 @@ class BlockEntitySpecTest {
         val session = session()
         val base = BlockPosition(1, 64, 1)
         val position = base.plusX(5)
-        val chunk = session.world.chunks[base.chunkPosition]!!
         session.extend(base, null)
-        repeat(7) { chunk.tick() }
+        repeat(7) { session.world.chunks.tick() }
         session.block(position, state("chest"))
         val chest = session.world.getBlockEntityOrNull(position) as ChestBlockEntity
         chest.setBlockActionData(1, 1)
@@ -742,11 +734,11 @@ class BlockEntitySpecTest {
             if (changed == base.plusX()) world.border.setSize(8.0)
             ShapeUpdates.UPDATER(world, target, from, changed, state, depth)
         }
-        chunk.tick()
+        session.world.chunks.tick()
         assertTrue(session.world.border.isOutside(position))
         assertEquals(chest.openness, 0.0f)
         session.world.border.setSize(200.0)
-        chunk.tick()
+        session.world.chunks.tick()
         assertEquals(chest.openness, 0.1f)
     }
 
@@ -757,7 +749,7 @@ class BlockEntitySpecTest {
         val base = BlockPosition(1, 64, 3)
         session.extend(base, null)
         val chunk = world.chunks[base.chunkPosition]!!
-        repeat(7) { chunk.tick() }
+        repeat(7) { session.world.chunks.tick() }
         val held = mutableListOf<Boolean>()
         world.neighborShapeUpdater = { level, target, from, changed, state, depth ->
             held += level.lock.isAcquired || chunk.lock.isAcquired || chunk.lock.isLocked || Thread.holdsLock(level.light)
@@ -847,9 +839,8 @@ class BlockEntitySpecTest {
         session.extend(fence.plusX(-2), oakFence)
         session.packet(fence.plusX(-1), null)
         session.column(support, state("stone"))
-        val west = session.world.chunks[fence.chunkPosition]!!
-        repeat(7) { west.tick() }
-        val settlement = Contender { west.tick() }
+        repeat(7) { session.world.chunks.tick() }
+        val settlement = Contender { session.world.chunks.tick() }
         val east = session.world.chunks[support.chunkPosition]!!
         val blocks = east[support.sectionHeight]!!.blocks
         // The resend clears the section, then installs the packet palette.
@@ -1006,7 +997,7 @@ class BlockEntitySpecTest {
         val base = BlockPosition(1, 64, 3)
         val at = base.plusX(4)
         session.extend(base, null)
-        repeat(7) { world.chunks[base.chunkPosition]!!.tick() }
+        repeat(7) { world.chunks.tick() }
         world[at] = state("chest")
         val chest = world.getBlockEntityOrNull(at) as ChestBlockEntity
         chest.setBlockActionData(1, 1)
@@ -1026,7 +1017,7 @@ class BlockEntitySpecTest {
         val base = BlockPosition(1, 64, 3)
         val at = base.plusX(4)
         session.extend(base, null)
-        repeat(7) { world.chunks[base.chunkPosition]!!.tick() }
+        repeat(7) { world.chunks.tick() }
         val reset = Contender { world.clear() }
         world.neighborShapeUpdater = { _, _, _, _, _, _ ->
             world.neighborShapeUpdater = null
@@ -1068,7 +1059,7 @@ class BlockEntitySpecTest {
         val session = session(2)
         val fence = BlockPosition(15, 64, 3)
         session.towardsFence(fence, both = true)
-        val east = Contender { session.world.chunks[fence.plusX().chunkPosition]!!.tick() }
+        val east = Contender { session.world.chunks.tick() }
         session.beforeFenceWrite(fence, east::start)
         session.world.chunks.tick()
         east.finish()
@@ -1158,7 +1149,7 @@ class BlockEntitySpecTest {
         session.extend(at.plusX(-2), facingEast)
         session.packet(at.plusX(-1), null)
         repeat(7) { session.world.chunks.tick() }
-        val corner = Contender { session.world.chunks[at.plusX().chunkPosition]!!.tick() }
+        val corner = Contender { session.world.chunks.tick() }
         session.afterRead(at + Directions.UP, action = corner::start)
         session.world.chunks.tick()
         corner.finish()
@@ -1179,7 +1170,9 @@ class BlockEntitySpecTest {
         session.packet(base.plusZ(), null)
         val player = createPlayer(session)
         val writes = mutableListOf<Vec3d>()
-        val south = Contender { session.world.chunks[base.chunkPosition]!!.tick() }
+        // as the ticker does, only one piston on each side
+        fun tick(at: BlockPosition) = synchronized(session.world.chunks) { (session.world.getBlockEntityOrNull(at) as PistonBlockEntity).tick() }
+        val south = Contender { tick(base.plusZ(2)) }
         val physics: KProperty0<EntityPhysics<*>> = player::physics
         physics.forceSet(object : EntityPhysics<LocalPlayerEntity>(player) {
             override fun forceTeleport(position: Vec3d) {
@@ -1189,7 +1182,7 @@ class BlockEntitySpecTest {
             }
         })
         player.forceTeleport(Vec3d(15.75, 64.0, 3.5))
-        session.world.chunks[at.chunkPosition]!!.tick()
+        tick(at)
         south.finish()
         assertEquals(writes.size, 3)
         assertTrue(writes.any { it.z > 3.5 })
@@ -1220,17 +1213,12 @@ class BlockEntitySpecTest {
         val stone = fence.plusX()
         session.block(fence, state("stone"))
         session.extend(fence.plusX(-2), oakFence)
-        val west = session.world.chunks[fence.chunkPosition]!!
-        val east = session.world.chunks[stone.chunkPosition]!!
-        repeat(7) {
-            west.tick()
-            east.tick()
-        }
+        repeat(7) { session.world.chunks.tick() }
         session.afterRead(stone) {
             assertEquals(session.world[fence]?.block?.identifier, minecraft("moving_piston"))
-            east.tick()
+            session.world.chunks.tick()
         }
-        west.tick()
+        session.world.chunks.tick()
         assertEquals(session.world[stone], state("stone"))
         val placed = session.world[fence]!!
         assertEquals(placed.block, oakFence.block)
@@ -1246,7 +1234,7 @@ class BlockEntitySpecTest {
         val base = BlockPosition(1, 64, 3)
         session.extend(base, null)
         val chunk = world.chunks[base.chunkPosition]!!
-        repeat(7) { chunk.tick() }
+        repeat(7) { session.world.chunks.tick() }
         // A second ticking entity, so the nested tick has work in this chunk.
         world[base.plusX(4)] = state("chest")
         val chest = world.getBlockEntityOrNull(base.plusX(4)) as ChestBlockEntity
@@ -1255,7 +1243,7 @@ class BlockEntitySpecTest {
             level.neighborShapeUpdater = ShapeUpdates.UPDATER
             level.chunks.tick()
         }
-        chunk.tick()
+        session.world.chunks.tick()
         assertNull(world.getBlockEntityOrNull(base.plusX()))
         assertEquals(chest.openness, 0.2f)
     }
