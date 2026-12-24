@@ -57,6 +57,15 @@ class ChunkNeighbours(val chunk: Chunk) {
         chunk.lock.unlock()
     }
 
+    /** Forgets every other chunk, also in the sections: an unloaded chunk must not keep the chunks around it. */
+    fun clear() {
+        chunk.lock.lock()
+        array.fill(null)
+        count = 0
+        chunk.sections.forEach { for (direction in Directions.SIDES) it.neighbours[direction.ordinal] = null }
+        chunk.lock.unlock()
+    }
+
     fun updateNeighbourNeighbours(height: Int, section: ChunkSection?) {
         chunk.sections[height - 1]?.neighbours?.set(Directions.O_UP, section)
         chunk.sections[height + 1]?.neighbours?.set(Directions.O_DOWN, section)

@@ -79,6 +79,8 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.singleplayer.CrashKind
 import org.libreblock.singleplayer.CrashReport
+import org.libreblock.singleplayer.PortAllocator
+import org.libreblock.singleplayer.RecordedProcess
 import org.libreblock.singleplayer.SingleplayerCrashException
 import org.libreblock.singleplayer.SingleplayerEndpoint
 import org.libreblock.singleplayer.SingleplayerManager
@@ -86,11 +88,13 @@ import org.libreblock.singleplayer.SingleplayerProfileManager
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.singleplayer.SingleplayerState
 import org.libreblock.singleplayer.SingleplayerWorld
+import org.libreblock.singleplayer.StaleProcesses
 import org.libreblock.singleplayer.WorldFiles
 import org.libreblock.singleplayer.WorldGenSettings
 import org.libreblock.singleplayer.WorldLock
 import org.libreblock.singleplayer.WorldStore
 import org.libreblock.singleplayer.WorldSummary
+import org.libreblock.singleplayer.process.FakeManagement
 import org.libreblock.singleplayer.process.ManagedProcess
 import org.libreblock.singleplayer.process.ProcessTestChild
 import org.libreblock.singleplayer.process.ServerHandle
@@ -100,6 +104,7 @@ import org.libreblock.singleplayer.runtime.RuntimeManifest
 import org.libreblock.singleplayer.runtime.SingleplayerRuntime
 import org.libreblock.singleplayer.server.FabricServer
 import org.libreblock.singleplayer.server.ServerConfig
+import org.libreblock.singleplayer.server.ServerFiles
 import org.libreblock.terminal.cli.CLI
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -353,6 +358,39 @@ class WorldListScreenTest {
         fire(context) { screen.reload() }
         await { screen.model.entries.singleOrNull()?.locked == false }
         assertEquals(WorldSummary.State.NORMAL, screen.model.entries.single().state)
+    }
+
+    fun `a world is playable again once the server of a client that died has ended`() = run { context, gui, store ->
+        val alpha = world(store, "Alpha", 100)
+        val directory = store.directory(alpha)
+        val secret = ServerConfig.secret()
+        val port = PortAllocator.allocate()
+        ServerFiles.properties(directory, mapOf("management-server-port" to "$port", "management-server-secret" to secret))
+        val server = holder(store, "lock", Files.createFile(store.saveFolder(alpha) / WorldFiles.SESSION_LOCK))
+        val stop = CountDownLatch(1)
+        try {
+            FakeManagement(port, secret) { _, id, _, output ->
+                FakeManagement.send(output, """{"jsonrpc":"2.0","id":$id,"result":true}""")
+                stop.countDown()
+            }
+            val info = ProcessHandle.of(server.pid).orElseThrow().info()
+            StaleProcesses.write(directory, listOf(RecordedProcess("server", server.pid, port, info.command().orElseThrow(), Instant.fromEpochMilliseconds(info.startInstant().orElseThrow().toEpochMilli()))))
+            val screen = open(context, gui, SelectWorldScreen(gui, store))
+            await { !screen.model.loading }
+            assertEquals(screen.model.entries.single().state, WorldSummary.State.LOCKED)
+            fire(context) {
+                screen.model.selectRow(0)
+                screen.changed()
+            }
+            assertTrue(stop.await(30, TimeUnit.SECONDS))
+            assertTrue(screen.play.disabled)
+            server.close()
+            await { screen.model.entries.singleOrNull()?.state == WorldSummary.State.NORMAL }
+            assertEquals(screen.model.selected?.folder, "Alpha")
+            assertFalse(screen.play.disabled)
+        } finally {
+            server.close()
+        }
     }
 
     fun `editing a world whose folder vanished stays on the data read message`() = run { context, gui, store ->

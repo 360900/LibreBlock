@@ -176,8 +176,8 @@ class ChunkManager(
             val offset = ChunkPosition(ChunkNeighbourUtil.OFFSETS[index])
             neighbour.neighbours.remove(-offset)
             updates += NeighbourSetUpdate(neighbour)
-            neighbours.array[index] = null
         }
+        neighbours.clear()
     }
 
     /** Drops a stored column that holds no slot without an unload step; renderers still forget its block entities. */

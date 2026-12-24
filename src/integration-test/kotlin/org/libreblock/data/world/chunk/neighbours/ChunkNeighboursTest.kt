@@ -21,6 +21,7 @@ import org.libreblock.data.world.positions.InChunkPosition
 import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.libreblock.test.IT
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
 import org.testng.annotations.Test
 
@@ -129,4 +130,21 @@ class ChunkNeighboursTest {
     }
 
     // TODO: neighbours getting/setting, updating, complete
+
+    /** One forgotten chunk would otherwise keep every chunk unloaded after it. */
+    fun `an unloaded chunk refers to no other chunk`() {
+        val world = create()
+        val chunk = world.chunks[0, 0]!!
+        val neighbours = listOf(world.chunks[1, 0]!!, world.chunks[-1, 0]!!, world.chunks[0, 1]!!, world.chunks[0, -1]!!)
+        chunk[InChunkPosition(1, 2, 3)] = IT.BLOCK_1
+        for (neighbour in neighbours) neighbour[InChunkPosition(1, 2, 3)] = IT.BLOCK_1
+        val section = chunk[0]!!
+        assertEquals(section.neighbours.filterNotNull().map { it.chunk }.filter { it !== chunk }.toSet(), neighbours.toSet())
+
+        world.chunks -= ChunkPosition(0, 0)
+        assertEquals(section.neighbours.filterNotNull().filter { it.chunk !== chunk }, emptyList<Any>())
+        assertEquals(chunk.neighbours.array.filterNotNull(), emptyList<Any>())
+        assertFalse(chunk.neighbours.complete)
+        for (neighbour in neighbours) assertFalse(neighbour[0]!!.neighbours.any { it?.chunk === chunk })
+    }
 }

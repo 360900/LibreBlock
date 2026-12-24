@@ -25,6 +25,7 @@ import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import kotlin.time.Clock
 import kotlin.time.Duration
@@ -51,6 +52,10 @@ object StaleProcesses {
 
     /** The servers this client asks or asked to stop. */
     private val asked = ConcurrentHashMap.newKeySet<Pair<Long, Instant>>()
+    private val ends = AtomicInteger()
+
+    /** How many servers ended after this client asked them to stop: their worlds are free since. */
+    val ended get() = ends.get()
 
     fun write(directory: Path, processes: List<RecordedProcess>) {
         val file = directory.resolve(FILE)
@@ -104,6 +109,8 @@ object StaleProcesses {
         thread(name = "singleplayer-stale-stop", isDaemon = true) {
             try {
                 askStop(directory, server)
+                ProcessHandle.of(server.pid).orElse(null)?.takeIf { alive(server) }?.onExit()?.join()
+                ends.incrementAndGet()
             } catch (error: Exception) {
                 asked -= key
                 Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Singleplayer: could not ask server process ${server.pid} to stop: ${error.message}" }

@@ -57,6 +57,7 @@ import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.singleplayer.SingleplayerManager
+import org.libreblock.singleplayer.StaleProcesses
 import org.libreblock.singleplayer.WorldStore
 import org.libreblock.singleplayer.WorldSummary
 import java.nio.file.Path
@@ -87,6 +88,9 @@ class SelectWorldScreen(
     private var generation = 0
     private var ready: Result<List<WorldSummary>>? = null
     private var built = false
+
+    /** [StaleProcesses.ended] before the latest load. */
+    private var ended = 0
     private var upward = false
 
     /** Set before a screen that pops back here when cancelled (world creation, starting a world): the return reloads (statement 21). */
@@ -108,6 +112,7 @@ class SelectWorldScreen(
             ready = null
             ++generation
         }
+        ended = StaleProcesses.ended
         val stopping = flows.stopping
         if (stopping.isNotEmpty()) {
             model.shown?.let {
@@ -133,8 +138,9 @@ class SelectWorldScreen(
 
     private fun List<WorldSummary>.stopping(directories: Set<Path>) = map { if (it.directory in directories) it.copy(locked = true, stopping = true) else it }
 
-    /** Statement 19: takes the summary set of the latest load when it is ready. */
+    /** Takes the summary set of the latest load when it is ready. A server left by an earlier client that ended since frees its world, so the list loads anew. */
     fun poll() {
+        if (built && ended != StaleProcesses.ended) reload()
         val result = synchronized(this) { ready.also { ready = null } } ?: return
         val set = result.getOrElse {
             show(WorldErrorScreen(guiRenderer, tr("selectWorld.unable_to_load"), tr("selectWorld.load_folder_access")) { flows.toTitle() })

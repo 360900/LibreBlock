@@ -82,6 +82,26 @@ class PlayerRendererEntryTest {
         assertNull(lookup[renderer])
     }
 
+    /** The list entry outlives the renderers of a player: every respawn and every return into view creates a new one. */
+    fun `an unloaded renderer stops observing the list entry`() {
+        val renderer = create().create(RemotePlayerEntity).unsafeCast<PlayerRenderer<RemotePlayerEntity>>()
+        val textures = renderer.renderer.context.textures
+        val skins = SkinManager(textures)
+        skins::default.forceSet(DefaultSkinProvider(textures.dynamic))
+        textures::skins.forceSet(skins)
+        val entity = renderer.entity
+        val uuid = UUID(7L, 8L)
+        entity.session.world.entities.add(null, uuid, entity)
+        val entry = PlayerAdditional("John", properties = PlayerProperties())
+        entity.session.tabList.uuid[uuid] = entry
+        entity.forgetListEntry()
+        querySkin(renderer)
+        assertEquals(entry.observerCount(), 1)
+
+        renderer.unload()
+        assertEquals(entry.observerCount(), 0)
+    }
+
     /** A detached camera entity is drawn, from its first frame on and also when its skin changes the model. */
     fun `a body model is visible in the frame that creates it`() {
         val renderer = create().create(RemotePlayerEntity).unsafeCast<PlayerRenderer<RemotePlayerEntity>>()

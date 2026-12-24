@@ -62,13 +62,24 @@ open class PlayerRenderer<E : PlayerEntity>(renderer: EntitiesRenderer, entity: 
     override fun querySkin(): PlayerSkin? {
         val entry = entity.resolveAdditional()
         if (entry !== this.entry) {
-            this.entry?.let { it::properties.observer.unsafeCast<DataObserver<*>>() -= observing }
+            forgetEntry()
             this.entry = entry
             lookup = null
             observing = entry?.let { it::properties.observe(this) { lookup = null } } ?: -1
         }
         val lookup = this.lookup ?: renderer.context.textures.skins.lookup(entity).also { this.lookup = it }
         return lookup.get()
+    }
+
+    private fun forgetEntry() {
+        entry?.let { it::properties.observer.unsafeCast<DataObserver<*>>() -= observing }
+        entry = null
+    }
+
+    /** The list entry outlives this renderer, its observer would keep the entity and the world around it. */
+    override fun unload() {
+        super.unload()
+        forgetEntry()
     }
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
