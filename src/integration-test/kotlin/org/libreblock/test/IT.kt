@@ -37,7 +37,7 @@ object IT {
 
     var VERSION = Versions["1.20.4"]!!
     var REGISTRIES = try {
-        ITUtil.loadRegistries(VERSION)
+        OfflineNetwork.download { ITUtil.loadRegistries(VERSION) }
     } catch (error: Throwable) {
         error.printStackTrace()
         exitProcess(1)

@@ -213,7 +213,10 @@ testing {
             }
             sources {
                 kotlin {
-                    setSrcDirs(listOf("src/test/java"))
+                    setSrcDirs(listOf("src/test/java", "src/test-common/kotlin"))
+                }
+                resources {
+                    setSrcDirs(listOf("src/test/resources", "src/test-common/resources"))
                 }
             }
         }
@@ -231,6 +234,7 @@ testing {
                 implementation("de.bixilon:kutil:$kutilVersion")
                 implementation("it.unimi.dsi:fastutil-core:8.5.18")
                 implementation("com.github.ajalt.clikt:clikt:5.1.0")
+                implementation("dnsjava:dnsjava:3.6.5")
 
                 implementation("de.bixilon:mbf-kotlin:1.0.3") { exclude("com.github.luben", "zstd-jni") }
 
@@ -273,10 +277,10 @@ testing {
             }
             sources {
                 kotlin {
-                    setSrcDirs(listOf("src/integration-test/kotlin"))
+                    setSrcDirs(listOf("src/integration-test/kotlin", "src/test-common/kotlin"))
                 }
                 resources {
-                    setSrcDirs(listOf("src/integration-test/resources"))
+                    setSrcDirs(listOf("src/integration-test/resources", "src/test-common/resources"))
                 }
             }
         }
@@ -487,6 +491,7 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    systemProperty("junit.jupiter.extensions.autodetection.enabled", "true") // OfflineExtension
 }
 
 tasks.withType<Test> {
@@ -495,6 +500,7 @@ tasks.withType<Test> {
     environment("XDG_CONFIG_HOME", "$home/config")
     environment("LIBREBLOCK_NARRATOR", "off") // tests never speak through the system speech service
     environment("LIBREBLOCK_DEFAULT_PACK", "off") // tests do not depend on a download
+    environment("LIBREBLOCK_DEFAULT_SOUNDS", "off")
     val temporary = layout.buildDirectory.dir("tmp/test-jvm").get().asFile // test temp files stay in the build folder, not the shared /tmp
     systemProperty("java.io.tmpdir", temporary.path)
     environment("TMPDIR", temporary.path)

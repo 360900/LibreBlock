@@ -38,7 +38,9 @@ object DefaultSounds {
 
     private val download = ResourcePackDownload(SIZE, SHA256, FileAssetsTypes.SOUNDS, "the default sounds")
 
-    val steps get() = download.steps
+    private val enabled get() = System.getenv("LIBREBLOCK_DEFAULT_SOUNDS") != "off"
+
+    val steps get() = if (enabled) download.steps else 0
 
     fun pack(progress: AssetsProgress? = null) = open { download.path(progress) { DownloadUtil.open(URI.create(URL).toURL()) } }
 
@@ -46,6 +48,7 @@ object DefaultSounds {
     fun stored() = open(download::stored)
 
     private fun open(path: () -> Path?): AssetsManager? {
+        if (!enabled) return null
         return try {
             path()?.let { Pack(it.toFile()) }
         } catch (error: Throwable) {

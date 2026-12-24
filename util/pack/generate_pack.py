@@ -158,6 +158,12 @@ EMPTY = {
     "block/sculk4_e": "the variant of the sculk that does not glow",
 }
 
+# Parents of upstream models that draw elements of their own, and the same parent without the textures those never define.
+MODEL_PARENTS = {
+    "block/cube_bottom_top": ("block/cube", {"bottom", "side", "top"}),
+    "block/unshaded_cube_all": ("block/unshaded_cube", {"all"}),
+}
+
 
 def summary(source):
     return PIXEL_PERFECTION if source == "pp" else PIXEL_PERFECTION_FIDELITY
@@ -265,7 +271,15 @@ def upstream_model(name, model):
             changed = True
             if element.pop("shade") is False:
                 element.setdefault("shade_direction_override", "up")
+        faces = element.get("faces", {})
+        for side in [side for side, face in faces.items() if face["texture"] == "#missing"]:
+            changed = True
+            del faces[side]
     textures = model.get("textures", {})
+    parent, inputs = MODEL_PARENTS.get(model.get("parent", "").removeprefix("minecraft:"), (None, set()))
+    if parent and model.get("elements") and not inputs & textures.keys():
+        changed = True
+        model["parent"] = parent
     slots = MODEL_SLOTS.get(name, {})
     for slot, texture in textures.items():
         target = slots.get(slot) or MODEL_TEXTURES.get(sprite(texture))
@@ -277,7 +291,7 @@ def upstream_model(name, model):
 
 def upstream_asset(name, data, source):
     """Bring a file of either upstream pack to the current format."""
-    if name.startswith("models/") and name.endswith(".json") and (b'"shade"' in data or b'"textures"' in data):
+    if name.startswith("models/") and name.endswith(".json") and (b'"shade"' in data or b'"textures"' in data or b'"#missing"' in data):
         model = json.loads(data)
         return (derive.json_bytes(model), "derived") if upstream_model(name, model) else (data, source)
     if re.fullmatch(r"textures/entity/shield/(?!shield_base)\w+\.png", name):

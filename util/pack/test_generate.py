@@ -401,6 +401,36 @@ class GeneratePackTest(unittest.TestCase):
             self.assertEqual(merged[name][1], "derived")
         self.assertEqual(merged["models/block/oak_planks.json"], (plain, "pp"))
 
+    def test_models_leave_out_faces_without_a_texture(self):
+        """An editor marks a face without a texture as missing; the client would draw the missing texture and warn."""
+        path = "models/block/lantern.json"
+        element = {"from": [0, 0, 0], "to": [1, 0, 1]}
+        data = json.dumps({"textures": {"0": "block/lantern"}, "elements": [{**element, "faces": {"up": {"texture": "#0"}, "north": {"texture": "#missing"}}}]})
+        expected = [{**element, "faces": {"up": {"texture": "#0"}}}]
+        for entries, paths in ((({pack.PREFIX + path: data}, {}), set()), (({}, {pack.PREFIX + path: data}), {path})):
+            with archive(entries[0]) as pp, archive(entries[1]) as fid:
+                merged = pack.merge({}, pp, fid, set(), paths)
+            self.assertEqual(json.loads(merged[path][0])["elements"], expected)
+            self.assertEqual(merged[path][1], "derived")
+        for name, data in pack.own_files().items():
+            if name.startswith("models/") and name.endswith(".json"):
+                self.assertNotIn(b"#missing", data, name)
+
+    def test_models_with_own_elements_take_a_parent_without_open_textures(self):
+        element = {"from": [0, 0, 0], "to": [1, 1, 1], "faces": {"up": {"texture": "#0"}}}
+        own = {"textures": {"0": "block/spawner"}, "elements": [element]}
+        models = {
+            "models/block/spawner.json": ({"parent": "block/cube_bottom_top", **own}, "block/cube"),
+            "models/block/trial_spawner_active.json": ({"parent": "minecraft:block/cube_bottom_top", **own}, "block/cube"),
+            "models/block/end_crystal.json": ({"parent": "block/unshaded_cube_all", **own}, "block/unshaded_cube"),
+            "models/block/sandstone.json": ({"parent": "block/cube_bottom_top", "textures": {"side": "block/sandstone"}}, "block/cube_bottom_top"),
+            "models/block/podzol.json": ({"parent": "block/cube_bottom_top", "textures": {"side": "block/a", "top": "block/b", "bottom": "block/c"}, "elements": [element]}, "block/cube_bottom_top"),
+        }
+        with archive({pack.PREFIX + name: json.dumps(model) for name, (model, _) in models.items()}) as pp, archive({}) as fid:
+            merged = pack.merge({}, pp, fid, set(), set())
+        for name, (_, parent) in models.items():
+            self.assertEqual(json.loads(merged[name][0])["parent"], parent, name)
+
     def test_a_texture_that_does_not_exist_fails(self):
         files = {"models/block/stone.json": (b'{"textures": {"all": "minecraft:block/stone", "side": "#all", "top": {"sprite": "libreblock:debug"}}}', "own"),
                  "textures/block/stone.png": (b"", "own")}
@@ -659,6 +689,42 @@ class BuiltPackTest(unittest.TestCase):
         # The mace may not mix block and item textures, and a plain bookshelf is not a chiseled one.
         keep = {"item/heavy_core", "block/bookshelf_top"}
         self.assertEqual({texture: copies[picture(texture)] for texture in used - plain - keep if not texture.startswith("#") and picture(texture) in copies}, {})
+
+    def test_every_drawn_texture_is_defined(self):
+        """A model with a texture has to define every texture its faces and entries name."""
+        prefix = pack.PREFIX + "models/"
+        models = {name[len(prefix):-len(".json")]: json.loads(self.zip.read(name)) for name in self.zip.namelist() if name.startswith(prefix) and name.endswith(".json")}
+
+        def chain(name):
+            while name in models:
+                yield models[name]
+                name = models[name].get("parent", "").removeprefix("minecraft:")
+
+        def defined(textures, slot):
+            seen = set()
+            while slot in textures and slot not in seen:
+                seen.add(slot)
+                texture = pack.sprite(textures[slot])
+                if not texture.startswith("#"):
+                    return True
+                slot = texture[1:]
+            return False
+
+        open_slots = {}
+        # The game's own models take the last two as a parent.
+        templates = {model.get("parent", "").removeprefix("minecraft:") for model in models.values()} | {"block/flower_pot_cross", "block/stem_growth0"}
+        for name in models.keys() - templates:
+            textures, elements = {}, None
+            for model in chain(name):
+                textures = {**model.get("textures", {}), **textures}
+                elements = model.get("elements") if elements is None else elements
+            if not any(defined(textures, slot) for slot in textures):
+                continue  # a template of the game's models
+            names = set(textures) | {face["texture"].removeprefix("#") for element in elements or () for face in element["faces"].values()}
+            missing = {slot for slot in names if not defined(textures, slot)}
+            if missing:
+                open_slots[name] = missing
+        self.assertEqual(open_slots, {})
 
     def test_no_texture_is_empty(self):
         from PIL import Image

@@ -151,7 +151,6 @@ class SocialScreensTest {
             audio = AudioPlayer(client.rendering).apply {
                 engine.backend = backend
                 load()
-                definitions.add("minecraft", mapOf("ui.button.click" to mapOf("sounds" to listOf("random/click")))) { true }
             }
             client.rendering.audioPlayer = audio
             val session = createSession()
@@ -166,6 +165,9 @@ class SocialScreensTest {
                 check(System.currentTimeMillis() < deadline) { "Timed out waiting for session" }
                 Thread.sleep(20)
             }
+            await { field(audio, "loaded") === session.assets }
+            // the test's assets have no sounds
+            audio.definitions.add("minecraft", mapOf("ui.button.click" to mapOf("sounds" to listOf("random/click")))) { true }
             fun top() = (gui.gui.elementOrder.first() as LayoutedGUIElement<*>).layout
             fun run(action: () -> Unit) {
                 context.rendering.runOnRenderThread(action)
