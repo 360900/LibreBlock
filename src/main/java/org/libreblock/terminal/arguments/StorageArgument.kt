@@ -14,8 +14,9 @@
 package org.libreblock.terminal.arguments
 
 import com.github.ajalt.clikt.parameters.groups.OptionGroup
-import com.github.ajalt.clikt.parameters.options.default
+import com.github.ajalt.clikt.parameters.options.RawOption
 import com.github.ajalt.clikt.parameters.options.option
+import com.github.ajalt.clikt.parameters.options.validate
 import com.github.ajalt.clikt.parameters.types.file
 import org.libreblock.assets.util.AssetsOptions
 import org.libreblock.client.resourcepack.PackService
@@ -25,10 +26,13 @@ import org.libreblock.terminal.RunConfiguration
 import java.io.File
 import kotlin.io.path.div
 
+/** A folder that need not exist yet; one that does must be readable. */
+private fun RawOption.folder() = file(mustExist = false, canBeFile = false).validate { if (it.exists() && !it.canRead()) fail("directory \"$it\" is not readable.") }
+
 class StorageArgument : OptionGroup(), AppliedArgument {
-    private val homeOption by option("--home", help = "Folder for everything LibreBlock stores").file(mustExist = false, canBeFile = false, mustBeReadable = true)
-    private val assetsOption by option("--assets", help = "Folder for downloaded assets").file(mustExist = false, canBeFile = false, mustBeReadable = true)
-    private val profilesOption by option("--profiles", "--config", help = "Folder for the settings profiles").file(mustExist = false, canBeFile = false, mustBeReadable = true)
+    private val homeOption by option("--home", help = "Folder for everything LibreBlock stores").folder()
+    private val assetsOption by option("--assets", help = "Folder for downloaded assets").folder()
+    private val profilesOption by option("--profiles", "--config", help = "Folder for the settings profiles").folder()
     val resourcePacks by option("--resource-packs", help = "Folder for resource packs").file(mustExist = false, canBeFile = false)
 
     val home: File get() = homeOption ?: RunConfiguration.home.toFile()

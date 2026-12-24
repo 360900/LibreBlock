@@ -14,11 +14,13 @@
 package org.libreblock.modding.loader.mod
 
 import de.bixilon.kutil.latch.SimpleLatch
+import java.nio.file.Files
 import org.libreblock.modding.loader.ModList
 import org.libreblock.modding.loader.mod.manifest.ModManifest
 import org.libreblock.modding.loader.mod.manifest.load.LoadM
 import org.libreblock.modding.loader.mod.manifest.packages.PackagesM
 import org.libreblock.modding.loader.mod.source.ArchiveSource
+import org.libreblock.modding.loader.mod.source.DirectorySource
 import org.libreblock.modding.loader.phase.DefaultModPhases
 import org.libreblock.terminal.RunConfiguration
 import java.io.FileOutputStream
@@ -121,5 +123,18 @@ internal class LibreBlockModTest {
 
 
         assertEquals(list.sorted(), mutableListOf(dependency, c, b))
+    }
+
+    @Test
+    fun `a manifest may name its load phases`() {
+        val folder = Files.createTempDirectory("libreblock-mod").toFile()
+        try {
+            folder.resolve("manifest.json").writeText("""{"name": "test", "version": "1", "main": "a.Main", "load": {"phases": ["pre", "custom"]}}""")
+            val mod = LibreBlockMod(DirectorySource(folder), DefaultModPhases.PRE, SimpleLatch(0))
+            mod.source.process(mod)
+            assertEquals<Any?>(setOf("pre", "custom"), mod.manifest!!.load!!.phases)
+        } finally {
+            folder.deleteRecursively()
+        }
     }
 }

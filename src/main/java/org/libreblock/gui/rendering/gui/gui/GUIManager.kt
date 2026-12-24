@@ -181,10 +181,7 @@ class GUIManager(
         context.narrator.clear()
         for (builder in PLAY_ELEMENTS) {
             val element = elementCache.remove(builder) ?: continue
-            if (element in elementOrder) {
-                if (element is GUIMeshElement<*>) element.element.canPop = true
-                pop(element)
-            }
+            if (element in elementOrder) rearrange { it -= element } // popping the death screen of a dead player opens the next one
             element.unload()
         }
     }

@@ -72,8 +72,12 @@ class AudioPlayer(
     /** Whether the definitions come from the integrated assets before the first resource reload; what they lack is not missing yet. */
     @Volatile
     private var preReload = true
+
+    /** Whether the definitions hold the game's own sounds, which lack none. */
+    @Volatile
+    private var vanillaSounds = false
     val backend = OpenALBackend({ assets }, queue, { profile.directional }, { profile.device.ifEmpty { null } })
-    val engine = SoundEngine(definitions, backend, profile.volume::get, captions, { environment.profiles.gui.hud.subtitles }, enabled = { profile.enabled }, events = { if (preReload) emptyList() else BuiltinRegistries["sound_event"].entries }, known = { !environment.profiles.resources.assets.vanillaSounds && DefaultSounds.lacks(it) }, translate = { (session?.language ?: IntegratedLanguage.LANGUAGE).forceTranslate(minecraft(it)) })
+    val engine = SoundEngine(definitions, backend, profile.volume::get, captions, { environment.profiles.gui.hud.subtitles }, enabled = { profile.enabled }, events = { if (preReload) emptyList() else BuiltinRegistries["sound_event"].entries }, known = { !vanillaSounds && DefaultSounds.lacks(it) }, translate = { (session?.language ?: IntegratedLanguage.LANGUAGE).forceTranslate(minecraft(it)) })
     val music: MusicManager = MusicManager({ this }, ::situational, ::targetVolume, frequency = profile.musicFrequency)
     var initialized = false
         private set
@@ -150,6 +154,7 @@ class AudioPlayer(
     private fun define(assets: SessionAssetsManager) {
         definitions.load(assets)
         preReload = assets.preReload
+        vanillaSounds = assets.vanillaSounds
     }
 
     /** Builds the definitions from the current assets and starts playing; the device is already open. */

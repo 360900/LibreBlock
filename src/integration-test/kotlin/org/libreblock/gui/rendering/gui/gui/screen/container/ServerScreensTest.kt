@@ -60,6 +60,7 @@ import org.libreblock.protocol.packets.c2s.play.container.ContainerButtonC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.ClientActionC2SP
 import org.libreblock.protocol.packets.s2c.play.container.CloseContainerS2CP
 import org.libreblock.protocol.packets.s2c.play.container.ContainerItemS2CP
+import org.libreblock.protocol.packets.s2c.play.container.SetCursorItemS2CP
 import org.libreblock.protocol.packets.s2c.play.recipes.RecipesS2CP
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.play.ItemSlotDisplay
@@ -88,6 +89,7 @@ private fun GUIRenderer.top() = gui.screens.firstOrNull()
 @Test(groups = ["container"])
 class ServerScreensTest {
     private fun PlaySession.slot(window: Int, slot: Int, stack: ItemStack?) = ContainerItemS2CP(buffer { writeVarInt(window); writeVarInt(1); writeShort(slot); writeItemStack(stack) }).handle(this)
+    private fun PlaySession.cursor(stack: ItemStack?) = SetCursorItemS2CP(buffer { writeItemStack(stack) }).handle(this)
     private fun PlaySession.openBook() = events.fire(OpenBookEvent(this, Hands.MAIN, false))
 
     private fun C2SPacket.button() = ContainerButtonC2SP::class.java.getDeclaredField("buttonId").apply { isAccessible = true }.get(this)
@@ -286,6 +288,93 @@ class ServerScreensTest {
         session.player.respawn(true, true)
         settle()
         assertEquals((session.sent().single() as CloseContainerC2SP).containerId, 5)
+    }
+
+    fun `a session that ends on the death screen leaves none behind`() = play { session ->
+        RespawnMenu.register(this)
+        session.player.healthCondition = session.player.healthCondition.copy(hp = 0.0f)
+        session.events.fire(PlayerDeathEvent(session, ChatComponent.EMPTY))
+        settle()
+        assertTrue(top() is RespawnMenu)
+        gui.unloadPlay()
+        settle()
+        assertNull(gui.getOrNull(RespawnMenu))
+        assertEquals(gui.screens, emptyList<Any>())
+    }
+
+    private fun GUIRenderer.carrying(session: PlaySession) {
+        ContainerGUIManager.openFromKey(this)
+        settle()
+        assertTrue(gui.screens.single() is CreativeScreen)
+        session.player.items.inventory.floating = session.stack("stone", 64)
+        session.sent()
+    }
+
+    private fun PlaySession.infinite(infinite: Boolean) {
+        player.abilities = player.abilities.copy(infiniteMaterials = infinite)
+    }
+
+    fun `the creative and the survival inventory replace each other without a packet`() = play { session ->
+        carrying(session)
+        session.infinite(false)
+        ContainerGUIManager.setContainer(this)
+        settle()
+        assertTrue(gui.screens.single() is PlayerInventoryScreen)
+        assertSame(session.player.items.opened, session.player.items.inventory)
+        assertEquals(session.player.items.inventory.floating?.count, 64)
+        assertEquals(session.sent(), emptyList<Any>())
+
+        session.infinite(true)
+        ContainerGUIManager.setContainer(this)
+        settle()
+        assertTrue(gui.screens.single() is CreativeScreen)
+        assertEquals(session.sent(), emptyList<Any>())
+        (top() as ContainerScreen<*>).closeFromClient()
+        settle()
+        assertEquals((session.sent().single() as CloseContainerC2SP).containerId, 0)
+        assertNull(session.player.items.opened)
+    }
+
+    fun `the server sets the cursor of a creative inventory behind a dialog`() = play { session ->
+        carrying(session)
+        val screen = top()
+        dialog(session)
+        session.cursor(session.stack("dirt", 3))
+        assertEquals(session.player.items.inventory.floating?.count, 3)
+        DialogScreens.clear(this)
+        settle()
+        assertSame(gui.screens.single(), screen)
+        assertEquals((screen as CreativeScreen).container.floating?.count, 3)
+        session.cursor(session.stack("dirt", 5))
+        assertEquals(screen.container.floating?.count, 3)
+        assertEquals(session.sent(), emptyList<Any>())
+    }
+
+    fun `a respawn closes the creative inventory with a packet, also behind a book`() {
+        for (book in listOf(false, true)) play { session ->
+            carrying(session)
+            if (book) {
+                session.holdBook()
+                session.openBook()
+                settle()
+                assertTrue(gui.screens.single() is BookViewScreen)
+                session.sent()
+            }
+            session.player.respawn(true, true)
+            settle()
+            assertEquals(gui.screens, emptyList<Any>())
+            assertEquals((session.sent().single() as CloseContainerC2SP).containerId, 0)
+            assertNull(session.player.items.inventory.floating)
+        }
+    }
+
+    fun `a respawn closes the survival inventory without a packet`() = play { session ->
+        session.infinite(false)
+        ContainerGUIManager.openFromKey(this)
+        settle()
+        assertTrue(gui.screens.single() is PlayerInventoryScreen)
+        session.player.respawn(true, true)
+        assertEquals(session.sent(), emptyList<Any>())
     }
 
     fun `a new menu takes the dialog over the old one with it`() = play { session ->

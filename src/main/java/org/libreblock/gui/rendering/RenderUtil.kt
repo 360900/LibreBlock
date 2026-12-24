@@ -37,7 +37,7 @@ object RenderUtil {
             } catch (error: Throwable) {
                 if (ClientCrashes.forward(error)) return@ThreadPoolRunnable
                 if (ClientCrashes.enabled) return@ThreadPoolRunnable ClientCrashes.relayWorker(Thread.currentThread(), error)
-                window.cursorMode = CursorModes.NORMAL
+                queue += { window.cursorMode = CursorModes.NORMAL } // only on the render thread
                 error.printStackTrace()
                 val session = this.session
                 session?.error = error

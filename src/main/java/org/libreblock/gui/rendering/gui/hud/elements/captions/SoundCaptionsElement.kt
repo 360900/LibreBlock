@@ -33,9 +33,12 @@ import org.libreblock.gui.rendering.sound.SoundEngine
 class SoundCaptionsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, AsyncDrawable {
     private val profile = context.environment.profiles.gui.hud
     override val layoutOffset: Vec2f get() = Vec2f.EMPTY
+    private var enabled = false
 
     override fun drawAsync() {
-        if (profile.subtitles) cacheUpToDate = false
+        val enabled = profile.subtitles
+        if (enabled || this.enabled) cacheUpToDate = false // also once after turning them off, to clear the last ones
+        this.enabled = enabled
     }
 
     override fun forceSilentApply() {

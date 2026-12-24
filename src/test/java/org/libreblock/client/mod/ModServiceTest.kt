@@ -60,7 +60,7 @@ class ModServiceTest {
             version = "1.2.3",
             main = "org.libreblock.test.Main",
             packages = PackagesM(depends = setOf("other")),
-            load = LoadM(phases = setOf(DefaultModPhases)),
+            load = LoadM(phases = setOf("boot")),
         )
 
         val info = ModService.info(mod).toMap()
@@ -71,6 +71,6 @@ class ModServiceTest {
         assertEquals("A test mod", info[libreblock("mod.description")])
         assertEquals("org.libreblock.test.Main", info[libreblock("mod.main")])
         assertEquals(setOf("other"), info[libreblock("mod.load.depends")])
-        assertEquals(setOf(DefaultModPhases), info[libreblock("mod.load.phases")])
+        assertEquals(setOf("boot"), info[libreblock("mod.load.phases")])
     }
 }

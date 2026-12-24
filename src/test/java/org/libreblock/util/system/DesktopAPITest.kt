@@ -15,7 +15,13 @@ package org.libreblock.util.system
 
 import de.bixilon.kutil.os.OSTypes
 import org.junit.jupiter.api.Test
+import java.awt.datatransfer.Clipboard
+import java.awt.datatransfer.DataFlavor
+import java.awt.datatransfer.StringSelection
+import java.awt.datatransfer.Transferable
+import java.awt.datatransfer.UnsupportedFlavorException
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class DesktopAPITest {
     @Test
@@ -36,5 +42,19 @@ class DesktopAPITest {
     @Test
     fun `opens urls with the same command`() {
         assertEquals(listOf("xdg-open", "https://example.com"), DesktopAPI.command(OSTypes.LINUX, "https://example.com"))
+    }
+
+    @Test
+    fun `a clipboard without text is no error`() {
+        val clipboard = Clipboard("test")
+        assertNull(DesktopAPI.text(clipboard))
+        clipboard.setContents(object : Transferable {
+            override fun getTransferDataFlavors() = arrayOf(DataFlavor.imageFlavor)
+            override fun isDataFlavorSupported(flavor: DataFlavor) = flavor == DataFlavor.imageFlavor
+            override fun getTransferData(flavor: DataFlavor) = throw UnsupportedFlavorException(flavor)
+        }, null)
+        assertNull(DesktopAPI.text(clipboard))
+        clipboard.setContents(StringSelection("text"), null)
+        assertEquals("text", DesktopAPI.text(clipboard))
     }
 }

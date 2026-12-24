@@ -13,10 +13,8 @@
 
 package org.libreblock.modding.loader.mod.manifest.load
 
-import org.libreblock.modding.loader.phase.DefaultModPhases
-
 data class LoadM(
     val before: Set<String> = setOf(),
     val after: Set<String> = setOf(),
-    val phases: Set<DefaultModPhases>? = null,
+    val phases: Set<String>? = null,
 )

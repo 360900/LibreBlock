@@ -26,6 +26,9 @@ class SessionAssetsManager(
     /** True for the built-in fallback environment before the first resource reload. */
     var preReload: Boolean = false
 
+    /** Whether these assets were made with the game's own sounds; the option may have changed since. */
+    var vanillaSounds: Boolean = false
+
     /** Why assets of the game are missing (without a network at the first start, for example), null when they are here. */
     val missing: Exception? get() = (packs?.vanilla as? PriorityAssetsManager)?.failure
 }

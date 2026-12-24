@@ -26,9 +26,12 @@ import org.lwjgl.system.MemoryUtil
 import java.awt.GraphicsEnvironment
 import java.awt.Taskbar
 import java.awt.Toolkit
+import java.awt.datatransfer.Clipboard
 import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
+import java.awt.datatransfer.UnsupportedFlavorException
 import java.io.File
+import java.io.IOException
 
 open class DesktopAPI : SystemAPI {
 
@@ -56,9 +59,7 @@ open class DesktopAPI : SystemAPI {
 
     override fun getClipboard(): String? {
         if (GraphicsEnvironment.isHeadless()) return glfwGetClipboardString(MemoryUtil.NULL)
-        val clipboard = Toolkit.getDefaultToolkit().systemClipboard
-
-        return clipboard.getData(DataFlavor.stringFlavor).toString()
+        return text(Toolkit.getDefaultToolkit().systemClipboard)
     }
 
     override fun setClipboard(data: String) {
@@ -88,6 +89,17 @@ open class DesktopAPI : SystemAPI {
     companion object {
         /** The desktop classes of Java only know X11 on Linux and fail in a pure Wayland session. */
         fun headless(os: OSTypes, environment: Map<String, String>) = os == OSTypes.LINUX && environment["DISPLAY"].isNullOrEmpty()
+
+        /** The text of [clipboard]; null when it is empty, holds something else or another program has it open. */
+        fun text(clipboard: Clipboard): String? = try {
+            clipboard.getData(DataFlavor.stringFlavor)?.toString()
+        } catch (_: UnsupportedFlavorException) {
+            null
+        } catch (_: IOException) {
+            null
+        } catch (_: IllegalStateException) {
+            null
+        }
 
         fun command(os: OSTypes, target: String): List<String> = when (os) {
             OSTypes.WINDOWS -> listOf("explorer", target)

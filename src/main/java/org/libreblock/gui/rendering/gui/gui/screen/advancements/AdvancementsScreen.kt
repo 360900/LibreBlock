@@ -39,6 +39,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.ScreenCanvas
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
@@ -69,7 +70,7 @@ internal class AdvancementWidgetViews<T>(private val create: (AdvancementWidget)
 class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), AbstractLayout<Element>, NarratableScreen {
     private val session = context.requireSession()
     private val advancements = session.advancements
-    private val done = ButtonElement(guiRenderer, translate("gui.done")) { guiRenderer.gui.pop() }
+    private val done = ButtonElement(guiRenderer, ScreenText.tr(context, "gui.done")) { guiRenderer.gui.pop() }
     override var activeElement: Element? = null
     override var activeDragElement: Element? = null
     override var cacheEnabled: Boolean
@@ -78,6 +79,7 @@ class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstra
 
     private val views = AdvancementWidgetViews(this::view)
     private val state = AdvancementTabs(advancements, views::rebuild)
+    private var language = session.language
     private val tabs get() = state.tabs
     private val active get() = state.active
     private val backgrounds: MutableMap<ResourceLocation, DynamicTexture> = HashMap()
@@ -144,7 +146,14 @@ class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstra
         val title = translate("gui.advancements")
         canvas.text(title, (canvas.width - canvas.width(title)) / 2, (33 - 9) / 2)
         done.render(offset + Vec2f(doneX, doneY), consumer, options)
-        synchronized(advancements) { draw(canvas) }
+        synchronized(advancements) {
+            val language = session.language
+            if (language !== this.language) {
+                this.language = language
+                views.rebuild(tabs) // they hold wrapped text
+            }
+            draw(canvas)
+        }
     }
 
     private fun draw(canvas: ScreenCanvas) {

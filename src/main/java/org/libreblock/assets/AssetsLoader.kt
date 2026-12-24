@@ -76,6 +76,7 @@ object AssetsLoader {
     fun create(profile: ResourcesProfile, version: Version, property: AssetsVersionProperty = AssetsVersionProperties[version] ?: throw IllegalAccessException("$version has no assets!"), progress: AssetsProgress? = null, packs: List<Pack> = PackService.selected(profile)): SessionAssetsManager {
         val properties = profile.createPackProperties(version)
         val manager = SessionAssetsManager(properties)
+        manager.vanillaSounds = profile.assets.vanillaSounds
         val base = PriorityAssetsManager()
         val vanilla = PriorityAssetsManager()
         val legacy = LegacyOverrideAssets(IntegratedAssets.OVERRIDE, vanilla)

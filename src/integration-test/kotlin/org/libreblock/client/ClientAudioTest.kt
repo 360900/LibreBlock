@@ -19,6 +19,7 @@ import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
+import org.libreblock.assets.sounds.DefaultSounds
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.builtin.BuiltinRegistries
@@ -638,6 +639,33 @@ class ClientAudioTest {
         session.assets.load()
         session::error.forceSet(DataObserver(null))
         return session
+    }
+
+    /** The switch needs a restart: until then the loaded sounds are still the default ones. */
+    fun `switching to the game's sounds reports nothing the default sounds lack`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        val events = DefaultSounds::class.java.getDeclaredField("events").apply { isAccessible = true }
+        val previous = events.get(DefaultSounds)
+        var audio: AudioPlayer? = null
+        try {
+            client.start(audio = false, assets = false)
+            events.set(DefaultSounds, emptySet<String>())
+            audio = AudioPlayer(client.rendering).apply {
+                engine.backend = Backend()
+                load()
+            }
+            val known = SoundEngine::class.java.getDeclaredField("known").apply { isAccessible = true }.get(audio.engine) as (ResourceLocation) -> Boolean
+            assertTrue(known(minecraft(CLICK)))
+            client.profiles.resources.assets.vanillaSounds = true
+            audio.reload()
+            assertTrue(known(minecraft(CLICK)))
+        } finally {
+            events.set(DefaultSounds, previous)
+            client.stop()
+            audio?.exit()
+        }
     }
 
     private companion object {

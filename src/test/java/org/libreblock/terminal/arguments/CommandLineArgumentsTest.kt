@@ -210,4 +210,26 @@ class CommandLineArgumentsTest {
         assertEquals(home / "assets", AssetsOptions.path)
         assertEquals(profiles, ProfileOptions.path)
     }
+
+    @Test
+    fun `storage folders need not exist yet`(@TempDir dir: Path) = withStorageState {
+        for (option in listOf("--home", "--assets", "--profiles")) {
+            Storage().apply { parse(listOf(option, (dir / "new" / "folder").toString())) }.storage.apply()
+        }
+        assertEquals(dir / "new" / "folder", RunConfiguration.home)
+        assertEquals(dir / "new" / "folder" / "assets", AssetsOptions.path)
+    }
+
+    @Test
+    fun `a file or an unreadable folder is no storage folder`(@TempDir dir: Path) = withStorageState {
+        val file = Files.createFile(dir / "file")
+        assertThrows<UsageError> { Storage().parse(listOf("--assets", file.toString())) }
+        val locked = Files.createDirectory(dir / "locked").toFile()
+        if (!locked.setReadable(false) || locked.canRead()) return@withStorageState // root reads everything
+        try {
+            assertThrows<UsageError> { Storage().parse(listOf("--assets", locked.path)) }
+        } finally {
+            locked.setReadable(true)
+        }
+    }
 }

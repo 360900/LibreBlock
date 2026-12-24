@@ -185,4 +185,12 @@ class LanguageListTest {
             return tokens.asReversed().joinToString("") { token -> if (TOKEN.matches(token)) token else token.codePoints().toArray().reversed().joinToString("") { FLIP[it] ?: Character.toString(it) } }
         }
     }
+
+    /** Both buttons stand side by side in the book. */
+    @Test
+    fun `signing a book is not named like closing it`() {
+        val dir = Path.of(IntegratedAssets::class.java.classLoader.getResource("assets_defaults/minecraft/lang")!!.toURI())
+        val same = Files.list(dir).use { files -> files.filter { it.extension == "json" }.toList() }.filter { val texts = Jackson.MAPPER.readTree(it.toFile()); texts["book.signButton"]?.asText() == texts["gui.done"].asText() }.map { it.nameWithoutExtension }
+        assertEquals(emptyList<String>(), same)
+    }
 }

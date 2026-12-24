@@ -14,8 +14,11 @@
 package org.libreblock.data.physics.spec
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.container.Container
+import org.libreblock.data.container.ContainerClicks
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.container.types.HorseMenu
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.data.EntityData
@@ -34,6 +37,7 @@ import org.libreblock.data.physics.spec.MovementSpecUtil.spawn
 import org.libreblock.data.physics.spec.MovementSpecUtil.state
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.items.Item
+import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.world.WorldTestUtil.fill
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.time.WorldTime
@@ -41,11 +45,23 @@ import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.input.camera.PlayerMovementInput
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.play.entity.EntityActionC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.move.RotationC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.move.vehicle.MoveVehicleC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.vehicle.VehicleInputC2SP
+import org.libreblock.protocol.packets.s2c.play.container.ContainerItemS2CP
+import org.libreblock.protocol.packets.s2c.play.container.OpenEntityContainerS2CP
+import org.libreblock.protocol.packets.s2c.play.entity.EntityEquipmentS2CP
+import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
+import org.libreblock.tags.MinecraftTagTypes
+import org.libreblock.tags.Tag
+import org.libreblock.tags.TagList
+import org.libreblock.tags.TagManager
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.DataProvider
 import org.testng.annotations.Test
@@ -221,6 +237,60 @@ class MountJumpSpecIT {
         assertEquals(player.physics().jumpRidingScale, 0.0f)
         assertEquals(player.commands(), emptyList<Int>())
         assertEquals(player.counter(), 5)
+    }
+
+    private fun PlaySession.menu(mount: Entity): HorseMenu {
+        tags = TagManager(mapOf(MinecraftTagTypes.ENTITY_TYPE to TagList(mapOf(HorseMenu.CAN_EQUIP_SADDLE to Tag<RegistryItem>(setOf(mount.type))))))
+        OpenEntityContainerS2CP(buffer { writeVarInt(1); writeVarInt(0); writeInt(100) }).handle(this)
+        return player.items.opened as HorseMenu
+    }
+
+    private fun PlaySession.buffer(write: PlayOutByteBuffer.() -> Unit) = PlayInByteBuffer(PlayOutByteBuffer(this).apply(write).toArray(), this)
+
+    fun `a saddle taken out of the mount screen ends control and charge at once`() {
+        val (player, horse) = world().driver("horse")
+        val session = player.session
+        val menu = session.menu(horse)
+        val saddle = (horse as LivingEntity).equipment[EquipmentSlots.SADDLE]
+        assertSame(menu.slots[0].stack, saddle)
+        player.ride(jump, 6)
+        assertEquals(player.physics().jumpRidingScale, 0.5f, 1.0E-6f)
+        session.packets()
+
+        ContainerClicks.click(menu, 0, 0, Container.PICKUP)
+        assertNull(horse.equipment[EquipmentSlots.SADDLE])
+        assertSame(player.attachment.vehicle, horse)
+        assertNull(horse.primaryPassenger)
+        player.ride(PlayerMovementInput())
+        player.physics().sendMovement()
+        assertEquals(player.physics().jumpRidingScale, 0.0f)
+        val packets = session.packets()
+        assertTrue(packets.any { it is RotationC2SP }, packets.toString())
+        assertFalse(packets.any { it is MoveVehicleC2SP || it is EntityActionC2SP }, packets.toString())
+
+        ContainerClicks.click(menu, 0, 0, Container.PICKUP)
+        assertNotNull(horse.equipment[EquipmentSlots.SADDLE])
+        assertSame(horse.primaryPassenger, player)
+        player.ride(PlayerMovementInput())
+        player.physics().sendMovement()
+        assertTrue(session.packets().any { it is MoveVehicleC2SP })
+    }
+
+    fun `the server writes the equipment of the mount through its screen and the other way round`() {
+        val (player, horse) = world().driver("horse")
+        val session = player.session
+        val menu = session.menu(horse)
+        val saddle = (horse as LivingEntity).equipment[EquipmentSlots.SADDLE]!!
+        ContainerItemS2CP(session.buffer { writeVarInt(1); writeVarInt(1); writeShort(0); writeVarInt(0) }).handle(session)
+        assertNull(horse.equipment[EquipmentSlots.SADDLE])
+        assertNull(horse.primaryPassenger)
+        horse.equipment[EquipmentSlots.SADDLE] = saddle
+        assertSame(menu.slots[0].stack, saddle)
+        EntityEquipmentS2CP(session.buffer { writeVarInt(100); writeByte(EquipmentSlots.SADDLE.ordinal); writeVarInt(0) }).handle(session)
+        assertNull(menu.slots[0].stack)
+        val armor = ItemStack(object : Item(minecraft("iron_horse_armor")) {})
+        horse.equipment[EquipmentSlots.BODY] = armor
+        assertSame(menu.slots[1].stack, armor)
     }
 
     private fun LocalPlayerEntity.doubleJump() {
