@@ -210,6 +210,7 @@ object LanguageUtil {
         return try {
             loadSession(code, assets)
         } catch (error: MissingTranslationsException) {
+            if (!assets.loaded) return null // the session ended during the reload
             Log.log(LogMessageType.ASSETS, LogLevels.WARN) { error.message }
             missing(error.code)
             null

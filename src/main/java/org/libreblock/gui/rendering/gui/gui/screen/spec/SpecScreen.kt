@@ -371,6 +371,7 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
 
     private fun unhover() {
         for (entry in placed) if (entry.element is AbstractButtonElement) entry.element.onMouseLeave()
+        activeElement?.takeIf { it !is AbstractButtonElement }?.onMouseLeave()
         activeElement = null
     }
 

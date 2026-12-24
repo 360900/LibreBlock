@@ -95,4 +95,12 @@ class FieldOfViewTest {
         assertEquals(70.0f, FieldOfView.apply(FieldOfView.HAND, 1.0f, null, false))
         assertEquals(60.000001f, FieldOfView.apply(FieldOfView.HAND, 1.0f, null, true), 1.0E-4f)
     }
+
+    @Test
+    fun `a walking speed that is not a number leaves the smoothed value in its range`() {
+        val target = FieldOfView.playerModifier(false, Float.NaN, 0.1f, null, false, 1.0f)
+        assertEquals(1.0f, FieldOfView.smooth(1.0f, target))
+        assertEquals(FieldOfView.MIN_MODIFIER, FieldOfView.smooth(0.0f, target))
+        assertEquals(1.0f, FieldOfView.smooth(1.0f, 1.0f))
+    }
 }

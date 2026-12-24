@@ -13,9 +13,12 @@
 
 package org.libreblock.singleplayer.process
 
-import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 import java.io.BufferedReader
 import java.io.BufferedWriter
+import java.io.IOException
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.nio.charset.StandardCharsets.UTF_8
@@ -132,13 +135,23 @@ class ManagedProcess(
         }
     }
 
+    /** Writes [input]; a process that ended meanwhile is no error. */
+    fun ask(input: String) {
+        try {
+            writeLine(input)
+        } catch (error: IOException) {
+            if (process?.waitFor(ENDING_MILLIS, MILLISECONDS) != false) return
+            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Singleplayer: could not write to process ${process?.pid()}: ${error.message}" }
+        }
+    }
+
     @Synchronized
     fun requestStop(input: String?) {
         val process = process ?: return
         if (!process.isAlive || stoppingDescendants != null) return
         stoppingDescendants = process.descendants().toList()
         state = ProcessState.STOPPING
-        if (input != null) ignoreAll { writeLine(input) }
+        if (input != null) ask(input)
     }
 
     /** Asks with [input] unless that happened already. Past the [graceful] time the process is terminated, or asked again where termination would be a kill (Windows). */
@@ -165,7 +178,7 @@ class ManagedProcess(
         }
 
         if (unkillable()) return
-        if (process.supportsNormalTermination()) process.destroy() else input?.let { ignoreAll { writeLine(it) } }
+        if (process.supportsNormalTermination()) process.destroy() else input?.let(::ask)
         if (process.waitFor(terminate.inWholeMilliseconds, MILLISECONDS)) {
             finish(descendants, force)
             return
@@ -251,6 +264,7 @@ class ManagedProcess(
 
     companion object {
         private const val POLL_MILLIS = 20L
+        private const val ENDING_MILLIS = 200L
         private val INHERITED_ENVIRONMENT = setOf(
             "PATH",
             "HOME",

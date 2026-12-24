@@ -16,7 +16,6 @@ package org.libreblock.gui.rendering.light.updater.normal
 import org.libreblock.data.world.environment.EnvColor
 import org.libreblock.util.math.SineTable
 import kotlin.math.PI
-import kotlin.math.roundToInt
 
 /** The 16×16 light texture (rendering/sky, rules 59 to 66). */
 object LightTexture {
@@ -74,7 +73,7 @@ object LightTexture {
         return color
     }
 
-    fun quantize(value: Float) = (value.coerceIn(0.0f, 1.0f) * 255.0f).roundToInt()
+    fun quantize(value: Float) = Math.round(value.coerceIn(0.0f, 1.0f) * 255.0f) // NaN: 0
 
     fun flicker(flicker: Float, u1: Float, u2: Float, u3: Float, u4: Float) = (flicker + (u1 - u2) * u3 * u4 * 0.1f) * 0.9f
 

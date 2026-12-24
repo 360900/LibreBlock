@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test
 import org.libreblock.data.world.environment.AttributeModifier.Override
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.time.MoonPhases
+import org.libreblock.data.world.weather.WorldWeather
 import org.libreblock.util.math.LegacyRandom
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -347,5 +348,14 @@ class EnvironmentTest {
         assertEquals(100.0f, value(base))
         val byClock = EnvironmentInput(dimension, null, true, { _, _, _ -> null }, emptySet(), 0L, clocks = { if (it == clock) 9L else 0L })
         assertEquals(190.0f, value(byClock))
+    }
+
+    @Test
+    fun `a color darkened by a rain level that is not a number is drawn black`() {
+        val rain = WorldWeather.SUNNY.withRain(Float.NaN).rain(1.0f)
+        assertTrue(rain.isNaN())
+        val color = EnvColor.WHITE.scale(1.0f - 0.5f * rain, 1.0f - 0.5f * rain, 1.0f)
+        assertEquals(0x0000FF, color.rgb())
+        assertEquals(0xFF0000FF.toInt(), color.argb())
     }
 }

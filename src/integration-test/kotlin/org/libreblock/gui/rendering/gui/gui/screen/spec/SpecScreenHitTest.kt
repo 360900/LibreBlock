@@ -16,10 +16,13 @@ package org.libreblock.gui.rendering.gui.gui.screen.spec
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
+import org.libreblock.gui.rendering.gui.widgets.InputType
 import org.libreblock.gui.rendering.gui.widgets.Rect
+import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -59,6 +62,27 @@ class SpecScreenHitTest {
         assertTrue(screen.press())
         assertEquals(screen.clicks, listOf("first"))
         assertSame(screen.focusedElement, screen.first)
+    }
+
+    private class Field(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
+        val field = add(TextInputElement(guiRenderer).apply { size = Vec2f(100, 20) })
+
+        override fun layout(width: Int, height: Int) = move(field, 10, 10)
+    }
+
+    fun `a text field withdraws its pointer shape when another screen covers or replaces its own`() {
+        val renderer = GuiRenderTestUtil.create(createSession())
+        renderer.widgetInput.setType(InputType.KEYBOARD_ARROW)
+        for (leave in listOf(Field::onHide, Field::onOpen)) {
+            val screen = Field(renderer).apply { forceSilentApply() }
+            screen.focus(screen.field)
+            renderer.updateCursor()
+            assertSame(renderer.context.window.cursorShape, CursorShapes.IBEAM)
+            leave(screen)
+            screen.onMouseLeave()
+            renderer.updateCursor()
+            assertSame(renderer.context.window.cursorShape, CursorShapes.ARROW)
+        }
     }
 
     fun `a disabled widget still shadows the later one`() {

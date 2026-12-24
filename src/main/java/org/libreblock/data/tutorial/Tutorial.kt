@@ -37,6 +37,12 @@ class Tutorial(private val saved: () -> String, private val save: (String) -> Un
         fun hide()
     }
 
+    /** Stands for a toast that went with its session. */
+    private object Released : Toast {
+        override var progress = 0.0f
+        override fun hide() = Unit
+    }
+
     /** What the steps read of the game and how they show toasts; the block and item arguments are the game's objects. */
     interface Host {
         val survival: Boolean
@@ -52,6 +58,13 @@ class Tutorial(private val saved: () -> String, private val save: (String) -> Un
     var host: Host? = null
     var step: Step? = null
         private set
+
+    /** The session ended: the step goes on and still takes its toasts for shown, but holds nothing of the session. */
+    @Synchronized
+    fun detach() {
+        host = null
+        step?.release()
+    }
 
     @Synchronized
     fun tick() {
@@ -125,6 +138,8 @@ class Tutorial(private val saved: () -> String, private val save: (String) -> Un
             for (toast in toasts.values) toast.hide()
             toasts.clear()
         }
+
+        fun release() = toasts.replaceAll { _, _ -> Released }
 
         abstract fun tick(host: Host)
         open fun look(host: Host, block: Any) = Unit

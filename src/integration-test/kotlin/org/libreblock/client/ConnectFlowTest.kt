@@ -57,6 +57,9 @@ import org.libreblock.gui.rendering.JoinTimings
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.entities.renderer.decoration.PaintingRenderer
+import org.libreblock.config.key.KeyCodes
+import org.libreblock.gui.rendering.events.input.KeyInputEvent
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.FarmSkins
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
@@ -520,6 +523,16 @@ class ConnectFlowTest {
         until("the world is drawn") { client.context.session === session }
         awaitFrames(client.context, 2)
         client.context.queue += { cancel() }
+    }
+
+    fun `cancelling a login by key behind which the world is already drawn leaves nothing behind`() = cancelLogin { client, session, _ ->
+        val context = client.context
+        session.state = PlaySessionStates.SPAWNING
+        until("the world is drawn") { context.session === session }
+        awaitFrames(context, 2)
+        for (code in listOf(KeyCodes.KEY_TAB, KeyCodes.KEY_ENTER)) {
+            for (change in listOf(KeyChangeTypes.PRESS, KeyChangeTypes.RELEASE)) context.queue += { context.events.fire(KeyInputEvent(context, code, change)) }
+        }
     }
 
     /** Cancels the join of a server from its list with the button of the connecting screen, then joins again. */

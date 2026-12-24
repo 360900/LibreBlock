@@ -21,6 +21,7 @@ import org.libreblock.data.tutorial.Tutorial.Toasts
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ToastSpec
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotSame
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -64,6 +65,28 @@ class TutorialTest {
         is Tutorial.OpenInventory -> Steps.OPEN_INVENTORY
         is Tutorial.CraftPlanks -> Steps.CRAFT_PLANKS
         else -> Steps.NONE
+    }
+
+    @Test
+    fun `a disconnect releases the toast, which the step still takes for shown`() {
+        val host = Host()
+        val tutorial = tutorial("punch_tree", host)
+        repeat(Tutorial.PUNCH_TREE_DELAY) { tutorial.tick() }
+        val toast = host.shown.single()
+
+        tutorial.detach()
+        assertNull(tutorial.host)
+        val step = tutorial.step as Tutorial.PunchTree
+        assertNotSame<Tutorial.Toast?>(toast, step.toast(Toasts.PUNCH_TREE))
+        assertTrue(step.shown(Toasts.PUNCH_TREE))
+
+        val next = Host()
+        tutorial.host = next
+        repeat(Tutorial.PUNCH_TREE_DELAY) { tutorial.tick() }
+        tutorial.breaking("oak_log", 0.0f)
+        assertTrue(next.shown.isEmpty())
+        assertEquals(0, step.resets)
+        assertEquals(step, tutorial.step)
     }
 
     @Test

@@ -30,7 +30,8 @@ object FieldOfView {
 
     fun lerp(t: Float, a: Float, b: Float) = a + t * (b - a)
 
-    fun smooth(current: Float, target: Float) = (current + (target - current) * SMOOTHING).coerceIn(MIN_MODIFIER, MAX_MODIFIER)
+    /** The value outlives sessions, so a [target] that is not a number (a server's NaN walking speed) must not enter it. */
+    fun smooth(current: Float, target: Float) = (if (target.isNaN()) current else current + (target - current) * SMOOTHING).coerceIn(MIN_MODIFIER, MAX_MODIFIER)
 
     /** Rule 23; [bowTicks] is the ticks a bow has been used, or null when not drawing a bow. */
     fun playerModifier(flying: Boolean, walkingSpeed: Float, movementSpeed: Float, bowTicks: Int?, scoping: Boolean, effects: Float): Float {

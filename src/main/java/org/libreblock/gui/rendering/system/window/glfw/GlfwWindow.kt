@@ -104,8 +104,19 @@ class GlfwWindow(
             }
             field = value
             skipMouse = true
-            if (released) onMouseMove(window, _size.x / 2.0, _size.y / 2.0)
+            if (released) {
+                releasedPointer.release()
+                onMouseMove(window, _size.x / 2.0, _size.y / 2.0)
+            } else if (value == CursorModes.DISABLED) {
+                releasedPointer.capture()
+            }
         }
+    private val releasedPointer = ReleasedPointer {
+        val x = DoubleArray(1)
+        val y = DoubleArray(1)
+        glfwGetCursorPos(window, x, y)
+        Vec2d(x[0], y[0])
+    }
     private val standardCursors = mutableMapOf<CursorShapes, Long>()
     override val platform: String?
         get() = when (glfwGetPlatform()) {
@@ -461,7 +472,7 @@ class GlfwWindow(
         } catch (error: Throwable) {
             Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Input method pre-edit unavailable: $error" }
         }
-        glfwSetCursorPosCallback(window, this::onMouseMove)
+        glfwSetCursorPosCallback(window) { window, x, y -> releasedPointer.position(x, y).let { onMouseMove(window, it.x, it.y) } }
 
         glfwSetWindowSizeCallback(window, this::onResize)
         glfwSetFramebufferSizeCallback(window, this::onFramebufferResize)
@@ -515,6 +526,7 @@ class GlfwWindow(
     override fun pollEvents() {
         applyTextInput()
         glfwPollEvents()
+        releasedPointer.polled()
         events.flush()
         pollDisplayState()
         val time = System.nanoTime()

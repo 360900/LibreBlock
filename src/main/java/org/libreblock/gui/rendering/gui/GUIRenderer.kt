@@ -207,7 +207,7 @@ class GUIRenderer(
 
     fun unloadPlay() {
         context.session?.chat?.detach()
-        Tutorial.instance.host = null
+        Tutorial.instance.detach()
         gui.unloadPlay()
         hud?.unload()
         hud = null

@@ -163,6 +163,16 @@ class GameLanguageTest {
     }
 
     @Test
+    fun `a reload on assets that were unloaded meanwhile reports no missing language`() {
+        val session = SessionAssetsManager(AssetsManagerProperties(PackProperties(0)))
+        session += PriorityAssetsManager(MemoryPack(mapOf("minecraft:lang/en_us.json" to """{"a":"EN"}""")))
+        session.unload()
+        var missing: String? = null
+        assertNull(LanguageUtil.reload("en_us", session) { missing = it })
+        assertNull(missing)
+    }
+
+    @Test
     fun `invalid translation file aborts the reload`() {
         val pack = MemoryPack(mapOf("minecraft:lang/en_us.json" to """{"a":"EN",}"""))
         var missing: String? = null

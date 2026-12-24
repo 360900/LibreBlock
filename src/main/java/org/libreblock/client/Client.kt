@@ -773,8 +773,9 @@ class Client(
 
     private fun cancel(conn: Connection, server: Boolean) {
         conn.reason = ScreenText.tr(context, "connect.aborted")
-        if (!returnToMenu(conn)) return
-        if (server && !conn.toTitle) openMultiplayer(conn.parent) else openTitle()
+        val leave = { if (returnToMenu(conn)) if (server && !conn.toTitle) openMultiplayer(conn.parent) else openTitle() }
+        // The button runs in an input event, which locks the listeners that a detach removes.
+        if (Thread.currentThread() === context.thread) context.queue += { leave() } else leave()
     }
 
     /** Leaves [conn] for a menu; false once a newer connection or the shutdown took over. */

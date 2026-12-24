@@ -103,4 +103,11 @@ class LightTextureTest {
         assertEquals(0.24f + 1.0f / 3.0f, LightTexture.skyFactor(0.24f, 1.0f, false, true))
         assertEquals(0.24f, LightTexture.skyFactor(0.24f, 1.0f, true, false))
     }
+
+    @Test
+    fun `a light level that is not a number is stored as 0`() {
+        assertEquals(0, LightTexture.quantize(Float.NaN))
+        assertEquals(128, LightTexture.quantize(0.5f))
+        assertEquals(255, LightTexture.quantize(2.0f))
+    }
 }

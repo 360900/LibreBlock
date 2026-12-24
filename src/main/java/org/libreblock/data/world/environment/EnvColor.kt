@@ -14,7 +14,6 @@
 package org.libreblock.data.world.environment
 
 import kotlin.math.floor
-import kotlin.math.roundToInt
 
 /** A single-precision color with channels in 0 to 1 (rendering/sky, rule 4). */
 data class EnvColor(val r: Float, val g: Float, val b: Float, val a: Float = 1.0f) {
@@ -45,7 +44,7 @@ data class EnvColor(val r: Float, val g: Float, val b: Float, val a: Float = 1.0
         val WHITE = EnvColor(1.0f, 1.0f, 1.0f)
         val TRANSPARENT = EnvColor(0.0f, 0.0f, 0.0f, 0.0f)
 
-        private fun byte(value: Float) = (value.coerceIn(0.0f, 1.0f) * 255.0f).roundToInt()
+        private fun byte(value: Float) = Math.round(value.coerceIn(0.0f, 1.0f) * 255.0f) // a NaN weather level makes NaN colors: 0
 
         fun rgb(rgb: Int) = EnvColor(((rgb shr 16) and 0xFF) / 255.0f, ((rgb shr 8) and 0xFF) / 255.0f, (rgb and 0xFF) / 255.0f)
 

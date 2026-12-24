@@ -20,6 +20,8 @@ import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.io.ByteArrayOutputStream
+import java.io.PrintStream
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit.MILLISECONDS
@@ -90,6 +92,23 @@ class ManagedProcessTest {
             assertFalse(process.isAlive)
         } finally {
             unkillable.set(false)
+            process.close()
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    fun `asking a process that just ended prints no error`() {
+        val root = Files.createTempDirectory("libreblock-process")
+        val process = start(root, "crash")
+        val previous = System.err
+        val printed = ByteArrayOutputStream()
+        try {
+            assertTrue(process.awaitExit(10.seconds))
+            System.setErr(PrintStream(printed, true))
+            process.ask("stop")
+            assertEquals(printed.toString(), "")
+        } finally {
+            System.setErr(previous)
             process.close()
             root.toFile().deleteRecursively()
         }
