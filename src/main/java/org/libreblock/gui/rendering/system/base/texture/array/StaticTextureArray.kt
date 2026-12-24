@@ -60,6 +60,8 @@ abstract class StaticTextureArray(
     protected val pending: MutableList<Texture> = mutableListOf()
     private val session: MutableSet<Texture> = mutableSetOf()
     private val atlasTextures: MutableSet<Texture> = mutableSetOf()
+    /** The textures of [registerEarly] that nothing has asked for yet */
+    private val early: MutableSet<Texture> = mutableSetOf()
     private val shaders: MutableMap<TextureShader, MutableSet<String>> = mutableMapOf()
     private val applied: MutableMap<TextureShader, Set<Int>> = mutableMapOf()
     private val lock = RWLock.rwlock()
@@ -172,19 +174,44 @@ abstract class StaticTextureArray(
     fun sprite(atlas: TextureAtlasType, id: ResourceLocation, mipmaps: Boolean = true, file: ResourceLocation? = null) =
         SpriteTextureLoader(atlas, id).let { register(it, mipmaps, it, if (file == null) emptyList() else listOf(file)) }
 
+    /** Registers the GUI sprites of [atlases] before they are drawn, so that they are not loaded and uploaded in the frame that shows them first; those that take too much memory load then */
+    fun registerEarly(atlases: TextureAtlasRegistry) {
+        for (id in earlySprites(atlases)) SpriteTextureLoader(TextureAtlasType.GUI, id).let { register(it, true, it, early = true) }
+    }
+
+    /** Forgets the sprites of [registerEarly] that nothing has used yet and [atlases] lack or make too large */
+    private fun forgetEarly(atlases: TextureAtlasRegistry) {
+        val keep = earlySprites(atlases)
+        remove(lock.locked { early.filterTo(HashSet()) { (it.loader as SpriteTextureLoader).id !in keep } })
+    }
+
+    private fun earlySprites(atlases: TextureAtlasRegistry) = ArrayGrowth.early(atlases[TextureAtlasType.GUI]?.sprites?.mapValues { (_, sprite) -> Vec2i(sprite.width, sprite.height) } ?: emptyMap(), mipmaps, maxResolution)
+
+    /** Uploads the textures registered since, on the render thread; sprites come from atlases in memory, so they do not wait for a worker that is busy with chunks, only files do */
+    fun uploadLate() {
+        if (state == TextureArrayStates.UPLOADED) {
+            for (texture in lock.locked { pending.filter { it.state == TextureStates.DECLARED && it.loader is SpriteTextureLoader } }) texture.load(context)
+        }
+        if (state != TextureArrayStates.UPLOADED || lock.locked { pending.any { it.state == TextureStates.DECLARED } }) load(null)
+        if (state == TextureArrayStates.UPLOADED && lock.locked { pending.none { it.state == TextureStates.LOADED } }) return // dropped ones wait for a reload
+        upload(null)
+    }
+
     /** Model texture [id], from the items atlas, else the blocks atlas, of every resource load. */
     fun model(id: ResourceLocation) = SpriteTextureLoader(null, id).let { register(it, true, it, listOf(id, ResourceLocation(id.namespace, "textures/${id.path}.png"))) }
 
-    private fun register(key: Any, mipmaps: Boolean, loader: TextureLoader, files: List<ResourceLocation> = emptyList()): Texture {
+    private fun register(key: Any, mipmaps: Boolean, loader: TextureLoader, files: List<ResourceLocation> = emptyList(), early: Boolean = false): Texture {
         lock.lock()
         val existing = named[key]
         if (existing != null) {
             for (file in files) models[file] = existing
+            if (!early) this.early -= existing
             lock.unlock()
             return existing
         }
         val texture = Texture(loader, if (mipmaps) this.mipmaps else 0)
         named[key] = texture
+        if (early) this.early += texture
         for (file in files) models[file] = texture
 
         if (state != TextureArrayStates.PREPARING) {
@@ -251,6 +278,7 @@ abstract class StaticTextureArray(
             TextureArrayStates.UPLOADED -> {
                 val textures = lock.locked { pending.filter { it.state == TextureStates.LOADED } }
                 if (textures.isEmpty()) return
+                Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "Uploading ${textures.size} late textures: ${textures.take(LOGGED_TEXTURES).joinToString()}" }
                 upload(fitting(textures))
             }
 
@@ -313,13 +341,20 @@ abstract class StaticTextureArray(
         animator.remove(textures)
         unload(textures)
         // one pass each: a world has thousands of textures
-        for (collection in listOf(pending, other, named.values, models.values, session, atlasTextures)) collection.removeIf { it in textures }
+        for (collection in listOf(pending, other, named.values, models.values, session, atlasTextures, early)) collection.removeIf { it in textures }
     }
 
     protected open fun unload(textures: Collection<Texture>) = Unit
 
     /** Every texture that holds a layer */
     fun uploaded(): Collection<Texture> = layout.textures
+
+    /** Drops [textures], which have no layer any more, until a reload loads them again */
+    protected fun postpone(textures: Set<Texture>) {
+        animator.remove(textures)
+        for (texture in textures) texture.drop()
+        lock.locked { pending += textures }
+    }
 
     /** Uploads [slots] again, the arrays rebuilt with the current [mipmaps] */
     protected abstract fun reupload(slots: List<TextureArrayLayout.Slot>)
@@ -345,6 +380,7 @@ abstract class StaticTextureArray(
         if (!reload && levels == this.mipmaps) return
         val previousMipmaps = this.mipmaps
         this.mipmaps = levels
+        atlases?.let(::forgetEarly)
         val uploaded = uploaded().toSet()
         val textures = uploaded + lock.locked { pending.filter { it.state != TextureStates.DECLARED } }
         val snapshots = IdentityHashMap<Texture, Texture.Snapshot>(textures.size)
@@ -381,6 +417,10 @@ abstract class StaticTextureArray(
         reupload(fits.map { layout[it]!! })
         upload(null)
         for (texture in textures) if (texture.uploaded) texture.animation?.let(animator::add)
+    }
+
+    private companion object {
+        const val LOGGED_TEXTURES = 32
     }
 
     private data class Standalone(val file: ResourceLocation)

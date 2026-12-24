@@ -20,6 +20,7 @@ import org.libreblock.gui.rendering.RenderLoader.reloadTextures
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.feature.shadow.ShadowRegister
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
+import org.libreblock.gui.rendering.system.base.texture.loader.SpriteTextureLoader
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.dummy.texture.DummyStaticTextureArray
 import org.libreblock.gui.rendering.system.dummy.texture.DummyStaticTextureArray.Companion.MAX_RESOLUTION
@@ -217,5 +218,34 @@ class TextureArrayReloadTest {
         assertTrue(static.mipmaps > 0)
         for (texture in listOf(shadow, unmipped, file, guiSprite)) assertEquals(texture.data.collect().size, 1, texture.toString())
         assertEquals(sprite.data.collect().size, static.mipmaps + 1)
+    }
+
+    /** Layers are square: a pack of long thin sprites does not fill the video memory with sprites that nothing has drawn. */
+    fun `a pack with many large GUI sprites loads only a part of them early`() {
+        val names = List(40) { "bar$it" }
+        val upper = names.associateTo(mutableMapOf()) { minecraft("textures/gui/sprites/$it.png") to png(16, 4, red) }
+        val context = context(upper)
+        fun sprites() = context.static.uploaded().filter { (it.loader as? SpriteTextureLoader)?.id?.path in names }
+        context.static.registerEarly(context.textures.atlases!!)
+        context.static.uploadLate()
+        assertEquals(sprites().size, names.size)
+        val drawn = names.takeLast(30).map { context.static.sprite(TextureAtlasType.GUI, minecraft(it)) }
+
+        for (name in names) upper[minecraft("textures/gui/sprites/$name.png")] = png(1024, 4, blue)
+        context.reloadTextures()
+        assertTrue(drawn.all { it.uploaded })
+        assertTrue(sprites().size < names.size)
+        context.static.registerEarly(context.textures.atlases!!)
+        context.static.uploadLate()
+        assertTrue(sprites().size < names.size)
+        assertTrue(context.static.sprite(TextureAtlasType.GUI, minecraft(names.first())).let { context.static.uploadLate(); it.uploaded })
+    }
+
+    fun `a late sprite is uploaded without waiting for a worker`() {
+        val context = context(mutableMapOf(icon to png(16, 16, red)))
+        val sprite = context.static.sprite(TextureAtlasType.BLOCKS, iconId)
+        context.static.uploadLate()
+        assertTrue(sprite.uploaded)
+        assertEquals(sprite.argb(0, 0), red)
     }
 }

@@ -51,6 +51,7 @@ import org.libreblock.gui.rendering.system.opengl.error.OpenGlException
 import org.libreblock.gui.rendering.system.opengl.query.OpenGlQuery
 import org.libreblock.gui.rendering.system.opengl.shader.OpenGlShaderManagement
 import org.libreblock.gui.rendering.system.opengl.shader.cache.OpenGlProgramCache
+import org.libreblock.gui.rendering.system.opengl.texture.OpenGlArrayStorage
 import org.libreblock.gui.rendering.system.opengl.texture.OpenGlFloatTable
 import org.libreblock.gui.rendering.system.opengl.buffer.frame.OpenGlTransparencyTargets
 import org.libreblock.gui.rendering.system.opengl.buffer.frame.OpenGlWaterMaskTarget
@@ -122,6 +123,7 @@ class OpenGlRenderSystem(
     val bufferNames = GlNamePool { gl { glGenBuffers(it) } }
     val textureNames = GlNamePool { gl { glGenTextures(it) } }
     val vertexArrayNames = GlNamePool { gl { glGenVertexArrays(it) } }
+    lateinit var arrayStorage: OpenGlArrayStorage
     var nextUniformBufferIndex = 0
     private val freeUniformBindings = TreeSet<Int>()
     override val textureUnits = TextureUnits()
@@ -150,6 +152,7 @@ class OpenGlRenderSystem(
         if (thread != null) throw IllegalStateException("Already initialized!")
         thread = Thread.currentThread()
         GL.createCapabilities()
+        arrayStorage = OpenGlArrayStorage(this)
 
         this.vendorString = gl { glGetString(GL_VENDOR) } ?: "UNKNOWN"
 

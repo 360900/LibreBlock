@@ -49,6 +49,7 @@ abstract class TextureManager {
     var gui: BuiltTextureAtlas? = null
     lateinit var debugTexture: Texture
         private set
+    val debugTextureOrNull get() = if (this::debugTexture.isInitialized) debugTexture else null
     lateinit var whiteTexture: CodeTexturePart
         private set
     lateinit var skins: SkinManager

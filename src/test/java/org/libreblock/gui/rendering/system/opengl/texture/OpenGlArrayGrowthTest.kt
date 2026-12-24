@@ -1,0 +1,395 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.system.opengl.texture
+
+import de.bixilon.kmath.vec.vec2.i.Vec2i
+import de.bixilon.kutil.concurrent.queue.Queue
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import de.bixilon.kutil.unsafe.UnsafeUtil
+import org.junit.jupiter.api.Assumptions.assumeTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
+import org.libreblock.config.profile.profiles.rendering.RenderingProfile
+import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.Rendering
+import org.libreblock.gui.rendering.system.base.texture.TextureManager
+import org.libreblock.gui.rendering.system.base.texture.array.font.FontTextureArray
+import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
+import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
+import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureArray
+import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
+import org.libreblock.gui.rendering.system.base.texture.loader.TextureLoader
+import org.libreblock.gui.rendering.system.base.texture.loader.TextureLoaderResult
+import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
+import org.libreblock.gui.rendering.system.opengl.texture.dynamic.OpenGlDynamicTextureArray
+import org.lwjgl.opengl.GL
+import org.lwjgl.opengl.GL11.*
+import org.lwjgl.opengl.GL12.GL_TEXTURE_DEPTH
+import org.lwjgl.opengl.GL12.glTexSubImage3D
+import org.lwjgl.opengl.GL13.GL_TEXTURE0
+import org.lwjgl.opengl.GL13.glActiveTexture
+import org.lwjgl.opengl.GL30.*
+import org.lwjgl.system.MemoryUtil
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+/** Texture arrays that grow, on a real OpenGL context: [direct] ones with immutable storage and the copy function, others with what OpenGL 3.3 has */
+class OpenGlArrayGrowthTest {
+
+    private class Pixels(var rgb: Int, val size: Int = 16) : TextureLoader {
+        override fun load(context: RenderContext) = TextureLoaderResult(pixels(rgb, size))
+        override fun toString() = "pixels $rgb"
+    }
+
+    /** Refuses allocations the way a full GPU does: with an error of OpenGL, here for more layers than there can be */
+    private class Storage(system: OpenGlRenderSystem, direct: Boolean) : OpenGlArrayStorage(system, direct, OpenGlLayerCopy(direct)) {
+        var refuse = false
+        var refuseCopy = false
+        /** The most layers there is room for */
+        var limit = Int.MAX_VALUE
+        val requests = mutableListOf<Int>()
+
+        override fun allocate(unit: Int, mipmaps: Int, resolution: Int, layers: Int): Int? {
+            requests += layers
+            return super.allocate(unit, mipmaps, resolution, if (refuse || layers > limit) Int.MAX_VALUE else layers)
+        }
+
+        override fun copy(source: Int, target: Int, resolution: Int, mipmaps: Int, start: Int, count: Int) =
+            super.copy(source, target, if (refuseCopy) resolution * 4 else resolution, mipmaps, start, count)
+    }
+
+    private class Manager(override val static: OpenGlTextureArray) : TextureManager() {
+        override val dynamic: DynamicTextureArray get() = error("unused")
+        override val maps: DynamicTextureArray get() = error("unused")
+        override val font: FontTextureArray get() = error("unused")
+    }
+
+    private class Scene(direct: Boolean, mipmaps: Int = 2) {
+        val context = UnsafeUtil.UNSAFE.allocateInstance(RenderContext::class.java) as RenderContext
+        val system = OpenGlRenderSystem(context, log = false).also { context::system.forceSet(it) }
+        val storage = Storage(system, direct)
+        val static = OpenGlTextureArray(system, false, mipmaps)
+        val textures = mutableListOf<Texture>()
+
+        init {
+            context::thread.forceSet(Thread.currentThread())
+            context::queue.forceSet(Queue(runner = Runnable::run))
+            context.profile = RenderingProfile()
+            system.arrayStorage = storage
+            val manager = Manager(static)
+            context::textures.forceSet(manager)
+            manager::debugTexture.forceSet(manager.missing())
+        }
+
+        fun add(count: Int, size: Int = 16) {
+            repeat(count) { textures += Texture(Pixels(color(textures.size), size), 2).also(static::push) }
+            static.load(null)
+            static.upload(null)
+        }
+
+        fun frame() = context.queue.work(context.queue.size)
+
+        /** Every texture shows its own colour on every level, as one bound to its unit would */
+        fun assertDrawn(textures: List<Texture> = this.textures) {
+            for (texture in textures) {
+                assertTrue(texture.uploaded, "$texture")
+                val data = texture.renderData as OpenGlTextureData
+                val color = (texture.loader as Pixels).rgb
+                for (level in 0..static.mipmaps) assertEquals(color, layer(data.array, data.index, level), "$texture level $level")
+            }
+            assertEquals(GL_NO_ERROR, glGetError())
+        }
+    }
+
+    private fun scene(direct: Boolean, mipmaps: Int = 2, action: Scene.() -> Unit) = OffscreenGl.use {
+        val capabilities = GL.getCapabilities()
+        assumeTrue(!direct || (capabilities.glTexStorage3D != NULL && capabilities.glCopyImageSubData != NULL), "OpenGL 4.3 needed")
+        val scene = Rendering.runInContext(UnsafeUtil.UNSAFE.allocateInstance(RenderContext::class.java) as RenderContext) { Scene(direct, mipmaps) }
+        Rendering.runInContext(scene.context) { scene.action() }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `a static array grows ahead in frames and keeps every texture`(direct: Boolean) = scene(direct) {
+        add(100, 64)
+        val requests = storage.requests.size
+        val before = handle()
+        while (storage.requests.size == requests) add(1, 64)
+        assertEquals(before, handle())
+        assertDrawn() // the old array is drawn while the new one fills
+        textures.first().let { // changed after its layer was copied, or before: both show the change
+            (it.loader as Pixels).rgb = 0x123456
+            it.prepare(context)
+            static.update(it)
+        }
+        add(1, 64)
+        assertDrawn()
+        while (handle() == before) frame()
+        assertDrawn()
+        add(40, 64)
+        assertDrawn()
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `a full static array grows at once`(direct: Boolean) = scene(direct) {
+        add(3)
+        for (count in listOf(30, 200, 700)) {
+            add(count)
+            assertDrawn()
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `growth ahead that the GPU refuses keeps the array and is not tried at every upload`(direct: Boolean) = scene(direct) {
+        add(100, 64)
+        val before = handle()
+        storage.refuse = true
+        val requests = storage.requests.size
+        while (storage.requests.size == requests) add(1, 64)
+        repeat(3) { add(1, 64) }
+        frame()
+        assertEquals(requests + 1, storage.requests.size)
+        assertEquals(before, handle())
+        assertDrawn()
+
+        storage.refuse = false
+        add(40, 64)
+        assertNotEquals(before, handle())
+        assertDrawn()
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `a refused copy keeps the array`(direct: Boolean) = scene(direct) {
+        add(100, 64)
+        val before = handle()
+        storage.refuseCopy = true
+        val requests = storage.requests.size
+        while (storage.requests.size == requests) add(1, 64)
+        repeat(20) { frame() }
+        assertEquals(before, handle())
+        assertDrawn()
+        storage.refuseCopy = false
+        add(40, 64)
+        assertDrawn()
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `textures without room are drawn as the missing texture until a reload`(direct: Boolean) = scene(direct) {
+        add(20, 64)
+        storage.refuse = true
+        add(100, 64)
+        val (kept, refused) = textures.partition { it.uploaded }
+        assertTrue(kept.containsAll(textures.take(20)))
+        assertTrue(refused.isNotEmpty())
+        assertDrawn(kept)
+        for (texture in refused) assertEquals(context.textures.debugTexture.shaderId, texture.shaderId)
+
+        add(5, 32) // no array of that size yet
+        assertFalse(textures.last().uploaded)
+
+        storage.refuse = false
+        static.rebuild(2)
+        assertDrawn()
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `a reload that is still refused keeps the textures that had room`(direct: Boolean) = scene(direct) {
+        add(20, 64)
+        storage.refuse = true
+        add(100, 64)
+        repeat(2) {
+            static.rebuild(2)
+            val (kept, refused) = textures.partition { it.uploaded }
+            assertTrue(kept.size >= 20)
+            assertTrue(refused.isNotEmpty())
+            assertDrawn(kept)
+            assertMissing(refused)
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `a reload with other levels on a full GPU keeps what fits and the missing texture`(direct: Boolean) = scene(direct) {
+        add(300) // next to the missing texture
+        add(100, 64)
+        storage.limit = 40
+        static.rebuild(1)
+        assertEquals(1, static.mipmaps)
+        val (kept, refused) = textures.partition { it.uploaded }
+        assertTrue(kept.isNotEmpty())
+        assertTrue(refused.isNotEmpty())
+        assertDrawn(kept)
+        assertMissing(refused)
+
+        storage.limit = Int.MAX_VALUE
+        static.rebuild(2)
+        assertDrawn()
+    }
+
+    /** The missing texture has its layer, and [textures] are drawn as it */
+    private fun Scene.assertMissing(textures: List<Texture>) {
+        val missing = context.textures.debugTexture
+        assertTrue(missing.uploaded)
+        for (texture in textures) assertEquals(missing.shaderId, texture.shaderId)
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `a dynamic array keeps its layers when it grows`(direct: Boolean) = dynamic(direct) { array ->
+        val images = (0 until 11).map { array.pushOrUpdate(it, pixels(color(it), 16)) }
+        frame()
+        for ((index, image) in images.withIndex()) {
+            assertEquals(DynamicTextureState.LOADED, image.state)
+            for (level in 0..2) assertEquals(color(index), layer(array.index, index, level))
+        }
+        val large = array.pushOrUpdate("large", pixels(0x445566, 64))
+        frame()
+        assertEquals(DynamicTextureState.LOADED, large.state)
+        assertEquals(64, array.resolution)
+        for (index in images.indices) for (level in 0..2) assertEquals(color(index), layer(array.index, index, level))
+        assertEquals(0x445566, layer(array.index, 11, 0))
+        assertEquals(GL_NO_ERROR, glGetError())
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `a dynamic array without room for a larger one keeps its layers`(direct: Boolean) = dynamic(direct) { array ->
+        fun assertLayers(images: List<DynamicTexture>) {
+            for ((index, image) in images.withIndex()) {
+                assertEquals(DynamicTextureState.LOADED, image.state)
+                for (level in 0..2) assertEquals(color(index), layer(array.index, index, level))
+            }
+        }
+        val images = (0 until 4).map { array.pushOrUpdate(it, pixels(color(it), 16)) }
+        storage.refuse = true
+        val large = array.pushOrUpdate("large", pixels(0x445566, 64))
+        frame()
+        assertLayers(images)
+        assertEquals(16, array.resolution)
+        assertEquals(DynamicTextureState.LOADING, large.state)
+
+        val requests = storage.requests.size
+        repeat(3) {
+            array.pushOrUpdate(0, pixels(color(0), 16))
+            array.pushOrUpdate("large", pixels(0x445566, 64))
+            frame()
+        }
+        assertEquals(requests, storage.requests.size)
+        assertLayers(images)
+
+        storage.refuse = false
+        array.reload()
+        assertLayers(images)
+        assertEquals(DynamicTextureState.LOADED, large.state)
+        assertEquals(0x445566, layer(array.index, 4, 0))
+        assertEquals(GL_NO_ERROR, glGetError())
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `a dynamic array whose layers can not be copied is written again`(direct: Boolean) = dynamic(direct) { array ->
+        storage.refuseCopy = true
+        val images = (0 until 11).map { array.pushOrUpdate(it, pixels(color(it), 16)) }
+        frame()
+        for ((index, image) in images.withIndex()) {
+            assertEquals(DynamicTextureState.LOADED, image.state)
+            assertEquals(color(index), layer(array.index, index, 0))
+        }
+    }
+
+    private fun dynamic(direct: Boolean, action: Scene.(OpenGlDynamicTextureArray) -> Unit) = scene(direct) {
+        val array = OpenGlDynamicTextureArray(system, initialSize = 4, resolution = 16, mipmaps = 2)
+        array.upload(null)
+        action(array)
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `layers are copied in parts and scaled whatever the scissor is`(direct: Boolean) = scene(direct) {
+        val source = assertNotNull(storage.allocate(0, 1, 16, 3))
+        for (layer in 0 until 3) for (level in 0..1) fill(level, layer, 16 shr level, color(layer))
+        val copy = assertNotNull(storage.allocate(0, 1, 16, 5))
+        assertTrue(storage.copy(source, copy, 16, 1, 0, 1))
+        assertTrue(storage.copy(source, copy, 16, 1, 1, 2))
+        for (layer in 0 until 3) for (level in 0..1) assertEquals(color(layer), layer(0, layer, level))
+
+        glEnable(GL_SCISSOR_TEST)
+        glScissor(0, 0, 1, 1)
+        val large = assertNotNull(storage.allocate(0, 1, 32, 3))
+        assertTrue(storage.scale(source, large, 16, 32, 1, 3))
+        for (layer in 0 until 3) for (level in 0..1) assertEquals(color(layer), layer(0, layer, level))
+        assertTrue(glIsEnabled(GL_SCISSOR_TEST))
+        assertEquals(0, glGetInteger(GL_READ_FRAMEBUFFER_BINDING))
+        assertEquals(0, glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING))
+
+        assertFalse(storage.scale(source, large, 16, 32, 5, 3)) // no such levels
+        assertTrue(glIsEnabled(GL_SCISSOR_TEST))
+        glDisable(GL_SCISSOR_TEST)
+    }
+
+    @Test
+    fun `an error of an earlier call does not refuse an array`() = scene(false) {
+        glEnable(-1)
+        assertNotNull(storage.allocate(0, 0, 16, 1))
+    }
+
+    private companion object {
+        const val NULL = 0L
+
+        fun color(index: Int) = (index + 1) * 0x01357B and 0xFFFFFF
+
+        fun pixels(rgb: Int, size: Int) = RGBA8Buffer(Vec2i(size, size)).apply {
+            for (y in 0 until size) for (x in 0 until size) setRGBA(x, y, rgb shr 16, rgb shr 8 and 0xFF, rgb and 0xFF, 0xFF)
+        }
+
+        fun fill(level: Int, layer: Int, size: Int, rgb: Int) = glTexSubImage(level, layer, pixels(rgb, size))
+
+        private fun glTexSubImage(level: Int, layer: Int, image: RGBA8Buffer) {
+            image.data.clear()
+            glTexSubImage3D(GL_TEXTURE_2D_ARRAY, level, 0, 0, layer, image.size.x, image.size.y, 1, GL_RGBA, GL_UNSIGNED_BYTE, image.data)
+        }
+
+        /** The one colour of [layer] in the array bound to [unit] */
+        fun layer(unit: Int, layer: Int, level: Int): Int {
+            glActiveTexture(GL_TEXTURE0 + unit)
+            val size = glGetTexLevelParameteri(GL_TEXTURE_2D_ARRAY, level, GL_TEXTURE_WIDTH)
+            val layers = glGetTexLevelParameteri(GL_TEXTURE_2D_ARRAY, level, GL_TEXTURE_DEPTH)
+            assertTrue(layer < layers, "layer $layer of $layers on unit $unit")
+            val pixels = MemoryUtil.memAlloc(size * size * layers * 4)
+            try {
+                glGetTexImage(GL_TEXTURE_2D_ARRAY, level, GL_RGBA, GL_UNSIGNED_BYTE, pixels)
+                val colors = (0 until size * size).mapTo(HashSet()) { (layer * size * size + it).let { i -> (pixels[i * 4].toInt() and 0xFF shl 16) or (pixels[i * 4 + 1].toInt() and 0xFF shl 8) or (pixels[i * 4 + 2].toInt() and 0xFF) } }
+                return colors.single()
+            } finally {
+                MemoryUtil.memFree(pixels)
+            }
+        }
+
+        /** The array that the first texture is drawn from */
+        fun Scene.handle(): Int {
+            glActiveTexture(GL_TEXTURE0 + (textures.first().renderData as OpenGlTextureData).array)
+            return glGetInteger(GL_TEXTURE_BINDING_2D_ARRAY)
+        }
+    }
+}

@@ -54,8 +54,8 @@ class LanguageLayersTest {
         return MemoryAssetsManager(mapOf("${enUsPath.namespace}/${enUsPath.path}" to json))
     }
 
-    private fun ours(): LanguageData {
-        return LanguageUtil.loadJsonLanguage(IntegratedAssets.DEFAULTS[enUsPath].readJsonObject())
+    private fun ours(language: String = "en_us"): LanguageData {
+        return LanguageUtil.loadJsonLanguage(IntegratedAssets.DEFAULTS[ResourceLocation(enUsPath.namespace, "lang/$language.json")].readJsonObject())
     }
 
     private fun load(vanilla: Map<String, String>, pack: Map<String, String> = emptyMap()): Translator {
@@ -84,6 +84,13 @@ class LanguageLayersTest {
     fun `user pack overrides ours`() {
         val translator = load(mapOf("addServer.add" to "Vanilla text"), mapOf("addServer.add" to "Pack text"))
         assertEquals("Pack text", translator.forceTranslate("addServer.add".toResourceLocation()).message)
+    }
+
+    @Test
+    fun `a mannequin's default description does not repeat its name`() {
+        assertEquals("Mannequin", ours()["entity.minecraft.mannequin"])
+        assertEquals("NPC", ours()["entity.minecraft.mannequin.label"])
+        for (language in listOf("en_au", "en_ca", "en_gb", "en_nz", "en_pt", "enp", "enws")) assertEquals("NPC", ours(language)["entity.minecraft.mannequin.label"], language)
     }
 
     /** rendering/text rule 56: a renamed `.new` item key replaces the item's name. */

@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.cast.CastUtil.cast
 import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.gui.rendering.shader.types.TextureShader
+import org.libreblock.gui.rendering.system.base.texture.array.ArrayGrowth
 import org.libreblock.gui.rendering.system.base.texture.array.LayerBatch
 import org.libreblock.gui.rendering.system.base.texture.array.ReadAhead
 import org.libreblock.gui.rendering.system.base.texture.array.StaticTextureArray
@@ -28,6 +29,7 @@ import org.libreblock.gui.rendering.system.base.texture.data.TextureData
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+import org.libreblock.gui.rendering.system.base.texture.texture.TextureRenderData
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem.Companion.gl
 import org.libreblock.gui.rendering.system.opengl.texture.OpenGlTextureUtil.glFormat
@@ -35,15 +37,10 @@ import org.libreblock.gui.rendering.system.opengl.texture.OpenGlTextureUtil.glTy
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
-import org.lwjgl.opengl.GL
 import org.lwjgl.opengl.GL11.glGetInteger
-import org.lwjgl.opengl.GL11.glGetTexImage
 import org.lwjgl.opengl.GL13.*
 import org.lwjgl.opengl.GL30.GL_MAX_ARRAY_TEXTURE_LAYERS
 import org.lwjgl.opengl.GL30.GL_TEXTURE_2D_ARRAY
-import org.lwjgl.opengl.GL42.glTexStorage3D
-import org.lwjgl.opengl.GL43.glCopyImageSubData
-import org.lwjgl.system.MemoryUtil
 import java.nio.ByteBuffer
 
 class OpenGlTextureArray(
@@ -54,10 +51,17 @@ class OpenGlTextureArray(
     override val maxLayers get() = glGetInteger(GL_MAX_ARRAY_TEXTURE_LAYERS).coerceIn(1, ShaderTextureIds.MAX_LAYERS)
     private val handles: MutableMap<LayeredArray, Int> = mutableMapOf()
     private val allocated: MutableMap<LayeredArray, Int> = mutableMapOf()
+    /** The mipmap levels of the uploaded arrays */
+    private val levels: MutableMap<LayeredArray, Int> = mutableMapOf()
 
     private val resolution = Array<MutableList<Texture>>(RESOLUTIONS.size) { mutableListOf() }
+    /** The layers that arrays had room for before a reload deleted them */
+    private val previous: MutableMap<LayeredArray, Int> = mutableMapOf()
+    private val growing: MutableMap<LayeredArray, Growth> = LinkedHashMap()
+    /** The arrays the GPU has no room to grow ahead */
+    private val refused: MutableSet<LayeredArray> = HashSet()
+    private var growthQueued = false
     private var placing = false
-    private val storage by lazy { GL.getCapabilities().run { (OpenGL42 || GL_ARB_texture_storage) && (OpenGL43 || GL_ARB_copy_image) } }
     private val unfilled: MutableList<Pair<LayeredArray, Texture>> = mutableListOf()
 
 
@@ -93,54 +97,144 @@ class OpenGlTextureArray(
         system.boundTexture = handle
     }
 
-    private fun resize(array: LayeredArray) {
+    private fun layerBytes(array: LayeredArray) = ArrayGrowth.bytes(array.resolution, levels(array))
+
+    private fun limit(array: LayeredArray) = minOf(maxLayers, array.capacity)
+
+    /** Makes room for every layer of [array]; a larger array that was started ahead is finished first. False if the GPU has no room for all: the array stays as large as it was, a new one can hold a part of them. */
+    private fun resize(array: LayeredArray): Boolean {
         val previous = allocated[array] ?: 0
-        if (previous >= array.layers) return
-        val resolution = array.resolution
-        val mipmaps = levels(array)
-        system.log { "Allocating ${array.layers} layers of ${resolution}x${resolution} static textures" }
-        if (storage) store(array, previous, mipmaps) else allocate(array, previous, mipmaps)
-        allocated[array] = array.layers
+        if (previous >= array.layers) return true
+        growing[array]?.let { growth ->
+            if (growth.capacity >= array.layers && copy(array, growth, Int.MAX_VALUE)) {
+                swap(array, growth)
+                return true
+            }
+            drop(array)
+        }
+        for (capacity in capacities(array)) {
+            val growth = allocate(array, capacity) ?: continue
+            if (array !in handles || copy(array, growth, Int.MAX_VALUE)) {
+                swap(array, growth)
+                if (capacity >= array.layers) return true
+                break
+            }
+            system.arrayStorage.delete(growth.handle)
+        }
+        refused += array
+        return false
     }
 
-    /** A new texture on the GPU, with the [previous] layers copied there. NVIDIA keeps a texture of [allocate] in system memory at first and took 2 s to move 2048 filled layers. */
-    private fun store(array: LayeredArray, previous: Int, mipmaps: Int) {
-        val old = handles[array]
-        val handle = OpenGlTextureUtil.createTextureArray(array.unit, mipmaps)
-        handles[array] = handle
-        gl { glTexStorage3D(GL_TEXTURE_2D_ARRAY, mipmaps + 1, GL_RGBA8, array.resolution, array.resolution, array.layers) }
-        if (old == null) return
-        if (previous > 0) for (level in 0..mipmaps) {
-            val size = array.resolution shr level
-            gl { glCopyImageSubData(old, GL_TEXTURE_2D_ARRAY, level, 0, 0, 0, handle, GL_TEXTURE_2D_ARRAY, level, 0, 0, 0, size, size, previous) }
+    /** The layer counts to try for [array]: one without a texture yet takes whatever the GPU has room for, down to the layer of the missing texture */
+    private fun capacities(array: LayeredArray): Set<Int> {
+        val capacities = linkedSetOf(capacity(array), array.layers)
+        if (array in handles) return capacities
+        val least = missing()?.takeIf { it.array === array }?.let { it.layer + 1 } ?: 1
+        previous[array]?.let { if (it in least until array.layers) capacities += it }
+        var layers = capacities.last()
+        while (layers > least) {
+            layers = maxOf(layers / 2, least)
+            capacities += layers
         }
-        gl { glDeleteTextures(old) }
+        return capacities
     }
 
-    private fun allocate(array: LayeredArray, previous: Int, mipmaps: Int) {
-        val resolution = array.resolution
-        if (array !in handles) handles[array] = OpenGlTextureUtil.createTextureArray(array.unit, mipmaps) else bind(array)
+    /** The place of the missing texture, which is drawn for those without one */
+    private fun missing() = context.textures.debugTextureOrNull?.let { layout[it] }
 
-        val copies = if (previous == 0) emptyList() else (0..mipmaps).map { level ->
-            val size = resolution shr level
-            MemoryUtil.memAlloc(size * size * 4 * previous).also { gl { glGetTexImage(GL_TEXTURE_2D_ARRAY, level, GL_RGBA, GL_UNSIGNED_BYTE, it) } }
+    /** The layers of [array] with the spare ones */
+    private fun capacity(array: LayeredArray) = ArrayGrowth.capacity(array.layers, layerBytes(array), limit(array))
+
+    /** A new texture of [capacity] layers for [array], bound to its unit; null if the GPU refused it */
+    private fun allocate(array: LayeredArray, capacity: Int): Growth? {
+        system.log { "Allocating $capacity layers of ${array.resolution}x${array.resolution} static textures (${array.layers} used)" }
+        val handle = system.arrayStorage.allocate(array.unit, levels(array), array.resolution, capacity) ?: return null
+        return Growth(handle, capacity)
+    }
+
+    private fun bind(array: LayeredArray, growth: Growth) {
+        system.activeTexture(array.unit)
+        gl { glBindTexture(GL_TEXTURE_2D_ARRAY, growth.handle) }
+        system.boundTexture = growth.handle
+    }
+
+    /** The layers of [array] that its texture holds */
+    private fun held(array: LayeredArray) = minOf(array.layers, allocated[array] ?: 0)
+
+    /** Copies up to [count] more layers into [growth], and leaves it bound; false if the GPU refused it */
+    private fun copy(array: LayeredArray, growth: Growth, count: Int): Boolean {
+        bind(array, growth)
+        val layers = minOf(count, held(array) - growth.copied).coerceAtLeast(0)
+        if (!system.arrayStorage.copy(handles.getValue(array), growth.handle, array.resolution, levels(array), growth.copied, layers)) return false
+        growth.copied += layers
+        return true
+    }
+
+    private fun swap(array: LayeredArray, growth: Growth) {
+        growing -= array
+        refused -= array
+        handles.put(array, growth.handle)?.let { system.arrayStorage.delete(it) }
+        allocated[array] = growth.capacity
+        levels[array] = levels(array)
+        bind(array)
+    }
+
+    private fun drop(array: LayeredArray) {
+        val growth = growing.remove(array) ?: return
+        system.arrayStorage.delete(growth.handle)
+    }
+
+    /** Starts larger arrays before the spare layers are used up; one the GPU refused is not tried again until its array is full */
+    private fun growAhead() {
+        for (array in handles.keys.toList()) {
+            if (array in growing || array in refused) continue
+            val capacity = allocated[array] ?: continue
+            if (!ArrayGrowth.low(capacity - array.used, capacity, layerBytes(array), limit(array))) continue
+            val growth = allocate(array, capacity(array))
+            if (growth == null) refused += array else growing[array] = growth
+            bind(array) // drawn until the new one is complete
         }
-        for (level in 0..mipmaps) {
-            val size = resolution shr level
-            gl { glTexImage3D(GL_TEXTURE_2D_ARRAY, level, GL_RGBA8, size, size, array.layers, 0, GL_RGBA, GL_UNSIGNED_BYTE, null as ByteBuffer?) }
+        if (growing.isNotEmpty()) queueGrowth()
+    }
+
+    private fun queueGrowth() {
+        if (growthQueued) return
+        growthQueued = true
+        context.queue += { growthQueued = false; grow() }
+    }
+
+    /** One frame's share of copies into the larger arrays */
+    private fun grow() {
+        val (array, growth) = growing.entries.firstOrNull() ?: return
+        if (!copy(array, growth, maxOf(1, (COPY_BYTES / layerBytes(array)).toInt()))) {
+            drop(array)
+            refused += array
         }
-        for ((level, copy) in copies.withIndex()) {
-            val size = resolution shr level
-            gl { glTexSubImage3D(GL_TEXTURE_2D_ARRAY, level, 0, 0, 0, size, size, previous, GL_RGBA, GL_UNSIGNED_BYTE, copy) }
-            MemoryUtil.memFree(copy)
+        if (array in growing && growth.copied >= held(array)) swap(array, growth) else bind(array)
+        if (growing.isNotEmpty()) queueGrowth()
+    }
+
+    /** Runs [upload] for the bound texture of [array], and for its larger one if [layer] was copied there already */
+    private fun write(array: LayeredArray, layer: Int, upload: () -> Unit) {
+        val growth = growing[array]
+        if (growth != null && layer < growth.copied) {
+            bind(array, growth)
+            upload()
         }
+        bind(array)
+        upload()
+    }
+
+    /** A larger texture for an array; the first [copied] layers are there */
+    private class Growth(val handle: Int, val capacity: Int) {
+        var copied = 0
     }
 
     override fun update(texture: Texture) {
         val data = texture.renderData.cast<OpenGlTextureData>()
         val array = layout[texture]?.array ?: error("Texture array ${data.array} is not uploaded!")
-        bind(array)
-        glUpload(texture, images(texture, array))
+        val images = images(texture, array)
+        write(array, data.index) { glUpload(texture, images) }
     }
 
 
@@ -172,24 +266,44 @@ class OpenGlTextureArray(
             animator.init()
         }
         refreshShaders()
+        growAhead()
     }
 
     private fun uploadSlots(slots: List<TextureArrayLayout.Slot>) {
-        for ((array, added) in slots.groupBy { it.array }) {
-            resize(array)
+        val first = missing()?.array // refused textures are drawn from it
+        for ((array, added) in slots.groupBy { it.array }.entries.sortedByDescending { it.key === first }) {
+            val placed = if (added.all { it.layer < (allocated[array] ?: 0) } || resize(array)) added else {
+                val (placed, homeless) = added.partition { it.layer < (allocated[array] ?: 0) }
+                refuse(array, homeless)
+                placed
+            }
+            if (placed.isEmpty()) continue
             bind(array)
-            for (slot in added) {
+            for (slot in placed) {
                 val texture = slot.texture
                 texture.renderData = OpenGlTextureData.of(slot)
                 if (placing) unfilled += array to texture
             }
-            if (!placing) for (upload in uploads(added)) upload()
+            if (!placing) for (upload in uploads(placed)) upload()
         }
+    }
+
+    /** The GPU has no room for the layers of [slots]: their textures are drawn as the missing texture until a reload tries them again */
+    private fun refuse(array: LayeredArray, slots: List<TextureArrayLayout.Slot>) {
+        val textures = slots.mapTo(HashSet()) { it.texture }
+        val missing = context.textures.debugTexture
+        Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "No room for ${textures.size} textures of ${array.resolution}x${array.resolution} on the GPU, they are drawn as the missing texture" }
+        if (missing in textures || missing.renderData as TextureRenderData? == null) throw IllegalStateException("The GPU can not hold the texture array of the missing texture")
+        free(textures)
+        postpone(textures)
+        for (texture in textures) texture.renderData = missing.renderData
+        if (array in handles) bind(array)
     }
 
     /** [images] were put together earlier: the frame of an animated texture can have changed since */
     private fun fill(texture: Texture, array: LayeredArray, images: List<TextureBuffer>) {
-        glUpload(texture, if (texture.animation == null) images else images(texture, array))
+        val current = if (texture.animation == null) images else images(texture, array)
+        write(array, texture.renderData.cast<OpenGlTextureData>().index) { glUpload(texture, current) }
         filled(texture)
     }
 
@@ -200,13 +314,15 @@ class OpenGlTextureArray(
     }
 
     private fun fill(batch: LayerBatch, pixels: List<ByteBuffer>) {
-        for ((level, data) in pixels.withIndex()) {
-            val size = batch.array.resolution shr level
-            gl { glTexSubImage3D(GL_TEXTURE_2D_ARRAY, level, 0, 0, batch.layer, size, size, batch.textures.size, GL_RGBA, GL_UNSIGNED_BYTE, data) }
+        write(batch.array, batch.layer) {
+            for ((level, data) in pixels.withIndex()) {
+                val size = batch.array.resolution shr level
+                gl { glTexSubImage3D(GL_TEXTURE_2D_ARRAY, level, 0, 0, batch.layer, size, size, batch.textures.size, GL_RGBA, GL_UNSIGNED_BYTE, data) }
+            }
         }
         for (texture in batch.textures) {
             // its frame can have changed since the pixels were put together
-            if (texture.animation != null) glUpload(texture, images(texture, batch.array))
+            if (texture.animation != null) update(texture)
             filled(texture)
         }
     }
@@ -233,7 +349,6 @@ class OpenGlTextureArray(
         return batches.map { batch ->
             {
                 val upload = ahead.take()
-                bind(batch.array)
                 upload()
             }
         }
@@ -252,31 +367,55 @@ class OpenGlTextureArray(
         }
     }
 
+    /**
+     * Arrays of the right size keep their texture, which the GPU might refuse to give again; those without textures lose it.
+     * The others are deleted first, so that old and new do not need room at once, but not the one of the missing texture, which is always needed: it only grows.
+     */
     override fun reupload(slots: List<TextureArrayLayout.Slot>) {
-        for (handle in handles.values) gl { glDeleteTextures(handle) }
-        handles.clear()
-        allocated.clear()
-        system.boundTexture = -1
-        uploadSlots(slots)
+        for (array in growing.keys.toList()) drop(array)
+        refused.clear()
+        val used = slots.mapTo(HashSet()) { it.array }
+        val missing = missing()?.array
+        for ((array, handle) in handles.toList()) {
+            val layers = allocated.getValue(array)
+            val same = levels.getValue(array) == levels(array)
+            if (array in used && same && (array === missing || layers in array.layers..capacity(array))) continue
+            system.arrayStorage.delete(handle)
+            handles -= array
+            allocated -= array
+            levels -= array
+            if (same) previous[array] = layers
+        }
+        try {
+            uploadSlots(slots)
+        } finally {
+            previous.clear()
+        }
     }
 
     override fun unload(textures: Collection<Texture>) {
         val unloaded = textures.toSet()
         unfilled.removeAll { it.second in unloaded }
-        for (array in layout.remove(textures)) {
-            val handle = handles.remove(array) ?: continue
-            allocated -= array
-            gl { glDeleteTextures(handle) }
-            if (system.boundTexture == handle) {
-                system.boundTexture = -1
-            }
-        }
+        free(textures)
         for (queued in resolution) {
             queued.clear()
         }
     }
 
+    /** Frees the layers of [textures], and the arrays that are empty then */
+    private fun free(textures: Collection<Texture>) {
+        for (array in layout.remove(textures)) {
+            drop(array)
+            refused -= array
+            allocated -= array
+            levels -= array
+            handles.remove(array)?.let(system.arrayStorage::delete)
+        }
+    }
+
     private companion object {
         const val AHEAD_BYTES = 48L shl 20
+        /** The bytes copied into a larger array in one frame */
+        const val COPY_BYTES = 8L shl 20
     }
 }

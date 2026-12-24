@@ -32,6 +32,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 
 
@@ -180,6 +181,21 @@ class CreativeSearchGenerationTest {
         assertSame(search.search("stone").single(), stone)
         assertSame(search.search("#rocks").single(), stone)
         assertTrue(search.search("paper").isEmpty())
+    }
+
+    fun `a tab rebuild does not wait for the index but a search does`() {
+        val session = CreativeTestUtil.session()
+        val creative = session.player.items.creative
+        val gate = SearchGate()
+        session.language = SearchLanguage { gate.pause() }
+        val update = background { creative.update(false) }
+        lateinit var search: FutureTask<List<ItemStack>>
+        gate.duringBuild {
+            assertTrue(update.get(5, TimeUnit.SECONDS))
+            search = background { creative.search.search("stone") }
+            expectThrows(TimeoutException::class.java) { search.get(200, TimeUnit.MILLISECONDS) }
+        }
+        assertTrue(search.get(10, TimeUnit.SECONDS).any { it.id == "stone" })
     }
 
     fun `a rebuild queued behind a reload publishes last`() {

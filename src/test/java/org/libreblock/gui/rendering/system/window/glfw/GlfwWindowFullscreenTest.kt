@@ -28,8 +28,8 @@ import org.lwjgl.glfw.GLFW.*
 class GlfwWindowFullscreenTest {
     @Test
     @Timeout(10)
-    fun `changing fullscreen mode preserves windowed geometry with delayed resize events`() {
-        glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_NULL)
+    fun `changing fullscreen mode preserves windowed geometry with delayed resize events`() = GlfwPlatform().use { select ->
+        select(GLFW_PLATFORM_NULL)
         val exclusive = GameOptionsManager.options.exclusiveFullscreen
         val previous = exclusive.value
         try {
@@ -87,7 +87,6 @@ class GlfwWindowFullscreenTest {
         } finally {
             exclusive.set(previous)
             glfwTerminate()
-            glfwInitHint(GLFW_PLATFORM, GLFW_ANY_PLATFORM)
         }
     }
 }

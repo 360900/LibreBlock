@@ -20,7 +20,7 @@ import java.util.TreeSet
 
 /**
  * Places static textures into one texture array per resolution, shared by every upload (base, atlases and session), so each array takes one texture unit.
- * Textures keep their array and layer until they are removed or a reload changes the resolution they need, freed layers are reused and arrays only grow; a new array (and unit) is only taken when one exceeds the layer limit.
+ * Textures keep their array and layer until they are removed or a reload changes the resolution they need, freed layers are reused, those at the end are given back; a new array (and unit) is only taken when one exceeds the layer limit.
  */
 class TextureArrayLayout(private val units: TextureUnits) {
     private val arrays: MutableList<LayeredArray> = mutableListOf()
@@ -84,7 +84,7 @@ class TextureArrayLayout(private val units: TextureUnits) {
 
     /** [levels] is 0 for the mipmap levels of the video option. */
     class LayeredArray(val unit: Int, val resolution: Int, val levels: Int = 0) {
-        private val capacity = Int.MAX_VALUE / (4 * resolution * resolution) // growing copies the layers through one buffer
+        val capacity = Int.MAX_VALUE / (4 * resolution * resolution)
         private val free = TreeSet<Int>()
         var layers = 0
             private set
@@ -96,6 +96,10 @@ class TextureArrayLayout(private val units: TextureUnits) {
 
         fun free(layer: Int) {
             free += layer
+            while (free.isNotEmpty() && free.last() == layers - 1) {
+                free.pollLast()
+                layers--
+            }
         }
     }
 

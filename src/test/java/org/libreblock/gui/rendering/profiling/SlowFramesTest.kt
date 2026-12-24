@@ -20,8 +20,10 @@ import java.io.File
 import java.nio.file.Files
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 class SlowFramesTest {
@@ -29,7 +31,9 @@ class SlowFramesTest {
 
     private fun frame(ms: Int) = StackedSegment("root", start, start + ms.milliseconds, listOf(StackedSegment("draw", start, start + (ms / 2).milliseconds, emptyList())))
 
-    private fun roots(frames: SlowFrames) = frames.perf().lines().filter { it.isNotEmpty() && ';' !in it }.map { it.substringBeforeLast(' ') }
+    private fun perf(frames: SlowFrames) = buildString { SlowFrames.write(frames.changed(0.seconds, force = true)!!, this) }
+
+    private fun roots(frames: SlowFrames) = perf(frames).lines().filter { it.isNotEmpty() && ';' !in it }.map { it.substringBeforeLast(' ') }
 
     @Test
     fun `keeps the slowest frames, slowest first`() {
@@ -53,13 +57,13 @@ class SlowFramesTest {
     fun `the frames are written below the home folder, not into the working directory`() {
         val home = RunConfiguration.home
         val directory = Files.createTempDirectory("libreblock-slow-frames")
-        val local = File(SlowFrames.FILE)
+        val local = File(SlowFramesFile.NAME)
         assertFalse(local.exists())
         try {
             RunConfiguration.home = directory
             val frames = SlowFrames().apply { add(frame(60), "first") }
-            frames.write()
-            assertEquals(frames.perf(), directory.resolve("debug").resolve(SlowFrames.FILE).toFile().readText())
+            SlowFramesFile().write(frames.changed(0.seconds, force = true)!!)
+            assertEquals(perf(frames), directory.resolve("debug").resolve(SlowFramesFile.NAME).toFile().readText())
             assertFalse(local.exists())
         } finally {
             RunConfiguration.home = home
@@ -72,7 +76,7 @@ class SlowFramesTest {
         val directory = Files.createTempDirectory("libreblock-slow-frames").toFile()
         try {
             val blocked = File(directory, "blocked").apply { writeText("a file, not a folder") }
-            SlowFrames().apply { add(frame(60), "first") }.write(File(blocked, SlowFrames.FILE))
+            SlowFramesFile(File(blocked, SlowFramesFile.NAME)).write(listOf(frame(60)))
             assertEquals("a file, not a folder", blocked.readText())
         } finally {
             directory.deleteRecursively()
@@ -86,7 +90,44 @@ class SlowFramesTest {
         frames.add(frame(80), "second")
         assertEquals(
             listOf("second 40000000", "second;draw 40000000", "first 30000000", "first;draw 30000000"),
-            frames.perf().lines().filter { it.isNotEmpty() },
+            perf(frames).lines().filter { it.isNotEmpty() },
         )
+    }
+
+    @Test
+    fun `keeps every spike of a long run by default`() {
+        val frames = SlowFrames()
+        for (index in 0 until 1500) frames.add(frame(60 + index), "f$index")
+        assertEquals(1500, roots(frames).size)
+    }
+
+    @Test
+    fun `changed frames are handed out at most every 30 seconds, and at the end`() {
+        val frames = SlowFrames()
+        assertNull(frames.changed(30.seconds, force = true))
+        frames.add(frame(60), "a")
+        assertEquals(1, frames.changed(30.seconds)?.size)
+        assertNull(frames.changed(90.seconds))
+        frames.add(frame(70), "b")
+        assertNull(frames.changed(59.seconds))
+        assertEquals(2, frames.changed(59.seconds, force = true)?.size)
+        assertEquals(2, frames.changed(59.seconds, force = true)?.size) // an unfinished write is replaced at the end
+        frames.add(frame(80), "c")
+        assertEquals(3, frames.changed(89.seconds)?.size)
+    }
+
+    @Test
+    fun `nothing is written after the last frames`() {
+        val directory = Files.createTempDirectory("libreblock-slow-frames").toFile()
+        try {
+            val target = File(directory, "frames.perf")
+            val file = SlowFramesFile(target)
+            file.write(listOf(frame(60)), end = true)
+            val last = target.readText()
+            file.write(listOf(frame(90)))
+            assertEquals(last, target.readText())
+        } finally {
+            directory.deleteRecursively()
+        }
     }
 }

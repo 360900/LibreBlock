@@ -15,6 +15,8 @@ package org.libreblock.gui.rendering.system.opengl.texture.dynamic
 
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import org.libreblock.gui.rendering.shader.types.TextureShader
+import org.libreblock.gui.rendering.system.base.texture.data.TextureData
+import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureArray
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
@@ -22,14 +24,11 @@ import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem.Companion.gl
 import org.libreblock.gui.rendering.system.opengl.error.MemoryLeakException
 import org.libreblock.gui.rendering.system.opengl.shader.OpenGlNativeShader
-import org.libreblock.gui.rendering.system.opengl.texture.OpenGlTextureUtil
 import org.libreblock.gui.rendering.system.opengl.texture.OpenGlTextureUtil.glFormat
 import org.libreblock.gui.rendering.system.opengl.texture.OpenGlTextureUtil.glType
 import org.lwjgl.opengl.GL11.*
-import org.lwjgl.opengl.GL12.glTexImage3D
 import org.lwjgl.opengl.GL12.glTexSubImage3D
 import org.lwjgl.opengl.GL30.GL_TEXTURE_2D_ARRAY
-import java.nio.ByteBuffer
 
 class OpenGlDynamicTextureArray(
     val system: OpenGlRenderSystem,
@@ -43,24 +42,74 @@ class OpenGlDynamicTextureArray(
 
     override fun upload(index: Int, texture: DynamicTexture) {
         if (Thread.currentThread() != context.thread) {
-            context.queue += { upload(index, texture) }
+            val resolution = resolution
+            val images = texture.data?.let { Images(it, resolution, levels(texture, resolution)) } // filling and scaling takes milliseconds
+            context.queue += { upload(index, texture, images) }
             return
         }
-
-        uploadOwned(index, texture) {
-            system.activeTexture(this.index)
-            if (system.boundTexture != handle) {
-                gl { glBindTexture(GL_TEXTURE_2D_ARRAY, handle) }
-                system.boundTexture = handle
-            }
-
-            unsafeUpload(index, texture)
-        }
+        upload(index, texture, null)
     }
 
-    private fun unsafeUpload(index: Int, texture: DynamicTexture, resolution: Int = this.resolution) {
+    private fun upload(index: Int, texture: DynamicTexture, images: Images?) = uploadOwned(index, texture) {
+        system.activeTexture(this.index)
+        if (system.boundTexture != handle) {
+            gl { glBindTexture(GL_TEXTURE_2D_ARRAY, handle) }
+            system.boundTexture = handle
+        }
+
+        unsafeUpload(index, images?.takeIf { it.data === texture.data && it.resolution == resolution }?.levels ?: levels(texture))
+    }
+
+    /** The [levels] of [data] for layers of [resolution] pixels */
+    private class Images(val data: TextureData, val resolution: Int, val levels: List<TextureBuffer>)
+
+    override fun extend(layers: Int, resolution: Int): List<Pair<Int, DynamicTexture>>? {
+        val (previous, size) = allocated
+        val storage = system.arrayStorage
+        val handle = storage.allocate(index, mipmaps, resolution, layers)
+        if (handle == null) {
+            bind(this.handle) // still drawn
+            return null
+        }
+        val copied = when {
+            resolution < size -> false
+            resolution == size -> storage.copy(this.handle, handle, resolution, mipmaps, 0, previous)
+            else -> storage.scale(this.handle, handle, size, resolution, mipmaps, previous)
+        }
+        val written = if (copied) emptyList() else try {
+            fill(layers, resolution)
+        } catch (error: Throwable) {
+            glDeleteTextures(handle) // unchecked, only the first error counts
+            bind(this.handle)
+            throw error
+        }
+        storage.delete(this.handle)
+        this.handle = handle
+        return written
+    }
+
+    private fun bind(handle: Int) {
+        system.activeTexture(index)
+        gl { glBindTexture(GL_TEXTURE_2D_ARRAY, handle) }
+        system.boundTexture = handle
+    }
+
+    /** Writes every texture of the first [layers] layers into the bound storage */
+    private fun fill(layers: Int, resolution: Int): List<Pair<Int, DynamicTexture>> {
+        val written = mutableListOf<Pair<Int, DynamicTexture>>()
+        for ((index, reference) in textures.withIndex()) {
+            if (index >= layers) break
+            val texture = reference?.get() ?: continue
+            if (texture.data == null) continue
+            unsafeUpload(index, levels(texture, resolution), resolution)
+            written += index to texture
+        }
+        return written
+    }
+
+    private fun unsafeUpload(index: Int, images: List<TextureBuffer>, resolution: Int = this.resolution) {
         if (empty.size != resolution * resolution) empty = IntArray(resolution * resolution)
-        for ((level, buffer) in levels(texture, resolution).withIndex()) {
+        for ((level, buffer) in images.withIndex()) {
             val size = resolution shr level
             if (buffer.size.x != size || buffer.size.y != size) {
                 // clear first
@@ -72,31 +121,21 @@ class OpenGlDynamicTextureArray(
         }
     }
 
-    override fun upload() {
+    override fun upload(layers: Int) {
         if (handle >= 0) throw MemoryLeakException("Texture was not unloaded!")
         system.log { "Uploading dynamic textures" }
-        val textures = this.textures
         val resolution = this.resolution
-        val handle = OpenGlTextureUtil.createTextureArray(index, mipmaps)
+        val handle = system.arrayStorage.allocate(index, mipmaps, resolution, layers) ?: return
 
-        val written = mutableListOf<Pair<Int, DynamicTexture>>()
-        try {
-            for (level in 0..mipmaps) {
-                gl { glTexImage3D(GL_TEXTURE_2D_ARRAY, level, GL_RGBA, resolution shr level, resolution shr level, textures.size, 0, GL_RGBA, GL_UNSIGNED_BYTE, null as ByteBuffer?) }
-            }
-            for ((index, textureReference) in textures.withIndex()) {
-                val texture = textureReference?.get() ?: continue
-                if (texture.data == null) continue
-                unsafeUpload(index, texture, resolution)
-                written += index to texture
-            }
+        val written = try {
+            fill(layers, resolution)
         } catch (error: Throwable) {
             glDeleteTextures(handle) // unchecked, only the first error counts
             system.boundTexture = -1
             throw error
         }
         this.handle = handle
-        uploaded(textures.size, written, resolution)
+        uploaded(layers, written, resolution)
 
         for (shader in shaders) {
             unsafeUse(shader)

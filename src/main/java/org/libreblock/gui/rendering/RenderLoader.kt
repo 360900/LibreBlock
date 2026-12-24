@@ -173,6 +173,7 @@ object RenderLoader {
         joinStep(timings, "atlases") { textures.atlases = joinAtlases() }
         // the arrays keep no more levels than the blocks atlas just built
         gl { joinStep(timings, "texture levels") { textures.static.rebuild(profile.textures.mipmaps, reload = false) } }
+        textures.atlases?.let(textures.static::registerEarly)
         val prepared = joinStep(timings, "font build") { prepareFonts(session.assets, fonts) }
         // cancelled before the fonts step, or the render loop stopped: the build is not used
         prepared.use {

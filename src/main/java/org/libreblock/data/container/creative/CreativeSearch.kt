@@ -14,12 +14,18 @@
 
 package org.libreblock.data.container.creative
 
+import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
+import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.tags.MinecraftTagTypes
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 import java.util.Locale
+import java.util.concurrent.FutureTask
 
 /** The name and tag search trees of the search tab (ui/creative-inventory rules 31 to 37), with exact substring matching. */
 class CreativeSearch {
@@ -30,10 +36,13 @@ class CreativeSearch {
     /** A query result with the tag membership its tooltips show (rule 38). */
     internal class Result(val revision: Any, val entries: List<ItemStack>, val visible: Map<ResourceLocation, List<RegistryItem>> = emptyMap())
 
-    /** Builds run on the thread that changed an input, serialized; queries read the last published index. */
+    /** Builds are serialized; queries read the last published index, after a build of [rebuildLater]. */
     @Volatile
     private var index = Index(emptyList(), emptyList(), Tags(emptyMap(), emptyMap()))
     private var entries: List<ItemStack> = emptyList()
+
+    @Volatile
+    private var later: FutureTask<Unit>? = null
 
     /** Tags matched by the last `#` search (rule 35). */
     @Volatile
@@ -48,6 +57,32 @@ class CreativeSearch {
     fun rebuild(entries: List<ItemStack>, session: PlaySession) {
         this.entries = java.util.List.copyOf(entries)
         index = Index(this.entries, names(session), tags(session))
+    }
+
+    /** A tab rebuild builds both trees in the background */
+    fun rebuildLater(entries: List<ItemStack>, session: PlaySession) {
+        val copy = java.util.List.copyOf(entries)
+        lateinit var task: FutureTask<Unit>
+        task = FutureTask {
+            synchronized(this) {
+                if (later !== task) return@synchronized // a newer build replaces this one
+                try {
+                    rebuild(copy, session)
+                } catch (error: Throwable) {
+                    Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Can not build the creative search: ${error.stackTraceToString()}" }
+                }
+            }
+        }
+        later = task
+        DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { task.run() }
+    }
+
+    /** Runs the background build here when no worker took it yet. A build that searches must not wait for itself. */
+    private fun await() {
+        val task = later ?: return
+        if (task.isDone || Thread.holdsLock(this)) return
+        task.run()
+        task.get()
     }
 
     /** Rule 37: a language or pack reload rebuilds both trees. */
@@ -77,6 +112,7 @@ class CreativeSearch {
     fun search(text: String, connected: Boolean = true) = query(text, connected).entries
 
     internal fun query(text: String, connected: Boolean = true): Result {
+        await()
         val index = index
         val term = text.lowercase(Locale.ROOT)
         visible = emptyMap()

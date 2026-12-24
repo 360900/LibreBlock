@@ -13,50 +13,53 @@
 
 package org.libreblock.gui.rendering.profiling
 
-import de.bixilon.kutil.file.PathUtil.div
 import de.bixilon.kutil.profiler.stack.StackedSegment
-import org.libreblock.terminal.RunConfiguration
-import org.libreblock.util.logging.Log
-import org.libreblock.util.logging.LogLevels
-import org.libreblock.util.logging.LogMessageType
-import java.io.File
-import java.io.IOException
+import java.lang.management.ManagementFactory
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
-/** The [keep] slowest frames over [threshold] of a run, slowest first */
-class SlowFrames(private val keep: Int = 5, private val threshold: Duration = 20.milliseconds) {
-    private val frames = ArrayList<StackedSegment>(keep + 1)
-    private var logged = false
+/** The [keep] slowest frames over [threshold] of a run, slowest first; enough for every spike of a long flight */
+class SlowFrames(private val keep: Int = 2048, private val threshold: Duration = 20.milliseconds) {
+    private val frames = ArrayList<StackedSegment>()
+    private val collectors = ManagementFactory.getGarbageCollectorMXBeans()
+    private var collected = 0L
+    private var dirty = false
+    private var written = Duration.ZERO
 
     /** Whether [frame] is one of the slowest so far; it is kept under the root name [name] */
+    @Synchronized
     fun add(frame: StackedSegment, name: String): Boolean {
         if (frame.duration <= threshold) return false
         if (frames.size == keep && frame.duration <= frames.last().duration) return false
         val index = frames.indexOfFirst { it.duration < frame.duration }.takeIf { it >= 0 } ?: frames.size
         frames.add(index, frame.copy(name = name))
         if (frames.size > keep) frames.removeAt(keep)
+        dirty = true
         return true
     }
 
-    /** Writes the kept frames to [file]; its path is logged once. A file that can not be written does not end the frame. */
-    fun write(file: File = (RunConfiguration.home / "debug" / FILE).toFile()) {
-        try {
-            file.absoluteFile.parentFile.mkdirs()
-            file.writeText(perf())
-        } catch (error: IOException) {
-            if (!logged) Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not write the slow frames to ${file.absolutePath}: $error" }
-            logged = true
-            return
-        }
-        if (!logged) Log.log(LogMessageType.RENDERING, LogLevels.INFO) { "Slow frames are written to ${file.absolutePath}" }
-        logged = true
+    /** The time the garbage collectors ran since the last call, in ms */
+    fun collected(): Long {
+        val total = collectors.sumOf { maxOf(it.collectionTime, 0L) }
+        return (total - collected).also { collected = total }
     }
 
-    /** The kept frames as folded stacks, one root per frame */
-    fun perf() = frames.joinToString("") { it.toPerf() }
+    /** The kept frames if they changed and the last ones were handed out at least [INTERVAL] before [now], or all of them with [force]: writing them on every slow frame would slow the next ones down */
+    @Synchronized
+    fun changed(now: Duration, force: Boolean = false): List<StackedSegment>? {
+        if (if (force) frames.isEmpty() else !dirty || now - written < INTERVAL) return null
+        dirty = false
+        written = now
+        return ArrayList(frames)
+    }
 
     companion object {
-        const val FILE = "libreblock.perf"
+        private val INTERVAL = 30.seconds
+
+        /** Writes [frames] as folded stacks, one root per frame, one by one: together they take more than 100 MB */
+        fun write(frames: List<StackedSegment>, output: Appendable) {
+            for (frame in frames) output.append(frame.toPerf())
+        }
     }
 }

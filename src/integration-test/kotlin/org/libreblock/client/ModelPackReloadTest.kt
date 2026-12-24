@@ -67,6 +67,7 @@ import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyTexelBuffer
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -303,6 +304,34 @@ class ModelPackReloadTest {
             PackService.repository.select(base)
             PackService.reloads.reload()
             assertEquals(scene.sample(), cold)
+        }
+    }
+
+    /** Nothing draws the sprites here: the join and the reload upload them. */
+    fun `GUI sprites are uploaded by the join and by a live reload that adds some`() = run { client, folder, _ ->
+        for ((name, sprite) in listOf("first" to "hud/first", "second" to "container/second")) {
+            val root = folder / name
+            val file = root / "assets/minecraft/textures/gui/sprites/$sprite.png"
+            Files.createDirectories(file.parent)
+            Files.writeString(root / "pack.mcmeta", """{"pack":{"description":"probe","min_format":104,"max_format":104}}""")
+            ImageIO.write(BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB), "png", file.toFile())
+        }
+        PackService.refresh()
+        val first = base + "file/first"
+        client.play(first) { scene ->
+            fun uploaded(): Set<String> {
+                val sprites = HashSet<String>()
+                client.rendering.runOnRenderThread { scene.context.textures.static.uploaded().mapNotNullTo(sprites) { texture -> texture.sprite?.id?.path?.takeIf { texture.uploaded && texture.atlas == TextureAtlasType.GUI } } }
+                return sprites
+            }
+            assertTrue("hud/first" in uploaded())
+            assertFalse("container/second" in uploaded())
+            PackService.repository.select(first + "file/second")
+            PackService.reloads.reload()
+            assertTrue(uploaded().containsAll(listOf("hud/first", "container/second")))
+            PackService.repository.select(base)
+            PackService.reloads.reload()
+            assertTrue(uploaded().none { it == "hud/first" || it == "container/second" })
         }
     }
 

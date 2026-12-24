@@ -209,6 +209,33 @@ class CreativeInventorySyncTest {
         assertEquals(session.sent(), emptyList<String>())
     }
 
+    fun `shift click on the inventory tab moves like the player inventory`() {
+        val session = session()
+        session.inventory.items[36] = session.registries.stack("stone").copy(count = 5)
+        val menu = CreativeMenu(session, session.inventory)
+        menu.selectTab(CreativeTabs.INVENTORY)
+        session.sync.attach()
+        session.sent()
+
+        menu.creativeClick(31, 0, Container.QUICK_MOVE)
+        assertNull(session.inventory.items[36])
+        assertEquals(session.inventory.items[9]?.count, 5)
+        assertEquals(session.sent(), listOf("39 00 09 05 01 00 00", "39 00 24 00"))
+
+        menu.creativeClick(4, 0, Container.QUICK_MOVE)
+        assertNull(session.inventory.items[9])
+        assertEquals(session.inventory.items[36]?.count, 5)
+        assertEquals(session.sent(), listOf("39 00 09 00", "39 00 24 05 01 00 00"))
+
+        session.inventory.items[45] = session.registries.stack("stone")
+        session.sync.broadcast()
+        session.sent()
+        menu.creativeClick(40, 0, Container.QUICK_MOVE)
+        assertNull(session.inventory.items[45])
+        assertEquals(session.inventory.items[36]?.count, 6)
+        CreativeInventory.selected = CreativeTabs.DEFAULT
+    }
+
     fun `destroy with shift leaves the copy`() {
         val session = session()
         session.inventory.items[36] = session.registries.stack("stone")

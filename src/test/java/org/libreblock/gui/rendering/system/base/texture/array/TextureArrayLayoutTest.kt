@@ -95,6 +95,26 @@ class TextureArrayLayoutTest {
     }
 
     @Test
+    fun `free layers at the end are given back`() {
+        val layout = TextureArrayLayout(units())
+        val textures = textures(120)
+        layout.add(64, textures, MAX_LAYERS)
+        val array = layout[textures[0]]!!.array
+        layout.remove(textures.subList(28, 120).shuffled())
+        assertEquals(28, array.layers)
+        assertEquals(28, array.used)
+
+        layout.remove(listOf(textures[10], textures[26]))
+        assertEquals(28, array.layers)
+        layout.remove(listOf(textures[27]))
+        assertEquals(26, array.layers)
+        assertEquals(25, array.used)
+        val next = textures(2)
+        layout.add(64, next, MAX_LAYERS)
+        assertEquals(listOf(10, 26), next.map { layout[it]!!.layer })
+    }
+
+    @Test
     fun `only a full array takes another unit`() {
         val units = units()
         val layout = TextureArrayLayout(units)
@@ -153,6 +173,7 @@ class TextureArrayLayoutTest {
             layout.refit(mapOf(sprite to Vec2i(16, 32), small to Vec2i(16)), 2)
             assertSame(hole.array, layout[sprite]!!.array)
             assertEquals(hole.layer, layout[sprite]!!.layer)
+            assertEquals(2, hole.array.layers)
             layout.refit(mapOf(sprite to Vec2i(16), small to Vec2i(16)), 2)
             assertSame(frame.array, layout[sprite]!!.array)
             assertEquals(frame.layer, layout[sprite]!!.layer)
@@ -160,7 +181,7 @@ class TextureArrayLayoutTest {
             assertSame(largeSlot, layout[large])
             assertEquals(2, units.used)
             assertEquals(2, frame.array.layers)
-            assertEquals(2, hole.array.layers)
+            assertEquals(1, hole.array.layers)
         }
     }
 

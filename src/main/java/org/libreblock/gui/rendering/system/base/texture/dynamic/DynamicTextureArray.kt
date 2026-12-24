@@ -241,7 +241,7 @@ abstract class DynamicTextureArray(
 
     /**
      * Runs [upload] and marks [texture] loaded, only while it still holds layer [index] (a texture that lost it fails)
-     * and the uploaded storage has that layer (else the next bulk [upload] writes and loads it, tried now if the last one failed).
+     * and the uploaded storage has room for it (else it waits for a larger one; a bulk [upload] that failed is tried again now).
      * Neither the upload nor the state listeners run under the array lock.
      */
     protected fun uploadOwned(index: Int, texture: DynamicTexture, upload: () -> Unit) {
@@ -250,9 +250,18 @@ abstract class DynamicTextureArray(
             return
         }
         if (failed) return reupload()
-        if (index !in 0 until allocatedLayers || allocatedResolution != resolution) return
+        if (allocatedResolution != resolution || !fits(index, texture)) {
+            waiting[index] = WeakReference(texture)
+            return
+        }
         upload()
         texture.setStateIf(DynamicTextureState.LOADED) { owns(index, texture) }
+    }
+
+    /** Whether the uploaded storage has room for [texture]: a new one waits for layers as large as its image, one that is drawn already loses detail instead */
+    private fun fits(index: Int, texture: DynamicTexture): Boolean {
+        if (index !in 0 until allocatedLayers) return false
+        return texture.state == DynamicTextureState.LOADED || texture.data.let { it == null || fitting(it.buffer) <= allocatedResolution }
     }
 
     private fun owns(index: Int, texture: DynamicTexture): Boolean {
@@ -267,27 +276,96 @@ abstract class DynamicTextureArray(
     protected var allocatedLayers = -1
         private set
 
-    /** The layer size of the uploaded storage, changed with [allocatedLayers] */
+    /** The size of the uploaded storage, or of the last one while there is none */
+    private var lastLayers = initialSize
     private var allocatedResolution = resolution
+
+    /** The texels of the smallest storage that the GPU refused: none of that size is tried before the next [reload], as every upload would wait for the driver to refuse it */
+    private var refused = Long.MAX_VALUE
 
     /** The last bulk [upload] failed and left no storage: the next upload of any kind tries it again. */
     @Volatile
     protected var failed = false
         private set
 
-    /** The bulk [upload] of every texture, replacing the uploaded storage if there is one */
+    /** The textures that had data before the storage had room for them, by layer; render thread only */
+    private val waiting = LinkedHashMap<Int, WeakReference<DynamicTexture>>()
+
+    /** The storage sizes to try, the best first: a large image must not keep other textures from getting layers, and the last size had room before */
+    private fun sizes(): Set<Pair<Int, Int>> {
+        val layers = max(textures.size, lastLayers)
+        return linkedSetOf(layers to resolution, layers to allocatedResolution, lastLayers to allocatedResolution)
+    }
+
+    private fun texels(layers: Int, resolution: Int) = layers.toLong() * resolution * resolution
+
+    /** Every layer gets this size; an image that needs more meanwhile queues another [enlarge] */
+    private fun select(resolution: Int) {
+        lock.lock()
+        this.resolution = resolution
+        lock.unlock()
+    }
+
+    /** The bulk [upload] of every texture, replacing the uploaded storage if there is one; the size of the previous one is taken if the GPU refuses more */
     private fun reupload() {
         if (allocatedLayers >= 0) unload()
         resize()
+        waiting.clear()
         failed = true
-        upload()
-        failed = false
+        val sizes = sizes()
+        for ((layers, resolution) in sizes) {
+            val texels = texels(layers, resolution)
+            if (texels >= refused && (layers to resolution) != sizes.last()) continue
+            select(resolution)
+            upload(layers)
+            if (allocatedLayers >= 0) break
+            refused = min(refused, texels)
+        }
+        failed = allocatedLayers < 0
+        for ((index, reference) in textures.withIndex()) {
+            if (index >= allocatedLayers && reference?.get()?.data != null) waiting[index] = reference
+        }
     }
+
+    /** Makes the uploaded storage as large as needed: the layers it holds are kept, only those of [waiting] are uploaded. If the GPU refuses it, the storage stays as it is and those without room go on waiting. */
+    private fun enlarge() {
+        if (failed) return reupload()
+        resize()
+        for ((layers, resolution) in sizes()) {
+            val current = layers == allocatedLayers && resolution == allocatedResolution
+            val texels = texels(layers, resolution)
+            if (!current && texels >= refused) continue
+            select(resolution)
+            if (current) break
+            failed = true // one that throws is made up for by the next upload
+            val written = extend(layers, resolution)
+            failed = false
+            if (written != null) {
+                uploaded(layers, written, resolution)
+                break
+            }
+            refused = texels
+        }
+        val textures = waiting.toList()
+        waiting.clear()
+        for ((index, texture) in textures) texture.get()?.let { upload(index, it) }
+    }
+
+    /**
+     * Replaces the storage by one of [layers] layers of [resolution] that has the content of every uploaded layer, and returns the textures it wrote again.
+     * Null if the GPU refused it: the previous storage is then still there and drawn.
+     */
+    protected abstract fun extend(layers: Int, resolution: Int): List<Pair<Int, DynamicTexture>>?
+
+    /** The layers and layer size of the uploaded storage */
+    protected val allocated: Pair<Int, Int> get() = allocatedLayers to allocatedResolution
 
     /** Call once the storage of [layers] layers of [resolution] is uploaded and published: the [written] textures (by layer) are loaded now. */
     protected fun uploaded(layers: Int, written: List<Pair<Int, DynamicTexture>>, resolution: Int = this.resolution) {
         allocatedResolution = resolution
         allocatedLayers = layers
+        lastLayers = layers
+        for ((index, texture) in written) if (waiting[index]?.get() === texture) waiting -= index
         for ((index, texture) in written) texture.setStateIf(DynamicTextureState.LOADED) { owns(index, texture) }
     }
 
@@ -343,11 +421,14 @@ abstract class DynamicTextureArray(
     }
 
     override fun load(latch: AbstractLatch?) = Unit
-    override fun upload(latch: AbstractLatch?) = reupload()
+    override fun upload(latch: AbstractLatch?) {
+        refused = Long.MAX_VALUE
+        reupload()
+    }
 
     private fun grow() {
         lock.lock()
-        val textures: Array<WeakReference<DynamicTexture>?> = arrayOfNulls(textures.size + initialSize)
+        val textures: Array<WeakReference<DynamicTexture>?> = arrayOfNulls(textures.size + max(initialSize, textures.size / 2))
         for ((index, texture) in this.textures.withIndex()) {
             if (texture == null) continue
             textures[index] = texture
@@ -361,7 +442,7 @@ abstract class DynamicTextureArray(
     private fun queueUpload() {
         context.queue += {
             // the first upload takes the current size
-            if (allocatedLayers >= 0 || failed) context.profiler("dynamic textures") { reupload() }
+            if (allocatedLayers >= 0 || failed) context.profiler("dynamic textures") { enlarge() }
         }
     }
 
@@ -382,13 +463,14 @@ abstract class DynamicTextureArray(
         val standalone = textures.withIndex().mapNotNull { (index, reference) -> reference?.get()?.takeIf { it.source != null }?.let { index to it } }
         lock.unlock()
         for ((index, texture) in standalone) texture.loadStandalone(index, true)
+        refused = Long.MAX_VALUE
         reupload()
     }
 
 
     protected abstract fun upload(index: Int, texture: DynamicTexture)
-    /** Uploads every texture into new storage; one that throws leaves none behind. */
-    protected abstract fun upload()
+    /** Uploads every texture of the first [layers] layers into new storage; one that throws, or returns without [uploaded] because the GPU refused the storage, leaves none behind. */
+    protected abstract fun upload(layers: Int)
     protected abstract fun unload()
     protected abstract fun unsafeUse(shader: TextureShader, name: String = ShaderUniforms.TEXTURES)
     protected abstract fun createTexture(identifier: Any, index: Int): DynamicTexture

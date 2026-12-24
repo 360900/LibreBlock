@@ -206,7 +206,8 @@ class CreativeMenu(session: PlaySession, val playerInventory: PlayerInventory, p
     override fun canTakeForPickAll(slot: MenuSlot) = slot !is CreativeGridSlot
 
     override fun quickMove(index: Int): ItemStack? {
-        if (tab != CreativeTabs.INVENTORY && index in 45 until 54) slots[index].stack = null
+        if (tab == CreativeTabs.INVENTORY) return (slots[index] as? WrappedSlot)?.let { playerInventory.quickMove(it.wrapped.index) }
+        if (index in 45 until 54) slots[index].stack = null
         return null
     }
 

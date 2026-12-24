@@ -20,12 +20,15 @@ import org.libreblock.client.crash.ReportedException
 import org.libreblock.config.options.GameOptions
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.options.OptionsSpec
+import de.bixilon.kutil.concurrent.pool.io.DefaultIOPool
+import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
 import de.bixilon.kutil.exception.ExceptionUtil.catchAll
 import de.bixilon.kutil.math.simple.DoubleMath.rounded10
 import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.profiler.stack.StackedProfiler
 import de.bixilon.kutil.profiler.stack.StackedProfiler.Companion.invoke
 import de.bixilon.kutil.profiler.stack.StackedSegment
+import de.bixilon.kutil.shutdown.ShutdownManager
 import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.RenderConstants
@@ -44,6 +47,7 @@ import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.input.key.DefaultKeyBindings
 import org.libreblock.gui.rendering.profiling.SlowFrames
+import org.libreblock.gui.rendering.profiling.SlowFramesFile
 import org.libreblock.gui.rendering.system.base.query.QueryStates
 import org.libreblock.gui.rendering.system.base.query.QueryTypes
 import org.libreblock.gui.rendering.system.base.query.RenderQuery
@@ -58,6 +62,7 @@ import org.libreblock.util.MonotonicClock
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import kotlin.time.Duration.Companion.nanoseconds
 
 class RenderLoop(
     private val context: RenderContext,
@@ -68,7 +73,8 @@ class RenderLoop(
     private var titleKey: TitleKey? = null
     private var baseTitle: String? = null
     private var recovering = false
-    private val slowFrames = SlowFrames()
+    private val slowFrames by lazy { SlowFrames().also { ShutdownManager += { writeSlowFrames(end = true) } } } // the process can end before the loop does
+    private val slowFramesFile = SlowFramesFile()
     private val gpuQueries = ArrayList<RenderQuery>()
     private val gpuQueryPending = ArrayDeque<RenderQuery>()
     private var gpuQueryActive: RenderQuery? = null
@@ -259,13 +265,20 @@ class RenderLoop(
             context.profiler = null
             val segment = it.finish()
             if (context.profilerPieActive && !context.heavyThrottled) context.profilerSnapshot = flattenProfiler(segment)
-            if (RenderingOptions.profileFrames && slowFrames.add(segment, "frame at $nowMs ms")) {
-                slowFrames.write()
+            if (RenderingOptions.profileFrames) {
+                slowFrames.add(segment, "frame at $nowMs ms, gc ${slowFrames.collected()} ms")
+                writeSlowFrames()
             }
             segment
         }
         if (!context.profilerPieActive || context.heavyThrottled) context.profilerSnapshot = emptyMap()
         context.debugShortcuts?.profilingFrameEnd(System.nanoTime(), segment)
+    }
+
+    private fun writeSlowFrames(end: Boolean = false) {
+        val frames = slowFrames.changed(System.nanoTime().nanoseconds, end) ?: return
+        if (end) return slowFramesFile.write(frames, true)
+        DefaultIOPool += ThreadPoolRunnable(forcePool = true) { slowFramesFile.write(frames, false) }
     }
 
     /** Advances the game timer and runs the due client ticks, stepping animated atlases before them (world/time-weather-sync). */

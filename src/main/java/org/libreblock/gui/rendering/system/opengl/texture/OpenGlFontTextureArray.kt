@@ -38,7 +38,6 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import org.lwjgl.opengl.GL30.*
 import org.lwjgl.system.MemoryUtil
-import java.nio.ByteBuffer
 import java.util.IdentityHashMap
 import java.util.concurrent.CompletableFuture
 
@@ -82,32 +81,6 @@ class OpenGlFontTextureArray(
         return maxLayers
     }
 
-    /** The errors of earlier calls, which are not those of the next allocation */
-    private fun clearErrors() {
-        while (true) {
-            val error = glGetError()
-            if (error == GL_NO_ERROR) break
-            Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "OpenGL error before a font texture allocation: ${OpenGlError(error)}" }
-        }
-    }
-
-    /** A new array of [layers] layers on [unit], bound to it; null if the GPU refused it */
-    private fun allocate(unit: Int, layers: Int): Int? {
-        clearErrors()
-        val handle = OpenGlTextureUtil.createTextureArray(unit, 0)
-        val error = try {
-            gl { glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, resolution, resolution, layers, 0, GL_RGBA, GL_UNSIGNED_BYTE, null as ByteBuffer?) }
-            glGetError()
-        } catch (error: OpenGlException) {
-            error.error.id
-        }
-        if (error == GL_NO_ERROR) return handle
-        gl { glDeleteTextures(handle) }
-        system.boundTexture = -1
-        Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not allocate a font texture array of $layers layers of $resolution x $resolution pixels (${mib(layers)} MiB): ${OpenGlError(error)}" }
-        return null
-    }
-
     /** [part] as the array on its texture unit */
     private fun bind(part: Part) {
         system.activeTexture(part.unit)
@@ -135,7 +108,7 @@ class OpenGlFontTextureArray(
             val part = Part(unit, start, each)
             parts += part
             val capacity = minOf(each, maxOf(layers - start, 1))
-            part.handle = allocate(unit, capacity) ?: run { free(parts, true); return null }
+            part.handle = system.arrayStorage.allocate(unit, 0, resolution, capacity) ?: run { free(parts, true); return null }
             part.capacity = capacity
             start += each
         }
@@ -177,7 +150,7 @@ class OpenGlFontTextureArray(
         }
         try {
             repeat(CONVERTING) { convert() }
-            clearErrors()
+            OpenGlArrayStorage.clearErrors()
             for ((layer, page) in pages.withIndex()) {
                 val upload = converted.removeFirst().join()
                 convert()
@@ -225,7 +198,7 @@ class OpenGlFontTextureArray(
     private fun reserve() {
         if (!system.llvmpipe || !system.textureUnits.available) return
         val part = Part(system.textureUnits.allocate(), parts.sumOf { it.capacity }, maxLayers)
-        part.handle = allocate(part.unit, GROW) ?: return system.textureUnits.release(part.unit)
+        part.handle = system.arrayStorage.allocate(part.unit, 0, resolution, GROW) ?: return system.textureUnits.release(part.unit)
         part.capacity = GROW
         parts = parts + part
     }
@@ -298,22 +271,15 @@ class OpenGlFontTextureArray(
     /** Moves [part] into a new array of [capacity] layers on the GPU; false if it can not be allocated */
     private fun grow(part: Part, capacity: Int): Boolean {
         val previous = part.handle
-        val handle = allocate(part.unit, capacity) ?: run {
-            if (previous >= 0) bind(part)
+        val storage = system.arrayStorage
+        val handle = storage.allocate(part.unit, 0, resolution, capacity)
+        if (previous >= 0 && (handle == null || !storage.copy(previous, handle, resolution, 0, 0, part.used))) {
+            handle?.let(storage::delete)
+            bind(part)
             return false
         }
-        if (previous >= 0) {
-            val read = gl { glGetInteger(GL_READ_FRAMEBUFFER_BINDING) }
-            val framebuffer = gl { glGenFramebuffers() }
-            gl { glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer) }
-            for (layer in 0 until part.used) {
-                gl { glFramebufferTextureLayer(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, previous, 0, layer) }
-                gl { glCopyTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, layer, 0, 0, resolution, resolution) }
-            }
-            gl { glBindFramebuffer(GL_READ_FRAMEBUFFER, read) }
-            gl { glDeleteFramebuffers(framebuffer) }
-            gl { glDeleteTextures(previous) }
-        }
+        if (handle == null) return false
+        if (previous >= 0) storage.delete(previous)
         val created = part.handle < 0
         part.handle = handle
         part.capacity = capacity

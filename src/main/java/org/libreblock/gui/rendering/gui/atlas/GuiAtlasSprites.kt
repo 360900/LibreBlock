@@ -43,7 +43,7 @@ object GuiAtlasSprites {
                 AtlasElement(texture, Vec2f(0.0f, 0.0f), Vec2f(1.0f, 1.0f), size ?: Vec2i(sprite.width, sprite.height), null, null, GuiSpriteScaling.of(sprite.metadata.gui.scaling), sprite.metadata.animation?.frameTime)
             }
         }
-        if (!element.texture.uploaded && context.preparing == null) context.queue += { context.textures.static.load(null); context.textures.static.upload(null) }
+        if (!element.texture.uploaded && context.preparing == null) context.queue += { context.textures.static.uploadLate() }
         return element
     }
 }

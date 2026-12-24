@@ -57,6 +57,9 @@ class DynamicTextureArrayTest {
         /** How many of the next bulk uploads run out of memory */
         var failures = 0
 
+        /** How many of the next storages the GPU refuses */
+        var refusals = 0
+
         /** The layer size of each bulk upload that succeeded */
         val sizes = mutableListOf<Int>()
 
@@ -76,15 +79,37 @@ class DynamicTextureArrayTest {
         }
 
         override fun createTexture(identifier: Any, index: Int) = DummyDynamicTexture(identifier)
-        override fun upload() {
+        override fun upload(layers: Int) {
             check(storage < 0) { "not unloaded" }
             if (failures-- > 0) throw OutOfMemoryError("bulk")
+            requests += layers to resolution
+            if (refusals-- > 0) return
             sizes += resolution
             val textures = this.textures
-            val written = textures.withIndex().mapNotNull { (index, reference) -> reference?.get()?.takeIf { it.data != null }?.let { index to it } }
+            val written = textures.withIndex().mapNotNull { (index, reference) -> reference?.get()?.takeIf { index < layers && it.data != null }?.let { index to it } }
             bulk += written.map { (index, texture) -> index to texture.identifier }
             beforePublish()
-            uploaded(textures.size, written)
+            uploaded(layers, written)
+        }
+
+        /** The layers and layer size of every storage asked for, given or not */
+        val requests = mutableListOf<Pair<Int, Int>>()
+
+        /** Whether the storage can grow in place, else every layer is written again, and how it did */
+        var extends = false
+        val extended = mutableListOf<Pair<Int, Int>>()
+
+        override fun extend(layers: Int, resolution: Int): List<Pair<Int, DynamicTexture>>? {
+            if (!extends && refusals <= 0) {
+                unload()
+                upload(layers)
+                return emptyList()
+            }
+            if (failures-- > 0) throw OutOfMemoryError("extend")
+            requests += layers to resolution
+            if (refusals-- > 0) return null
+            extended += layers to resolution
+            return emptyList()
         }
 
         override fun unload() {
@@ -199,6 +224,126 @@ class DynamicTextureArrayTest {
         assertEquals(grown.state, DynamicTextureState.LOADED)
         assertEquals(storage, 2)
         assertEquals(first.state, DynamicTextureState.LOADED)
+    }
+
+    fun `a grown array keeps its layers and writes only the new ones`() {
+        val context = context()
+        val array = uploaded(context).apply { extends = true }
+        array.pushOrUpdate("A", buffer())
+        val b = array.pushOrUpdate("B", buffer())
+        val c = offThread { array.pushOrUpdate("C", buffer()) }
+        context.queue.work()
+        context.queue.work()
+
+        assertEquals(array.bulk.size, 1) // the first one
+        assertEquals(array.writes, listOf(0 to "A", 1 to "B", 2 to "C"))
+        assertEquals(array.outside, emptyList<Int>())
+        for (texture in listOf(b, c)) assertEquals(texture.state, DynamicTextureState.LOADED)
+    }
+
+    fun `a larger image scales the kept layers and writes only its own`() {
+        val context = context()
+        val array = RecordingArray(context, 4).apply { extends = true; upload(null) }
+        array.pushOrUpdate("A", buffer())
+        val large = array.pushOrUpdate("large", buffer(64))
+        array.pushOrUpdate("A", buffer()) // changed before the storage is large enough
+        context.queue.work()
+
+        assertEquals(array.extended, listOf(4 to 64))
+        assertEquals(array.bulk.size, 1)
+        assertEquals(array.writes, listOf(0 to "A", 1 to "large", 0 to "A"))
+        assertEquals(large.state, DynamicTextureState.LOADED)
+        assertEquals(array.pushOrUpdate("A", buffer()).state, DynamicTextureState.LOADED)
+    }
+
+    fun `a storage that could not grow is replaced by the next upload`() {
+        val context = context()
+        val array = uploaded(context).apply { extends = true }
+        array.pushOrUpdate("A", buffer())
+        array.failures = 1
+        val b = array.pushOrUpdate("B", buffer())
+        context.queue.work()
+        assertEquals(b.state, DynamicTextureState.LOADING)
+
+        array.pushOrUpdate("A", buffer())
+        assertEquals(array.bulk.last(), listOf(0 to "A", 1 to "B"))
+        assertEquals(b.state, DynamicTextureState.LOADED)
+    }
+
+    fun `a refused growth keeps the storage and is not tried at every upload`() {
+        val context = context()
+        val array = uploaded(context).apply { extends = true }
+        val a = array.pushOrUpdate("A", buffer())
+        array.refusals = Int.MAX_VALUE
+        val b = array.pushOrUpdate("B", buffer())
+        context.queue.work()
+        assertEquals(array.storage, 1)
+        assertEquals(a.state, DynamicTextureState.LOADED)
+        assertEquals(b.state, DynamicTextureState.LOADING)
+        val requests = array.requests.size
+
+        array.writes.clear()
+        repeat(3) { array.pushOrUpdate("A", buffer()); array.pushOrUpdate("B", buffer()); context.queue.work() }
+        assertEquals(array.writes, List(3) { 0 to "A" })
+        assertEquals(array.requests.size, requests)
+        assertEquals(array.outside, emptyList<Int>())
+
+        array.refusals = 0
+        array.reload()
+        assertEquals(array.bulk.last(), listOf(0 to "A", 1 to "B"))
+        assertEquals(b.state, DynamicTextureState.LOADED)
+    }
+
+    fun `a refused larger image waits alone`() {
+        val context = context()
+        val array = RecordingArray(context, 2).apply { extends = true; upload(null) }
+        val small = array.pushOrUpdate("small", buffer())
+        array.refusals = 1
+        val large = array.pushOrUpdate("large", buffer(1024))
+        val update = array.pushOrUpdate("small", buffer()) // before the refusal
+        context.queue.work()
+        assertEquals(array.resolution, 16)
+        assertEquals(array.storage, 2)
+        assertEquals(array.writes, listOf(0 to "small", 0 to "small"))
+        for (texture in listOf(small, update)) assertEquals(texture.state, DynamicTextureState.LOADED)
+        assertEquals(large.state, DynamicTextureState.LOADING)
+
+        // the others still get more layers, and the large one is not tried again
+        val more = List(3) { array.pushOrUpdate(it, buffer()) }
+        repeat(3) { context.queue.work() }
+        for (texture in more) assertEquals(texture.state, DynamicTextureState.LOADED)
+        assertEquals(array.resolution, 16)
+        assertEquals(large.state, DynamicTextureState.LOADING)
+        assertEquals(array.requests.count { it.second == 1024 }, 1)
+        assertEquals(array.bulk.size, 1)
+        assertEquals(array.pushOrUpdate("small", buffer()).state, DynamicTextureState.LOADED)
+        assertEquals(large.identifier, "large") // held until here
+    }
+
+    fun `a loaded texture whose larger image is refused loses detail`() {
+        val context = context()
+        val array = uploaded(context).apply { extends = true }
+        val texture = array.pushOrUpdate("A", buffer())
+        array.refusals = 1
+        array.pushOrUpdate("A", buffer(1024))
+        context.queue.work()
+        assertEquals(array.resolution, 16)
+        assertEquals(array.writes, listOf(0 to "A", 0 to "A"))
+        assertEquals(texture.state, DynamicTextureState.LOADED)
+    }
+
+    fun `a reload that is refused more takes the size it had`() {
+        val array = uploaded(context())
+        var size = 16
+        val texture = array.pushStandalone("x", loader { TextureLoaderResult(buffer(size, RED)) }, async = false)
+        size = 1024
+        array.refusals = 1
+        array.reload()
+        assertEquals(array.requests.takeLast(2), listOf(1 to 1024, 1 to 16))
+        assertEquals(array.storage, 1)
+        assertEquals(array.resolution, 16)
+        assertEquals(array.bulk.last(), listOf(0 to "x"))
+        assertEquals(texture.state, DynamicTextureState.LOADED)
     }
 
     fun `a synchronous push that grows the array does not write the old storage`() {

@@ -123,6 +123,10 @@ fun RenderContext.prepareReload(fonts: RenderContext.PreparedFonts? = null): Res
             TextureAtlasRegistry.build(assets, atlasMipmaps, atlasFiltering, atlasAnisotropy, maxAtlasSide).also { preparedAtlases.set(it) }
         }) { atlases ->
             context.applyAtlases(atlases)
+            if (context.session != null) {
+                context.textures.static.registerEarly(atlases)
+                context.textures.static.uploadLate()
+            }
             context.renderer[GUIRenderer]?.reloadAtlas()
         },
         pipeline.step({

@@ -193,6 +193,7 @@ testing {
                 all {
                     testTask.configure {
                         environment("ALSOFT_DRIVERS", "null") // tests never make sound
+                        environment("LIBGL_ALWAYS_SOFTWARE", "true") // nor use the graphics card
                         filter {
                             isFailOnNoMatchingTests = true
                         }
