@@ -15,6 +15,8 @@ package org.libreblock.data.registries.blocks.factory
 
 import org.libreblock.data.registries.blocks.types.light.torch.RedstoneTorchBlock
 import org.libreblock.data.registries.blocks.types.light.torch.AbstractTorchBlock
+import org.libreblock.data.registries.blocks.MinecraftBlocks
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.blocks.types.pixlyzer.*
 import org.libreblock.data.registries.blocks.types.pixlyzer.button.StoneButtonBlock
 import org.libreblock.data.registries.blocks.types.pixlyzer.button.WoodenButtonBlock
@@ -80,4 +82,13 @@ object PixLyzerBlockFactories : DefaultClassFactory<PixLyzerBlockFactory<*>>(
     TrapdoorBlock,
     SweetBerryBushBlock,
     LadderBlock,
-)
+) {
+
+    /** The blocks whose class carries movement rules; the built-in block table has no class names. */
+    fun of(identifier: ResourceLocation): PixLyzerBlockFactory<*>? = when {
+        identifier == MinecraftBlocks.SWEET_BERRY_BUSH -> SweetBerryBushBlock
+        identifier == MinecraftBlocks.LADDER -> LadderBlock
+        identifier.path.endsWith("_trapdoor") -> TrapdoorBlock
+        else -> null
+    }
+}
