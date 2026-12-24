@@ -2597,7 +2597,7 @@
   "book.page_button.previous": "上一頁",
   "book.sign.title": "簽署書本",
   "book.sign.titlebox": "書名",
-  "book.signButton": "告示牌",
+  "book.signButton": "簽署",
   "book.view.title": "檢視書本",
   "build.spawn_protection": "這裡受 %1$s 的重生點保護，無法建造",
   "build.tooHigh": "無法在 %1$s 格以上建造",

@@ -2597,7 +2597,7 @@
   "book.page_button.previous": "Föregående sida",
   "book.sign.title": "Signera bok",
   "book.sign.titlebox": "Bokens titel",
-  "book.signButton": "Skylt",
+  "book.signButton": "Signera",
   "book.view.title": "Visa bok",
   "build.spawn_protection": "%1$s:s spawnskydd hindrar dig från å bygga här",
   "build.tooHigh": "Du kan itt bygga över %1$s block",

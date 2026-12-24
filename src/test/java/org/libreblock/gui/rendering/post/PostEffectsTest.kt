@@ -164,4 +164,31 @@ class PostEffectsTest {
         file(PostEffects.END_OF_FRAME, """{}""")
         assertEquals(1, effects.apply(PostEffects.requested(emptyList(), null), size).size)
     }
+
+    @Test
+    fun `the join starts every program the menus and the outline draw with`() {
+        effects.start()
+        val started = backend.started.toList()
+        effects.special(PostEffects.BLUR, PostEffects.MAIN_ONLY)
+        effects.special(PostEffects.ENTITY_OUTLINE, PostEffects.OUTLINE_TARGETS)
+        backend.compile(PostEffects.COMPOSITE)
+        assertTrue(backend.compiled.isNotEmpty())
+        assertEquals(backend.compiled, started)
+    }
+
+    @Test
+    fun `a broken effect loaded ahead triggers recovery only when it is used`() {
+        backend.failing += minecraft("post/box_blur")
+        effects.preload { assertNull(effects.special(PostEffects.BLUR, PostEffects.MAIN_ONLY)) }
+        assertEquals(0, recoveries)
+        assertNull(effects.special(PostEffects.BLUR, PostEffects.MAIN_ONLY))
+        assertEquals(1, recoveries)
+    }
+
+    @Test
+    fun `a missing special effect does not stop the others from starting`() {
+        val effects = PostEffects(backend, { null })
+        effects.start()
+        assertEquals(listOf(PostEffects.COMPOSITE), backend.started)
+    }
 }

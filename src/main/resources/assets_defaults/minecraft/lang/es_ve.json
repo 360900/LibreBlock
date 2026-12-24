@@ -2597,7 +2597,7 @@
   "book.page_button.previous": "Página anterior",
   "book.sign.title": "Firmar libro",
   "book.sign.titlebox": "Título del libro",
-  "book.signButton": "Cartel",
+  "book.signButton": "Firmar",
   "book.view.title": "Ver libro",
   "build.spawn_protection": "La protección del punto de aparición de %1$s te impide construir aquí",
   "build.tooHigh": "No puedes construir por encima de %1$s bloques",

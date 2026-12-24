@@ -219,6 +219,7 @@ object RenderLoader {
         steps += "renderers post init" to { mapDrawer?.postInit() }
         for (pending in renderer.pendingPostInit()) steps += "renderers post init" to { renderer.postInit(pending, latch) }
         steps += "framebuffer post init" to { framebuffer.postInitWorld() }
+        for (step in framebuffer.post.steps()) steps += "post effects" to { ignoreAll { step() } } // the first use reports the error
         steps += "block entities" to { ignoreAll { BlockEntityRenderSystem.of(this).load() } }
         spread(steps.asSequence(), timings, gl)
         joinStep(timings, "transparency") {
@@ -258,7 +259,7 @@ object RenderLoader {
             shaders = system.shader.takeUnloaded()
         }
         joinStep(timings, "shader code") { for (shader in shaders) ignoreAll { shader.prepare() } } // loading reports the error
-        spread(shaders.asSequence().map { "shader start" to { system.shader.compile(it) } }, timings, gl)
+        spread(shaders.asSequence().map { "shader start" to { system.shader.compile(it) } } + ("shader start" to { ignoreAll { framebuffer.post.start() } }), timings, gl)
         var targets: TransparencyTargets? = null
         gl { targets = transparency.allocate() }
         val stages = joinStep(timings, "shader code") { targets?.let { system.shader.startStages(shaders, it) } } ?: return

@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.post
 
+import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.stream.InputStreamUtil.readAsString
 import org.libreblock.assets.session.packRevision
@@ -30,7 +31,9 @@ import org.libreblock.gui.rendering.skeletal.shader.LightmapSkeletalShader
 import org.libreblock.gui.rendering.system.base.IntegratedBufferTypes
 import org.libreblock.gui.rendering.system.base.RenderingCapabilities
 import org.libreblock.gui.rendering.system.base.buffer.frame.Framebuffer
+import org.libreblock.gui.rendering.system.base.buffer.frame.FramebufferState
 import org.libreblock.gui.rendering.system.base.buffer.frame.attachment.depth.DepthModes
+import org.libreblock.gui.rendering.system.base.buffer.frame.attachment.texture.TextureModes
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.opengl.post.OpenGlPostBackend
 import java.nio.ByteBuffer
@@ -73,6 +76,37 @@ class PostEffectManager(private val context: RenderContext) {
         composite?.delete()
         composite = null
         unload()
+    }
+
+    /** For a join: starts the programs with the other shaders of the world, [steps] loads them */
+    fun start() {
+        val effects = effects ?: return
+        update()
+        effects.start()
+    }
+
+    /** Loads what the first menu, outline or effect in the world needs and draws it once, on targets as in play: software renderers compile for the exact textures and states of a draw */
+    fun steps(): List<() -> Unit> {
+        val effects = effects ?: return emptyList()
+        val backend = gl!!
+        return listOf<() -> Unit>(
+            { update(); effects.special(PostEffects.BLUR, PostEffects.MAIN_ONLY) },
+            { scratch(backend) { blur(it) } },
+            { effects.special(PostEffects.ENTITY_OUTLINE, PostEffects.OUTLINE_TARGETS); composite(backend) },
+            { scratch(backend) { composeOutline(backend, effects, backend.main(it), outlineTarget(backend, it.size), globals(false)) } },
+            { backend.loadIntegration() },
+        ).map { step -> { effects.preload(step) } }
+    }
+
+    private fun scratch(backend: OpenGlPostBackend, draw: (Framebuffer) -> Unit) {
+        val target = context.system.createFramebuffer(context.window.size, 1.0f, texture = TextureModes.NEAREST)
+        try {
+            target.init()
+            draw(target)
+        } finally {
+            if (target.state == FramebufferState.COMPLETE) target.delete()
+            backend.restore()
+        }
     }
 
     private val separateDepth get() = effects?.applied?.isNotEmpty() == true
@@ -189,13 +223,7 @@ class PostEffectManager(private val context: RenderContext) {
         val outlines = entities.drawer.outlines()
         val meshes = entities.drawer.meshOutlines()
         if (outlines.isEmpty() && meshes.isEmpty()) return
-        var target = outline
-        if (target == null || target.size != main.size) {
-            target?.delete()
-            target = backend.createTarget(main.size, false)
-            outline = target
-        }
-        backend.clear(target, FloatArray(4))
+        val target = outlineTarget(backend, main.size)
         backend.bind(target)
         context.system.reset(depthTest = false, blending = false, faceCulling = false)
         val shader = context.skeletal.outlineShader
@@ -230,6 +258,23 @@ class PostEffectManager(private val context: RenderContext) {
             }
         }
 
+        composeOutline(backend, effects, main, target, globals)
+    }
+
+    /** The cleared outline target of [size] */
+    private fun outlineTarget(backend: OpenGlPostBackend, size: Vec2i): PostRenderTarget {
+        var target = outline
+        if (target == null || target.size != size) {
+            target?.delete()
+            outline = null
+            target = backend.createTarget(size, false)
+            outline = target
+        }
+        backend.clear(target, FloatArray(4))
+        return target
+    }
+
+    private fun composeOutline(backend: OpenGlPostBackend, effects: PostEffects, main: PostRenderTarget, target: PostRenderTarget, globals: ByteBuffer) {
         effects.special(PostEffects.ENTITY_OUTLINE, PostEffects.OUTLINE_TARGETS)?.run(mapOf(PostEffectDefinition.MAIN to main, PostEffectDefinition.ENTITY_OUTLINE to target), main.size, globals)
         backend.draw(composite(backend), main, listOf(PostSampler("In", target, false, false)), BLIT, PostBlend.OUTLINE)
     }

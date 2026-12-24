@@ -2597,7 +2597,7 @@
   "book.page_button.previous": "前のページ",
   "book.sign.title": "本に署名",
   "book.sign.titlebox": "本のタイトル",
-  "book.signButton": "看板",
+  "book.signButton": "署名",
   "book.view.title": "本を見る",
   "build.spawn_protection": "%1$sのスポーン保護により、ここでは建築できません",
   "build.tooHigh": "%1$sブロックより上には建築できません",

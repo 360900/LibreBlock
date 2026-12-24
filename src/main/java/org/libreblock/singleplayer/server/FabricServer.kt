@@ -27,6 +27,7 @@ import org.libreblock.singleplayer.process.ProcessState
 import org.libreblock.singleplayer.process.ServerHandle
 import org.libreblock.singleplayer.process.ServerProcess
 import org.libreblock.singleplayer.process.ServerStartException
+import org.libreblock.singleplayer.process.WorldOptimize
 import org.libreblock.singleplayer.process.WorldUpgrade
 import org.libreblock.singleplayer.runtime.InstalledRuntime
 import org.libreblock.singleplayer.runtime.RuntimeInstaller
@@ -65,6 +66,9 @@ class FabricServer(
     private var upgrades: (WorldUpgrade) -> Unit = {}
 
     @Volatile
+    private var optimizes: (WorldOptimize) -> Unit = {}
+
+    @Volatile
     private var launched: () -> Unit = {}
 
     @Volatile
@@ -90,6 +94,16 @@ class FabricServer(
     override val logTail: List<String> get() = process.logTail
 
     fun prepare() {
+        val files = PreparedFiles.keep(directory)
+        try {
+            write()
+        } catch (error: Throwable) {
+            files.undo(runtime.mods.map { it.fileName.toString() }.toSet() + ServerFiles.MANAGED_MODS)
+            throw error
+        }
+    }
+
+    private fun write() {
         ServerFiles.cleanup(directory)
         ServerFiles.eula(directory)
         ServerFiles.properties(directory, config.properties())
@@ -158,6 +172,7 @@ class FabricServer(
 
     private fun line(line: String) {
         if (!started) upgrade { WorldUpgrade.line(line, it) }
+        if (!started && config.forceUpgrade) WorldOptimize.line(line)?.let(optimizes)
         failure(line)?.let(noticeListener)
         if (listening != null) return
         listening(line, ServerConfig.HOST)?.let { listening = it }
@@ -173,6 +188,10 @@ class FabricServer(
 
     override fun upgrades(listener: (WorldUpgrade) -> Unit) {
         this.upgrades = listener
+    }
+
+    override fun optimizes(listener: (WorldOptimize) -> Unit) {
+        this.optimizes = listener
     }
 
     override fun launched(listener: () -> Unit) {

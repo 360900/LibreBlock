@@ -28,6 +28,8 @@ class CpuPostBackend : PostBackend {
     val failing = HashSet<ResourceLocation>()
     val unsupported = HashSet<Vec2i>()
     var clears = 0
+    val started = ArrayList<PostPass>()
+    val compiled = ArrayList<PostPass>()
 
     class Image(override val size: Vec2i, override val depth: Boolean = true) : PostRenderTarget {
         val data = FloatArray(size.x * size.y * 4)
@@ -86,7 +88,12 @@ class CpuPostBackend : PostBackend {
 
     override fun loadTexture(location: ResourceLocation) = Image(Vec2i(16, 16), false)
 
+    override fun start(passes: List<PostPass>) {
+        started += passes
+    }
+
     override fun compile(pass: PostPass): PostProgram {
+        compiled += pass
         if (pass.vertex in failing || pass.fragment in failing) throw PostShaderException("Shader declares a Projection block")
         return Program(pass)
     }

@@ -70,6 +70,9 @@ class BatchResult(val files: Map<UUID, Path>, val failed: Set<UUID>)
 interface ServerPackDownloads {
     /** Downloads one batch in the background while [current]; [callback] may run on any thread */
     fun download(requests: List<DownloadRequest>, current: () -> Boolean, callback: (BatchResult) -> Unit)
+
+    /** Ends the running batch if it is no longer current, also while its server sends nothing: the next batch waits for it */
+    fun cancel() = Unit
 }
 
 interface ServerPackActivator {
@@ -108,6 +111,7 @@ class ServerPackManager(
     /** A new connection owns replies and batches; kept packs whose download the previous one had not finished download again */
     fun rebind() {
         binding = Any()
+        downloads.cancel()
         for (entry in entries) if (entry.download == DownloadState.PENDING) entry.download = DownloadState.REQUESTED
         scheduleUpdate()
     }

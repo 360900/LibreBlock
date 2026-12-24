@@ -78,9 +78,15 @@ class RuntimeInstaller(
             progress("Unpacking the server")
             directory.toFile().deleteRecursively()
             Files.createDirectories(directory)
-            unpacker.unpack(server, directory)
-            if (!Files.isDirectory(directory / LIBRARIES) || !Files.isDirectory(directory / "versions")) throw RuntimeVerificationException("The server did not unpack its libraries")
-            Files.writeString(marker, expected)
+            try {
+                unpacker.unpack(server, directory)
+                if (!Files.isDirectory(directory / LIBRARIES) || !Files.isDirectory(directory / "versions")) throw RuntimeVerificationException("The server did not unpack its libraries")
+                Files.writeString(marker, expected)
+            } catch (error: Throwable) {
+                // a full disk stops it half way; the log stays
+                directory.toFile().listFiles()?.forEach { if (it.name != UNPACK_LOG) it.deleteRecursively() }
+                throw error
+            }
         }
         return directory
     }
@@ -140,6 +146,7 @@ class RuntimeInstaller(
     companion object {
         const val LIBRARIES = "libraries"
         private const val UNPACKED = "unpacked"
+        internal const val UNPACK_LOG = "unpack.log"
         private val INVALID = Regex("[^A-Za-z0-9._+-]")
 
         fun directoryName(value: String): String = value.replace(INVALID, "_").takeIf { it.isNotEmpty() && it != "." && it != ".." } ?: "_"
@@ -159,7 +166,7 @@ object BundledServerUnpacker : ServerUnpacker {
         val process = ProcessBuilder(FabricServer.java().toString(), "-Xmx512M", "-jar", server.toAbsolutePath().toString(), "--help")
             .directory(target.toFile())
             .redirectErrorStream(true)
-            .redirectOutput((target / "unpack.log").toFile())
+            .redirectOutput((target / RuntimeInstaller.UNPACK_LOG).toFile())
             .start()
         // The client may exit while the server unpacks; an incomplete folder is unpacked again.
         val hook = Thread({ process.destroyForcibly().waitFor() }, "server-unpack-shutdown")

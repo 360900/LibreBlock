@@ -17,6 +17,7 @@ import de.bixilon.kutil.latch.AbstractLatch
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.libreblock.assets.multi.PriorityAssetsManager
 import org.libreblock.assets.pack.PackResources
@@ -193,6 +194,19 @@ class LibreBlockDefaultsTest {
         val language = translate(load())
         assertEquals("Sign", language.text("book.signButton"))
         assertEquals("Done", language.text("gui.done"))
+    }
+
+    /** The Sign button uses the verb of the signing screen's title, not the word for a sign board. */
+    @Test
+    fun `the sign button of a book signs in every language`() {
+        val other = setOf("az_az", "ba_ru", "ca_es", "cv_cu", "et_ee", "fo_fo", "gl_es", "id_id", "jbo_en", "jv_id", "kw_gb", "nah", "qcb_es", "qid", "qya_aa", "sah_sah", "sq_al", "szl", "th_th", "tt_ru", "zh_cn", "zlm_arab")
+        val folder = java.io.File("src/main/resources/assets_defaults/minecraft/lang")
+        for (file in folder.listFiles()!!.filter { it.extension == "json" && it.nameWithoutExtension !in other }) {
+            val texts = org.libreblock.util.json.Jackson.MAPPER.readValue(file, Map::class.java)
+            val button = texts["book.signButton"] as String? ?: continue
+            val title = texts["book.sign.title"] as String? ?: continue
+            assertTrue(button.lowercase() in title.lowercase(), "${file.name}: $button, but $title")
+        }
     }
 
     /** ui/world-create statements 3 and 26: a new world is named `selectWorld.newWorld`, "New World" in English, not the Create button's text. */

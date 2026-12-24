@@ -39,6 +39,7 @@ class PostEffects(
         private set
     var recovered = false
         private set
+    private var preloading = false
 
     fun definition(id: ResourceLocation): PostEffectDefinition? = definitions.getOrPut(id) {
         val json = source(ResourceLocation(id.namespace, "post_effect/${id.path}.json")) ?: return@getOrPut null
@@ -138,11 +139,27 @@ class PostEffects(
             if (!allowed.containsAll(definition.externals)) throw PostShaderException("External targets ${definition.externals} are not allowed")
             PostChain(id, definition, backend)
         } catch (error: Throwable) {
+            if (preloading) return null
             recover(id, error)
             null
         }
         special[id] = chain
         return chain
+    }
+
+    /** Runs [step] ahead of the first need: a broken effect is only reported when something uses it */
+    fun preload(step: () -> Unit) {
+        preloading = true
+        try {
+            step()
+        } finally {
+            preloading = false
+        }
+    }
+
+    /** Hands the programs of the effects any frame can need to the driver, so [special] does not wait for them */
+    fun start() {
+        backend.start(listOf(BLUR, ENTITY_OUTLINE).flatMap { definition(it)?.passes ?: emptyList() } + COMPOSITE)
     }
 
     fun retryFailed() {

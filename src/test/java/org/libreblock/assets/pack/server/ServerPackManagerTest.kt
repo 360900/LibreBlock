@@ -333,6 +333,29 @@ class ServerPackManagerTest {
     }
 
     @Test
+    fun `the progress toast goes after its batch ended, so no later step shows it again`() {
+        val current = ArrayList<() -> Boolean>()
+        val downloads = object : ServerPackDownloads {
+            override fun download(requests: List<DownloadRequest>, live: () -> Boolean, callback: (BatchResult) -> Unit) {
+                current += live
+            }
+        }
+        val dismissed = ArrayList<Boolean>()
+        val dismissing = object : ServerPackUi by ui {
+            override fun dismissProgress() {
+                current.lastOrNull()?.let { dismissed += it() }
+            }
+        }
+        manager = ServerPackManager(downloads, ServerPackReloads(source) {}) { tasks += it }
+        handler = ServerPackHandler(manager, dismissing)
+        handler.connect({ _, _ -> }, ServerPackStatus.ENABLED)
+        push(a)
+        assertTrue(current.single()())
+        handler.leave(false)
+        assertEquals(listOf(false), dismissed)
+    }
+
+    @Test
     fun `leaving with a reload that completes at once deletes the packs before it returns`() {
         manager = ServerPackManager(downloads, ServerPackReloads(source) { manager.reloadSucceeded() }) { tasks += it }
         handler = ServerPackHandler(manager, ui)

@@ -38,6 +38,7 @@ interface ServerHandle : AutoCloseable {
     fun listen(listener: (ManagementMessage.Notification) -> Unit) = Unit
     fun notices(listener: (ChunkFailure) -> Unit) = Unit
     fun upgrades(listener: (WorldUpgrade) -> Unit) = Unit
+    fun optimizes(listener: (WorldOptimize) -> Unit) = Unit
 
     /** [listener] is called by [start] as soon as the process runs, long before the server is ready. */
     fun launched(listener: () -> Unit) = Unit

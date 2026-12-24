@@ -27,6 +27,9 @@ interface PostBackend {
 
     fun loadTexture(location: ResourceLocation): PostSampled
 
+    /** Hands the programs of [passes], and those the backend itself needs, to the driver for a later [compile], without waiting for it. An error is left to [compile]. */
+    fun start(passes: List<PostPass>) = Unit
+
     /**
      * Compiles and validates both stages of a pass against its allowed interface.
      * @throws PostShaderException if a stage does not compile or declares anything outside the interface

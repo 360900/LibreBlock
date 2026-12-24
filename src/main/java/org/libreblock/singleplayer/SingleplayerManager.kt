@@ -50,6 +50,7 @@ import org.libreblock.singleplayer.management.TypedGameRule
 import org.libreblock.singleplayer.process.ChunkFailure
 import org.libreblock.singleplayer.process.ServerHandle
 import org.libreblock.singleplayer.process.ServerStartException
+import org.libreblock.singleplayer.process.WorldOptimize
 import org.libreblock.singleplayer.process.WorldUpgrade
 import org.libreblock.singleplayer.runtime.FabricRuntime
 import org.libreblock.singleplayer.runtime.InstalledRuntime
@@ -103,6 +104,11 @@ class SingleplayerManager(
 
     /** The world file upgrade of the current start, null while none ran. */
     var upgrade by observed<WorldUpgrade?>(null)
+        private set
+
+    /** How far the optimising server of the current start is, null until it told. */
+    @Volatile
+    var optimized: WorldOptimize? = null
         private set
 
     var world: SingleplayerWorld? = null
@@ -233,6 +239,7 @@ class SingleplayerManager(
         this.optimize = optimize
         this.safeMode = safeMode
         this.upgrade = null
+        this.optimized = null
         this.directory = null
         this.lock = null
         this.player = player
@@ -1038,6 +1045,7 @@ class SingleplayerManager(
             rewrites = true
             ignoreAll { recordProcess(server) }
         }
+        server.optimizes { optimized = it }
         server.launched { recordProcess(server) }
         if (files == null) files = LaunchFiles.keep(directory)
         set(SingleplayerState.WAITING_SERVER, "Waiting for the server")

@@ -355,4 +355,36 @@ class RetainedTextureDrawTest {
         assertEquals(sky.fogUnit, -1)
         assertEquals(system.textureUnits.used, used)
     } }
+
+    /** Terrain fog only writes its uniforms when the fog changes, so a resize has to leave them right */
+    fun `terrain fog still reads the sky target after a resize`() = with(SkyScene(SkyBox.OVERWORLD, "textures/environment/sun.png")) { improved(true) {
+        val low = system.textureUnits.allocate()
+        frame(false)
+        val native = DummyNativeShader(context)
+        val terrain = object : Shader(native) {}
+        system.shader += terrain
+        terrain.use()
+        sky.fog(terrain)
+        val unit = sky.fogUnit
+        assertEquals(native.samplers["uTextures[$unit]"], unit)
+
+        val samplers = ArrayList<Int>()
+        native.onSampler = { _, value -> samplers += value }
+        system.viewport = Vec2i(48, 27)
+        frame(false)
+        assertEquals(sky.fogUnit, unit)
+        assertEquals(samplers, emptyList<Int>(), "a sampler that moves makes software renderers compile again")
+        assertEquals(native.uints["uFogSky"], unit)
+
+        system.textureUnits.release(low)
+        system.viewport = Vec2i(64, 36)
+        frame(false)
+        assertEquals(sky.fogUnit, low)
+        assertEquals(native.uints["uFogSky"], low)
+        assertEquals(native.samplers["uTextures[$low]"], low)
+        assertEquals(native.samplers["uTextures[$unit]"], 0)
+        unload()
+        assertEquals(native.uints["uFogSky"], -1)
+        assertEquals(native.samplers["uTextures[$low]"], 0)
+    } }
 }

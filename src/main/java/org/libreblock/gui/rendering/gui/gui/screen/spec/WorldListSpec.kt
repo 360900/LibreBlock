@@ -184,6 +184,9 @@ object WorldListSpec {
 
         class Layout(val x0: Int, val x1: Int, val y0: Int, val status: Int, val black: ScreenSpec.Rect, val counter: Int, val percentage: Int, val cancel: Point)
 
+        /** The width of a bar for a progress fraction. */
+        fun filled(progress: Float) = floor(progress.coerceIn(0.0f, 1.0f) * 300.0f).toInt()
+
         /** Statement 57. */
         fun layout(width: Int, height: Int): Layout {
             val x0 = width / 2 - 150

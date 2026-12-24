@@ -248,6 +248,11 @@ class ServerPackDownloader(
 ) : ServerPackDownloads {
     private val worker = ProfilingSources.newSingleThreadExecutor("ServerPackDownloader") { Thread(it, "ServerPackDownloader").apply { isDaemon = true } }
 
+    private class Running(val thread: Thread, val current: () -> Boolean)
+
+    private val lock = Any()
+    private var running: Running? = null
+
     private class Cancelled : Exception(null, null, false, false)
 
     /** Stops the batch at its next step once it is no longer [current] */
@@ -267,10 +272,22 @@ class ServerPackDownloader(
         val headers = headers()
         val progress = progress()
         worker.execute {
-            if (!current()) return@execute
-            val result = downloadBatch(requests, progress, headers, current)
+            synchronized(lock) { running = Running(Thread.currentThread(), current) }
+            val result = try {
+                if (!current()) return@execute
+                downloadBatch(requests, progress, headers, current)
+            } finally {
+                synchronized(lock) {
+                    running = null
+                    Thread.interrupted()
+                }
+            }
             if (current()) callback(result)
         }
+    }
+
+    override fun cancel() = synchronized(lock) {
+        running?.takeIf { !it.current() }?.thread?.interrupt() ?: Unit
     }
 
     fun downloadBatch(requests: List<DownloadRequest>, progress: DownloadProgress = progress(), headers: Map<String, String> = headers(), current: () -> Boolean = { true }): BatchResult {
@@ -285,6 +302,7 @@ class ServerPackDownloader(
                 } catch (error: Cancelled) {
                     throw error
                 } catch (error: Exception) {
+                    if (!current()) throw Cancelled()
                     Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Failed to download server pack ${request.id} from ${request.url}: $error" }
                     failed += request.id
                     log(request, null, "download_failed")

@@ -90,7 +90,10 @@ class BlockPredictionTable(private val world: World) {
         acknowledge(sequence)
     }
 
-    fun acknowledge(ackSequence: Int) {
+    /** Under the lock a prediction holds: one between taking an entry out and writing its state would remember the state about to be replaced. */
+    fun acknowledge(ackSequence: Int) = synchronized(world.chunks) { settle(ackSequence) }
+
+    private fun settle(ackSequence: Int) {
         val settled: ArrayList<Pair<BlockPosition, Entry>>
         val allowSnap: Boolean
         synchronized(this) {

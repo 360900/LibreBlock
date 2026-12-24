@@ -326,4 +326,32 @@ class FabricServerTest {
             server.close()
         }
     }
+
+    /** The last file can not be written, as on a full disk. */
+    fun `a preparation that fails removes what it wrote and nothing older`() {
+        val directory = Files.createDirectories(root.resolve("world"))
+        val old = listOf("libraries/com/example/old.jar", "mods/own.jar", "world/level.dat", "ops.json", "server.properties").map { directory.resolve(it) }
+        for (file in old) {
+            Files.createDirectories(file.parent)
+            Files.writeString(file, if (file.fileName.toString() == "ops.json") "[]" else "motd=old")
+        }
+        Files.createDirectories(directory.resolve(".fabric"))
+        Files.writeString(directory.resolve(".fabric/server"), "in the way")
+        fun files() = Files.walk(directory).use { paths -> paths.map { directory.relativize(it).toString() }.toList().toSortedSet() }
+        val before = files()
+
+        try {
+            server().prepare()
+            throw AssertionError("The server was prepared")
+        } catch (_: java.io.IOException) {
+        }
+
+        assertEquals(files(), before)
+        for (file in old.take(3)) assertEquals(Files.readString(file), "motd=old")
+
+        Files.delete(directory.resolve(".fabric/server"))
+        server().prepare()
+        assertTrue(Files.exists(directory.resolve("libraries/com/example/lib.jar")))
+        assertTrue(Files.exists(directory.resolve("libraries/com/example/old.jar")))
+    }
 }

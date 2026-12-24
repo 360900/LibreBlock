@@ -39,4 +39,13 @@ class WorldUpgradeTest {
         assertEquals(0.01f, WorldUpgrade().progress(0.01f).progress)
         assertTrue(WorldUpgrade(finished = true).copy(failure = "main data file").failed)
     }
+
+    @Test
+    fun `an optimising server tells its chunks in the log`() {
+        assertEquals(WorldOptimize(450, 529), WorldOptimize.line("[18:41:22] [ServerMain/INFO]: 85% completed (450 / 529 chunks)..."))
+        for (line in listOf("Counting chunks...", "Upgrading all chunks...", "Finishing up upgrading chunks...")) assertNull(WorldOptimize.line("[18:41:22] [ServerMain/INFO]: $line"))
+        assertNull(WorldOptimize.line("[18:41:22] [Server thread/INFO]: <Guest> 85% completed (450 / 529 chunks)..."))
+        assertEquals(1.0f, WorldOptimize(3, 2).progress)
+        assertEquals(0.0f, WorldOptimize(0, 0).progress)
+    }
 }

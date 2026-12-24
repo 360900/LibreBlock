@@ -16,6 +16,8 @@ package org.libreblock.gui.rendering.system.opengl.post
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.gui.rendering.exceptions.ShaderLinkingException
+import org.libreblock.gui.rendering.exceptions.ShaderLoadingException
 import org.libreblock.gui.rendering.post.*
 import org.libreblock.gui.rendering.system.base.DepthFunctions
 import org.libreblock.gui.rendering.system.base.PolygonModes
@@ -25,10 +27,8 @@ import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem.Companion.g
 import org.libreblock.gui.rendering.system.opengl.buffer.frame.OpenGlFramebuffer
 import org.libreblock.gui.rendering.system.opengl.buffer.frame.attachment.depth.OpenGlDepthAttachment
 import org.libreblock.gui.rendering.system.opengl.buffer.frame.attachment.texture.OpenGlTextureAttachment
+import org.libreblock.gui.rendering.system.opengl.shader.cache.ProgramSource
 import org.libreblock.gui.rendering.textures.atlas.TextureAssetAccess
-import org.libreblock.util.logging.Log
-import org.libreblock.util.logging.LogLevels
-import org.libreblock.util.logging.LogMessageType
 import org.lwjgl.BufferUtils
 import org.lwjgl.opengl.GL33.*
 import java.nio.ByteBuffer
@@ -136,43 +136,50 @@ class OpenGlPostBackend(private val system: OpenGlRenderSystem) : PostBackend {
         return Sampled(buffer.size, texture)
     }
 
-    override fun compile(pass: PostPass): PostProgram {
-        init()
-        val vertex = compile(GL_VERTEX_SHADER, pass.vertex, "vsh")
-        val fragment = try {
-            compile(GL_FRAGMENT_SHADER, pass.fragment, "fsh")
-        } catch (error: Throwable) {
-            gl { glDeleteShader(vertex) }
-            throw error
+    override fun start(passes: List<PostPass>) {
+        for (pass in passes) start(pass.vertex, pass.fragment)
+        if (integrate < 0) start(SCREEN, INTEGRATE)
+    }
+
+    private fun start(vertex: ResourceLocation, fragment: ResourceLocation) {
+        val source = try {
+            source(vertex, fragment)
+        } catch (_: PostShaderException) {
+            return // compiling reports it
         }
-        val program = gl { glCreateProgram() }
-        gl { glAttachShader(program, vertex) }
-        gl { glAttachShader(program, fragment) }
-        gl { glLinkProgram(program) }
-        gl { glDeleteShader(vertex) }
-        gl { glDeleteShader(fragment) }
+        system.programs.compile(source)
+    }
+
+    private fun source(vertex: ResourceLocation, fragment: ResourceLocation) = ProgramSource(listOf(
+        ProgramSource.Stage(GL_VERTEX_SHADER, PostShaderSource.load(assets, vertex, "vsh")),
+        ProgramSource.Stage(GL_FRAGMENT_SHADER, PostShaderSource.load(assets, fragment, "fsh")),
+    ))
+
+    private fun link(vertex: ResourceLocation, fragment: ResourceLocation): Int {
+        val source = source(vertex, fragment)
         try {
-            if (gl { glGetProgrami(program, GL_LINK_STATUS) } == GL_FALSE) throw PostShaderException("Can not link ${pass.vertex} with ${pass.fragment}: ${glGetProgramInfoLog(program)}")
-            return reflect(program, pass)
-        } catch (error: Throwable) {
-            gl { glDeleteProgram(program) }
-            throw error
+            return system.programs.link(source, listOf(vertex, fragment), "$vertex with $fragment")
+        } catch (error: ShaderLoadingException) {
+            throw PostShaderException("${error.message?.substringBefore("\n\n\n")}") // without the listing of the code
+        } catch (error: ShaderLinkingException) {
+            throw PostShaderException("${error.message}")
         }
     }
 
-    private fun compile(type: Int, id: ResourceLocation, extension: String): Int {
-        val source = PostShaderSource.load(assets, id, extension)
-        val shader = gl { glCreateShader(type) }
-        gl { glShaderSource(shader, source) }
-        gl { glCompileShader(shader) }
-        if (gl { glGetShaderi(shader, GL_COMPILE_STATUS) } == GL_FALSE) {
-            val log = glGetShaderInfoLog(shader)
-            gl { glDeleteShader(shader) }
-            throw PostShaderException("Can not compile $id: $log")
+    private fun delete(program: Int) {
+        system.programs.release(program)
+        gl { glDeleteProgram(program) }
+    }
+
+    override fun compile(pass: PostPass): PostProgram {
+        init()
+        val program = link(pass.vertex, pass.fragment)
+        try {
+            return reflect(program, pass)
+        } catch (error: Throwable) {
+            delete(program)
+            throw error
         }
-        val info = gl { glGetShaderInfoLog(shader) }.trim()
-        if (info.isNotEmpty()) Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Post shader $id compiled with messages:\n$info" }
-        return shader
     }
 
     private fun reflect(handle: Int, pass: PostPass): Program {
@@ -253,29 +260,17 @@ class OpenGlPostBackend(private val system: OpenGlRenderSystem) : PostBackend {
 
     private fun integrateProgram(): Int {
         if (integrate >= 0) return integrate
-        val vertex = compile(GL_VERTEX_SHADER, minecraft("core/screentriangle"), "vsh")
-        val fragment = try {
-            compile(GL_FRAGMENT_SHADER, minecraft("post/integrate_depth"), "fsh")
-        } catch (error: Throwable) {
-            gl { glDeleteShader(vertex) }
-            throw error
-        }
-        val program = gl { glCreateProgram() }
-        gl { glAttachShader(program, vertex) }
-        gl { glAttachShader(program, fragment) }
-        gl { glLinkProgram(program) }
-        gl { glDeleteShader(vertex) }
-        gl { glDeleteShader(fragment) }
-        if (gl { glGetProgrami(program, GL_LINK_STATUS) } == GL_FALSE) {
-            val log = glGetProgramInfoLog(program)
-            gl { glDeleteProgram(program) }
-            throw PostShaderException("Can not link depth integration shader: $log")
-        }
+        val program = link(SCREEN, INTEGRATE)
+        system.shader.shader = null
         gl { glUseProgram(program) }
         gl { glUniform1i(glGetUniformLocation(program, "InSampler"), 0) }
         gl { glUseProgram(0) }
         integrate = program
         return program
+    }
+
+    fun loadIntegration() {
+        integrateProgram()
     }
 
     override fun integrateDepth(target: Framebuffer, source: Framebuffer) {
@@ -370,7 +365,12 @@ class OpenGlPostBackend(private val system: OpenGlRenderSystem) : PostBackend {
         override fun bindOutput() = framebuffer.bindColorOnly()
     }
 
-    private class Program(val handle: Int, val blocks: Map<String, Int>, val samplers: IntArray) : PostProgram {
-        override fun delete() = gl { glDeleteProgram(handle) }
+    private inner class Program(val handle: Int, val blocks: Map<String, Int>, val samplers: IntArray) : PostProgram {
+        override fun delete() = delete(handle)
+    }
+
+    private companion object {
+        val SCREEN = minecraft("core/screentriangle")
+        val INTEGRATE = minecraft("post/integrate_depth")
     }
 }

@@ -74,7 +74,8 @@ class SkyRenderer(
     private val occluderShader = context.system.shader.create(libreblock("sky/occluder")) { OccluderShader(it) }
     private val blitShader = BlitShader(context.system.shader.create(vertex = libreblock("sky/blit.vsh"), fragment = libreblock("sky/blit.fsh")))
     private var target: Framebuffer? = null
-    private val samplers: MutableSet<AbstractShader> = HashSet()
+    /** The shaders aimed at the sky target's unit, with their uniform of its index */
+    private val samplers: MutableMap<AbstractShader, String> = HashMap()
     private var blitSky = false
     private var solidTextPrepared = false
     var matrix = Mat4f()
@@ -246,23 +247,32 @@ class SkyRenderer(
 
     /** The sky target of [size]: its colour is a texture array on its own unit of uTextures, null when no unit is free, so the sky is drawn into the world framebuffer as without improved fog */
     private fun target(size: Vec2i): Framebuffer? {
-        target?.let { if (it.size == size) return it; deleteTarget() }
-        if (!context.system.textureUnits.available) return null
-        return context.system.createFramebuffer(size, 1.0f, texture = TextureModes.ARRAY).also { it.init(); target = it }
+        target?.let { if (it.size == size) return it }
+        replaceTarget(size)
+        return target
     }
 
-    /** Deletes the sky target and points the samplers aimed at its unit back at unit 0, as for any unit no texture array holds. */
-    private fun deleteTarget() {
-        val target = target ?: return
-        val unit = target.textureUnit
-        target.delete()
-        this.target = null
-        if (unit >= 0) for (shader in samplers) {
+    private fun deleteTarget() = replaceTarget(null)
+
+    /**
+     * Deletes the sky target and makes one of [size], usually on the same unit: then its samplers stay as they are, the fog only writes them when it changes.
+     * On another unit they follow it; without one they go back to unit 0, as for any unit no texture array holds.
+     */
+    private fun replaceTarget(size: Vec2i?) {
+        val unit = fogUnit
+        val previous = target
+        target = null
+        previous?.delete()
+        if (size != null && context.system.textureUnits.available) target = context.system.createFramebuffer(size, 1.0f, texture = TextureModes.ARRAY).also { it.init() }
+        if (unit < 0 || unit == fogUnit) return
+        val shaders = samplers.toMap()
+        samplers.clear()
+        for ((shader, name) in shaders) {
             if (shader !in context.system.shader) continue
             shader.use()
             shader.native.setTexture("uTextures[$unit]", 0)
+            shader.sky(name)
         }
-        samplers.clear()
     }
 
     /** Points the in-use [shader]'s uFogSky and its sampler at the sky target, which improved terrain fog reads */
@@ -273,7 +283,7 @@ class SkyRenderer(
         native.setUInt(name, unit)
         if (unit < 0) return
         native.setTexture("uTextures[$unit]", unit)
-        samplers += this
+        samplers[this] = name
     }
 
     /** Blits the sky without depth once per frame, so solid text blends its glyph edges over the sky rather than the fog clear colour. */

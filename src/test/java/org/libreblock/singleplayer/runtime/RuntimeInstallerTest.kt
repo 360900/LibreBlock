@@ -255,4 +255,19 @@ class RuntimeInstallerTest {
         assertFailsWith<IllegalArgumentException> { RuntimeAsset("server.jar", "https://example.org/server.jar", "abc") }
         assertFailsWith<IllegalArgumentException> { RuntimeManifest.Library("a:b:1", "a/../b.jar", RuntimeAsset("b.jar", "https://example.org/b.jar")) }
     }
+
+    /** A disk that fills up while the server unpacks. */
+    @Test
+    fun `an unpacking that failed leaves only its log`() {
+        serveAll()
+        val runtime = installer().install(manifest())
+        val other = root / "other"
+        val failing = RuntimeInstaller(other, RuntimeHttp(retryDelay = Duration.ZERO)) { _, target ->
+            Files.writeString(target / "unpack.log", "No space left on device")
+            Files.write(Files.createDirectories(target / "libraries" / "com") / "lib.jar", ByteArray(100))
+            throw java.io.IOException("No space left on device")
+        }
+        assertFailsWith<java.io.IOException> { failing.unpack(runtime.server, manifest()) }
+        assertEquals(listOf("unpack.log"), Files.list(other / "runtimes" / "server" / "26.4" / "unpacked").use { files -> files.map { it.fileName.toString() }.toList() })
+    }
 }

@@ -99,6 +99,7 @@ import org.libreblock.singleplayer.process.FakeManagement
 import org.libreblock.singleplayer.process.ManagedProcess
 import org.libreblock.singleplayer.process.ProcessTestChild
 import org.libreblock.singleplayer.process.ServerHandle
+import org.libreblock.singleplayer.process.WorldOptimize
 import org.libreblock.singleplayer.process.WorldUpgrade
 import org.libreblock.singleplayer.runtime.InstalledRuntime
 import org.libreblock.singleplayer.runtime.RuntimeManifest
@@ -1088,6 +1089,39 @@ class WorldListScreenTest {
     }
 
     private fun optimizeTitle(context: RenderContext, name: String) = ScreenText.tr(context, "optimizeWorld.title", name).plain
+
+    /** Without counts from the server only the status shows, as with another version's log. */
+    fun `the optimizer shows the chunks the server counts`() = run { context, gui, store ->
+        val alpha = world(store, "Alpha", 100)
+        val list = open(context, gui, SelectWorldScreen(gui, store))
+        await { !list.model.loading }
+        val runtime = BlockingRuntime()
+        val manager = SingleplayerManager(store, runtime, accepted = { true })
+        try {
+            val screen = OptimizeScreen(gui, list, alpha, "Alpha", false, manager)
+            fire(context) { list.show(screen) }
+            awaitFrames(context, 2)
+            fun drawn() = RecordingGuiConsumer().also { screen.forceRender(Vec2f.EMPTY, it, null) }
+            fun RecordingGuiConsumer.text(y: Int) = chars.any { it.start.y >= y && it.start.y < y + 9 }
+            fun RecordingGuiConsumer.box(x0: Int, y0: Int, x1: Int, y1: Int) = quads.any { it.start == Vec2f(x0, y0) && it.end == Vec2f(x1, y1) }
+
+            val before = drawn()
+            assertTrue(before.text(149))
+            for (y in listOf(40, 52, 64, 161, 180)) assertFalse(before.text(y), "text at $y")
+            assertFalse(before.box(62, 159, 364, 171))
+
+            SingleplayerManager::class.java.getDeclaredField("optimized").apply { isAccessible = true }.set(manager, WorldOptimize(450, 529))
+            val after = drawn()
+            for (y in listOf(64, 149, 161, 180)) assertTrue(after.text(y), "no text at $y")
+            for (y in listOf(40, 52)) assertFalse(after.text(y), "text at $y")
+            assertTrue(after.box(62, 159, 364, 171))
+            assertTrue(after.box(63, 160, 63 + 255, 170))
+        } finally {
+            runtime.release.countDown()
+            await { screen<TitleScreen>(gui) != null }
+            manager.stop()
+        }
+    }
 
     fun `the optimize title shows an empty level name`() = run { context, gui, store ->
         val alpha = world(store, "Alpha", 100)

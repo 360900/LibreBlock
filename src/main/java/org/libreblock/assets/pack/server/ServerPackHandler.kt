@@ -146,8 +146,8 @@ class ServerPackHandler(val manager: ServerPackManager, var ui: ServerPackUi) {
     private fun reset() {
         prompt = null
         ui.closePrompt()
-        ui.dismissProgress()
         manager.rebind()
+        ui.dismissProgress() // after its batch ended: a step in between would show the toast again
     }
 
     /** Singleplayer: pushes the world's `resourcepacks/resources.zip` as already downloaded; [done] gets once whether it was applied (data/resource-packs 70) */

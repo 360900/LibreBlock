@@ -282,4 +282,37 @@ class ServerPackDownloadTest {
         assertTrue(files.drop(1).all { it.exists() })
         assertTrue((root / "log.json").exists())
     }
+
+    /** The server of the left connection keeps its body open and sends nothing. */
+    @Test
+    fun `a download that hangs does not hold up the next connection's`() {
+        val entered = CountDownLatch(1)
+        val never = CountDownLatch(1)
+        val done = CountDownLatch(1)
+        val callbacks = AtomicInteger()
+        val hanging = object : java.io.InputStream() {
+            override fun read(): Int {
+                entered.countDown()
+                try {
+                    never.await()
+                } catch (error: InterruptedException) {
+                    throw java.io.IOException(error)
+                }
+                return -1
+            }
+        }
+        val downloader = ServerPackDownloader(root, { emptyMap() }) { address, _ -> Pair(if (address == url) hanging else ByteArrayInputStream(ByteArray(10)), null) }
+        var live = true
+        downloader.download(listOf(DownloadRequest(id, url, null)), { live }) { callbacks.incrementAndGet() }
+        assertTrue(entered.await(30, TimeUnit.SECONDS))
+        downloader.cancel()
+        live = false
+        downloader.cancel()
+        downloader.download(listOf(DownloadRequest(UUID(0, 2), URI("https://example.invalid/next.zip").toURL(), null)), { true }) { if (it.files.size == 1) done.countDown() }
+        assertTrue(done.await(5, TimeUnit.SECONDS))
+        assertEquals(0, callbacks.get())
+        assertEquals(1, Files.readAllLines(root / "log.json").size)
+        assertEquals(0L, Files.list(root / id.toString()).use { it.count() })
+        never.countDown()
+    }
 }

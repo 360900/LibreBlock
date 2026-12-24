@@ -19,10 +19,11 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.WorldListSpec
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.singleplayer.SingleplayerManager
 import org.libreblock.singleplayer.SingleplayerWorld
+import org.libreblock.singleplayer.process.WorldOptimize
 
 /**
- * The optimize screen (spec ui/world-list statement 57). The server optimizes the world at start with `--forceUpgrade` and stops; it reports
- * no chunk counts (spec protocol/server-management 61), so the chunk total stays 0 and only the status text shows.
+ * The optimize screen. The server optimizes the world at start with `--forceUpgrade` and stops; its log gives
+ * one count of finished chunks for all dimensions, so there is one bar and no converted and skipped counts. Without such lines only the status text shows.
  */
 class OptimizeScreen(
     guiRenderer: GUIRenderer, private val list: SelectWorldScreen, private val world: SingleplayerWorld, levelName: String, eraseCache: Boolean,
@@ -74,6 +75,16 @@ class OptimizeScreen(
         val layout = WorldListSpec.Optimize.layout(width, height)
         centred(canvas, title, WorldListSpec.Optimize.TITLE)
         centred(canvas, tr(stage), layout.status, WorldListSpec.Optimize.STATUS)
+        manager.optimized?.takeIf { it.total > 0 }?.let { progress(canvas, layout, it) }
+    }
+
+    private fun progress(canvas: HudCanvas, layout: WorldListSpec.Optimize.Layout, state: WorldOptimize) {
+        val black = layout.black
+        canvas.fill(black.x, black.y, black.x + black.width, black.y + black.height, BLACK)
+        canvas.text(tr("optimizeWorld.info.total", state.total), layout.x0, WorldListSpec.Optimize.INFO[2], WorldListSpec.Optimize.STATUS)
+        canvas.fill(layout.x0, layout.y0, layout.x0 + WorldListSpec.Optimize.filled(state.progress), layout.y0 + 10, WorldListSpec.Optimize.COLORS["minecraft:overworld"]!!)
+        centred(canvas, tr("optimizeWorld.progress.counter", state.done, state.total), layout.counter, WorldListSpec.Optimize.STATUS)
+        centred(canvas, tr("optimizeWorld.progress.percentage", WorldListSpec.Upgrade.percentage(state.progress)), layout.percentage, WorldListSpec.Optimize.STATUS)
     }
 
     /** Finishing returns to the list; a server that could not start opens the title screen, and the manager keeps the world locked for the session. */
@@ -112,5 +123,6 @@ class OptimizeScreen(
 
     private companion object {
         const val PLAYER = "Player"
+        const val BLACK = 0xFF000000.toInt()
     }
 }

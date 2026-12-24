@@ -34,6 +34,7 @@ class DummyNativeShader(
     override val defines: MutableMap<String, Any> = mutableMapOf()
     override var optionalUniforms = false
     val samplers: MutableMap<String, Int> = mutableMapOf()
+    var onSampler: ((String, Int) -> Unit)? = null
     val uints: MutableMap<String, Int> = mutableMapOf()
     val booleans: MutableMap<String, Boolean> = mutableMapOf()
     val vec4s: MutableMap<String, Vec4f> = mutableMapOf()
@@ -88,6 +89,7 @@ class DummyNativeShader(
 
     override fun setTexture(uniform: String, textureId: Int) {
         samplers[uniform] = textureId
+        onSampler?.invoke(uniform, textureId)
     }
 
     override fun setUniformBuffer(uniform: String, buffer: UniformBuffer) = Unit

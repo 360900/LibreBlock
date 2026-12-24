@@ -165,4 +165,27 @@ class PredictionIT {
         session.predictions.acknowledge(1)
         assertEquals(player.physics.position, Vec3d(0.5, 64.5, 0.5))
     }
+
+    /** The second prediction must not remember the first one's state as the server's while the acknowledgement puts the server's back. */
+    fun `a prediction during an acknowledgement waits for its writes`() {
+        val player = create()
+        val session = player.session
+        val predictions = session.predictions
+        val taken = java.util.concurrent.CountDownLatch(1)
+        session.world[position] = null
+        predictions.predict { predictions.set(position, stone(session)) }
+        val acknowledge = Thread { taken.countDown(); predictions.acknowledge(1) }
+        synchronized(session.world.chunks) {
+            acknowledge.start()
+            taken.await()
+            val end = System.nanoTime() + 5_000_000_000L
+            while (acknowledge.state != Thread.State.BLOCKED && System.nanoTime() < end) Thread.sleep(1)
+            assertTrue(predictions[position] != null, "taken out before its state could be written")
+            predictions.predict { predictions.set(position, null) }
+        }
+        acknowledge.join(5000)
+        predictions.acknowledge(2)
+        assertNull(session.world[position])
+        assertNull(predictions[position])
+    }
 }
