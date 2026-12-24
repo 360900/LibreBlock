@@ -70,6 +70,7 @@ import org.libreblock.protocol.packets.s2c.S2CPacket
 import org.libreblock.protocol.packets.s2c.common.ServerLinksS2CP
 import org.libreblock.protocol.packets.s2c.common.TransferS2CP
 import org.libreblock.protocol.packets.s2c.configuration.KnownPacksS2CP.KnownPack
+import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.protocol.versions.Versions
@@ -474,6 +475,15 @@ class TransferHandoffTest {
         }
     }
 
+    /** The reason is a text of the client in the session's language, unlike a kick's own text. */
+    fun `a session whose server went away is not kept by the disconnect screen`() = withClient { client, gui ->
+        FakeServer().use { source ->
+            val lost = lostSession(client, gui, source)
+            awaitScreen<DisconnectedScreen>(gui)
+            assertCollected(lost, client.context, 8)
+        }
+    }
+
     fun `a session left while its world is prepared is not kept until the wait would have ended`() = withClient { client, gui ->
         FakeServer().use { source ->
             val left = heldSession(client, gui, source) { Thread.sleep(300); client.context.fence.end(); client.leavePlay() }
@@ -489,6 +499,37 @@ class TransferHandoffTest {
         assertKeptAlive(source.next(session), 7L)
         Thread.sleep(100)
         assertEquals(source.pending, 0)
+    }
+
+    /** The server counts the flying of a player from the confirmed position on: nothing is confirmed before the world can be drawn. */
+    fun `what follows an answer at the limit waits for the prepared world`() = held(limit = 300L) { source, session, hold ->
+        source.send(FINISH_CONFIGURATION)
+        source.send(PLAY_KEEP_ALIVE) { writeLong(1L) }
+        assertEquals(source.next(session).id, FINISH_ACKNOWLEDGED)
+        assertEquals(session.network.state, ProtocolStates.PLAY)
+        source.send(PLAY_KEEP_ALIVE) { writeLong(2L) }
+        Thread.sleep(500)
+        assertEquals(source.pending, 0)
+        hold().release()
+        for (id in 1L..2L) assertKeptAlive(source.next(session), id)
+    }
+
+    fun `what follows an answer at the limit is read before the server gives the client up`() = held(limit = 200L, playLimit = 300L) { source, session, _ ->
+        source.send(FINISH_CONFIGURATION)
+        source.send(PLAY_KEEP_ALIVE) { writeLong(1L) }
+        assertEquals(source.next(session).id, FINISH_ACKNOWLEDGED)
+        assertEquals(source.pending, 0)
+        assertKeptAlive(source.next(session), 1L)
+    }
+
+    /** It placed the player at the login already, and the versions up to 1.16.5 drop a client after 15 s of silence. */
+    fun `a server without a configuration phase does not wait longer than the first limit`() = held(limit = 200L, playLimit = 60_000L, protocol = 763) { source, session, _ ->
+        val start = System.nanoTime()
+        source.send(FINISH_CONFIGURATION)
+        source.send(PLAY_KEEP_ALIVE) { writeLong(1L) }
+        assertEquals(source.next(session).id, FINISH_ACKNOWLEDGED)
+        assertKeptAlive(source.next(session), 1L)
+        assertTrue(System.nanoTime() - start < SECONDS.toNanos(10), "answered late")
     }
 
     fun `a finished configuration is answered early when too much waits behind it`() = held(capacity = 100_000L) { source, session, _ ->
@@ -541,13 +582,14 @@ class TransferHandoffTest {
     }
 
     /** A session without a client that waits behind its finished configuration as given, until the test releases it. */
-    private fun held(limit: Long = 30_000L, capacity: Long = 1_000_000L, test: (FakeServer, PlaySession, () -> ConfigurationHold) -> Unit) {
+    private fun held(limit: Long = 30_000L, capacity: Long = 1_000_000L, playLimit: Long = 30_000L, protocol: Int = ProtocolDefinition.PROTOCOL_VERSION, test: (FakeServer, PlaySession, () -> ConfigurationHold) -> Unit) {
         LibreBlockSIT.setup()
         FakeServer().use { source ->
             val session = live(source)
             session.network.state = ProtocolStates.CONFIGURATION
+            session.network::serverProtocol.forceSet(protocol)
             val hold = CompletableFuture<ConfigurationHold>()
-            session.worldPreparation = { hold.complete(session.network.client!!.hold(limit, capacity, it)!!) }
+            session.worldPreparation = { hold.complete(session.network.client!!.hold(limit, capacity, playLimit, it)!!) }
             try {
                 test(source, session) { hold.get(30, SECONDS) }
             } finally {
@@ -568,6 +610,17 @@ class TransferHandoffTest {
         } finally {
             client.context.fence.end()
         }
+        return WeakReference(session)
+    }
+
+    /** Plays on a session of [client] until its server is gone; the caller's frame never holds the session. */
+    private fun lostSession(client: Client, gui: GUIRenderer, source: FakeServer): WeakReference<PlaySession> {
+        val session = connected(client, gui, source)
+        session.state = PlaySessionStates.PLAYING
+        awaitState(client, ClientStates.PLAYING)
+        awaitFrames(client.context, 2)
+        source.hangUp()
+        awaitState(client, ClientStates.DISCONNECTED)
         return WeakReference(session)
     }
 

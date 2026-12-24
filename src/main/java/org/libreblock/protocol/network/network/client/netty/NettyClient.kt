@@ -13,6 +13,7 @@
 
 package org.libreblock.protocol.network.network.client.netty
 
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
 import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.exception.ExceptionUtil.catchAll
 import org.libreblock.client.DisconnectMessages
@@ -40,6 +41,7 @@ import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.protocol.protocol.encryption.CryptManager
 import org.libreblock.protocol.protocol.encryption.LoginKeyExchange
+import org.libreblock.protocol.via.ViaTranslation
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -241,10 +243,12 @@ class NettyClient(
         }
     }
 
-    override fun hold(limit: Long, capacity: Long, finish: () -> Unit): ConfigurationHold? {
+    override fun hold(limit: Long, capacity: Long, playLimit: Long, finish: () -> Unit): ConfigurationHold? {
         val channel = getChannel() ?: return null
         check(channel.eventLoop().inEventLoop()) { "Not on the receiving thread" }
-        return ConfigurationHold(this, channel, limit, capacity, finish)
+        // a server without a configuration phase placed the player at the login already, and some drop it after 15 s of silence
+        val placed = ViaTranslation.older(connection, ProtocolVersion.v1_20_2)
+        return ConfigurationHold(this, channel, limit, capacity, if (placed) 0L else playLimit, finish)
     }
 
     override fun channelRead0(context: ChannelHandlerContext?, message: Any?) = Unit

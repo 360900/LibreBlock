@@ -66,6 +66,7 @@ import org.libreblock.protocol.packets.c2s.play.entity.move.PositionRotationC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.HotbarSlotC2SP
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.read
 import org.libreblock.protocol.packets.s2c.play.ReconfigureS2CP
+import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.Tag
@@ -437,6 +438,31 @@ class SessionTickerTest {
         } finally {
             session.load.stop()
             TickTimer.GAME.paused = previous
+        }
+    }
+
+    fun `a server up to 1_8 hears nothing of a player that waits for the world`() {
+        // the translation turns a tick end without a movement into "the player stands here"
+        for ((protocol, expected) in listOf(47 to 0, 107 to 1, ProtocolDefinition.PROTOCOL_VERSION to 1)) {
+            val session = create(floor = true).session
+            session.world.loaded = true
+            session.packets()
+            val network = session.connection as TestNetwork
+            network.serverProtocol = protocol
+            val ticker = SessionTicker(session).apply { init() }
+            val previous = TickTimer.GAME.paused
+            try {
+                session.load.start(WorldLoadReasons.OTHER)
+                TickTimer.GAME.paused = false
+                tick(ticker)
+                assertEquals(generateSequence { network.take() }.count { it is ClientTickEndC2SP }, expected, "loading, protocol $protocol")
+                session.load.stop()
+                tick(ticker)
+                assertEquals(generateSequence { network.take() }.count { it is ClientTickEndC2SP }, 1, "loaded, protocol $protocol")
+            } finally {
+                session.load.stop()
+                TickTimer.GAME.paused = previous
+            }
         }
     }
 

@@ -62,7 +62,7 @@ interface ClientNetwork {
      * Leaves everything the server sends from now on undecoded until [finish] ran, see [ConfigurationHold]. Called by the handler of the finished configuration.
      * Null if nothing can be held back: [finish] is left to the caller then.
      */
-    fun hold(limit: Long = ConfigurationHold.LIMIT, capacity: Long = ConfigurationHold.CAPACITY, finish: () -> Unit): ConfigurationHold? = null
+    fun hold(limit: Long = ConfigurationHold.LIMIT, capacity: Long = ConfigurationHold.CAPACITY, playLimit: Long = ConfigurationHold.PLAY_LIMIT, finish: () -> Unit): ConfigurationHold? = null
 
     fun handleError(error: Throwable)
 }

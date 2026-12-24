@@ -13,6 +13,7 @@
 
 package org.libreblock.protocol.network.session.play.tick
 
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
 import org.libreblock.gui.rendering.gui.hud.elements.other.TutorialHost
 import de.bixilon.kutil.concurrent.lock.Lock
 import de.bixilon.kutil.concurrent.pool.ThreadPool
@@ -29,6 +30,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.ticking
 import org.libreblock.protocol.packets.c2s.play.ClientTickEndC2SP
 import org.libreblock.protocol.protocol.ProtocolStates
+import org.libreblock.protocol.via.ViaTranslation
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.util.MonotonicClock
 import org.libreblock.util.logging.Log
@@ -224,8 +226,11 @@ class SessionTicker(private val session: PlaySession) {
                 Log.log(LogMessageType.OTHER, LogLevels.WARN) { error }
             }
         }
-        if (!paused && session.world.loaded) session.connection.send(ClientTickEndC2SP())
+        if (!paused && session.world.loaded && !standsStill()) session.connection.send(ClientTickEndC2SP())
     }
+
+    /** The translation tells a 1.8 server with each tick end without a movement that the player stands where it is, also in the air: not for a player that does not tick yet, the server kicks it for flying. */
+    private fun standsStill() = session.load.tracker != null && ViaTranslation.older(session.connection, ProtocolVersion.v1_9)
 
     /** The level tick wrapper of spec other/gaps-9, thrown on the main thread at its next frame. */
     private fun worldTickCrash(error: Throwable) {

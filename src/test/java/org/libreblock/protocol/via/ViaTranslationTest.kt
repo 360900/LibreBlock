@@ -23,6 +23,7 @@ import com.viaversion.viaversion.api.protocol.version.VersionType
 import com.viaversion.viaversion.api.type.Types
 import com.viaversion.viaversion.connection.UserConnectionImpl
 import com.viaversion.viaversion.exception.CancelException
+import com.viaversion.viaversion.protocol.ProtocolManagerImpl
 import com.viaversion.viaversion.protocols.v1_17_1to1_18.packet.ClientboundPackets1_18
 import com.viaversion.viaversion.protocols.v1_18_2to1_19.Protocol1_18_2To1_19
 import com.viaversion.viaversion.protocols.v1_18_2to1_19.packet.ClientboundPackets1_19
@@ -261,5 +262,23 @@ class ViaTranslationTest {
     @Test
     fun `digging an old server accepts leaves air`() {
         assertUpdate(0, acknowledge(0, 2, true))
+    }
+
+    /** Loading registers the protocol's own packets, which fails on one that is already there. */
+    @Test
+    fun `the digging acknowledgement waits for the protocol that loads in the background`() {
+        ViaTranslation.supports(47) // starts ViaVersion
+        val manager = ProtocolManagerImpl()
+        val protocol = Protocol1_18_2To1_19()
+        val acknowledgement = ClientboundPackets1_18.BLOCK_BREAK_ACK
+        var early: Boolean? = null
+        manager.addMappingLoaderFuture(protocol.javaClass) {
+            Thread.sleep(300)
+            early = protocol.hasRegisteredClientbound(acknowledgement)
+        }
+        ViaTranslation.updateAcknowledgedDigging(manager, protocol)
+        manager.completeMappingDataLoading(protocol.javaClass)
+        assertEquals(false, early)
+        assertTrue(protocol.hasRegisteredClientbound(acknowledgement))
     }
 }

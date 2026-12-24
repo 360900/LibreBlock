@@ -25,6 +25,7 @@ import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.protocol.ServerConnection
 import org.libreblock.protocol.network.session.Session
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.load.ClientLoad
 import org.libreblock.protocol.network.session.play.tick.SessionTicker
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.protocol.packets.c2s.C2SPacket
@@ -148,6 +149,7 @@ class AtlasContentsAndAnimationTest {
         val sent = mutableListOf<C2SPacket>()
         PlaySession::world.field.set(session, world)
         PlaySession::connection.field.set(session, PacketSink(sent))
+        PlaySession::load.field.set(session, ClientLoad(session))
         World::session.field.set(world, session)
         World::ticks.field.set(world, TickRateManager().apply { state(rate, frozen); tick() })
         world.loaded = true

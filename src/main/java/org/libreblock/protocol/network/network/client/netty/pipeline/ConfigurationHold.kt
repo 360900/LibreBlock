@@ -30,6 +30,7 @@ import java.util.concurrent.TimeUnit
  *
  * What the server sends behind it belongs to the next protocol state, so it stays undecoded and in order until [finish] ran, which answers and switches the state. The socket is still read, so the end of the connection is noticed at once.
  * [finish] runs once: on [release], after [limit] milliseconds, with more than [capacity] bytes waiting, or when the connection ends, whose last packets (a kick) are then still read.
+ * A world that takes longer than [limit] keeps the packets waiting for [playLimit] more milliseconds behind the answer: the server only counts the flying of a player that confirmed its position.
  *
  * Created on the event loop by the handler of the finished configuration; everything else runs there too.
  */
@@ -38,10 +39,12 @@ class ConfigurationHold(
     channel: Channel,
     limit: Long,
     private val capacity: Long,
+    private val playLimit: Long = 0L,
     finish: () -> Unit,
 ) {
     private var finish: (() -> Unit)? = finish
     private var bytes = 0L
+    private var opened = false
     private var dropped = false
 
     /** Decrypted frames, before decompression and the translation for older servers. */
@@ -49,11 +52,11 @@ class ConfigurationHold(
 
     /** What the translation hands on by itself, above all the packets it kept until the answer passes it: that happens before the state is switched. */
     private val translated = Frames()
-    private val timer: ScheduledFuture<*>
+    private var timer: ScheduledFuture<*>
 
     init {
         channel.pipeline().addAfter(LengthDecoder.NAME, RECEIVED, received).addBefore(PacketDecoder.NAME, TRANSLATED, translated)
-        timer = channel.eventLoop().schedule(::open, limit, TimeUnit.MILLISECONDS)
+        timer = channel.eventLoop().schedule({ if (answer()) timer = channel.eventLoop().schedule(::open, playLimit, TimeUnit.MILLISECONDS) }, limit, TimeUnit.MILLISECONDS)
     }
 
     /** Answers and reads on. */
@@ -63,19 +66,31 @@ class ConfigurationHold(
     fun drop() = client.serial(::discard)
 
     private fun open() {
-        val finish = this.finish ?: return
-        if (!client.connection.active) return discard()
-        this.finish = null
+        if (opened || dropped) return
+        opened = true
+        if (!answer()) return
+        translated.flush()
+        received.flush()
+    }
+
+    /** Whether the packets can still be read. */
+    private fun answer(): Boolean {
+        if (dropped) return false
         timer.cancel(false)
+        val finish = this.finish ?: return true
+        if (!client.connection.active) {
+            discard()
+            return false
+        }
+        this.finish = null
         try {
             finish()
         } catch (error: Throwable) {
             discard()
             client.handleError(error)
-            return
+            return false
         }
-        translated.flush()
-        received.flush()
+        return !dropped
     }
 
     private fun discard() {
@@ -144,6 +159,9 @@ class ConfigurationHold(
 
         /** Milliseconds. A server drops a client that leaves the finished configuration unanswered for 15 s. */
         const val LIMIT = 12_000L
+
+        /** Milliseconds. A server drops a client that leaves its first keep alive in the world unanswered 30 s after the login. */
+        const val PLAY_LIMIT = 24_000L
 
         /** Bytes, about what a frame takes besides its data. */
         private const val OVERHEAD = 64

@@ -18,6 +18,7 @@ import com.viaversion.viaversion.api.Via
 import com.viaversion.viaversion.api.connection.StorableObject
 import com.viaversion.viaversion.api.connection.UserConnection
 import com.viaversion.viaversion.api.minecraft.item.DataItem
+import com.viaversion.viaversion.api.protocol.ProtocolManager
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion
 import com.viaversion.viaversion.api.protocol.version.VersionType
 import com.viaversion.viaversion.api.type.Types
@@ -165,7 +166,8 @@ object ViaTranslation {
         manager.protocolManager.setMaxProtocolPathSize(Int.MAX_VALUE)
         manager.protocolManager.setMaxPathDeltaIncrease(-1)
         (manager.protocolManager as ProtocolManagerImpl).refreshVersions()
-        updateAcknowledgedDigging()
+        val protocol = manager.protocolManager.getProtocol(Protocol1_18_2To1_19::class.java) ?: throw IllegalStateException("No translation from 1.18.2 to 1.19")
+        updateAcknowledgedDigging(manager.protocolManager, protocol)
         loaded = true
         Log.log(LogMessageType.NETWORK, LogLevels.VERBOSE) { "ViaVersion ${Via.getPlatform().pluginVersion} loaded in ${(System.nanoTime() - start) / 1_000_000} ms" }
     }
@@ -174,8 +176,8 @@ object ViaTranslation {
      * Servers from 1.14.4 to 1.18.2 name the block left after digging only in their digging acknowledgement, which the translation drops: it becomes a block update.
      * The success flag does not tell a refusal: refused digging that ends is flagged successful, with the block still there.
      */
-    private fun updateAcknowledgedDigging() {
-        val protocol = Via.getManager().protocolManager.getProtocol(Protocol1_18_2To1_19::class.java) ?: throw IllegalStateException("No translation from 1.18.2 to 1.19")
+    internal fun updateAcknowledgedDigging(manager: ProtocolManager, protocol: Protocol1_18_2To1_19) {
+        manager.completeMappingDataLoading(protocol.javaClass) // a loader thread registers the protocol's own packets, which fails on one that is already there
         protocol.registerClientbound(ClientboundPackets1_18.BLOCK_BREAK_ACK, ClientboundPackets1_19.BLOCK_UPDATE, { packet ->
             packet.passthrough(Types.BLOCK_POSITION1_14)
             packet.write(Types.VAR_INT, protocol.mappingData!!.getNewBlockStateId(packet.read(Types.VAR_INT)))

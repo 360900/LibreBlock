@@ -113,14 +113,19 @@ class SymlinkAllowListTest {
         assertEquals(stored, PackDetector(SymlinkAllowList.parse(listOf("[regex].*a\\.zip"))).detect(folder / "p"))
     }
 
-    /** A Unix domain socket file: a special file elsewhere, a reparse point that is not a link on Windows; null where the JDK can not create one */
+    /** A Unix domain socket file: a special file elsewhere, a reparse point that is not a link on Windows; null where the JDK can not create one. Bound by its relative path: a socket's path is limited to about 100 bytes */
     private fun socket(path: Path): Path? = try {
-        ServerSocketChannel.open(StandardProtocolFamily.UNIX).use { it.bind(UnixDomainSocketAddress.of(path)) }
+        ServerSocketChannel.open(StandardProtocolFamily.UNIX).use { it.bind(UnixDomainSocketAddress.of(short(path))) }
         path
     } catch (error: UnsupportedOperationException) {
         null
     } catch (error: IOException) {
         null
+    }
+
+    private fun short(path: Path): Path {
+        val here = Path.of("").toRealPath()
+        return if (here.root == path.root) here.relativize(path) else path
     }
 
     private fun packWithSocket(): Pair<Path, Path> {
