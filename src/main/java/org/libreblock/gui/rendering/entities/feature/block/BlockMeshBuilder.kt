@@ -56,6 +56,9 @@ class BlockMeshBuilder(context: RenderContext, private val emission: Boolean = f
 
     override var shaded = true
 
+    /** Quads with this texture are left out. */
+    var skipped: ShaderTexture? = null
+
     override fun addEndCube(matrix: Mat4f, effect: EndCubeEffect): Boolean {
         endCubes += EndCubePass(effect, matrix)
         return true
@@ -84,6 +87,7 @@ class BlockMeshBuilder(context: RenderContext, private val emission: Boolean = f
         addQuadInternal(offset, positions, uv, texture, light, tint, ao, emission, glintUV, translucent)
 
     private fun addQuadInternal(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBAColor, ao: IntArray, emission: Int, glintUV: FloatArray?, translucent: Boolean?) {
+        if (texture === skipped) return
         val glint = texture as? GlintTexture
         if (splitOverlay && glint != null && glint.mode and ItemGlint.OVERLAY != 0) {
             (overlay ?: BlockMeshBuilder(context, this.emission, splitOverlay = false).also { overlay = it })

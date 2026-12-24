@@ -31,14 +31,14 @@ class CloudC(profile: RenderingProfile) {
     var flat by BooleanDelegate(profile, false)
 
     /**
-     * Moves clouds from time to time
+     * Moves the clouds; they stay where they are while it is off
      */
     var movement by BooleanDelegate(profile, true)
 
     /**
-     * Max y axis distance to clouds
+     * Max height of the clouds above the camera in blocks: higher ones are drawn lower. No limit from [UNLIMITED_DISTANCE] on
      */
-    var maxDistance by FloatDelegate(profile, 60.0f)
+    var maxDistance by FloatDelegate(profile, UNLIMITED_DISTANCE)
 
 
     /**
@@ -47,7 +47,11 @@ class CloudC(profile: RenderingProfile) {
     var range by IntDelegate(profile, 128, arrayOf(2..128))
 
     /**
-     * Number of cloud layers
+     * Number of cloud layers on top of each other
      */
-    var layers by IntDelegate(profile, 3, arrayOf(0..10))
+    var layers by IntDelegate(profile, 1, arrayOf(0..10))
+
+    companion object {
+        const val UNLIMITED_DISTANCE = 200.0f
+    }
 }

@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.sky.clouds
 
+import org.libreblock.config.profile.profiles.rendering.sky.cloud.CloudC
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -23,6 +24,9 @@ object CloudGrid {
     const val THICKNESS = 4.0f
     const val EMPTY_ALPHA = 10
     const val SPEED = 0.030000001
+
+    /** Cells between the patterns of two layers */
+    private const val LAYER_SHIFT = 16
 
     enum class Face(val brightness: Float, val corners: Array<FloatArray>) {
         BOTTOM(0.7f, arrayOf(floatArrayOf(1f, 0f, 0f), floatArrayOf(1f, 0f, 1f), floatArrayOf(0f, 0f, 1f), floatArrayOf(0f, 0f, 0f))),
@@ -67,6 +71,18 @@ object CloudGrid {
         val cellX = floor(x / CELL).toInt()
         val cellZ = floor(z / CELL).toInt()
         return Origin(cellX, cellZ, (x - cellX * CELL).toFloat(), (z - cellZ * CELL).toFloat())
+    }
+
+    /** [origin] of one of LibreBlock's extra cloud layers; layer 0 is the plain one. Higher layers are shifted and move faster, so the patterns differ. */
+    fun origin(layer: Int, cameraX: Double, cameraZ: Double, gameTime: Long, partial: Float, width: Int, height: Int): Origin {
+        val shift = layer * LAYER_SHIFT * CELL.toDouble()
+        return origin(cameraX + shift, cameraZ + shift, gameTime * (layer + 1), partial * (layer + 1), width, height)
+    }
+
+    /** The bottom of [layer] for clouds at [height], at most [maxDistance] blocks above the camera. */
+    fun bottom(layer: Int, height: Float, cameraY: Double, maxDistance: Float): Float {
+        val bottom = if (maxDistance >= CloudC.UNLIMITED_DISTANCE) height else minOf(height, (cameraY + maxDistance).toFloat())
+        return bottom + layer * THICKNESS
     }
 
     fun radius(rangeChunks: Int) = ceil(rangeChunks * 16 / CELL.toFloat()).toInt()

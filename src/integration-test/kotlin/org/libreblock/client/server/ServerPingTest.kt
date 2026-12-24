@@ -13,20 +13,32 @@
 
 package org.libreblock.client.server
 
+import com.github.ajalt.clikt.core.CliktCommand
+import com.github.ajalt.clikt.core.parse
+import com.github.ajalt.clikt.parameters.groups.provideDelegate
 import org.libreblock.LibreBlockSIT
+import org.libreblock.client.DisconnectMessages
 import org.libreblock.config.profile.profiles.other.OtherProfile
 import org.libreblock.config.profile.profiles.other.OtherProfileManager
+import org.libreblock.data.accounts.types.offline.OfflineAccount
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.modding.event.events.session.status.StatusSessionCreateEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.modding.event.master.GlobalEventMaster
+import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
+import org.libreblock.protocol.network.session.status.StatusPingException
 import org.libreblock.protocol.network.session.status.StatusSession
 import org.libreblock.protocol.network.session.status.StatusSessionStates
 import org.libreblock.protocol.versions.Versions
+import org.libreblock.terminal.arguments.connect.AutoConnectArgument
+import org.libreblock.terminal.arguments.connect.ConnectArgument
+import org.libreblock.test.LogCapture
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
+import org.testng.Assert.assertNull
+import org.testng.Assert.expectThrows
 import org.testng.Assert.assertTrue
 import org.testng.annotations.BeforeMethod
 import org.testng.annotations.Test
@@ -105,6 +117,53 @@ class ServerPingTest {
             assertNotNull(session.error)
         } finally {
             session.terminate()
+        }
+    }
+
+    /** Accepts connections and drops each one after reading the status request, with a reset or a plain close. */
+    private fun dropping(reset: Boolean, test: (address: String) -> Unit) = ServerSocket(0, 50, InetAddress.getLoopbackAddress()).use { socket ->
+        val thread = Thread {
+            runCatching {
+                while (true) socket.accept().use {
+                    val input = DataInputStream(BufferedInputStream(it.getInputStream()))
+                    repeat(2) { input.readPacket() }
+                    if (reset) it.setSoLinger(true, 0)
+                }
+            }
+        }.apply { isDaemon = true; start() }
+        test("127.0.0.1:${socket.localPort}")
+        socket.close()
+        thread.join(1000)
+    }
+
+    fun `a version ping the server drops is one log line without a trace`() {
+        for ((reset, reason) in mapOf(false to "the server closed the connection", true to "the server went away")) dropping(reset) { address ->
+            val argument = object : CliktCommand() {
+                val connect by ConnectArgument()
+                override fun run() = Unit
+            }.apply { parse(listOf("--address=$address")) }.connect
+            val error = expectThrows(StatusPingException::class.java) { argument.create(Versions.AUTOMATIC, OfflineAccount("Test", null)) }
+            assertEquals(LogCapture.warnings { AutoConnectArgument.logFailure(error) }, listOf("Can not connect: $reason"))
+        }
+    }
+
+    fun `other errors before a join keep their trace`() {
+        assertNull(DisconnectMessages.joinFailed(IllegalStateException("broken")))
+        assertNull(DisconnectMessages.joinFailed(StatusPingException("test", PacketHandleException(IllegalStateException("broken")))))
+        assertNull(DisconnectMessages.joinFailed(java.io.EOFException("a file")))
+    }
+
+    fun `pinger logs no trace for a server that drops the ping`() {
+        for (reset in listOf(false, true)) dropping(reset) { address ->
+            val errors = LogCapture.errors {
+                val ended = CountDownLatch(1)
+                val data = ServerData("Test", address)
+                val pinger = ServerPinger()
+                pinger.ping(data, changed = { if (data.motd == ServerPinger.cannotConnect()) ended.countDown() })
+                assertTrue(ended.await(10, TimeUnit.SECONDS))
+                Thread.sleep(200) // the legacy ping that follows is dropped too
+            }
+            assertEquals(errors.filter { "\tat " in it || "Exception" in it }, emptyList<String>())
         }
     }
 

@@ -19,7 +19,6 @@ import de.bixilon.kutil.observer.ObserverOwner
 import org.libreblock.assets.AssetsManager
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.profiles.rendering.RenderingProfile
-import org.libreblock.gui.rendering.RenderingOptions
 import org.libreblock.gui.rendering.frame.WindowStartup
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.textures.TextureUtil.readTexture
@@ -96,9 +95,6 @@ interface Window : ObserverOwner {
         profile.advanced::swapInterval.observeRendering(this, true) { swapInterval = it }
 
         cursorMode = CursorModes.NORMAL
-        if (!RenderingOptions.cursorCatch) {
-            cursorMode = CursorModes.DISABLED
-        }
         size = initialSize
         minSize = DEFAULT_MINIMUM_WINDOW_SIZE
         maxSize = DEFAULT_MAXIMUM_WINDOW_SIZE

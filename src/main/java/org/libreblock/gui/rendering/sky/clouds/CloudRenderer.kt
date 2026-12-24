@@ -37,8 +37,9 @@ import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.builder.MeshBuilder
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
 import org.libreblock.protocol.network.session.play.PlaySession
+import kotlin.math.abs
 
-/** Fast and fancy clouds from the cloud texture (rendering/sky, rules 21 to 27 and 39b). */
+/** Fast and fancy clouds from the cloud texture with LibreBlock's own movement, distance and layer settings. */
 class CloudRenderer(
     val session: PlaySession,
     override val context: RenderContext,
@@ -49,16 +50,49 @@ class CloudRenderer(
     var texture: CloudGrid.CloudTexture? = null
         private set
 
-    private var key: Key? = null
-    var mesh: Mesh? = null
+    /** The layers, bottom to top; replaced as a whole, since frames are prepared off the render thread. */
+    @Volatile
+    var stack: List<Layer> = listOf(Layer(0))
         private set
-    private var pending: MeshBuilder? = null
-    private var unload: Mesh? = null
-    private var origin = CloudGrid.Origin(0, 0, 0.0f, 0.0f)
-    private var bottom = 0.0f
+    private var removed: List<Layer> = emptyList()
+
+    /** The mesh of the lowest layer */
+    val mesh: Mesh? get() = stack.firstOrNull()?.mesh
     private var color = EnvColor.TRANSPARENT
 
-    private data class Key(val cellX: Int, val cellZ: Int, val relation: CloudGrid.Relation, val radius: Int, val fancy: Boolean)
+    /** The game time the clouds are drawn at, kept while they do not move */
+    private var time = 0L
+    private var partial = 0.0f
+
+    class Layer(val index: Int) {
+        var key: Key? = null
+        var mesh: Mesh? = null
+        var pending: MeshBuilder? = null
+        private var unload: Mesh? = null
+        var origin = CloudGrid.Origin(0, 0, 0.0f, 0.0f)
+        var bottom = 0.0f
+
+        fun swap() {
+            unload?.unload()
+            unload = null
+            val pending = this.pending ?: return
+            this.pending = null
+            unload = mesh
+            mesh = if (pending.data.isEmpty) null.also { pending.drop() } else pending.bake().apply { load() }
+        }
+
+        fun unload() {
+            unload?.unload()
+            unload = null
+            mesh?.unload()
+            mesh = null
+            pending?.drop()
+            pending = null
+            key = null
+        }
+    }
+
+    data class Key(val cellX: Int, val cellZ: Int, val relation: CloudGrid.Relation, val radius: Int, val fancy: Boolean)
 
     override fun registerLayers() {
         layers.register(CloudRenderLayer, shader, this::draw, skip = this::canSkip)
@@ -78,7 +112,6 @@ class CloudRenderer(
     /** Drops the mesh and any mesh still being built, then reads the cloud texture again; the next frame builds the mesh from it, or none without a texture. Runs on the render thread. */
     fun reload() {
         unload()
-        key = null
         loadTexture()
     }
 
@@ -91,7 +124,7 @@ class CloudRenderer(
         shader.load()
     }
 
-    private fun canSkip() = mesh == null || !profile.enabled || color.a <= 0.0f
+    private fun canSkip() = stack.none { it.mesh != null } || !profile.enabled || color.a <= 0.0f
 
     override fun prepareDrawAsync() {
         val texture = this.texture ?: return
@@ -99,13 +132,30 @@ class CloudRenderer(
         val partial = environment.partial
         color = EnvColor.argb(environment[EnvironmentAttributes.CLOUD_COLOR, partial].argb())
         if (!profile.enabled || color.a <= 0.0f) return
+        if (profile.movement) {
+            time = session.world.time.age
+            this.partial = partial
+        }
+        resize(profile.layers)
         val camera = context.camera.view.view.eyePosition
-        bottom = environment[EnvironmentAttributes.CLOUD_HEIGHT, partial]
-        origin = CloudGrid.origin(camera.x, camera.z, session.world.time.age, partial, texture.width, texture.height)
-        val key = Key(origin.cellX, origin.cellZ, CloudGrid.relation(bottom, camera.y), CloudGrid.radius(profile.range), !profile.flat)
-        if (key == this.key || pending != null) return
-        this.key = key
-        pending = build(texture, key)
+        val height = environment[EnvironmentAttributes.CLOUD_HEIGHT, partial]
+        val radius = CloudGrid.radius(profile.range)
+        for (layer in stack) {
+            layer.bottom = CloudGrid.bottom(layer.index, height, camera.y, profile.maxDistance)
+            layer.origin = CloudGrid.origin(layer.index, camera.x, camera.z, time, this.partial, texture.width, texture.height)
+            val key = Key(layer.origin.cellX, layer.origin.cellZ, CloudGrid.relation(layer.bottom, camera.y), radius, !profile.flat)
+            if (key == layer.key || layer.pending != null) continue
+            layer.key = key
+            layer.pending = build(texture, key)
+        }
+    }
+
+    /** Meshes are unloaded on the render thread, so removed layers wait for [postPrepareDraw]. */
+    private fun resize(count: Int) {
+        val stack = this.stack
+        if (stack.size == count) return
+        removed = removed + stack.drop(count)
+        this.stack = List(count) { stack.getOrNull(it) ?: Layer(it) }
     }
 
     private fun build(texture: CloudGrid.CloudTexture, key: Key): MeshBuilder {
@@ -132,32 +182,32 @@ class CloudRenderer(
     }
 
     override fun unload() {
-        unload?.unload()
-        unload = null
-        mesh?.unload()
-        mesh = null
-        pending?.drop()
-        pending = null
+        for (layer in stack + removed) layer.unload()
+        removed = emptyList()
     }
 
     override fun postPrepareDraw() {
-        unload?.unload()
-        unload = null
-        val pending = this.pending ?: return
-        this.pending = null
-        unload = mesh
-        mesh = if (pending.data.isEmpty) null.also { pending.drop() } else pending.bake().apply { load() }
+        for (layer in removed) layer.unload()
+        removed = emptyList()
+        for (layer in stack) layer.swap()
     }
 
     private fun draw() {
-        val mesh = this.mesh ?: return
         val camera = context.camera.view.view.eyePosition
         val offset = context.camera.offset.offset
         shader.camera = Vec3f((camera.x - offset.x).toFloat(), (camera.y - offset.y).toFloat(), (camera.z - offset.z).toFloat())
-        shader.origin = Vec3f(-origin.offsetX, (bottom - camera.y).toFloat(), -origin.offsetZ)
         shader.color = Vec4f(color.r, color.g, color.b, color.a)
         shader.fogEnd = context.camera.fog.state.uniformCloudEnd
-        if (key?.fancy == true) context.system.enable(RenderingCapabilities.FACE_CULLING) else context.system.disable(RenderingCapabilities.FACE_CULLING)
+        // The farthest layer first: they blend and write depth.
+        val stack = this.stack
+        val layers = if (stack.size > 1) stack.sortedByDescending { abs(it.bottom + CloudGrid.THICKNESS / 2 - camera.y) } else stack
+        for (layer in layers) draw(layer, camera.y)
+    }
+
+    private fun draw(layer: Layer, cameraY: Double) {
+        val mesh = layer.mesh ?: return
+        shader.origin = Vec3f(-layer.origin.offsetX, (layer.bottom - cameraY).toFloat(), -layer.origin.offsetZ)
+        if (layer.key?.fancy == true) context.system.enable(RenderingCapabilities.FACE_CULLING) else context.system.disable(RenderingCapabilities.FACE_CULLING)
         mesh.draw()
     }
 

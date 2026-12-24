@@ -21,10 +21,8 @@ import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.RenderingOptions
 import org.libreblock.gui.rendering.camera.MatrixHandler
 import org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.simple.SpyglassOverlay
-import org.libreblock.gui.rendering.system.window.CursorModes
 import org.libreblock.input.camera.PlayerMovementInput
 import org.libreblock.input.controls.MouseTurn
 import kotlin.time.Duration
@@ -113,8 +111,7 @@ class CameraInput(
         val dy = this.dy
         this.dx = 0.0
         this.dy = 0.0
-        val captured = context.window.cursorMode == CursorModes.DISABLED || !RenderingOptions.cursorCatch && context.input.handler.handler == null
-        if (!context.window.focused || !captured) return
+        if (!context.window.focused || !context.input.handler.captured) return
         val session = context.session ?: return
         val mouse = controlsProfile.mouse
         val turn = turn.turn(dx, dy, time, mouse.sensitivity, context.input.smoothCamera, SpyglassOverlay.scoping(context, session.player), mouse.invertX, mouse.invertY)

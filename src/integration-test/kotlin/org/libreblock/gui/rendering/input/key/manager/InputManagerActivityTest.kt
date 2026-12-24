@@ -48,6 +48,7 @@ import org.libreblock.protocol.network.session.play.SessionTestUtil.createSessio
 import org.libreblock.test.ITUtil.allocate
 import org.libreblock.util.MonotonicClock
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -204,6 +205,30 @@ class InputManagerActivityTest {
                 move()
                 assertEquals(player.physics.rotation.yaw, yaw + 30.0f, 0.0001f)
             } finally {
+                RenderingOptions.cursorCatch = cursorCatch
+            }
+        })
+    }
+
+    fun `holding attack asks for a caught cursor unless the cursor is never caught`() = client {
+        playing()
+        assertTrue(context.rendering.runOnRenderThread {
+            val grabbed = session!!.camera.interactions.mouseGrabbed
+            val input = context.input
+            val cursorCatch = RenderingOptions.cursorCatch
+            try {
+                window.focused = true
+                input.handler.handler = null
+                window.cursorMode = CursorModes.DISABLED
+                assertTrue(grabbed())
+                window.cursorMode = CursorModes.NORMAL
+                assertFalse(grabbed())
+                RenderingOptions.cursorCatch = false
+                assertTrue(grabbed())
+                input.handler.handler = InputTestUtil.Handler
+                assertFalse(grabbed())
+            } finally {
+                input.handler.handler = null
                 RenderingOptions.cursorCatch = cursorCatch
             }
         })

@@ -20,7 +20,7 @@ import java.io.ByteArrayInputStream
 import java.io.FileNotFoundException
 import java.io.InputStream
 
-class MemoryAssetsManager : AssetsManager {
+open class MemoryAssetsManager : AssetsManager {
     private val entries: MutableMap<ResourceLocation, ByteArray> = mutableMapOf()
     override val loaded: Boolean = true
 

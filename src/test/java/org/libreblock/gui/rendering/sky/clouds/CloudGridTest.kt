@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.sky.clouds
 
 import org.junit.jupiter.api.Test
+import org.libreblock.config.profile.profiles.rendering.sky.cloud.CloudC
 import org.libreblock.gui.rendering.sky.clouds.CloudGrid.Face
 import org.libreblock.gui.rendering.sky.clouds.CloudGrid.Relation
 import kotlin.test.assertEquals
@@ -34,6 +35,28 @@ class CloudGridTest {
         val next = CloudGrid.origin(100.0, 50.0, 1, 0.0f, 256, 256)
         assertEquals(4.030000001f, next.offsetX, 0.000001f)
         assertEquals(0.6f, (CloudGrid.origin(100.0, 50.0, 20, 0.0f, 256, 256).offsetX - start.offsetX), 0.0001f)
+    }
+
+    @Test
+    fun `the lowest layer without a distance limit is the plain clouds`() {
+        val plain = CloudGrid.origin(100.0, 50.0, 1234, 0.5f, 256, 256)
+        val layer = CloudGrid.origin(0, 100.0, 50.0, 1234, 0.5f, 256, 256)
+        assertEquals(listOf(plain.cellX, plain.cellZ, plain.offsetX, plain.offsetZ), listOf<Any>(layer.cellX, layer.cellZ, layer.offsetX, layer.offsetZ))
+        for (y in listOf(-1000.0, 64.0, 192.33, 1000.0)) assertEquals(192.33f, CloudGrid.bottom(0, 192.33f, y, CloudC.UNLIMITED_DISTANCE))
+    }
+
+    @Test
+    fun `the distance limit lowers clouds far above the camera and leaves others`() {
+        assertEquals(124.0f, CloudGrid.bottom(0, 192.33f, 64.0, 60.0f))
+        assertEquals(192.33f, CloudGrid.bottom(0, 192.33f, 150.0, 60.0f))
+        assertEquals(192.33f, CloudGrid.bottom(0, 192.33f, 500.0, 60.0f))
+    }
+
+    @Test
+    fun `layers lie on top of each other with other patterns`() {
+        assertEquals(192.33f + 8.0f, CloudGrid.bottom(2, 192.33f, 64.0, CloudC.UNLIMITED_DISTANCE))
+        val cells = (0..2).map { CloudGrid.origin(it, 100.0, 50.0, 0, 0.0f, 256, 256).cellX }
+        assertEquals(3, cells.toSet().size)
     }
 
     @Test

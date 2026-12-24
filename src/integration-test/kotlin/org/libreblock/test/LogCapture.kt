@@ -14,21 +14,38 @@
 package org.libreblock.test
 
 import java.io.PrintStream
+import java.util.concurrent.CopyOnWriteArrayList
 
 object LogCapture {
     private val WARNING = Regex("""^\[[^]]*] \[.*?] \[[A-Z_]+] \[WARN] (.*)$""")
     private val ANSI = Regex("\u001B\\[[0-9;]*m")
     private val captured = ThreadLocal<MutableList<String>>()
 
+    @Volatile
+    private var lines: MutableList<String>? = null
+
     /** Has to run before the log is loaded, which keeps the error stream it finds. */
     fun install() {
         val original = System.err
         System.setErr(object : PrintStream(original, true) {
             override fun println(line: String?) {
+                lines?.add(line.toString())
                 captured.get()?.let { warnings -> WARNING.find(line.toString().replace(ANSI, ""))?.let { warnings += it.groupValues[1] } }
                 super.println(line)
             }
         })
+    }
+
+    /** Every line any thread writes to the error stream during [run]. */
+    fun errors(run: () -> Unit): List<String> {
+        val lines = CopyOnWriteArrayList<String>()
+        this.lines = lines
+        try {
+            run()
+        } finally {
+            this.lines = null
+        }
+        return lines
     }
 
     /** The lines of warnings this thread logs during [run] that contain [part]. */

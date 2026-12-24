@@ -26,7 +26,6 @@ import org.libreblock.gui.rendering.events.input.MouseScrollEvent
 import org.libreblock.gui.rendering.gui.gui.screen.container.CreativeScreen
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
-import org.libreblock.gui.rendering.system.window.CursorModes
 import org.libreblock.gui.rendering.input.key.manager.InputManager
 import org.libreblock.input.controls.ScrollInput
 import org.libreblock.input.interaction.InteractionManager
@@ -132,7 +131,7 @@ class InteractionManagerKeys(
     fun register() {
         interactions.screen = { input.handler.handler != null }
         interactions.overlay = { input.context.overlayActive }
-        interactions.mouseGrabbed = { input.context.window.cursorMode == CursorModes.DISABLED }
+        interactions.mouseGrabbed = { input.handler.captured }
         interactions.control = { input.isKeyDown(ModifierKeys.CONTROL) }
         interactions.takePress = { key -> BINDINGS[key]?.let { input.bindings.consumePress(it) } ?: false }
         interactions.saveOrLoad = ::saveOrLoadHotbar

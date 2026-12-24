@@ -45,6 +45,7 @@ class SoundEngine(
     private val enabled: () -> Boolean = { true },
     private val events: () -> List<ResourceLocation> = { emptyList() },
     private val warn: (String) -> Unit = { Log.log(LogMessageType.AUDIO, LogLevels.WARN, it) },
+    private val detail: (String) -> Unit = { Log.log(LogMessageType.AUDIO, LogLevels.VERBOSE, it) },
     private val translate: (String) -> ChatComponent = { TextComponent(it) },
 ) {
     private class Channel(val variant: ResolvedSound, val voice: SoundVoice, val removeAt: Int)
@@ -262,14 +263,14 @@ class SoundEngine(
         reload()
     }
 
-    /** On every engine reload, walks all built-in sound events in numeric order and warns once for each without a definition, marking it warned until the next reload. */
+    /** On every engine reload, walks all built-in sound events in numeric order, marks each without a definition warned until the next reload and warns once with their number; [detail] gets the names. */
     @Synchronized
     fun reload() {
         warned.clear()
-        for (sound in events()) {
-            if (definitions[sound] != null || !warned.add(sound)) continue
-            warn("Missing sound for event $sound")
-        }
+        val missing = events().filter { definitions[it] == null && warned.add(it) }
+        if (missing.isEmpty()) return
+        warn("Missing sounds for ${missing.size} events")
+        detail("Events without a sound: ${missing.joinToString()}")
     }
 
     /** Listener from the camera (sound/engine 4.6 and 5.6). */

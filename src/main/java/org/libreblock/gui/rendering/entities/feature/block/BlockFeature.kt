@@ -91,10 +91,12 @@ open class BlockFeature(
         christmas = DateUtil.christmas
         val form = BlockStateForms.form(state, christmas)
         this.form = form
-        if (model == null && form == null && BlockStateForms.endCube(state) == null) return mesh.drop()
+        val cube = BlockStateForms.endCube(state)
+        if (model == null && form == null && cube == null) return mesh.drop()
 
         mesh.shaded = false
         mesh.diffuse = true
+        if (cube != null) mesh.skipped = context.textures.debugTexture // the cube covers these faces of the block model
         model?.render(mesh, state, context.tints.getStandaloneBlockTint(state), null, null, BlockStateForms.modelRandom())
         form?.let { it.model.emit(context.textures.static, it.matrix, mesh, shade = false) }
 

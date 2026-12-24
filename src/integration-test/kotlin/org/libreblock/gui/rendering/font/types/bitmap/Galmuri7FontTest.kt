@@ -34,6 +34,9 @@ import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import javax.imageio.ImageIO
 
 @Test(groups = ["font"])
 class Galmuri7FontTest {
@@ -100,6 +103,36 @@ class Galmuri7FontTest {
         val renderer = load().default[' '.code]
         assertTrue(renderer is EmptyCodeRenderer)
         assertEquals((renderer as EmptyCodeRenderer).advance, 3.0f)
+    }
+
+    private fun sheet(): ByteArray {
+        val image = BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB)
+        for (x in 0 until 5) image.setRGB(x, 0, -1)
+        return ByteArrayOutputStream().also { ImageIO.write(image, "png", it) }.toByteArray()
+    }
+
+    private class UserPack : MemoryAssetsManager() {
+        override val builtin get() = false
+    }
+
+    private fun letters(font: String, file: String) = load(UserPack().apply {
+        push("font/$font.json".toResourceLocation(), """{"providers":[{"type":"bitmap","file":"minecraft:font/$file.png","ascent":7,"chars":["A"]}]}""")
+        push("textures/font/$file.png".toResourceLocation(), sheet())
+    })
+
+    fun `the letters of a pack's ascii sheet get the game's space`() {
+        for (id in listOf("default", "include/default")) {
+            val font = letters(id, "ascii").default
+            assertEquals(font['A'.code]!!.advance, 6.0f, id)
+            assertEquals(font[' '.code]!!.advance, 4.0f, id)
+            assertEquals(font[0xA0]!!.advance, 4.0f, id)
+            assertEquals(font[0x200C]!!.advance, 0.0f, id)
+        }
+    }
+
+    fun `a pack's other sheets and fonts keep our space`() {
+        assertEquals(letters("include/default", "extra").default[' '.code]!!.advance, 3.0f)
+        assertEquals(letters("other", "ascii").default[' '.code]!!.advance, 3.0f)
     }
 
     fun `shadow width`() {

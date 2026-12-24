@@ -25,6 +25,7 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.menu.world.PopupScreen
 import org.libreblock.gui.rendering.input.key.KeyDisplayNames
+import org.libreblock.gui.rendering.RenderingOptions
 import org.libreblock.gui.rendering.system.window.CursorModes
 import org.libreblock.protocol.network.session.play.PlaySession
 
@@ -61,7 +62,7 @@ object DemoEventHandler : GameEventHandler {
             TextComponent("\n\n"), tr("demo.help.fullWrapped"),
         )
         lateinit var popup: PopupScreen
-        popup = PopupScreen(guiRenderer, null, tr("demo.help.title"), help, listOf(tr("demo.help.later") to { guiRenderer.context.window.cursorMode = CursorModes.DISABLED; popup.close() }))
+        popup = PopupScreen(guiRenderer, null, tr("demo.help.title"), help, listOf(tr("demo.help.later") to { if (RenderingOptions.cursorCatch) guiRenderer.context.window.cursorMode = CursorModes.DISABLED; popup.close() }))
         popup.canPop = false; guiRenderer.gui.push(popup)
     }
 }

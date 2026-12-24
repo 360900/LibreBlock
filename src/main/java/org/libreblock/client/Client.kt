@@ -74,6 +74,7 @@ import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.
 import org.libreblock.protocol.network.session.play.ServerLink
 import org.libreblock.protocol.network.session.play.ServerLink.Companion.find
 import org.libreblock.protocol.network.session.play.TransferStates
+import org.libreblock.protocol.network.session.status.StatusPingException
 import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.singleplayer.SingleplayerManager
@@ -716,9 +717,9 @@ class Client(
     }
 
     private fun fail(conn: Connection, error: Throwable, transfer: Boolean = false, server: Boolean = true, realm: Boolean = false) {
-        val unreachable = DisconnectMessages.unreachable(error)
-        Log.log(LogMessageType.NETWORK, LogLevels.WARN) { if (unreachable != null) "Can not connect${generateSequence(error) { it.cause }.firstOrNull { it is UnknownHostException }?.message?.let { " to $it" } ?: ""}: $unreachable" else error }
-        showDisconnected(conn, DisconnectMessages.title(transfer, false, conn.quickPlay, context), DisconnectMessages.connectFailed(error, context = context), server, realm = realm)
+        val reason = DisconnectMessages.joinFailed(error)
+        Log.log(LogMessageType.NETWORK, LogLevels.WARN) { if (reason != null) "Can not connect${generateSequence(error) { it.cause }.firstOrNull { it is UnknownHostException }?.message?.let { " to $it" } ?: ""}: $reason" else error }
+        showDisconnected(conn, DisconnectMessages.title(transfer, false, conn.quickPlay, context), DisconnectMessages.connectFailed((error as? StatusPingException)?.cause ?: error, context = context), server, realm = realm)
     }
 
     /** Writes a disconnection report for packet handling errors and internal exceptions once configuration or play was reached. */

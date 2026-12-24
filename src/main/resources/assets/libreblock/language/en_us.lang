@@ -537,6 +537,7 @@ libreblock:menu.options.clouds.enabled=Clouds
 libreblock:menu.options.clouds.flat=Flat Clouds
 libreblock:menu.options.clouds.movement=Cloud Movement
 libreblock:menu.options.clouds.max_distance=Max Distance
+libreblock:menu.options.clouds.max_distance.unlimited=Unlimited
 libreblock:menu.options.clouds.layers=Cloud Layers
 
 ### Chat Settings

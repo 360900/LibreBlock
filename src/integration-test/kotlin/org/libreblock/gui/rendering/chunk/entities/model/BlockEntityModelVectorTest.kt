@@ -235,6 +235,32 @@ class BlockEntityModelVectorTest {
         assertEquals(tints, setOf(BlockMeshBuilder.DIFFUSE or 0xFFFFFF))
     }
 
+    fun `an end portal without a block entity leaves out the missing texture of its block model`() {
+        val renderer = EntityRendererTestUtil.create().create(FallingBlockEntity)
+        val missing = DummyTexture()
+        val context = renderer.renderer.context.apply { this::tints.forceSet(TintManager(this)); textures::debugTexture.forceSet(missing) }
+        val other = DummyTexture()
+        val faces = Array(Directions.SIZE) {
+            val direction = Directions[it]
+            arrayOf(BakedFace(CuboidUtil.positions(direction, Vec3f.EMPTY, Vec3f(1.0f)), UnpackedUVArray(FloatArray(8)), direction.shade, -1, null, if (direction == Directions.UP) other else missing, direction = direction))
+        }
+        fun quads(id: String): Int {
+            val state = state(id)
+            val previous = state.block.model
+            state.block.model = BakedModel(faces, arrayOfNulls(Directions.SIZE), null, null)
+            try {
+                val feature = BlockFeature(renderer, state)
+                feature.update(Duration.ZERO)
+                val mesh = MeshedFeature::class.java.getDeclaredField("mesh").apply { isAccessible = true }.get(feature) as Mesh
+                return (mesh.buffer as DummyVertexBuffer).data.size / (4 * BlockMeshBuilder.BlockMeshStruct.floats)
+            } finally {
+                state.block.model = previous
+            }
+        }
+        assertEquals(quads("end_portal"), 1)
+        assertEquals(quads("stone"), 6)
+    }
+
     fun `only moving blocks bake the face shade`() {
         val renderer = EntityRendererTestUtil.create(createSession(1, light = true)).create(FallingBlockEntity)
         val context = renderer.renderer.context.apply { this::tints.forceSet(TintManager(this)); profile = RenderingProfile() }

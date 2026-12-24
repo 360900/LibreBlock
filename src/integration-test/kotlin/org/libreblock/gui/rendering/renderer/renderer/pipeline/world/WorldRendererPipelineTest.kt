@@ -416,7 +416,7 @@ class WorldRendererPipelineTest {
 
         val clouds = manager.register(CloudRenderer(session, context))
         val mesh = Mesh(DummyVertexBuffer(dummy, PositionOnlyMeshStruct)).apply { load() }
-        CloudRenderer::class.java.getFieldOrNull("mesh")!!.set(clouds, mesh)
+        clouds.stack.single().mesh = mesh
         CloudRenderer::class.java.getFieldOrNull("color")!!.set(clouds, EnvColor.WHITE)
         dummy.onDraw = { draws += "cloud mesh" }
         clouds.registerLayers()

@@ -21,6 +21,7 @@ import de.bixilon.kutil.shutdown.AbstractShutdownReason
 import de.bixilon.kutil.shutdown.ShutdownManager
 import de.bixilon.kutil.string.WhitespaceUtil.removeWhitespaces
 import org.libreblock.client.Client
+import org.libreblock.client.DisconnectMessages
 import org.libreblock.client.account.AccountRefresh
 import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.config.profile.profiles.account.AccountProfile
@@ -88,7 +89,7 @@ class AutoConnectArgument(
             try {
                 create().connect()
             } catch (error: Throwable) {
-                Log.log(LogMessageType.AUTO_CONNECT, LogLevels.FATAL) { error }
+                logFailure(error)
                 ShutdownManager.shutdown(error.message, AbstractShutdownReason.CRASH)
             }
             return
@@ -110,6 +111,12 @@ class AutoConnectArgument(
     }
 
     companion object {
+
+        /** One line when the network ended the join, the stack trace of any other error. */
+        fun logFailure(error: Throwable) {
+            val reason = DisconnectMessages.joinFailed(error) ?: return Log.log(LogMessageType.AUTO_CONNECT, LogLevels.FATAL) { error }
+            Log.log(LogMessageType.AUTO_CONNECT, LogLevels.WARN) { "Can not connect: $reason" }
+        }
 
         /** The stored account with the id [requested], else a temporary offline account with that name (doc/Headless.md). */
         fun resolve(entries: Map<String, Account>, requested: String): Account {

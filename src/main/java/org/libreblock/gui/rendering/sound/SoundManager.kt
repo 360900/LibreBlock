@@ -74,6 +74,7 @@ class SoundManager {
             require(elements is List<*>) { "sounds must be an array" }
             Entry(key, replace, subtitle as String?, elements.map { Sound.parse(it) })
         }
+        val missing = ArrayList<String>()
         for (entry in entries) {
             if (!Sound.validPath(entry.key)) {
                 Log.log(LogMessageType.AUDIO, LogLevels.WARN) { "Invalid sound event $namespace:${entry.key}" }
@@ -89,10 +90,13 @@ class SoundManager {
                 if (sound.event || exists(sound.path)) {
                     type.sounds += sound
                 } else {
-                    Log.log(LogMessageType.AUDIO, LogLevels.WARN) { "Missing sound ${sound.path} in $identifier" }
+                    missing += "${sound.path} in $identifier"
                 }
             }
         }
+        if (missing.isEmpty()) return
+        Log.log(LogMessageType.AUDIO, LogLevels.WARN) { "Missing ${missing.size} sound files of $namespace:sounds.json" }
+        Log.log(LogMessageType.AUDIO, LogLevels.VERBOSE) { "Missing sound files: ${missing.joinToString()}" }
     }
 
     /** Files to decode ahead of use; walks every event reference and fails on reference cycles (sound/engine 1.6). */

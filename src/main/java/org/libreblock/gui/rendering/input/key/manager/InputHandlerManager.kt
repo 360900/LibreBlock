@@ -46,6 +46,8 @@ class InputHandlerManager(
     /** The cursor mode key released the pointer with no screen open: a click leaves it released until the key or a closing screen captures it again. */
     private var cursorReleased = false
 
+    /** Whether the mouse plays the game: the pointer is caught, or no screen is open and it is never caught (--no-cursor-catch). */
+    val captured: Boolean get() = context.window.cursorMode == CursorModes.DISABLED || (!RenderingOptions.cursorCatch && handler == null)
 
     fun onMouse(position: Vec2f): Boolean {
         val handler = this.handler ?: return false

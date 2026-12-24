@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.config.profile.profiles.rendering.sky.cloud.CloudC
 import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -24,6 +25,7 @@ import org.libreblock.gui.rendering.gui.elements.spacer.SpacerElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import kotlin.math.roundToInt
 
 class CloudSettingsMenu(guiRenderer: GUIRenderer) : OptionsScreenMenu(guiRenderer, PREFERRED_WIDTH) {
     private val cloudProfile = guiRenderer.context.profile.sky.clouds
@@ -57,13 +59,13 @@ class CloudSettingsMenu(guiRenderer: GUIRenderer) : OptionsScreenMenu(guiRendere
         }
         this += cloudsMovementButton
 
-        maxDistanceSlider = SliderElement(guiRenderer, translate("menu.options.clouds.max_distance"), 0.0, 200.0, cloudProfile.maxDistance.toDouble()) {
+        maxDistanceSlider = SliderElement(guiRenderer, translate("menu.options.clouds.max_distance"), 0.0, CloudC.UNLIMITED_DISTANCE.toDouble(), cloudProfile.maxDistance.toDouble(), ::formatDistance) {
             cloudProfile.maxDistance = it.toFloat()
         }
         this += maxDistanceSlider
 
         layersSlider = SliderElement(guiRenderer, translate("menu.options.clouds.layers"), 1.0, 3.0, cloudProfile.layers.toDouble()) {
-            cloudProfile.layers = it.toInt()
+            cloudProfile.layers = it.roundToInt()
         }
         this += layersSlider
 
@@ -71,6 +73,11 @@ class CloudSettingsMenu(guiRenderer: GUIRenderer) : OptionsScreenMenu(guiRendere
         this += ButtonElement(guiRenderer, "menu.options.done".i18n()) { guiRenderer.gui.pop() }
 
         updateDisabledStates()
+    }
+
+    private fun formatDistance(value: Double): String {
+        val distance = if (value >= CloudC.UNLIMITED_DISTANCE) translate("menu.options.clouds.max_distance.unlimited") else value.roundToInt().toString()
+        return "${translate("menu.options.clouds.max_distance")}: $distance"
     }
 
     private fun updateDisabledStates() {

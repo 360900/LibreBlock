@@ -19,10 +19,18 @@ import org.libreblock.config.profile.storage.StorageProfileManager
 
 object RenderingProfileManager : StorageProfileManager<RenderingProfile>() {
     override val type get() = RenderingProfile
-    override val latestVersion get() = 2
+    override val latestVersion get() = 3
 
     override fun migrate(version: Int, data: ObjectNode) = when (version) {
         1 -> data["biome"]?.nullCast<ObjectNode>()?.get("blending")?.nullCast<ObjectNode>()?.remove("algorithm").let { }
+        2 -> migrate2(data)
         else -> Unit
+    }
+
+    /** The old defaults of the cloud distance and layers were stored while they had no effect. */
+    private fun migrate2(data: ObjectNode) {
+        val clouds = data["sky"]?.get("clouds")?.nullCast<ObjectNode>() ?: return
+        if (clouds["maxDistance"]?.asDouble() == 60.0) clouds.remove("maxDistance")
+        if (clouds["layers"]?.asInt() == 3) clouds.remove("layers")
     }
 }
