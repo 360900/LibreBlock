@@ -15,9 +15,6 @@ package org.libreblock.config.profile.manager
 
 import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import de.bixilon.kutil.concurrent.worker.unconditional.UnconditionalWorker
-import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
-import de.bixilon.kutil.file.FileUtil.mkdirParent
-import de.bixilon.kutil.file.PathUtil.div
 import de.bixilon.kutil.file.watcher.FileWatcherService
 import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.config.profile.ProfileOptions
@@ -37,7 +34,6 @@ import org.libreblock.config.profile.storage.ProfileIOManager
 import org.libreblock.config.profile.storage.StorageProfileManager
 import org.libreblock.data.registries.factory.DefaultFactory
 import org.libreblock.singleplayer.SingleplayerProfileManager
-import java.nio.file.Files
 
 object ProfileManagers : DefaultFactory<StorageProfileManager<*>>(
     ErosProfileManager,
@@ -55,28 +51,8 @@ object ProfileManagers : DefaultFactory<StorageProfileManager<*>>(
     SingleplayerProfileManager.INSTANCE,
 ) {
 
-
-    private fun migrateLegacyProfiles() {
-        val legacy = (ProfileOptions.path / "selected_profiles.json").toFile()
-        if (!legacy.isFile) return
-        legacy.delete()
-
-        for (namespace in ProfileOptions.path.toFile().listFiles() ?: return) {
-            if (!namespace.isDirectory) continue
-            for (profileName in namespace.listFiles() ?: continue) {
-                if (!profileName.isDirectory) continue
-                for (type in profileName.listFiles() ?: continue) {
-                    val target = (ProfileOptions.path / namespace.name / type.name.removeSuffix(".json") / "${profileName.name}.json").toFile()
-                    target.mkdirParent()
-                    ignoreAll { Files.move(type.toPath(), target.toPath()) }
-                }
-                profileName.delete()
-            }
-        }
-    }
-
     fun load(latch: AbstractLatch?) {
-        ignoreAll { migrateLegacyProfiles() }
+        StorageProfileManager.unmoved = ProfileLayoutMigration(ProfileOptions.path, map { it.identifier }).migrate()
         if (ProfileOptions.hotReloading) {
             DefaultThreadPool += { FileWatcherService.start() }
         }

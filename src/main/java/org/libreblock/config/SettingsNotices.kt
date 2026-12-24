@@ -50,6 +50,8 @@ object SettingsNotices {
     const val DROPPED = "settings.dropped"
     const val PARTIAL = "settings.partial"
     const val UNREADABLE = "settings.unreadable"
+    const val UNMOVED = "settings.unmoved"
+    const val REPLACED = "settings.replaced"
     const val PACK = "settings.pack"
     const val NOT_SAVED = "settings.not_saved"
     const val DENIED = "settings.denied"

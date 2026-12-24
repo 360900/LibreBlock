@@ -148,7 +148,7 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
         if (!selected.isValidName()) selected = DEFAULT_NAME
 
         for (file in files) {
-            if (!file.name.endsWith(FILE_SUFFIX)) continue
+            if (!file.name.endsWith(FILE_SUFFIX) || file.toPath() in unmoved) continue
             val name = file.name.removeSuffix(FILE_SUFFIX)
             if (!name.isValidName()) {
                 Log.log(LogMessageType.PROFILES, LogLevels.WARN) { "Not loading $file: Invalid name!" }
@@ -313,6 +313,7 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
         if (!name.isValidName()) throw IllegalArgumentException("Invalid profile name!")
         val path = ProfileOptions.path / identifier.namespace / identifier.path / "$name.json"
         val storage = FileStorage(name, this, path.toFile())
+        storage.locked = path in unmoved
         val profile = type.create(storage)
         storage.profile = profile
         this.profiles[name] = profile
@@ -393,5 +394,9 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
         const val VERSION = "version"
         const val FILE_SUFFIX = ".json"
         private const val CORRUPT = ".corrupt"
+
+        /** Files of older settings that could not be moved to their place, and those places: they are neither loaded nor written, or defaults would take the place for good. */
+        @Volatile
+        internal var unmoved: Set<Path> = emptySet()
     }
 }

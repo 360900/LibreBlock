@@ -19,6 +19,7 @@ import de.bixilon.kutil.file.watcher.FileWatcherService
 import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import org.libreblock.config.SettingsNotices
 import org.libreblock.config.profile.ProfileOptions
+import org.libreblock.config.profile.manager.ProfileLayoutMigration
 import org.libreblock.config.profile.test.TestProfile
 import org.libreblock.config.profile.test.TestProfileManager
 import org.libreblock.protocol.ProtocolUtil.encodeNetwork
@@ -320,6 +321,46 @@ class ProfileStorageRecoveryTest {
         flushProfileIO()
         assertBytes(corrupt, default)
         assertEquals(shown().filter { it.detail == "test/Default.json" }.map { it.key }, listOf(SettingsNotices.UNREADABLE)) // nothing was kept
+    }
+
+    fun `defaults never take the place of older settings that could not be moved`() {
+        write(temp.resolve(ProfileLayoutMigration.MARKER), "{}")
+        write(temp.resolve("libreblock/Default/test.json"), """{"version": 2, "key": 123}""")
+        fun start(held: Boolean): TestProfileManager {
+            StorageProfileManager.unmoved = ProfileLayoutMigration(temp, listOf(TestProfile.identifier), pause = {}) { from, to ->
+                if (held && from.endsWith("Default/test.json")) throw IOException("busy")
+                if (to == null) Files.delete(from) else Files.move(from, to)
+            }.migrate()
+            return TestProfileManager().apply { load() }
+        }
+        try {
+            start(held = true).selected.key = 999
+            flushProfileIO()
+            assertFalse(Files.exists(testRoot.resolve("Default.json")))
+            assertEquals(shown().map { it.key }, listOf(SettingsNotices.UNMOVED))
+
+            val manager = start(held = false)
+            assertEquals(manager.selected.key, 123)
+            manager.selected.key = 124
+            flushProfileIO()
+            assertTrue("124" in String(bytes(testRoot.resolve("Default.json"))))
+        } finally {
+            StorageProfileManager.unmoved = emptySet()
+        }
+    }
+
+    fun `a file of the old layout that looks like a profile is not loaded while it can not be moved`() {
+        val file = testRoot.resolve("Other.json")
+        write(file, """{"version": 1, "key_old": 5}""")
+        StorageProfileManager.unmoved = setOf(file)
+        try {
+            val manager = TestProfileManager().apply { load() }
+            assertNull(manager["Other"])
+            flushProfileIO()
+            assertBytes("""{"version": 1, "key_old": 5}""".encodeNetwork(), file)
+        } finally {
+            StorageProfileManager.unmoved = emptySet()
+        }
     }
 
     private fun shown(): List<SettingsNotices.Notice> {
