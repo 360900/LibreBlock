@@ -65,7 +65,7 @@ open class PixLyzerBlock(
         override fun deserialize(registries: Registries?, identifier: ResourceLocation, data: Map<String, Any>): Block {
             check(registries != null) { "Registries is null!" }
 
-            val factory = data["class"]?.let { PixLyzerBlockFactories[it.toString()] } ?: PixLyzerBlockFactories.of(identifier) ?: PixLyzerBlock
+            val factory = PixLyzerBlockFactories[data["class"]?.toString()] ?: PixLyzerBlockFactories.of(identifier)
 
             return factory.build(identifier, registries, data)
         }

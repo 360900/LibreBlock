@@ -15,8 +15,6 @@ package org.libreblock.data.registries.blocks.factory
 
 import org.libreblock.data.registries.blocks.types.light.torch.RedstoneTorchBlock
 import org.libreblock.data.registries.blocks.types.light.torch.AbstractTorchBlock
-import org.libreblock.data.registries.blocks.MinecraftBlocks
-import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.blocks.types.pixlyzer.*
 import org.libreblock.data.registries.blocks.types.pixlyzer.button.StoneButtonBlock
 import org.libreblock.data.registries.blocks.types.pixlyzer.button.WoodenButtonBlock
@@ -39,6 +37,8 @@ import org.libreblock.data.registries.blocks.types.pixlyzer.water.KelpBlock
 import org.libreblock.data.registries.blocks.types.pixlyzer.water.KelpPlantBlock
 import org.libreblock.data.registries.blocks.types.pixlyzer.water.SeagrassBlock
 import org.libreblock.data.registries.factory.clazz.DefaultClassFactory
+import org.libreblock.data.registries.identified.Namespaces
+import org.libreblock.data.registries.identified.ResourceLocation
 
 @Deprecated("BlockFactories")
 object PixLyzerBlockFactories : DefaultClassFactory<PixLyzerBlockFactory<*>>(
@@ -83,12 +83,25 @@ object PixLyzerBlockFactories : DefaultClassFactory<PixLyzerBlockFactory<*>>(
     SweetBerryBushBlock,
     LadderBlock,
 ) {
+    private val MINOR = setOf(
+        "lever", "bell", "spawner", "kelp", "kelp_plant", "seagrass", "tall_seagrass",
+        "copper_torch", "copper_wall_torch",
+        "golden_dandelion", "open_eyeblossom", "closed_eyeblossom", "cactus_flower", "pitcher_plant",
+        "bush", "red_shrub", "firefly_bush", "short_dry_grass", "tall_dry_grass",
+    )
 
-    /** The blocks whose class carries movement rules; the built-in block table has no class names. */
-    fun of(identifier: ResourceLocation): PixLyzerBlockFactory<*>? = when {
-        identifier == MinecraftBlocks.SWEET_BERRY_BUSH -> SweetBerryBushBlock
-        identifier == MinecraftBlocks.LADDER -> LadderBlock
-        identifier.path.endsWith("_trapdoor") -> TrapdoorBlock
-        else -> null
+    /** The behaviour class of the block [identifier], for data that names none or an unknown one. */
+    fun of(identifier: ResourceLocation): PixLyzerBlockFactory<*> {
+        if (identifier.namespace != Namespaces.MINECRAFT) return PixLyzerBlock
+        val path = identifier.path
+        return when {
+            path == "sweet_berry_bush" -> SweetBerryBushBlock
+            path == "ladder" -> LadderBlock
+            path == "wheat" -> CropBlock
+            path.endsWith("_trapdoor") -> TrapdoorBlock
+            path in MINOR || path.endsWith("_button") || path.endsWith("_skull") -> MinorBlock
+            path.endsWith("_head") && path != "piston_head" -> MinorBlock
+            else -> PixLyzerBlock
+        }
     }
 }

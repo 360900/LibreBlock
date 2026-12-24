@@ -25,11 +25,8 @@ import org.libreblock.data.entities.entities.vehicle.boat.Boat
 import org.libreblock.data.registries.blocks.shapes.collision.context.EntityCollisionContext
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
-import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
-import org.libreblock.data.registries.blocks.types.fluid.FluidFilled
-import org.libreblock.data.registries.blocks.types.fluid.water.WaterFluidBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
-import org.libreblock.data.registries.fluid.fluids.WaterFluid.Companion.isWaterlogged
+import org.libreblock.data.registries.fluid.FluidStates.fluidContent
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -80,13 +77,6 @@ class BoatPhysics(entity: Boat) : EntityPhysics<Boat>(entity), SwimmingVehicle {
         return if (side == 0) entity.isLeftPaddleTurning else entity.isRightPaddleTurning
     }
 
-    private fun isWaterSource(state: BlockState): Boolean {
-        if (state.block is FluidFilled) return true
-        if (state.isWaterlogged()) return true
-        if (state.block is WaterFluidBlock) return state[FluidBlock.LEVEL] == 0
-        return false
-    }
-
     private fun getWaterHeight(pos: BlockPosition, state: BlockState): Float {
         val water = entity.session.registries.fluid.water ?: return 0.0f
         if (!water.matches(state)) return 0.0f
@@ -114,7 +104,7 @@ class BoatPhysics(entity: Boat) : EntityPhysics<Boat>(entity), SwimmingVehicle {
                     if (!water.matches(state)) continue
                     val surface = y + getWaterHeight(pos, state).toDouble()
                     if (top < surface) {
-                        if (!isWaterSource(state)) {
+                        if (!state.fluidContent.source) {
                             waterLevel = aabb.max.y
                             return Boat.BoatLocations.SUBMERGED_FLOWING
                         }

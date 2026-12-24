@@ -19,7 +19,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec.Point
 /** Sign editing and book layouts (spec ui/screens statements 59 to 64). */
 object BookSignSpec {
     const val SIGN_MAX_CHARS = 384
-    val WOODS = listOf("oak", "spruce", "birch", "jungle", "acacia", "dark_oak", "pale_oak", "mangrove", "cherry", "bamboo", "crimson", "warped")
+    val WOODS = listOf("oak", "spruce", "birch", "jungle", "acacia", "dark_oak", "pale_oak", "mangrove", "cherry", "bamboo", "crimson", "warped", "poplar")
 
     fun lineHeight(hanging: Boolean) = if (hanging) 9 else 10
     fun lineMax(hanging: Boolean) = if (hanging) 60 else 90

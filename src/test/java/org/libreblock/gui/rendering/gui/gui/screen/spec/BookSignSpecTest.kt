@@ -57,6 +57,7 @@ class BookSignSpecTest {
         assertEquals(120.0f - 72.0f, hanging.y, 1.0e-4f)
         assertEquals("dark_oak", BookSignSpec.wood("dark_oak_wall_hanging_sign"))
         assertEquals("pale_oak", BookSignSpec.wood("pale_oak_sign"))
+        assertEquals("poplar", BookSignSpec.wood("poplar_wall_sign"))
         assertEquals("oak", BookSignSpec.wood("oak_wall_sign"))
         assertEquals("textures/gui/hanging_signs/cherry", BookSignSpec.signTexture("cherry", true))
     }

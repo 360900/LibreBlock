@@ -18,6 +18,7 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.primitive.DoubleUtil
 import de.bixilon.kutil.primitive.DoubleUtil.matches
 import de.bixilon.kutil.math.simple.DoubleMath.floor
+import org.libreblock.data.registries.blocks.flags.StateFlags
 import org.libreblock.data.registries.blocks.shapes.collision.context.EntityCollisionContext
 import org.libreblock.data.registries.blocks.types.building.FenceBlock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -244,7 +245,7 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
         val supporting = supportingBlock ?: return BlockPosition(position.x.floor, y, position.z.floor)
         if (offset <= SUPPORT_OFFSET) return supporting
         val state = entity.session.world[supporting]
-        if ((offset <= 0.5f && state?.block is FenceBlock) || state.isIn(entity.session.tags, WALLS) || state.isIn(entity.session.tags, FENCE_GATES)) return supporting
+        if ((offset <= 0.5f && (state?.block is FenceBlock || state?.stateFlags?.rule == StateFlags.Rule.FENCE)) || state.isIn(entity.session.tags, WALLS) || state.isIn(entity.session.tags, FENCE_GATES)) return supporting
         return BlockPosition(supporting.x, y, supporting.z)
     }
 
