@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.system.window.glfw
 
+import de.bixilon.kutil.latch.SimpleLatch
 import org.junit.jupiter.api.Assumptions.assumeFalse
 import org.lwjgl.glfw.GLFW.*
 import org.lwjgl.system.Platform
@@ -26,10 +27,20 @@ class GlfwPlatform(
     /** Runs [action] with the function that chooses the platform of the next `glfwInit` */
     fun use(action: (select: (Int) -> Unit) -> Unit) {
         assumeFalse(mac, "GLFW needs the main thread on macOS")
+        settle()
         try {
             action(hint)
         } finally {
             hint(GLFW_ANY_PLATFORM)
+        }
+    }
+
+    private companion object {
+        /** [GlfwWindow] starts GLFW on a pool thread once the class is loaded, by whichever test: two threads in `glfwInit` damage the heap. */
+        fun settle() {
+            val type = Class.forName("org.libreblock.gui.rendering.system.window.glfw.GlfwWindow")
+            (type.getDeclaredField("initLatch").apply { isAccessible = true }.get(null) as SimpleLatch).await()
+            glfwTerminate()
         }
     }
 }

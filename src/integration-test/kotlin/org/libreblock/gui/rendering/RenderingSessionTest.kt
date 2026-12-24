@@ -92,6 +92,7 @@ import org.testng.annotations.Test
 import java.io.File
 import java.lang.ref.WeakReference
 import java.lang.reflect.Proxy
+import kotlin.concurrent.thread
 
 @Test(groups = ["rendering_session"], dependsOnGroups = ["rendering", "atlases", "mesher"])
 class RenderingSessionTest {
@@ -779,6 +780,16 @@ class RenderingSessionTest {
         val typed = generateSequence { network.take() }.filterIsInstance<BlockNbtC2SP>().toList().single()
         session.debugSubscriber.completeTagQuery(typed.transactionId, mapOf("Lock" to "k", "Count" to 1.toByte(), "Time" to 5L, "Items" to listOf(mapOf("Slot" to 0.toByte()))))
         assertEquals(clipboard.last(), "/setblock 1 2 3 minecraft:stone{Count:1b,Items:[{Slot:0b}],Lock:\"k\",Time:5L}")
+    }
+
+    fun `the server's answer to F3 and I reaches the clipboard on the render thread`() = inspect(stone()) { network, clipboard ->
+        val context = RenderTestUtil.context
+        f3(KeyCodes.KEY_I)
+        val query = generateSequence { network.take() }.filterIsInstance<BlockNbtC2SP>().toList().single()
+        thread { context.session!!.debugSubscriber.completeTagQuery(query.transactionId, null) }.join()
+        assertTrue(clipboard.isEmpty())
+        context.queue.work()
+        assertEquals(clipboard, listOf("/setblock 1 2 3 minecraft:stone"))
     }
 
     fun `F3 and I copies the server entity data as typed tag text without UUID and Pos`() {

@@ -14,7 +14,6 @@
 package org.libreblock.gui.rendering.system.window.glfw
 
 import de.bixilon.kmath.vec.vec2.i.Vec2i
-import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.unsafe.UnsafeUtil
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
@@ -37,7 +36,6 @@ class GlfwWindowFullscreenTest {
             val context = UnsafeUtil.UNSAFE.allocateInstance(RenderContext::class.java) as RenderContext
             val window = GlfwWindow(context)
             val type = GlfwWindow::class.java
-            (type.getDeclaredField("initLatch").apply { isAccessible = true }.get(null) as SimpleLatch).await()
 
             glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API)
             val size = Vec2i(640, 360)

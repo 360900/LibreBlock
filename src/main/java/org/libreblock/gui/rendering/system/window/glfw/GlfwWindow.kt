@@ -84,6 +84,9 @@ class GlfwWindow(
     private var mouse = Vec2f.EMPTY
     private var skipMouse = true
     private var window = -1L
+
+    /** Whether [window] is a window of GLFW, which does not check the handles it gets. */
+    private val created get() = window != MemoryUtil.NULL && window != -1L
     private val keyNames = KeymapWatcher { code -> GlfwUtil.layoutName(code, ::glfwGetKeyScancode, ::layoutKeyName) }
     private var keymapPoll = 0L
     override val keymap get() = keyNames.revision
@@ -440,7 +443,7 @@ class GlfwWindow(
     }
 
     private fun pollDisplayState() {
-        if (window == MemoryUtil.NULL) return
+        if (!created) return
         val monitor = currentMonitor()
         val mode = if (monitor != MemoryUtil.NULL) glfwGetVideoMode(monitor)?.toVideoMode() else null
         if (monitor != trackedMonitor || mode != trackedMode) {
@@ -494,13 +497,15 @@ class GlfwWindow(
 
     override fun destroy() {
         if (initLatch.count > 0 || initFailure != null) return
-        if (window != MemoryUtil.NULL) {
+        if (created) {
             for (cursor in standardCursors.values) {
                 if (cursor != MemoryUtil.NULL) glfwDestroyCursor(cursor)
             }
             standardCursors.clear()
             glfwFreeCallbacks(window)
+            glfwSetMonitorCallback(null)?.free()
             glfwDestroyWindow(window)
+            window = MemoryUtil.NULL
         }
 
         glfwSetErrorCallback(null)?.free()
@@ -514,6 +519,7 @@ class GlfwWindow(
     }
 
     override fun forceClose() {
+        if (!created) return
         glfwSetWindowShouldClose(window, true)
     }
 
@@ -729,7 +735,7 @@ class GlfwWindow(
 
     /** Applies the latest text-input requests on the render thread, which owns the window. */
     private fun applyTextInput() {
-        if (Thread.currentThread() !== context.thread || window == MemoryUtil.NULL || window == -1L) return
+        if (Thread.currentThread() !== context.thread || !created) return
         val previous = textInputAreaApplied
         val area = textInputAreaRequested
         if (area == previous) return

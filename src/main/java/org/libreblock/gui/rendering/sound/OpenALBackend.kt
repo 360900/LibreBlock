@@ -44,6 +44,7 @@ import org.lwjgl.openal.SOFTOutputLimiter.ALC_OUTPUT_LIMITER_SOFT
 import org.lwjgl.system.MemoryUtil
 import java.nio.ByteBuffer
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
@@ -77,6 +78,9 @@ class OpenALBackend(
     private var streamingLimit = 0
     private val buffers: MutableMap<ResourceLocation, CompletableFuture<StaticBuffer?>> = HashMap()
     private val decoder = ProfilingSources.newSingleThreadExecutor("Sound decoding") { Thread(it, "Sound decoding").apply { isDaemon = true } }
+
+    /** Opened streams whose start is still in [queue], which can be cleared before. */
+    private val opened: MutableSet<VorbisDecoder> = ConcurrentHashMap.newKeySet()
 
     val staticCount: Int get() = static.get()
     val staticCapacity: Int get() = staticLimit
@@ -226,6 +230,7 @@ class OpenALBackend(
 
     override fun releaseAll() {
         queue.clear()
+        closeOpened()
         static.set(0)
         streaming.set(0)
         queue += {
@@ -233,6 +238,10 @@ class OpenALBackend(
             voices.clear()
         }
         if (reopened.get() != null) queue += ::reopen
+    }
+
+    private fun closeOpened() {
+        for (decoder in opened) if (opened.remove(decoder)) decoder.close()
     }
 
     override fun listener(position: Vec3d, forward: Vec3f, up: Vec3f) {
@@ -262,10 +271,11 @@ class OpenALBackend(
         running = false
         for (voice in voices) voice.release(false)
         voices.clear()
+        closeOpened()
         static.set(0)
         streaming.set(0)
         synchronized(buffers) {
-            for (future in buffers.values) future.getNow(null)?.delete()
+            for (future in buffers.values) future.thenAccept { it?.delete() } // one that is still decoded is freed once it is done
             buffers.clear()
         }
         if (context != MemoryUtil.NULL) {
@@ -346,7 +356,8 @@ class OpenALBackend(
             if (stream) {
                 CompletableFuture.supplyAsync({ VorbisDecoder(assets()[sound.path].readAll()) }, this@OpenALBackend.decoder).whenComplete { decoder, error ->
                     if (error != null) return@whenComplete Log.log(LogMessageType.AUDIO, LogLevels.WARN) { "Can not stream ${sound.path}: $error" }
-                    queue += { startStream(decoder, looping) }
+                    opened += decoder
+                    queue += { if (opened.remove(decoder)) startStream(decoder, looping) }
                 }
                 return
             }
@@ -447,7 +458,7 @@ class OpenALBackend(
     /** The OpenAL devices: their names, the system default and opening one by name, null for the default. */
     open class Devices {
         open fun list(): List<String> = devices()
-        open fun default(): String? = alcGetString(MemoryUtil.NULL, ALC_DEFAULT_ALL_DEVICES_SPECIFIER)
+        open fun default(): String? = synchronized(NAMES) { alcGetString(MemoryUtil.NULL, ALC_DEFAULT_ALL_DEVICES_SPECIFIER) }
 
         open fun open(name: String?): Long = alcOpenDevice(name)
     }
@@ -464,8 +475,11 @@ class OpenALBackend(
             else -> ALC_FALSE
         }
 
+        /** Every query frees the names returned before, also those another thread still reads. */
+        private val NAMES = Any()
+
         fun devices(): List<String> = try {
-            ALUtil.getStringList(MemoryUtil.NULL, ALC_ALL_DEVICES_SPECIFIER) ?: emptyList()
+            synchronized(NAMES) { ALUtil.getStringList(MemoryUtil.NULL, ALC_ALL_DEVICES_SPECIFIER) } ?: emptyList()
         } catch (_: Throwable) {
             emptyList()
         }

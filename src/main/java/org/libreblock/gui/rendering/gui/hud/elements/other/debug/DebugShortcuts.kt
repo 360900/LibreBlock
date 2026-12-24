@@ -59,6 +59,7 @@ import org.libreblock.protocol.packets.c2s.play.entity.player.ChangeGameModeC2SP
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.util.KUtil.format
+import org.libreblock.util.delegate.RenderingDelegate.runInContext
 import org.libreblock.util.system.SystemUtil
 import oshi.SystemInfo
 import oshi.hardware.CentralProcessor
@@ -305,7 +306,7 @@ class DebugShortcuts(
                 if (hasPermission && !shift) {
                     val tx = session.debugSubscriber.registerTagQuery { nbt ->
                         val tag = (nbt as? Map<*, *>)?.let { DebugFormat.tagText(it) }
-                        SystemUtil.api?.setClipboard(DebugFormat.setblockCommand(pos.x, pos.y, pos.z, id, props, tag))
+                        runInContext(context, DebugFormat.setblockCommand(pos.x, pos.y, pos.z, id, props, tag)) { SystemUtil.api?.setClipboard(it) } // the window's thread owns the clipboard
                         with(DebugKeyBindings) { session.debugFeedback("debug.inspect.server.block") }
                     }
                     session.connection.send(BlockNbtC2SP(tx, pos))
@@ -321,7 +322,8 @@ class DebugShortcuts(
                 val id = entity.type.identifier.toString()
                 fun copy(nbt: Map<String, Any?>?) {
                     val pos = entity.physics.position
-                    SystemUtil.api?.setClipboard(DebugFormat.summonCommand(id, pos.x, pos.y, pos.z, nbt?.let { DebugFormat.entityTagText(DebugFormat.stripEntityNbt(it)) }))
+                    val command = DebugFormat.summonCommand(id, pos.x, pos.y, pos.z, nbt?.let { DebugFormat.entityTagText(DebugFormat.stripEntityNbt(it)) })
+                    runInContext(context, command) { SystemUtil.api?.setClipboard(it) }
                 }
                 val entityId = entity.id
                 if (hasPermission && !shift && entityId != null) {
