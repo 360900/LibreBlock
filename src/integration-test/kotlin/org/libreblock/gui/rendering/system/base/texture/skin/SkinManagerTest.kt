@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.system.base.texture.skin
 
 import de.bixilon.kmath.vec.vec2.i.Vec2i
+import de.bixilon.kutil.concurrent.queue.Queue
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.stream.InputStreamUtil.readAll
 import de.bixilon.kutil.unsafe.UnsafeUtil.setUnsafeAccessible
@@ -42,6 +43,7 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.chunk.entities.renderer.skull.ProfileSkins
 import org.libreblock.gui.rendering.system.base.texture.TextureSampler
+import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
@@ -60,7 +62,9 @@ import org.testng.Assert.*
 import org.testng.annotations.Test
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
+import java.lang.ref.WeakReference
 import java.util.*
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import javax.imageio.ImageIO
@@ -446,6 +450,59 @@ class SkinManagerTest {
         fixture.textures.dynamic.reload()
         assertSame(skin.data, image)
         assertEquals(skin.state, DynamicTextureState.LOADED)
+    }
+
+    /** The [SkinManager] and the skin of [uuid] that waits for a second layer, and its texture */
+    private fun waitingSkin(context: RenderContext, uuid: UUID): Triple<SkinManager, CompletableFuture<PlayerSkin?>, WeakReference<DynamicTexture>> {
+        val textures = DummyTextureManager(context)
+        textures.dynamic.pushOrUpdate("first", RGBA8Buffer(Vec2i(64, 64))).let { first = it }
+        val skins = SkinManager(textures)
+        skins::default.forceSet(DefaultSkinProvider(textures.dynamic))
+        val data = SkinManager::class.java.getResourceAsStream("/skins/eb10f73d4ade6b8fb24b51eace59ddb037b84677d48086833b746f7eb076995b.png")!!.readAll()
+        val body = SkinPlayerTexture("https://skins.example/waiting".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) }
+        val future = skins.lookup(uuid, PlayerTextures(skin = body), async = false)
+        return Triple(skins, future, WeakReference(textures.dynamic[SkinManager.SkinTextureType.SKINS.identifier(body.digest)]!!))
+    }
+
+    private var first: DynamicTexture? = null
+
+    private fun collectGarbage() {
+        val canary = WeakReference(Any())
+        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (canary.get() != null && System.nanoTime() < end) { System.gc(); Thread.sleep(10) }
+        assertNull(canary.get())
+    }
+
+    private fun waiting(check: (RenderContext) -> Unit) {
+        val previous = SkinManager.DEFAULT_OVERRIDE
+        SkinManager.DEFAULT_OVERRIDE = false
+        try {
+            val context = RenderContext::class.java.allocate()
+            context::system.forceSet(DummyRenderSystem(context))
+            context::queue.forceSet(Queue())
+            context::thread.forceSet(Thread.currentThread())
+            check(context)
+        } finally {
+            SkinManager.DEFAULT_OVERRIDE = previous
+            first = null
+        }
+    }
+
+    fun `a skin that waits for a layer survives a garbage collection`() = waiting { context ->
+        val (skins, future) = waitingSkin(context, UUID(1L, 2L))
+        assertFalse(future.isDone)
+        collectGarbage()
+        context.queue.work()
+        assertTrue(future.isDone)
+        assertEquals(future.join()!!.texture.state, DynamicTextureState.LOADED)
+        assertNotNull(skins)
+    }
+
+    fun `a waiting skin that nobody wants any more is collected`() = waiting { context ->
+        val texture = waitingSkin(context, UUID(1L, 2L)).third
+        collectGarbage()
+        assertNull(texture.get())
+        context.queue.work()
     }
 
     fun `profile patch textures are missing or read again on a reload`() {

@@ -50,6 +50,7 @@ class DynamicTextureArrayTest {
         /** Layers written outside the uploaded storage; asserted in the test thread, as the queue swallows failures */
         val outside = mutableListOf<Int>()
         val storage get() = allocatedLayers
+        val allocation get() = allocated
 
         /** Runs between the bulk write and publishing the storage */
         var beforePublish = {}
@@ -59,6 +60,11 @@ class DynamicTextureArrayTest {
 
         /** How many of the next storages the GPU refuses */
         var refusals = 0
+
+        /** The texels of a layer times its count that the GPU has room for */
+        var room = Long.MAX_VALUE
+
+        private fun refuses(layers: Int, resolution: Int) = refusals-- > 0 || layers.toLong() * resolution * resolution > room
 
         /** The layer size of each bulk upload that succeeded */
         val sizes = mutableListOf<Int>()
@@ -79,17 +85,17 @@ class DynamicTextureArrayTest {
         }
 
         override fun createTexture(identifier: Any, index: Int) = DummyDynamicTexture(identifier)
-        override fun upload(layers: Int) {
+        override fun upload(layers: Int, resolution: Int) {
             check(storage < 0) { "not unloaded" }
             if (failures-- > 0) throw OutOfMemoryError("bulk")
             requests += layers to resolution
-            if (refusals-- > 0) return
+            if (refuses(layers, resolution)) return
             sizes += resolution
             val textures = this.textures
             val written = textures.withIndex().mapNotNull { (index, reference) -> reference?.get()?.takeIf { index < layers && it.data != null }?.let { index to it } }
             bulk += written.map { (index, texture) -> index to texture.identifier }
             beforePublish()
-            uploaded(layers, written)
+            uploaded(layers, written, resolution)
         }
 
         /** The layers and layer size of every storage asked for, given or not */
@@ -102,12 +108,12 @@ class DynamicTextureArrayTest {
         override fun extend(layers: Int, resolution: Int): List<Pair<Int, DynamicTexture>>? {
             if (!extends && refusals <= 0) {
                 unload()
-                upload(layers)
+                upload(layers, resolution)
                 return emptyList()
             }
             if (failures-- > 0) throw OutOfMemoryError("extend")
             requests += layers to resolution
-            if (refusals-- > 0) return null
+            if (refuses(layers, resolution)) return null
             extended += layers to resolution
             return emptyList()
         }
@@ -294,7 +300,7 @@ class DynamicTextureArrayTest {
         assertEquals(b.state, DynamicTextureState.LOADED)
     }
 
-    fun `a refused larger image waits alone`() {
+    fun `a refused larger image is drawn with less detail`() {
         val context = context()
         val array = RecordingArray(context, 2).apply { extends = true; upload(null) }
         val small = array.pushOrUpdate("small", buffer())
@@ -304,20 +310,100 @@ class DynamicTextureArrayTest {
         context.queue.work()
         assertEquals(array.resolution, 16)
         assertEquals(array.storage, 2)
-        assertEquals(array.writes, listOf(0 to "small", 0 to "small"))
-        for (texture in listOf(small, update)) assertEquals(texture.state, DynamicTextureState.LOADED)
-        assertEquals(large.state, DynamicTextureState.LOADING)
+        assertEquals(array.writes, listOf(0 to "small", 1 to "large", 0 to "small"))
+        for (texture in listOf(small, update, large)) assertEquals(texture.state, DynamicTextureState.LOADED)
 
-        // the others still get more layers, and the large one is not tried again
+        // the others still get more layers, and the large size is not tried again
         val more = List(3) { array.pushOrUpdate(it, buffer()) }
         repeat(3) { context.queue.work() }
         for (texture in more) assertEquals(texture.state, DynamicTextureState.LOADED)
         assertEquals(array.resolution, 16)
-        assertEquals(large.state, DynamicTextureState.LOADING)
         assertEquals(array.requests.count { it.second == 1024 }, 1)
         assertEquals(array.bulk.size, 1)
         assertEquals(array.pushOrUpdate("small", buffer()).state, DynamicTextureState.LOADED)
         assertEquals(large.identifier, "large") // held until here
+    }
+
+    fun `an image next to a refused larger one loads in full`() {
+        val context = context()
+        val array = RecordingArray(context, 4).apply { extends = true; room = 4L * 512 * 512; upload(null) }
+        val large = array.pushOrUpdate("large", buffer(1024))
+        context.queue.work()
+        assertEquals(array.resolution, 16)
+        array.writes.clear()
+
+        val medium = array.pushOrUpdate("medium", buffer(128))
+        context.queue.work()
+        assertEquals(array.resolution, 128)
+        assertEquals(array.extended, listOf(4 to 128))
+        assertEquals(array.writes.toSet(), setOf(0 to "large", 1 to "medium")) // the large one gets the detail there is room for now
+        for (texture in listOf(large, medium)) assertEquals(texture.state, DynamicTextureState.LOADED)
+        assertEquals(array.requests.count { it.second == 1024 }, 1)
+    }
+
+    fun `more layers go before detail`() {
+        val context = context()
+        val array = RecordingArray(context, 2).apply { extends = true; room = 2L * 128 * 128; upload(null) }
+        val textures = List(3) { array.pushOrUpdate(it, buffer(128)).also { context.queue.work() } }
+        assertEquals(array.storage, 4)
+        assertEquals(array.resolution, 16)
+        for (texture in textures) assertEquals(texture.state, DynamicTextureState.LOADED)
+    }
+
+    fun `a reload refused at the size of the large image ends at the smallest`() {
+        val context = context()
+        val array = RecordingArray(context, 2).apply { extends = true; upload(null) }
+        val textures = listOf(array.pushOrUpdate("small", buffer()), array.pushOrUpdate("large", buffer(1024)))
+        context.queue.work()
+        assertEquals(array.resolution, 1024)
+
+        array.room = 2L * 512 * 512
+        array.requests.clear()
+        array.reload()
+        assertEquals(array.requests, listOf(2 to 1024, 2 to 16))
+        assertEquals(array.storage, 2)
+        assertEquals(array.bulk.last(), listOf(0 to "small", 1 to "large"))
+        for (texture in textures) assertEquals(texture.state, DynamicTextureState.LOADED)
+
+        repeat(3) { array.pushOrUpdate("large", buffer(1024)); context.queue.work() }
+        assertEquals(array.requests.size, 2)
+        assertEquals(textures.last().state, DynamicTextureState.LOADED)
+
+        array.room = Long.MAX_VALUE
+        array.reload()
+        assertEquals(array.resolution, 1024)
+    }
+
+    fun `without any room only the smallest size is tried again`() {
+        val context = context()
+        val array = RecordingArray(context, 2).apply { extends = true; upload(null) }
+        val texture = array.pushOrUpdate("A", buffer(1024))
+        context.queue.work()
+        array.pushOrUpdate("A", buffer()) // the large image is gone
+        array.room = 0
+        array.reload()
+        assertEquals(array.storage, -1)
+        array.requests.clear()
+        repeat(2) { array.pushOrUpdate("A", buffer()) }
+        assertEquals(array.requests, listOf(2 to 16, 2 to 16))
+
+        array.room = Long.MAX_VALUE
+        array.pushOrUpdate("A", buffer())
+        assertEquals(array.allocation, 2 to 16)
+        assertEquals(texture.state, DynamicTextureState.LOADED)
+    }
+
+    fun `a reload takes one size although a larger image arrives meanwhile`() {
+        val context = context()
+        val array = RecordingArray(context, 2).apply { extends = true; upload(null) }
+        val small = array.pushOrUpdate("small", buffer())
+        var large: DynamicTexture? = null
+        array.beforePublish = { array.beforePublish = {}; large = offThread { array.pushOrUpdate("large", buffer(64)) } }
+        array.reload()
+        assertEquals(array.allocation, 2 to 16)
+        repeat(2) { context.queue.work() }
+        assertEquals(array.allocation, 2 to 64)
+        for (texture in listOf(small, large!!)) assertEquals(texture.state, DynamicTextureState.LOADED)
     }
 
     fun `a loaded texture whose larger image is refused loses detail`() {

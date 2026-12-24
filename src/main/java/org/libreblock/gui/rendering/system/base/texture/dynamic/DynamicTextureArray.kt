@@ -241,27 +241,23 @@ abstract class DynamicTextureArray(
 
     /**
      * Runs [upload] and marks [texture] loaded, only while it still holds layer [index] (a texture that lost it fails)
-     * and the uploaded storage has room for it (else it waits for a larger one; a bulk [upload] that failed is tried again now).
+     * and the uploaded storage has a layer for it (else it waits for a larger one; a bulk [upload] that failed is tried again now).
+     * [upload] gets the layer size of the storage: another thread may change [resolution] at any time.
      * Neither the upload nor the state listeners run under the array lock.
      */
-    protected fun uploadOwned(index: Int, texture: DynamicTexture, upload: () -> Unit) {
+    protected fun uploadOwned(index: Int, texture: DynamicTexture, upload: (resolution: Int) -> Unit) {
         if (!owns(index, texture)) {
             texture.state = DynamicTextureState.ERROR
             return
         }
         if (failed) return reupload()
-        if (allocatedResolution != resolution || !fits(index, texture)) {
+        val size = allocatedResolution
+        if (size != resolution || index !in 0 until allocatedLayers) {
             waiting[index] = WeakReference(texture)
             return
         }
-        upload()
+        upload(size)
         texture.setStateIf(DynamicTextureState.LOADED) { owns(index, texture) }
-    }
-
-    /** Whether the uploaded storage has room for [texture]: a new one waits for layers as large as its image, one that is drawn already loses detail instead */
-    private fun fits(index: Int, texture: DynamicTexture): Boolean {
-        if (index !in 0 until allocatedLayers) return false
-        return texture.state == DynamicTextureState.LOADED || texture.data.let { it == null || fitting(it.buffer) <= allocatedResolution }
     }
 
     private fun owns(index: Int, texture: DynamicTexture): Boolean {
@@ -291,10 +287,20 @@ abstract class DynamicTextureArray(
     /** The textures that had data before the storage had room for them, by layer; render thread only */
     private val waiting = LinkedHashMap<Int, WeakReference<DynamicTexture>>()
 
-    /** The storage sizes to try, the best first: a large image must not keep other textures from getting layers, and the last size had room before */
+    /**
+     * The storage sizes to try, the best first: a layer for every texture goes before detail, and the last size had room before.
+     * The layers are as large as one of the images needs, or as they were; the smallest size is the last, there every texture that had a layer keeps it.
+     */
     private fun sizes(): Set<Pair<Int, Int>> {
+        lock.acquire()
         val layers = max(textures.size, lastLayers)
-        return linkedSetOf(layers to resolution, layers to allocatedResolution, lastLayers to allocatedResolution)
+        val resolutions = textures.mapNotNullTo(sortedSetOf(allocatedResolution, base)) { reference -> reference?.get()?.data?.let { fitting(it.buffer) } }
+        lock.release()
+        val sizes = linkedSetOf(layers to resolution)
+        for (resolution in resolutions.descendingSet()) if (resolution <= this.resolution) sizes += layers to resolution
+        sizes += lastLayers to allocatedResolution
+        sizes += lastLayers to base
+        return sizes
     }
 
     private fun texels(layers: Int, resolution: Int) = layers.toLong() * resolution * resolution
@@ -312,12 +318,12 @@ abstract class DynamicTextureArray(
         resize()
         waiting.clear()
         failed = true
-        val sizes = sizes()
-        for ((layers, resolution) in sizes) {
+        val smallest = lastLayers to base // always tried: nothing is drawn without a storage
+        for ((layers, resolution) in sizes()) {
             val texels = texels(layers, resolution)
-            if (texels >= refused && (layers to resolution) != sizes.last()) continue
+            if (texels >= refused && (layers to resolution) != smallest) continue
             select(resolution)
-            upload(layers)
+            upload(layers, resolution)
             if (allocatedLayers >= 0) break
             refused = min(refused, texels)
         }
@@ -327,9 +333,10 @@ abstract class DynamicTextureArray(
         }
     }
 
-    /** Makes the uploaded storage as large as needed: the layers it holds are kept, only those of [waiting] are uploaded. If the GPU refuses it, the storage stays as it is and those without room go on waiting. */
+    /** Makes the uploaded storage as large as needed: the layers it holds are kept, only those of [waiting] and those that had lost detail are uploaded. If the GPU refuses every other size, the storage stays as it is and those without a layer go on waiting. */
     private fun enlarge() {
         if (failed) return reupload()
+        val previous = allocatedResolution
         resize()
         for ((layers, resolution) in sizes()) {
             val current = layers == allocatedLayers && resolution == allocatedResolution
@@ -342,13 +349,24 @@ abstract class DynamicTextureArray(
             failed = false
             if (written != null) {
                 uploaded(layers, written, resolution)
+                if (resolution > previous) reduced(previous, written)
                 break
             }
-            refused = texels
+            refused = min(refused, texels)
         }
         val textures = waiting.toList()
         waiting.clear()
         for ((index, texture) in textures) texture.get()?.let { upload(index, it) }
+    }
+
+    /** Adds the drawn textures to [waiting] whose layers had less detail than their images in the [previous] layer size, except those just [written] */
+    private fun reduced(previous: Int, written: List<Pair<Int, DynamicTexture>>) {
+        val done = written.mapTo(HashSet()) { it.first }
+        for ((index, reference) in textures.withIndex()) {
+            val texture = reference?.get() ?: continue
+            if (index in done || texture.state != DynamicTextureState.LOADED) continue
+            if (texture.data?.let { fitting(it.buffer) > previous } == true) waiting[index] = reference
+        }
     }
 
     /**
@@ -361,7 +379,7 @@ abstract class DynamicTextureArray(
     protected val allocated: Pair<Int, Int> get() = allocatedLayers to allocatedResolution
 
     /** Call once the storage of [layers] layers of [resolution] is uploaded and published: the [written] textures (by layer) are loaded now. */
-    protected fun uploaded(layers: Int, written: List<Pair<Int, DynamicTexture>>, resolution: Int = this.resolution) {
+    protected fun uploaded(layers: Int, written: List<Pair<Int, DynamicTexture>>, resolution: Int) {
         allocatedResolution = resolution
         allocatedLayers = layers
         lastLayers = layers
@@ -375,7 +393,7 @@ abstract class DynamicTextureArray(
     }
 
     /** The images of every level of [texture]'s layer: its mip levels, each filled to the layer as its sampler says. */
-    protected fun levels(texture: DynamicTexture, resolution: Int = this.resolution): List<TextureBuffer> {
+    protected fun levels(texture: DynamicTexture, resolution: Int): List<TextureBuffer> {
         val data = texture.data ?: throw IllegalArgumentException("No texture data?")
         val covered = covered(data.buffer)
         val scale = resolution / base
@@ -469,8 +487,8 @@ abstract class DynamicTextureArray(
 
 
     protected abstract fun upload(index: Int, texture: DynamicTexture)
-    /** Uploads every texture of the first [layers] layers into new storage; one that throws, or returns without [uploaded] because the GPU refused the storage, leaves none behind. */
-    protected abstract fun upload(layers: Int)
+    /** Uploads every texture of the first [layers] layers into new storage with layers of [resolution]; one that throws, or returns without [uploaded] because the GPU refused the storage, leaves none behind. */
+    protected abstract fun upload(layers: Int, resolution: Int)
     protected abstract fun unload()
     protected abstract fun unsafeUse(shader: TextureShader, name: String = ShaderUniforms.TEXTURES)
     protected abstract fun createTexture(identifier: Any, index: Int): DynamicTexture

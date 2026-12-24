@@ -50,14 +50,14 @@ class OpenGlDynamicTextureArray(
         upload(index, texture, null)
     }
 
-    private fun upload(index: Int, texture: DynamicTexture, images: Images?) = uploadOwned(index, texture) {
+    private fun upload(index: Int, texture: DynamicTexture, images: Images?) = uploadOwned(index, texture) { resolution ->
         system.activeTexture(this.index)
         if (system.boundTexture != handle) {
             gl { glBindTexture(GL_TEXTURE_2D_ARRAY, handle) }
             system.boundTexture = handle
         }
 
-        unsafeUpload(index, images?.takeIf { it.data === texture.data && it.resolution == resolution }?.levels ?: levels(texture))
+        unsafeUpload(index, images?.takeIf { it.data === texture.data && it.resolution == resolution }?.levels ?: levels(texture, resolution), resolution)
     }
 
     /** The [levels] of [data] for layers of [resolution] pixels */
@@ -107,7 +107,7 @@ class OpenGlDynamicTextureArray(
         return written
     }
 
-    private fun unsafeUpload(index: Int, images: List<TextureBuffer>, resolution: Int = this.resolution) {
+    private fun unsafeUpload(index: Int, images: List<TextureBuffer>, resolution: Int) {
         if (empty.size != resolution * resolution) empty = IntArray(resolution * resolution)
         for ((level, buffer) in images.withIndex()) {
             val size = resolution shr level
@@ -121,10 +121,9 @@ class OpenGlDynamicTextureArray(
         }
     }
 
-    override fun upload(layers: Int) {
+    override fun upload(layers: Int, resolution: Int) {
         if (handle >= 0) throw MemoryLeakException("Texture was not unloaded!")
         system.log { "Uploading dynamic textures" }
-        val resolution = this.resolution
         val handle = system.arrayStorage.allocate(index, mipmaps, resolution, layers) ?: return
 
         val written = try {

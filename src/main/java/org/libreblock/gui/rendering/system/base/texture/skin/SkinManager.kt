@@ -147,7 +147,7 @@ class SkinManager(private val textures: TextureManager, clock: () -> Long = Syst
     }
 
     private fun DynamicTexture.loaded(): CompletableFuture<DynamicTexture> {
-        val future = CompletableFuture<DynamicTexture>()
+        val future = Loading(this)
         val listener = DynamicTextureListener {
             when (it.state) {
                 DynamicTextureState.LOADED -> future.complete(it)
@@ -159,6 +159,13 @@ class SkinManager(private val textures: TextureManager, clock: () -> Long = Syst
         addListener(listener)
         if (listener.onDynamicTextureChange(this)) removeListener(listener)
         return future
+    }
+
+    /** Holds [texture] until it is loaded or failed: the texture array has only weak references, and one that is collected would never complete this. */
+    private class Loading(@Volatile private var texture: DynamicTexture?) : CompletableFuture<DynamicTexture>() {
+        init {
+            whenComplete { _, _ -> texture = null }
+        }
     }
 
     enum class SkinTextureType(val prefix: String, val legacy: Boolean) {

@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.system.base.texture.TextureManager
 import org.libreblock.gui.rendering.system.base.texture.array.font.FontTextureArray
+import org.libreblock.gui.rendering.system.base.texture.data.MipmapTextureData
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureArray
@@ -63,11 +64,13 @@ class OpenGlArrayGrowthTest {
         var refuseCopy = false
         /** The most layers there is room for */
         var limit = Int.MAX_VALUE
+        /** The largest layers there is room for */
+        var largest = Int.MAX_VALUE
         val requests = mutableListOf<Int>()
 
         override fun allocate(unit: Int, mipmaps: Int, resolution: Int, layers: Int): Int? {
             requests += layers
-            return super.allocate(unit, mipmaps, resolution, if (refuse || layers > limit) Int.MAX_VALUE else layers)
+            return super.allocate(unit, mipmaps, resolution, if (refuse || layers > limit || resolution > largest) Int.MAX_VALUE else layers)
         }
 
         override fun copy(source: Int, target: Int, resolution: Int, mipmaps: Int, start: Int, count: Int) =
@@ -316,6 +319,69 @@ class OpenGlArrayGrowthTest {
             assertEquals(DynamicTextureState.LOADED, image.state)
             assertEquals(color(index), layer(array.index, index, 0))
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `a dynamic array reloaded without room for its large layers ends at the smallest`(direct: Boolean) = dynamic(direct) { array ->
+        val images = (0 until 4).map { array.pushOrUpdate(it, pixels(color(it), if (it == 0) 1024 else 16)) }
+        frame()
+        assertEquals(1024, array.resolution)
+        storage.largest = 512
+        array.reload()
+        assertEquals(16, array.resolution)
+        repeat(2) {
+            assertImages(array, images)
+            array.pushOrUpdate(0, pixels(color(0), 1024))
+            frame()
+        }
+        storage.largest = Int.MAX_VALUE
+        array.reload()
+        assertEquals(1024, array.resolution)
+        assertImages(array, images)
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `an image next to a refused larger one loads in full`(direct: Boolean) = dynamic(direct) { array ->
+        storage.largest = 512
+        val images = listOf(1024, 128, 16).mapIndexed { index, size -> array.pushOrUpdate(index, pixels(color(index), size)).also { frame() } }
+        assertEquals(128, array.resolution)
+        assertImages(array, images)
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `a layer is written in the size of the storage although a larger image arrives meanwhile`(direct: Boolean) = dynamic(direct) { array ->
+        var large: DynamicTexture? = null
+        var armed = false
+        val image = pixels(color(0), 16)
+        var small: DynamicTexture? = null
+        Thread { small = array.pushOrUpdate("small", image) }.apply { start(); join() }
+        small!!.data = object : MipmapTextureData(image, 2) { // not the data whose levels were made off the render thread
+            override fun collect() = super.collect().also {
+                if (!armed) return@also
+                armed = false
+                Thread { large = array.pushOrUpdate("large", pixels(color(1), 64)) }.apply { start(); join() }
+            }
+        }
+        armed = true
+        frame()
+        assertFalse(armed)
+        assertEquals(GL_NO_ERROR, glGetError()) // before the storage grows
+        for (level in 0..2) assertEquals(color(0), layer(array.index, 0, level))
+        repeat(2) { frame() }
+        assertEquals(64, array.resolution)
+        assertImages(array, listOf(small, large!!))
+    }
+
+    /** Every one of [images] is loaded and shows the colour of its layer on every level */
+    private fun assertImages(array: OpenGlDynamicTextureArray, images: List<DynamicTexture>) {
+        for ((index, image) in images.withIndex()) {
+            assertEquals(DynamicTextureState.LOADED, image.state)
+            for (level in 0..2) assertEquals(color(index), layer(array.index, index, level), "layer $index level $level")
+        }
+        assertEquals(GL_NO_ERROR, glGetError())
     }
 
     private fun dynamic(direct: Boolean, action: Scene.(OpenGlDynamicTextureArray) -> Unit) = scene(direct) {
