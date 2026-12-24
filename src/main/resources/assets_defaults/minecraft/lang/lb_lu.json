@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Mol ofgebaut",
   "stat_type.minecraft.picked_up": "Mol opgeholl",
   "stat_type.minecraft.used": "Mol benotzt",
-  "stats.none": "Nach keng Statistiken",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Erkennen",
   "structure_block.button.load": "Lueden",
   "structure_block.button.save": "Späicheren",

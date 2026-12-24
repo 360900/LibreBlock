@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Mal abgebaut",
   "stat_type.minecraft.picked_up": "Mal aufgehoben",
   "stat_type.minecraft.used": "Mal benutzt",
-  "stats.none": "Noch keine Statistiken",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Erkennen",
   "structure_block.button.load": "Laden",
   "structure_block.button.save": "Speichern",

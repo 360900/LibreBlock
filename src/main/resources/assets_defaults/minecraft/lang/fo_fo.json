@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Ferðir gravnar",
   "stat_type.minecraft.picked_up": "Ferðir tiknar upp",
   "stat_type.minecraft.used": "Ferðir brúktar",
-  "stats.none": "Ongin hagtøl enn",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Finn",
   "structure_block.button.load": "Innles",
   "structure_block.button.save": "Goym",

@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Gånger bruten",
   "stat_type.minecraft.picked_up": "Gånger upplockad",
   "stat_type.minecraft.used": "Gånger använd",
-  "stats.none": "Ingen statistik än",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Mät",
   "structure_block.button.load": "Ladda",
   "structure_block.button.save": "Spara",

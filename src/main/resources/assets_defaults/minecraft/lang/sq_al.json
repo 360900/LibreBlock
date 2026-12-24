@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Herë të minuara",
   "stat_type.minecraft.picked_up": "Herë të mbledhura",
   "stat_type.minecraft.used": "Herë të përdorura",
-  "stats.none": "Nuk ka statistika ende",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Zbulo",
   "structure_block.button.load": "Ngarko",
   "structure_block.button.save": "Ruaj",

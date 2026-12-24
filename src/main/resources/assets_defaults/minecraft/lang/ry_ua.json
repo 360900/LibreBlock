@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Разів выкопано",
   "stat_type.minecraft.picked_up": "Разів піднято",
   "stat_type.minecraft.used": "Разів хосновано",
-  "stats.none": "Ще немає статистик",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Вызначити",
   "structure_block.button.load": "Начітати",
   "structure_block.button.save": "Зберегти",

@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Maal afboot",
   "stat_type.minecraft.picked_up": "Maal opnahmen",
   "stat_type.minecraft.used": "Maal bruukt",
-  "stats.none": "Noch keen Statistiken",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Utfinnen",
   "structure_block.button.load": "Laden",
   "structure_block.button.save": "Spiekern",

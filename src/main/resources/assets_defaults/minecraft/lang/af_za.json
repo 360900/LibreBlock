@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Kere gemyn",
   "stat_type.minecraft.picked_up": "Kere opgetel",
   "stat_type.minecraft.used": "Kere gebruik",
-  "stats.none": "Nog geen statistieke nie",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Bespeur",
   "structure_block.button.load": "Laai",
   "structure_block.button.save": "Stoor",

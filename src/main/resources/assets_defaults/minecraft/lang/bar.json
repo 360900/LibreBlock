@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Male abgebaut",
   "stat_type.minecraft.picked_up": "Male aufghom",
   "stat_type.minecraft.used": "Male benutzt",
-  "stats.none": "No kane Statistika",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Erkennan",
   "structure_block.button.load": "Lodn",
   "structure_block.button.save": "Speichan",

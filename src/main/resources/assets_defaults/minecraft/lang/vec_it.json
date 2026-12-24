@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Volte scavai",
   "stat_type.minecraft.picked_up": "Volte ciapai",
   "stat_type.minecraft.used": "Volte doparai",
-  "stats.none": "Gnancora nissuna statistega",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Rileva",
   "structure_block.button.load": "Carga",
   "structure_block.button.save": "Salva",

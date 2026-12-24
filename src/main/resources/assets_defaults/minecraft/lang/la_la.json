@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Fossiones",
   "stat_type.minecraft.picked_up": "Collectiones",
   "stat_type.minecraft.used": "Usus",
-  "stats.none": "Nullae adhuc statisticae",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Detegere",
   "structure_block.button.load": "Legere",
   "structure_block.button.save": "Servare",

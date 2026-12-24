@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Qazilgan soni",
   "stat_type.minecraft.picked_up": "Olingan soni",
   "stat_type.minecraft.used": "Ishlatilgan soni",
-  "stats.none": "Hozircha statistika yo'q",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Aniqlash",
   "structure_block.button.load": "Yuklash",
   "structure_block.button.save": "Saqlash",

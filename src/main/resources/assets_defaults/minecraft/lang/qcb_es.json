@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Vegaes mináu",
   "stat_type.minecraft.picked_up": "Vegaes recoyíu",
   "stat_type.minecraft.used": "Vegaes usáu",
-  "stats.none": "Entá nun hai estadístiques",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Detectar",
   "structure_block.button.load": "Cargar",
   "structure_block.button.save": "Guardar",

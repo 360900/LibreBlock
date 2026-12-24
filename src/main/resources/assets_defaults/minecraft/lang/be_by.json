@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Разоў здабыта",
   "stat_type.minecraft.picked_up": "Разоў паднята",
   "stat_type.minecraft.used": "Разоў выкарыстана",
-  "stats.none": "Статыстыкі пакуль няма",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Выявіць",
   "structure_block.button.load": "Загрузіць",
   "structure_block.button.save": "Захаваць",

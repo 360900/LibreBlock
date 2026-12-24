@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Kearen útgroeven",
   "stat_type.minecraft.picked_up": "Kearen oppakt",
   "stat_type.minecraft.used": "Kearen brûkt",
-  "stats.none": "Noch gjin statistiken",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Fêststelle",
   "structure_block.button.load": "Lade",
   "structure_block.button.save": "Bewarje",

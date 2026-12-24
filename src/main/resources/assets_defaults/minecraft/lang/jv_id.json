@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Kaping Ditambang",
   "stat_type.minecraft.picked_up": "Kaping Dijupuk",
   "stat_type.minecraft.used": "Kaping Digunakake",
-  "stats.none": "Durung ana statistik",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Deteksi",
   "structure_block.button.load": "Muat",
   "structure_block.button.save": "Simpen",

@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Ухсан удаа",
   "stat_type.minecraft.picked_up": "Авсан удаа",
   "stat_type.minecraft.used": "Хэрэглэсэн удаа",
-  "stats.none": "Одоогоор статистик байхгүй",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Тодорхойлох",
   "structure_block.button.load": "Ачаалах",
   "structure_block.button.save": "Хадгалах",

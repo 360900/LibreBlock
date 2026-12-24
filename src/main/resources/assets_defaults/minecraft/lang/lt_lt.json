@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Iškasimo kartai",
   "stat_type.minecraft.picked_up": "Paėmimo kartai",
   "stat_type.minecraft.used": "Naudojimo kartai",
-  "stats.none": "Statistikos dar nėra",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Aptikti",
   "structure_block.button.load": "Įkelti",
   "structure_block.button.save": "Išsaugoti",

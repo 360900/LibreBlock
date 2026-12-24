@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Ҡаҙылыуҙар",
   "stat_type.minecraft.picked_up": "Алыныуҙар",
   "stat_type.minecraft.used": "Ҡулланылыуҙар",
-  "stats.none": "Әлегә статистика юҡ",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Билдәләү",
   "structure_block.button.load": "Тейәү",
   "structure_block.button.save": "Һаҡлау",

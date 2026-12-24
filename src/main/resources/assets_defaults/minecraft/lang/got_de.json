@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "𐌷𐍅𐌴𐌹𐌻𐍉𐍃 𐌳𐌿𐌻𐌲𐌹𐍃",
   "stat_type.minecraft.picked_up": "𐌷𐍅𐌴𐌹𐌻𐍉𐍃 𐌿𐍆𐌷𐌰𐌱𐌰𐌽𐌰𐌹𐍃",
   "stat_type.minecraft.used": "𐌷𐍅𐌴𐌹𐌻𐍉𐍃 𐌱𐍂𐌿𐌺𐌴𐌹𐌽𐌰𐌹𐍃",
-  "stats.none": "𐌽𐌹 𐍃𐌹𐌽𐌳 𐍂𐌰𐌸𐌾𐍉𐌽𐍉𐍃 𐌽𐌰𐌿𐌷",
+  "stats.none": "-",
   "structure_block.button.detect_size": "𐌲𐌰𐌺𐌿𐌽𐌽𐌴𐌹",
   "structure_block.button.load": "𐌷𐌻𐌰𐌸",
   "structure_block.button.save": "𐌱𐌰𐌹𐍂𐌲",

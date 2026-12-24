@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Razy kopanja",
   "stat_type.minecraft.picked_up": "Razy podňatja",
   "stat_type.minecraft.used": "Razy upotrěbjenja",
-  "stats.none": "Ješče ne jest statistiky",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Detektuj",
   "structure_block.button.load": "Načitaj",
   "structure_block.button.save": "Zapiši",

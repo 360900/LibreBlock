@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Razy zdabyta",
   "stat_type.minecraft.picked_up": "Razy padniata",
   "stat_type.minecraft.used": "Razy vykarystana",
-  "stats.none": "Paki statystyki niama",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Vyznačyć",
   "structure_block.button.load": "Zahruzić",
   "structure_block.button.save": "Zachavać",

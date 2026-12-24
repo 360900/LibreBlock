@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Разъ добыто",
   "stat_type.minecraft.picked_up": "Разъ подобрано",
   "stat_type.minecraft.used": "Разъ использовано",
-  "stats.none": "Статистики пока нетъ",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Опредѣлить",
   "structure_block.button.load": "Загрузить",
   "structure_block.button.save": "Сохранить",

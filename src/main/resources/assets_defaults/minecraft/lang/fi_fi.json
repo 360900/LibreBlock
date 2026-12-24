@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Louhintakerrat",
   "stat_type.minecraft.picked_up": "Poimintakerrat",
   "stat_type.minecraft.used": "Käyttökerrat",
-  "stats.none": "Ei tilastoja vielä",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Tunnista",
   "structure_block.button.load": "Lataa",
   "structure_block.button.save": "Tallenna",

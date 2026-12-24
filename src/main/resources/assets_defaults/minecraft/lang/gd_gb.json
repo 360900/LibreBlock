@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Uairean air a mhèinneadh",
   "stat_type.minecraft.picked_up": "Uairean air an togail",
   "stat_type.minecraft.used": "Uairean air a chleachdadh",
-  "stats.none": "Chan eil staitistig ann fhathast",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Lorg",
   "structure_block.button.load": "Luchdaich",
   "structure_block.button.save": "Sàbhail",

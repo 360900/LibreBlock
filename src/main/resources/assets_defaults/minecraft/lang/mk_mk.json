@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Број на ископувања",
   "stat_type.minecraft.picked_up": "Број на подигања",
   "stat_type.minecraft.used": "Број на употреби",
-  "stats.none": "Сè уште нема статистики",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Откриј",
   "structure_block.button.load": "Вчитај",
   "structure_block.button.save": "Зачувај",

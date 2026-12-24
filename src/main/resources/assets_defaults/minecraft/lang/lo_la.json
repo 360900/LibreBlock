@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "ຈຳນວນຄັ້ງທີ່ຂຸດ",
   "stat_type.minecraft.picked_up": "ຈຳນວນຄັ້ງທີ່ເກັບ",
   "stat_type.minecraft.used": "ຈຳນວນຄັ້ງທີ່ໃຊ້",
-  "stats.none": "ຍັງບໍ່ມີສະຖິຕິ",
+  "stats.none": "-",
   "structure_block.button.detect_size": "ກວດຫາ",
   "structure_block.button.load": "ໂຫຼດ",
   "structure_block.button.save": "ບັນທຶກ",

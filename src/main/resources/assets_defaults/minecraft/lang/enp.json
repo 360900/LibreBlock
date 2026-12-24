@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Times Dug",
   "stat_type.minecraft.picked_up": "Times Lifted",
   "stat_type.minecraft.used": "Times Wielded",
-  "stats.none": "No reckonings yet",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Find",
   "structure_block.button.load": "Load",
   "structure_block.button.save": "Keep",

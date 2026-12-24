@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Қазылған реттер",
   "stat_type.minecraft.picked_up": "Алынған реттер",
   "stat_type.minecraft.used": "Қолданылған реттер",
-  "stats.none": "Әзірге статистика жоқ",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Анықтау",
   "structure_block.button.load": "Жүктеу",
   "structure_block.button.save": "Сақтау",

@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Mol afjebaut",
   "stat_type.minecraft.picked_up": "Mol opjehove",
   "stat_type.minecraft.used": "Mol jebruch",
-  "stats.none": "Noch kein Statistike",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Erkenne",
   "structure_block.button.load": "Laade",
   "structure_block.button.save": "Späichere",

@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Số lần đào",
   "stat_type.minecraft.picked_up": "Số lần nhặt",
   "stat_type.minecraft.used": "Số lần dùng",
-  "stats.none": "Chưa có thống kê",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Dò",
   "structure_block.button.load": "Tải",
   "structure_block.button.save": "Lưu",

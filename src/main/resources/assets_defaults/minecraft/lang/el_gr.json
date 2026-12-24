@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Φορές που εξορύχθηκε",
   "stat_type.minecraft.picked_up": "Φορές που μαζεύτηκε",
   "stat_type.minecraft.used": "Φορές που χρησιμοποιήθηκε",
-  "stats.none": "Δεν υπάρχουν στατιστικά ακόμη",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Εντοπισμός",
   "structure_block.button.load": "Φόρτωση",
   "structure_block.button.save": "Αποθήκευση",

@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Taims maind",
   "stat_type.minecraft.picked_up": "Taims pikd ap",
   "stat_type.minecraft.used": "Taims yusd",
-  "stats.none": "No statistiks yet",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Ditekt",
   "structure_block.button.load": "Lod",
   "structure_block.button.save": "Seiv",

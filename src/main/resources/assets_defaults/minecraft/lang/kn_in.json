@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "ಅಗೆದ ಬಾರಿ",
   "stat_type.minecraft.picked_up": "ಎತ್ತಿಕೊಂಡ ಬಾರಿ",
   "stat_type.minecraft.used": "ಬಳಸಿದ ಬಾರಿ",
-  "stats.none": "ಇನ್ನೂ ಯಾವುದೇ ಅಂಕಿಅಂಶಗಳಿಲ್ಲ",
+  "stats.none": "-",
   "structure_block.button.detect_size": "ಪತ್ತೆಹಚ್ಚಿ",
   "structure_block.button.load": "ಲೋಡ್ ಮಾಡಿ",
   "structure_block.button.save": "ಉಳಿಸಿ",

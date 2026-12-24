@@ -38,10 +38,6 @@ class ValueBossbarS2CP(
         session.events.fire(BossbarValueSetEvent(session, uuid, bossbar))
     }
 
-    override fun check(session: PlaySession) {
-        check(value in 0.0f..1.0f) { "Value of of bounds!" }
-    }
-
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Bossbar value set (uuid=$uuid, value=$value)" }
     }

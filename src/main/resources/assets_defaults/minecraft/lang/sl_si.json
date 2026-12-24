@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Kolikokrat izkopano",
   "stat_type.minecraft.picked_up": "Kolikokrat pobrano",
   "stat_type.minecraft.used": "Kolikokrat uporabljeno",
-  "stats.none": "Še ni statistike",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Zaznaj",
   "structure_block.button.load": "Naloži",
   "structure_block.button.save": "Shrani",

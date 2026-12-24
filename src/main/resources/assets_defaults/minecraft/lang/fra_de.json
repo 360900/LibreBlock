@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Abgebaut",
   "stat_type.minecraft.picked_up": "Aufghomma",
   "stat_type.minecraft.used": "Gnutzt",
-  "stats.none": "Noch kaa Statistikn",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Erkennan",
   "structure_block.button.load": "Ladn",
   "structure_block.button.save": "Speichan",

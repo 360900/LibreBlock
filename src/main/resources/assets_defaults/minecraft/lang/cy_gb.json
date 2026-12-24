@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Amseroedd wedi'u Cloddio",
   "stat_type.minecraft.picked_up": "Amseroedd wedi'u Codi",
   "stat_type.minecraft.used": "Amseroedd wedi'u Defnyddio",
-  "stats.none": "Dim ystadegau eto",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Canfod",
   "structure_block.button.load": "Llwytho",
   "structure_block.button.save": "Cadw",

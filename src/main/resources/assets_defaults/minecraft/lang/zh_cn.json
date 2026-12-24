@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "挖掘次数",
   "stat_type.minecraft.picked_up": "拾取次数",
   "stat_type.minecraft.used": "使用次数",
-  "stats.none": "暂无统计数据",
+  "stats.none": "-",
   "structure_block.button.detect_size": "检测",
   "structure_block.button.load": "加载",
   "structure_block.button.save": "保存",

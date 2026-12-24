@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Reizes izrakts",
   "stat_type.minecraft.picked_up": "Reizes paņemts",
   "stat_type.minecraft.used": "Reizes izmantots",
-  "stats.none": "Vēl nav statistikas",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Noteikt",
   "structure_block.button.load": "Ielādēt",
   "structure_block.button.save": "Saglabāt",

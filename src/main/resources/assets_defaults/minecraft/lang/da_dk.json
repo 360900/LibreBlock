@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Gange udvundet",
   "stat_type.minecraft.picked_up": "Gange samlet op",
   "stat_type.minecraft.used": "Gange brugt",
-  "stats.none": "Ingen statistikker endnu",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Registrer",
   "structure_block.button.load": "Indlæs",
   "structure_block.button.save": "Gem",

@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Foyi Minita",
   "stat_type.minecraft.picked_up": "Foyi Prenita",
   "stat_type.minecraft.used": "Foyi Uzita",
-  "stats.none": "Ankore nula statistiki",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Detektez",
   "structure_block.button.load": "Chargez",
   "structure_block.button.save": "Konservez",

@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Sinnum grafið",
   "stat_type.minecraft.picked_up": "Sinnum tekið upp",
   "stat_type.minecraft.used": "Sinnum notað",
-  "stats.none": "Engar tölfræði ennþá",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Greina",
   "structure_block.button.load": "Hlaða",
   "structure_block.button.save": "Vista",

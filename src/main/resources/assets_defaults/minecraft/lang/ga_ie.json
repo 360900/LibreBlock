@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Uaireanta Bainte",
   "stat_type.minecraft.picked_up": "Uaireanta Piocaithe",
   "stat_type.minecraft.used": "Uaireanta Úsáidte",
-  "stats.none": "Níl aon staitisticí fós",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Braith",
   "structure_block.button.load": "Lódáil",
   "structure_block.button.save": "Sábháil",

@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Пута ископано",
   "stat_type.minecraft.picked_up": "Пута покупљено",
   "stat_type.minecraft.used": "Пута коришћено",
-  "stats.none": "Још нема статистике",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Откриј",
   "structure_block.button.load": "Учитај",
   "structure_block.button.save": "Сачувај",

@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Kitermelések",
   "stat_type.minecraft.picked_up": "Felszedések",
   "stat_type.minecraft.used": "Használatok",
-  "stats.none": "Még nincs statisztika",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Felismerés",
   "structure_block.button.load": "Betöltés",
   "structure_block.button.save": "Mentés",

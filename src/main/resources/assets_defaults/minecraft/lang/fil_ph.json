@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Mga Pagmimina",
   "stat_type.minecraft.picked_up": "Mga Pagpulot",
   "stat_type.minecraft.used": "Mga Paggamit",
-  "stats.none": "Wala pang estadistika",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Detektahin",
   "structure_block.button.load": "I-load",
   "structure_block.button.save": "I-save",

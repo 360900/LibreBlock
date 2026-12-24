@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Qazılma sayı",
   "stat_type.minecraft.picked_up": "Götürülmə sayı",
   "stat_type.minecraft.used": "İstifadə sayı",
-  "stats.none": "Hələ statistika yoxdur",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Müəyyən et",
   "structure_block.button.load": "Yüklə",
   "structure_block.button.save": "Yadda saxla",

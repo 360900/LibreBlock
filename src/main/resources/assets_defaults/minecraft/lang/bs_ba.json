@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Puta iskopano",
   "stat_type.minecraft.picked_up": "Puta pokupljeno",
   "stat_type.minecraft.used": "Puta korišteno",
-  "stats.none": "Još nema statistike",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Otkrij",
   "structure_block.button.load": "Učitaj",
   "structure_block.button.save": "Sačuvaj",

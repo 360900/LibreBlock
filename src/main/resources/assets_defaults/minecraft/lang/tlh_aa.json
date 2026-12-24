@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "ghorlu' mI'",
   "stat_type.minecraft.picked_up": "jonlu' mI'",
   "stat_type.minecraft.used": "lo'lu' mI'",
-  "stats.none": "not mI' tu'lu'",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Sam",
   "structure_block.button.load": "lod",
   "structure_block.button.save": "pol",

@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Còps minats",
   "stat_type.minecraft.picked_up": "Còps amassats",
   "stat_type.minecraft.used": "Còps utilizats",
-  "stats.none": "Pas encara d'estatisticas",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Detectar",
   "structure_block.button.load": "Cargar",
   "structure_block.button.save": "Enregistrar",

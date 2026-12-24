@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Казылган жолу",
   "stat_type.minecraft.picked_up": "Алынган жолу",
   "stat_type.minecraft.used": "Колдонулган жолу",
-  "stats.none": "Азырынча статистика жок",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Аныктоо",
   "structure_block.button.load": "Жүктөө",
   "structure_block.button.save": "Сактоо",

@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Kordi kaevatud",
   "stat_type.minecraft.picked_up": "Kordi üles korjatud",
   "stat_type.minecraft.used": "Kordi kasutatud",
-  "stats.none": "Statistikat veel pole",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Tuvasta",
   "structure_block.button.load": "Laadi",
   "structure_block.button.save": "Salvesta",

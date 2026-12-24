@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Liczba wydobyć",
   "stat_type.minecraft.picked_up": "Liczba podniesień",
   "stat_type.minecraft.used": "Liczba użyć",
-  "stats.none": "Brak statystyk",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Wykryj",
   "structure_block.button.load": "Wczytaj",
   "structure_block.button.save": "Zapisz",

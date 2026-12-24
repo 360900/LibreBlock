@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Արդյունահանելու անգամներ",
   "stat_type.minecraft.picked_up": "Վերցնելու անգամներ",
   "stat_type.minecraft.used": "Օգտագործելու անգամներ",
-  "stats.none": "Դեռ վիճակագրություն չկա",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Որոշել",
   "structure_block.button.load": "Բեռնել",
   "structure_block.button.save": "Պահել",

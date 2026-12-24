@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Počet vyťažení",
   "stat_type.minecraft.picked_up": "Počet zdvihnutí",
   "stat_type.minecraft.used": "Počet použití",
-  "stats.none": "Zatiaľ žiadne štatistiky",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Zistiť",
   "structure_block.button.load": "Načítať",
   "structure_block.button.save": "Uložiť",

@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Gravingar",
   "stat_type.minecraft.picked_up": "Upptakingar",
   "stat_type.minecraft.used": "Bruk",
-  "stats.none": "Ingen statistikk enno",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Finn",
   "structure_block.button.load": "Last",
   "structure_block.button.save": "Lagra",

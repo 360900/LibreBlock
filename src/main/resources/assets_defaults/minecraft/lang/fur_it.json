@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Voltis minâts",
   "stat_type.minecraft.picked_up": "Voltis cjolts sù",
   "stat_type.minecraft.used": "Voltis doprâts",
-  "stats.none": "Ancjemò nissune statistiche",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Rileve",
   "structure_block.button.load": "Cjariâ",
   "structure_block.button.save": "Salvâ",

@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Vegades minat",
   "stat_type.minecraft.picked_up": "Vegades recollit",
   "stat_type.minecraft.used": "Vegades usat",
-  "stats.none": "Encara no hi ha estadístiques",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Detecta",
   "structure_block.button.load": "Carrega",
   "structure_block.button.save": "Guarda",

@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Kaevamiseq",
   "stat_type.minecraft.picked_up": "Ülesvõtmiseq",
   "stat_type.minecraft.used": "Pruugimiseq",
-  "stats.none": "Statistikat viil olõ-õi",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Tuvastaq",
   "structure_block.button.load": "Laadi",
   "structure_block.button.save": "Salvesta",

@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "จำนวนครั้งที่ขุด",
   "stat_type.minecraft.picked_up": "จำนวนครั้งที่เก็บ",
   "stat_type.minecraft.used": "จำนวนครั้งที่ใช้",
-  "stats.none": "ยังไม่มีสถิติ",
+  "stats.none": "-",
   "structure_block.button.detect_size": "ตรวจจับ",
   "structure_block.button.load": "โหลด",
   "structure_block.button.save": "บันทึก",

@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Mga Beses na Nahukay",
   "stat_type.minecraft.picked_up": "Mga Beses na Nadampot",
   "stat_type.minecraft.used": "Mga Beses na Nagamit",
-  "stats.none": "Wala pang statistics",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Tuklasin",
   "structure_block.button.load": "I-load",
   "structure_block.button.save": "I-save",

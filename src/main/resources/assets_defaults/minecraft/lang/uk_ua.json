@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Разів добуто",
   "stat_type.minecraft.picked_up": "Разів підібрано",
   "stat_type.minecraft.used": "Разів використано",
-  "stats.none": "Статистики ще немає",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Визначити",
   "structure_block.button.load": "Завантажити",
   "structure_block.button.save": "Зберегти",

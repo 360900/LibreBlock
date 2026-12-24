@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Iskopano",
   "stat_type.minecraft.picked_up": "Skupljanja",
   "stat_type.minecraft.used": "Korišćenja",
-  "stats.none": "Još nema statistike",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Otkrij",
   "structure_block.button.load": "Učitaj",
   "structure_block.button.save": "Sačuvaj",

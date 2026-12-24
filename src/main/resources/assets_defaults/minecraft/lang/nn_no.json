@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Gonger brote",
   "stat_type.minecraft.picked_up": "Gonger plukka opp",
   "stat_type.minecraft.used": "Gonger brukt",
-  "stats.none": "Ingen statistikk enno",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Finn",
   "structure_block.button.load": "Last",
   "structure_block.button.save": "Lagra",

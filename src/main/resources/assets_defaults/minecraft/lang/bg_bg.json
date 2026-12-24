@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Пъти добити",
   "stat_type.minecraft.picked_up": "Пъти взети",
   "stat_type.minecraft.used": "Пъти използвани",
-  "stats.none": "Все още няма статистики",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Откриване",
   "structure_block.button.load": "Зареждане",
   "structure_block.button.save": "Запазване",

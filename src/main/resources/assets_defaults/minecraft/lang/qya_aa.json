@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Muttinë Lúmi",
   "stat_type.minecraft.picked_up": "Cólinë Lúmi",
   "stat_type.minecraft.used": "Yútainë Lúmi",
-  "stats.none": "Lá samë statisti sí.",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Cesta",
   "structure_block.button.load": "Norta",
   "structure_block.button.save": "Hepë",

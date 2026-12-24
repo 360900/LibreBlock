@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Razy wykopane",
   "stat_type.minecraft.picked_up": "Razy podniyśone",
   "stat_type.minecraft.used": "Razy użyte",
-  "stats.none": "Niy ma noch statystyk",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Wykryj",
   "structure_block.button.load": "Wczytaj",
   "structure_block.button.save": "Zapisz",

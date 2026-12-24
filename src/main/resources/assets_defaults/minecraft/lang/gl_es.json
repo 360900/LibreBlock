@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Vectes extraído",
   "stat_type.minecraft.picked_up": "Vectes recollido",
   "stat_type.minecraft.used": "Vectes usado",
-  "stats.none": "Aínda non hai estatísticas",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Detectar",
   "structure_block.button.load": "Cargar",
   "structure_block.button.save": "Gardar",

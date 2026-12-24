@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "მოპოვების რაოდენობა",
   "stat_type.minecraft.picked_up": "აღების რაოდენობა",
   "stat_type.minecraft.used": "გამოყენების რაოდენობა",
-  "stats.none": "სტატისტიკა ჯერ არ არის",
+  "stats.none": "-",
   "structure_block.button.detect_size": "გამოვლენა",
   "structure_block.button.load": "ჩატვირთვა",
   "structure_block.button.save": "შენახვა",

@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "مرات التعدين",
   "stat_type.minecraft.picked_up": "مرات الالتقاط",
   "stat_type.minecraft.used": "مرات الاستخدام",
-  "stats.none": "لا توجد إحصائيات بعد",
+  "stats.none": "-",
   "structure_block.button.detect_size": "كشف",
   "structure_block.button.load": "تحميل",
   "structure_block.button.save": "حفظ",

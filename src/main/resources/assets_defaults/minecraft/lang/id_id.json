@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Kali Ditambang",
   "stat_type.minecraft.picked_up": "Kali Diambil",
   "stat_type.minecraft.used": "Kali Digunakan",
-  "stats.none": "Belum ada statistik",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Deteksi",
   "structure_block.button.load": "Muat",
   "structure_block.button.save": "Simpan",

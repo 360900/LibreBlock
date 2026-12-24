@@ -36,10 +36,6 @@ class AddBossbarS2CP(
     val flags = BossbarFlags(buffer.readUnsignedByte())
 
 
-    override fun check(session: PlaySession) {
-        check(value in 0.0f..1.0f) { "Value of of bounds!" }
-    }
-
     override fun handle(session: PlaySession) {
         val bossbar = Bossbar(
             title = title,

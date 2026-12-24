@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Казылулар",
   "stat_type.minecraft.picked_up": "Күтәрү саны",
   "stat_type.minecraft.used": "Куллану саны",
-  "stats.none": "Әлегә статистика юк",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Билгеләү",
   "structure_block.button.load": "Йөкләү",
   "structure_block.button.save": "Саклау",

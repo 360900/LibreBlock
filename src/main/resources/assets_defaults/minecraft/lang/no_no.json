@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Antall ganger utvunnet",
   "stat_type.minecraft.picked_up": "Antall ganger plukket opp",
   "stat_type.minecraft.used": "Antall ganger brukt",
-  "stats.none": "Ingen statistikk ennå",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Registrer",
   "structure_block.button.load": "Last inn",
   "structure_block.button.save": "Lagre",

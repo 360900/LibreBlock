@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Кӑларнӑ хут",
   "stat_type.minecraft.picked_up": "Ҫулса илнӗ хут",
   "stat_type.minecraft.used": "Усӑ курнӑ хут",
-  "stats.none": "Статистика ҫук-ха",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Палӑрт",
   "structure_block.button.load": "Тие",
   "structure_block.button.save": "Упран",

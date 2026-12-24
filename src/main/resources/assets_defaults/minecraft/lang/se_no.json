@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Roggojuvvon",
   "stat_type.minecraft.picked_up": "Váldojuvvon",
   "stat_type.minecraft.used": "Geavahuvvon",
-  "stats.none": "Ii vel statistihkka",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Dohkket",
   "structure_block.button.load": "Viežžat",
   "structure_block.button.save": "Vurke",

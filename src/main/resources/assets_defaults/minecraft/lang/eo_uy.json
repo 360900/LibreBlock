@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Fojoj minitaj",
   "stat_type.minecraft.picked_up": "Fojoj prenitaj",
   "stat_type.minecraft.used": "Fojoj uzitaj",
-  "stats.none": "Ankoraŭ neniu statistiko",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Detekti",
   "structure_block.button.load": "Ŝargi",
   "structure_block.button.save": "Konservi",

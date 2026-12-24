@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "دفعات استخراج",
   "stat_type.minecraft.picked_up": "دفعات برداشتن",
   "stat_type.minecraft.used": "دفعات استفاده",
-  "stats.none": "هنوز آماری وجود ندارد",
+  "stats.none": "-",
   "structure_block.button.detect_size": "تشخیص",
   "structure_block.button.load": "بارگذاری",
   "structure_block.button.save": "ذخیره",

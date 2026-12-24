@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "採掘した回数",
   "stat_type.minecraft.picked_up": "拾った回数",
   "stat_type.minecraft.used": "使用した回数",
-  "stats.none": "統計はまだありません",
+  "stats.none": "-",
   "structure_block.button.detect_size": "検出",
   "structure_block.button.load": "読み込み",
   "structure_block.button.save": "保存",

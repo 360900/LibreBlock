@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "캔 횟수",
   "stat_type.minecraft.picked_up": "줍은 횟수",
   "stat_type.minecraft.used": "사용한 횟수",
-  "stats.none": "아직 통계가 없습니다",
+  "stats.none": "-",
   "structure_block.button.detect_size": "감지",
   "structure_block.button.load": "불러오기",
   "structure_block.button.save": "저장",

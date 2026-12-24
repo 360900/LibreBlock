@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Volte estratto",
   "stat_type.minecraft.picked_up": "Volte raccolto",
   "stat_type.minecraft.used": "Volte usato",
-  "stats.none": "Ancora nessuna statistica",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Rileva",
   "structure_block.button.load": "Carica",
   "structure_block.button.save": "Salva",

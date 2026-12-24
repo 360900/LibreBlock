@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Хастыллыбыт төгүллэрэ",
   "stat_type.minecraft.picked_up": "Ыллыллыбыт төгүллэрэ",
   "stat_type.minecraft.used": "Туттуллубут төгүллэрэ",
-  "stats.none": "Статистика өссө суох",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Бил",
   "structure_block.button.load": "Тиэй",
   "structure_block.button.save": "Хаһаай",

@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Timez Mind",
   "stat_type.minecraft.picked_up": "Timez Pickd Up",
   "stat_type.minecraft.used": "Timez Yoozd",
-  "stats.none": "No statz yet",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Detekt",
   "structure_block.button.load": "Load",
   "structure_block.button.save": "Sav",

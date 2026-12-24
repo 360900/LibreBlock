@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Minatutako aldiak",
   "stat_type.minecraft.picked_up": "Hartu den aldiak",
   "stat_type.minecraft.used": "Erabili den aldiak",
-  "stats.none": "Oraindik ez dago estatistikarik",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Detektatu",
   "structure_block.button.load": "Kargatu",
   "structure_block.button.save": "Gorde",

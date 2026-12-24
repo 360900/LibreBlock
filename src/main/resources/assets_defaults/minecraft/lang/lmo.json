@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Volte scavad",
   "stat_type.minecraft.picked_up": "Volte ciapà su",
   "stat_type.minecraft.used": "Volte doprad",
-  "stats.none": "Ancora nissuna statistica",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Rileva",
   "structure_block.button.load": "Caria",
   "structure_block.button.save": "Salva",

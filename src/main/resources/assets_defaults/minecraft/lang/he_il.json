@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "פעמים שנחצב",
   "stat_type.minecraft.picked_up": "פעמים שנלקח",
   "stat_type.minecraft.used": "פעמים שנעשה בו שימוש",
-  "stats.none": "אין עדיין סטטיסטיקות",
+  "stats.none": "-",
   "structure_block.button.detect_size": "זיהוי",
   "structure_block.button.load": "טעינה",
   "structure_block.button.save": "שמירה",

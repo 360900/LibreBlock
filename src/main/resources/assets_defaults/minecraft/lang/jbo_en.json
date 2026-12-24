@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "lo nu kavbu",
   "stat_type.minecraft.picked_up": "lo nu cpacu",
   "stat_type.minecraft.used": "lo nu pilno",
-  "stats.none": "no lo notci be lo nu kelci",
+  "stats.none": "-",
   "structure_block.button.detect_size": "ko facki",
   "structure_block.button.load": "ko jajgau",
   "structure_block.button.save": "ko vreji",

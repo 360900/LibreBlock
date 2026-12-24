@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Ori extrași",
   "stat_type.minecraft.picked_up": "Ori ridicate",
   "stat_type.minecraft.used": "Ori folosite",
-  "stats.none": "Încă nu există statistici",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Detectează",
   "structure_block.button.load": "Încarcă",
   "structure_block.button.save": "Salvează",

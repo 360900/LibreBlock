@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "Keren gedolven",
   "stat_type.minecraft.picked_up": "Keren opgeraapt",
   "stat_type.minecraft.used": "Keren gebruikt",
-  "stats.none": "Nog geen statistieken",
+  "stats.none": "-",
   "structure_block.button.detect_size": "Detecteren",
   "structure_block.button.load": "Laden",
   "structure_block.button.save": "Opslaan",

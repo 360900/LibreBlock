@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "कितनी बार खोदा",
   "stat_type.minecraft.picked_up": "कितनी बार उठाया",
   "stat_type.minecraft.used": "कितनी बार इस्तेमाल किया",
-  "stats.none": "अभी कोई आँकड़े नहीं",
+  "stats.none": "-",
   "structure_block.button.detect_size": "पहचानें",
   "structure_block.button.load": "लोड करें",
   "structure_block.button.save": "सहेजें",

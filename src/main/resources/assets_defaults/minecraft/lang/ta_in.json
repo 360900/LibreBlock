@@ -7459,7 +7459,7 @@
   "stat_type.minecraft.mined": "தோண்டிய முறைகள்",
   "stat_type.minecraft.picked_up": "எடுத்த முறைகள்",
   "stat_type.minecraft.used": "பயன்படுத்திய முறைகள்",
-  "stats.none": "இன்னும் புள்ளிவிவரங்கள் இல்லை",
+  "stats.none": "-",
   "structure_block.button.detect_size": "கண்டறி",
   "structure_block.button.load": "ஏற்று",
   "structure_block.button.save": "சேமி",
