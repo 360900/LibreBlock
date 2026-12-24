@@ -55,7 +55,7 @@ Builds the default resource pack from our own files in `pack/assets/minecraft`, 
 
 Without paths the generator downloads and verifies both pinned zips in `$XDG_CACHE_HOME/libreblock/pack` (default `~/.cache/libreblock/pack`). Our files override both packs. `util/pack/exclude.txt` drops unwanted Legacy files, including branding. `util/pack/vanilla_overlap.txt` blocks stock textures and their metadata from either source and from derived assets. `restore_alternates` fills specific gaps with artwork verified against XSSheep's Pixel Perfection V3.6.
 
-`util/pack/derive.py` makes the textures neither pack has, puts paper strips under the dark labels of the containers and turns the shield patterns into white masks with alpha. Old model keys are brought to the current format, and texture names that no file has or that stand for a copy of a plain texture become the plain name (`MODEL_TEXTURES`, `MODEL_SLOTS`). The build fails when a model still names a texture that neither the pack nor the client's own assets have.
+`util/pack/derive.py` makes the textures neither pack has, puts paper strips under the dark labels of the containers and turns the shield patterns into white masks with alpha. Old model keys are brought to the current format, and texture names that no file has or that stand for a copy of a plain texture become the plain name (`MODEL_TEXTURES`, `MODEL_SLOTS`). The build fails when a model still names a texture that neither the pack nor the client's own assets have, when a picture is completely transparent without a reason in `EMPTY`, and when a blinking heart equals the plain one.
 
 `util/pack/recolor.py` then matches the third-party textures to the brightness, contrast and hue of the originals. `util/pack/colors.json` holds only averages: mean L, a and b and the deviation of L and of chroma in OKLab per texture. Its tables name the families that share one color map, the textures the game tints, the parts with a map of their own, our own textures that are matched too and the textures left alone. The credits mark every changed file as recolored.
 
@@ -79,6 +79,7 @@ Our replacements for the stock textures that `util/pack/vanilla_overlap.txt` kee
 - `python3 util/pack/art/entities.py` draws the villager professions, player skins, tropical fish, ghasts and small entity layers.
 - `python3 util/pack/art/fills.py` draws the menu, block, weather and trim textures.
 - `python3 util/pack/art/redraws.py` draws the particles, blocks, icons and glints that the upstream packs only recolored from the originals.
+- `python3 util/pack/art/interface.py` draws the interface pictures that are empty upstream (icons of empty slots, buttons, frames, recipe overlays) and the blinking hearts, most of them from other pictures of the pack.
 
 `util/pack/origins.json` records the origin of every own file that is not drawn from scratch (painting, model sample or derived), which ends up in the credits.
 

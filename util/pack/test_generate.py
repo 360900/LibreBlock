@@ -26,6 +26,7 @@ import generate_pack as pack
 import derive
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / "art"))
+import interface  # noqa: E402
 import redraws  # noqa: E402
 
 LABEL = (0x40, 0x40, 0x40)
@@ -410,6 +411,30 @@ class GeneratePackTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "block/stone_bricks4: models/block/stone_bricks/4.json"):
             pack.check_textures(files, {"libreblock:debug"})
 
+    def picture_files(self, **pictures):
+        from PIL import Image
+
+        files = {}
+        for name, color in pictures.items():
+            buffer = io.BytesIO()
+            Image.new("RGBA", (2, 2), color).save(buffer, format="PNG")
+            files[f"textures/{name.replace('__', '/')}.png"] = (buffer.getvalue(), "own")
+        return files
+
+    def test_a_transparent_picture_fails_without_a_reason(self):
+        files = self.picture_files(gui__a=(1, 2, 3, 255), gui__b=(1, 2, 3, 0))
+        pack.check_pictures(files, {"gui/b": "a reason"})
+        with self.assertRaisesRegex(ValueError, "gui/b: completely transparent"):
+            pack.check_pictures(files, {})
+        with self.assertRaisesRegex(ValueError, "gui/a: not transparent any more"):
+            pack.check_pictures(files, {"gui/a": "a reason", "gui/b": "a reason"})
+        self.assertTrue(all(pack.EMPTY.values()))
+
+    def test_a_blinking_heart_differs_from_the_plain_one(self):
+        pack.check_pictures(self.picture_files(heart__full=(200, 0, 0, 255), heart__full_blinking=(255, 90, 90, 255)), {})
+        with self.assertRaisesRegex(ValueError, "heart/full_blinking: the same as without blinking"):
+            pack.check_pictures(self.picture_files(heart__full=(200, 0, 0, 255), heart__full_blinking=(200, 0, 0, 255)), {})
+
     def test_client_textures(self):
         names = pack.client_textures()
         self.assertIn("libreblock:debug", names)
@@ -642,6 +667,78 @@ class BuiltPackTest(unittest.TestCase):
         for name in colors:
             image = Image.open(io.BytesIO(self.zip.read(f"{pack.PREFIX}textures/{name}.png"))).convert("RGBA")
             self.assertIsNotNone(image.getchannel("A").getbbox(), name)
+
+    def picture(self, name):
+        from PIL import Image
+
+        return Image.open(io.BytesIO(self.zip.read(f"{pack.PREFIX}textures/{name}.png"))).convert("RGBA")
+
+    def test_interface_pictures_are_up_to_date(self):
+        from PIL import Image
+
+        own = pack.own_files()
+        for name, image in interface.pictures().items():
+            self.assertEqual(Image.open(io.BytesIO(own[f"textures/{name}.png"])).convert("RGBA").tobytes(), image.tobytes(), name)
+
+    def test_added_sky_pictures_end_in_black(self):
+        """The game adds them to the sky, so any other edge shows as a square."""
+        names = [name[len(pack.PREFIX) + len("textures/"):-len(".png")] for name in self.zip.namelist() if name.startswith(f"{pack.PREFIX}textures/environment/celestial/") and name.endswith(".png")]
+        self.assertGreater(len(names), 9)
+        for name in [*names, "environment/sun", "environment/moon_phases"]:
+            image = self.picture(name)
+            for x in range(image.width):
+                for y in range(image.height):
+                    if x in (0, image.width - 1) or y in (0, image.height - 1):
+                        r, g, b, a = image.getpixel((x, y))
+                        self.assertEqual((r * a, g * a, b * a), (0, 0, 0), (name, x, y))
+
+    def test_blinking_hearts_are_brighter(self):
+        def brightness(image):
+            visible = [(count, color) for count, color in image.getcolors() if color[3]]
+            return sum(count * sum(color[:3]) for count, color in visible) / sum(count for count, _ in visible)
+
+        names = [name for name in self.zip.namelist() if "/hud/heart/" in name and name.endswith("_blinking.png")]
+        self.assertEqual(len(names), 22)
+        for name in names:
+            name = name[len(pack.PREFIX) + len("textures/"):-len("_blinking.png")]
+            self.assertGreater(brightness(self.picture(f"{name}_blinking")), brightness(self.picture(name)) + 30, name)
+
+    def test_states_can_be_told_apart(self):
+        groups = (
+            [f"container/beacon/button{state}" for state in ("", "_highlighted", "_selected", "_disabled")],
+            [f"container/enchanting_table/enchantment_slot{state}" for state in ("", "_highlighted", "_disabled")],
+            [f"container/anvil/text_field{state}" for state in ("", "_disabled")],
+            [f"hud/effect_background{state}" for state in ("", "_ambient")],
+            [f"recipe_book/{kind}_overlay{state}" for kind in ("crafting", "furnace") for state in ("", "_highlighted", "_disabled", "_disabled_highlighted")],
+        )
+        for group in groups:
+            self.assertEqual(len({self.picture(f"gui/sprites/{name}").tobytes() for name in group}), len(group), group)
+
+    def test_enchantment_text_is_readable(self):
+        for state, name, cost in (("", (0x68, 0x5E, 0x4A), (0x80, 0xFF, 0x20)), ("_highlighted", (0xFF, 0xFF, 0x80), (0x80, 0xFF, 0x20)), ("_disabled", (0x34, 0x2F, 0x25), (0x40, 0x7F, 0x10))):
+            slot = self.picture(f"gui/sprites/container/enchanting_table/enchantment_slot{state}")
+            self.assertGreater(contrast(name, average(slot, (20, 2, 86, 11))), 3, state)
+            self.assertGreater(contrast(cost, average(slot, (91, 9, 106, 16))), 3, state)
+
+    def test_effect_text_is_readable(self):
+        for state in ("", "_ambient", "_large", "_small"):
+            panel = self.picture(f"gui/sprites/container/inventory/effect_background{state}")
+            for color in ((255, 255, 255), (0x80, 0x80, 0x80)):
+                self.assertGreater(contrast(color, average(panel, (10, 7, 26, 24))), 3, state)
+
+    def test_interface_pictures_do_not_read_themselves(self):
+        drawn, read = interface.pictures(), []
+        with mock.patch.object(interface, "picture", side_effect=lambda name, picture=interface.picture: read.append(name) or picture(name)):
+            interface.pictures()
+        self.assertFalse(set(read) & set(drawn))
+
+    def test_no_icon_is_painted_into_a_slot(self):
+        """The game draws its own, and none while the slot is missing."""
+        for name, spots in derive.PLAIN_SLOTS.items():
+            image = self.picture(f"gui/container/{name}")
+            for (left, top), _, (width, height) in spots:
+                inner = image.crop((left + 2, top + 2, left + width - 2, top + height - 2))
+                self.assertLessEqual(len(inner.getcolors()), 2, (name, left, top))
 
     def test_baby_armor_has_undyed_parts(self):
         from PIL import Image

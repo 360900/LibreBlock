@@ -1,4 +1,16 @@
 {
+  "textures/block/empty_armor_slot_boots.png": {
+    "source": "derived"
+  },
+  "textures/block/empty_armor_slot_chestplate.png": {
+    "source": "derived"
+  },
+  "textures/block/empty_armor_slot_helmet.png": {
+    "source": "derived"
+  },
+  "textures/block/empty_armor_slot_leggings.png": {
+    "source": "derived"
+  },
   "textures/block/pitcher_crop_bottom.png": {
     "source": "derived"
   },
@@ -40,10 +52,280 @@
     "seed": "9180, sample 8",
     "source": "generated"
   },
+  "textures/gui/sprites/container/anvil/text_field.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/anvil/text_field_disabled.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/bundle/slot_highlight_back.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/enchanting_table/level_1_disabled.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/enchanting_table/level_2_disabled.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/enchanting_table/level_3_disabled.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/horse/llama_armor_slot.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/horse/saddle_slot.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/inventory/effect_background.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/inventory/effect_background_ambient.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/inventory/effect_background_large.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/inventory/effect_background_small.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/slot/amethyst_shard.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/slot/axe.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/slot/banner_pattern.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/slot/boots.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/slot/brewing_fuel.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/slot/chestplate.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/slot/diamond.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/slot/dye.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/slot/emerald.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/slot/helmet.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/slot/hoe.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/slot/horse_armor.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/slot/ingot.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/slot/lapis_lazuli.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/slot/leggings.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/slot/nautilus_armor.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/slot/nautilus_armor_inventory.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/slot/pickaxe.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/slot/potion.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/slot/quartz.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/slot/redstone_dust.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/slot/saddle.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/slot/shovel.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/slot/smithing_template_armor_trim.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/slot/smithing_template_netherite_upgrade.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/slot/spear.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/container/slot/sword.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/hud/effect_background.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/hud/effect_background_ambient.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/hud/heart/absorbing_full_blinking.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/hud/heart/absorbing_half_blinking.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/hud/heart/absorbing_hardcore_full_blinking.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/hud/heart/absorbing_hardcore_half_blinking.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/hud/heart/container_blinking.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/hud/heart/container_hardcore_blinking.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/hud/heart/frozen_full_blinking.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/hud/heart/frozen_half_blinking.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/hud/heart/frozen_hardcore_full_blinking.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/hud/heart/frozen_hardcore_half_blinking.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/hud/heart/full_blinking.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/hud/heart/half_blinking.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/hud/heart/hardcore_full_blinking.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/hud/heart/hardcore_half_blinking.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/hud/heart/poisoned_full_blinking.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/hud/heart/poisoned_half_blinking.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/hud/heart/poisoned_hardcore_full_blinking.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/hud/heart/poisoned_hardcore_half_blinking.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/hud/heart/withered_full_blinking.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/hud/heart/withered_half_blinking.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/hud/heart/withered_hardcore_full_blinking.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/hud/heart/withered_hardcore_half_blinking.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/recipe_book/crafting_overlay.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/recipe_book/crafting_overlay_disabled.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/recipe_book/crafting_overlay_disabled_highlighted.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/recipe_book/crafting_overlay_highlighted.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/recipe_book/furnace_overlay.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/recipe_book/furnace_overlay_disabled.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/recipe_book/furnace_overlay_disabled_highlighted.png": {
+    "source": "derived"
+  },
+  "textures/gui/sprites/recipe_book/furnace_overlay_highlighted.png": {
+    "source": "derived"
+  },
   "textures/gui/sprites/widget/checkbox_selected.png": {
     "source": "derived"
   },
   "textures/gui/sprites/widget/checkbox_selected_highlighted.png": {
+    "source": "derived"
+  },
+  "textures/item/empty_armor_slot_boots.png": {
+    "source": "derived"
+  },
+  "textures/item/empty_armor_slot_chestplate.png": {
+    "source": "derived"
+  },
+  "textures/item/empty_armor_slot_helmet.png": {
+    "source": "derived"
+  },
+  "textures/item/empty_armor_slot_leggings.png": {
+    "source": "derived"
+  },
+  "textures/item/empty_slot_amethyst_shard.png": {
+    "source": "derived"
+  },
+  "textures/item/empty_slot_axe.png": {
+    "source": "derived"
+  },
+  "textures/item/empty_slot_diamond.png": {
+    "source": "derived"
+  },
+  "textures/item/empty_slot_emerald.png": {
+    "source": "derived"
+  },
+  "textures/item/empty_slot_hoe.png": {
+    "source": "derived"
+  },
+  "textures/item/empty_slot_ingot.png": {
+    "source": "derived"
+  },
+  "textures/item/empty_slot_lapis_lazuli.png": {
+    "source": "derived"
+  },
+  "textures/item/empty_slot_pickaxe.png": {
+    "source": "derived"
+  },
+  "textures/item/empty_slot_quartz.png": {
+    "source": "derived"
+  },
+  "textures/item/empty_slot_redstone_dust.png": {
+    "source": "derived"
+  },
+  "textures/item/empty_slot_shovel.png": {
+    "source": "derived"
+  },
+  "textures/item/empty_slot_smithing_template_armor_trim.png": {
+    "source": "derived"
+  },
+  "textures/item/empty_slot_smithing_template_netherite_upgrade.png": {
+    "source": "derived"
+  },
+  "textures/item/empty_slot_sword.png": {
+    "source": "derived"
+  },
+  "textures/item/leather_chestplate_overlay.png": {
     "source": "derived"
   },
   "textures/painting/aztec2.png": {

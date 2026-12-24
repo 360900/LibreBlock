@@ -37,6 +37,12 @@ LABEL_STRIPS = {
     "creative_inventory/tab_items": ((0, 3, 120, 14),),
     "creative_inventory/tab_item_search": ((0, 3, 77, 14),),
 }
+# Icons that upstream painted into the empty slots, where the game draws its own: target and plain spot, left and top, and size.
+PLAIN_SLOTS = {
+    "horse": (((7, 17), (7, 35), (18, 18)),),
+    "nautilus": (((7, 17), (7, 35), (18, 18)),),
+    "brewing_stand": tuple((spot, (17, 17), (16, 16)) for spot in ((56, 51), (79, 58), (102, 51))),
+}
 PAPER = {(188, 148, 116), (208, 171, 141), (235, 210, 179), (223, 192, 162), (155, 113, 91), (89, 78, 71), (77, 65, 58)}
 
 
@@ -225,6 +231,8 @@ def label_strips(archives):
     for name, strips in LABEL_STRIPS.items():
         path = f"textures/gui/container/{name}.png"
         texture = image(archives, path)
+        for target, (left, top), (width, height) in PLAIN_SLOTS.get(name, ()):
+            texture.paste(texture.crop((left, top, left + width, top + height)), target)
         for left, top, width, height in strips:
             strip = paper_strip(paper, width, height)
             texture.paste(strip, (left, top), strip)

@@ -151,6 +151,13 @@ MODEL_SLOTS = {
     for frame in ("item_frame", "glow_item_frame")
 }
 
+# Pictures that may be completely transparent, and why.
+EMPTY = {
+    **{f"block/{name}": "the game's redstone models draw it over the dust, which is complete without it" for name in ("redstone_dust_overlay", "redstone_dust_cross_overlay", "redstone_dust_line_overlay")},
+    **{f"block/{name}": "the variant of the grass block with nothing growing on it" for name in ("grass_block_top_extra", "grass_block_top_extra1")},
+    "block/sculk4_e": "the variant of the sculk that does not glow",
+}
+
 
 def summary(source):
     return PIXEL_PERFECTION if source == "pp" else PIXEL_PERFECTION_FIDELITY
@@ -317,6 +324,13 @@ def restore_alternates(files, legacy, fidelity):
             files[path] = (fidelity.read(PREFIX + path), "fidelity")
 
 
+def collect(pixel_perfection, fidelity):
+    """All files of the pack before the colors are matched."""
+    files = merge(own_files(), pixel_perfection, fidelity, read_list(EXCLUDE), read_list(FIDELITY), derive.derive(pixel_perfection, fidelity))
+    restore_alternates(files, pixel_perfection, fidelity)
+    return files
+
+
 def client_textures(root=CLIENT_ASSETS):
     """The texture names of the client's own assets."""
     names = set()
@@ -339,6 +353,29 @@ def check_textures(files, client=None):
                 missing.setdefault(texture, set()).add(name)
     if missing:
         raise ValueError("models name textures that do not exist:\n" + "\n".join(f"{texture}: {', '.join(sorted(names))}" for texture, names in sorted(missing.items())))
+
+
+def check_pictures(files, empty=None):
+    """Nothing the player looks for may be invisible, and a blinking heart has to differ from the plain one."""
+    empty = EMPTY if empty is None else empty
+    problems, blank = [], set()
+    for name, (data, _) in sorted(files.items()):
+        if not name.startswith("textures/") or not name.endswith(".png"):
+            continue
+        with Image.open(io.BytesIO(data)) as image:
+            image = image.convert("RGBA")
+        texture = name[len("textures/"):-len(".png")]
+        if not image.getchannel("A").getbbox():
+            blank.add(texture)
+            if texture not in empty:
+                problems.append(f"{texture}: completely transparent")
+        if texture.endswith("_blinking") and (plain := files.get(f"textures/{texture.removesuffix('_blinking')}.png")):
+            with Image.open(io.BytesIO(plain[0])) as other:
+                if image.size == other.size and image.tobytes() == other.convert("RGBA").tobytes():
+                    problems.append(f"{texture}: the same as without blinking")
+    problems += [f"{texture}: not transparent any more, or gone" for texture in sorted(set(empty) - blank)]
+    if problems:
+        raise ValueError("pictures that do not show what they should:\n" + "\n".join(problems))
 
 
 def mcmeta(format):
@@ -445,10 +482,11 @@ def main():
     args = parser.parse_args()
     pixel_perfection, fidelity = sources(args.pixel_perfection, args.fidelity, args.cache)
     with zipfile.ZipFile(pixel_perfection) as pp, zipfile.ZipFile(fidelity) as fid:
-        files = merge(own_files(), pp, fid, read_list(EXCLUDE), read_list(FIDELITY), derive.derive(pp, fid))
-        restore_alternates(files, pp, fid)
+        files = collect(pp, fid)
     check_textures(files)
-    size, sha = write(files, args.output, recolored=recolor.recolor(files))
+    recolored = recolor.recolor(files)
+    check_pictures(files)
+    size, sha = write(files, args.output, recolored=recolored)
     print(f"{args.output}: {size} bytes sha256={sha}")
 
 
