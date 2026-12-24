@@ -22,6 +22,7 @@ import org.libreblock.data.entities.block.sign.SignBlockEntity
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.ObjectComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.camera.fog.FogCalculator
@@ -32,6 +33,7 @@ import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.renderer.component.ChatComponentRenderer
 import org.libreblock.gui.rendering.font.renderer.element.TextOffset
 import org.libreblock.gui.rendering.font.renderer.code.MissingGlyph
+import org.libreblock.gui.rendering.font.renderer.code.ObjectCodePointRenderer
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderInfo
 import org.libreblock.gui.rendering.font.types.dummy.DummyFontType
 import org.libreblock.gui.rendering.font.types.empty.EmptyFontType
@@ -104,6 +106,13 @@ class SignTextRendererTest {
 
     /** The distance of every drawn quad's left edge from the middle of the sign, in text units. */
     private fun drawn(line: ChatComponent, font: FontManager): List<Float> {
+        val (buffer, origin) = buffers(line, font).let { Pair(it.first.single(), it.second) }
+        val data = buffer.data.toList().chunked(4 * buffer.struct.floats)
+        val axis = if (data.first()[0] == data.first()[buffer.struct.floats]) 2 else 0
+        return data.map { abs(it[axis] - (0.5f - if (axis == 0) origin.x else origin.z)) / 0.010416667f }
+    }
+
+    private fun buffers(line: ChatComponent, font: FontManager): Pair<List<DummyVertexBuffer>, BlockPosition> {
         val context = EntityRendererTestUtil.createContext()
         context.textures::whiteTexture.forceSet(CodeTexturePart(DummyTexture(), size = Vec2i(16, 16)))
         context::thread.forceSet(Thread.currentThread())
@@ -123,11 +132,14 @@ class SignTextRendererTest {
         } finally {
             BlockEntityRenderSystem.unload(context)
         }
-        val buffer = buffers.single()
-        val data = buffer.data.toList().chunked(4 * buffer.struct.floats)
-        val axis = if (data.first()[0] == data.first()[buffer.struct.floats]) 2 else 0
-        val origin = 0.5f - context.camera.offset.offset.let { if (axis == 0) it.x else it.z }
-        return data.map { abs(it[axis] - origin) / 0.010416667f }
+        return Pair(buffers, context.camera.offset.offset)
+    }
+
+    /** A sprite that still loads has a width but no quads yet. */
+    fun `a sign line without any quad draws no mesh`() {
+        val font = GuiRenderTestUtil.font().apply { objects = { ObjectCodePointRenderer(emptyList(), true) } }
+        val sprite = ObjectComponent.AtlasSprite(ObjectComponent.BLOCKS, minecraft("block/stone"))
+        assertEquals(buffers(ObjectComponent(sprite, sprite.fallback), font).first.size, 0)
     }
 
     /** Bold text after a reset code is measured without bold for wrapping, and an accepted line is drawn whole. */

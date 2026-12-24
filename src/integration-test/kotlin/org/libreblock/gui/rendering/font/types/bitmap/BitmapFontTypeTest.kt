@@ -30,8 +30,13 @@ import org.libreblock.test.ITUtil.allocate
 import org.libreblock.util.KUtil.toResourceLocation
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertThrows
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.awt.Transparency
+import java.awt.color.ColorSpace
 import java.awt.image.BufferedImage
+import java.awt.image.ComponentColorModel
+import java.awt.image.DataBuffer
 import java.io.ByteArrayOutputStream
 import javax.imageio.ImageIO
 
@@ -109,14 +114,25 @@ class BitmapFontTypeTest {
         assertEquals(glyph.bottom, 9.0f)
     }
 
-    fun `bitmap textures must be png`() {
-        val image = BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB)
-        val jpeg = ByteArrayOutputStream().also { ImageIO.write(image, "jpg", it) }.toByteArray()
-        val assets = MemoryAssetsManager().apply { push("textures/font/sheet.png".toResourceLocation(), jpeg) }
+    private fun build(file: ByteArray): BitmapFontType {
+        val assets = MemoryAssetsManager().apply { push("textures/font/sheet.png".toResourceLocation(), file) }
         val context = RenderContext::class.java.allocate().apply { this::system.forceSet(DummyRenderSystem(this)) }
         val build = FontBuild(assets, DummyFontTextureArray(context))
-        assertThrows(Exception::class.java) {
-            BitmapFontType.build(build, mapOf("file" to "minecraft:font/sheet.png", "ascent" to 7, "chars" to listOf("a")))
-        }
+        return BitmapFontType.build(build, mapOf("file" to "minecraft:font/sheet.png", "ascent" to 7, "chars" to listOf("a")))
+    }
+
+    private fun BufferedImage.encode(format: String) = ByteArrayOutputStream().also { assertTrue(ImageIO.write(this, format, it)) }.toByteArray()
+
+    fun `bitmap textures must be png`() {
+        val jpeg = BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB).encode("jpg")
+        assertThrows(Exception::class.java) { build(jpeg) }
+    }
+
+    fun `png with 16 bits per channel`() {
+        val model = ComponentColorModel(ColorSpace.getInstance(ColorSpace.CS_sRGB), true, false, Transparency.TRANSLUCENT, DataBuffer.TYPE_USHORT)
+        val image = BufferedImage(model, model.createCompatibleWritableRaster(8, 8), false, null)
+        for (y in 0 until 8) for (x in 0 until 3) image.raster.setPixel(x, y, IntArray(4) { 0xFFFF })
+        val font = build(image.encode("png"))
+        assertEquals((font['a'.code] as TextureGlyph).advance, 4.0f)
     }
 }

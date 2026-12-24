@@ -153,7 +153,7 @@ class PlaySession(
         connection.send(DebugSubscriptionRequestC2SP(subscriptions))
     }
     val util = SessionUtil(this)
-    val secureChat: SecureChat = SecureChat(this, prompt = { Client.active?.openScreen { SignChatScreen(it, secureChat::choose).show() } }, save = { ServerList.saveSingle(it) })
+    val secureChat: SecureChat = SecureChat(this, prompt = { SignChatScreen.open(secureChat::choose) }, save = { ServerList.saveSingle(it) })
     val ticker = SessionTicker(this)
     val channels = SessionChannelHandler(this)
     val serverInfo = ServerInfo()

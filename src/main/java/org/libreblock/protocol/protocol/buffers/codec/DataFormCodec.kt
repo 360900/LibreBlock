@@ -89,7 +89,7 @@ object DataFormCodec {
     fun unsignedByte(value: Any?): Int = int(value).toByte().toInt() and 0xFF
     fun float(value: Any?): Float = number(value).toFloat()
     fun double(value: Any?): Double = number(value).toDouble()
-    private fun number(value: Any?): Number = value as? Number ?: throw IllegalArgumentException("Expected a number: $value")
+    private fun number(value: Any?): Number = value as? Number ?: throw IllegalArgumentException("Not a number")
     fun string(value: Any?): String = value as? String ?: throw IllegalArgumentException("Expected a string: $value")
     fun map(value: Any?): Map<*, *> = value as? Map<*, *> ?: throw IllegalArgumentException("Expected a compound: $value")
     fun bool(value: Any?): Boolean = if (value is Number) value.toDouble() != 0.0 else value as? Boolean ?: throw IllegalArgumentException("Expected a boolean: $value")

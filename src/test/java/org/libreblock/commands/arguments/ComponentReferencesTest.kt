@@ -19,6 +19,7 @@ import org.junit.jupiter.api.assertThrows
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 
 /** other/gaps-6 statement 10: registry references inside component values see the filtered view, item stack template ids the full one. */
 class ComponentReferencesTest {
@@ -110,5 +111,23 @@ class ComponentReferencesTest {
         assertEquals("arguments.item.predicate.malformed", error.key)
         assertThrows<CommandSyntaxError> { predicate("minecraft:container~{items:{contains:[{items:\"minecraft:stone\"}]}}") }
         assertThrows<CommandSyntaxError> { predicate("minecraft:potion_contents~{effects:{contains:[{\"minecraft:speed\":{}}]}}") }
+    }
+
+    @Test
+    fun `a component value of the wrong type is described without the names of java classes`() {
+        assertEquals("Not a number", malformed("minecraft:damage=x"))
+        assertEquals("Not a number", malformed("minecraft:enchantments={\"minecraft:sharpness\":x}"))
+        for (id in registries.nonTransientComponentTypes()) {
+            for (value in listOf("x", "5", "[x]", "[1]", "[]", "[{}]", "{}", "{a:x}", "[I;1]", "{custom_effects:x}", "{pages:[1]}", "{explosions:x}", "{modifiers:[{}]}", "{rules:x}", "{hidden_components:x}", "{text:1}", "{properties:[{}]}")) {
+                val error = try {
+                    stack("$id=$value")
+                    continue
+                } catch (error: CommandSyntaxError) {
+                    error
+                }
+                val text = error.args.last().toString()
+                assertFalse(listOf("java", "kotlin", "class ", "Exception", "null cannot", "For input").any { it in text }, "$id=$value: $text")
+            }
+        }
     }
 }

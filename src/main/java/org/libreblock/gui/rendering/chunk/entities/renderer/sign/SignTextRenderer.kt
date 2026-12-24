@@ -121,6 +121,10 @@ class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBl
             val text = if (pass.outline) PROPERTIES.copy(forcedColor = argb(pass.color), outline = Vec2f(pass.dx, pass.dy)) else PROPERTIES.copy(fallbackColor = argb(pass.color))
             line(builder, transform, x, y, light, text, piece)
         }
+        if (builder._data == null || builder.data.isEmpty) { // only spaces, or sprites that still load
+            builder.drop()
+            return null
+        }
         return builder.bake()
     }
 

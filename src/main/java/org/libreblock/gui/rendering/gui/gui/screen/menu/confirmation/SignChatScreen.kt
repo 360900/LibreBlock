@@ -14,6 +14,7 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation
 
+import org.libreblock.client.Client
 import org.libreblock.data.chat.signature.SigningChoices
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
@@ -46,5 +47,13 @@ class SignChatScreen(
         super.onClose()
         if (!answered) answer(null)
         answered = true
+    }
+
+    companion object {
+
+        /** Opens the prompt after the running task, as the screen that sends a message closes only afterwards. */
+        fun open(answer: (SigningChoices?) -> Unit) {
+            Client.active?.openScreen { gui -> gui.context.queue += { SignChatScreen(gui, answer).show() } }
+        }
     }
 }

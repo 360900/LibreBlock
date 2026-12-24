@@ -19,15 +19,18 @@ import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
 import org.libreblock.client.Client
 import org.libreblock.client.ClientStates
+import org.libreblock.client.ClientTestUtil.asActive
 import org.libreblock.commands.arguments.BrigadierReader
 import org.libreblock.commands.arguments.CommandArgumentType
 import org.libreblock.commands.arguments.CommandDispatcher
 import org.libreblock.commands.arguments.CommandNode26
 import org.libreblock.commands.arguments.CommandParseContext
+import org.libreblock.commands.arguments.CustomChatCompletions
 import org.libreblock.commands.arguments.MessageArgumentType
 import org.libreblock.commands.arguments.WordArgumentType
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.data.chat.signature.SecureChat
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.events.click.ClickEvent
@@ -37,6 +40,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.elements.input.node.NodeTextInputElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.ChatConfirmScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.SignChatScreen
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.network.client.test.TestNetwork
@@ -47,6 +51,7 @@ import org.libreblock.protocol.network.session.play.util.SessionUtil
 import org.libreblock.protocol.packets.c2s.C2SPacket
 import org.libreblock.protocol.packets.c2s.common.SettingsC2SP.ChatModes
 import org.libreblock.protocol.packets.c2s.play.chat.CommandC2SP
+import org.libreblock.protocol.packets.c2s.play.chat.SignedChatMessageC2SP
 import org.libreblock.util.system.SystemAPI
 import org.libreblock.util.system.SystemUtil
 import org.testng.Assert.assertEquals
@@ -114,7 +119,7 @@ class ChatCommandConfirmationTest {
                 addChild(CommandNode26.Literal("say").addChild(CommandNode26.Argument("message", MessageArgumentType, executable = true)))
             })
             val network = play.connection as TestNetwork
-            test(gui, play, { generateSequence { network.take() }.toList() }, recorder)
+            client.asActive { test(gui, play, { generateSequence { network.take() }.toList() }, recorder) }
         } finally {
             SystemUtil.api = previous
             client.stop()
@@ -159,6 +164,28 @@ class ChatCommandConfirmationTest {
         assertTrue(top<ChatElement>(gui) === chat, "the accept action opens the chat screen")
         assertEquals((chat.javaClass.getDeclaredField("input").apply { isAccessible = true }.get(chat) as NodeTextInputElement).value, "/me say hi")
         assertTrue(sent().none { it is CommandC2SP }, "suggesting must not send the command")
+    }
+
+    fun `sending where signed chat is required closes the chat and asks whether to sign`() = withPlay { gui, play, sent, _ ->
+        play::util.forceSet(SessionUtil(play))
+        PlaySession::class.java.getDeclaredField("customChatCompletions").apply { isAccessible = true }.set(play, CustomChatCompletions())
+        val secure = SecureChat(play, { SignChatScreen.open(play.secureChat::choose) }, {})
+        SecureChat::class.java.getDeclaredField("enforce").apply { isAccessible = true }.setBoolean(secure, true)
+        play::secureChat.forceSet(secure)
+        fire { ChatElement.open(gui, "hello") }
+        awaitFrames()
+        val chat = top<ChatElement>(gui) ?: error("the chat screen is open")
+        sent()
+
+        fire { chat.onKey(KeyCodes.KEY_ENTER, KeyChangeTypes.PRESS) }
+        awaitFrames(4)
+        assertTrue(top<SignChatScreen>(gui) != null, "the signing prompt is open")
+        assertEquals(gui.gui.elementOrder.size, 1, "the chat is closed")
+        assertTrue(sent().none { it is SignedChatMessageC2SP }, "the message is held")
+
+        fire { gui.gui.popOrPause() }
+        awaitFrames()
+        assertTrue(gui.gui.elementOrder.isEmpty())
     }
 
     fun `suggesting into a chat covered by another screen replaces its input with the command`() = withPlay { gui, _, sent, _ ->

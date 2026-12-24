@@ -24,7 +24,9 @@ import org.libreblock.config.StaticConfiguration
 import org.libreblock.config.profile.profiles.other.OtherProfileManager
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.ObjectComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.TextVisit
 import org.libreblock.data.text.formatting.TextFormattable
 import java.io.PrintStream
 import java.io.PrintWriter
@@ -104,8 +106,15 @@ object Log {
         return setLevel.ordinal < level.ordinal
     }
 
+    /** A copy of [text] with every sprite as its fallback text. */
+    private fun readable(text: ChatComponent): ChatComponent {
+        val pieces = TextVisit.styledPieces(text)
+        if (pieces.none { it is ObjectComponent }) return text.copy()
+        return BaseComponent(pieces.mapTo(ArrayList<ChatComponent>()) { if (it is ObjectComponent) TextComponent(it.plain, it.color, it.formatting.copy()) else it.copy() })
+    }
+
     internal fun formatMessage(message: Any?, vararg formatting: Any) = when (message) {
-        is ChatComponent -> message.copy()
+        is ChatComponent -> readable(message)
         is TextFormattable -> ChatComponent.of(message.toText())
         is StacklessException -> TextComponent("StacklessException: " + message.message)
         is Throwable -> {

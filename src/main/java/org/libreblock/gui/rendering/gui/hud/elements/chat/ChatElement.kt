@@ -464,7 +464,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         tooltip = null
         val mouse = mouse ?: return
         val popper = when (content) {
-            is ChatComponent -> TextPopper(guiRenderer, mouse, content).apply { prefMaxSize = Vec2f(width.toFloat(), -1.0f) }
+            is ChatComponent -> TextPopper(guiRenderer, mouse, content, width)
             is ItemHoverEvent -> ItemInfoPopper(guiRenderer, mouse, session?.let { content.stack(it) } ?: return, wrap = false)
             else -> return
         }

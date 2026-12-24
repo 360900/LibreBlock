@@ -17,8 +17,11 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.BaseComponent
+import org.libreblock.data.text.ObjectComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.color.ChatColors
 
 internal class LogTest {
 
@@ -36,5 +39,14 @@ internal class LogTest {
     fun `an error without a stack trace is one line, without an empty one after it`() {
         assertEquals(listOf("io.netty.handler.timeout.ReadTimeoutException"), Log.formatMessage(ReadTimeoutException.INSTANCE).message.lines())
         assertTrue(Log.formatMessage(IllegalStateException("broken")).message.lines().none { it.isBlank() })
+    }
+
+    @Test
+    fun `sprites are logged as their fallback text`() {
+        val sprite = ObjectComponent.AtlasSprite(ObjectComponent.BLOCKS, minecraft("block/stone"))
+        val message = Log.formatMessage(BaseComponent(TextComponent("a ").color(ChatColors.RED), ObjectComponent(sprite, sprite.fallback, ChatColors.BLUE)))
+        assertEquals("a [block/stone]", message.message)
+        assertTrue("[block/stone]" in message.ansi)
+        assertEquals(ChatColors.BLUE, (message as BaseComponent).parts.last().let { it as TextComponent }.color)
     }
 }

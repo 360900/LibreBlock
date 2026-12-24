@@ -482,6 +482,12 @@ object ItemStackArgumentType : CommandArgumentType<ParsedItemStack> {
     }
 }
 
+/** What a decoder says about [value]; the runtime's own errors (a failed cast, a missing entry) name classes, so they only say that the value is invalid. */
+internal fun decodeMessage(error: Exception, value: Any?): String = when (error) {
+    is ClassCastException, is NullPointerException, is IndexOutOfBoundsException, is NoSuchElementException, is NumberFormatException -> null
+    else -> error.message
+} ?: "Invalid value: $value"
+
 /** Validates a component value in SNBT data form through the shared data-form readers. */
 object ItemComponentSnbtValidator {
     private val COUNT = minecraft("count")
@@ -519,19 +525,19 @@ object ItemComponentSnbtValidator {
         }
         null
     } catch (error: Exception) {
-        error.message ?: error.javaClass.simpleName
+        decodeMessage(error, value)
     }
 
     fun validate(id: ResourceLocation, value: Any): String? = try {
         when {
             id == COUNT -> {
-                if (value !is Number) throw IllegalArgumentException("Not a number: $value")
+                if (value !is Number) throw IllegalArgumentException("Not a number")
             }
             else -> TextComponentDecoder.strict { validateDecoded(id, value) }
         }
         null
     } catch (error: Exception) {
-        error.message ?: error.javaClass.simpleName
+        decodeMessage(error, value)
     }
 }
 

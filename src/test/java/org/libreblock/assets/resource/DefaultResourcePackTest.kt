@@ -17,6 +17,7 @@ import de.bixilon.kutil.array.ByteArrayUtil.toHex
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.libreblock.assets.util.HashTypes
+import org.libreblock.util.json.Jackson
 import java.io.FileNotFoundException
 import java.io.InputStream
 import java.net.HttpURLConnection
@@ -54,5 +55,12 @@ class DefaultResourcePackTest {
 
         assertEquals(DefaultResourcePack.SIZE, Files.size(path))
         assertEquals(DefaultResourcePack.SHA512, HashTypes.SHA512.createDigest().digest(Files.readAllBytes(path)).toHex())
+    }
+
+    @Test
+    fun `the tooltip background repeats only the inside of its art`() {
+        val file = Path.of("pack/assets/minecraft/textures/gui/sprites/tooltip/background.png.mcmeta").toFile()
+        val scaling = Jackson.MAPPER.readTree(file)["gui"]["scaling"]
+        assertEquals(listOf("nine_slice", "100", "100", "9"), listOf("type", "width", "height", "border").map { scaling[it].asText() })
     }
 }

@@ -20,19 +20,25 @@ import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.events.hover.TextHoverEvent
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.types.FontType
 import org.libreblock.gui.rendering.font.types.dummy.DummyCodePointRenderer
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.test.RecordingGuiConsumer
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
 @Test(groups = ["rendering"])
 class ChatTagHoverTest {
+    private var guiWidth = 0
+
     fun `the tag icon shows while the pointer is over a glyph, not beside one in the line`() {
         LibreBlockSIT.setup()
         LibreBlockPropertiesLoader.load()
@@ -79,5 +85,66 @@ class ChatTagHoverTest {
         } finally {
             client.stop()
         }
+    }
+
+    private fun tooltipTextWidth(content: ChatComponent, tag: HudSpec.ChatTag?, x: Float): Float {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            var error: Throwable? = null
+            var width = 0.0f
+            context.rendering.runOnRenderThread {
+                context.session = createSession()
+                try {
+                    val glyph = DummyCodePointRenderer()
+                    context.font = FontManager(object : FontType {
+                        override fun get(codePoint: Int) = glyph
+                    })
+                    val gui = context.renderer[GUIRenderer]!!
+                    val chat = ChatElement(gui)
+                    chat.onOpen()
+                    @Suppress("UNCHECKED_CAST")
+                    val log = ChatElement::class.java.getDeclaredField("log").apply { isAccessible = true }.get(chat) as ChatLog<ChatComponent, *>
+                    log.add(content, ChatLog.Source.PLAYER, tag, 0L, tagText = LONG)
+                    guiWidth = gui.scaledSize.x.toInt()
+                    val y = HudSpec.chatBottom(gui.scaledSize.y.toInt(), 1.0f) - 5.0f
+                    chat.onMouseMove(Vec2f(x, y), Vec2f(x, y))
+                    chat.forceRender(Vec2f.EMPTY, RecordingGuiConsumer(), null)
+                    val tooltip = ChatElement::class.java.getDeclaredField("tooltip").apply { isAccessible = true }.get(chat) as Pair<*, *>
+                    val text = TextPopper::class.java.getDeclaredField("textElement").apply { isAccessible = true }.get(tooltip.second) as TextElement
+                    val recording = RecordingGuiConsumer()
+                    text.forceRender(Vec2f.EMPTY, recording, null)
+                    width = recording.chars.maxOf { it.end.x }
+                    chat.onClose()
+                } catch (exception: Throwable) {
+                    error = exception
+                } finally {
+                    context.session = null
+                }
+            }
+            error?.let { throw it }
+            return width
+        } finally {
+            client.stop()
+        }
+    }
+
+    fun `the text of a long hover event wraps at the tooltip width`() {
+        val text = TextComponent("aa").apply { hoverEvent = TextHoverEvent(TextComponent(LONG)) }
+        val width = tooltipTextWidth(text, null, 6.0f)
+        assertTrue(width > 0.0f && width <= ChatLayout.tooltipWidth(guiWidth), "text is $width wide")
+    }
+
+    fun `the text of a tag tooltip wraps at 210 pixels`() {
+        val width = tooltipTextWidth(TextComponent("aa"), HudSpec.ChatTag.MODIFIED, 1.0f)
+        assertTrue(width > 0.0f && width <= 210.0f, "text is $width wide")
+    }
+
+    private companion object {
+        val LONG = "word ".repeat(200)
     }
 }

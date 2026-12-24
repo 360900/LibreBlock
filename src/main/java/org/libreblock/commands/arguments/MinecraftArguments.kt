@@ -467,7 +467,7 @@ open class InlineOrReferenceArgumentType(
         if (registry.path == "dialog") DialogCodec.decode(value, null, null, DialogCodec.ANY, registryAccess = true) else InlineRegistryValues(context.registries).decode(registry, value)
         null
     } catch (error: Exception) {
-        error.message ?: "Invalid ${registry.path}"
+        decodeMessage(error, value)
     }
 
     override fun listSuggestions(context: CommandParseContext, builder: SuggestionCollector): SuggestionResult =
@@ -526,7 +526,7 @@ object ComponentArgumentType : CommandArgumentType<Any> {
         try {
             TextComponentDecoder.strict { TextComponentDecoder.decode(value) }
         } catch (e: Exception) {
-            CommandSyntaxError.resetAndThrow(reader, start, "argument.component.invalid", e.message ?: value.toString())
+            CommandSyntaxError.resetAndThrow(reader, start, "argument.component.invalid", decodeMessage(e, value))
         }
         return value
     }
@@ -545,7 +545,7 @@ object StyleArgumentType : CommandArgumentType<Map<String, Any>> {
         try {
             NbtComponents.requireStyle(value)
         } catch (e: IllegalArgumentException) {
-            CommandSyntaxError.resetAndThrow(reader, start, "argument.style.invalid", e.message ?: value.toString())
+            CommandSyntaxError.resetAndThrow(reader, start, "argument.style.invalid", decodeMessage(e, value))
         }
         @Suppress("UNCHECKED_CAST")
         return value as Map<String, Any>

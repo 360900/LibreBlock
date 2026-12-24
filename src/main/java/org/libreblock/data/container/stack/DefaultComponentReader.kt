@@ -145,7 +145,7 @@ class DefaultComponentReader(val registries: Registries?, private val tags: TagM
                 "potion_id" to map["potion"]?.let { id("potion", it) },
                 "custom_color" to map["custom_color"]?.let(::int),
                 "custom_effects" to list(map["custom_effects"] ?: emptyList<Any>()).map { potionEffect(map(it)) },
-                "custom_name" to map["custom_name"] as String?,
+                "custom_name" to map["custom_name"]?.let(DataFormCodec::string),
             )
         }
         "minecraft:writable_book_content" -> mapOf("pages" to list(map(value)["pages"] ?: emptyList<Any>()).also { require(it.isEmpty()) { "Pages" } })
@@ -162,7 +162,7 @@ class DefaultComponentReader(val registries: Registries?, private val tags: TagM
         return linkedMapOf(
             "attribute" to id("attribute", map["type"]),
             "id" to DataFormCodec.identifier(map["id"]),
-            "amount" to (map["amount"] as Number).toDouble(),
+            "amount" to DataFormCodec.double(map["amount"]),
             "operation" to index(OPERATIONS, map["operation"]),
             "slot" to index(SLOT_GROUPS, map["slot"] ?: "any"),
             "display_type" to index(DISPLAYS, display?.get("type") ?: "default"),
@@ -292,7 +292,7 @@ class DefaultComponentReader(val registries: Registries?, private val tags: TagM
     fun id(registry: String, name: Any?): Int = known(lookup(registry, name), registry, name)
 
     private fun lookup(registry: String, name: Any?): Int {
-        val entry = ResourceLocation.of(name as String)
+        val entry = ResourceLocation.of(DataFormCodec.string(name))
         DataFormCodec.reference(registry, entry.toString())
         return if (registries == null) builtin(registry, entry) else session(registries, registry, entry)
     }
@@ -304,7 +304,7 @@ class DefaultComponentReader(val registries: Registries?, private val tags: TagM
         requireRegistryContext(registry)
         val id = lookup(registry, name)
         val unresolvable = registry != "item" && registry != "block" && BuiltinRegistries.find(registry)?.registry == null && registries?.synced?.get(minecraft(registry)) == null
-        return if (id < 0 && keepNames && unresolvable) ResourceLocation.of(name as String).toString() else known(id, registry, name)
+        return if (id < 0 && keepNames && unresolvable) ResourceLocation.of(DataFormCodec.string(name)).toString() else known(id, registry, name)
     }
 
     /** A holder by name: its id, or the kept name as the holder value. */
@@ -345,15 +345,15 @@ class DefaultComponentReader(val registries: Registries?, private val tags: TagM
         )
 
         @Suppress("UNCHECKED_CAST")
-        fun map(value: Any?) = value as Map<String, Any?>
+        fun map(value: Any?) = DataFormCodec.map(value) as Map<String, Any?>
 
-        fun list(value: Any?) = value as List<Any?>
+        fun list(value: Any?): List<Any?> = DataFormCodec.list(value)
 
-        fun int(value: Any?) = (value as Number).toInt()
+        fun int(value: Any?) = DataFormCodec.int(value)
 
-        fun float(value: Any?) = (value as Number).toFloat()
+        fun float(value: Any?) = DataFormCodec.float(value)
 
-        fun float(value: Any?, default: Float) = (value as Number?)?.toFloat() ?: default
+        fun float(value: Any?, default: Float) = value?.let(DataFormCodec::float) ?: default
 
         fun bool(value: Any?, default: Boolean) = when (value) {
             null -> default

@@ -23,6 +23,7 @@ import org.libreblock.data.text.formatting.color.RGBAColor.Companion.rgba
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBufferFactory
+import org.libreblock.gui.rendering.system.base.texture.skin.SkinImage
 import de.matthiasmann.twl.utils.PNGDecoder
 import java.awt.color.ColorSpace
 import java.awt.image.BufferedImage
@@ -90,7 +91,12 @@ object TextureUtil {
         }
     }
 
-    fun InputStream.readPng(factory: TextureBufferFactory<*>? = null): TextureBuffer = use { readTexture1(factory) }
+    /** Like [readTexture], but other image formats fail. */
+    fun InputStream.readPng(factory: TextureBufferFactory<*>? = null): TextureBuffer {
+        val bytes = use { readBytes() }
+        if (!SkinImage.validPng(bytes)) throw IOException("Not a PNG file")
+        return ByteArrayInputStream(bytes).readTexture(factory)
+    }
 
     fun dump(file: File, buffer: TextureBuffer, alpha: Boolean, flipY: Boolean) {
         val bufferedImage = BufferedImage(buffer.size.x, buffer.size.y, if (alpha && buffer.alpha) BufferedImage.TYPE_INT_ARGB else BufferedImage.TYPE_INT_RGB)
