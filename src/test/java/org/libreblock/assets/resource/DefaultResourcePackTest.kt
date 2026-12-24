@@ -51,7 +51,7 @@ class DefaultResourcePackTest {
 
     @Test
     fun `matches the built pack`() {
-        val path = Path.of("build/pack/libreblock-pack-2.zip")
+        val path = Path.of("build/pack/libreblock-pack-3.zip")
         assumeTrue(Files.isRegularFile(path))
 
         assertEquals(DefaultResourcePack.SIZE, Files.size(path))
